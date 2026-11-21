@@ -51,6 +51,8 @@ export interface ReportingStore {
   hourlySeries(site: string, from: Date, to: Date, keyLength: number): SeriesRow[];
   /** The sum over a range, or null when no hour of the site is stored in it. */
   hourlyTotal(site: string, from: Date, to: Date): TrafficFigures | null;
+  /** The first whole hour of `[from, to)` with no stored row for the site, as ISO; null when none is missing. */
+  firstMissingHour(site: string, from: Date, to: Date): string | null;
   /** One site's stored hours summed per bucket key: requests, cached requests and bytes served (R37). */
   cacheSeries(site: string, from: Date, to: Date, keyLength: number): CacheRow[];
   /**
@@ -245,6 +247,23 @@ FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3
 `;
 
 /** The breakdowns listed are the edge-derived ones, where Cloudflare samples. */
+export const HOUR_PRESENT_SQL = `SELECT 1 AS found FROM hourly_totals WHERE site = ?1 AND hour = ?2`;
+
+/**
+ * The first hour, after a stored hour of `[?2, ?3)`, that is not stored and lies before `?3`.
+ * Stored hours are `YYYY-MM-DDTHH:00:00Z`, so the hour after one is built in the same format.
+ */
+export const FIRST_MISSING_AFTER_SQL = `
+SELECT strftime('%Y-%m-%dT%H:00:00Z', h.hour, '+1 hour') AS next
+FROM hourly_totals h
+WHERE h.site = ?1 AND h.hour >= ?2 AND h.hour < ?3
+  AND strftime('%Y-%m-%dT%H:00:00Z', h.hour, '+1 hour') < ?3
+  AND NOT EXISTS (
+    SELECT 1 FROM hourly_totals n
+    WHERE n.site = h.site AND n.hour = strftime('%Y-%m-%dT%H:00:00Z', h.hour, '+1 hour'))
+ORDER BY h.hour LIMIT 1
+`;
+
 export const ESTIMATE_SQL = `
 SELECT DISTINCT day FROM daily_days
 WHERE site = ?1 AND sampled = 1 AND breakdown IN ('path', 'country', 'status', 'cache', 'user_agent', 'path_404', 'path_5xx') AND day >= ?2 AND day <= ?3
@@ -612,6 +631,16 @@ export function openReadStore(dataDir: string): ReportingStore {
       return row.n === 0
         ? null
         : { hours: row.n, visits: row.visits, pageViews: row.pageViews, requests: row.requests };
+    },
+
+    firstMissingHour(site, from, to) {
+      const [first, end] = [hourIso(from), hourIso(to)];
+      if (first >= end) return null;
+      if (db.query(HOUR_PRESENT_SQL).get(site, first) === null) return first;
+      const row = db.query(FIRST_MISSING_AFTER_SQL).get(site, first, end) as {
+        next: string;
+      } | null;
+      return row === null ? null : row.next;
     },
 
     earliestHour(site) {
