@@ -7,7 +7,10 @@ import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
-import { formatValue } from "./series";
+import { isPagePath } from "./rules";
+import { formatValue, NOT_LISTED } from "./series";
+
+export { NOT_LISTED };
 
 /** R32 to R34: each list shows this many rows before "other". */
 export const TOP_LIMIT = 50;
@@ -15,7 +18,6 @@ export const TOP_LIMIT = 50;
 export const UNAVAILABLE_NOTE = "The plan does not provide this view for this site.";
 export const NO_REFERRERS_NOTE = "Cloudflare's edge data holds no referrers.";
 export const NO_DATA_NOTE = "No data is stored for this range.";
-export const NOT_LISTED = "not listed";
 
 export type BreakdownId = "pages" | "referrers" | "countries";
 
@@ -126,11 +128,24 @@ function cell(value: number | null, estimate: boolean, partial: boolean): string
   return value === null ? NOT_LISTED : formatValue(value, estimate, partial);
 }
 
+/** R32: a path of the Pages list links to its view; a stored value no address can carry is plain text. */
+function labelOf(
+  view: View,
+  value: string,
+  site: string,
+  pathLink?: (path: string) => string,
+): SafeHtml | string {
+  const text = displayValue(view.id, value, site);
+  if (view.id !== "pages" || pathLink === undefined || !isPagePath(value)) return text;
+  return html`<a href="${pathLink(value)}">${text}</a>`;
+}
+
 function buildView(
   store: ReportingStore,
   site: string,
   view: View,
   window: { from: string; to: string; due: number },
+  pathLink?: (path: string) => string,
 ): Section {
   const result: BreakdownResult = store.breakdown(site, window.from, window.to, view.spec);
   const hasEdge = result.edge.complete > 0;
@@ -185,7 +200,7 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
   ];
   const rows = result.rows.map(
     (r) =>
-      html`<tr><th scope="row">${displayValue(view.id, r.value, site)}</th>${figures(r.edge, r.browser)}</tr>\n`,
+      html`<tr><th scope="row">${labelOf(view, r.value, site, pathLink)}</th>${figures(r.edge, r.browser)}</tr>\n`,
   );
   const other =
     result.other === null
@@ -219,6 +234,7 @@ export function renderBreakdowns(
   range: ResolvedRange,
   now: Date,
   ids: readonly BreakdownId[],
+  pathLink?: (path: string) => string,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const window = dayWindow(range, now);
   const summed =
@@ -226,7 +242,7 @@ export function renderBreakdowns(
       ? "No whole UTC day is due yet in this range, so the lists below hold no figures."
       : `The lists below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
   const built = VIEWS.filter((view) => ids.includes(view.id)).map((view) =>
-    buildView(store, site, view, window),
+    buildView(store, site, view, window, pathLink),
   );
   return {
     estimate: built.some((b) => b.estimate),

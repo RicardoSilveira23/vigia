@@ -116,7 +116,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
       rangeText(query),
       deps.watchedPaths ?? [],
     );
-    return viewPage(host, view);
+    return viewPage(view.title, view);
   });
 }
 
