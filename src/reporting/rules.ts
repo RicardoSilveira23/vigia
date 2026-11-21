@@ -78,7 +78,7 @@ export const MEASURES = ["visits", "views", "requests", "bytes"] as const;
 export type MeasureName = (typeof MEASURES)[number];
 export const DEFAULT_MEASURE: MeasureName = "visits";
 
-export type QueryParameter = "range" | "from" | "to" | "tab" | "measure";
+export type QueryParameter = "range" | "from" | "to" | "end" | "tab" | "measure";
 
 export type Query =
   | {
@@ -87,6 +87,8 @@ export type Query =
       /** `YYYY-MM-DD`, set with `to` for a custom range only. */
       readonly from: string | undefined;
       readonly to: string | undefined;
+      /** `YYYY-MM-DD`, the last UTC day of a named range other than `all` (R31); before the current day. */
+      readonly end: string | undefined;
       /** The tab of a site page; `traffic` when the address names none. */
       readonly tab: TabName;
       /** The measure of the Traffic chart; `visits` when the address names none. */
@@ -122,25 +124,37 @@ function isRange(value: string): value is RangeName {
 
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
- * duplicates, then `range`, `from`, `to`, `tab`, `measure`. Other parameters are ignored.
+ * duplicates, then `range`, `from`, `to`, `end`, `tab`, `measure`. Other parameters are ignored.
+ * `end` must be before the current UTC day, which `now` says; without `now` only its form is checked.
  */
-export function parseQuery(params: URLSearchParams): Query {
-  for (const name of ["range", "from", "to", "tab", "measure"] as const) {
+export function parseQuery(params: URLSearchParams, now?: Date): Query {
+  for (const name of ["range", "from", "to", "end", "tab", "measure"] as const) {
     if (params.getAll(name).length > 1) return { ok: false, parameter: name };
   }
   const dates = parseRange(params);
   if (!dates.ok) return dates;
+  const end = params.get("end") ?? undefined;
+  if (end !== undefined) {
+    // Only a named range other than `all` has an end day.
+    if (dates.range === "all" || dates.range === "custom") return { ok: false, parameter: "end" };
+    if (end.length > MAX_VALUE_LENGTH || !isCalendarDate(end)) {
+      return { ok: false, parameter: "end" };
+    }
+    if (now !== undefined && end >= now.toISOString().slice(0, 10)) {
+      return { ok: false, parameter: "end" };
+    }
+  }
   const tab = params.get("tab") ?? DEFAULT_TAB;
   if (tab.length > MAX_VALUE_LENGTH || !isTab(tab)) return { ok: false, parameter: "tab" };
   const measure = params.get("measure") ?? DEFAULT_MEASURE;
   if (measure.length > MAX_VALUE_LENGTH || !isMeasure(measure)) {
     return { ok: false, parameter: "measure" };
   }
-  return { ...dates, tab, measure };
+  return { ...dates, end, tab, measure };
 }
 
 type RangeQuery =
-  | Omit<Extract<Query, { ok: true }>, "tab" | "measure">
+  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure">
   | { readonly ok: false; readonly parameter: QueryParameter };
 
 function parseRange(params: URLSearchParams): RangeQuery {

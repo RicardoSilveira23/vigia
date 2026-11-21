@@ -86,17 +86,18 @@ function badParameter(parameter: QueryParameter): Page {
   return generic(400, "Bad request", `The parameter ${parameter} is not valid.`);
 }
 
-function queryOf(url: URL, page: (query: Extract<Query, { ok: true }>) => Page): Page {
-  const query = parseQuery(url.searchParams);
+function queryOf(url: URL, now: Date, page: (query: Extract<Query, { ok: true }>) => Page): Page {
+  const query = parseQuery(url.searchParams, now);
   return query.ok ? page(query) : badParameter(query.parameter);
 }
 
 function rangeText(query: Extract<Query, { ok: true }>): string {
-  return query.range === "custom" ? `custom, ${query.from} to ${query.to}` : query.range;
+  if (query.range === "custom") return `custom, ${query.from} to ${query.to}`;
+  return query.end === undefined ? query.range : `${query.range}, ending ${query.end}`;
 }
 
 function overview(deps: HandlerDeps, url: URL): Page {
-  return queryOf(url, (query) => {
+  return queryOf(url, deps.clock.now(), (query) => {
     const view = renderOverview(deps.store, deps.sites, query, deps.clock.now());
     return viewPage("All sites", view);
   });
@@ -106,7 +107,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   // An unknown site is answered before the parameters are looked at (R54).
   if (!deps.sites.includes(host))
     return generic(404, "Not found", "There is nothing at this address.");
-  return queryOf(url, (query) => {
+  return queryOf(url, deps.clock.now(), (query) => {
     const view = renderSitePage(
       deps.store,
       host,
