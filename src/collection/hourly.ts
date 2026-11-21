@@ -84,13 +84,13 @@ export const CACHE_QUERY = `query HttpHourlyCache($zoneTag: string, $start: Time
 `;
 
 /** A count that is a whole number: Cloudflare's `count` is already the sampling-adjusted figure. */
-const integer: Shape<number> = (value, path) => {
+export const integer: Shape<number> = (value, path) => {
   const parsed = count(value, path);
   if (!parsed.ok) return parsed;
   return Number.isInteger(parsed.value) ? parsed : { ok: false, path, problem: "type" };
 };
 
-function groupsShape<G>(item: Shape<G>) {
+export function groupsShape<G>(item: Shape<G>) {
   return object({ viewer: object({ zones: array(object({ t: array(item) })) }) });
 }
 

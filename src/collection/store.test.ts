@@ -96,14 +96,19 @@ function sourceFiles(): { name: string; text: string }[] {
 describe("source rules", () => {
   const DELETE_SQL = /\bDELETE\s+FROM\b/i;
 
-  test("R21: a SQL DELETE appears only inside the replacement function", () => {
+  test("R21: a SQL DELETE appears only inside the replacement functions", () => {
+    const functions = ["function replaceHourlyPeriod", "function replaceDailyPeriod"];
     const found: string[] = [];
     for (const { name, text } of sourceFiles()) {
-      const start = text.indexOf("function replaceHourlyPeriod");
-      const end = start < 0 ? -1 : text.indexOf("\n}\n", start);
-      const outside = start < 0 ? text : text.slice(0, start) + text.slice(end);
+      let outside = text;
+      for (const marker of functions) {
+        const start = outside.indexOf(marker);
+        if (start < 0) continue;
+        const end = outside.indexOf("\n}\n", start);
+        expect(DELETE_SQL.test(outside.slice(start, end))).toBe(true);
+        outside = outside.slice(0, start) + outside.slice(end);
+      }
       if (DELETE_SQL.test(outside)) found.push(name);
-      if (start >= 0) expect(DELETE_SQL.test(text.slice(start, end))).toBe(true);
     }
     expect(found).toEqual([]);
   });

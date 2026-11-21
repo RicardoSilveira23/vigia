@@ -51,6 +51,8 @@ export interface Call {
   readonly operation: string;
   readonly query: string;
   readonly hosts: readonly string[] | undefined;
+  /** The single host of a per-site query. */
+  readonly host: string | undefined;
   readonly start: string;
   readonly end: string;
 }
@@ -64,7 +66,15 @@ function zoneSettings(options: CloudflareOptions): unknown {
     data: { viewer: { zones: { settings: Record<string, Record<string, unknown>> }[] } };
   };
   const settings = body.data.viewer.zones[0]?.settings.httpRequestsAdaptiveGroups;
-  if (settings !== undefined) Object.assign(settings, options.limits ?? {});
+  if (settings !== undefined) {
+    Object.assign(settings, options.limits ?? {});
+    const missing = options.missingFields ?? [];
+    if (missing.length > 0 && Array.isArray(settings.availableFields)) {
+      settings.availableFields = settings.availableFields.filter(
+        (field: unknown) => !missing.includes(String(field)),
+      );
+    }
+  }
   return body;
 }
 
@@ -83,6 +93,191 @@ export interface CloudflareOptions {
   limits?: { enabled?: boolean; notOlderThan?: number };
   /** Answers with groups of hosts that were not asked for, as a careless server might. */
   ignoreHostFilter?: boolean;
+  /** Field names the zone settings leave out of httpRequestsAdaptiveGroups. */
+  missingFields?: readonly string[];
+  daily?: DailyOptions;
+}
+
+export interface DailyOptions {
+  /** The path breakdowns hold this many distinct values, with counts of 1 to 3. */
+  distinct?: number;
+  /** Adds paths with a query string and a fragment. */
+  queryString?: boolean;
+  /** Adds a path of 2,000 characters. */
+  longPath?: boolean;
+  sampleInterval?: number;
+  /** The answer for the day starting on this date (YYYY-MM-DD) has a negative count. */
+  malformedDay?: string;
+  /** Answers with every group, ignoring the limit in the query. */
+  overLimit?: boolean;
+  /** No traffic at all on this date (YYYY-MM-DD). */
+  silentDay?: string;
+}
+
+interface Slice {
+  readonly value: string | number;
+  readonly count: number;
+}
+
+function split(total: number, parts: readonly (readonly [string | number, number])[]): Slice[] {
+  const out: Slice[] = [];
+  let left = total;
+  parts.forEach(([value, weight], i) => {
+    const count = i === parts.length - 1 ? left : Math.floor(total * weight);
+    left -= count;
+    if (count > 0) out.push({ value, count });
+  });
+  return out;
+}
+
+function errorTotals(requests: number) {
+  const n404 = Math.floor(requests * 0.1);
+  const n500 = Math.floor(requests * 0.04);
+  const n503 = Math.floor(requests * 0.02);
+  return { n404, n500, n503 };
+}
+
+function many(prefix: string, n: number): Slice[] {
+  return Array.from({ length: n }, (_, i) => ({
+    value: `${prefix}${String(i).padStart(3, "0")}`,
+    count: 1 + (i % 3),
+  }));
+}
+
+/** Every group Cloudflare holds for one site over a window, for one daily operation. */
+export function dailyGroups(
+  operation: string,
+  site: string,
+  startMs: number,
+  endMs: number,
+  daily: DailyOptions = {},
+): Slice[] {
+  if (new Date(startMs).toISOString().slice(0, 10) === daily.silentDay) return [];
+  const sum = (pick: (t: Traffic) => number) => {
+    let total = 0;
+    for (let h = startMs; h < endMs; h += HOUR_MS) total += pick(traffic(site, h));
+    return total;
+  };
+  const requests = sum((t) => t.requests);
+  const { n404, n500, n503 } = errorTotals(requests);
+  const extras = (): Slice[] => [
+    ...(daily.queryString
+      ? [
+          { value: "/search?q=first&token=abc", count: 3 },
+          { value: "/search?q=second", count: 2 },
+          { value: "/page#section", count: 1 },
+        ]
+      : []),
+    ...(daily.longPath ? [{ value: `/${"x".repeat(1999)}`, count: 1 }] : []),
+  ];
+  const paths = (): Slice[] => [
+    ...(daily.distinct === undefined
+      ? split(
+          sum((t) => t.pageViews),
+          [
+            ["/", 0.5],
+            ["/about/", 0.3],
+            ["/first-post/", 0],
+          ],
+        )
+      : many("/p/", daily.distinct)),
+    ...extras(),
+  ];
+  switch (operation) {
+    case "DailyTotals":
+      return [{ value: site, count: requests }].filter((s) => s.count > 0);
+    case "DailyPathsTotals": {
+      const count = paths().reduce((n, s) => n + s.count, 0);
+      return count > 0 ? [{ value: site, count }] : [];
+    }
+    case "DailyPaths":
+      return paths();
+    case "DailyCountries":
+      return split(requests, [
+        ["PT", 0.6],
+        ["US", 0.3],
+        ["DE", 0],
+      ]);
+    case "DailyStatuses":
+      return [
+        { value: 404, count: n404 },
+        { value: 500, count: n500 },
+        { value: 503, count: n503 },
+        { value: 200, count: requests - n404 - n500 - n503 },
+      ].filter((slice) => slice.count > 0);
+    case "DailyCache": {
+      const hit = sum((t) => t.cachedRequests);
+      return [
+        { value: "hit", count: hit },
+        { value: "miss", count: requests - hit },
+      ].filter((slice) => slice.count > 0);
+    }
+    case "DailyUserAgents":
+      return split(requests, [
+        ["Mozilla/5.0 (X11; Linux x86_64) Example", 0.7],
+        ["curl/8.0.0", 0],
+      ]);
+    case "DailyPaths404":
+      return daily.distinct === undefined
+        ? split(n404, [
+            ["/missing/a", 0.6],
+            ["/missing/b", 0],
+          ])
+        : many("/gone/", daily.distinct);
+    case "DailyPaths5xx":
+      return daily.distinct === undefined
+        ? split(n500 + n503, [
+            ["/api/export", 0.5],
+            ["/api/report", 0],
+          ])
+        : many("/broken/", daily.distinct);
+    default:
+      return [];
+  }
+}
+
+const DAILY_DIMENSIONS: Record<string, string> = {
+  DailyTotals: "clientRequestHTTPHost",
+  DailyPathsTotals: "clientRequestHTTPHost",
+  DailyPaths: "clientRequestPath",
+  DailyCountries: "clientCountryName",
+  DailyStatuses: "edgeResponseStatus",
+  DailyCache: "cacheStatus",
+  DailyUserAgents: "userAgent",
+  DailyPaths404: "clientRequestPath",
+  DailyPaths5xx: "clientRequestPath",
+};
+
+function dailyAnswer(
+  operation: string,
+  query: string,
+  variables: { start?: string; end?: string; host?: string; hosts?: string[] },
+  daily: DailyOptions,
+): unknown[] {
+  const dimension = DAILY_DIMENSIONS[operation];
+  if (dimension === undefined) return [];
+  const startMs = Date.parse(variables.start ?? "");
+  const endMs = Date.parse(variables.end ?? "");
+  const sites = operation.endsWith("Totals") ? (variables.hosts ?? []) : [variables.host ?? ""];
+  const limit = Number(/limit: (\d+)/.exec(query)?.[1] ?? "0");
+  const groups: unknown[] = [];
+  for (const site of sites) {
+    const slices = dailyGroups(operation, site, startMs, endMs, daily).sort(
+      (a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)),
+    );
+    for (const slice of daily.overLimit ? slices : slices.slice(0, limit)) {
+      groups.push({
+        count: slice.count,
+        avg: { sampleInterval: daily.sampleInterval ?? 1 },
+        dimensions: { [dimension]: slice.value },
+      });
+    }
+  }
+  const first = groups[0] as { count: number } | undefined;
+  if (first !== undefined && new Date(startMs).toISOString().slice(0, 10) === daily.malformedDay) {
+    first.count = -1;
+  }
+  return groups;
 }
 
 export function fakeCloudflare(options: CloudflareOptions = {}) {
@@ -90,7 +285,7 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
   const fetch: FetchLike = (_url, init) => {
     const body = JSON.parse(String(init.body)) as {
       query: string;
-      variables: { start?: string; end?: string; hosts?: string[] };
+      variables: { start?: string; end?: string; hosts?: string[]; host?: string };
     };
     if (body.query.includes("SettingsZone"))
       return Promise.resolve(json(200, zoneSettings(options)));
@@ -100,8 +295,19 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
     const operation = /query (\w+)/.exec(body.query)?.[1] ?? "unknown";
     const start = body.variables.start ?? "";
     const end = body.variables.end ?? "";
-    calls.push({ operation, query: body.query, hosts: body.variables.hosts, start, end });
+    calls.push({
+      operation,
+      query: body.query,
+      hosts: body.variables.hosts,
+      host: body.variables.host,
+      start,
+      end,
+    });
     if (options.failStart === start) return Promise.resolve(json(401, {}));
+    if (operation.startsWith("Daily")) {
+      const answer = dailyAnswer(operation, body.query, body.variables, options.daily ?? {});
+      return Promise.resolve(json(200, wrap(answer)));
+    }
 
     const groups: unknown[] = [];
     for (let h = Date.parse(start); h < Date.parse(end); h += HOUR_MS) {
