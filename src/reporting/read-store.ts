@@ -84,6 +84,14 @@ export interface ReportingStore {
    * including, `to`, summed over complete days only (R36). `keyLength` is 10 for days, 7 for months.
    */
   securityRuleSeries(site: string, from: string, to: string, keyLength: number): RuleSeries;
+  /**
+   * The requests of each watched path of a site per bucket over the days `from` up to, not
+   * including, `to` (`YYYY-MM-DD`), summed over complete days only (R38). `keyLength` is 10 for
+   * days, 7 for months. Ordered by pattern, then bucket.
+   */
+  watchedSeries(site: string, from: string, to: string, keyLength: number): WatchedRow[];
+  /** Every pattern with a stored row for the site, on any date, in alphabetical order. */
+  watchedPatterns(site: string): string[];
   /** Whether any day of the stored breakdown exists for the site, on any date. */
   hasBreakdown(site: string, name: string): boolean;
   close(): void;
@@ -135,6 +143,20 @@ export interface StatusRow {
   readonly s5xx: number;
   /** Requests of the stored total that no 2xx to 5xx class holds: 1xx, other codes, the other row. */
   readonly sOther: number;
+}
+
+/** One bucket of a watched path: the complete days behind it and its requests by outcome. */
+export interface WatchedRow {
+  readonly pattern: string;
+  /** `2024-01-15` or `2024-01`. */
+  readonly key: string;
+  readonly days: number;
+  /** R41: a complete day of the bucket was built from sampled rows. */
+  readonly sampled: boolean;
+  /** Status classes 2xx and 3xx. */
+  readonly succeeded: number;
+  /** Status classes 4xx and 5xx. */
+  readonly failed: number;
 }
 
 /** The complete security days per bucket, and the requests of every rule in each. */
@@ -263,6 +285,17 @@ WHERE d.site = ?1 AND d.breakdown = 'status' AND d.day >= ?2 AND d.day < ?3 AND 
   AND b.other = 0 AND b.value GLOB '[2-5][0-9][0-9]'
 GROUP BY key, class
 `;
+
+/** The complete days of each watched path per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
+export const WATCHED_SERIES_SQL = `
+SELECT pattern, substr(day, 1, ?4) AS key, COUNT(*) AS days, MAX(sampled) AS sampled,
+  SUM(s2xx + s3xx) AS succeeded, SUM(s4xx + s5xx) AS failed
+FROM watched_counts WHERE site = ?1 AND day >= ?2 AND day < ?3 AND complete = 1
+GROUP BY pattern, key ORDER BY pattern, key
+`;
+
+export const WATCHED_PATTERNS_SQL =
+  "SELECT DISTINCT pattern FROM watched_counts WHERE site = ?1 ORDER BY pattern";
 
 /** The complete security days per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
 export const SECURITY_DAYS_SQL = `
@@ -656,6 +689,24 @@ export function openReadStore(dataDir: string): ReportingStore {
         buckets: days.map((d) => ({ key: d.key, days: d.days, sampled: d.sampled === 1 })),
         counts,
       };
+    },
+
+    watchedSeries(site, from, to, keyLength) {
+      const found = db.query(WATCHED_SERIES_SQL).all(site, from, to, keyLength) as {
+        pattern: string;
+        key: string;
+        days: number;
+        sampled: number;
+        succeeded: number;
+        failed: number;
+      }[];
+      return found.map((r) => ({ ...r, sampled: r.sampled === 1 }));
+    },
+
+    watchedPatterns(site) {
+      return (db.query(WATCHED_PATTERNS_SQL).all(site) as { pattern: string }[]).map(
+        (r) => r.pattern,
+      );
     },
 
     hasBreakdown(site, name) {

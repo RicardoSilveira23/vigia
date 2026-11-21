@@ -64,6 +64,7 @@ export function startApp(deps: AppDeps): StartResult {
         allowedHosts: config.allowedHosts,
         datasets: DATASETS.map((dataset) => dataset.name),
         watchedScopes: config.watchedPaths.map((w) => `${w.site} ${w.path}`),
+        watchedPaths: config.watchedPaths,
         store: reading,
         clock: deps.clock,
       }),
