@@ -597,9 +597,15 @@ describe("Speed and cache", () => {
     expect(await elementCount(speed, "table")).toBe(6);
     for (const part of [bytes, ratio]) {
       expect(await elementCount(part, "svg")).toBe(1);
-      expect(part).toMatch(/<\/svg>\s*<div class="scroll">\s*<table>/);
+      expect(part).toMatch(
+        /<\/svg>\s*<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/,
+      );
     }
-    expect(vitals.match(/<\/svg>\s*<div class="scroll">\s*<table>/g)?.length).toBe(4);
+    expect(
+      vitals.match(
+        /<\/svg>\s*<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/g,
+      )?.length,
+    ).toBe(4);
     const keys = days(FROM, TO);
     const shownBytes = table(bytes);
     const shownRatio = table(ratio);

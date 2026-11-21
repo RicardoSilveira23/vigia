@@ -3,6 +3,7 @@
 import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
+import { filterMark } from "./chart";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import {
@@ -289,7 +290,7 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
 <h2>${view.title}</h2>
 ${notes.map((n) => html`<p>${n}</p>\n`)}${
   listed
-    ? html`<div class="scroll">
+    ? html`<div class="scroll"${filterMark(view.title, rows.length + (other === null ? 0 : 1))}>
 <table>
 <caption>${view.title} for ${site}, up to ${TOP_LIMIT}</caption>
 <thead><tr><th scope="col">${view.label}</th>${columns.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>

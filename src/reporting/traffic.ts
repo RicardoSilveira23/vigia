@@ -4,7 +4,9 @@ import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
 import {
   lineItems,
+  peakOf,
   renderChart,
+  renderChartCard,
   renderComparisonTable,
   renderLegend,
   renderLineChart,
@@ -245,17 +247,25 @@ function series(
   resolution: Resolution,
   points: readonly Point[],
 ): SafeHtml {
-  return html`<div class="card">
-<h3>${measure}</h3>
+  return html`${renderChartCard({
+    heading: html`<h3>${measure}</h3>
 <p class="sub">${caption.charAt(0).toUpperCase()}${caption.slice(1)}, one bar per ${NOUN[resolution]}</p>
-${renderLegend([{ cls: "k-measure", label: measure }, ...stateItems(points)])}
-${renderChart({
-  title: `${title} per ${NOUN[resolution]}`,
-  description: `Bar chart of ${caption}, one bar per ${NOUN[resolution]}. The same figures follow as a table.`,
-  points,
-})}
-${renderTable({ caption: `${title} per ${NOUN[resolution]}`, period: PERIOD[resolution], measure, points })}
-</div>
+`,
+    readout: peakOf(points),
+    chart: renderChart({
+      title: `${title} per ${NOUN[resolution]}`,
+      description: `Bar chart of ${caption}, one bar per ${NOUN[resolution]}. The same figures follow as a table.`,
+      points,
+    }),
+    legend: html`${renderLegend([{ cls: "k-measure", label: measure }, ...stateItems(points)])}
+`,
+    table: renderTable({
+      caption: `${title} per ${NOUN[resolution]}`,
+      period: PERIOD[resolution],
+      measure,
+      points,
+    }),
+  })}
 `;
 }
 
@@ -790,30 +800,29 @@ export function renderTrafficTab(
 <h2>Traffic</h2>
 <ul class="tiles">
 ${figures.map((f) => renderTile(f, t, range, site, tabHref(path, query, query.tab, f.tile.name), f.tile.name === query.measure))}</ul>
-<div class="chart-card">
-<h3>${title}</h3>
-<p class="chart-readout">${peakLine(shown, chosen.tile)}</p>
-${renderLineChart({
-  title: `${title} for ${site}`,
-  description: `Line chart of ${chosen.tile.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
-  current: shown,
-  previous,
-  format,
-  axis: text,
+${renderChartCard({
+  heading: html`<h3>${title}</h3>
+`,
+  readout: peakLine(shown, chosen.tile),
+  chart: renderLineChart({
+    title: `${title} for ${site}`,
+    description: `Line chart of ${chosen.tile.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+    current: shown,
+    previous,
+    format,
+    axis: text,
+  }),
+  legend: html`${renderLegend(lineItems(shown, previous))}
+`,
+  table: renderComparisonTable({
+    caption: `${title} for ${site}`,
+    period: PERIOD[range.resolution],
+    measure: chosen.tile.label,
+    current: shown,
+    previous,
+    format,
+  }),
 })}
-${renderLegend(lineItems(shown, previous))}
-<details>
-<summary>Figures</summary>
-${renderComparisonTable({
-  caption: `${title} for ${site}`,
-  period: PERIOD[range.resolution],
-  measure: chosen.tile.label,
-  current: shown,
-  previous,
-  format,
-})}
-</details>
-</div>
 </section>`;
   return { markup, estimate };
 }

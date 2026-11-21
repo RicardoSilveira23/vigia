@@ -26,7 +26,7 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
   only restyles that markup.
 - The style sheet, the mark and the one script come from the dashboard's own origin. Fonts are the
   reader's system fonts: no font file is loaded.
-- Nothing moves. The only script shows the label of the bar under the pointer.
+- Nothing moves. The only script reads a bucket of a chart into its readout line (a fixed height), filters a long list and submits the range form when its choice changes; it shows text already in the page and nothing depends on it.
 - Every link and control is at least 44 px tall.
 
 ### Layout

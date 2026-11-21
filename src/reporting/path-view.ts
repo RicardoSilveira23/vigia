@@ -3,7 +3,13 @@
 import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay, floorHour } from "../collection/window";
 import { dayWindow } from "./breakdowns";
-import { lineItems, renderComparisonTable, renderLegend, renderLineChart } from "./chart";
+import {
+  lineItems,
+  renderChartCard,
+  renderComparisonTable,
+  renderLegend,
+  renderLineChart,
+} from "./chart";
 import { html, type SafeHtml } from "./escape";
 import { pathChangeText } from "./path-changes";
 import type { ResolvedRange, Span } from "./range";
@@ -280,30 +286,29 @@ ${heading}
 <p>${summed}</p>
 ${range.resolution === "hour" ? html`<p>${DAILY_NOTE}</p>\n` : null}<ul class="tiles">
 ${tiles.map((t) => t.tile)}</ul>
-<div class="chart-card">
-<h3>${title}</h3>
-<p class="chart-readout">${peakLine(points)}</p>
-${renderLineChart({
-  title: `${title} for ${path}`,
-  description: `Line chart of ${label.toLowerCase()} of ${path}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
-  current: points,
-  previous,
-  format,
-  axis: formatNumber,
+${renderChartCard({
+  heading: html`<h3>${title}</h3>
+`,
+  readout: peakLine(points),
+  chart: renderLineChart({
+    title: `${title} for ${path}`,
+    description: `Line chart of ${label.toLowerCase()} of ${path}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+    current: points,
+    previous,
+    format,
+    axis: formatNumber,
+  }),
+  legend: html`${renderLegend(lineItems(points, previous))}
+`,
+  table: renderComparisonTable({
+    caption: `${title} for ${path}`,
+    period: noun === "month" ? "Month (UTC)" : "Day (UTC)",
+    measure: label,
+    current: points,
+    previous,
+    format,
+  }),
 })}
-${renderLegend(lineItems(points, previous))}
-<details>
-<summary>Figures</summary>
-${renderComparisonTable({
-  caption: `${title} for ${path}`,
-  period: noun === "month" ? "Month (UTC)" : "Day (UTC)",
-  measure: label,
-  current: points,
-  previous,
-  format,
-})}
-</details>
-</div>
 </section>`;
   return { markup, estimate };
 }

@@ -506,7 +506,7 @@ describe("references and escaping", () => {
       expect(body).not.toContain("//");
       expect(body).not.toContain("xmlns");
       expect(body).not.toMatch(/\sstyle=|<style|\son[a-z]+=/i);
-      expect(body).not.toMatch(/<script(?![^>]*\ssrc="\/assets\/hover\.js")[^>]*>/i);
+      expect(body).not.toMatch(/<script(?![^>]*\ssrc="\/assets\/vigia\.js")[^>]*>/i);
       expect(body).not.toMatch(/<script[^>]*>[^<]/i);
       for (const link of body.matchAll(/(?:href|src|action)="([^"]*)"/g)) {
         expect(link[1]).toMatch(/^\/(?!\/)/);
@@ -540,21 +540,22 @@ describe("assets", () => {
     expect(css.response.headers.get("content-type")).toMatch(/^text\/css/);
     expect(css.body).toContain(".scroll");
     expect(css.body).toContain(".gap");
-    const js = await get("/assets/hover.js");
+    const js = await get("/assets/vigia.js");
     expect(js.response.status).toBe(200);
     expect(js.response.headers.get("content-type")).toMatch(/^text\/javascript/);
-    expect(js.body).toContain("data-label");
+    expect(js.body).toContain("plotLeft");
+    expect((await get("/assets/hover.js")).response.status).toBe(404);
     for (const { body } of [css, js]) {
       expect(body).not.toMatch(/https?:|\/\/|@import|url\(/);
     }
     seedTraffic(fx.store, base());
     const page = (await get("/")).body;
     expect(page).toContain('<link rel="stylesheet" href="/assets/vigia.css">');
-    expect(page).toContain('<script src="/assets/hover.js" defer></script>');
+    expect(page).toContain('<script src="/assets/vigia.js" defer></script>');
   });
 
   test("R53: the assets carry the four headers for GET and HEAD, and the host and method checks apply", async () => {
-    for (const path of ["/assets/vigia.css", "/assets/hover.js"]) {
+    for (const path of ["/assets/vigia.css", "/assets/vigia.js"]) {
       for (const method of ["GET", "HEAD"]) {
         const r = fx.handler()(request(path, { method }));
         expect(r.status).toBe(200);
@@ -570,10 +571,16 @@ describe("assets", () => {
     expect((await get("/assets/other.css")).response.status).toBe(404);
   });
 
-  test("R44: the script reads labels and computes no figure", async () => {
-    const js = (await get("/assets/hover.js")).body;
-    expect(js).toContain("getAttribute");
-    expect(js).not.toMatch(/parseInt|parseFloat|Number\(|reduce|\+=/);
+  test("R85: the script holds no request and no number formatting or arithmetic on figures", async () => {
+    const js = (await get("/assets/vigia.js")).body;
+    expect(js).toContain("textContent");
+    expect(js).not.toMatch(
+      /fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|toFixed|toLocaleString|toPrecision|Intl|parseInt|parseFloat|Number\(|reduce|\+=|-=|Math\.(round|ceil|abs|pow|sqrt)/,
+    );
+    // Nothing is stored in the browser, and nothing is written as markup or as a style.
+    expect(js).not.toMatch(
+      /localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|\.styleb|setAttribute\("style"|eval|new Function/,
+    );
   });
 });
 
@@ -1006,12 +1013,12 @@ describe("traffic tab chart", () => {
     const visits = peak("visits");
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(body).toContain(
-      `<p class="chart-readout">Peak: ${visits.day}, ${formatNumber(visits.value)} visits</p>`,
+      `<p class="chart-readout" aria-live="polite" data-served="Peak: ${visits.day}, ${formatNumber(visits.value)} visits">Peak: ${visits.day}, ${formatNumber(visits.value)} visits</p>`,
     );
     const bytes = peak("bytes");
     const sized = await getTraffic("/site/example.com?range=30d&measure=bytes");
     expect(sized.body).toContain(
-      `<p class="chart-readout">Peak: ${bytes.day}, ${formatBytes(bytes.value)}</p>`,
+      `<p class="chart-readout" aria-live="polite" data-served="Peak: ${bytes.day}, ${formatBytes(bytes.value)}">Peak: ${bytes.day}, ${formatBytes(bytes.value)}</p>`,
     );
     // The readout comes before the chart, and the table is in a disclosure that is closed as served.
     expect(body.indexOf('class="chart-readout"')).toBeLessThan(
@@ -1027,7 +1034,9 @@ describe("traffic tab chart", () => {
   test("R84: with nothing stored in the range the readout says so", async () => {
     seedTraffic(fx.store, base({ sites: ["blog.example.com"] }));
     const { body } = await getTraffic("/site/example.com?range=30d");
-    expect(body).toContain('<p class="chart-readout">No data in this range</p>');
+    expect(body).toContain(
+      '<p class="chart-readout" aria-live="polite" data-served="No data in this range">No data in this range</p>',
+    );
     expect(body).not.toContain("Peak:");
   });
 
@@ -1061,8 +1070,8 @@ describe("traffic tab chart", () => {
     expect(css).toMatch(/\.line-chart path\.then \{[^}]*stroke-dasharray/);
     expect(css).toMatch(/\.line-chart path\.now \{[^}]*stroke: var\(--accent\)/);
     expect(css).not.toMatch(/\.line-chart path\.now \{[^}]*dasharray/);
-    // The script leaves the chart alone: its readout is the served one.
-    expect((await get("/assets/hover.js")).body).toContain(":not(.line-chart)");
+    // The script reads every chart that carries its plot bounds, the line chart too.
+    expect((await get("/assets/vigia.js")).body).toContain("svg[data-plot-left]");
   });
 });
 

@@ -4,7 +4,14 @@ import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
-import { ownLabel, renderLegend, renderSeriesChart, renderSeriesTable } from "./chart";
+import {
+  ownLabel,
+  peakOfSeries,
+  renderChartCard,
+  renderLegend,
+  renderSeriesChart,
+  renderSeriesTable,
+} from "./chart";
 import { dueEnd } from "./due";
 import { emptyNote, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -95,25 +102,28 @@ function pathBlock(
 </tbody>
 </table>
 </div>
-${renderLegend([
-  { cls: "c2xx", label: "successful" },
-  { cls: "c5xx", label: "failed" },
-])}
-${renderSeriesChart({
-  title: `Requests for ${name}, per ${noun}`,
-  description: `Stacked bar chart of successful and failed requests for ${name}, one bar per ${noun}. The same figures follow as a table.`,
-  series: [
-    { name: "successful", cls: "c2xx", points: succeeded },
-    { name: "failed", cls: "c5xx", points: failed },
-  ],
-})}
-${renderSeriesTable({
-  caption: `Requests for ${name} per ${noun}`,
-  period: resolution === "month" ? "Month (UTC)" : "Day (UTC)",
-  series: [
-    { name: "successful", points: succeeded },
-    { name: "failed", points: failed },
-  ],
+${renderChartCard({
+  readout: peakOfSeries([{ points: succeeded }, { points: failed }]),
+  chart: renderSeriesChart({
+    title: `Requests for ${name}, per ${noun}`,
+    description: `Stacked bar chart of successful and failed requests for ${name}, one bar per ${noun}. The same figures follow as a table.`,
+    series: [
+      { name: "successful", cls: "c2xx", points: succeeded },
+      { name: "failed", cls: "c5xx", points: failed },
+    ],
+  }),
+  legend: html`${renderLegend([
+    { cls: "c2xx", label: "successful" },
+    { cls: "c5xx", label: "failed" },
+  ])}\n`,
+  table: renderSeriesTable({
+    caption: `Requests for ${name} per ${noun}`,
+    period: resolution === "month" ? "Month (UTC)" : "Day (UTC)",
+    series: [
+      { name: "successful", points: succeeded },
+      { name: "failed", points: failed },
+    ],
+  }),
 })}
 `,
   };

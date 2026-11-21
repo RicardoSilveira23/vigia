@@ -3,7 +3,14 @@
 import { floorDay, HOUR_MS } from "../collection/window";
 import { percent } from "./bots";
 import { datasetUnavailable, dayWindow, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
-import { ownLabel, renderChart, renderTable, type Threshold } from "./chart";
+import {
+  ownLabel,
+  peakOf,
+  renderChart,
+  renderChartCard,
+  renderTable,
+  type Threshold,
+} from "./chart";
 import { dueEnd } from "./due";
 import { emptyNote, NOT_DUE_NOTE, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -187,27 +194,45 @@ function bucketSections(
     markup: html`<section id="bytes">
 <h2>Bytes served</h2>
 <p>Bytes served to visitors, one bar per ${noun}, from stored hours summed per ${noun}. Decimal units: 1 kB is 1,000 bytes; the chart axis is drawn in ${BYTE_UNITS[unit]?.name ?? "B"}, and each figure in the table is written in its own unit.</p>
-${renderChart({
-  title: `Bytes served, ${site}, per ${noun}`,
-  description: `Bar chart of bytes served for ${site}, one bar per ${noun}. The same figures follow as a table.`,
-  points: bytes,
-  format: bytesFormat,
-  axis: axisText,
+${renderChartCard({
+  readout: peakOf(bytes, bytesFormat),
+  chart: renderChart({
+    title: `Bytes served, ${site}, per ${noun}`,
+    description: `Bar chart of bytes served for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+    points: bytes,
+    format: bytesFormat,
+    axis: axisText,
+  }),
+  table: renderTable({
+    caption: `Bytes served per ${noun}`,
+    period,
+    measure: "Bytes served",
+    points: bytes,
+    format: bytesFormat,
+  }),
 })}
-${renderTable({ caption: `Bytes served per ${noun}`, period, measure: "Bytes served", points: bytes, format: bytesFormat })}
 </section>
 <section id="cache-ratio">
 <h2>Cache hit ratio</h2>
 <p>Cached requests over all requests, as a percentage, one bar per ${noun}. A ${noun} with no requests has no ratio and shows as a gap.</p>
-${renderChart({
-  title: `Cache hit ratio, ${site}, per ${noun}`,
-  description: `Bar chart of the cache hit ratio for ${site}, one bar per ${noun}. The same figures follow as a table.`,
-  points: ratio,
-  format: ratioFormat,
-  axis: percentage,
-  axisMax: 100,
+${renderChartCard({
+  readout: peakOf(ratio, ratioFormat),
+  chart: renderChart({
+    title: `Cache hit ratio, ${site}, per ${noun}`,
+    description: `Bar chart of the cache hit ratio for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+    points: ratio,
+    format: ratioFormat,
+    axis: percentage,
+    axisMax: 100,
+  }),
+  table: renderTable({
+    caption: `Cache hit ratio per ${noun}`,
+    period,
+    measure: "Cache hit ratio",
+    points: ratio,
+    format: ratioFormat,
+  }),
 })}
-${renderTable({ caption: `Cache hit ratio per ${noun}`, period, measure: "Cache hit ratio", points: ratio, format: ratioFormat })}
 </section>`,
   };
 }
@@ -357,15 +382,18 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
         ? ""
         : `, with the published good threshold of ${m.threshold.label.slice(6)} as a line`;
     return html`<h3>${m.label}</h3>
-${m.threshold === null ? html`<p>${NO_THRESHOLD_NOTE}</p>\n` : null}${renderChart({
-  title,
-  description: `Bar chart of the 75th percentile of ${m.label} for ${site}, one bar per ${resolution}${line}. The same figures follow as a table.`,
-  points,
-  format,
-  axis: m.text,
-  ...(m.threshold === null ? {} : { threshold: m.threshold }),
+${m.threshold === null ? html`<p>${NO_THRESHOLD_NOTE}</p>\n` : null}${renderChartCard({
+  readout: peakOf(points, format),
+  chart: renderChart({
+    title,
+    description: `Bar chart of the 75th percentile of ${m.label} for ${site}, one bar per ${resolution}${line}. The same figures follow as a table.`,
+    points,
+    format,
+    axis: m.text,
+    ...(m.threshold === null ? {} : { threshold: m.threshold }),
+  }),
+  table: renderTable({ caption: title, period, measure: "75th percentile", points, format }),
 })}
-${renderTable({ caption: title, period, measure: "75th percentile", points, format })}
 `;
   });
   return {

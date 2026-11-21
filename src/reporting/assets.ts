@@ -2,7 +2,7 @@
 // and the one script. The look is recorded in docs/design.md.
 
 export const CSS_PATH = "/assets/vigia.css";
-export const SCRIPT_PATH = "/assets/hover.js";
+export const SCRIPT_PATH = "/assets/vigia.js";
 export const MARK_PATH = "/assets/mark.svg";
 
 /** The lighthouse: tower, lantern and roof, one wide beam to the right, on a ground line. One shape on a 16 px grid. */
@@ -157,11 +157,6 @@ thead th + th { text-align: right; }
 thead th { position: sticky; top: 0; z-index: 1; background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
 main > section > .scroll thead th { background: var(--bg); }
 
-.card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-.card h3 { margin: 0; }
-.card .sub { margin: 4px 0 0; }
-.card .scroll { height: 176px; max-height: none; margin-top: 8px; border-top: 1px solid var(--line); }
-.card caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 24px; margin: 8px 0 4px; padding: 0; color: var(--muted); font-size: 13px; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 8px; }
 .dot { flex: none; width: 10px; height: 10px; background: var(--accent); border-radius: 50%; }
@@ -214,10 +209,8 @@ svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: a
 .state.warn { fill: var(--warn); }
 .state.bad { fill: var(--bad); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.readout { min-height: 24px; margin: 0; color: var(--muted); font-size: 13px; }
 
 svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; overflow: visible; }
-.card > svg[role="img"] { max-width: none; }
 .grid line { stroke: var(--line); }
 .axis line { stroke: var(--line2); }
 .axis text, text.threshold-label { fill: var(--muted); font-size: 12px; stroke: none; }
@@ -268,8 +261,16 @@ div.tile:hover { background: var(--card); }
 .t-series { grid-row: 5; align-self: end; }
 .chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .chart-card h3 { margin: 0; }
-section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; line-height: 20px; }
+/* R83: the readout keeps one height while it is read; a reading longer than two lines scrolls inside it. */
+section .chart-readout { height: 40px; overflow-y: auto; max-width: none; margin: 4px 0 8px; line-height: 20px; }
 .chart-card > svg[role="img"] { max-width: none; }
+/* R83: a vertical swipe on a plot still scrolls the page; the guide line is shown by the script through its display attribute. */
+.chart-card > svg { touch-action: pan-y; }
+.guide { stroke: var(--text); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* R86: the field and the empty row are made by the script; the status is read aloud, not seen. */
+.filter { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; color: var(--muted); font-size: 13px; }
+.filter-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.no-match td { color: var(--muted); text-align: left; }
 .chart-card .legend { min-height: 48px; }
 .chart-card summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 .chart-card summary:hover { background: var(--hover); }
@@ -291,9 +292,6 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
 .dot.k-lone { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
 .dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
 
-@media (hover: none) {
-  .readout { display: none; }
-}
 @media (max-width: 699px) {
   .range-control details form { flex-wrap: nowrap; }
   .range-control details label { flex: 1 1 0; min-width: 0; }
@@ -303,13 +301,14 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
   .axis text, text.threshold-label { font-size: 22px; }
 }
 @media (min-width: 700px) {
-  section .chart-readout { min-height: 20px; }
+  section .chart-readout { height: 20px; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   nav[aria-label="Range"] { grid-template-columns: 176px auto 176px; grid-template-areas: "earlier pick later"; justify-content: start; }
   nav[aria-label="Range"] select { flex: none; width: 192px; }
   .range-control details label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
   .range-control details button { flex: none; }
   input { width: auto; }
+  .filter { flex-direction: row; align-items: center; gap: 8px; }
 }
 @media (min-width: 1000px) {
   .change-row { grid-template-columns: minmax(0, 1fr) 160px 210px 250px; grid-template-areas: "path site views delta"; gap: 0 12px; }
@@ -324,32 +323,108 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
   svg.spark[role="img"] { width: 120px; }
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .chart-card .legend { min-height: 24px; }
-  .card { display: grid; grid-template-columns: minmax(0, 1fr) 272px; grid-template-rows: auto auto auto auto 24px; column-gap: 24px; }
-  .card > h3 { grid-area: 1 / 1; }
-  .card > .sub { grid-area: 2 / 1; }
-  .card > .legend { grid-area: 3 / 1; }
-  .card > svg { grid-area: 4 / 1; }
-  .card > .readout { grid-area: 5 / 1; }
-  .card > .scroll { grid-area: 1 / 2 / -1 / 3; height: auto; margin-top: 0; padding-left: 16px; contain: size; border-top: 0; border-left: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
 `;
 
-/** Shows the label a bar already carries; it computes no figure. */
-export const SCRIPT = `for (const svg of document.querySelectorAll("svg[role=img]:not(.spark):not(.line-chart)")) {
-  const readout = document.createElement("p");
-  readout.className = "readout";
-  svg.insertAdjacentElement("afterend", readout);
-  const show = (event) => {
-    const bar = event.target.closest("[data-label]");
-    readout.textContent = bar ? bar.getAttribute("data-label") : "";
+/**
+ * R83, R85, R86: the one script. It computes no figure and sends no request: what it shows is text
+ * already in the page, a table row or the served readout line; it counts and compares only
+ * positions, rows and typed text. Styling is by classes and the `hidden` and `display` attributes.
+ */
+export const SCRIPT = `const text = (node) => node.textContent.trim();
+
+for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
+  const card = svg.closest(".chart-card");
+  const readout = card && card.querySelector(".chart-readout");
+  const guide = svg.querySelector(".guide");
+  const rows = card ? card.querySelectorAll("tbody tr") : [];
+  if (!readout || !guide || rows.length === 0) continue;
+  const heads = card.querySelectorAll("thead th");
+  const left = +svg.dataset.plotLeft;
+  const width = +svg.dataset.plotWidth;
+  const last = rows.length - 1;
+  let at = -1;
+  const read = (row) => {
+    const cells = row.querySelectorAll("td");
+    const parts = [];
+    cells.forEach((cell, i) => {
+      const named = heads[i + 1].dataset.read;
+      const name = named !== undefined ? named : cells.length > 1 ? text(heads[i + 1]) : "";
+      parts.push(name === "" ? text(cell) : name + " " + text(cell));
+    });
+    return text(row.querySelector("th")) + ": " + parts.join(", ");
   };
-  svg.addEventListener("mouseover", show);
-  svg.addEventListener("focusin", show);
-  svg.addEventListener("mouseleave", () => {
-    readout.textContent = "";
+  const show = (i) => {
+    at = i;
+    readout.textContent = read(rows[i]);
+    const x = left + ((i + 0.5) * width) / rows.length;
+    guide.setAttribute("x1", x);
+    guide.setAttribute("x2", x);
+    guide.setAttribute("display", "inline");
+  };
+  const restore = () => {
+    at = -1;
+    readout.textContent = readout.dataset.served;
+    guide.setAttribute("display", "none");
+  };
+  const point = (event) => {
+    const box = svg.getBoundingClientRect();
+    const inside = ((event.clientX - box.left) * svg.viewBox.baseVal.width) / box.width - left;
+    if (!(inside >= 0 && inside < width)) return;
+    show(Math.floor((inside * rows.length) / width));
+  };
+  svg.tabIndex = 0;
+  svg.addEventListener("pointerdown", point);
+  svg.addEventListener("pointermove", point);
+  svg.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse") restore();
   });
+  svg.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") restore();
+    else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, last));
+    else if (event.key === "ArrowLeft") show(at < 0 ? last : Math.max(at - 1, 0));
+    else return;
+    event.preventDefault();
+  });
+}
+
+for (const box of document.querySelectorAll("[data-filter]")) {
+  const body = box.querySelector("tbody");
+  if (!body) continue;
+  const rows = Array.from(body.rows);
+  const label = document.createElement("label");
+  label.className = "filter";
+  label.append("Filter " + box.dataset.filter);
+  const input = document.createElement("input");
+  input.type = "search";
+  input.autocomplete = "off";
+  label.append(input);
+  const status = document.createElement("span");
+  status.className = "filter-status";
+  status.setAttribute("role", "status");
+  box.before(label, status);
+  const none = body.insertRow();
+  none.className = "no-match";
+  none.hidden = true;
+  none.setAttribute("aria-hidden", "true");
+  const cell = none.insertCell();
+  cell.colSpan = rows[0].cells.length;
+  cell.textContent = "No row matches";
+  input.addEventListener("input", () => {
+    const typed = input.value.toLowerCase();
+    const found = rows.filter((row) => text(row.cells[0]).toLowerCase().includes(typed));
+    for (const row of rows) row.hidden = !found.includes(row);
+    none.hidden = found.length > 0;
+    status.textContent = found.length > 0 ? "" : "No row matches";
+  });
+}
+
+for (const select of document.querySelectorAll('nav[aria-label="Range"] form select')) {
+  const form = select.form;
+  for (const button of form.querySelectorAll("button")) button.hidden = true;
+  select.addEventListener("change", () => form.requestSubmit());
 }
 `;
