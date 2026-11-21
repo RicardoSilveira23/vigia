@@ -1,0 +1,16 @@
+.git
+.github
+.claude
+node_modules
+tests
+docs
+**/*.test.ts
+data
+/config.json
+/vigia.config.json
+.env
+.env.*
+*.md
+compose.example.yaml
+Dockerfile
+.dockerignore

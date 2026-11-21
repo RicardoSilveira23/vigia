@@ -23,3 +23,13 @@ jobs:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
       - run: bun run check
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build -t vigia .
+      # Not run as the program: that would start the collector against the live API.
+      - run: test "$(docker run --rm --entrypoint id vigia -u)" != 0

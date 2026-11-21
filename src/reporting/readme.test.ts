@@ -33,7 +33,8 @@ describe("README", () => {
     for (const text of [readme, config]) {
       for (const match of text.matchAll(/\b([a-z0-9-]+(?:\.[a-z0-9-]+)+)\b/g)) {
         const name = match[1] as string;
-        if (/\.(json|md|ts|xml)$/.test(name) || /^\d+(\.\d+)+$/.test(name)) continue;
+        if (/\.(json|md|ts|xml|yaml|sqlite|txt)$/.test(name) || /^\d+(\.\d+)+$/.test(name))
+          continue;
         expect(name).toMatch(/(^|\.)example\.com$/);
       }
     }
