@@ -72,10 +72,16 @@ function seedChurned(
 
 export function seedAll(store: Store, from: Date, to: Date): void {
   // Hourly rows run up to the last whole hour, so that no collected hour of today is missing.
+  // The last site lacks that last hour, so the overview times the search for the first gap.
   const hourlyTo = new Date(
     Math.floor(Math.min(Date.now(), to.getTime() + DAY_MS) / HOUR_MS) * HOUR_MS,
   );
-  seedTraffic(store, { sites: SITES, from, to: hourlyTo, zoneFrom: from, zoneTo: to });
+  const [gapped, ...whole] = [...SITES].reverse();
+  seedTraffic(store, { sites: whole.reverse(), from, to: hourlyTo, zoneFrom: from, zoneTo: to });
+  if (gapped !== undefined) {
+    const gapTo = new Date(hourlyTo.getTime() - HOUR_MS);
+    seedTraffic(store, { sites: [gapped], from, to: gapTo, zoneFrom: from, zoneTo: to });
+  }
   const stable = (prefix: string, count: number) =>
     Array.from({ length: count }, (_, i) => ({ value: `${prefix}${i}`, perDay: 1000 - i * 4 }));
   for (const [index, site] of SITES.entries()) {
