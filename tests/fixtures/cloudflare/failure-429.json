@@ -1,0 +1,4 @@
+{
+  "status": 429,
+  "body": { "success": false, "errors": [{ "code": 971, "message": "example too many requests" }] }
+}
