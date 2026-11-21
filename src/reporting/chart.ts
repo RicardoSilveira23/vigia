@@ -1,6 +1,14 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
 import { html, type SafeHtml } from "./escape";
-import { changeText, formatNumber, formatPoint, NO_DATA, NOT_YET, type Point } from "./series";
+import {
+  changeText,
+  formatNumber,
+  formatPoint,
+  markChange,
+  NO_DATA,
+  NOT_YET,
+  type Point,
+} from "./series";
 import { renderStateMark, stateOfClass } from "./state-mark";
 
 const WIDTH = 640;
@@ -306,9 +314,14 @@ export function renderSparkline(input: {
 }
 
 /** The legend of the Traffic line chart: the two lines, then only the marks its points really use. */
-export function lineItems(current: readonly Point[], hasPrevious: boolean): LegendItem[] {
+export function lineItems(
+  current: readonly Point[],
+  previous: readonly Point[] | null,
+): LegendItem[] {
   const items: LegendItem[] = [{ cls: "k-now", label: "This period" }];
-  if (hasPrevious) items.push({ cls: "k-before", label: "Period before" });
+  // The dashed line is drawn only where the preceding range has a bucket with data.
+  if (previous?.slice(0, current.length).some((p) => p.value !== null))
+    items.push({ cls: "k-before", label: "Period before" });
   const drawn = current.filter((p) => !p.pending && p.value !== null);
   if (drawn.some((p) => p.estimate)) items.push({ cls: "k-marker", label: "estimate" });
   if (drawn.some((p) => p.partial)) items.push({ cls: "k-dash", label: "partial" });
@@ -383,7 +396,8 @@ export function renderLineChart(input: {
   readonly axis?: (value: number) => string;
 }): SafeHtml {
   const { current } = input;
-  const previous = input.previous ?? [];
+  // Buckets are paired by index: a preceding bucket past the last current one is not drawn.
+  const previous = (input.previous ?? []).slice(0, current.length);
   const largest = Math.max(
     0,
     ...current.map((p) => p.value ?? 0),
@@ -393,14 +407,24 @@ export function renderLineChart(input: {
   const x = (i: number) => n(LEFT + (i + 0.5) * step);
   const y = (value: number) => (largest === 0 ? BASE : n(BASE - (value / largest) * PLOT_H));
   const width = n(Math.max(step * 0.8, 0.5));
+  // Hourly ranges have many buckets close together: the markers shrink with the step.
+  const radius = n(Math.min(5, Math.max(1.5, step / 3)));
   const boxes: SafeHtml[] = [];
   const markers: SafeHtml[] = [];
   for (const [i, point] of current.entries()) {
     if (point.pending || point.value === null) {
       const box = bar(point, n(LEFT + i * step + (step - width) / 2), width, largest, input.format);
       boxes.push(html`${box}\n`);
-    } else if (point.estimate) {
-      markers.push(html`<circle class="marker" cx="${x(i)}" cy="${y(point.value)}" r="5" />\n`);
+    } else {
+      // A partial bucket that starts a run has no dashed segment into it: it gets a dashed marker.
+      const lone = point.partial && current[i - 1]?.value == null;
+      if (point.estimate || lone) {
+        const kind = `marker${lone ? " partial" : ""}`;
+        const label = `${point.label}: ${(input.format ?? formatPoint)(point)}`;
+        markers.push(
+          html`<circle class="${kind}" cx="${x(i)}" cy="${y(point.value)}" r="${radius}" data-label="${label}" />\n`,
+        );
+      }
     }
   }
   const now = strokes(
@@ -454,7 +478,7 @@ export function renderComparisonTable(input: {
       if (p.pending) change = NOT_YET;
       else if (p.value === null) change = NO_DATA;
       else if (before === undefined || before.value === null) change = "no earlier data";
-      else change = changeText(p.value, before.value);
+      else change = markChange(changeText(p.value, before.value), p.estimate, p.partial);
     }
     return html`<tr><th scope="row">${p.label}</th><td>${format(p)}</td><td>${earlier}</td><td>${change}</td></tr>\n`;
   });

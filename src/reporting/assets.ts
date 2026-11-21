@@ -259,6 +259,7 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
 .line-chart path.now.partial { stroke-dasharray: 2 4; }
 .line-chart path.then { stroke: var(--neutral); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .line-chart .marker { fill: var(--card); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.line-chart .marker.partial { stroke-dasharray: 2 2; }
 .dot.k-now, .dot.k-before, .dot.k-dash { width: 16px; height: 0; background: none; border-radius: 0; }
 .dot.k-now { border-top: 2px solid var(--accent); }
 .dot.k-before { border-top: 2px dashed var(--neutral); }

@@ -210,6 +210,13 @@ export function pairedChange(
   return { text, partial: paired.pairs < paired.dueUnits };
 }
 
+/** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
+export function markChange(text: string, estimate: boolean, partial: boolean): string {
+  if (!/^[+-]?\d/.test(text)) return text;
+  if (estimate) return `~${text} (${partial ? "estimate, partial" : "estimate"})`;
+  return partial ? `${text} (partial)` : text;
+}
+
 /** R29: the change against the preceding range, as text. */
 export function changeText(
   current: number | null,

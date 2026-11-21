@@ -359,9 +359,12 @@ describe("gaps, UTC and estimates", () => {
     // The line of the range is two strokes, one on each side of the gap, and no stroke reaches it.
     const now = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
     expect(count(now, /M/g)).toBe(2);
-    expect(count(now, /[ML]/g)).toBe(29);
+    // 28 vertices are solid; the segment into today, which is unfinished, is dashed.
+    expect(count(now, /[ML]/g)).toBe(28);
+    expect(body).toContain('<path class="now partial"');
+    // No vertex of a line with data reaches the baseline, where only a zero sits.
+    expect(now).not.toMatch(/ 192(?=[ L]|$)/);
     expect(body).toContain('<li><span class="dot k-gap"></span>no data</li>');
-    expect(body).not.toContain("bar zero");
     const day = expectedBucket(options, "example.com", "visits", "2024-01-09");
     expect(body).toContain(`<th scope="row">2024-01-09</th><td>${fmt(day)}</td>`);
   });
@@ -442,7 +445,7 @@ describe("without scripting", () => {
         const value = expectedBucket(options, "example.com", m.key, hour);
         expect(value).not.toBeNull();
         expect(site.body).toContain(
-          `<th scope="row">${hour.slice(0, 10)} ${hour.slice(11, 16)}</th><td>${fmtOf(m.key, value)}</td>`,
+          `<th scope="row">${hour.slice(0, 10)} ${hour.slice(11, 16)}</th><td>${fmtOf(m.key, value)}${t === DUE.getTime() ? " (partial)" : ""}</td>`,
         );
       }
       // One chart with its table, and a series in each of the four tiles.
@@ -468,8 +471,11 @@ describe("without scripting", () => {
     const rows = count(body, /<tr><th scope="row">\d{4}-\d{2}-\d{2}<\/th>/g);
     expect(rows).toBe(90);
     const line = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
-    expect(count(line, /[ML]/g)).toBe(rows);
+    // Today is unfinished: its segment is dashed, the rest is one stroke.
+    expect(count(line, /[ML]/g)).toBe(rows - 1);
     expect(count(line, /M/g)).toBe(1);
+    const dashed = /<path class="now partial" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
+    expect(count(dashed, /[ML]/g)).toBe(2);
     expect(body).not.toContain("data-label");
   });
 
@@ -632,7 +638,9 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial\)<\/td>/);
     // An hour with nothing stored stays a gap.
     const hourly = (await getTraffic("/site/example.com?range=24h")).body;
-    expect(hourly).not.toContain("(partial)");
+    // Only the last hour, which is not yet due, is partial.
+    expect(count(hourly, /<td>[\d,]+ \(partial\)<\/td>/g)).toBe(1);
+    expect(hourly).toMatch(/<th scope="row">2024-01-15 11:00<\/th><td>[\d,]+ \(partial\)<\/td>/);
   });
 
   test("R39: hours and days not yet due are not collected yet: neither gap nor partial", async () => {
@@ -643,9 +651,11 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(body).not.toMatch(/<th scope="row">2024-01-1[6-9]<\/th><td>no data/);
     expect(count(body, /<rect class="pending"/g)).toBe(5);
     expect(body).toContain('<li><span class="dot k-pending"></span>not yet collected</li>');
-    // Today holds every hour that is due, so it is complete.
-    expect(body).toMatch(/<th scope="row">2024-01-15<\/th><td>[\d,]+<\/td>/);
-    expect(body).not.toContain("(partial)");
+    // Today holds the hours that are due but is not over: partial, with its change marked.
+    expect(body).toMatch(
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial\)<\/td><td>[\d,]+<\/td><td>[+-]?[\d.]+% \(partial\)<\/td>/,
+    );
+    expect(count(body, /\(partial\)<\/td>/g)).toBe(2);
     expect(body).not.toContain('<rect class="gap"');
   });
 
@@ -929,7 +939,7 @@ describe("traffic tab chart", () => {
     expect(chart).toContain('<path class="area"');
     expect(chart).toContain('<path class="then"');
     expect(chart).toContain('<path class="now"');
-    expect(legendWords(plain.body)).toEqual(["This period", "Period before"]);
+    expect(legendWords(plain.body)).toEqual(["This period", "Period before", "partial"]);
     expect(chart).not.toContain("<circle");
     expect(chart).not.toContain("<rect");
 
@@ -1116,5 +1126,63 @@ describe("measure in the address", () => {
       '<a href="/site/example.com?range=24h&amp;tab=pages&amp;measure=bytes">24 hours</a>',
     );
     expect(pages).not.toContain('class="tile"');
+  });
+});
+
+describe("traffic tab chart, edges", () => {
+  test("R39: the unfinished current bucket is dashed into, marked partial in the table, and its change is marked", async () => {
+    seedTraffic(fx.store, base());
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    expect(body).toMatch(
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial\)<\/td><td>[\d,]+<\/td><td>[+-][\d.]+% \(partial\)<\/td>/,
+    );
+    expect(body).toMatch(
+      /<th scope="row">2024-01-14<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td>[+-][\d.]+%<\/td>/,
+    );
+    expect(count(lineChart(body), /<path class="now partial"/g)).toBe(1);
+    expect(body).toContain("Peak:");
+  });
+
+  test("R66: a preceding range with more buckets than the range stays inside the chart and the table", async () => {
+    seedTraffic(fx.store, base({ from: new Date("2022-01-01T00:00:00Z") }));
+    const { body } = await getTraffic("/site/example.com?from=2023-07-01&to=2023-12-31");
+    const chart = lineChart(body);
+    const rows = count(body, /<tr><th scope="row">\d{4}-\d{2}<\/th>/g);
+    expect(rows).toBe(6);
+    const xs = [...chart.matchAll(/<path class="(?:now|then|area)" d="([^"]*)"/g)]
+      .flatMap((m) => [...(m[1] ?? "").matchAll(/[ML]([\d.]+) /g)])
+      .map((m) => Number(m[1]));
+    expect(xs.length).toBeGreaterThan(0);
+    expect(Math.max(...xs)).toBeLessThanOrEqual(632);
+    const then = /<path class="then" d="([^"]*)"/.exec(chart)?.[1] ?? "";
+    expect(count(then, /[ML]/g)).toBe(rows);
+  });
+
+  test("R39: a partial first bucket gets a dashed marker, and the legend names partial", async () => {
+    seedTraffic(fx.store, base({ from: new Date("2022-06-01T00:00:00Z") }));
+    const { body } = await getTraffic("/site/example.com?range=12m");
+    expect(count(lineChart(body), /<circle class="marker partial"/g)).toBeGreaterThanOrEqual(1);
+    expect(legendWords(body)).toContain("partial");
+  });
+
+  test("R66: the legend names the period before only when its line is drawn", async () => {
+    seedTraffic(fx.store, base({ from: new Date("2023-12-20T00:00:00Z") }));
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    expect(lineChart(body)).not.toContain('class="then"');
+    expect(legendWords(body)).not.toContain("Period before");
+  });
+
+  test("R41: an estimate bucket's marker carries its label, its change is marked, and dense markers are small", async () => {
+    seedTraffic(fx.store, base({ sampledDays: [{ site: "example.com", day: "2024-01-10" }] }));
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    expect(lineChart(body)).toMatch(/<circle class="marker" [^>]*data-label="2024-01-10: ~/);
+    expect(body).toMatch(
+      /<th scope="row">2024-01-10<\/th><td>~[\d,]+ \(estimate\)<\/td><td>[\d,]+<\/td><td>~[+-][\d.]+% \(estimate\)<\/td>/,
+    );
+    fx.close();
+    fx = fixture();
+    seedTraffic(fx.store, base({ sampledDays: [{ site: "example.com", day: "2024-01-10" }] }));
+    const hourly = await getTraffic("/site/example.com?range=7d");
+    expect(hourly.body).toMatch(/<circle class="marker" [^>]*r="1\.5"/);
   });
 });

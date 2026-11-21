@@ -37,6 +37,7 @@ import {
   type HourFigures,
   keyLength,
   type MeasureKey,
+  markChange,
   NO_DATA,
   type Paired,
   type Point,
@@ -168,13 +169,6 @@ ${renderChart({
 ${renderTable({ caption: `${title} per ${NOUN[resolution]}`, period: PERIOD[resolution], measure, points })}
 </div>
 `;
-}
-
-/** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
-function markChange(text: string, estimate: boolean, partial: boolean): string {
-  if (!/^[+-]?\d/.test(text)) return text;
-  if (estimate) return `~${text} (${partial ? "estimate, partial" : "estimate"})`;
-  return partial ? `${text} (partial)` : text;
 }
 
 interface Totals {
@@ -614,6 +608,11 @@ export function renderTrafficTab(
   const noun = NOUN[range.resolution];
   const title = `${chosen.tile.label} per ${noun}`;
   const previous = range.previous === null ? null : chosen.previousPoints;
+  // The unfinished last bucket is partial: its figure will still grow.
+  const open = finishedCount(chosen.points, range, t.dueLimit);
+  const shown = chosen.points.map((p, i) =>
+    i >= open && !p.pending && p.value !== null ? { ...p, partial: true } : p,
+  );
   const bytes = chosen.tile.key === "bytes";
   const text = bytes ? formatBytes : formatNumber;
   const format = (p: Point) => formatPointWith(p, text);
@@ -623,23 +622,23 @@ export function renderTrafficTab(
 ${figures.map((f) => renderTile(f, t, range, site, tabHref(path, query, query.tab, f.tile.name), f.tile.name === query.measure))}</ul>
 <div class="chart-card">
 <h3>${title}</h3>
-<p class="chart-readout">${peakLine(chosen.points, chosen.tile)}</p>
+<p class="chart-readout">${peakLine(shown, chosen.tile)}</p>
 ${renderLineChart({
   title: `${title} for ${site}`,
   description: `Line chart of ${chosen.tile.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
-  current: chosen.points,
+  current: shown,
   previous,
   format,
   axis: text,
 })}
-${renderLegend(lineItems(chosen.points, previous !== null))}
+${renderLegend(lineItems(shown, previous))}
 <details>
 <summary>Figures</summary>
 ${renderComparisonTable({
   caption: `${title} for ${site}`,
   period: PERIOD[range.resolution],
   measure: chosen.tile.label,
-  current: chosen.points,
+  current: shown,
   previous,
   format,
 })}
