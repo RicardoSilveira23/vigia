@@ -167,6 +167,21 @@ function plan(): { route: string; range: string; path: string }[] {
       }
     }
   }
+  // R70: a range that ends on an earlier day reads differently from one that ends now; the budget
+  // is for 30 days, so one stepped page of each kind is timed at 30 days.
+  const end = new Date(Math.floor(Date.now() / DAY_MS) * DAY_MS - 30 * DAY_MS)
+    .toISOString()
+    .slice(0, 10);
+  const stepped = `range=30d&end=${end}`;
+  pages.push({ route: "/?end", range: "30d", path: `/?${stepped}` });
+  for (const site of SITES) {
+    pages.push({ route: `/site/${site}?end`, range: "30d", path: `/site/${site}?${stepped}` });
+    pages.push({
+      route: `/site/${site}?end&tab=health`,
+      range: "30d",
+      path: `/site/${site}?${stepped}&tab=health`,
+    });
+  }
   pages.push({ route: "/status", range: "-", path: "/status" });
   pages.push({ route: "/health", range: "-", path: "/health" });
   return pages;
