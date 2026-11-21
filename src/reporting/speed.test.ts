@@ -422,6 +422,16 @@ describe("Speed and cache", () => {
     expect(metricRefused(`www.${SITE}: LCP unavailable (x)`, SITE, "LCP")).toBe(false);
   });
 
+  test("R42: a site without a tag keeps the missing-tag note beside an all-site refusal", async () => {
+    traffic();
+    fx.run({ dataset: "browser_vitals", reason: "LCP unavailable: field not offered" });
+    const blocks = section((await get()).body, "vitals")
+      .split("<h3>")
+      .slice(1);
+    expect(blocks.map((b) => b.includes(UNAVAILABLE_NOTE))).toEqual([true, false, false, false]);
+    for (const block of blocks.slice(1)) expect(block).toContain(NO_VITALS_NOTE);
+  });
+
   test("R42: run notes name a refused metric for one site or for all", () => {
     const notes = `${SITE}: LCP, INP, CLS unavailable (x); blog.${SITE}: unavailable (y); page load time unavailable: z`;
     expect(metricRefused(notes, SITE, "LCP")).toBe(true);
