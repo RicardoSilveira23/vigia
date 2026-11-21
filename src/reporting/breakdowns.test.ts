@@ -211,6 +211,69 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
+  test("R42: a plan refusal logged as a failed run shows the note on pages, referrers and countries", async () => {
+    for (const dataset of ["browser_paths", "browser_referrers", "daily_countries"]) {
+      fx.run({
+        dataset,
+        outcome: "failed",
+        reason: "rumPageloadEventsAdaptiveGroups cannot be queried: disabled",
+      });
+    }
+    const { response, body } = await get();
+    expect(response.status).toBe(200);
+    for (const id of ["pages", "referrers", "countries"]) {
+      expect(section(body, id)).toContain(UNAVAILABLE_NOTE);
+      expect(section(body, id)).not.toContain(NO_DATA_NOTE);
+    }
+    expect(section(body, "traffic")).toContain("<table>");
+  });
+
+  test("R42: a later successful run clears a plan refusal, and other failures are not shown as one", async () => {
+    fx.run({
+      dataset: "browser_paths",
+      outcome: "failed",
+      reason: "x cannot be queried: field-unavailable (y)",
+    });
+    await fx.clock.sleep(1000);
+    fx.run({ dataset: "browser_paths" });
+    fx.run({
+      dataset: "browser_referrers",
+      outcome: "failed",
+      reason: "x cannot be queried: too-old",
+    });
+    const { body } = await get();
+    expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
+    expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
+  });
+
+  test("R32: an empty browser result still lists the top edge paths", async () => {
+    seed("path", [
+      { value: "/a", perDay: 10 },
+      { value: "/b", perDay: 30 },
+    ]);
+    seed("browser_path", []);
+    const { body } = await get();
+    expect(
+      rows(section(body, "pages"))
+        .slice(1)
+        .map((r) => r[0]),
+    ).toEqual(["/b", "/a"]);
+  });
+
+  test("R32: a partial browser result lists browser-ranked rows, then the top edge paths, without duplicates", async () => {
+    seed("path", [
+      { value: "/a", perDay: 10 },
+      { value: "/b", perDay: 30 },
+      { value: "/c", perDay: 20 },
+    ]);
+    seed("browser_path", [{ value: "/a", perDay: 2 }]);
+    const { body } = await get();
+    const table = rows(section(body, "pages")).slice(1);
+    expect(table.map((r) => r[0])).toEqual(["/a", "/b", "/c"]);
+    expect(table[0]).toEqual(["/a", total(10), total(2)]);
+    expect(table[1]).toEqual(["/b", total(30), NOT_LISTED]);
+  });
+
   test("R41: sampled rows mark their figures as estimates and the page says so", async () => {
     seed("path", [{ value: "/a", perDay: 10 }], { sampled: true });
     const { body } = await get();

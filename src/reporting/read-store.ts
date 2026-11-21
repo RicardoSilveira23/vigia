@@ -566,10 +566,18 @@ export function openReadStore(dataDir: string): ReportingStore {
       const ranking = (browserFirst ? browserSums : edgeSums) ?? edgeSums ?? browserSums;
       if (ranking === null) return { edge, browser, rows: [], other: null };
       const byte = (x: string, y: string) => Buffer.compare(Buffer.from(x), Buffer.from(y));
-      const values = [...ranking.values]
-        .sort((x, y) => y[1] - x[1] || byte(x[0], y[0]))
-        .slice(0, spec.limit)
-        .map(([value]) => value);
+      const top = (counted: Sums) =>
+        [...counted.values].sort((x, y) => y[1] - x[1] || byte(x[0], y[0])).map(([value]) => value);
+      const values = top(ranking).slice(0, spec.limit);
+      // R32: where the browser ranks but holds fewer values than the list, the most-viewed edge
+      // values not yet listed fill the remaining rows.
+      if (browserFirst && ranking === browserSums && edgeSums !== null) {
+        const listed = new Set(values);
+        for (const value of top(edgeSums)) {
+          if (values.length >= spec.limit) break;
+          if (!listed.has(value)) values.push(value);
+        }
+      }
       const rows = values.map((value) => ({
         value,
         edge: edgeSums === null ? null : (edgeSums.values.get(value) ?? null),

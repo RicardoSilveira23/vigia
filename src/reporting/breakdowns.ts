@@ -134,7 +134,8 @@ function buildView(
   const hasEdge = result.edge.complete > 0;
   const hasBrowser = result.browser.complete > 0;
   const unavailable = (dataset: string | null) =>
-    dataset !== null && datasetUnavailable(store, dataset, site, dataset === view.edgeDataset);
+    // Only read when neither source has data, so a refusal of either source explains the gap.
+    dataset !== null && datasetUnavailable(store, dataset, site, true);
   const notes: string[] = [];
   if (!hasEdge && !hasBrowser) {
     if (unavailable(view.browserDataset) || unavailable(view.edgeDataset))
