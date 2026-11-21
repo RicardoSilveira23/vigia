@@ -2,19 +2,11 @@ import type { Clock } from "../collection/clock";
 import { hourlyTotals } from "../collection/hourly";
 import { CSS, MARK, SCRIPT } from "./assets";
 import { html, type SafeHtml } from "./escape";
-import { type PageLook, renderPage } from "./layout";
-import {
-  carryLook,
-  DEFAULT_LOOK,
-  LOOK_CSS,
-  lookCssPath,
-  renderLookSwitch,
-  requestedLook,
-} from "./looks";
+import { renderPage } from "./layout";
 import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
 import { buildStatus, renderStatus } from "./status";
-import { rangeQuery, renderOverview, renderSiteTraffic, sitePath } from "./traffic";
+import { renderOverview, renderSiteTraffic } from "./traffic";
 
 export interface HandlerDeps {
   readonly sites: readonly string[];
@@ -68,33 +60,15 @@ function toResponse(page: Page, head: boolean): Response {
   return new Response(head ? null : page.body, { status: page.status, headers });
 }
 
-function htmlPage(
-  status: number,
-  title: string,
-  main: SafeHtml,
-  script = false,
-  look?: PageLook,
-): Page {
-  return { status, type: "html", body: renderPage(title, main, { script, look }).toString() };
+function htmlPage(status: number, title: string, main: SafeHtml, script = false): Page {
+  return { status, type: "html", body: renderPage(title, main, { script }).toString() };
 }
 
-type OkQuery = Extract<Query, { ok: true }>;
-
-/** A page shown in one of the candidate looks, with the switch; a look named in the URL stays on its links. */
-function lookedPage(
-  url: URL,
-  path: string,
-  query: OkQuery,
+function viewPage(
   title: string,
   view: { readonly main: SafeHtml; readonly script: boolean },
 ): Page {
-  const asked = requestedLook(url.searchParams);
-  const current = asked ?? DEFAULT_LOOK;
-  const page = htmlPage(200, title, view.main, view.script, {
-    css: lookCssPath(current),
-    switcher: renderLookSwitch(path, rangeQuery(query), current),
-  });
-  return asked === null ? page : { ...page, body: carryLook(page.body, asked) };
+  return htmlPage(200, title, view.main, view.script);
 }
 
 function generic(status: number, title: string, message: string): Page {
@@ -123,7 +97,7 @@ function rangeText(query: Extract<Query, { ok: true }>): string {
 function overview(deps: HandlerDeps, url: URL): Page {
   return queryOf(url, (query) => {
     const view = renderOverview(deps.store, deps.sites, query, deps.clock.now(), rangeText(query));
-    return lookedPage(url, "/", query, "Overview", view);
+    return viewPage("Overview", view);
   });
 }
 
@@ -140,7 +114,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
       rangeText(query),
       deps.watchedPaths ?? [],
     );
-    return lookedPage(url, sitePath(host), query, host, view);
+    return viewPage(host, view);
   });
 }
 
@@ -194,8 +168,6 @@ function route(deps: HandlerDeps, request: Request): Page {
       return found.name === "css"
         ? { status: 200, type: "css", body: CSS }
         : { status: 200, type: "js", body: SCRIPT };
-    case "look":
-      return { status: 200, type: "css", body: LOOK_CSS[found.id] };
     case "notFound":
       return generic(404, "Not found", "There is nothing at this address.");
   }

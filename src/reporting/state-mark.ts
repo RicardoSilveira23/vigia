@@ -1,0 +1,25 @@
+// Plain functions: no I/O. The marks of the three states, never by colour alone (R74): a shape on
+// a 10 px grid, followed by its word, which is visible or visually hidden.
+import { html, type SafeHtml } from "./escape";
+
+export type State = "good" | "warn" | "bad";
+
+const SHAPES: Readonly<Record<State, SafeHtml>> = {
+  good: html`<circle cx="5" cy="5" r="4.5" />`,
+  warn: html`<path d="M5 .5 9.5 9.5h-9z" />`,
+  bad: html`<rect x=".5" y=".5" width="9" height="9" />`,
+};
+
+/** A circle for good, a triangle for warning, a square for bad; the shape is drawn in the state's colour. */
+export function renderStateMark(state: State, word: string | SafeHtml, visible = true): SafeHtml {
+  return html`<svg class="state ${state}" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false">${SHAPES[state]}</svg>${
+    visible ? word : html`<span class="visually-hidden">${word}</span>`
+  }`;
+}
+
+/** The status classes of a chart that carry a state: their legend entry gets the mark in place of a dot. */
+export const STATUS_CLASS_STATE: Readonly<Record<string, State>> = {
+  c2xx: "good",
+  c4xx: "warn",
+  c5xx: "bad",
+};

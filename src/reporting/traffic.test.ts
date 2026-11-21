@@ -329,11 +329,11 @@ describe("without scripting", () => {
         expect(site.body).toContain(`<td>${fmt(value)}</td>`);
       }
     }
-    expect(count(site.body, /<svg/g)).toBe(3);
+    expect(count(site.body, /<svg role="img"/g)).toBe(3);
     expect(count(site.body, /<table/g)).toBe(3 + 1);
 
     const overview = await get("/?range=30d");
-    expect(count(overview.body, /<svg/g)).toBe(SITES.length * 3);
+    expect(count(overview.body, /<svg role="img"/g)).toBe(SITES.length * 3);
     expect(count(overview.body, /<caption>[^<]* per day<\/caption>/g)).toBe(SITES.length * 3);
     expect(count(overview.body, /<script[^>]*>[^<]/g)).toBe(0);
   });

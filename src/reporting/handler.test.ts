@@ -26,9 +26,6 @@ const ROUTES = [
   "/health",
   "/nothing-here",
   "/assets/mark.svg",
-  "/assets/look-a.css",
-  "/assets/look-b.css",
-  "/assets/look-c.css",
 ];
 
 /** The SVG namespace is an identifier, not a reference: the one string allowed to name a host. */
