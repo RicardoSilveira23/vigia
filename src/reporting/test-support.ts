@@ -1,0 +1,82 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { FakeClock } from "../collection/fakes";
+import {
+  type HourlyRow,
+  hourIso,
+  openStore,
+  type RunLogEntry,
+  type Store,
+} from "../collection/store";
+import { HOUR_MS } from "../collection/window";
+import { createHandler, type HandlerDeps } from "./handler";
+import { openReadStore, type ReportingStore } from "./read-store";
+
+export const SITES = ["example.com", "blog.example.com"] as const;
+export const ALLOWED = ["localhost", "127.0.0.1", "::1", "vigia.example.com"] as const;
+export const DATASET_NAMES = ["hourly_totals", "daily_paths", "zone_daily", "never_run"] as const;
+export const HOSTILE = `<script>alert(1)</script>"'</title>${String.fromCodePoint(0, 7, 0x202e)}`;
+
+export interface Fixture {
+  readonly dir: string;
+  readonly store: Store;
+  readonly reading: ReportingStore;
+  readonly clock: FakeClock;
+  handler(overrides?: Partial<HandlerDeps>): (request: Request) => Response;
+  /** Logs one run that ended at the fake clock's current time. */
+  run(entry: Partial<RunLogEntry> & { dataset: string }): void;
+  close(): void;
+}
+
+export function fixture(): Fixture {
+  const dir = mkdtempSync(join(tmpdir(), "vigia-reporting-"));
+  const store = openStore(dir);
+  const reading = openReadStore(dir);
+  const clock = new FakeClock();
+  return {
+    dir,
+    store,
+    reading,
+    clock,
+    handler: (overrides = {}) =>
+      createHandler({
+        sites: SITES,
+        allowedHosts: ALLOWED,
+        datasets: DATASET_NAMES,
+        store: reading,
+        clock,
+        ...overrides,
+      }),
+    run(entry) {
+      const at = clock.now().toISOString();
+      store.logRun({ startedAt: at, endedAt: at, outcome: "ok", reason: null, ...entry });
+    },
+    close() {
+      reading.close();
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    },
+  };
+}
+
+/** One site's hours from `from` up to, not including, `to`, leaving out the hours in `skip`. */
+export function hours(site: string, from: string, to: string, skip: readonly string[] = []) {
+  const rows: HourlyRow[] = [];
+  for (let t = Date.parse(from); t < Date.parse(to); t += HOUR_MS) {
+    const hour = hourIso(new Date(t));
+    if (skip.includes(hour)) continue;
+    rows.push({ site, hour, requests: 1, pageViews: 1, visits: 1, bytes: 1, cachedRequests: 0 });
+  }
+  return rows;
+}
+
+export function request(
+  path: string,
+  options: { method?: string; host?: string | null } = {},
+): Request {
+  const headers = new Headers();
+  const host = options.host === undefined ? "localhost" : options.host;
+  if (host !== null) headers.set("host", host);
+  return new Request(`http://localhost${path}`, { method: options.method ?? "GET", headers });
+}

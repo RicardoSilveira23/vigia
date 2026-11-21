@@ -11,6 +11,7 @@ import {
   startScheduler,
 } from "./collection";
 import { type Env, loadConfig, type ReadTextFile } from "./config";
+import { createHandler, openReadStore, type ReportingStore, startServer } from "./reporting";
 
 export interface AppDeps {
   readonly env: Env;
@@ -25,7 +26,7 @@ export type StartResult =
   | { readonly ok: false; readonly errors: readonly string[] };
 
 /**
- * Loads the settings, opens the store and starts the scheduler. Failing to do so (a bad setting,
+ * Loads the settings, opens the store, starts the web server and the scheduler. Failing to do so (a bad setting,
  * a store from a newer version) is a result, not a crash: the caller exits non-zero.
  */
 export function startApp(deps: AppDeps): StartResult {
@@ -46,6 +47,35 @@ export function startApp(deps: AppDeps): StartResult {
     return { ok: false, errors: ["VIGIA_DATA: the data store cannot be opened"] };
   }
 
+  let reading: ReportingStore;
+  let server: ReturnType<typeof startServer>;
+  try {
+    reading = openReadStore(config.dataDir);
+  } catch {
+    store.close();
+    return { ok: false, errors: ["VIGIA_DATA: the data store cannot be opened"] };
+  }
+  try {
+    server = startServer({
+      address: config.listen.address,
+      port: config.listen.port,
+      handler: createHandler({
+        sites: config.sites.map((site) => site.hostname),
+        allowedHosts: config.allowedHosts,
+        datasets: DATASETS.map((dataset) => dataset.name),
+        watchedScopes: config.watchedPaths.map((w) => `${w.site} ${w.path}`),
+        store: reading,
+        clock: deps.clock,
+      }),
+    });
+  } catch {
+    reading.close();
+    store.close();
+    return { ok: false, errors: ["listen: the address cannot be bound"] };
+  }
+  const shown = server.hostname.includes(":") ? `[${server.hostname}]` : server.hostname;
+  deps.log(`listening on ${shown}:${server.port}`);
+
   const client = createAnalyticsClient({
     token: config.token,
     fetch: deps.fetch,
@@ -65,7 +95,9 @@ export function startApp(deps: AppDeps): StartResult {
   return {
     ok: true,
     stop: async () => {
+      await server.stop();
       await scheduler.stop();
+      reading.close();
       store.close();
     },
   };

@@ -265,7 +265,32 @@ describe("loadConfig", () => {
       "listen.address: is required",
       "listen.port: is required",
     ]);
-    expect(errorsOf(changed({}, ["listen"]))).toEqual(["listen: is required"]);
+  });
+
+  test("R49: listen defaults to the loopback address and port 8787", () => {
+    const { env, read } = setup(changed({}, ["listen"]));
+    const result = loadConfig(env, read);
+    if (!result.ok) throw new Error("expected a config");
+    expect(result.config.listen).toEqual({ address: "127.0.0.1", port: 8787 });
+  });
+
+  test("R50: allowedHosts accepts IP literals, so ::1 can be listed", () => {
+    const { env, read } = setup(
+      changed({ allowedHosts: ["::1", "127.0.0.1", "vigia.example.com"] }),
+    );
+    const result = loadConfig(env, read);
+    if (!result.ok) throw new Error("expected a config");
+    expect(result.config.allowedHosts).toEqual(["::1", "127.0.0.1", "vigia.example.com"]);
+    expect(errorsOf(changed({ allowedHosts: ["[::1]"] }))).toEqual([
+      "allowedHosts[0]: must be a lowercase DNS host name or an IP address",
+    ]);
+  });
+
+  test("R50: allowedHosts defaults to the loopback names", () => {
+    const { env, read } = setup(changed({}, ["allowedHosts"]));
+    const result = loadConfig(env, read);
+    if (!result.ok) throw new Error("expected a config");
+    expect(result.config.allowedHosts).toEqual(["localhost", "127.0.0.1", "::1"]);
   });
 
   test("R2: validates allowed hosts and unknown top-level keys", () => {
@@ -274,7 +299,7 @@ describe("loadConfig", () => {
     ]);
     const hosts = ["ok.example.com", "Upper.example.com"];
     expect(errorsOf(changed({ allowedHosts: hosts }))).toEqual([
-      "allowedHosts[1]: must be a lowercase DNS host name",
+      "allowedHosts[1]: must be a lowercase DNS host name or an IP address",
     ]);
     expect(errorsOf(changed({ surprise: true }))).toEqual(["surprise: unknown key"]);
   });
