@@ -1,0 +1,24 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 1,
+              "dimensions": {
+                "clientRequestHTTPHost": "example.com",
+                "clientRequestPath": "/feed.xml",
+                "edgeResponseStatus": 502
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

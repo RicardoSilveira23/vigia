@@ -1,0 +1,35 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "t": [
+            {
+              "count": 11,
+              "dimensions": {
+                "countryName": "PT",
+                "date": "2024-01-15",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "sum": {
+                "visits": 5
+              }
+            },
+            {
+              "count": 5,
+              "dimensions": {
+                "countryName": "US",
+                "date": "2024-01-15",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "sum": {
+                "visits": 2
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

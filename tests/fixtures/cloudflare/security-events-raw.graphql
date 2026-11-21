@@ -1,0 +1,22 @@
+query SecurityEventsRaw($zoneTag: string, $start: Time, $end: Time) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      e: firewallEventsAdaptive(
+        limit: 10000
+        filter: { datetime_geq: $start, datetime_lt: $end }
+        orderBy: [datetime_ASC]
+      ) {
+        datetime
+        action
+        source
+        ruleId
+        rulesetId
+        description
+        clientRequestHTTPHost
+        clientRequestPath
+        edgeResponseStatus
+        sampleInterval
+      }
+    }
+  }
+}

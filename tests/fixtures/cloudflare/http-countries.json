@@ -1,0 +1,43 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 25,
+              "dimensions": {
+                "clientCountryName": "PT",
+                "clientRequestHTTPHost": "example.com"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 2
+              },
+              "count": 11,
+              "dimensions": {
+                "clientCountryName": "US",
+                "clientRequestHTTPHost": "example.com"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 6,
+              "dimensions": {
+                "clientCountryName": "DE",
+                "clientRequestHTTPHost": "blog.example.com"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

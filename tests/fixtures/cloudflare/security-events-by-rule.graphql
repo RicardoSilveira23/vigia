@@ -1,0 +1,31 @@
+query SecurityEventsByRule(
+  $zoneTag: string
+  $start: Time
+  $end: Time
+  $host: string
+  $action: string
+) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: firewallEventsAdaptiveByTimeGroups(
+        limit: 1000
+        filter: {
+          datetime_geq: $start
+          datetime_lt: $end
+          clientRequestHTTPHost: $host
+          action: $action
+        }
+        orderBy: [count_DESC]
+      ) {
+        count
+        avg {
+          sampleInterval
+        }
+        dimensions {
+          date
+          description
+        }
+      }
+    }
+  }
+}

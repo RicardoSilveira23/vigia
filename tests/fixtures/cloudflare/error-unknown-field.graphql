@@ -1,0 +1,15 @@
+query ErrorUnknownField($zoneTag: string, $start: Time, $end: Time) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: firewallEventsAdaptiveByTimeGroups(
+        limit: 10
+        filter: { datetime_geq: $start, datetime_lt: $end }
+      ) {
+        count
+        dimensions {
+          action
+        }
+      }
+    }
+  }
+}

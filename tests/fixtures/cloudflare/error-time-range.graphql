@@ -1,0 +1,14 @@
+query ErrorTimeRange($zoneTag: string, $startDate: Date) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: httpRequests1dGroups(limit: 400, filter: { date_geq: $startDate }) {
+        dimensions {
+          date
+        }
+        sum {
+          requests
+        }
+      }
+    }
+  }
+}

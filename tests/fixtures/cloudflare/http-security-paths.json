@@ -1,0 +1,49 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 2
+              },
+              "count": 12,
+              "dimensions": {
+                "clientRequestHTTPHost": "example.com",
+                "clientRequestPath": "/wp-login.php",
+                "securityAction": "block",
+                "securitySource": "firewallCustom"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 3,
+              "dimensions": {
+                "clientRequestHTTPHost": "blog.example.com",
+                "clientRequestPath": "/",
+                "securityAction": "block",
+                "securitySource": "firewallManaged"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 1,
+              "dimensions": {
+                "clientRequestHTTPHost": "example.com",
+                "clientRequestPath": "/.git/config",
+                "securityAction": "block",
+                "securitySource": "firewallCustom"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

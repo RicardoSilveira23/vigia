@@ -1,0 +1,33 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 6
+              },
+              "count": 6,
+              "dimensions": {
+                "clientRequestHTTPHost": "example.com",
+                "clientRequestPath": "/.env"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 2,
+              "dimensions": {
+                "clientRequestHTTPHost": "blog.example.com",
+                "clientRequestPath": "/old-post/"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

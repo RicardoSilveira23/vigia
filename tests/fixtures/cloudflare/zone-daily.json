@@ -1,0 +1,45 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "dimensions": {
+                "date": "2024-01-14"
+              },
+              "sum": {
+                "bytes": 2048000,
+                "cachedBytes": 1024000,
+                "cachedRequests": 40,
+                "pageViews": 30,
+                "requests": 120,
+                "threats": 5
+              },
+              "uniq": {
+                "uniques": 22
+              }
+            },
+            {
+              "dimensions": {
+                "date": "2024-01-15"
+              },
+              "sum": {
+                "bytes": 1536000,
+                "cachedBytes": 512000,
+                "cachedRequests": 25,
+                "pageViews": 18,
+                "requests": 90,
+                "threats": 2
+              },
+              "uniq": {
+                "uniques": 15
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

@@ -1,0 +1,33 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1.5
+              },
+              "count": 21,
+              "dimensions": {
+                "date": "2024-01-15",
+                "description": "Block scanner paths"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 2,
+              "dimensions": {
+                "date": "2024-01-15",
+                "description": "Example managed rule"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}
