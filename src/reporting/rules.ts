@@ -78,7 +78,10 @@ export const MEASURES = ["visits", "views", "requests", "bytes"] as const;
 export type MeasureName = (typeof MEASURES)[number];
 export const DEFAULT_MEASURE: MeasureName = "visits";
 
-export type QueryParameter = "range" | "from" | "to" | "end" | "tab" | "measure";
+export type QueryParameter = "range" | "from" | "to" | "end" | "tab" | "measure" | "page";
+
+/** R54: a path is at most this long. */
+export const MAX_PAGE_LENGTH = 1024;
 
 export type Query =
   | {
@@ -93,6 +96,8 @@ export type Query =
       readonly tab: TabName;
       /** The measure of the Traffic chart; `visits` when the address names none. */
       readonly measure: MeasureName;
+      /** R68: the path a site page is narrowed to; Traffic tab only, and not with a measure. */
+      readonly page: string | undefined;
     }
   | { readonly ok: false; readonly parameter: QueryParameter };
 
@@ -110,6 +115,16 @@ export function isCalendarDate(value: string): boolean {
   );
 }
 
+/** True for a path as `page` writes it: a leading `/`, at most 1024 characters, no control character. */
+export function isPagePath(value: string): boolean {
+  if (!value.startsWith("/") || value.length > MAX_PAGE_LENGTH) return false;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return false;
+  }
+  return true;
+}
+
 function isTab(value: string): value is TabName {
   return (TABS as readonly string[]).includes(value);
 }
@@ -124,11 +139,11 @@ function isRange(value: string): value is RangeName {
 
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
- * duplicates, then `range`, `from`, `to`, `end`, `tab`, `measure`. Other parameters are ignored.
+ * duplicates, then `range`, `from`, `to`, `end`, `tab`, `measure`, `page`. Other parameters are ignored.
  * `end` must be before the current UTC day, which `now` says; without `now` only its form is checked.
  */
 export function parseQuery(params: URLSearchParams, now?: Date): Query {
-  for (const name of ["range", "from", "to", "end", "tab", "measure"] as const) {
+  for (const name of ["range", "from", "to", "end", "tab", "measure", "page"] as const) {
     if (params.getAll(name).length > 1) return { ok: false, parameter: name };
   }
   const dates = parseRange(params);
@@ -150,11 +165,16 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
   if (measure.length > MAX_VALUE_LENGTH || !isMeasure(measure)) {
     return { ok: false, parameter: "measure" };
   }
-  return { ...dates, end, tab, measure };
+  const page = params.get("page") ?? undefined;
+  // R54: a path narrows the Traffic tab; another tab, or a measure, is not allowed with it.
+  if (page !== undefined && (!isPagePath(page) || tab !== DEFAULT_TAB || params.has("measure"))) {
+    return { ok: false, parameter: "page" };
+  }
+  return { ...dates, end, tab, measure, page };
 }
 
 type RangeQuery =
-  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure">
+  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure" | "page">
   | { readonly ok: false; readonly parameter: QueryParameter };
 
 function parseRange(params: URLSearchParams): RangeQuery {
