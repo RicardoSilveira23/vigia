@@ -831,4 +831,15 @@ describe("range form", () => {
     expect(css).toMatch(/main > form \.more \{ position: absolute;/);
     expect(css).not.toMatch(/\.more \{ display: none/);
   });
+
+  test("R76: only the overview's dates line reserves a height, so other pages keep theirs", async () => {
+    seedTraffic(fx.store, base());
+    for (const path of ["/", "/?range=24h", "/?range=all"]) {
+      expect((await get(path)).body).toContain('<h1>All sites</h1>\n<p class="dates">');
+    }
+    expect((await get("/site/example.com")).body).not.toContain('class="dates"');
+    const css = (await get("/assets/vigia.css")).body;
+    expect(css).toMatch(/main > p\.dates \{ min-height: 59px; \}/);
+    expect(css).not.toMatch(/h1 \+ p[^{]*\{[^}]*min-height/);
+  });
 });

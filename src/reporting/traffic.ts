@@ -506,7 +506,7 @@ export function renderOverview(
   const estimate = rows.some((r) => r.estimate);
   const looks = needsLook(rows.map((r) => ({ site: r.site, checks: r.checks })));
   const main = html`<h1>All sites</h1>
-<p>${rangeDates(range)}</p>
+<p class="dates">${rangeDates(range)}</p>
 ${renderRangeNav("/", query)}
 ${renderNeedsLook(looks, query)}
 ${estimateNote(estimate)}${
