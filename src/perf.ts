@@ -1,0 +1,255 @@
+// R46: `bun run perf`. Seeds five years for two sites in a temporary directory, serves them with
+// the real reporting side only (never the collector) and times every page. Exits 1 when a page at
+// 30 or 90 days, or a page without a range, is above 300 ms at p95; longer ranges are timed only.
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DATASETS } from "./collection";
+import { dayIso, openStore, type Store } from "./collection/store";
+import { DAY_MS } from "./collection/window";
+import {
+  BUDGETED_RANGES,
+  type Measured,
+  overBudget,
+  P95_BUDGET_MS,
+  percentile,
+} from "./perf-stats";
+import { createHandler, openReadStore, startServer } from "./reporting";
+import {
+  seedBreakdown,
+  seedRules,
+  seedStatuses,
+  seedTraffic,
+  seedVitals,
+  seedWatched,
+} from "./reporting/seed";
+
+const SITES = ["example.com", "blog.example.com"] as const;
+const HOST = "localhost";
+const YEARS = 5;
+const WARMUPS = 5;
+const REQUESTS = 50;
+/** The watched paths seeded for every site, as the configuration would list them. */
+const WATCHED = [
+  { path: "/", label: "Home" },
+  { path: "/blog/*", label: "Blog" },
+  { path: "/api/health", label: "Health" },
+] as const;
+
+/** One day of a list: the first `stable` values keep their name, the rest are new every day. */
+function churned(prefix: string, count: number, stable: number, dayIndex: number) {
+  const values: { value: string; requests: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const value = i < stable ? `${prefix}/${i}` : `${prefix}/${dayIndex}-${i}`;
+    values.push({ value, requests: 1000 - i * 4 + (dayIndex % 7) });
+  }
+  return values;
+}
+
+function seedChurned(
+  store: Store,
+  site: string,
+  breakdown: string,
+  from: Date,
+  to: Date,
+  count: number,
+): void {
+  const rows = [];
+  const days = [];
+  let index = 0;
+  for (let t = from.getTime(); t < to.getTime(); t += DAY_MS, index++) {
+    const day = dayIso(new Date(t));
+    let total = 500;
+    for (const v of churned(`/${breakdown}`, count, count / 2, index)) {
+      rows.push({ site, day, other: false, value: v.value, requests: v.requests, sampled: false });
+      total += v.requests;
+    }
+    rows.push({ site, day, other: true, value: "", requests: 500, sampled: false });
+    days.push({ site, day, total, sampled: false, complete: true });
+  }
+  store.writeDaily(breakdown, rows, days, undefined);
+}
+
+export function seedAll(store: Store, from: Date, to: Date): void {
+  seedTraffic(store, { sites: SITES, from, to, zoneFrom: from, zoneTo: to });
+  const stable = (prefix: string, count: number) =>
+    Array.from({ length: count }, (_, i) => ({ value: `${prefix}${i}`, perDay: 1000 - i * 4 }));
+  for (const site of SITES) {
+    // Browser sources, countries and cache: the same values every day.
+    for (const [breakdown, prefix, count] of [
+      ["browser_path", "/page/", 200],
+      ["browser_referrer", "https://ref.example.com/", 200],
+      ["browser_country", "C", 100],
+      ["country", "C", 100],
+      ["cache", "cache-", 100],
+    ] as const) {
+      seedBreakdown(store, {
+        site,
+        breakdown,
+        from,
+        to,
+        values: stable(prefix, count),
+        otherPerDay: 500,
+      });
+    }
+    // Lists with realistic churn: half of the values are new every day.
+    for (const [breakdown, count] of [
+      ["path", 200],
+      ["user_agent", 200],
+      ["path_404", 200],
+      ["path_5xx", 100],
+      ["security_path", 100],
+    ] as const) {
+      seedChurned(store, site, breakdown, from, to, count);
+    }
+    seedStatuses(store, {
+      site,
+      from,
+      to,
+      extraRows: Array.from({ length: 94 }, (_, i) => ({ value: `${600 + i}`, requests: 3 })),
+    });
+    seedRules(store, {
+      site,
+      from,
+      to,
+      rules: Array.from({ length: 100 }, (_, i) => ({ rule: `rule ${i}`, perDay: 50 + i })),
+    });
+    seedVitals(store, { site, from, to });
+    for (const { path: pattern } of WATCHED) {
+      seedWatched(store, { site, pattern, from, to });
+    }
+  }
+}
+
+async function timeOne(base: string, path: string): Promise<{ ms: number; bytes: number }> {
+  const start = performance.now();
+  const response = await fetch(`${base}${path}`, { headers: { Host: HOST } });
+  const body = await response.arrayBuffer();
+  const ms = performance.now() - start;
+  if (response.status !== 200) throw new Error(`${path}: status ${response.status}`);
+  return { ms, bytes: body.byteLength };
+}
+
+function plan(): { route: string; range: string; path: string }[] {
+  const pages: { route: string; range: string; path: string }[] = [];
+  for (const range of ["30d", "90d", "12m", "all"]) {
+    pages.push({ route: "/", range, path: `/?range=${range}` });
+    for (const site of SITES) {
+      pages.push({ route: `/site/${site}`, range, path: `/site/${site}?range=${range}` });
+    }
+  }
+  pages.push({ route: "/status", range: "-", path: "/status" });
+  pages.push({ route: "/health", range: "-", path: "/health" });
+  return pages;
+}
+
+function row(cells: readonly string[], widths: readonly number[]): string {
+  return cells.map((c, i) => c.padEnd(widths[i] ?? 0)).join("  ");
+}
+
+async function main(): Promise<number> {
+  const dir = mkdtempSync(join(tmpdir(), "vigia-perf-"));
+  const watched = SITES.flatMap((site) => WATCHED.map((w) => ({ site, ...w })));
+  // An interrupted run leaves no temporary store behind either.
+  const interrupted = () => {
+    rmSync(dir, { recursive: true, force: true });
+    process.exit(130);
+  };
+  process.once("SIGINT", interrupted);
+  process.once("SIGTERM", interrupted);
+  let server: ReturnType<typeof startServer> | undefined;
+  let reading: ReturnType<typeof openReadStore> | undefined;
+  try {
+    const now = new Date();
+    const to = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS);
+    const from = new Date(Date.UTC(to.getUTCFullYear() - YEARS, to.getUTCMonth(), to.getUTCDate()));
+    const seeding = performance.now();
+    const store = openStore(dir);
+    try {
+      seedAll(store, from, to);
+      store.logRun({
+        dataset: "hourly_totals",
+        startedAt: now.toISOString(),
+        endedAt: now.toISOString(),
+        outcome: "ok",
+        reason: null,
+      });
+    } finally {
+      store.close();
+    }
+    const seconds = ((performance.now() - seeding) / 1000).toFixed(1);
+    console.log(`seeded ${YEARS} years for ${SITES.length} sites in ${seconds} s`);
+
+    reading = openReadStore(dir);
+    server = startServer({
+      address: "127.0.0.1",
+      port: 0,
+      handler: createHandler({
+        sites: SITES,
+        allowedHosts: [HOST],
+        datasets: DATASETS.map((dataset) => dataset.name),
+        watchedScopes: watched.map((w) => `${w.site} ${w.path}`),
+        watchedPaths: watched,
+        store: reading,
+        clock: {
+          now: () => new Date(),
+          sleep: () => Promise.resolve(),
+          after: () => () => {},
+        },
+      }),
+    });
+    const base = `http://127.0.0.1:${server.port}`;
+    const results: Measured[] = [];
+    for (const page of plan()) {
+      for (let i = 0; i < WARMUPS; i++) await timeOne(base, page.path);
+      const samples: number[] = [];
+      let bytes = 0;
+      for (let i = 0; i < REQUESTS; i++) {
+        const one = await timeOne(base, page.path);
+        samples.push(one.ms);
+        bytes = one.bytes;
+      }
+      results.push({ route: page.route, range: page.range, samples, bytes });
+    }
+
+    const widths = [26, 5, 8, 8, 8, 9];
+    console.log(row(["route", "range", "p50 ms", "p95 ms", "max ms", "bytes"], widths));
+    for (const r of results) {
+      console.log(
+        row(
+          [
+            r.route,
+            r.range,
+            percentile(r.samples, 50).toFixed(1),
+            percentile(r.samples, 95).toFixed(1),
+            Math.max(...r.samples).toFixed(1),
+            String(r.bytes),
+          ],
+          widths,
+        ),
+      );
+    }
+    console.log(
+      `limit ${P95_BUDGET_MS} ms at p95 for ranges ${BUDGETED_RANGES.filter((r) => r !== "-").join(", ")} and pages without a range; the others are timed only`,
+    );
+    const failed = overBudget(results);
+    for (const r of failed) {
+      console.error(`over ${P95_BUDGET_MS} ms at p95: ${r.route} (${r.range})`);
+    }
+    return failed.length === 0 ? 0 : 1;
+  } finally {
+    try {
+      await server?.stop();
+    } finally {
+      try {
+        reading?.close();
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+        process.off("SIGINT", interrupted);
+        process.off("SIGTERM", interrupted);
+      }
+    }
+  }
+}
+
+if (import.meta.main) process.exit(await main());

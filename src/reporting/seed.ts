@@ -131,10 +131,11 @@ export function seedTraffic(store: Store, options: SeedOptions): void {
     store.writeHourly(rows, undefined);
   }
   for (const { site, day } of options.sampledDays ?? []) {
-    // A sampled marker for the day, written through the store's own interface.
+    // A sampled marker for the day, written through the store's own interface; its one request is
+    // the "other" row, so that the rows add up to the total.
     store.writeDaily(
       "path",
-      [],
+      [{ site, day, other: true, value: "", requests: 1, sampled: true }],
       [{ site, day, total: 1, sampled: true, complete: true }],
       undefined,
     );

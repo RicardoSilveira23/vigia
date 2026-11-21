@@ -253,21 +253,107 @@ ORDER BY day
 
 /** The complete days a source holds in a range: `?1` site, `?2` breakdown, `?3` first day, `?4` day after the last. */
 export const SOURCE_DAYS_SQL = `
-SELECT COUNT(*) AS complete, COALESCE(MAX(sampled), 0) AS sampled
+SELECT COUNT(*) AS complete, COALESCE(MAX(sampled), 0) AS sampled, COALESCE(SUM(total), 0) AS total
 FROM daily_days WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND complete = 1
 `;
 
 /**
- * Every value of a source summed over its complete days, in one pass over the covering read index
- * (migration 8); the "other" rows come apart from the values by `other`.
+ * The days of a source in the range that are not complete: their rows do not count. Every stored
+ * row has a day marker (both are written in one transaction), so leaving these days out leaves
+ * exactly the complete ones.
  */
-export const SOURCE_SUMS_SQL = `
-SELECT b.value AS value, b.other AS other, SUM(b.requests) AS n
-FROM daily_days d
-JOIN daily_breakdowns b ON b.site = d.site AND b.breakdown = d.breakdown AND b.day = d.day
-WHERE d.site = ?1 AND d.breakdown = ?2 AND d.day >= ?3 AND d.day < ?4 AND d.complete = 1
-GROUP BY b.value, b.other
+export const INCOMPLETE_DAYS_SQL = `
+SELECT day FROM daily_days
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND complete = 0
 `;
+
+/**
+ * The values of a source summed over its complete days, largest first, ties by byte order of the
+ * value; `?6` is how many, and is left out with `ordered` false (every value, in any order); `?5` is left out with `skipping` false. A long range is read from the index ordered by value
+ * (migration 9), where each sum is made as the index is read, with no temporary table of every
+ * value; a short range from the index ordered by day (migration 8).
+ */
+const TOP_VALUES_SQL: readonly string[] = [
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_read
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+GROUP BY value
+`,
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_read
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+  AND day NOT IN (SELECT value FROM json_each(?5))
+GROUP BY value
+`,
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_read
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+GROUP BY value ORDER BY n DESC, value LIMIT ?6
+`,
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_read
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+  AND day NOT IN (SELECT value FROM json_each(?5))
+GROUP BY value ORDER BY n DESC, value LIMIT ?6
+`,
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+GROUP BY value
+`,
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+  AND day NOT IN (SELECT value FROM json_each(?5))
+GROUP BY value
+`,
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+GROUP BY value ORDER BY n DESC, value LIMIT ?6
+`,
+  `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+  AND day NOT IN (SELECT value FROM json_each(?5))
+GROUP BY value ORDER BY n DESC, value LIMIT ?6
+`,
+];
+
+export function topValuesSql(byValue: boolean, ordered: boolean, skipping: boolean): string {
+  return TOP_VALUES_SQL[(byValue ? 4 : 0) + (ordered ? 2 : 0) + (skipping ? 1 : 0)] ?? "";
+}
+
+/** The sums of some values (`?6`, a JSON list) over the same days, from the index ordered by value. */
+export const SOURCE_VALUES_SQL = `
+SELECT value, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
+  AND value IN (SELECT value FROM json_each(?6))
+  AND day NOT IN (SELECT value FROM json_each(?5))
+GROUP BY value
+`;
+
+/** A list of at least this many values is read whole, not cut in the query. */
+export const WHOLE_LIST_FROM = 10_000;
+
+/** The order of two strings by their UTF-8 bytes, which is the order of their code points. */
+export function compareBytes(x: string, y: string): number {
+  if (x === y) return 0;
+  const n = Math.min(x.length, y.length);
+  for (let i = 0; i < n; i++) {
+    let a = x.charCodeAt(i);
+    let b = y.charCodeAt(i);
+    if (a === b) continue;
+    // Surrogates stand for code points above U+FFFF: they sort after U+E000 to U+FFFF.
+    if (a >= 0xd800) a += a >= 0xe000 ? -0x800 : 0x2000;
+    if (b >= 0xd800) b += b >= 0xe000 ? -0x800 : 0x2000;
+    return a - b;
+  }
+  return x.length - y.length;
+}
+
+/** From this many days on, a source is read from the index ordered by value: below it, by day is quicker. */
+export const BY_VALUE_FROM_DAYS = 300;
 
 /** The complete status days per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
 export const STATUS_DAYS_SQL = `
@@ -318,12 +404,6 @@ export const HAS_BREAKDOWN_SQL = `SELECT 1 AS found FROM daily_days WHERE breakd
 
 /** The stored value for an unknown country; the edge source stores the empty string. */
 export const NO_COUNTRY = "(none)";
-
-interface Sums {
-  readonly values: Map<string, number>;
-  /** Everything the source counted in the range, "other" rows included. */
-  readonly all: number;
-}
 
 export const MAX_GAP_RANGES = 20;
 
@@ -564,66 +644,119 @@ export function openReadStore(dataDir: string): ReportingStore {
     },
 
     breakdown(site, from, to, spec) {
-      const daysOf = (name: string | null): SourceDays => {
-        if (name === null) return { complete: 0, sampled: false };
+      const daysOf = (name: string | null) => {
+        if (name === null) return { complete: 0, sampled: false, total: 0 };
         const r = db.query(SOURCE_DAYS_SQL).get(site, name, from, to) as {
           complete: number;
           sampled: number;
+          total: number;
         };
-        return { complete: r.complete, sampled: r.sampled === 1 };
+        return { complete: r.complete, sampled: r.sampled === 1, total: r.total };
       };
-      const edge = daysOf(spec.edge);
-      const browser = daysOf(spec.browser);
-      // One pass per source: its values, and everything it counted with the "other" rows.
-      const sums = (name: string | null, days: SourceDays): Sums | null => {
-        if (name === null || days.complete === 0) return null;
-        const values = new Map<string, number>();
-        let all = 0;
-        const found = db.query(SOURCE_SUMS_SQL).all(site, name, from, to) as {
-          value: string;
-          other: number;
-          n: number;
-        }[];
-        for (const r of found) {
-          all += r.n;
-          if (r.other !== 0) continue;
-          const value = name === "country" && r.value === "" ? NO_COUNTRY : r.value;
-          values.set(value, (values.get(value) ?? 0) + r.n);
-        }
-        return { values, all };
-      };
-      const edgeSums = sums(spec.edge, edge);
-      const browserSums = sums(spec.browser, browser);
-      const browserFirst =
-        spec.rank === "browser" ? browser.complete >= edge.complete : edgeSums === null;
-      const ranking = (browserFirst ? browserSums : edgeSums) ?? edgeSums ?? browserSums;
+      const edgeDays = daysOf(spec.edge);
+      const browserDays = daysOf(spec.browser);
+      const edge = { complete: edgeDays.complete, sampled: edgeDays.sampled };
+      const browser = { complete: browserDays.complete, sampled: browserDays.sampled };
+      const hasEdge = spec.edge !== null && edge.complete > 0;
+      const hasBrowser = spec.browser !== null && browser.complete > 0;
+      const browserFirst = spec.rank === "browser" ? browser.complete >= edge.complete : !hasEdge;
+      // The source that ranks the values: the one the spec names, or the other when that has none.
+      const ranking =
+        (browserFirst && hasBrowser ? spec.browser : null) ??
+        (hasEdge ? spec.edge : null) ??
+        (hasBrowser ? spec.browser : null);
       if (ranking === null) return { edge, browser, rows: [], other: null };
-      const byte = (x: string, y: string) => Buffer.compare(Buffer.from(x), Buffer.from(y));
-      const top = (counted: Sums) =>
-        [...counted.values].sort((x, y) => y[1] - x[1] || byte(x[0], y[0])).map(([value]) => value);
-      const values = top(ranking).slice(0, spec.limit);
+
+      const spanDays = (Date.parse(to) - Date.parse(from)) / DAY_MS;
+      const skipped = (name: string) =>
+        (db.query(INCOMPLETE_DAYS_SQL).all(site, name, from, to) as { day: string }[]).map(
+          (r) => r.day,
+        );
+      // A value is counted under its shown name: the stored "" of a country shows as (none).
+      const counts = (name: string, found: { value: string; n: number }[]) => {
+        const map = new Map<string, number>();
+        for (const r of found) {
+          const value = name === "country" && r.value === "" ? NO_COUNTRY : r.value;
+          map.set(value, (map.get(value) ?? 0) + r.n);
+        }
+        return map;
+      };
+
+      const skippedRanking = skipped(ranking);
+      // A country list is cut after (none) is merged with the empty value, so it is read whole;
+      // so is a list with no practical limit, which is sorted below.
+      const whole = ranking === "country" || spec.limit >= WHOLE_LIST_FROM;
+      const skipping = skippedRanking.length > 0;
+      const topSql = topValuesSql(spanDays >= BY_VALUE_FROM_DAYS, !whole, skipping);
+      // The statement holds only the parameters it uses, up to its last.
+      const topArgs: (string | number | null)[] = [site, ranking, from, to];
+      if (skipping || !whole) topArgs.push(skipping ? JSON.stringify(skippedRanking) : null);
+      if (!whole) topArgs.push(spec.limit);
+      const ranked = counts(
+        ranking,
+        db.query(topSql).all(...topArgs) as { value: string; n: number }[],
+      );
+      const values = [...ranked]
+        .sort((x, y) => y[1] - x[1] || compareBytes(x[0], y[0]))
+        .slice(0, spec.limit)
+        .map(([value]) => value);
       // R32: where the browser ranks but holds fewer values than the list, the most-viewed edge
-      // values not yet listed fill the remaining rows.
-      if (browserFirst && ranking === browserSums && edgeSums !== null) {
+      // values not yet listed fill the remaining rows. The edge's top `limit` values hold at least
+      // that many that are not listed yet.
+      if (ranking === spec.browser && hasEdge && spec.edge !== null && values.length < spec.limit) {
+        const edgeName = spec.edge;
+        const skippedEdge = skipped(edgeName);
+        const edgeWhole = edgeName === "country" || spec.limit >= WHOLE_LIST_FROM;
+        const edgeSkipping = skippedEdge.length > 0;
+        const edgeArgs: (string | number | null)[] = [site, edgeName, from, to];
+        if (edgeSkipping || !edgeWhole)
+          edgeArgs.push(edgeSkipping ? JSON.stringify(skippedEdge) : null);
+        if (!edgeWhole) edgeArgs.push(spec.limit);
+        const edgeTop = counts(
+          edgeName,
+          db
+            .query(topValuesSql(spanDays >= BY_VALUE_FROM_DAYS, !edgeWhole, edgeSkipping))
+            .all(...edgeArgs) as { value: string; n: number }[],
+        );
         const listed = new Set(values);
-        for (const value of top(edgeSums)) {
+        for (const [value] of [...edgeTop].sort(
+          (x, y) => y[1] - x[1] || compareBytes(x[0], y[0]),
+        )) {
           if (values.length >= spec.limit) break;
           if (!listed.has(value)) values.push(value);
         }
       }
+
+      // Per source: its count of each of those values, and what they leave out of its total. The
+      // total is the sum of the stored day totals: a day's total is its values and its "other" row.
+      const source = (name: string | null, has: boolean, total: number) => {
+        if (name === null || !has) return null;
+        let own = ranked;
+        if (name !== ranking) {
+          const skip = JSON.stringify(skipped(name));
+          const stored =
+            name === "country" && values.includes(NO_COUNTRY) ? [...values, ""] : values;
+          own = counts(
+            name,
+            db.query(SOURCE_VALUES_SQL).all(site, name, from, to, skip, JSON.stringify(stored)) as {
+              value: string;
+              n: number;
+            }[],
+          );
+        }
+        let shown = 0;
+        for (const value of values) shown += own.get(value) ?? 0;
+        return { own, left: total - shown };
+      };
+      const edgeSource = source(spec.edge, hasEdge, edgeDays.total);
+      const browserSource = source(spec.browser, hasBrowser, browserDays.total);
       const rows = values.map((value) => ({
         value,
-        edge: edgeSums === null ? null : (edgeSums.values.get(value) ?? null),
-        browser: browserSums === null ? null : (browserSums.values.get(value) ?? null),
+        edge: edgeSource === null ? null : (edgeSource.own.get(value) ?? null),
+        browser: browserSource === null ? null : (browserSource.own.get(value) ?? null),
       }));
-      const left = (counted: Sums | null) => {
-        if (counted === null) return null;
-        let shown = 0;
-        for (const value of values) shown += counted.values.get(value) ?? 0;
-        return counted.all - shown;
-      };
-      const otherEdge = left(edgeSums);
-      const otherBrowser = left(browserSums);
+      const otherEdge = edgeSource === null ? null : edgeSource.left;
+      const otherBrowser = browserSource === null ? null : browserSource.left;
       const none = (otherEdge ?? 0) <= 0 && (otherBrowser ?? 0) <= 0;
       return {
         edge,

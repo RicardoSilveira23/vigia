@@ -8,7 +8,8 @@
     "lint": "biome check .",
     "test": "bun test",
     "check": "bun run typecheck && bun run lint && bun run test",
-    "start": "bun src/main.ts"
+    "start": "bun src/main.ts",
+    "perf": "bun src/perf.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
