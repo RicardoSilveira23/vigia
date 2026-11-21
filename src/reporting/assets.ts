@@ -145,22 +145,6 @@ thead th + th { text-align: right; }
 thead th { position: sticky; top: 0; z-index: 1; background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
 main > section > .scroll thead th { background: var(--bg); }
 
-.summary { max-height: none; margin: 0 0 16px; overflow: visible; }
-.summary table, .summary tbody { display: block; }
-.summary caption, .summary thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.summary tbody { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
-.summary tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: baseline; gap: 4px 12px; min-height: 104px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-.summary th, .summary td { padding: 0; border: 0; text-align: left; }
-.summary th { grid-area: 1 / 1 / 2 / 3; color: var(--muted); font-size: 13px; }
-.summary td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; font-size: 22px; font-weight: 600; line-height: 1.25; }
-.summary td:nth-child(4) { grid-area: 3 / 1; font-size: 13px; font-weight: 600; }
-.summary td:nth-child(3) { grid-area: 3 / 2; justify-self: end; color: var(--muted); font-size: 13px; }
-.summary td:nth-child(3)::before { content: "was "; }
-.summary tr.nopre td:nth-child(3) { display: none; }
-.summary tr.up td:nth-child(4)::before { content: "\\2197\\a0"; }
-.summary tr.down td:nth-child(4)::before { content: "\\2198\\a0"; }
-.summary tr.flat td:nth-child(4)::before { content: "\\2192\\a0"; }
-
 .card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .card h3 { margin: 0; }
 .card .sub { margin: 4px 0 0; }
@@ -243,6 +227,42 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .bar.seg.estimate { stroke-dasharray: 1 2; }
 .bar.seg.estimate.partial { stroke-dasharray: 4 2 1 2; }
 
+/* R65, R72, R76: four tiles of one size; picking one changes only the underline of the picked tile. */
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.tiles li { display: grid; }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 4px; min-height: 176px; padding: 12px 12px 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: 12px; text-decoration: none; }
+.tile:hover { background: var(--hover); }
+.tile[aria-current="true"] { border-bottom-color: var(--accent); }
+.t-label { color: var(--muted); font-size: 13px; }
+.t-figure { font-size: 22px; font-weight: 600; line-height: 1.25; }
+.t-marks { color: var(--muted); font-size: 12px; font-weight: 400; }
+.t-change { font-size: 13px; font-weight: 600; }
+.t-change.up::before { content: "\\2197\\a0"; }
+.t-change.down::before { content: "\\2198\\a0"; }
+.t-change.flat::before { content: "\\2192\\a0"; }
+.t-prev { color: var(--muted); font-size: 13px; }
+.t-series { align-self: end; margin-top: auto; }
+.chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.chart-card h3 { margin: 0; }
+section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; line-height: 20px; }
+.chart-card > svg[role="img"] { max-width: none; }
+.chart-card .legend { min-height: 48px; }
+.chart-card summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.chart-card summary:hover { background: var(--hover); }
+.chart-card details .scroll { max-height: 352px; border-top: 1px solid var(--line); }
+.chart-card caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.line-chart path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.line-chart path.area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
+.line-chart path.now { stroke: var(--accent); stroke-width: 2; }
+.line-chart path.now.partial { stroke-dasharray: 2 4; }
+.line-chart path.then { stroke: var(--neutral); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.line-chart .marker { fill: var(--card); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.dot.k-now, .dot.k-before, .dot.k-dash { width: 16px; height: 0; background: none; border-radius: 0; }
+.dot.k-now { border-top: 2px solid var(--accent); }
+.dot.k-before { border-top: 2px dashed var(--neutral); }
+.dot.k-dash { border-top: 2px dotted var(--accent); }
+.dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
+
 @media (hover: none) {
   .readout { display: none; }
 }
@@ -255,7 +275,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
   .axis text, text.threshold-label { font-size: 22px; }
 }
 @media (min-width: 700px) {
-  .summary tbody { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  section .chart-readout { min-height: 20px; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   main > form label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
   main > form button { flex: none; }
@@ -272,6 +292,8 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
   .c-visits, .c-pv, .c-req, .c-err, .c-lcp { text-align: right; }
   .site-row .prev { display: block; }
   svg.spark[role="img"] { width: 120px; }
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  .chart-card .legend { min-height: 24px; }
   .card { display: grid; grid-template-columns: minmax(0, 1fr) 272px; grid-template-rows: auto auto auto auto 24px; column-gap: 24px; }
   .card > h3 { grid-area: 1 / 1; }
   .card > .sub { grid-area: 2 / 1; }
@@ -286,7 +308,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 `;
 
 /** Shows the label a bar already carries; it computes no figure. */
-export const SCRIPT = `for (const svg of document.querySelectorAll("svg[role=img]:not(.spark)")) {
+export const SCRIPT = `for (const svg of document.querySelectorAll("svg[role=img]:not(.spark):not(.line-chart)")) {
   const readout = document.createElement("p");
   readout.className = "readout";
   svg.insertAdjacentElement("afterend", readout);

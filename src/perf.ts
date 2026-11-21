@@ -31,6 +31,8 @@ const WARMUPS = 5;
 const REQUESTS = 50;
 /** The tabs of a site page timed besides the default one (R64). */
 const TABS = ["pages", "visitors", "health"] as const;
+// The Traffic tab reads the chosen measure; `visits` is the page without a measure.
+const MEASURES = ["views", "requests", "bytes"] as const;
 /** The watched paths seeded for every site, as the configuration would list them. */
 export const WATCHED = [
   { path: "/", label: "Home" },
@@ -155,6 +157,10 @@ function plan(): { route: string; range: string; path: string }[] {
     for (const site of SITES) {
       // Each tab of a site page is timed on its own; the Traffic tab is the page without a tab.
       pages.push({ route: `/site/${site}`, range, path: `/site/${site}?range=${range}` });
+      for (const measure of MEASURES) {
+        const route = `/site/${site}?measure=${measure}`;
+        pages.push({ route, range, path: `/site/${site}?range=${range}&measure=${measure}` });
+      }
       for (const tab of TABS) {
         const route = `/site/${site}?tab=${tab}`;
         pages.push({ route, range, path: `/site/${site}?range=${range}&tab=${tab}` });

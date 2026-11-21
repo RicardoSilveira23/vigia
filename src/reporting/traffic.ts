@@ -1,7 +1,16 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
-import { renderChart, renderLegend, renderSparkline, renderTable, stateItems } from "./chart";
+import {
+  lineItems,
+  renderChart,
+  renderComparisonTable,
+  renderLegend,
+  renderLineChart,
+  renderSparkline,
+  renderTable,
+  stateItems,
+} from "./chart";
 import { readFigures } from "./check-figures";
 import {
   type Check,
@@ -18,30 +27,42 @@ import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { type Resolution, type ResolvedRange, resolutionForDays, resolveRange } from "./range";
 import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
-import { DEFAULT_TAB, type Query, type TabName } from "./rules";
+import { DEFAULT_MEASURE, DEFAULT_TAB, type MeasureName, type Query, type TabName } from "./rules";
 import {
   buildPoints,
   expectedHours,
+  formatNumber,
+  formatPointWith,
   formatValue,
   type HourFigures,
   keyLength,
+  type MeasureKey,
   NO_DATA,
   type Paired,
   type Point,
   pairedChange,
   pairHours,
 } from "./series";
+import { formatBytes } from "./speed";
 import { renderStateMark } from "./state-mark";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
 export const ESTIMATE_NOTE = "Estimates are marked ~ and (estimate).";
 
-const MEASURES = [
-  { key: "visits", label: "Visits" },
-  { key: "pageViews", label: "Page views" },
-  { key: "requests", label: "Requests" },
-] as const;
+/** R65: the four tiles, in order. `name` is the measure in the address, `key` the figure it reads. */
+const TILES: readonly {
+  readonly name: MeasureName;
+  readonly key: MeasureKey;
+  readonly label: string;
+  /** What one unit is called in the readout line; bytes carry their unit in the figure. */
+  readonly noun: string;
+}[] = [
+  { name: "visits", key: "visits", label: "Visits", noun: "visits" },
+  { name: "views", key: "pageViews", label: "Page views", noun: "page views" },
+  { name: "requests", key: "requests", label: "Requests", noun: "requests" },
+  { name: "bytes", key: "bytes", label: "Bytes served", noun: "" },
+];
 
 const ZONE_MEASURES = [
   { key: "requests", label: "Requests" },
@@ -73,18 +94,32 @@ export function sitePath(site: string): string {
   return `/site/${encodeURIComponent(site.toWellFormed())}`;
 }
 
-/** The query string that keeps the range in a link; the default range needs none. */
-export function rangeQuery(query: OkQuery): string {
-  if (query.range === "30d") return "";
-  if (query.range === "custom") return `?range=custom&from=${query.from}&to=${query.to}`;
-  return `?range=${query.range}`;
+function rangeParams(query: OkQuery): string[] {
+  if (query.range === "30d") return [];
+  if (query.range === "custom") return ["range=custom", `from=${query.from}`, `to=${query.to}`];
+  return [`range=${query.range}`];
 }
 
-/** R72: the address of a tab of a site with the range kept; the default tab adds no parameter. */
-export function tabHref(path: string, query: OkQuery, tab: TabName): string {
-  const range = rangeQuery(query);
-  if (tab === DEFAULT_TAB) return `${path}${range}`;
-  return `${path}${range === "" ? "?" : `${range}&`}tab=${tab}`;
+/** The query string that keeps the range in a link; the default range needs none. */
+export function rangeQuery(query: OkQuery): string {
+  const params = rangeParams(query);
+  return params.length === 0 ? "" : `?${params.join("&")}`;
+}
+
+/**
+ * R72: the address of a tab of a site with the range and the measure kept; a default tab or
+ * measure adds no parameter. `measure` names another measure for a tile link.
+ */
+export function tabHref(
+  path: string,
+  query: OkQuery,
+  tab: TabName,
+  measure: MeasureName = query.measure,
+): string {
+  const params = rangeParams(query);
+  if (tab !== DEFAULT_TAB) params.push(`tab=${tab}`);
+  if (measure !== DEFAULT_MEASURE) params.push(`measure=${measure}`);
+  return params.length === 0 ? path : `${path}?${params.join("&")}`;
 }
 
 /**
@@ -92,11 +127,11 @@ export function tabHref(path: string, query: OkQuery, tab: TabName): string {
  * dates that keeps it too.
  */
 export function renderRangeNav(path: string, query: OkQuery, tab: TabName = DEFAULT_TAB): SafeHtml {
-  const kept = tab === DEFAULT_TAB ? "" : `&tab=${tab}`;
+  const kept = `${tab === DEFAULT_TAB ? "" : `&tab=${tab}`}${query.measure === DEFAULT_MEASURE ? "" : `&measure=${query.measure}`}`;
   return html`<nav aria-label="Range">
 ${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}${kept}"${query.range === r.range ? html` aria-current="page"` : null}>${r.label}</a>\n`)}</nav>
 <form method="get" action="${path}">
-${tab === DEFAULT_TAB ? null : html`<input type="hidden" name="tab" value="${tab}">\n`}<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
+${tab === DEFAULT_TAB ? null : html`<input type="hidden" name="tab" value="${tab}">\n`}${query.measure === DEFAULT_MEASURE ? null : html`<input type="hidden" name="measure" value="${query.measure}">\n`}<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
 <label>To <input type="date" name="to" value="${query.to ?? ""}" required></label>
 <button type="submit">Show<span class="more"> custom range</span></button>
 </form>`;
@@ -133,11 +168,6 @@ ${renderChart({
 ${renderTable({ caption: `${title} per ${NOUN[resolution]}`, period: PERIOD[resolution], measure, points })}
 </div>
 `;
-}
-
-interface SiteTraffic {
-  readonly estimate: boolean;
-  readonly markup: SafeHtml;
 }
 
 /** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
@@ -209,64 +239,6 @@ function readTotals(store: ReportingStore, site: string, range: ResolvedRange, n
     paired,
     currentPartial,
   };
-}
-
-function siteTraffic(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  now: Date,
-): SiteTraffic {
-  const {
-    dueHour,
-    rows,
-    estimateDays,
-    current,
-    previous,
-    previousEstimate,
-    previousIncomplete,
-    paired,
-    currentPartial,
-  } = readTotals(store, site, range, now);
-  let estimate = false;
-  const summary: SafeHtml[] = [];
-  const charts: SafeHtml[] = [];
-  for (const m of MEASURES) {
-    const values = new Map(rows.map((r) => [r.key, r[m.key]]));
-    const hours = new Map(rows.map((r) => [r.key, r.hours]));
-    const points = buildPoints(range, range.resolution, values, estimateDays, hours, dueHour);
-    const total = current === null ? null : current[m.key];
-    const isEstimate = total !== null && points.some((p) => p.estimate && p.value !== null);
-    estimate ||= isEstimate;
-    const earlier = previous === null ? null : previous[m.key];
-    const none = range.previous === null ? "no preceding range" : null;
-    const figure = pairedChange(paired, m.key, total !== null, earlier !== null);
-    const change = markChange(figure.text, isEstimate || previousEstimate, figure.partial);
-    summary.push(
-      html`<tr class="${changeClass(figure.text, none !== null)}"><th scope="row">${m.label}</th><td>${formatValue(total, isEstimate, currentPartial)}</td><td>${none ?? formatValue(earlier, previousEstimate, previousIncomplete)}</td><td>${none ?? change}</td></tr>
-`,
-    );
-    charts.push(
-      series(
-        `${m.label}, ${site}`,
-        `${m.label.toLowerCase()} for ${site}`,
-        m.label,
-        range.resolution,
-        points,
-      ),
-    );
-  }
-  estimate ||= previousEstimate;
-  const markup = html`<div class="scroll summary">
-<table>
-<caption>Summary for ${site}</caption>
-<thead><tr><th scope="col">Measure</th><th scope="col">This range</th><th scope="col">Preceding range</th><th scope="col">Change</th></tr></thead>
-<tbody>
-${summary}</tbody>
-</table>
-</div>
-${charts}`;
-  return { estimate, markup };
 }
 
 function dayOf(date: Date): string {
@@ -517,18 +489,162 @@ ${rows.map((r) => r.markup)}</ul>
   return { main, script: true };
 }
 
-/** R65, R66: the Traffic tab: the summary tiles and one chart per measure. */
+/** The figure of a total or a bucket and its marks apart, so a tile can set the marks smaller. */
+function figureOf(
+  key: MeasureKey,
+  value: number | null,
+  estimate: boolean,
+  partial: boolean,
+): { readonly number: string; readonly marks: string } {
+  if (value === null) return { number: NO_DATA, marks: "" };
+  const text = key === "bytes" ? formatBytes(value) : formatNumber(value);
+  const marks = estimate ? (partial ? "estimate, partial" : "estimate") : partial ? "partial" : "";
+  return { number: estimate ? `~${text}` : text, marks: marks === "" ? "" : `(${marks})` };
+}
+
+type Tile = (typeof TILES)[number];
+
+/** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */
+function peakLine(points: readonly Point[], tile: Tile): string {
+  let best: Point | null = null;
+  for (const p of points) {
+    if (p.pending || p.value === null) continue;
+    if (best === null || p.value > (best.value ?? 0)) best = p;
+  }
+  if (best === null) return "No data in this range";
+  const f = figureOf(tile.key, best.value, best.estimate, best.partial);
+  const noun = tile.noun === "" ? "" : ` ${tile.noun}`;
+  return `Peak: ${best.label}, ${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
+}
+
+interface TileFigures {
+  readonly tile: Tile;
+  readonly points: readonly Point[];
+  readonly previousPoints: readonly Point[];
+  readonly estimate: boolean;
+  readonly total: number | null;
+  readonly earlier: number | null;
+  readonly change: { readonly text: string; readonly partial: boolean };
+}
+
+function marksOf(marks: string): SafeHtml | null {
+  return marks === "" ? null : html`<span class="t-marks"> ${marks}</span>`;
+}
+
+/** R65, R72: one tile: label, figure, change, the preceding figure and a small series, as a link. */
+function renderTile(
+  f: TileFigures,
+  t: Totals,
+  range: ResolvedRange,
+  site: string,
+  href: string,
+  current: boolean,
+): SafeHtml {
+  const none = range.previous === null;
+  const total = figureOf(f.tile.key, f.total, f.estimate, t.currentPartial);
+  const earlier = figureOf(f.tile.key, f.earlier, t.previousEstimate, t.previousIncomplete);
+  const change = markChange(f.change.text, f.estimate || t.previousEstimate, f.change.partial);
+  const count = finishedCount(f.points, range, t.dueLimit);
+  const spark = renderSparkline({
+    title: `${f.tile.label} per ${NOUN[range.resolution]} for ${site}`,
+    current: f.points.slice(0, count),
+    previous: f.previousPoints.slice(0, count),
+  });
+  return html`<li><a class="tile" href="${href}"${current ? html` aria-current="true"` : null}>
+<span class="t-label">${f.tile.label}</span>
+<span class="t-figure"><span class="t-num">${total.number}</span>${marksOf(total.marks)}</span>
+<span class="t-change ${changeClass(f.change.text, none)}"><span class="visually-hidden">Change: </span>${none ? "no preceding range" : change}</span>
+${!none && f.earlier !== null ? html`<span class="t-prev">vs <span class="t-num">${earlier.number}</span>${marksOf(earlier.marks)}</span>\n` : null}<span class="t-series">${spark}</span>
+</a></li>
+`;
+}
+
+/**
+ * R65, R66, R84: the Traffic tab: four tiles, each a link that sets the measure, and one card with
+ * the chosen measure as a line over the range before, its readout line, legend and figures.
+ */
 export function renderTrafficTab(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
   now: Date,
+  query: OkQuery,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const traffic = siteTraffic(store, site, range, now);
-  return {
-    estimate: traffic.estimate,
-    markup: html`<section id="traffic">
+  const t = readTotals(store, site, range, now);
+  const previousRows: readonly SeriesRow[] =
+    range.previous === null
+      ? []
+      : store.hourlySeries(
+          site,
+          range.previous.start,
+          range.previous.end,
+          keyLength(range.resolution),
+        );
+  const hours = new Map(t.rows.map((r) => [r.key, r.hours]));
+  let estimate = t.previousEstimate;
+  const figures = TILES.map((tile): TileFigures => {
+    const values = new Map(t.rows.map((r) => [r.key, r[tile.key]]));
+    const points = buildPoints(range, range.resolution, values, t.estimateDays, hours, t.dueHour);
+    const previousPoints =
+      range.previous === null
+        ? []
+        : buildPoints(
+            range.previous,
+            range.resolution,
+            new Map(previousRows.map((r) => [r.key, r[tile.key]])),
+            new Set(),
+          );
+    const total = t.current === null ? null : t.current[tile.key];
+    const earlier = t.previous === null ? null : t.previous[tile.key];
+    const isEstimate = total !== null && points.some((p) => p.estimate && p.value !== null);
+    estimate ||= isEstimate;
+    return {
+      tile,
+      points,
+      previousPoints,
+      estimate: isEstimate,
+      total,
+      earlier,
+      change: pairedChange(t.paired, tile.key, total !== null, earlier !== null),
+    };
+  });
+  const path = sitePath(site);
+  const chosen = figures.find((f) => f.tile.name === query.measure) ?? figures[0];
+  if (chosen === undefined) throw new Error("no tile");
+  const noun = NOUN[range.resolution];
+  const title = `${chosen.tile.label} per ${noun}`;
+  const previous = range.previous === null ? null : chosen.previousPoints;
+  const bytes = chosen.tile.key === "bytes";
+  const text = bytes ? formatBytes : formatNumber;
+  const format = (p: Point) => formatPointWith(p, text);
+  const markup = html`<section id="traffic">
 <h2>Traffic</h2>
-${traffic.markup}</section>`,
-  };
+<ul class="tiles">
+${figures.map((f) => renderTile(f, t, range, site, tabHref(path, query, query.tab, f.tile.name), f.tile.name === query.measure))}</ul>
+<div class="chart-card">
+<h3>${title}</h3>
+<p class="chart-readout">${peakLine(chosen.points, chosen.tile)}</p>
+${renderLineChart({
+  title: `${title} for ${site}`,
+  description: `Line chart of ${chosen.tile.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+  current: chosen.points,
+  previous,
+  format,
+  axis: text,
+})}
+${renderLegend(lineItems(chosen.points, previous !== null))}
+<details>
+<summary>Figures</summary>
+${renderComparisonTable({
+  caption: `${title} for ${site}`,
+  period: PERIOD[range.resolution],
+  measure: chosen.tile.label,
+  current: chosen.points,
+  previous,
+  format,
+})}
+</details>
+</div>
+</section>`;
+  return { markup, estimate };
 }

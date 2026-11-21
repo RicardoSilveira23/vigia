@@ -12,6 +12,7 @@ import {
   seedZoneFigures,
 } from "./seed";
 import { changeText, formatNumber } from "./series";
+import { formatBytes } from "./speed";
 import { type Fixture, fixture, HOSTILE, request, SITES } from "./test-support";
 import { ESTIMATE_NOTE } from "./traffic";
 
@@ -19,10 +20,11 @@ import { ESTIMATE_NOTE } from "./traffic";
 const NOW = new Date("2024-01-15T12:00:00Z");
 // The newest hour that is due: totals and changes stop here.
 const DUE = new Date(NOW.getTime() - HOUR_MS);
-const MEASURES: readonly { key: Measure; label: string }[] = [
-  { key: "visits", label: "Visits" },
-  { key: "pageViews", label: "Page views" },
-  { key: "requests", label: "Requests" },
+const MEASURES: readonly { key: Measure; label: string; name: string }[] = [
+  { key: "visits", label: "Visits", name: "visits" },
+  { key: "pageViews", label: "Page views", name: "views" },
+  { key: "requests", label: "Requests", name: "requests" },
+  { key: "bytes", label: "Bytes served", name: "bytes" },
 ];
 
 let fx: Fixture;
@@ -81,6 +83,38 @@ function rowText(body: string, site: string, query: string): string {
 
 function fmt(value: number | null): string {
   return value === null ? "no data" : formatNumber(value);
+}
+
+/** A figure as a tile writes it: a count, or decimal units for bytes. */
+function fmtOf(key: Measure, value: number | null): string {
+  return key === "bytes" && value !== null ? formatBytes(value) : fmt(value);
+}
+
+/** A figure as a tile writes it, as a pattern: a count with commas, or bytes with their unit. */
+const NUM = "[\\d,.]+(?: [kMG]?B)?";
+
+/** The text of one tile of the Traffic tab: tags and the series gone, the hidden labels kept. */
+function tileText(body: string, label: string): string {
+  for (const tile of body.matchAll(/<a class="tile"[^>]*>([\s\S]*?)<\/a>/g)) {
+    const inner = (tile[1] ?? "").replace(/<svg[\s\S]*?<\/svg>/g, "");
+    if (inner.includes(`<span class="t-label">${label}</span>`)) {
+      return inner
+        .replace(/<[^>]*>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+  }
+  return "";
+}
+
+/** The line chart of a page: the tiles' small series are not part of it. */
+function lineChart(body: string): string {
+  return /<svg class="line-chart"[\s\S]*?<\/svg>/.exec(body)?.[0] ?? "";
+}
+
+/** What a tile reads for a figure, its change and the preceding figure, without marks. */
+function tileOf(m: { key: Measure; label: string }, now: number | null, prev: number | null) {
+  return `${m.label} ${fmtOf(m.key, now)} Change: ${changeText(now, prev)} vs ${fmtOf(m.key, prev)}`;
 }
 
 describe("overview figures", () => {
@@ -196,19 +230,33 @@ describe("overview figures", () => {
     expect((await get("/?range=90d")).body).not.toContain('id="zone"');
   });
 
-  test("R29: a site page shows the same three measures in a Traffic section, for that site only", async () => {
+  test("R65: the Traffic tab shows four tiles with figure, change, preceding figure and a series", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { response, body } = await get("/site/blog.example.com?range=24h");
     expect(response.status).toBe(200);
     const traffic = section(body, "traffic");
-    expect(count(traffic, /<svg/g)).toBe(3);
+    expect(count(traffic, /<a class="tile"/g)).toBe(4);
+    // One small series in each tile, and one chart.
+    expect(count(traffic, /<svg class="spark"/g)).toBe(4);
+    expect(count(traffic, /<svg class="line-chart"/g)).toBe(1);
     const start = new Date(NOW.getTime() - DAY_MS);
+    const before = new Date(start.getTime() - DAY_MS);
     for (const m of MEASURES) {
-      const total = expectedTotal(options, "blog.example.com", m.key, start, DUE);
-      expect(traffic).toContain(`<th scope="row">${m.label}</th><td>${fmt(total)}</td>`);
+      const now = expectedTotal(options, "blog.example.com", m.key, start, DUE);
+      const prev = expectedTotal(
+        options,
+        "blog.example.com",
+        m.key,
+        before,
+        new Date(before.getTime() + DUE.getTime() - start.getTime()),
+      );
+      expect(tileText(traffic, m.label)).toBe(tileOf(m, now, prev));
     }
-    expect(traffic).not.toContain(`<caption>Summary for example.com</caption>`);
+    expect(traffic).not.toContain("Summary for");
+    // The series are those of that site, whose name the titles carry.
+    expect(traffic).toContain("<title>Visits per hour for blog.example.com</title>");
+    expect(traffic).not.toContain("for example.com</title>");
   });
 
   test("R29: unknown site stays 404 and a bad parameter stays 400", async () => {
@@ -296,18 +344,23 @@ describe("ranges", () => {
 });
 
 describe("gaps, UTC and estimates", () => {
-  test("R39: a missing day is a gap in the table and in the chart, and shows no zero", async () => {
+  test("R39: a missing bucket breaks the line and renders the gap box, never zero", async () => {
     const options = base({ missingDays: ["2024-01-10"] });
     seedTraffic(fx.store, options);
     const { body } = await getTraffic("/site/example.com?range=30d");
-    expect(count(body, /<th scope="row">2024-01-10<\/th><td>no data<\/td>/g)).toBe(3);
+    expect(count(body, /<th scope="row">2024-01-10<\/th><td>no data<\/td>/g)).toBe(1);
     expect(body).not.toMatch(/<th scope="row">2024-01-10<\/th><td>0<\/td>/);
     expect(
       count(
         body,
         /<rect class="gap"[^>]*data-label="2024-01-10: no data"><title>no data<\/title>/g,
       ),
-    ).toBe(3);
+    ).toBe(1);
+    // The line of the range is two strokes, one on each side of the gap, and no stroke reaches it.
+    const now = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
+    expect(count(now, /M/g)).toBe(2);
+    expect(count(now, /[ML]/g)).toBe(29);
+    expect(body).toContain('<li><span class="dot k-gap"></span>no data</li>');
     expect(body).not.toContain("bar zero");
     const day = expectedBucket(options, "example.com", "visits", "2024-01-09");
     expect(body).toContain(`<th scope="row">2024-01-09</th><td>${fmt(day)}</td>`);
@@ -326,7 +379,7 @@ describe("gaps, UTC and estimates", () => {
     seedTraffic(fx.store, base({ missingHours: ["2024-01-14T20:00:00Z"] }));
     const { body } = await get("/site/example.com?range=24h");
     expect(body).toContain('<th scope="row">2024-01-14 20:00</th><td>no data</td>');
-    expect(count(body, /class="gap"/g)).toBe(3);
+    expect(count(body, /<rect class="gap"/g)).toBe(1);
   });
 
   test("R40: every page of the traffic views says its days are UTC", async () => {
@@ -347,8 +400,16 @@ describe("gaps, UTC and estimates", () => {
     const { body } = await get("/site/example.com?range=30d");
     const day = expectedBucket(options, "example.com", "visits", "2024-01-10");
     expect(body).toContain(`<th scope="row">2024-01-10</th><td>~${fmt(day)} (estimate)</td>`);
-    expect(body).toMatch(/<rect class="bar estimate"[^>]*data-label="2024-01-10: ~/);
-    expect(count(body, /<td>~[\d,]+ \(estimate\)<\/td>/g)).toBe(3 + 3);
+    // A hollow marker on the day, the word in the legend, and every tile marked.
+    expect(count(body, /<circle class="marker"/g)).toBe(1);
+    expect(body).toContain('<li><span class="dot k-marker"></span>estimate</li>');
+    for (const m of MEASURES) {
+      expect(tileText(body, m.label)).toMatch(
+        new RegExp(
+          `^${m.label} ~${NUM} \\(estimate\\) Change: ~[+-]?\\d+\\.\\d% \\(estimate\\) vs ${NUM}$`,
+        ),
+      );
+    }
     const blog = await get("/site/blog.example.com?range=30d");
     expect(blog.body).not.toContain("estimate");
   });
@@ -374,24 +435,25 @@ describe("without scripting", () => {
   test("R43: the response alone holds every seeded figure and exactly one svg per series", async () => {
     const options = base();
     seedTraffic(fx.store, options);
-    const site = await getTraffic("/site/example.com?range=7d");
     for (const m of MEASURES) {
+      const site = await getTraffic(`/site/example.com?range=7d&measure=${m.name}`);
       for (let t = NOW.getTime() - 7 * DAY_MS; t < NOW.getTime(); t += HOUR_MS) {
         const hour = new Date(t).toISOString().replace(".000Z", "Z");
         const value = expectedBucket(options, "example.com", m.key, hour);
         expect(value).not.toBeNull();
         expect(site.body).toContain(
-          `<th scope="row">${hour.slice(0, 10)} ${hour.slice(11, 16)}</th>`,
+          `<th scope="row">${hour.slice(0, 10)} ${hour.slice(11, 16)}</th><td>${fmtOf(m.key, value)}</td>`,
         );
-        expect(site.body).toContain(`<td>${fmt(value)}</td>`);
       }
+      // One chart with its table, and a series in each of the four tiles.
+      expect(count(site.body, /<svg class="line-chart" role="img"/g)).toBe(1);
+      expect(count(site.body, /<svg class="spark" role="img"/g)).toBe(4);
+      expect(count(site.body, /<table/g)).toBe(1);
     }
-    expect(count(site.body, /<svg role="img"/g)).toBe(3);
-    expect(count(site.body, /<table/g)).toBe(3 + 1);
 
     const overview = await get("/?range=30d");
     expect(count(overview.body, /<svg class="spark" role="img"/g)).toBe(SITES.length);
-    expect(count(overview.body, /<svg role="img"/g)).toBe(0);
+    expect(count(overview.body, /<svg class="line-chart"/g)).toBe(0);
     // Every figure of a row is text: the series only draws what the row's text gives.
     for (const site of SITES) {
       expect(rowText(overview.body, site, "")).toMatch(/Visits: [\d,]+ was [\d,]+ Change: /);
@@ -399,26 +461,27 @@ describe("without scripting", () => {
     expect(count(overview.body, /<script[^>]*>[^<]/g)).toBe(0);
   });
 
-  test("R43: a traffic chart on a long daily range draws no path without matching figures in the table", async () => {
+  test("R43: the line of a long daily range has one vertex for each row of the table", async () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?range=90d");
     expect(body).not.toContain('class="avg"');
-    expect(count(body, /<path/g)).toBe(0);
-    const labels = [...body.matchAll(/data-label="([^"]*)"/g)].map((m) => m[1] ?? "");
-    expect(labels.length).toBeGreaterThan(0);
-    for (const label of labels) {
-      const [day, figure] = label.split(": ");
-      expect(body).toContain(`<th scope="row">${day}</th>`);
-      expect(body).toContain(figure ?? "");
-    }
+    const rows = count(body, /<tr><th scope="row">\d{4}-\d{2}-\d{2}<\/th>/g);
+    expect(rows).toBe(90);
+    const line = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
+    expect(count(line, /[ML]/g)).toBe(rows);
+    expect(count(line, /M/g)).toBe(1);
+    expect(body).not.toContain("data-label");
   });
 
   test("R43: a chart has a role, a title and a description, and a table under it", async () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?range=30d");
-    expect(count(body, /<svg role="img"/g)).toBe(3);
-    expect(count(body, /<desc>/g)).toBe(3);
-    expect(count(body, /<\/svg>\s*<p class="readout"|<\/svg>\n<div class="scroll">/g)).toBe(3);
+    expect(count(body, /<svg class="line-chart" role="img"/g)).toBe(1);
+    expect(count(body, /<desc>/g)).toBe(1);
+    expect(body).toContain("<title>Visits per day for example.com</title>");
+    // The legend follows the chart, and the table is behind a disclosure that is closed as served.
+    expect(count(body, /<\/svg>\n<ul class="legend">/g)).toBe(1);
+    expect(count(body, /<details>\n<summary>Figures<\/summary>\n<div class="scroll">/g)).toBe(1);
   });
 });
 
@@ -452,8 +515,8 @@ describe("references and escaping", () => {
     const site = await handler(request(`/site/${encodeURIComponent(HOSTILE)}`)).text();
     expect(overview).toContain(`<title>Visits per day for ${shown}</title>`);
     expect(overview).toContain(`<span class="c-name">${shown}</span>`);
-    expect(site).toContain(`<caption>Summary for ${shown}</caption>`);
-    expect(site).toContain(`<title>Visits, ${shown} per day</title>`);
+    expect(site).toContain(`<caption>Visits per day for ${shown}</caption>`);
+    expect(site).toContain(`<title>Visits per day for ${shown}</title>`);
     for (const body of [overview, site]) {
       expect(body).not.toContain("<script>alert");
       expect(body).not.toContain('</title>"');
@@ -544,9 +607,13 @@ describe("bounds, partial data and like-for-like changes", () => {
   test("R41: a sampled day in the preceding range marks the earlier figure and the change", async () => {
     seedTraffic(fx.store, base({ sampledDays: [{ site: "example.com", day: "2024-01-03" }] }));
     const { body } = await get("/site/example.com?range=7d");
-    expect(
-      count(body, /<td>~[\d,]+ \(estimate\)<\/td><td>~[+-]?\d+\.\d% \(estimate\)<\/td>/g),
-    ).toBe(3);
+    for (const m of MEASURES) {
+      expect(tileText(body, m.label)).toMatch(
+        new RegExp(
+          `^${m.label} ${NUM} Change: ~[+-]?\\d+\\.\\d% \\(estimate\\) vs ~${NUM} \\(estimate\\)$`,
+        ),
+      );
+    }
     expect(body).toContain(ESTIMATE_NOTE);
   });
 
@@ -557,8 +624,10 @@ describe("bounds, partial data and like-for-like changes", () => {
     const day = expectedBucket(options, "example.com", "visits", "2024-01-10");
     expect(body).toContain(`<th scope="row">2024-01-10</th><td>${fmt(day)} (partial)</td>`);
     expect(count(body, /<th scope="row">2024-01-1[^0]<\/th><td>[\d,]+<\/td>/g)).toBeGreaterThan(0);
-    expect(count(body, /<rect class="bar partial"/g)).toBe(3);
-    expect(body).toMatch(/<th scope="row">Visits<\/th><td>[\d,]+ \(partial\)<\/td>/);
+    // The segment into the partial day is dashed and the legend names it.
+    expect(count(body, /<path class="now partial"/g)).toBe(1);
+    expect(body).toContain('<li><span class="dot k-dash"></span>partial</li>');
+    expect(tileText(body, "Visits")).toMatch(/^Visits [\d,]+ \(partial\) Change: /);
     const year = (await get("/site/example.com?range=12m")).body;
     expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial\)<\/td>/);
     // An hour with nothing stored stays a gap.
@@ -572,7 +641,8 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(body).toContain('<th scope="row">2024-01-16</th><td>not yet collected</td>');
     expect(body).toContain('<th scope="row">2024-01-20</th><td>not yet collected</td>');
     expect(body).not.toMatch(/<th scope="row">2024-01-1[6-9]<\/th><td>no data/);
-    expect(count(body, /<rect class="pending"/g)).toBe(3 * 5);
+    expect(count(body, /<rect class="pending"/g)).toBe(5);
+    expect(body).toContain('<li><span class="dot k-pending"></span>not yet collected</li>');
     // Today holds every hour that is due, so it is complete.
     expect(body).toMatch(/<th scope="row">2024-01-15<\/th><td>[\d,]+<\/td>/);
     expect(body).not.toContain("(partial)");
@@ -595,9 +665,7 @@ describe("bounds, partial data and like-for-like changes", () => {
         before,
         new Date(before.getTime() + elapsed),
       );
-      expect(body).toContain(
-        `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(now, prev)}</td>`,
-      );
+      expect(tileText(body, m.label)).toBe(tileOf(m, now, prev));
     }
   });
 
@@ -621,16 +689,12 @@ describe("bounds, partial data and like-for-like changes", () => {
     };
     const figures = async () => {
       const { body } = await get("/site/example.com?range=7d");
-      const cells = [
-        ...body.matchAll(
-          /<th scope="row">Visits<\/th><td>([\d,]+)<\/td><td>([\d,]+)<\/td><td>([^<]*)<\/td>/g,
-        ),
-      ][0];
-      if (cells === undefined) throw new Error("no Visits row");
+      const cells = /^Visits ([\d,]+) Change: (\S+) vs ([\d,]+)$/.exec(tileText(body, "Visits"));
+      if (cells === null) throw new Error("no Visits tile");
       return {
         now: Number((cells[1] ?? "").replaceAll(",", "")),
-        prev: Number((cells[2] ?? "").replaceAll(",", "")),
-        change: cells[3],
+        prev: Number((cells[3] ?? "").replaceAll(",", "")),
+        change: cells[2],
       };
     };
     write(() => 10);
@@ -687,9 +751,7 @@ describe("due hours, aligned changes and bounds", () => {
         before,
         new Date(start.getTime() - HOUR_MS),
       );
-      expect(body).toContain(
-        `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(now, prev)}</td>`,
-      );
+      expect(tileText(body, m.label)).toBe(tileOf(m, now, prev));
     }
   });
 
@@ -733,8 +795,8 @@ describe("due hours, aligned changes and bounds", () => {
         before,
         new Date(before.getTime() + due.getTime() - start.getTime()),
       );
-      expect(body).toContain(
-        `<th scope="row">${m.label}</th><td>${fmt(now)} (partial)</td><td>${fmt(prev)}</td><td>${changeText(current, earlier)} (partial)</td>`,
+      expect(tileText(body, m.label)).toBe(
+        `${m.label} ${fmtOf(m.key, now)} (partial) Change: ${changeText(current, earlier)} (partial) vs ${fmtOf(m.key, prev)}`,
       );
     }
   });
@@ -762,11 +824,10 @@ describe("due hours, aligned changes and bounds", () => {
         ) ?? 0;
       const text = changeText(current, earlier);
       expect(text).toMatch(/^[+-]?\d/);
-      const row = `<th scope="row">${m.label}</th><td>${fmt(expectedTotal(options, "example.com", m.key, start, due))}</td>`;
-      expect(body).toContain(row);
-      expect(body).toMatch(
+      const total = fmtOf(m.key, expectedTotal(options, "example.com", m.key, start, due));
+      expect(tileText(body, m.label)).toMatch(
         new RegExp(
-          `${m.label}</th><td>[\\d,]+</td><td>[\\d,]+ \\(partial\\)</td><td>${text.replace("+", "\\+")} \\(partial\\)</td>`,
+          `^${m.label} ${total.replace(".", "\\.")} Change: ${text.replace("+", "\\+")} \\(partial\\) vs ${NUM} \\(partial\\)$`,
         ),
       );
     }
@@ -841,5 +902,219 @@ describe("range form", () => {
     const css = (await get("/assets/vigia.css")).body;
     expect(css).toMatch(/main > p\.dates \{ min-height: 59px; \}/);
     expect(css).not.toMatch(/h1 \+ p[^{]*\{[^}]*min-height/);
+  });
+});
+
+/** The words of the legend of a page's chart, in order. */
+function legendWords(body: string): string[] {
+  const legend = /<ul class="legend">([\s\S]*?)<\/ul>/.exec(body)?.[1] ?? "";
+  return [...legend.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) =>
+    m[0].replace(/<[^>]*>/g, "").trim(),
+  );
+}
+
+/** The days of the default range, `2023-12-17` to `2024-01-15`. */
+function days30(): string[] {
+  return Array.from({ length: 30 }, (_, i) =>
+    new Date(Date.parse("2023-12-17T00:00:00Z") + i * DAY_MS).toISOString().slice(0, 10),
+  );
+}
+
+describe("traffic tab chart", () => {
+  test("R66: the chart draws the chosen measure as a line over a dashed preceding range, and the legend names only marks present", async () => {
+    const options = base();
+    seedTraffic(fx.store, options);
+    const plain = await getTraffic("/site/example.com?range=30d");
+    const chart = lineChart(plain.body);
+    expect(chart).toContain('<path class="area"');
+    expect(chart).toContain('<path class="then"');
+    expect(chart).toContain('<path class="now"');
+    expect(legendWords(plain.body)).toEqual(["This period", "Period before"]);
+    expect(chart).not.toContain("<circle");
+    expect(chart).not.toContain("<rect");
+
+    // The chosen measure is the one drawn: its title, tile and figures.
+    const requests = await getTraffic("/site/example.com?range=30d&measure=requests");
+    expect(requests.body).toContain("<h3>Requests per day</h3>");
+    expect(requests.body).toContain(
+      '<a class="tile" href="/site/example.com?measure=requests" aria-current="true">',
+    );
+    expect(count(requests.body, /aria-current/g)).toBe(1);
+    const day = expectedBucket(options, "example.com", "requests", "2024-01-05");
+    expect(requests.body).toContain(`<th scope="row">2024-01-05</th><td>${fmt(day)}</td>`);
+
+    // A gap, a sampled day and a partial day add their marks, and only those.
+    fx.close();
+    fx = fixture();
+    seedTraffic(
+      fx.store,
+      base({
+        missingDays: ["2024-01-10"],
+        sampledDays: [{ site: "example.com", day: "2024-01-12" }],
+        missingHours: ["2024-01-05T05:00:00Z"],
+      }),
+    );
+    const marked = await getTraffic("/site/example.com?range=30d");
+    expect(legendWords(marked.body)).toEqual([
+      "This period",
+      "Period before",
+      "estimate",
+      "partial",
+      "no data",
+    ]);
+
+    // The range all has no preceding range: no dashed line and no entry for it.
+    const all = await getTraffic("/site/example.com?range=all");
+    expect(lineChart(all.body)).not.toContain('class="then"');
+    expect(legendWords(all.body)).toEqual(["This period", "estimate", "partial"]);
+    expect(all.body).toContain("no preceding range");
+  });
+
+  test("R66: bytes are drawn and written in decimal units, on an axis in the same unit", async () => {
+    const options = base();
+    seedTraffic(fx.store, options);
+    const { body } = await getTraffic("/site/example.com?range=30d&measure=bytes");
+    expect(body).toContain("<h3>Bytes served per day</h3>");
+    const day = expectedBucket(options, "example.com", "bytes", "2024-01-05");
+    expect(body).toContain(`<th scope="row">2024-01-05</th><td>${formatBytes(day ?? 0)}</td>`);
+    const top = Math.max(
+      ...days30().map((d) => expectedBucket(options, "example.com", "bytes", d) ?? 0),
+    );
+    expect(lineChart(body)).toContain(`>${formatBytes(top)}</text>`);
+  });
+
+  test("R84: the chart is served with a readout line naming the peak and its figures in a table inside details", async () => {
+    const options = base();
+    seedTraffic(fx.store, options);
+    const peak = (key: Measure) => {
+      let best = { day: "", value: -1 };
+      for (const day of days30()) {
+        const value = expectedBucket(options, "example.com", key, day) ?? 0;
+        if (value > best.value) best = { day, value };
+      }
+      return best;
+    };
+    const visits = peak("visits");
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    expect(body).toContain(
+      `<p class="chart-readout">Peak: ${visits.day}, ${formatNumber(visits.value)} visits</p>`,
+    );
+    const bytes = peak("bytes");
+    const sized = await getTraffic("/site/example.com?range=30d&measure=bytes");
+    expect(sized.body).toContain(
+      `<p class="chart-readout">Peak: ${bytes.day}, ${formatBytes(bytes.value)}</p>`,
+    );
+    // The readout comes before the chart, and the table is in a disclosure that is closed as served.
+    expect(body.indexOf('class="chart-readout"')).toBeLessThan(
+      body.indexOf('<svg class="line-chart"'),
+    );
+    const details =
+      /<details>\n<summary>Figures<\/summary>[\s\S]*?<\/details>/.exec(body)?.[0] ?? "";
+    expect(details).toContain("<table>");
+    expect(details).toContain(`<th scope="row">${visits.day}</th><td>${fmt(visits.value)}</td>`);
+    expect(body).not.toMatch(/<details[^>]* open/);
+  });
+
+  test("R84: with nothing stored in the range the readout says so", async () => {
+    seedTraffic(fx.store, base({ sites: ["blog.example.com"] }));
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    expect(body).toContain('<p class="chart-readout">No data in this range</p>');
+    expect(body).not.toContain("Peak:");
+  });
+
+  test("R76: picking a tile changes only which tile is marked and what the chart shows", async () => {
+    seedTraffic(fx.store, base());
+    const tiles = async (search: string) => {
+      const { body } = await getTraffic(`/site/example.com?${search}`);
+      return /<ul class="tiles">[\s\S]*?<\/ul>/.exec(body)?.[0] ?? "";
+    };
+    for (const range of ["24h", "30d", "12m"]) {
+      const first = await tiles(`range=${range}`);
+      expect(count(first, /<a class="tile"/g)).toBe(4);
+      for (const m of MEASURES) {
+        const picked = await tiles(`range=${range}&measure=${m.name}`);
+        expect(picked.replace(' aria-current="true"', "")).toBe(
+          first.replace(' aria-current="true"', ""),
+        );
+        expect(count(picked, / aria-current="true"/g)).toBe(1);
+        expect(tileText(picked, m.label)).toBe(tileText(first, m.label));
+      }
+    }
+  });
+
+  test("R44: the line chart, its legend and its tiles use no style attribute, and the lines differ by dashes", async () => {
+    seedTraffic(fx.store, base({ missingDays: ["2024-01-10"] }));
+    for (const measure of ["visits", "views", "requests", "bytes"]) {
+      const { body } = await get(`/site/example.com?range=30d&measure=${measure}`);
+      expect(body).not.toMatch(/\sstyle=|<style|\son[a-z]+=/i);
+    }
+    const css = (await get("/assets/vigia.css")).body;
+    expect(css).toMatch(/\.line-chart path\.then \{[^}]*stroke-dasharray/);
+    expect(css).toMatch(/\.line-chart path\.now \{[^}]*stroke: var\(--accent\)/);
+    expect(css).not.toMatch(/\.line-chart path\.now \{[^}]*dasharray/);
+    // The script leaves the chart alone: its readout is the served one.
+    expect((await get("/assets/hover.js")).body).toContain(":not(.line-chart)");
+  });
+});
+
+describe("measure in the address", () => {
+  test("R54: an unknown or repeated measure gets 400 naming measure, never its value", async () => {
+    seedTraffic(fx.store, base());
+    for (const search of [
+      "measure=zzz",
+      "measure=",
+      "measure=visits&measure=views",
+      "measure=Visits",
+    ]) {
+      const { response, body } = await get(`/site/example.com?${search}`);
+      expect(response.status).toBe(400);
+      expect(body).toContain("The parameter measure is not valid.");
+      expect(body).not.toContain("zzz");
+    }
+    expect((await get("/?measure=zzz")).response.status).toBe(400);
+    expect((await get("/site/example.com?range=bad&measure=zzz")).body).toContain("range");
+    for (const measure of ["visits", "views", "requests", "bytes"]) {
+      expect((await get(`/site/example.com?measure=${measure}`)).response.status).toBe(200);
+    }
+    expect((await get("/site/nobody.example.com?measure=zzz")).response.status).toBe(404);
+  });
+
+  test("R72: tile links keep range and tab, and range links keep the measure", async () => {
+    seedTraffic(fx.store, base());
+    const page = (await get("/site/example.com?range=7d&measure=bytes")).body;
+    const hrefs = [...page.matchAll(/<a class="tile" href="([^"]*)"/g)].map((m) => m[1]);
+    expect(hrefs).toEqual([
+      "/site/example.com?range=7d",
+      "/site/example.com?range=7d&amp;measure=views",
+      "/site/example.com?range=7d&amp;measure=requests",
+      "/site/example.com?range=7d&amp;measure=bytes",
+    ]);
+    expect(page).toContain(
+      '<a class="tile" href="/site/example.com?range=7d&amp;measure=bytes" aria-current="true">',
+    );
+    // Range links and the custom form keep the measure; the default range and measure add nothing.
+    expect(page).toContain('<a href="/site/example.com?range=24h&amp;measure=bytes">24 hours</a>');
+    expect(page).toContain('<input type="hidden" name="measure" value="bytes">');
+    // The tabs keep it too, so that Traffic is as it was left.
+    expect(page).toContain('href="/site/example.com?range=7d&amp;tab=pages&amp;measure=bytes"');
+    expect(page).toContain(
+      '<a href="/site/example.com?range=7d&amp;measure=bytes" aria-current="page">Traffic</a>',
+    );
+    const plain = (await get("/site/example.com")).body;
+    expect(plain).toContain('<a class="tile" href="/site/example.com" aria-current="true">');
+    expect(plain).not.toContain('name="measure"');
+    expect(plain).not.toMatch(/range=24h&amp;measure/);
+    // A custom range keeps its dates in the tile links.
+    const custom = (await get("/site/example.com?from=2024-01-01&to=2024-01-31&measure=requests"))
+      .body;
+    expect(custom).toContain(
+      '<a class="tile" href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31&amp;measure=views">',
+    );
+    // On another tab the range links keep both.
+    const pages = (await get("/site/example.com?range=7d&tab=pages&measure=bytes")).body;
+    expect(pages).toContain(
+      '<a href="/site/example.com?range=24h&amp;tab=pages&amp;measure=bytes">24 hours</a>',
+    );
+    expect(pages).not.toContain('class="tile"');
   });
 });

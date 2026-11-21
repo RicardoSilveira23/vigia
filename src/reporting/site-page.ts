@@ -98,7 +98,7 @@ function renderTab(
 ): Tab {
   switch (query.tab) {
     case "traffic":
-      return renderTrafficTab(store, site, range, now);
+      return renderTrafficTab(store, site, range, now, query);
     case "pages":
       return joined([
         renderBreakdowns(store, site, range, now, ["pages"]),
