@@ -1,6 +1,7 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { renderBreakdowns } from "./breakdowns";
 import { renderChart, renderTable } from "./chart";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
@@ -306,12 +307,14 @@ export function renderSiteTraffic(
     query.range === "all" || query.range === "custom" ? earliestOf(store, [site], false) : null,
   );
   const traffic = siteTraffic(store, site, range, now);
+  const breakdowns = renderBreakdowns(store, site, range, now);
   const main = html`<h1>${site}</h1>
 <p>Range: ${rangeText}</p>
 <p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
 ${renderRangeNav(sitePath(site), query)}
-${estimateNote(traffic.estimate)}<section id="traffic">
+${estimateNote(traffic.estimate || breakdowns.estimate)}<section id="traffic">
 <h2>Traffic</h2>
-${traffic.markup}</section>`;
+${traffic.markup}</section>
+${breakdowns.markup}`;
   return { main, script: true };
 }

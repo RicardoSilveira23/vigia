@@ -150,3 +150,67 @@ export function seedTraffic(store: Store, options: SeedOptions): void {
     [],
   );
 }
+
+export interface BreakdownSeed {
+  readonly site: string;
+  /** The stored breakdown name: `path`, `country`, `browser_path`, `browser_referrer`, ... */
+  readonly breakdown: string;
+  /** Days from `from` up to, not including, `to`. */
+  readonly from: Date;
+  readonly to: Date;
+  /** Each value and its count on every seeded day. */
+  readonly values: readonly { readonly value: string; readonly perDay: number }[];
+  /** The count of the stored "other" row on every day; none when absent. */
+  readonly otherPerDay?: number;
+  readonly sampled?: boolean;
+  /** Days written as not complete. */
+  readonly incompleteDays?: readonly string[];
+}
+
+/** The days (`YYYY-MM-DD`) a breakdown seed writes, in order. */
+export function breakdownDays(seed: BreakdownSeed): string[] {
+  const days: string[] = [];
+  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS)
+    days.push(dayIso(new Date(t)));
+  return days;
+}
+
+/** Fixed counts per value and day, so that a test can sum them: `perDay` times the complete days. */
+export function seedBreakdown(store: Store, seed: BreakdownSeed): void {
+  const rows = [];
+  const days = [];
+  for (const day of breakdownDays(seed)) {
+    const sampled = seed.sampled === true;
+    let total = 0;
+    for (const v of seed.values) {
+      rows.push({
+        site: seed.site,
+        day,
+        other: false,
+        value: v.value,
+        requests: v.perDay,
+        sampled,
+      });
+      total += v.perDay;
+    }
+    if (seed.otherPerDay !== undefined) {
+      rows.push({
+        site: seed.site,
+        day,
+        other: true,
+        value: "",
+        requests: seed.otherPerDay,
+        sampled,
+      });
+      total += seed.otherPerDay;
+    }
+    days.push({
+      site: seed.site,
+      day,
+      total,
+      sampled,
+      complete: seed.incompleteDays?.includes(day) !== true,
+    });
+  }
+  store.writeDaily(seed.breakdown, rows, days, undefined);
+}

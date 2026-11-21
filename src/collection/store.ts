@@ -301,6 +301,9 @@ export const MIGRATIONS: readonly string[] = [
   `CREATE INDEX run_log_dataset_outcome ON run_log (dataset, outcome, id);
    CREATE INDEX daily_days_breakdown ON daily_days (breakdown, site, day);
    PRAGMA user_version = 7;`,
+  // A breakdown's rows over a range of days, read from the index alone: no table lookups.
+  `CREATE INDEX daily_breakdowns_read ON daily_breakdowns (site, breakdown, day, value, other, requests);
+   PRAGMA user_version = 8;`,
 ];
 
 export const STORE_FILE = "vigia.sqlite";

@@ -62,7 +62,47 @@ export interface ReportingStore {
    * edge-derived breakdown. Hourly rows carry no flag of their own, so this stands in for it.
    */
   estimateDays(site: string, from: Date, to: Date): string[];
+  /**
+   * The top values of a daily breakdown over the days `from` up to, not including, `to`
+   * (`YYYY-MM-DD`), summed over complete days only (R32 to R34).
+   */
+  breakdown(site: string, from: string, to: string, spec: BreakdownSpec): BreakdownResult;
+  /** Whether any day of the stored breakdown exists for the site, on any date. */
+  hasBreakdown(site: string, name: string): boolean;
   close(): void;
+}
+
+/** The stored breakdown names (`daily_breakdowns.breakdown`) a view reads; null when it has none. */
+export interface BreakdownSpec {
+  readonly edge: string | null;
+  readonly browser: string | null;
+  /** The source that ranks the rows. `browser` yields to the edge when the edge holds more complete days; either yields when it holds none. */
+  readonly rank: "edge" | "browser";
+  readonly limit: number;
+}
+
+/** What one source (edge or browser) holds for the range. */
+export interface SourceDays {
+  /** Complete days stored in the range. */
+  readonly complete: number;
+  /** Whether a complete day was built from sampled rows (R41). */
+  readonly sampled: boolean;
+}
+
+export interface BreakdownRow {
+  readonly value: string;
+  /** The count of each source; null when the source holds no complete day or no row for the value. */
+  readonly edge: number | null;
+  readonly browser: number | null;
+}
+
+export interface BreakdownResult {
+  readonly edge: SourceDays;
+  readonly browser: SourceDays;
+  /** Ranked by the source the spec names, or by the other one when that holds no data. */
+  readonly rows: readonly BreakdownRow[];
+  /** What the rows left out: values beyond the limit and the stored "other" rows. Null when none. */
+  readonly other: { readonly edge: number | null; readonly browser: number | null } | null;
 }
 
 export interface TrafficFigures {
@@ -103,6 +143,36 @@ SELECT DISTINCT day FROM daily_days
 WHERE site = ?1 AND sampled = 1 AND breakdown IN ('path', 'country', 'status', 'cache', 'user_agent', 'path_404', 'path_5xx') AND day >= ?2 AND day <= ?3
 ORDER BY day
 `;
+
+/** The complete days a source holds in a range: `?1` site, `?2` breakdown, `?3` first day, `?4` day after the last. */
+export const SOURCE_DAYS_SQL = `
+SELECT COUNT(*) AS complete, COALESCE(MAX(sampled), 0) AS sampled
+FROM daily_days WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND complete = 1
+`;
+
+/**
+ * Every value of a source summed over its complete days, in one pass over the covering read index
+ * (migration 8); the "other" rows come apart from the values by `other`.
+ */
+export const SOURCE_SUMS_SQL = `
+SELECT b.value AS value, b.other AS other, SUM(b.requests) AS n
+FROM daily_days d
+JOIN daily_breakdowns b ON b.site = d.site AND b.breakdown = d.breakdown AND b.day = d.day
+WHERE d.site = ?1 AND d.breakdown = ?2 AND d.day >= ?3 AND d.day < ?4 AND d.complete = 1
+GROUP BY b.value, b.other
+`;
+
+/** Whether the site has any stored day of the breakdown, on any date. */
+export const HAS_BREAKDOWN_SQL = `SELECT 1 AS found FROM daily_days WHERE breakdown = ?1 AND site = ?2 LIMIT 1`;
+
+/** The stored value for an unknown country; the edge source stores the empty string. */
+export const NO_COUNTRY = "(none)";
+
+interface Sums {
+  readonly values: Map<string, number>;
+  /** Everything the source counted in the range, "other" rows included. */
+  readonly all: number;
+}
 
 export const MAX_GAP_RANGES = 20;
 
@@ -327,6 +397,80 @@ export function openReadStore(dataDir: string): ReportingStore {
       const last = dayIso(new Date(to.getTime() - 1));
       const rows = db.query(ESTIMATE_SQL).all(site, dayIso(from), last) as { day: string }[];
       return rows.map((r) => r.day);
+    },
+
+    breakdown(site, from, to, spec) {
+      const daysOf = (name: string | null): SourceDays => {
+        if (name === null) return { complete: 0, sampled: false };
+        const r = db.query(SOURCE_DAYS_SQL).get(site, name, from, to) as {
+          complete: number;
+          sampled: number;
+        };
+        return { complete: r.complete, sampled: r.sampled === 1 };
+      };
+      const edge = daysOf(spec.edge);
+      const browser = daysOf(spec.browser);
+      // One pass per source: its values, and everything it counted with the "other" rows.
+      const sums = (name: string | null, days: SourceDays): Sums | null => {
+        if (name === null || days.complete === 0) return null;
+        const values = new Map<string, number>();
+        let all = 0;
+        const found = db.query(SOURCE_SUMS_SQL).all(site, name, from, to) as {
+          value: string;
+          other: number;
+          n: number;
+        }[];
+        for (const r of found) {
+          all += r.n;
+          if (r.other !== 0) continue;
+          const value = name === "country" && r.value === "" ? NO_COUNTRY : r.value;
+          values.set(value, (values.get(value) ?? 0) + r.n);
+        }
+        return { values, all };
+      };
+      const edgeSums = sums(spec.edge, edge);
+      const browserSums = sums(spec.browser, browser);
+      const browserFirst =
+        spec.rank === "browser" ? browser.complete >= edge.complete : edgeSums === null;
+      const ranking = (browserFirst ? browserSums : edgeSums) ?? edgeSums ?? browserSums;
+      if (ranking === null) return { edge, browser, rows: [], other: null };
+      const byte = (x: string, y: string) => Buffer.compare(Buffer.from(x), Buffer.from(y));
+      const top = (counted: Sums) =>
+        [...counted.values].sort((x, y) => y[1] - x[1] || byte(x[0], y[0])).map(([value]) => value);
+      const values = top(ranking).slice(0, spec.limit);
+      // R32: where the browser ranks but holds fewer values than the list, the most-viewed edge
+      // values not yet listed fill the remaining rows.
+      if (browserFirst && ranking === browserSums && edgeSums !== null) {
+        const listed = new Set(values);
+        for (const value of top(edgeSums)) {
+          if (values.length >= spec.limit) break;
+          if (!listed.has(value)) values.push(value);
+        }
+      }
+      const rows = values.map((value) => ({
+        value,
+        edge: edgeSums === null ? null : (edgeSums.values.get(value) ?? null),
+        browser: browserSums === null ? null : (browserSums.values.get(value) ?? null),
+      }));
+      const left = (counted: Sums | null) => {
+        if (counted === null) return null;
+        let shown = 0;
+        for (const value of values) shown += counted.values.get(value) ?? 0;
+        return counted.all - shown;
+      };
+      const otherEdge = left(edgeSums);
+      const otherBrowser = left(browserSums);
+      const none = (otherEdge ?? 0) <= 0 && (otherBrowser ?? 0) <= 0;
+      return {
+        edge,
+        browser,
+        rows,
+        other: none ? null : { edge: otherEdge, browser: otherBrowser },
+      };
+    },
+
+    hasBreakdown(site, name) {
+      return db.query(HAS_BREAKDOWN_SQL).get(name, site) !== null;
     },
 
     close() {
