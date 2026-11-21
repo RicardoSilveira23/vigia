@@ -700,6 +700,32 @@ export function openReadStore(dataDir: string): ReportingStore {
         .sort((x, y) => y[1] - x[1] || compareBytes(x[0], y[0]))
         .slice(0, spec.limit)
         .map(([value]) => value);
+      // R32: where the browser ranks but holds fewer values than the list, the most-viewed edge
+      // values not yet listed fill the remaining rows. The edge's top `limit` values hold at least
+      // that many that are not listed yet.
+      if (ranking === spec.browser && hasEdge && spec.edge !== null && values.length < spec.limit) {
+        const edgeName = spec.edge;
+        const skippedEdge = skipped(edgeName);
+        const edgeWhole = edgeName === "country" || spec.limit >= WHOLE_LIST_FROM;
+        const edgeSkipping = skippedEdge.length > 0;
+        const edgeArgs: (string | number | null)[] = [site, edgeName, from, to];
+        if (edgeSkipping || !edgeWhole)
+          edgeArgs.push(edgeSkipping ? JSON.stringify(skippedEdge) : null);
+        if (!edgeWhole) edgeArgs.push(spec.limit);
+        const edgeTop = counts(
+          edgeName,
+          db
+            .query(topValuesSql(spanDays >= BY_VALUE_FROM_DAYS, !edgeWhole, edgeSkipping))
+            .all(...edgeArgs) as { value: string; n: number }[],
+        );
+        const listed = new Set(values);
+        for (const [value] of [...edgeTop].sort(
+          (x, y) => y[1] - x[1] || compareBytes(x[0], y[0]),
+        )) {
+          if (values.length >= spec.limit) break;
+          if (!listed.has(value)) values.push(value);
+        }
+      }
 
       // Per source: its count of each of those values, and what they leave out of its total. The
       // total is the sum of the stored day totals: a day's total is its values and its "other" row.
