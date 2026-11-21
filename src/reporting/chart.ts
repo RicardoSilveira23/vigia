@@ -6,6 +6,7 @@ import {
   formatPoint,
   markChange,
   NO_DATA,
+  NOT_LISTED,
   NOT_YET,
   type Point,
 } from "./series";
@@ -42,8 +43,9 @@ export function stateItems(points: readonly Point[]): LegendItem[] {
     items.push({ cls: "k-estimate", label: "estimate" });
   if (points.some((p) => !p.pending && p.value !== null && p.partial))
     items.push({ cls: "k-partial", label: "partial" });
-  if (points.some((p) => !p.pending && p.value === null))
+  if (points.some((p) => !p.pending && p.value === null && p.unlisted !== true))
     items.push({ cls: "k-gap", label: NO_DATA });
+  if (points.some((p) => p.unlisted === true)) items.push({ cls: "k-unlisted", label: NOT_LISTED });
   if (points.some((p) => p.pending)) items.push({ cls: "k-pending", label: NOT_YET });
   return items;
 }
@@ -72,6 +74,10 @@ function bar(
   const label = `${point.label}: ${format(point)}`;
   if (point.pending) {
     return html`<rect class="pending" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NOT_YET}</title></rect>`;
+  }
+  if (point.value === null && point.unlisted === true) {
+    // R69: not listed is its own mark, as tall as the chart: neither a zero nor a gap of no data.
+    return html`<rect class="unlisted" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NOT_LISTED}</title></rect>`;
   }
   if (point.value === null) {
     // A gap is its own mark, as tall as the chart, so that it cannot be taken for a zero.
@@ -334,8 +340,10 @@ export function lineItems(
     items.push({ cls: "k-dash", label: "partial" });
   if (drawn.some((p) => p.partial && isLone(current, current.indexOf(p))))
     items.push({ cls: "k-lone", label: "partial" });
-  if (current.some((p) => !p.pending && p.value === null))
+  if (current.some((p) => !p.pending && p.value === null && p.unlisted !== true))
     items.push({ cls: "k-gap", label: NO_DATA });
+  if (current.some((p) => p.unlisted === true))
+    items.push({ cls: "k-unlisted", label: NOT_LISTED });
   if (current.some((p) => p.pending)) items.push({ cls: "k-pending", label: NOT_YET });
   return items;
 }
@@ -483,9 +491,16 @@ export function renderComparisonTable(input: {
     if (input.previous === null) {
       earlier = change = "no preceding range";
     } else {
-      earlier = before === undefined || before.value === null ? NO_DATA : format(before);
+      earlier =
+        before === undefined
+          ? NO_DATA
+          : before.value === null
+            ? before.unlisted === true
+              ? NOT_LISTED
+              : NO_DATA
+            : format(before);
       if (p.pending) change = NOT_YET;
-      else if (p.value === null) change = NO_DATA;
+      else if (p.value === null) change = p.unlisted === true ? NOT_LISTED : NO_DATA;
       else if (before === undefined || before.value === null) change = "no earlier data";
       else
         change = markChange(

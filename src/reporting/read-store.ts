@@ -103,6 +103,12 @@ export interface ReportingStore {
   watchedPatterns(site: string): string[];
   /** Whether any day of the stored breakdown exists for the site, on any date. */
   hasBreakdown(site: string, name: string): boolean;
+  /**
+   * One stored value of a daily breakdown over the days `from` up to, not including, `to`
+   * (`YYYY-MM-DD`): every complete day, oldest first, with the value's count that day, or null
+   * when the day's stored list does not hold it (R68, R69).
+   */
+  valueDays(site: string, name: string, value: string, from: string, to: string): ValueDay[];
   close(): void;
 }
 
@@ -137,6 +143,16 @@ export interface BreakdownResult {
   readonly rows: readonly BreakdownRow[];
   /** What the rows left out: values beyond the limit and the stored "other" rows. Null when none. */
   readonly other: { readonly edge: number | null; readonly browser: number | null } | null;
+}
+
+/** One complete day of a stored breakdown and what it holds for one value. */
+export interface ValueDay {
+  /** `YYYY-MM-DD`. */
+  readonly day: string;
+  /** R41: the day was built from sampled rows. */
+  readonly sampled: boolean;
+  /** Null: the value is not in the day's stored list. */
+  readonly n: number | null;
 }
 
 /** One bucket of the status series: the complete days behind it and the requests per class. */
@@ -475,6 +491,20 @@ FROM daily_days d
 JOIN security_rules r ON r.site = d.site AND r.day = d.day
 WHERE d.site = ?1 AND d.breakdown = 'security_rule' AND d.day >= ?2 AND d.day < ?3 AND d.complete = 1
 GROUP BY key, r.rule
+`;
+
+/** The complete days of a breakdown in a range: `?1` site, `?2` breakdown, `?3` first day, `?4` day after the last. */
+export const COMPLETE_DAYS_SQL = `
+SELECT day, sampled FROM daily_days
+WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND complete = 1
+ORDER BY day
+`;
+
+/** One value's count per day, from the index ordered by value: `?5` is the value. */
+export const VALUE_DAYS_SQL = `
+SELECT day, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+WHERE site = ?1 AND breakdown = ?2 AND value = ?5 AND day >= ?3 AND day < ?4 AND other = 0
+GROUP BY day
 `;
 
 /** Whether the site has any stored day of the breakdown, on any date. */
@@ -988,6 +1018,24 @@ export function openReadStore(dataDir: string): ReportingStore {
 
     hasBreakdown(site, name) {
       return db.query(HAS_BREAKDOWN_SQL).get(name, site) !== null;
+    },
+
+    valueDays(site, name, value, from, to) {
+      const days = db.query(COMPLETE_DAYS_SQL).all(site, name, from, to) as {
+        day: string;
+        sampled: number;
+      }[];
+      if (days.length === 0) return [];
+      const counts = new Map(
+        (
+          db.query(VALUE_DAYS_SQL).all(site, name, from, to, value) as { day: string; n: number }[]
+        ).map((r) => [r.day, r.n]),
+      );
+      return days.map((d) => ({
+        day: d.day,
+        sampled: d.sampled === 1,
+        n: counts.get(d.day) ?? null,
+      }));
     },
 
     close() {
