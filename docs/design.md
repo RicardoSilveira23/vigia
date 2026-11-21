@@ -20,18 +20,19 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 - Decoration that competes with the data: colour, shape or motion that carries no figure.
 - A state that only colour tells apart, or missing data that reads as zero.
 
-## What holds in every candidate
+## What holds on every page
 
-- Every figure stays in the page as text and every chart as server-drawn SVG. The style sheets
-  only restyle that markup; no figure, table or route differs between looks.
-- Style sheets, the mark and the one script come from the dashboard's own origin. Fonts are the
+- Every figure stays in the page as text and every chart as server-drawn SVG. The style sheet
+  only restyles that markup.
+- The style sheet, the mark and the one script come from the dashboard's own origin. Fonts are the
   reader's system fonts: no font file is loaded.
 - Nothing moves. The only script shows the label of the bar under the pointer.
 - Every link and control is at least 44 px tall.
 
 ### Layout
 
-- Header: the mark and name, then Overview and Status.
+- Header: the mark and the name, one link to the overview. Footer, on every page: the link to the
+  status page and the note that every day is a UTC day.
 - Under the page title: the range as six links in one control with the current one marked, the
   custom dates beside it on a desktop and under it on a phone, then on a site page the sections
   as links within the page.
@@ -68,39 +69,10 @@ of a bad state a square; the table beside the chart names each class in its colu
 
 ### The mark
 
-A lookout: a small domed hut with one horizontal slit, on its base. One filled shape on a
-16 px grid, so it reads at 16 px. It is served as an SVG file and used as the page icon and,
-tinted by the look, in the header.
-
-## The candidates
-
-All three are built on the overview and the site page. The header shows a switch (Harbour,
-Logbook, Dusk); it adds `look=a`, `b` or `c` to the address and keeps the range. Their colour
-values live in `src/reporting/looks.ts` until one is chosen; then the chosen list is written
-here as the closed list and the rest is deleted.
-
-|                    | A: Harbour                                   | B: Logbook                                                        | C: Dusk                               |
-| ------------------ | -------------------------------------------- | ----------------------------------------------------------------- | ------------------------------------- |
-| Idea               | Quiet white cards on a cool grey ground      | No boxes: ink rules and white space                               | Filled cards under a dark indigo band |
-| Type               | System sans throughout                       | System sans for words                                             | Serif headings, sans for the rest     |
-| Numbers            | Sans, tabular figures                        | Monospaced figures everywhere                                     | Sans, tabular, heaviest tiles         |
-| Accent             | Sea green                                    | Blue, with ink for rules                                          | Violet                                |
-| Series             | Nine distinct hues, grey for "other"         | One blue from dark to light, grey for "other"                     | Nine distinct hues, grey for "other"  |
-| Good, warning, bad | Green, amber, red                            | Normal recedes to pale grey-blue; only amber and red carry colour | Green, amber, red                     |
-| Bars               | 2 px rounded                                 | Square                                                            | 3 px rounded                          |
-| Range control      | Segmented box, current filled and underlined | Text tabs on a rule, current with a thick underline               | Separate pills, current filled        |
-| Card on a desktop  | Chart left, figures right                    | Figures left, chart right                                         | Chart left, figures right             |
-| Mark               | Sea green on the header                      | Ink                                                               | Pale violet on the band               |
-
-What each is weakest at:
-
-- Harbour: the least character of the three.
-- Logbook: with more than five stacked series the blues of neighbours get close; the legend
-  order has to do the telling.
-- Dusk: the band and the serif are the most decoration, and pills take the most room on a
-  phone.
-
-The three candidates were rejected (see "Decided").
+A lighthouse in profile: tower, lantern and roof, with one wide beam to the right, on a ground
+line. One filled shape on a 16 px grid, so it reads at 16 px. It is served as an SVG file with the
+light accent as its fill and used as the page icon, and drawn inline in the header link in the
+accent colour.
 
 ## Open points
 
@@ -134,7 +106,7 @@ The three candidates were rejected (see "Decided").
   - Nothing moves except colour and background changes of up to 120 ms, and those stop for a
     reader who asks for reduced motion. Script may add interaction (tabs, row selection, chart
     readout), but every figure stays in the HTML.
-- This supersedes "What holds in every candidate" where they differ, and the candidates table.
+- This supersedes "What holds on every page" where they differ.
 
 Colours, a closed list:
 
