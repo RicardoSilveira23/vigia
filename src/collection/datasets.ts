@@ -4,6 +4,7 @@ import type { Clock } from "./clock";
 import { DAILY_DATASETS } from "./daily";
 import { hourlyTotals } from "./hourly";
 import { discoverLimits, type ScopeLimits } from "./limits";
+import { SECURITY_DATASETS } from "./security";
 import type { Store } from "./store";
 
 export type DatasetResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
@@ -24,7 +25,7 @@ export interface Dataset {
 }
 
 /** Later datasets are added here, one line each. */
-export const DATASETS: readonly Dataset[] = [hourlyTotals, ...DAILY_DATASETS];
+export const DATASETS: readonly Dataset[] = [hourlyTotals, ...DAILY_DATASETS, ...SECURITY_DATASETS];
 
 export interface RunDeps {
   readonly client: AnalyticsClient;

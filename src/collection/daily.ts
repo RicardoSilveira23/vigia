@@ -18,7 +18,7 @@ const ERROR_PATH_LIMIT = 100;
 const PAGE_VIEW_FILTER = `edgeResponseContentTypeName: "html" edgeResponseStatus_geq: 200 edgeResponseStatus_lt: 300`;
 
 /** A sampling interval: a number that is not negative. */
-const interval: Shape<number> = (value, path) => {
+export const interval: Shape<number> = (value, path) => {
   const parsed = number(value, path);
   if (!parsed.ok) return parsed;
   return parsed.value < 0 ? { ok: false, path, problem: "negative" } : parsed;
@@ -225,7 +225,7 @@ type Asked<G> =
   | { readonly ok: true; readonly groups: readonly G[] }
   | { readonly ok: false; readonly reason: string };
 
-async function ask<G>(
+export async function ask<G>(
   ctx: DatasetContext,
   label: string,
   query: string,
