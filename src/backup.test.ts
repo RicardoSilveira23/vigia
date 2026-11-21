@@ -129,7 +129,7 @@ describe("backup command", () => {
       await writer.exited;
     }
     expect(readdirSync(dir).sort()).toEqual(["copy.sqlite", "data"]);
-  });
+  }, 30_000);
 
   test("R23: an existing target without --force exits non-zero and stays byte-identical", async () => {
     seed(3);

@@ -21,4 +21,6 @@ for (let n = 0; ; n++) {
     undefined,
   );
   if (n % 20 === 19) process.stdout.write(`${n + 1}\n`);
+  // A pause between commits, as the collector has: back-to-back commits would starve readers.
+  Bun.sleepSync(5);
 }
