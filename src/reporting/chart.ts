@@ -1,6 +1,6 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
 import { html, type SafeHtml } from "./escape";
-import { formatNumber, formatPoint, NO_DATA, NOT_YET, type Point } from "./series";
+import { changeText, formatNumber, formatPoint, NO_DATA, NOT_YET, type Point } from "./series";
 import { renderStateMark, stateOfClass } from "./state-mark";
 
 const WIDTH = 640;
@@ -303,4 +303,167 @@ export function renderSparkline(input: {
   const max = Math.max(0, ...now.map((v) => v ?? 0), ...then.map((v) => v ?? 0));
   const count = Math.max(now.length, then.length);
   return html`<svg class="spark" role="img" viewBox="0 0 ${SPARK_W} ${SPARK_H}" width="${SPARK_W}" height="${SPARK_H}"><title>${input.title}</title><path class="then" d="${sparkPath(then, max, count)}" /><path class="now" d="${sparkPath(now, max, count)}" /></svg>`;
+}
+
+/** The legend of the Traffic line chart: the two lines, then only the marks its points really use. */
+export function lineItems(current: readonly Point[], hasPrevious: boolean): LegendItem[] {
+  const items: LegendItem[] = [{ cls: "k-now", label: "This period" }];
+  if (hasPrevious) items.push({ cls: "k-before", label: "Period before" });
+  const drawn = current.filter((p) => !p.pending && p.value !== null);
+  if (drawn.some((p) => p.estimate)) items.push({ cls: "k-marker", label: "estimate" });
+  if (drawn.some((p) => p.partial)) items.push({ cls: "k-dash", label: "partial" });
+  if (current.some((p) => !p.pending && p.value === null))
+    items.push({ cls: "k-gap", label: NO_DATA });
+  if (current.some((p) => p.pending)) items.push({ cls: "k-pending", label: NOT_YET });
+  return items;
+}
+
+interface Strokes {
+  readonly solid: string;
+  readonly dashed: string;
+  readonly area: string;
+}
+
+/**
+ * The paths through the values: a run of buckets with data is one stroke, a missing bucket ends
+ * it, a run of one is a dot. The segment into a bucket in `dashedInto` is a separate dashed stroke.
+ */
+function strokes(
+  values: readonly (number | null)[],
+  dashedInto: readonly boolean[],
+  x: (i: number) => number,
+  y: (value: number) => number,
+): Strokes {
+  let solid = "";
+  let dashed = "";
+  let area = "";
+  const at = (i: number) => `${x(i)} ${y(values[i] ?? 0)}`;
+  let i = 0;
+  while (i < values.length) {
+    if (values[i] == null) {
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i + 1 < values.length && values[i + 1] != null) i++;
+    const end = i++;
+    if (end === start) {
+      solid += `M${at(start)}h.01 `;
+      continue;
+    }
+    let pen = -1;
+    let outline = `M${x(start)} ${BASE}L${at(start)}`;
+    for (let k = start + 1; k <= end; k++) {
+      outline += `L${at(k)}`;
+      if (dashedInto[k]) {
+        dashed += `M${at(k - 1)}L${at(k)} `;
+        continue;
+      }
+      solid += `${pen === k - 1 ? "" : `M${at(k - 1)}`}L${at(k)} `;
+      pen = k;
+    }
+    area += `${outline}L${x(end)} ${BASE}Z `;
+  }
+  return { solid: solid.trim(), dashed: dashed.trim(), area: area.trim() };
+}
+
+/**
+ * R66, R39, R40, R41: one `<svg>` of a measure as a solid line with a soft area under it, over the
+ * preceding range as a dashed line, on one scale. A missing bucket breaks the line and keeps its
+ * full-height box (R39); an estimate bucket has a hollow marker (R41); the segment into a partial
+ * bucket is dashed. Every position is an attribute; there is no style attribute and no script.
+ */
+export function renderLineChart(input: {
+  readonly title: string;
+  readonly description: string;
+  readonly current: readonly Point[];
+  /** Null for a range with no preceding range: no dashed line. */
+  readonly previous: readonly Point[] | null;
+  readonly format?: Format;
+  readonly axis?: (value: number) => string;
+}): SafeHtml {
+  const { current } = input;
+  const previous = input.previous ?? [];
+  const largest = Math.max(
+    0,
+    ...current.map((p) => p.value ?? 0),
+    ...previous.map((p) => p.value ?? 0),
+  );
+  const step = PLOT_W / Math.max(current.length, 1);
+  const x = (i: number) => n(LEFT + (i + 0.5) * step);
+  const y = (value: number) => (largest === 0 ? BASE : n(BASE - (value / largest) * PLOT_H));
+  const width = n(Math.max(step * 0.8, 0.5));
+  const boxes: SafeHtml[] = [];
+  const markers: SafeHtml[] = [];
+  for (const [i, point] of current.entries()) {
+    if (point.pending || point.value === null) {
+      const box = bar(point, n(LEFT + i * step + (step - width) / 2), width, largest, input.format);
+      boxes.push(html`${box}\n`);
+    } else if (point.estimate) {
+      markers.push(html`<circle class="marker" cx="${x(i)}" cy="${y(point.value)}" r="5" />\n`);
+    }
+  }
+  const now = strokes(
+    current.map((p) => p.value),
+    current.map((p) => p.partial),
+    x,
+    y,
+  );
+  const then = strokes(
+    previous.map((p) => p.value),
+    [],
+    x,
+    y,
+  );
+  const xLabel = (point: Point | undefined, at: number, anchor: string) =>
+    point === undefined
+      ? null
+      : html`<text x="${at}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
+  const path = (cls: string, d: string) =>
+    d === "" ? null : html`<path class="${cls}" d="${d}" />\n`;
+  return html`<svg class="line-chart" role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+<title>${input.title}</title>
+<desc>${input.description}</desc>
+${GRID}
+<g class="axis">
+<line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
+<text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
+<text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${(input.axis ?? formatNumber)(largest)}</text>
+${xLabel(current[0], LEFT, "start")}${current.length > 2 ? xLabel(current[Math.floor(current.length / 2)], LEFT + PLOT_W / 2, "middle") : null}${current.length > 1 ? xLabel(current[current.length - 1], WIDTH - RIGHT, "end") : null}</g>
+${boxes}${path("area", now.area)}${path("then", then.solid)}${path("now", now.solid)}${path("now partial", now.dashed)}${markers}</svg>`;
+}
+
+/** The figures of the line chart as text: the bucket, this period, the period before and the change. */
+export function renderComparisonTable(input: {
+  readonly caption: string;
+  readonly period: string;
+  readonly measure: string;
+  readonly current: readonly Point[];
+  readonly previous: readonly Point[] | null;
+  readonly format?: Format;
+}): SafeHtml {
+  const format = input.format ?? formatPoint;
+  const rows = input.current.map((p, i) => {
+    const before = input.previous === null ? undefined : input.previous[i];
+    let earlier: string;
+    let change: string;
+    if (input.previous === null) {
+      earlier = change = "no preceding range";
+    } else {
+      earlier = before === undefined || before.value === null ? NO_DATA : format(before);
+      if (p.pending) change = NOT_YET;
+      else if (p.value === null) change = NO_DATA;
+      else if (before === undefined || before.value === null) change = "no earlier data";
+      else change = changeText(p.value, before.value);
+    }
+    return html`<tr><th scope="row">${p.label}</th><td>${format(p)}</td><td>${earlier}</td><td>${change}</td></tr>\n`;
+  });
+  return html`<div class="scroll">
+<table>
+<caption>${input.caption}</caption>
+<thead><tr><th scope="col">${input.period}</th><th scope="col">${input.measure}, this period</th><th scope="col">Period before</th><th scope="col">Change</th></tr></thead>
+<tbody>
+${rows}</tbody>
+</table>
+</div>`;
 }
