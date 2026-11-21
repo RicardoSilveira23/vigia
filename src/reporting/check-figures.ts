@@ -46,18 +46,12 @@ export function readFigures(
 
   let status: RangeFigures["status"] = null;
   let blocked: RangeFigures["blocked"] = null;
-  let requestsOfDays = 0;
   if (window.due > 0) {
     if (unavailable("daily_statuses")) status = "unavailable";
     else {
       const found = store.checkFigures(site, window.from, window.to);
-      if (found.days.length > 0) {
-        requestsOfDays = found.days.reduce((n, d) => n + d.requests, 0);
-        status = { days: found.days };
-        if (found.blocked !== null && !unavailable("security_rules")) {
-          blocked = { requests: requestsOfDays, blocked: found.blocked };
-        }
-      }
+      if (found.days.length > 0) status = { days: found.days };
+      blocked = found.blocked;
     }
     if (unavailable("security_rules")) blocked = "unavailable";
   }

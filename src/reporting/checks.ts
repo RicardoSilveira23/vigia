@@ -143,7 +143,7 @@ function rateErrors(source: RangeFigures["status"]): Check {
 function rateBlocked(source: RangeFigures["blocked"]): Check {
   if (source === null || source === "unavailable") return missing("blocked", source);
   if (source.requests < THRESHOLDS.minRequests) return missing("blocked", null, true);
-  const share = pct(source.blocked, source.requests);
+  const share = pct(Math.min(source.blocked, source.requests), source.requests);
   if (atLeast(source.blocked, source.requests, THRESHOLDS.blocked.warnShare)) {
     return make("blocked", "warn", share, `Blocked requests are high at ${share}`);
   }

@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { dayIso, hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { readChecks } from "./check-figures";
+import { resolveRange } from "./range";
 import { type Fixture, fixture, hours, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range is 30 days to the end of today;
@@ -178,6 +180,11 @@ test("R59: an unavailable dataset or fewer than 200 requests reads not measured 
   expect(section).not.toContain("Pages are slow");
   expect(section).not.toContain("Server errors");
   expect(section).not.toContain("Cache hit rate");
+  // What is listed is site B's collection: it stores one hour of a range that is due much longer.
+  const entries = [...section.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => m[0]);
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toContain("blog.example.com");
+  expect(entries[0]).toContain("No data for");
 });
 
 test("R82: at most three entries show and the rest sit behind a disclosure naming their count", async () => {
@@ -218,9 +225,8 @@ test("R58: the sums made in the database equal those of the row queries", () => 
     const blocked = fx.reading
       .securityRuleSeries(site, from, to, 7)
       .counts.reduce((n, c) => n + c.requests, 0);
-    expect(found.blocked).toBe(
-      fx.reading.securityRuleSeries(site, from, to, 7).buckets.length === 0 ? null : blocked,
-    );
+    const requests = found.days.reduce((n, d) => n + d.requests, 0);
+    expect(found.blocked).toEqual(blocked === 0 ? { requests, blocked: 0 } : { requests, blocked });
   }
   expect(fx.reading.checkFigures(A, "2030-01-01", "2030-02-01").blocked).toBeNull();
 });
@@ -237,4 +243,89 @@ test("R58: the first missing hour is found in the head, a whole day, and the tai
   expect(first("2024-01-04T04:00:00Z", "2024-01-04T12:00:00Z")).toBeNull();
   expect(first("2024-01-04T04:00:00Z", "2024-01-04T14:00:00Z")).toBe("2024-01-04T12:00:00Z");
   expect(first("2024-01-01T06:00:00Z", "2024-01-02T17:00:00Z")).toBeNull();
+  // A whole day with no row at all, a gap that starts at 00:00, and a site with nothing stored.
+  fx.store.writeHourly(hours(B, "2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z"), undefined);
+  fx.store.writeHourly(
+    hours(B, "2024-01-03T00:00:00Z", "2024-01-05T00:00:00Z", ["2024-01-04T00:00:00Z"]),
+    undefined,
+  );
+  const firstB = (from: string, to: string) => fx.reading.firstMissingHour(B, ...span(from, to));
+  expect(firstB("2024-01-01T00:00:00Z", "2024-01-05T00:00:00Z")).toBe("2024-01-02T00:00:00Z");
+  expect(firstB("2024-01-03T00:00:00Z", "2024-01-05T00:00:00Z")).toBe("2024-01-04T00:00:00Z");
+  expect(firstB("2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z")).toBeNull();
+  expect(firstB("2024-01-01T00:00:00Z", "2024-01-06T00:00:00Z")).toBe("2024-01-02T00:00:00Z");
+  expect(firstB("2024-01-03T00:00:00Z", "2024-01-04T00:00:00Z")).toBeNull();
+  expect(firstB("2024-01-05T00:00:00Z", "2024-01-08T00:00:00Z")).toBe("2024-01-05T00:00:00Z");
+  expect(
+    fx.reading.firstMissingHour(
+      "never.example.com",
+      ...span("2024-01-01T00:00:00Z", "2024-01-09T00:00:00Z"),
+    ),
+  ).toBe("2024-01-01T00:00:00Z");
+});
+
+test("R58: the blocked share counts only the days complete in both breakdowns", () => {
+  const day = (n: number) => dayIso(new Date(FIRST_DAY.getTime() + n * DAY_MS));
+  const statusDays = (site: string, count: number, offset = 0) => {
+    const days = Array.from({ length: count }, (_, i) => ({
+      site,
+      day: day(offset + i),
+      total: 1000,
+      sampled: false,
+      complete: true,
+    }));
+    fx.store.writeDaily(
+      "status",
+      days.map((d) => ({
+        site,
+        day: d.day,
+        other: false,
+        value: "200",
+        requests: 1000,
+        sampled: false,
+      })),
+      days,
+      undefined,
+    );
+  };
+  const securityDays = (site: string, count: number, offset: number, perDay: number) => {
+    const days = Array.from({ length: count }, (_, i) => ({
+      site,
+      day: day(offset + i),
+      total: perDay,
+      sampled: false,
+      complete: true,
+    }));
+    fx.store.writeSecurityRules(
+      "security_rule",
+      days.map((d) => ({
+        site,
+        day: d.day,
+        rule: "r",
+        action: "block",
+        requests: perDay,
+        sampled: false,
+      })),
+      days,
+      undefined,
+    );
+  };
+  const blocked = (site: string) => {
+    const range = resolveRange({ ok: true, range: "30d" } as never, NOW, null);
+    return readChecks(fx.reading, site, range, NOW).find((c) => c.id === "blocked");
+  };
+  // 28 status days, security on the last 5 at 10%: the 5 shared days read 10%.
+  statusDays(A, 28);
+  securityDays(A, 5, 23, 100);
+  expect(blocked(A)?.rating).toBe("warn");
+  expect(blocked(A)?.figure).toBe("10.0%");
+  // One status day, 28 security days at 4%: the one shared day reads 4%.
+  statusDays(B, 1, 27);
+  securityDays(B, 28, 0, 40);
+  expect(blocked(B)?.rating).toBe("good");
+  expect(blocked(B)?.figure).toBe("4.0%");
+  // No shared day: not measured.
+  statusDays("c.example.com", 3, 0);
+  securityDays("c.example.com", 3, 10, 500);
+  expect(blocked("c.example.com")?.rating).toBe("none");
 });

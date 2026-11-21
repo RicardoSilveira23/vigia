@@ -36,18 +36,18 @@ describe("rating", () => {
     ];
     for (const [n, rating] of errors)
       expect(rate({ status: errorDays(n) }, "errors").rating).toBe(rating);
-    // The share alone, spread over days so that no day reaches 3%.
-    const spread = (perDay: number) => ({
+    // The share alone: `total` errors in 10,000 requests, spread so that no day reaches 3%.
+    const spread = (total: number) => ({
       days: Array.from({ length: 10 }, (_, i) => ({
         day: `2024-01-${i + 10}`,
         requests: 1000,
-        serverErrors: perDay,
+        serverErrors: Math.floor(total / 10) + (i < total % 10 ? 1 : 0),
       })),
     });
-    expect(rate({ status: spread(3) }, "errors").rating).toBe("good"); // 0.3%
-    expect(rate({ status: spread(4) }, "errors").rating).toBe("warn"); // 0.4%
-    expect(rate({ status: spread(9) }, "errors").rating).toBe("warn"); // 0.9%
-    expect(rate({ status: spread(10) }, "errors").rating).toBe("bad"); // 1.0%
+    expect(rate({ status: spread(39) }, "errors").rating).toBe("good"); // 0.39%
+    expect(rate({ status: spread(40) }, "errors").rating).toBe("warn"); // 0.40%
+    expect(rate({ status: spread(99) }, "errors").rating).toBe("warn"); // 0.99%
+    expect(rate({ status: spread(100) }, "errors").rating).toBe("bad"); // 1.00%
     // Blocked requests: 5% warns, never bad.
     expect(rate({ blocked: { requests: 1000, blocked: 49 } }, "blocked").rating).toBe("good");
     expect(rate({ blocked: { requests: 1000, blocked: 50 } }, "blocked").rating).toBe("warn");
