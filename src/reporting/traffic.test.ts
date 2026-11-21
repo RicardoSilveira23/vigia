@@ -17,6 +17,8 @@ import { ESTIMATE_NOTE } from "./traffic";
 
 // The fake clock starts at 2024-01-15T12:00:00Z: the last whole hour is 12:00.
 const NOW = new Date("2024-01-15T12:00:00Z");
+// The newest hour that is due: totals and changes stop here.
+const DUE = new Date(NOW.getTime() - HOUR_MS);
 const MEASURES: readonly { key: Measure; label: string }[] = [
   { key: "visits", label: "Visits" },
   { key: "pageViews", label: "Page views" },
@@ -75,25 +77,17 @@ describe("overview figures", () => {
     const before = new Date(start.getTime() - 7 * DAY_MS);
     for (const site of SITES) {
       for (const m of MEASURES) {
-        const now = expectedTotal(options, site, m.key, start, NOW);
-        const prev = expectedTotal(options, site, m.key, before, start);
-        expect(now).not.toBeNull();
-        // The change covers the hours that are due: the newest hour is left out of both sides.
-        const nowDue = expectedTotal(
-          options,
-          site,
-          m.key,
-          start,
-          new Date(NOW.getTime() - HOUR_MS),
-        );
-        const prevDue = expectedTotal(
+        // Totals and change cover the hours that are due, cut at the same point in both ranges.
+        const now = expectedTotal(options, site, m.key, start, DUE);
+        const prev = expectedTotal(
           options,
           site,
           m.key,
           before,
           new Date(start.getTime() - HOUR_MS),
         );
-        const row = `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(nowDue, prevDue)}</td>`;
+        expect(now).not.toBeNull();
+        const row = `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(now, prev)}</td>`;
         expect(body).toContain(row);
       }
       expect(body).toContain(`<caption>Summary for ${site}</caption>`);
@@ -166,7 +160,7 @@ describe("overview figures", () => {
     expect(count(traffic, /<svg/g)).toBe(3);
     const start = new Date(NOW.getTime() - DAY_MS);
     for (const m of MEASURES) {
-      const total = expectedTotal(options, "blog.example.com", m.key, start, NOW);
+      const total = expectedTotal(options, "blog.example.com", m.key, start, DUE);
       expect(traffic).toContain(`<th scope="row">${m.label}</th><td>${fmt(total)}</td>`);
     }
     expect(traffic).not.toContain(`<caption>Summary for example.com</caption>`);
@@ -513,19 +507,66 @@ describe("bounds, partial data and like-for-like changes", () => {
     seedTraffic(fx.store, options);
     const { body } = await get("/site/example.com?range=30d");
     const start = new Date("2023-12-17T00:00:00Z");
-    const elapsed = NOW.getTime() - start.getTime();
+    const elapsed = DUE.getTime() - start.getTime();
     const before = new Date(start.getTime() - 30 * DAY_MS);
     for (const m of MEASURES) {
-      const now = expectedTotal(options, "example.com", m.key, start, NOW);
-      const prevEnd = new Date(before.getTime() + elapsed);
-      const prev = expectedTotal(options, "example.com", m.key, before, prevEnd);
-      const hourBefore = (d: Date) => new Date(d.getTime() - HOUR_MS);
-      const nowDue = expectedTotal(options, "example.com", m.key, start, hourBefore(NOW));
-      const prevDue = expectedTotal(options, "example.com", m.key, before, hourBefore(prevEnd));
+      const now = expectedTotal(options, "example.com", m.key, start, DUE);
+      const prev = expectedTotal(
+        options,
+        "example.com",
+        m.key,
+        before,
+        new Date(before.getTime() + elapsed),
+      );
       expect(body).toContain(
-        `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(nowDue, prevDue)}</td>`,
+        `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(now, prev)}</td>`,
       );
     }
+  });
+
+  test("R29: a steady series shows 0.0% with equal totals; a growing one shows a positive change that agrees with its totals", async () => {
+    const from = Date.parse("2023-11-01T00:00:00Z");
+    const write = (figure: (hours: number) => number) => {
+      const rows = [];
+      for (let t = from; t < NOW.getTime(); t += HOUR_MS) {
+        const n = figure((t - from) / HOUR_MS);
+        rows.push({
+          site: "example.com",
+          hour: new Date(t).toISOString().replace(".000Z", "Z"),
+          visits: n,
+          pageViews: n,
+          requests: n,
+          bytes: n,
+          cachedRequests: 0,
+        });
+      }
+      fx.store.writeHourly(rows, undefined);
+    };
+    const figures = async () => {
+      const { body } = await get("/site/example.com?range=7d");
+      const cells = [
+        ...body.matchAll(
+          /<th scope="row">Visits<\/th><td>([\d,]+)<\/td><td>([\d,]+)<\/td><td>([^<]*)<\/td>/g,
+        ),
+      ][0];
+      if (cells === undefined) throw new Error("no Visits row");
+      return {
+        now: Number((cells[1] ?? "").replaceAll(",", "")),
+        prev: Number((cells[2] ?? "").replaceAll(",", "")),
+        change: cells[3],
+      };
+    };
+    write(() => 10);
+    const steady = await figures();
+    expect(steady.now).toBe(steady.prev);
+    expect(steady.change).toBe("0.0%");
+    fx.close();
+    fx = fixture();
+    write((h) => 10 + h * 3);
+    const growing = await figures();
+    expect(growing.now).toBeGreaterThan(growing.prev);
+    expect(growing.change).toBe(changeText(growing.now, growing.prev));
+    expect(growing.change).toMatch(/^\+/);
   });
 
   test("R29: fewer than half of the due units paired gives no percentage", async () => {
@@ -559,10 +600,9 @@ describe("due hours, aligned changes and bounds", () => {
         "example.com",
         m.key,
         start,
-        new Date("2024-01-15T10:00:00Z"),
+        new Date("2024-01-15T09:00:00Z"),
       );
-      const prev = expectedTotal(options, "example.com", m.key, before, start);
-      const paired = expectedTotal(
+      const prev = expectedTotal(
         options,
         "example.com",
         m.key,
@@ -570,7 +610,7 @@ describe("due hours, aligned changes and bounds", () => {
         new Date(start.getTime() - HOUR_MS),
       );
       expect(body).toContain(
-        `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(now, paired)}</td>`,
+        `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(now, prev)}</td>`,
       );
     }
   });
@@ -607,13 +647,13 @@ describe("due hours, aligned changes and bounds", () => {
       const full = (a: Date, b: Date) => expectedTotal(base(), "example.com", m.key, a, b) ?? 0;
       const current = sum(start, gap[0]) + sum(gap[1], due);
       const earlier = full(shift(start), shift(gap[0])) + full(shift(gap[1]), shift(due));
-      const now = expectedTotal(options, "example.com", m.key, start, NOW);
+      const now = expectedTotal(options, "example.com", m.key, start, due);
       const prev = expectedTotal(
         options,
         "example.com",
         m.key,
         before,
-        new Date(before.getTime() + NOW.getTime() - start.getTime()),
+        new Date(before.getTime() + due.getTime() - start.getTime()),
       );
       expect(body).toContain(
         `<th scope="row">${m.label}</th><td>${fmt(now)} (partial)</td><td>${fmt(prev)}</td><td>${changeText(current, earlier)} (partial)</td>`,
@@ -644,7 +684,7 @@ describe("due hours, aligned changes and bounds", () => {
         ) ?? 0;
       const text = changeText(current, earlier);
       expect(text).toMatch(/^[+-]?\d/);
-      const row = `<th scope="row">${m.label}</th><td>${fmt(expectedTotal(options, "example.com", m.key, start, NOW))}</td>`;
+      const row = `<th scope="row">${m.label}</th><td>${fmt(expectedTotal(options, "example.com", m.key, start, due))}</td>`;
       expect(body).toContain(row);
       expect(body).toMatch(
         new RegExp(
