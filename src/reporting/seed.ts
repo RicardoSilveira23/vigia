@@ -399,3 +399,63 @@ export function seedVitals(store: Store, seed: VitalsSeed): void {
   }
   store.writeBrowserVitals("browser_vitals", rows, days, undefined);
 }
+
+export interface WatchedSeed {
+  readonly site: string;
+  /** The stored pattern: the path as configured, with a trailing `*` for a prefix. */
+  readonly pattern: string;
+  /** Days from `from` up to, not including, `to`. */
+  readonly from: Date;
+  readonly to: Date;
+  /** Days (`YYYY-MM-DD`) left out. */
+  readonly missingDays?: readonly string[];
+  /** Days written from sampled rows. */
+  readonly sampledDays?: readonly string[];
+  /** Days written as not complete. */
+  readonly incompleteDays?: readonly string[];
+}
+
+/** One status class (`2` to `5`) of a watched path on one day: a pure function of its inputs. */
+export function watchedFigure(pattern: string, day: string, cls: 2 | 3 | 4 | 5): number {
+  const index = Math.floor(Date.parse(day) / DAY_MS);
+  // Every sixth day has no request at all: a stored zero, not a gap.
+  if (index % 6 === 0) return 0;
+  return (((index + pattern.length + cls) % 5) + 1) * cls;
+}
+
+/** What a page must show for a watched path over the seeded complete days in `[from, to)`. */
+export function expectedWatched(seed: WatchedSeed, from: string, to: string) {
+  const sums = { succeeded: 0, failed: 0, days: 0 };
+  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    if (day < from || day >= to) continue;
+    if (seed.missingDays?.includes(day) === true || seed.incompleteDays?.includes(day) === true)
+      continue;
+    sums.days++;
+    sums.succeeded += watchedFigure(seed.pattern, day, 2) + watchedFigure(seed.pattern, day, 3);
+    sums.failed += watchedFigure(seed.pattern, day, 4) + watchedFigure(seed.pattern, day, 5);
+  }
+  return sums;
+}
+
+export function seedWatched(store: Store, seed: WatchedSeed): void {
+  const rows = [];
+  const replace = [];
+  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    if (seed.missingDays?.includes(day) === true) continue;
+    rows.push({
+      site: seed.site,
+      pattern: seed.pattern,
+      day,
+      s2xx: watchedFigure(seed.pattern, day, 2),
+      s3xx: watchedFigure(seed.pattern, day, 3),
+      s4xx: watchedFigure(seed.pattern, day, 4),
+      s5xx: watchedFigure(seed.pattern, day, 5),
+      sampled: seed.sampledDays?.includes(day) === true,
+      complete: seed.incompleteDays?.includes(day) !== true,
+    });
+    replace.push({ site: seed.site, pattern: seed.pattern, day });
+  }
+  store.writeWatchedPaths(rows, { days: replace });
+}

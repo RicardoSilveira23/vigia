@@ -20,6 +20,7 @@ import {
   pairHours,
 } from "./series";
 import { renderSpeed } from "./speed";
+import { renderWatched, type WatchedConfig } from "./watched";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -303,6 +304,7 @@ export function renderSiteTraffic(
   query: OkQuery,
   now: Date,
   rangeText: string,
+  watchedPaths: readonly WatchedConfig[] = [],
 ): { readonly main: SafeHtml; readonly script: boolean } {
   const range = resolveRange(
     query,
@@ -314,16 +316,18 @@ export function renderSiteTraffic(
   const errors = renderErrors(store, site, range, now);
   const bots = renderBots(store, site, range, now);
   const speed = renderSpeed(store, site, range, now);
+  const watched = renderWatched(store, site, range, now, watchedPaths);
   const main = html`<h1>${site}</h1>
 <p>Range: ${rangeText}</p>
 <p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
 ${renderRangeNav(sitePath(site), query)}
-${estimateNote(traffic.estimate || breakdowns.estimate || errors.estimate || bots.estimate || speed.estimate)}<section id="traffic">
+${estimateNote(traffic.estimate || breakdowns.estimate || errors.estimate || bots.estimate || speed.estimate || watched.estimate)}<section id="traffic">
 <h2>Traffic</h2>
 ${traffic.markup}</section>
 ${breakdowns.markup}
 ${errors.markup}
 ${bots.markup}
-${speed.markup}`;
+${speed.markup}
+${watched.markup}`;
   return { main, script: true };
 }

@@ -15,6 +15,12 @@ export interface HandlerDeps {
   readonly datasets: readonly string[];
   /** `site path` for each configured watched path: what the watched dataset must hold rows for. */
   readonly watchedScopes?: readonly string[];
+  /** The configured watched paths with their labels; the labels are not stored. */
+  readonly watchedPaths?: readonly {
+    readonly site: string;
+    readonly path: string;
+    readonly label: string;
+  }[];
   readonly store: ReportingStore;
   readonly clock: Clock;
 }
@@ -92,7 +98,14 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   if (!deps.sites.includes(host))
     return generic(404, "Not found", "There is nothing at this address.");
   return queryOf(url, (query) => {
-    const view = renderSiteTraffic(deps.store, host, query, deps.clock.now(), rangeText(query));
+    const view = renderSiteTraffic(
+      deps.store,
+      host,
+      query,
+      deps.clock.now(),
+      rangeText(query),
+      deps.watchedPaths ?? [],
+    );
     return htmlPage(200, host, view.main, view.script);
   });
 }
