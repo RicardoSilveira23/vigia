@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeClock } from "../collection/fakes";
+import type { DatasetLimits, Limits } from "../collection/limits";
+import { usable } from "../collection/limits-access";
 import {
   type HourlyRow,
   hourIso,
@@ -79,4 +81,35 @@ export function request(
   const host = options.host === undefined ? "localhost" : options.host;
   if (host !== null) headers.set("host", host);
   return new Request(`http://localhost${path}`, { method: options.method ?? "GET", headers });
+}
+
+const EDGE = "httpRequestsAdaptiveGroups";
+const OPEN: DatasetLimits = {
+  enabled: true,
+  availableFields: ["count"],
+  notOlderThanSeconds: 86_400 * 30,
+  longestPeriodSeconds: 86_400,
+  maxFields: 10,
+  maxPageSize: 100,
+};
+
+/**
+ * The reason collection writes to the run log when the plan does not serve the edge dataset: the
+ * very text `usable` returns, which `daily.ts` stores for a failed run.
+ */
+export function refusedReason(
+  kind: "disabled" | "field-unavailable" | "unknown-dataset" | "no-history",
+  now: Date,
+): string {
+  const limits: Limits =
+    kind === "disabled"
+      ? { [EDGE]: { ...OPEN, enabled: false } }
+      : kind === "field-unavailable"
+        ? { [EDGE]: { ...OPEN, availableFields: [] } }
+        : kind === "no-history"
+          ? { [EDGE]: { ...OPEN, notOlderThanSeconds: 0 } }
+          : {};
+  const reason = usable(limits, EDGE, ["count"], now);
+  if (reason === undefined) throw new Error("the limits refused nothing");
+  return reason;
 }

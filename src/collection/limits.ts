@@ -228,3 +228,15 @@ export function canRun(limits: Limits, query: PlannedQuery, now: Date): CanRun {
   }
   return { ok: true };
 }
+
+/**
+ * Whether a run's reason is a limits refusal that means the plan does not provide the dataset: it
+ * is disabled, a field is unavailable, or Cloudflare does not report it. Reporting reads the run
+ * log with this; the wording is written by `refusal` and `usable` in `limits-access.ts`.
+ */
+export function isPlanRefusal(reason: string | null): boolean {
+  if (reason === null) return false;
+  return /cannot be queried: (disabled|field-unavailable|not reported by discovery|no history is served)/.test(
+    reason,
+  );
+}

@@ -8,8 +8,16 @@ svg { max-width: 100%; height: auto; }
 .scroll { overflow-x: auto; }
 .bar { fill: currentColor; }
 .bar.estimate { opacity: 0.55; }
+.bar.seg { stroke: Canvas; }
+.bar.seg.c2xx { fill-opacity: 0.3; }
+.bar.seg.c3xx { fill-opacity: 0.5; }
+.bar.seg.c4xx { fill-opacity: 0.75; }
+.bar.seg.cother { fill-opacity: 0.15; }
 .bar.zero { stroke: currentColor; }
 .bar.partial { stroke: currentColor; stroke-dasharray: 2 2; fill-opacity: 0.5; }
+.bar.seg.partial { stroke: currentColor; stroke-dasharray: 2 2; }
+.bar.seg.estimate { opacity: 1; stroke: currentColor; stroke-dasharray: 1 2; }
+.bar.seg.estimate.partial { stroke-dasharray: 4 2 1 2; }
 .pending { fill: none; stroke: currentColor; stroke-dasharray: 1 3; }
 .gap { fill: none; stroke: currentColor; stroke-dasharray: 2 2; }
 .axis line { stroke: currentColor; }

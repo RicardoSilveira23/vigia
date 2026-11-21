@@ -67,6 +67,11 @@ export interface ReportingStore {
    * (`YYYY-MM-DD`), summed over complete days only (R32 to R34).
    */
   breakdown(site: string, from: string, to: string, spec: BreakdownSpec): BreakdownResult;
+  /**
+   * The status classes of a site per bucket over the days `from` up to, not including, `to`
+   * (`YYYY-MM-DD`), summed over complete days only (R35). `keyLength` is 10 for days, 7 for months.
+   */
+  statusSeries(site: string, from: string, to: string, keyLength: number): StatusRow[];
   /** Whether any day of the stored breakdown exists for the site, on any date. */
   hasBreakdown(site: string, name: string): boolean;
   close(): void;
@@ -103,6 +108,21 @@ export interface BreakdownResult {
   readonly rows: readonly BreakdownRow[];
   /** What the rows left out: values beyond the limit and the stored "other" rows. Null when none. */
   readonly other: { readonly edge: number | null; readonly browser: number | null } | null;
+}
+
+/** One bucket of the status series: the complete days behind it and the requests per class. */
+export interface StatusRow {
+  /** `2024-01-15` or `2024-01`. */
+  readonly key: string;
+  readonly days: number;
+  /** R41: a complete day of the bucket was built from sampled rows. */
+  readonly sampled: boolean;
+  readonly s2xx: number;
+  readonly s3xx: number;
+  readonly s4xx: number;
+  readonly s5xx: number;
+  /** Requests of the stored total that no 2xx to 5xx class holds: 1xx, other codes, the other row. */
+  readonly sOther: number;
 }
 
 export interface TrafficFigures {
@@ -160,6 +180,23 @@ FROM daily_days d
 JOIN daily_breakdowns b ON b.site = d.site AND b.breakdown = d.breakdown AND b.day = d.day
 WHERE d.site = ?1 AND d.breakdown = ?2 AND d.day >= ?3 AND d.day < ?4 AND d.complete = 1
 GROUP BY b.value, b.other
+`;
+
+/** The complete status days per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
+export const STATUS_DAYS_SQL = `
+SELECT substr(day, 1, ?4) AS key, COUNT(*) AS days, MAX(sampled) AS sampled, SUM(total) AS total
+FROM daily_days WHERE site = ?1 AND breakdown = 'status' AND day >= ?2 AND day < ?3 AND complete = 1
+GROUP BY key
+`;
+
+/** The requests per bucket and status class, in one pass over the covering read index (migration 8). */
+export const STATUS_SUMS_SQL = `
+SELECT substr(b.day, 1, ?4) AS key, substr(b.value, 1, 1) AS class, SUM(b.requests) AS n
+FROM daily_days d
+JOIN daily_breakdowns b ON b.site = d.site AND b.breakdown = d.breakdown AND b.day = d.day
+WHERE d.site = ?1 AND d.breakdown = 'status' AND d.day >= ?2 AND d.day < ?3 AND d.complete = 1
+  AND b.other = 0 AND b.value GLOB '[2-5][0-9][0-9]'
+GROUP BY key, class
 `;
 
 /** Whether the site has any stored day of the breakdown, on any date. */
@@ -459,6 +496,47 @@ export function openReadStore(dataDir: string): ReportingStore {
         rows,
         other: none ? null : { edge: otherEdge, browser: otherBrowser },
       };
+    },
+
+    statusSeries(site, from, to, keyLength) {
+      const days = db.query(STATUS_DAYS_SQL).all(site, from, to, keyLength) as {
+        key: string;
+        days: number;
+        sampled: number;
+        total: number;
+      }[];
+      const rows = new Map<string, { -readonly [K in keyof StatusRow]: StatusRow[K] }>(
+        days.map((d) => [
+          d.key,
+          {
+            key: d.key,
+            days: d.days,
+            sampled: d.sampled === 1,
+            s2xx: 0,
+            s3xx: 0,
+            s4xx: 0,
+            s5xx: 0,
+            sOther: d.total,
+          },
+        ]),
+      );
+      const sums = db.query(STATUS_SUMS_SQL).all(site, from, to, keyLength) as {
+        key: string;
+        class: string;
+        n: number;
+      }[];
+      for (const r of sums) {
+        const row = rows.get(r.key);
+        if (row === undefined) continue;
+        if (r.class === "2") row.s2xx += r.n;
+        else if (r.class === "3") row.s3xx += r.n;
+        else if (r.class === "4") row.s4xx += r.n;
+        else if (r.class === "5") row.s5xx += r.n;
+        row.sOther -= r.n;
+      }
+      // The day's stored total is the whole; what the four classes hold is taken out of it.
+      for (const row of rows.values()) row.sOther = Math.max(0, row.sOther);
+      return [...rows.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
     },
 
     hasBreakdown(site, name) {

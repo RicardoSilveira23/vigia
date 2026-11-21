@@ -10,7 +10,7 @@ import {
 import { escapeHtml } from "./escape";
 import { type BreakdownSeed, seedBreakdown, seedTraffic } from "./seed";
 import { formatNumber } from "./series";
-import { type Fixture, fixture, request } from "./test-support";
+import { type Fixture, fixture, refusedReason, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
 // 2023-12-17 up to 2024-01-15; the days due are those before 2024-01-14, so 28 whole days.
@@ -224,6 +224,21 @@ describe("Pages, referrers and countries", () => {
     const pages = section(body, "pages");
     expect(rows(pages)[1]).toEqual(["/a", `${formatNumber(10 * (DAYS - 1))} (partial)`]);
     expect(pages).toContain(`covers ${DAYS - 1} of ${DAYS} days`);
+  });
+
+  test("R42: an edge list whose latest run failed with a limits refusal says the plan lacks it", async () => {
+    const now = fx.clock.now();
+    fx.run({ dataset: "daily_paths", outcome: "failed", reason: refusedReason("disabled", now) });
+    fx.run({
+      dataset: "daily_countries",
+      outcome: "failed",
+      reason: refusedReason("field-unavailable", now),
+    });
+    const { response, body } = await get();
+    expect(response.status).toBe(200);
+    expect(section(body, "pages")).toContain(UNAVAILABLE_NOTE);
+    expect(section(body, "countries")).toContain(UNAVAILABLE_NOTE);
+    expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
   test("R40: the lists say they add up whole UTC days", async () => {

@@ -214,3 +214,81 @@ export function seedBreakdown(store: Store, seed: BreakdownSeed): void {
   }
   store.writeDaily(seed.breakdown, rows, days, undefined);
 }
+
+export interface StatusSeed {
+  readonly site: string;
+  /** Days from `from` up to, not including, `to`. */
+  readonly from: Date;
+  readonly to: Date;
+  /** Days (`YYYY-MM-DD`) left out. */
+  readonly missingDays?: readonly string[];
+  /** Days written from sampled rows. */
+  readonly sampledDays?: readonly string[];
+  /** When true, no 5xx status is written at all. */
+  readonly no5xx?: boolean;
+  /** Rows written on every seeded day beside the codes: counted in the day's total, in no class. */
+  readonly extraRows?: readonly {
+    readonly value: string;
+    readonly requests: number;
+    readonly other?: boolean;
+  }[];
+}
+
+/** The status codes a seed writes, with the class each belongs to. */
+export const STATUS_CODES = ["200", "204", "301", "404", "500", "503"] as const;
+
+/** The count of one status code on one day: a pure function, never zero, so a test can recompute it. */
+export function statusFigure(site: string, day: string, code: string): number {
+  const t = Math.floor(Date.parse(day) / DAY_MS);
+  return 10 + ((t * 7 + siteSalt(site) + Number(code)) % 23);
+}
+
+/** The days a status seed writes, in order. */
+export function statusDays(seed: StatusSeed): string[] {
+  const days: string[] = [];
+  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    if (seed.missingDays?.includes(day) !== true) days.push(day);
+  }
+  return days;
+}
+
+/** What a page must show for the class (`2` to `5`) over the seeded days in `[from, to)`. */
+export function expectedClass(seed: StatusSeed, cls: 2 | 3 | 4 | 5, from: string, to: string) {
+  let sum = 0;
+  for (const day of statusDays(seed)) {
+    if (day < from || day >= to) continue;
+    for (const code of STATUS_CODES) {
+      if (Number(code[0]) === cls) sum += statusFigure(seed.site, day, code);
+    }
+  }
+  return sum;
+}
+
+export function seedStatuses(store: Store, seed: StatusSeed): void {
+  const rows = [];
+  const days = [];
+  for (const day of statusDays(seed)) {
+    const sampled = seed.sampledDays?.includes(day) === true;
+    let total = 0;
+    for (const code of STATUS_CODES) {
+      if (seed.no5xx === true && code.startsWith("5")) continue;
+      const requests = statusFigure(seed.site, day, code);
+      rows.push({ site: seed.site, day, other: false, value: code, requests, sampled });
+      total += requests;
+    }
+    for (const extra of seed.extraRows ?? []) {
+      rows.push({
+        site: seed.site,
+        day,
+        other: extra.other === true,
+        value: extra.value,
+        requests: extra.requests,
+        sampled,
+      });
+      total += extra.requests;
+    }
+    days.push({ site: seed.site, day, total, sampled, complete: true });
+  }
+  store.writeDaily("status", rows, days, undefined);
+}

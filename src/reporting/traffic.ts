@@ -4,6 +4,7 @@ import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import { renderBreakdowns } from "./breakdowns";
 import { renderChart, renderTable } from "./chart";
 import { dueEnd } from "./due";
+import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { type Resolution, type ResolvedRange, resolutionForDays, resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
@@ -308,13 +309,15 @@ export function renderSiteTraffic(
   );
   const traffic = siteTraffic(store, site, range, now);
   const breakdowns = renderBreakdowns(store, site, range, now);
+  const errors = renderErrors(store, site, range, now);
   const main = html`<h1>${site}</h1>
 <p>Range: ${rangeText}</p>
 <p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
 ${renderRangeNav(sitePath(site), query)}
-${estimateNote(traffic.estimate || breakdowns.estimate)}<section id="traffic">
+${estimateNote(traffic.estimate || breakdowns.estimate || errors.estimate)}<section id="traffic">
 <h2>Traffic</h2>
 ${traffic.markup}</section>
-${breakdowns.markup}`;
+${breakdowns.markup}
+${errors.markup}`;
   return { main, script: true };
 }

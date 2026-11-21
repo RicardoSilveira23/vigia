@@ -1,4 +1,6 @@
 // The Pages, Referrers and Countries sections of a site page (R32 to R34, R39 to R42, R52).
+
+import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
 import { dueEnd } from "./due";
@@ -70,6 +72,24 @@ export function isUnavailable(reason: string | null, site: string): boolean {
   return reason.startsWith(note) || reason.includes(`; ${note}`);
 }
 
+/**
+ * R42: whether the plan does not provide a dataset for the site. A browser dataset says so in a
+ * successful run's note. An edge dataset is a failed run whose reason is a limits refusal, newer
+ * than any successful run; the caller has already found no complete day stored.
+ */
+export function datasetUnavailable(
+  store: ReportingStore,
+  dataset: string,
+  site: string,
+  edge: boolean,
+): boolean {
+  const runs = store.runSummary(dataset);
+  if (isUnavailable(runs.lastSuccess?.unavailable ?? null, site)) return true;
+  const failure = runs.lastFailure;
+  if (!edge || failure === null || !isPlanRefusal(failure.reason)) return false;
+  return runs.lastSuccess === null || failure.endedAt >= runs.lastSuccess.endedAt;
+}
+
 /** The label shown for a stored value: the empty referrer and the site's own host get words. */
 export function displayValue(view: string, value: string, site: string): string {
   if (view === "referrers") {
@@ -114,8 +134,7 @@ function buildView(
   const hasEdge = result.edge.complete > 0;
   const hasBrowser = result.browser.complete > 0;
   const unavailable = (dataset: string | null) =>
-    dataset !== null &&
-    isUnavailable(store.runSummary(dataset).lastSuccess?.unavailable ?? null, site);
+    dataset !== null && datasetUnavailable(store, dataset, site, dataset === view.edgeDataset);
   const notes: string[] = [];
   if (!hasEdge && !hasBrowser) {
     if (unavailable(view.browserDataset) || unavailable(view.edgeDataset))
