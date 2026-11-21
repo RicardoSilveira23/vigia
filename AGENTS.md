@@ -25,3 +25,8 @@ hourly and serves a private server-rendered dashboard.
   placeholder tags.
 - The API token never appears in logs, errors or any output. Error messages name a setting,
   never its value.
+
+## Design
+
+- `docs/design.md` says what the dashboard is for, what its look must not do and what is decided.
+  Read it before styling anything.

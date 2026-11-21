@@ -2,6 +2,14 @@
 
 export const CSS_PATH = "/assets/vigia.css";
 export const SCRIPT_PATH = "/assets/hover.js";
+export const MARK_PATH = "/assets/mark.svg";
+
+/**
+ * The project mark: a domed lookout hut with one horizontal slit, drawn on a 16 px grid as one
+ * shape. The namespace is what makes the file an image; nothing is fetched from it.
+ */
+export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><title>Vigia</title><path fill="#1f9a96" fill-rule="evenodd" d="M1 15v-1.5h1.5V8a5.5 5.5 0 0 1 11 0v5.5H15V15zM4.5 7.5v2h7v-2z"/></svg>
+`;
 
 export const CSS = `body { margin: 0; padding: 1rem; overflow-wrap: anywhere; }
 svg { max-width: 100%; height: auto; }
@@ -34,6 +42,10 @@ em.own { font-style: italic; }
 text.threshold-label { fill: currentColor; font-size: 10px; stroke: none; }
 .axis line { stroke: currentColor; }
 .axis text { fill: currentColor; font-size: 10px; }
+.grid line { stroke: currentColor; stroke-opacity: 0.15; }
+.avg { fill: none; stroke: currentColor; stroke-dasharray: 4 3; }
+.legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0; list-style: none; }
+.dot { display: inline-block; width: 0.625rem; height: 0.625rem; margin-right: 0.4rem; background: currentColor; border-radius: 50%; }
 `;
 
 /** Shows the label a bar already carries; it computes no figure. */
