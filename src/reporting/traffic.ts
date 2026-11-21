@@ -1,6 +1,6 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
-import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
+import { DAY_MS, HOUR_MS } from "../collection/window";
 import { renderBots } from "./bots";
 import { renderBreakdowns } from "./breakdowns";
 import { renderChart, renderTable } from "./chart";
@@ -113,16 +113,16 @@ function siteTraffic(
   range: ResolvedRange,
   now: Date,
 ): SiteTraffic {
-  // The totals cover the whole hours that have passed; the change only the hours that are due (R29, R39).
+  // The totals, the preceding figure and the change all cover the hours that are due (R29, R39):
+  // the current range and the preceding one, of equal length, are cut at the same point.
   const dueHour = dueEnd(now, "hour");
-  const dueEndAt = new Date(Math.min(range.end.getTime(), floorHour(now).getTime()));
-  const elapsed = Math.max(0, dueEndAt.getTime() - range.start.getTime());
-  const elapsedHours = elapsed / HOUR_MS;
   const dueLimit = new Date(Math.min(range.end.getTime(), dueHour.getTime()));
-  const dueHours = Math.max(0, (dueLimit.getTime() - range.start.getTime()) / HOUR_MS);
+  const elapsed = Math.max(0, dueLimit.getTime() - range.start.getTime());
+  const elapsedHours = elapsed / HOUR_MS;
+  const dueHours = elapsedHours;
   const rows = store.hourlySeries(site, range.start, range.end, keyLength(range.resolution));
   const estimateDays = new Set(store.estimateDays(site, range.start, range.end));
-  const current = elapsed > 0 ? store.hourlyTotal(site, range.start, dueEndAt) : null;
+  const current = elapsed > 0 ? store.hourlyTotal(site, range.start, dueLimit) : null;
   const before = range.previous === null ? null : range.previous.start;
   const beforeEnd = before === null ? null : new Date(before.getTime() + elapsed);
   const previous =
