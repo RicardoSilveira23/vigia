@@ -90,8 +90,9 @@ function changeOf(
 ): { readonly text: string; readonly mark: boolean } {
   if (before.complete === 0) return { text: "no earlier data", mark: false };
   if (now.complete === 0) return { text: NO_DATA, mark: false };
-  if (now.listed === 0) return { text: NOT_LISTED, mark: false };
-  // The same words as the Pages list and the overview: a path not listed before is new.
+  if (now.listed === 0 && before.listed === 0) return { text: NOT_LISTED, mark: false };
+  // The same words as the Pages list and the overview: a path not listed before is new, one not
+  // listed now has dropped to zero.
   const text = pathChangeText(now.total, before.total);
   return { text: markChange(text, now.sampled || before.sampled, partial), mark: true };
 }

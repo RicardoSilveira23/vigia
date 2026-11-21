@@ -454,7 +454,8 @@ GROUP BY value
 
 /**
  * The sums over two windows of days from one pass: `?3` to `?4` the range, `?5` to `?6` the
- * preceding one, `?7` the days left out. Index 0 and 1: the values in the top `?8` of either window,
+ * preceding one, `?7` the days left out. `?5` to `?4` bounds the read to one range of days, so the
+ * index ordered by day seeks (without it the planner scans every stored day). Index 0 and 1: the values in the top `?8` of either window,
  * from the index ordered by day and by value; 2 and 3: the values in the JSON list `?8`.
  */
 const WINDOW_SUMS_SQL: readonly string[] = [
@@ -465,7 +466,7 @@ WITH s AS (
     SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
   FROM daily_breakdowns INDEXED BY daily_breakdowns_read
   WHERE site = ?1 AND breakdown = ?2 AND other = 0
-    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day >= ?5 AND day < ?4 AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
     AND day NOT IN (SELECT value FROM json_each(?7))
   GROUP BY value)
 SELECT value, in_now AS now, in_before AS before FROM s
@@ -479,7 +480,7 @@ WITH s AS (
     SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
   FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
   WHERE site = ?1 AND breakdown = ?2 AND other = 0
-    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day >= ?5 AND day < ?4 AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
     AND day NOT IN (SELECT value FROM json_each(?7))
   GROUP BY value)
 SELECT value, in_now AS now, in_before AS before FROM s
@@ -493,7 +494,7 @@ WITH s AS (
     SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
   FROM daily_breakdowns INDEXED BY daily_breakdowns_read
   WHERE site = ?1 AND breakdown = ?2 AND other = 0
-    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day >= ?5 AND day < ?4 AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
     AND day NOT IN (SELECT value FROM json_each(?7))
   GROUP BY value)
 SELECT value, in_now AS now, in_before AS before FROM s WHERE value IN (SELECT value FROM json_each(?8))
@@ -505,7 +506,7 @@ WITH s AS (
     SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
   FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
   WHERE site = ?1 AND breakdown = ?2 AND other = 0
-    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day >= ?5 AND day < ?4 AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
     AND day NOT IN (SELECT value FROM json_each(?7))
   GROUP BY value)
 SELECT value, in_now AS now, in_before AS before FROM s WHERE value IN (SELECT value FROM json_each(?8))
