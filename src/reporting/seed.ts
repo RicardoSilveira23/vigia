@@ -1,0 +1,152 @@
+// Test support: fills a store with made-up traffic. Every figure is a pure function of the site and
+// the hour (or the day), so a test can recompute what a page must show. It is not used by the program.
+import { dayIso, hourIso, type Store } from "../collection/store";
+import { DAY_MS, HOUR_MS } from "../collection/window";
+
+export type Measure = "visits" | "pageViews" | "requests";
+
+export interface SeedOptions {
+  readonly sites: readonly string[];
+  /** Hours from `from` up to, not including, `to`. */
+  readonly from: Date;
+  readonly to: Date;
+  /** A site whose per-site data begins later than `from`. */
+  readonly siteStart?: Readonly<Record<string, Date>>;
+  /** Hours (ISO) left out for every site. */
+  readonly missingHours?: readonly string[];
+  /** Days (`YYYY-MM-DD`) left out for every site. */
+  readonly missingDays?: readonly string[];
+  /** Days a site holds a sampled row for. */
+  readonly sampledDays?: readonly { readonly site: string; readonly day: string }[];
+  /** Zone days from `zoneFrom` up to, not including, `zoneTo`. */
+  readonly zoneFrom?: Date;
+  readonly zoneTo?: Date;
+  readonly missingZoneDays?: readonly string[];
+}
+
+export interface Figures {
+  readonly visits: number;
+  readonly pageViews: number;
+  readonly requests: number;
+  readonly bytes: number;
+  readonly cachedRequests: number;
+}
+
+function siteSalt(site: string): number {
+  let salt = 0;
+  for (let i = 0; i < site.length; i++) salt = (salt * 31 + site.charCodeAt(i)) % 1009;
+  return salt;
+}
+
+/** The figures of one site and hour. Never zero, so that a zero on a page is a bug. */
+export function seedFigures(site: string, hour: string): Figures {
+  const t = Math.floor(Date.parse(hour) / HOUR_MS);
+  const k = siteSalt(site);
+  const requests = 100 + ((t * 31 + k * 17) % 97);
+  return {
+    visits: 5 + ((t * 7 + k * 3) % 19),
+    pageViews: 20 + ((t * 11 + k * 5) % 41),
+    requests,
+    bytes: requests * 1000,
+    cachedRequests: Math.floor(requests / 2),
+  };
+}
+
+/** The whole-zone figures of one day. */
+export function seedZoneFigures(day: string) {
+  const t = Math.floor(Date.parse(day) / DAY_MS);
+  return {
+    requests: 90_000 + ((t * 37) % 5_003),
+    pageViews: 30_000 + ((t * 13) % 3_001),
+    uniques: 2_000 + ((t * 17) % 701),
+  };
+}
+
+/** The hours (ISO) written for one site, in order. */
+export function seededHours(options: SeedOptions, site: string): string[] {
+  const start = Math.max(options.from.getTime(), options.siteStart?.[site]?.getTime() ?? 0);
+  const result: string[] = [];
+  for (let t = start; t < options.to.getTime(); t += HOUR_MS) {
+    const hour = hourIso(new Date(t));
+    if (options.missingHours?.includes(hour) || options.missingDays?.includes(hour.slice(0, 10))) {
+      continue;
+    }
+    result.push(hour);
+  }
+  return result;
+}
+
+/** The days (`YYYY-MM-DD`) written to the zone series, in order. */
+export function seededZoneDays(options: SeedOptions): string[] {
+  if (options.zoneFrom === undefined || options.zoneTo === undefined) return [];
+  const result: string[] = [];
+  for (let t = options.zoneFrom.getTime(); t < options.zoneTo.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    if (!options.missingZoneDays?.includes(day)) result.push(day);
+  }
+  return result;
+}
+
+/**
+ * What a page must show for the stored hours of one site from `from` up to, not including, `to`:
+ * the sum, or null when none is stored there.
+ */
+export function expectedTotal(
+  options: SeedOptions,
+  site: string,
+  measure: Measure,
+  from: Date,
+  to: Date,
+): number | null {
+  let sum: number | null = null;
+  for (const hour of seededHours(options, site)) {
+    const t = Date.parse(hour);
+    if (t >= from.getTime() && t < to.getTime())
+      sum = (sum ?? 0) + seedFigures(site, hour)[measure];
+  }
+  return sum;
+}
+
+/** What a page must show for one site and one bucket (an hour, a day `YYYY-MM-DD` or a month `YYYY-MM`). */
+export function expectedBucket(
+  options: SeedOptions,
+  site: string,
+  measure: Measure,
+  prefix: string,
+): number | null {
+  let sum: number | null = null;
+  for (const hour of seededHours(options, site)) {
+    if (hour.startsWith(prefix)) sum = (sum ?? 0) + seedFigures(site, hour)[measure];
+  }
+  return sum;
+}
+
+export function seedTraffic(store: Store, options: SeedOptions): void {
+  for (const site of options.sites) {
+    const rows = seededHours(options, site).map((hour) => ({
+      site,
+      hour,
+      ...seedFigures(site, hour),
+    }));
+    store.writeHourly(rows, undefined);
+  }
+  for (const { site, day } of options.sampledDays ?? []) {
+    // A sampled marker for the day, written through the store's own interface.
+    store.writeDaily(
+      "path",
+      [],
+      [{ site, day, total: 1, sampled: true, complete: true }],
+      undefined,
+    );
+  }
+  store.writeZoneDaily(
+    seededZoneDays(options).map((day) => ({
+      day,
+      ...seedZoneFigures(day),
+      bytes: 1,
+      cachedRequests: 0,
+      complete: true,
+    })),
+    [],
+  );
+}

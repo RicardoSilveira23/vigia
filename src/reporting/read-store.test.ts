@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR_MS } from "../collection/window";
-import { openReadDatabase, openReadStore } from "./read-store";
+import { ESTIMATE_SQL, openReadDatabase, openReadStore, SERIES_SQL, TOTAL_SQL } from "./read-store";
 import { type Fixture, fixture, hours, SITES } from "./test-support";
 
 let fx: Fixture;
@@ -127,5 +127,68 @@ describe("read-only store", () => {
     });
     expect(fx.reading.gaps("nothing", fx.clock.now())).toBeNull();
     expect(fx.reading.gaps("constructor", fx.clock.now())).toBeNull();
+  });
+});
+
+describe("traffic reads", () => {
+  test("R29: the series, total and estimate queries search by key and never scan a table", () => {
+    const db = openReadDatabase(fx.dir);
+    const params: Record<string, unknown[]> = {
+      series: ["a", "2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z", 10],
+      total: ["a", "2024-01-01T00:00:00Z", "2024-02-01T00:00:00Z"],
+      estimate: ["a", "2024-01-01", "2024-01-31"],
+    };
+    const sql = { series: SERIES_SQL, total: TOTAL_SQL, estimate: ESTIMATE_SQL };
+    for (const [name, text] of Object.entries(sql)) {
+      const plan = db.query(`EXPLAIN QUERY PLAN ${text}`).all(...(params[name] as string[])) as {
+        detail: string;
+      }[];
+      const details = plan.map((p) => p.detail).join(" ");
+      expect(details).toContain("SEARCH");
+      expect(details).not.toMatch(/SCAN/);
+    }
+    db.close();
+  });
+
+  test("R29: the earliest hour and zone day, and the sums by bucket, come from the stored rows", () => {
+    fx.store.writeHourly(
+      hours("example.com", "2024-01-10T22:00:00Z", "2024-01-11T02:00:00Z"),
+      undefined,
+    );
+    expect(fx.reading.earliestHour("example.com")).toBe("2024-01-10T22:00:00Z");
+    expect(fx.reading.earliestHour("blog.example.com")).toBeNull();
+    expect(fx.reading.earliestZoneDay()).toBeNull();
+    const from = new Date("2024-01-10T00:00:00Z");
+    const to = new Date("2024-01-12T00:00:00Z");
+    expect(fx.reading.hourlySeries("example.com", from, to, 10)).toEqual([
+      { key: "2024-01-10", visits: 2, pageViews: 2, requests: 2, hours: 2 },
+      { key: "2024-01-11", visits: 2, pageViews: 2, requests: 2, hours: 2 },
+    ]);
+    expect(fx.reading.hourlySeries("example.com", from, to, 7)[0]?.requests).toBe(4);
+    expect(fx.reading.hourlyTotal("example.com", from, to)).toEqual({
+      hours: 4,
+      visits: 4,
+      pageViews: 4,
+      requests: 4,
+    });
+    expect(fx.reading.hourlyTotal("blog.example.com", from, to)).toBeNull();
+  });
+
+  test("R41: only a sampled row of an edge breakdown makes a day an estimate", () => {
+    const day = (d: string, sampled: boolean) => ({
+      site: "example.com",
+      day: d,
+      total: 1,
+      sampled,
+      complete: true,
+    });
+    fx.store.writeDaily("path", [], [day("2024-01-10", true), day("2024-01-11", false)], undefined);
+    fx.store.writeDaily("browser_totals", [], [day("2024-01-12", true)], undefined);
+    const days = fx.reading.estimateDays(
+      "example.com",
+      new Date("2024-01-09T00:00:00Z"),
+      new Date("2024-01-14T00:00:00Z"),
+    );
+    expect(days).toEqual(["2024-01-10"]);
   });
 });
