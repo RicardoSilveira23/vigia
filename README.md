@@ -75,14 +75,19 @@ compose:
 ```
 cp compose.example.yaml compose.yaml
 cp config.example.json config.json   # edit it: see below
-printf '%s' "<your API token>" > cf-token.txt && chmod 444 cf-token.txt
+install -m 600 /dev/null cf-token.txt   # an empty file only you can read
+${EDITOR:-nano} cf-token.txt            # paste the token: it stays out of the shell history
+chmod 400 cf-token.txt && sudo chown 10001 cf-token.txt
 docker compose up -d --build
 ```
 
+The token file is mounted into the container as it is on the host, so it belongs to the
+container's user (10001) and no one else can read it. Never make it readable by every user.
+
 The example runs with a read-only root file system, the configuration file mounted read-only, the
 token as a compose secret read through `VIGIA_CF_TOKEN_FILE`, and the port published on the host's
-loopback address only. Without compose, run the image with `--read-only --tmpfs /tmp` and a volume
-on `/data`. In `config.json`:
+loopback address only. Without compose, run the image with `--read-only --tmpfs /tmp`, a volume on
+`/data` and the port published on loopback only (`-p 127.0.0.1:8787:8787`). In `config.json`:
 
 - set `"listen": { "address": "0.0.0.0", "port": 8787 }`, so the published port reaches the
   server inside the container;
@@ -97,8 +102,9 @@ Make a backup of the running container with
 
 Stop the container (`docker compose down`), copy the data volume's contents, or the backup file
 (see Backup for the restore steps), into the new machine's data volume (the store file is
-`vigia.sqlite`), and start the container there. Settings and the token are not in the data: bring
-`config.json` and the token file too.
+`vigia.sqlite`), keep the files owned by user 10001, and start the container there. Settings and
+the token are not in the data: bring `config.json` and the token file too, with the token file's
+owner and mode as above.
 
 ### No login
 
