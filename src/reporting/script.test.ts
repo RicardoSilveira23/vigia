@@ -118,6 +118,41 @@ describe("the readout, the filter and the range script", () => {
     );
   });
 
+  test("R83: the reading names the drawn series in legend order and the total, and fits its readout line at 393 px and 1280 px", async () => {
+    seedAll();
+    // Characters a line holds at 13 px in the card: about 45 at 393 px (4 lines) and 150 at 1280 px (2 lines).
+    const budget = { phone: 4 * 45, desktop: 2 * 150 };
+    let stacked = 0;
+    for (const card of cards(await body())) {
+      const heads = [...card.matchAll(/<th scope="col"(?: data-read="([^"]*)")?>/g)].slice(1);
+      const marks = heads.map((h) => h[1]);
+      const rows = [
+        ...card.matchAll(/<tr><th scope="row"(?: data-total="([^"]*)")?>([^<]*)<\/th>(.*?)<\/tr>/g),
+      ];
+      expect(rows.length).toBeGreaterThan(0);
+      const marked = marks.some((m) => m !== undefined);
+      if (marks.length >= 2) {
+        stacked++;
+        expect(marked).toBe(true);
+        expect(marks.at(-1)).not.toBeUndefined();
+      }
+      for (const row of rows) {
+        const cells = [...(row[3] ?? "").matchAll(/<td>([^<]*)<\/td>/g)].map((c) => c[1] ?? "");
+        const read = cells.flatMap((cell, i) => {
+          const name = marks[i];
+          if (marked && name === undefined) return [];
+          return [name === undefined || name === "" ? cell : `${name} ${cell}`];
+        });
+        const sum = row[1] === undefined ? [] : [`total ${row[1]}`];
+        const reading = `${row[2]}: ${[...read, ...sum].join(", ")}`;
+        if (marked && marks.length >= 2) expect(read.length).toBeLessThanOrEqual(9);
+        expect(reading.length).toBeLessThanOrEqual(budget.phone);
+        expect(reading.length).toBeLessThanOrEqual(budget.desktop);
+      }
+    }
+    expect(stacked).toBeGreaterThanOrEqual(3);
+  });
+
   test("R86: a list of more than 10 rows is marked for the filter and a shorter one is not", async () => {
     seedAll(FILTER_ROWS + 1);
     const long = await body();

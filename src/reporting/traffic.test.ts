@@ -579,7 +579,7 @@ describe("assets", () => {
     );
     // Nothing is stored in the browser, and nothing is written as markup or as a style.
     expect(js).not.toMatch(
-      /localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|\.styleb|setAttribute\("style"|eval|new Function/,
+      /localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|\.style\b|setAttribute\("style"|eval|new Function|document\.write|import\(|new Image|location|window\.open|\+text\(|\+cell|\+head/,
     );
   });
 });

@@ -244,16 +244,34 @@ export function renderSeriesTable(input: {
   readonly series: readonly {
     readonly name: string;
     readonly own?: boolean;
+    /** False for a series the chart does not draw: its column is in the table but not in the readout. Default true. */
+    readonly read?: boolean;
     readonly points: readonly Point[];
   }[];
 }): SafeHtml {
   const first = input.series[0]?.points ?? [];
+  const total = (i: number): string => {
+    const own = input.series.map((s) => s.points[i]).filter((p): p is Point => p !== undefined);
+    const live = own.filter((p) => !p.pending && p.value !== null);
+    const head = own[0];
+    if (live.length === 0) return head === undefined ? NO_DATA : formatPoint(head);
+    return formatValue(
+      live.reduce((sum, p) => sum + (p.value ?? 0), 0),
+      live.some((p) => p.estimate),
+      live.some((p) => p.partial),
+    );
+  };
+  // R83: the heads marked `data-read` are the columns the readout names, in this order; the rest stay in the table only. The row head carries the total of the bucket, which the chart also stacks.
+  const head = (s: (typeof input.series)[number]) =>
+    s.read === false
+      ? html`<th scope="col">${ownLabel(s)}</th>`
+      : html`<th scope="col" data-read="${s.name}">${ownLabel(s)}</th>`;
   return html`<div class="scroll">
 <table>
 <caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th>${input.series.map((s) => html`<th scope="col">${ownLabel(s)}</th>`)}</tr></thead>
+<thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}</tr></thead>
 <tbody>
-${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}</tr>\n`)}</tbody>
+${first.map((p, i) => html`<tr><th scope="row" data-total="${total(i)}">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}</tr>\n`)}</tbody>
 </table>
 </div>`;
 }

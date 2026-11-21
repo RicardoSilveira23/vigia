@@ -249,7 +249,7 @@ function series(
 ): SafeHtml {
   return html`${renderChartCard({
     heading: html`<h3>${measure}</h3>
-<p class="sub">${caption.charAt(0).toUpperCase()}${caption.slice(1)}, one bar per ${NOUN[resolution]}</p>
+<p>${caption.charAt(0).toUpperCase()}${caption.slice(1)}, one bar per ${NOUN[resolution]}</p>
 `,
     readout: peakOf(points),
     chart: renderChart({

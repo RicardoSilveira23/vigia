@@ -112,11 +112,17 @@ function ruleSection(
     });
   }
   const listed = ranked.slice(0, TOP_LIMIT);
-  const tableSeries = listed.map((rule) => ({ ...ruleName(rule), points: rulePoints(rule) }));
+  const tableSeries = listed.map((rule, i) => ({
+    ...ruleName(rule),
+    // The chart draws the first CHART_RULES of these; the readout names those and the total.
+    read: i < CHART_RULES,
+    points: rulePoints(rule),
+  }));
   if (ranked.length > listed.length) {
     tableSeries.push({
       name: OTHER_RULES,
       own: true,
+      read: false,
       points: pointsOf((key) => rest(listed, key)),
     });
   }

@@ -261,8 +261,8 @@ div.tile:hover { background: var(--card); }
 .t-series { grid-row: 5; align-self: end; }
 .chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .chart-card h3 { margin: 0; }
-/* R83: the readout keeps one height while it is read; a reading longer than two lines scrolls inside it. */
-section .chart-readout { height: 40px; overflow-y: auto; max-width: none; margin: 4px 0 8px; line-height: 20px; }
+/* R83: the readout keeps one height while it is read; a reading longer than four lines scrolls inside it. */
+section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin: 4px 0 8px; line-height: 20px; }
 .chart-card > svg[role="img"] { max-width: none; }
 /* R83: a vertical swipe on a plot still scrolls the page; the guide line is shown by the script through its display attribute. */
 .chart-card > svg { touch-action: pan-y; }
@@ -301,7 +301,7 @@ section .chart-readout { height: 40px; overflow-y: auto; max-width: none; margin
   .axis text, text.threshold-label { font-size: 22px; }
 }
 @media (min-width: 700px) {
-  section .chart-readout { height: 20px; }
+  section .chart-readout { height: 40px; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   nav[aria-label="Range"] { grid-template-columns: 176px auto 176px; grid-template-areas: "earlier pick later"; justify-content: start; }
   nav[aria-label="Range"] select { flex: none; width: 192px; }
@@ -342,7 +342,9 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
   const guide = svg.querySelector(".guide");
   const rows = card ? card.querySelectorAll("tbody tr") : [];
   if (!readout || !guide || rows.length === 0) continue;
-  const heads = card.querySelectorAll("thead th");
+  const heads = Array.from(card.querySelectorAll("thead th"));
+  /* Heads marked data-read are the columns the readout names, in table order; with none marked, all are read. */
+  const marked = heads.some((head) => head.dataset.read !== undefined);
   const left = +svg.dataset.plotLeft;
   const width = +svg.dataset.plotWidth;
   const last = rows.length - 1;
@@ -352,10 +354,13 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
     const parts = [];
     cells.forEach((cell, i) => {
       const named = heads[i + 1].dataset.read;
+      if (marked && named === undefined) return;
       const name = named !== undefined ? named : cells.length > 1 ? text(heads[i + 1]) : "";
       parts.push(name === "" ? text(cell) : name + " " + text(cell));
     });
-    return text(row.querySelector("th")) + ": " + parts.join(", ");
+    const head = row.querySelector("th");
+    if (head.dataset.total !== undefined) parts.push("total " + head.dataset.total);
+    return text(head) + ": " + parts.join(", ");
   };
   const show = (i) => {
     at = i;
@@ -424,6 +429,7 @@ for (const box of document.querySelectorAll("[data-filter]")) {
 
 for (const select of document.querySelectorAll('nav[aria-label="Range"] form select')) {
   const form = select.form;
+  if (typeof form.requestSubmit !== "function") continue;
   for (const button of form.querySelectorAll("button")) button.hidden = true;
   select.addEventListener("change", () => form.requestSubmit());
 }
