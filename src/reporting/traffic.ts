@@ -3,7 +3,7 @@ import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import { renderBots } from "./bots";
 import { renderBreakdowns } from "./breakdowns";
-import { renderChart, renderTable } from "./chart";
+import { renderChart, renderLegend, renderTable, stateItems } from "./chart";
 import { dueEnd } from "./due";
 import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -76,6 +76,31 @@ ${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}"${query.range ==
 </form>`;
 }
 
+const SECTION_LINKS = [
+  { id: "traffic", label: "Traffic" },
+  { id: "pages", label: "Pages" },
+  { id: "referrers", label: "Referrers" },
+  { id: "countries", label: "Countries" },
+  { id: "errors", label: "Errors" },
+  { id: "bots", label: "Bots" },
+  { id: "speed", label: "Speed" },
+  { id: "watched", label: "Watched paths" },
+] as const;
+
+/** The sections of a site page as links within the page: `here` is the page's own address. */
+function renderSectionNav(here: string): SafeHtml {
+  return html`<nav aria-label="Sections">
+${SECTION_LINKS.map((s) => html`<a href="${here}#${s.id}">${s.label}</a>\n`)}</nav>`;
+}
+
+/** The class of a summary row: the direction of its change, or why it has none. */
+function changeClass(text: string, noPreceding: boolean): string {
+  if (noPreceding) return "nopre";
+  if (text.startsWith("+")) return "up";
+  if (text.startsWith("-")) return "down";
+  return /^[0-9]/.test(text) ? "flat" : "none";
+}
+
 function describeSpan(range: ResolvedRange): string {
   return `${hourIso(range.start)} up to, not including, ${hourIso(range.end)}`;
 }
@@ -87,13 +112,17 @@ function series(
   resolution: Resolution,
   points: readonly Point[],
 ): SafeHtml {
-  return html`<h3>${measure}</h3>
+  return html`<div class="card">
+<h3>${measure}</h3>
+<p class="sub">${caption.charAt(0).toUpperCase()}${caption.slice(1)}, one bar per ${NOUN[resolution]}</p>
+${renderLegend([{ cls: "k-measure", label: measure }, ...stateItems(points)])}
 ${renderChart({
   title: `${title} per ${NOUN[resolution]}`,
   description: `Bar chart of ${caption}, one bar per ${NOUN[resolution]}. The same figures follow as a table.`,
   points,
 })}
 ${renderTable({ caption: `${title} per ${NOUN[resolution]}`, period: PERIOD[resolution], measure, points })}
+</div>
 `;
 }
 
@@ -165,7 +194,7 @@ function siteTraffic(
     const figure = pairedChange(paired, m.key, total !== null, earlier !== null);
     const change = markChange(figure.text, isEstimate || previousEstimate, figure.partial);
     summary.push(
-      html`<tr><th scope="row">${m.label}</th><td>${formatValue(total, isEstimate, currentPartial)}</td><td>${none ?? formatValue(earlier, previousEstimate, previousIncomplete)}</td><td>${none ?? change}</td></tr>
+      html`<tr class="${changeClass(figure.text, none !== null)}"><th scope="row">${m.label}</th><td>${formatValue(total, isEstimate, currentPartial)}</td><td>${none ?? formatValue(earlier, previousEstimate, previousIncomplete)}</td><td>${none ?? change}</td></tr>
 `,
     );
     charts.push(
@@ -179,7 +208,7 @@ function siteTraffic(
     );
   }
   estimate ||= previousEstimate;
-  const markup = html`<div class="scroll">
+  const markup = html`<div class="scroll summary">
 <table>
 <caption>Summary for ${site}</caption>
 <thead><tr><th scope="col">Measure</th><th scope="col">This range</th><th scope="col">Preceding range</th><th scope="col">Change</th></tr></thead>
@@ -321,6 +350,7 @@ export function renderSiteTraffic(
 <p>Range: ${rangeText}</p>
 <p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
 ${renderRangeNav(sitePath(site), query)}
+${renderSectionNav(`${sitePath(site)}${rangeQuery(query)}`)}
 ${estimateNote(traffic.estimate || breakdowns.estimate || errors.estimate || bots.estimate || speed.estimate || watched.estimate)}<section id="traffic">
 <h2>Traffic</h2>
 ${traffic.markup}</section>

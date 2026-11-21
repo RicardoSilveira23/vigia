@@ -16,6 +16,35 @@ function n(value: number): number {
   return Number(value.toFixed(2));
 }
 
+/** Faint horizontal lines at each quarter of the plot: the same for every chart. */
+const GRID = html`<g class="grid">
+${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
+
+/** One entry of a legend: `cls` picks the colour and shape of its dot. */
+export interface LegendItem {
+  readonly cls: string;
+  readonly label: string | SafeHtml;
+}
+
+/** The marks a series uses besides its bars, for the legend: only those its points really have. */
+export function stateItems(points: readonly Point[]): LegendItem[] {
+  const items: LegendItem[] = [];
+  if (points.some((p) => !p.pending && p.value !== null && p.estimate))
+    items.push({ cls: "k-estimate", label: "estimate" });
+  if (points.some((p) => !p.pending && p.value !== null && p.partial))
+    items.push({ cls: "k-partial", label: "partial" });
+  if (points.some((p) => !p.pending && p.value === null))
+    items.push({ cls: "k-gap", label: NO_DATA });
+  if (points.some((p) => p.pending)) items.push({ cls: "k-pending", label: NOT_YET });
+  return items;
+}
+
+/** The legend above a plot: a dot and a label per entry. */
+export function renderLegend(items: readonly LegendItem[]): SafeHtml {
+  return html`<ul class="legend">
+${items.map((item) => html`<li><span class="dot ${item.cls}"></span>${item.label}</li>\n`)}</ul>`;
+}
+
 /** How a point is written as text; the default writes a count. */
 type Format = (point: Point) => string;
 
@@ -91,6 +120,7 @@ export function renderChart(input: {
   return html`<svg role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
+${GRID}
 <g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 <text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
@@ -166,6 +196,7 @@ export function renderSeriesChart(input: {
   return html`<svg role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
+${GRID}
 <g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 <text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
