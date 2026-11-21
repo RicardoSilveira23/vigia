@@ -204,7 +204,7 @@ describe("links and forms", () => {
       `${kept}&amp;tab=health&amp;measure=bytes`,
     ]);
     const crumb = /<nav aria-label="Breadcrumb">[\s\S]*?<\/nav>/.exec(page)?.[0] ?? "";
-    expect(hrefs(crumb)).toEqual(["/?range=30d&amp;end=2023-12-20"]);
+    expect(hrefs(crumb)).toEqual(["/?range=30d&amp;end=2023-12-20&amp;measure=bytes"]);
     const status = /<p class="status-line">[\s\S]*?<\/p>/.exec(page)?.[0] ?? "";
     for (const href of hrefs(status)) expect(href).toContain(`${kept}&amp;tab=health`);
     // Both forms keep the tab and the measure and never the end day: choosing sets the whole range.
@@ -222,11 +222,41 @@ describe("links and forms", () => {
     const tiles = [...traffic.matchAll(/<a class="tile" href="([^"]*)"/g)].map((m) => m[1]);
     expect(tiles).toHaveLength(4);
     for (const href of tiles) expect(href).toContain("range=7d&amp;end=2023-12-20");
-    const overview = (await get("/?range=90d&end=2023-12-20")).body;
+    // A site with half its requests answered 5xx has a check to look at on the overview.
+    const days = Array.from({ length: 120 }, (_, i) =>
+      new Date(Date.parse("2023-08-01T00:00:00Z") + i * DAY_MS).toISOString().slice(0, 10),
+    );
+    fx.store.writeDaily(
+      "status",
+      days.flatMap((day) => [
+        { site: "example.com", day, other: false, value: "200", requests: 500, sampled: false },
+        { site: "example.com", day, other: false, value: "500", requests: 500, sampled: false },
+      ]),
+      days.map((day) => ({
+        site: "example.com",
+        day,
+        total: 1000,
+        sampled: false,
+        complete: true,
+      })),
+      undefined,
+    );
+    const overview = (await get("/?range=90d&end=2023-12-20&measure=bytes")).body;
+    const entries = /<section id="needs-a-look"[\s\S]*?<\/section>/.exec(overview)?.[0] ?? "";
+    const entryLinks = hrefs(entries);
+    expect(entryLinks.length).toBeGreaterThan(0);
+    for (const href of entryLinks) {
+      expect(href).toBe(
+        "/site/example.com?range=90d&amp;end=2023-12-20&amp;tab=health&amp;measure=bytes",
+      );
+    }
     const rows = [...overview.matchAll(/<a class="site-row" href="([^"]*)"/g)].map((m) => m[1]);
     expect(rows).toHaveLength(SITES.length);
+    for (const href of rows)
+      expect(href).toContain("range=90d&amp;end=2023-12-20&amp;measure=bytes");
     for (const href of hrefs(overview).filter((h) => h.startsWith("/site/"))) {
       expect(href).toContain("range=90d&amp;end=2023-12-20");
+      expect(href).toContain("measure=bytes");
     }
     // A custom range keeps its dates in every link, and its steps shift both.
     const custom = (await get("/site/example.com?from=2023-12-01&to=2023-12-10&tab=health")).body;

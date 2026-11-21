@@ -111,9 +111,10 @@ function rangeParams(query: RangeTarget): string[] {
   return query.range === "30d" ? [] : [`range=${query.range}`];
 }
 
-/** The query string that keeps the range in a link; the default range needs none. */
+/** The query string that keeps the range and the measure in a link; defaults need none. */
 export function rangeQuery(query: OkQuery): string {
   const params = rangeParams(query);
+  if (query.measure !== DEFAULT_MEASURE) params.push(`measure=${query.measure}`);
   return params.length === 0 ? "" : `?${params.join("&")}`;
 }
 
