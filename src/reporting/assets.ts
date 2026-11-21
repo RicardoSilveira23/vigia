@@ -30,6 +30,8 @@ em.own { font-style: italic; }
 .bar.seg.estimate.partial { stroke-dasharray: 4 2 1 2; }
 .pending { fill: none; stroke: currentColor; stroke-dasharray: 1 3; }
 .gap { fill: none; stroke: currentColor; stroke-dasharray: 2 2; }
+.threshold { stroke-dasharray: 6 3; }
+text.threshold-label { fill: currentColor; font-size: 10px; stroke: none; }
 .axis line { stroke: currentColor; }
 .axis text { fill: currentColor; font-size: 10px; }
 `;

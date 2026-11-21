@@ -133,6 +133,15 @@ export function formatValue(value: number | null, estimate: boolean, partial = f
   return partial ? `${number} (partial)` : number;
 }
 
+/** Like `formatPoint` for a figure that is not an integer count: `text` writes the number. */
+export function formatPointWith(point: Point, text: (value: number) => string): string {
+  if (point.pending) return NOT_YET;
+  if (point.value === null) return NO_DATA;
+  const figure = text(point.value);
+  if (point.estimate) return `~${figure} (${point.partial ? "estimate, partial" : "estimate"})`;
+  return point.partial ? `${figure} (partial)` : figure;
+}
+
 export function formatPoint(point: Point): string {
   return point.pending ? NOT_YET : formatValue(point.value, point.estimate, point.partial);
 }

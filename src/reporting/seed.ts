@@ -3,7 +3,7 @@
 import { dayIso, hourIso, type Store } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 
-export type Measure = "visits" | "pageViews" | "requests";
+export type Measure = "visits" | "pageViews" | "requests" | "bytes" | "cachedRequests";
 
 export interface SeedOptions {
   readonly sites: readonly string[];
@@ -353,4 +353,49 @@ export function seedRules(store: Store, seed: RuleSeed): void {
     });
   }
   store.writeSecurityRules("security_rule", rows, days, undefined);
+}
+
+export interface VitalsSeed {
+  readonly site: string;
+  /** Days from `from` up to, not including, `to`. */
+  readonly from: Date;
+  readonly to: Date;
+  /** Days written as complete with no figures: Cloudflare reported nothing for them. */
+  readonly emptyDays?: readonly string[];
+  readonly sampledDays?: readonly string[];
+}
+
+/** The stored 75th percentiles of one site and day, timings in microseconds as stored. Never zero. */
+export function vitalsFigure(site: string, day: string) {
+  const t = Math.floor(Date.parse(day) / DAY_MS);
+  const k = siteSalt(site);
+  return {
+    lcpUs: 2_000_000 + ((t * 37 + k) % 1000) * 1000,
+    inpUs: 150_000 + ((t * 11 + k) % 100) * 1000,
+    clsP75: 0.05 + ((t * 7 + k) % 10) / 100,
+    pageLoadUs: 1_500_000 + ((t * 13 + k) % 500) * 1000,
+  };
+}
+
+export function seedVitals(store: Store, seed: VitalsSeed): void {
+  const rows = [];
+  const days = [];
+  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    const sampled = seed.sampledDays?.includes(day) === true;
+    if (seed.emptyDays?.includes(day) !== true) {
+      const f = vitalsFigure(seed.site, day);
+      rows.push({
+        site: seed.site,
+        day,
+        lcpP75UsUnconfirmed: f.lcpUs,
+        inpP75UsUnconfirmed: f.inpUs,
+        clsP75: f.clsP75,
+        pageLoadP75UsUnconfirmed: f.pageLoadUs,
+        sampled,
+      });
+    }
+    days.push({ site: seed.site, day, total: 0, sampled, complete: true });
+  }
+  store.writeBrowserVitals("browser_vitals", rows, days, undefined);
 }

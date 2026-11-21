@@ -51,6 +51,13 @@ export interface ReportingStore {
   hourlySeries(site: string, from: Date, to: Date, keyLength: number): SeriesRow[];
   /** The sum over a range, or null when no hour of the site is stored in it. */
   hourlyTotal(site: string, from: Date, to: Date): TrafficFigures | null;
+  /** One site's stored hours summed per bucket key: requests, cached requests and bytes served (R37). */
+  cacheSeries(site: string, from: Date, to: Date, keyLength: number): CacheRow[];
+  /**
+   * The browser-measured 75th percentiles of the complete days `from` up to, not including, `to`
+   * (`YYYY-MM-DD`), oldest first. A metric is null where Cloudflare offered none (R37).
+   */
+  vitalsDays(site: string, from: string, to: string): VitalsDay[];
   /** The oldest stored hour of a site (ISO), or null. */
   earliestHour(site: string): string | null;
   /** The oldest stored whole day of the zone series, or null. */
@@ -158,6 +165,26 @@ export interface SeriesRow extends TrafficFigures {
   readonly key: string;
 }
 
+/** One bucket of the hourly totals with what the speed section needs. */
+export interface CacheRow {
+  readonly key: string;
+  /** How many stored hours these figures add up (R39). */
+  readonly hours: number;
+  readonly requests: number;
+  readonly cachedRequests: number;
+  readonly bytes: number;
+}
+
+/** One complete day of browser-measured figures. Timings are as stored: unit unconfirmed (microseconds). */
+export interface VitalsDay {
+  readonly day: string;
+  readonly sampled: boolean;
+  readonly lcpUs: number | null;
+  readonly inpUs: number | null;
+  readonly cls: number | null;
+  readonly pageLoadUs: number | null;
+}
+
 export interface ZoneRow {
   readonly day: string;
   readonly requests: number;
@@ -171,6 +198,23 @@ SELECT substr(hour, 1, ?4) AS key, SUM(visits) AS visits, SUM(page_views) AS pag
        SUM(requests) AS requests,
        COUNT(*) AS hours
 FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3 GROUP BY 1 ORDER BY 1
+`;
+
+export const CACHE_SERIES_SQL = `
+SELECT substr(hour, 1, ?4) AS key, SUM(requests) AS requests, SUM(cached_requests) AS cachedRequests,
+       SUM(bytes) AS bytes, COUNT(*) AS hours
+FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3 GROUP BY 1 ORDER BY 1
+`;
+
+/** The complete browser-vitals days of a site; a day without a row has no metric. */
+export const VITALS_SQL = `
+SELECT d.day AS day, d.sampled AS sampled, v.lcp_p75_us_unconfirmed AS lcpUs,
+       v.inp_p75_us_unconfirmed AS inpUs, v.cls_p75 AS cls,
+       v.page_load_p75_us_unconfirmed AS pageLoadUs
+FROM daily_days d
+LEFT JOIN browser_vitals v ON v.site = d.site AND v.day = d.day
+WHERE d.site = ?1 AND d.breakdown = 'browser_vitals' AND d.day >= ?2 AND d.day < ?3 AND d.complete = 1
+ORDER BY d.day
 `;
 
 export const TOTAL_SQL = `
@@ -430,6 +474,19 @@ export function openReadStore(dataDir: string): ReportingStore {
 
     hourlySeries(site, from, to, keyLength) {
       return db.query(SERIES_SQL).all(site, hourIso(from), hourIso(to), keyLength) as SeriesRow[];
+    },
+
+    cacheSeries(site, from, to, keyLength) {
+      return db
+        .query(CACHE_SERIES_SQL)
+        .all(site, hourIso(from), hourIso(to), keyLength) as CacheRow[];
+    },
+
+    vitalsDays(site, from, to) {
+      const rows = db.query(VITALS_SQL).all(site, from, to) as (Omit<VitalsDay, "sampled"> & {
+        sampled: number;
+      })[];
+      return rows.map((r) => ({ ...r, sampled: r.sampled === 1 }));
     },
 
     hourlyTotal(site, from, to) {

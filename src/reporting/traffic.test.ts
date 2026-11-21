@@ -51,6 +51,12 @@ function section(markup: string, id: string): string {
   return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
 
+/** A site page's Traffic section only: the Speed section draws its own bars from the same hours. */
+async function getTraffic(path: string) {
+  const { response, body } = await get(path);
+  return { response, body: section(body, "traffic") };
+}
+
 /** Sets the fake clock to `date`. */
 async function setNow(date: Date): Promise<void> {
   await fx.clock.sleep(date.getTime() - fx.clock.now().getTime());
@@ -317,7 +323,7 @@ describe("without scripting", () => {
   test("R43: the response alone holds every seeded figure and exactly one svg per series", async () => {
     const options = base();
     seedTraffic(fx.store, options);
-    const site = await get("/site/example.com?range=7d");
+    const site = await getTraffic("/site/example.com?range=7d");
     for (const m of MEASURES) {
       for (let t = NOW.getTime() - 7 * DAY_MS; t < NOW.getTime(); t += HOUR_MS) {
         const hour = new Date(t).toISOString().replace(".000Z", "Z");
@@ -340,7 +346,7 @@ describe("without scripting", () => {
 
   test("R43: a chart has a role, a title and a description, and a table under it", async () => {
     seedTraffic(fx.store, base());
-    const { body } = await get("/site/example.com?range=30d");
+    const { body } = await getTraffic("/site/example.com?range=30d");
     expect(count(body, /<svg role="img"/g)).toBe(3);
     expect(count(body, /<desc>/g)).toBe(3);
     expect(count(body, /<\/svg>\s*<p class="readout"|<\/svg>\n<div class="scroll">/g)).toBe(3);
@@ -476,7 +482,7 @@ describe("bounds, partial data and like-for-like changes", () => {
   test("R39: a day with only some hours stored is partial, in the table, the chart and the total", async () => {
     const options = base({ missingHours: ["2024-01-10T05:00:00Z"] });
     seedTraffic(fx.store, options);
-    const { body } = await get("/site/example.com?range=30d");
+    const { body } = await getTraffic("/site/example.com?range=30d");
     const day = expectedBucket(options, "example.com", "visits", "2024-01-10");
     expect(body).toContain(`<th scope="row">2024-01-10</th><td>${fmt(day)} (partial)</td>`);
     expect(count(body, /<th scope="row">2024-01-1[^0]<\/th><td>[\d,]+<\/td>/g)).toBeGreaterThan(0);
@@ -485,13 +491,13 @@ describe("bounds, partial data and like-for-like changes", () => {
     const year = (await get("/site/example.com?range=12m")).body;
     expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial\)<\/td>/);
     // An hour with nothing stored stays a gap.
-    const hourly = (await get("/site/example.com?range=24h")).body;
+    const hourly = (await getTraffic("/site/example.com?range=24h")).body;
     expect(hourly).not.toContain("(partial)");
   });
 
   test("R39: hours and days not yet due are not collected yet: neither gap nor partial", async () => {
     seedTraffic(fx.store, base());
-    const { body } = await get("/site/example.com?from=2024-01-10&to=2024-01-20");
+    const { body } = await getTraffic("/site/example.com?from=2024-01-10&to=2024-01-20");
     expect(body).toContain('<th scope="row">2024-01-16</th><td>not yet collected</td>');
     expect(body).toContain('<th scope="row">2024-01-20</th><td>not yet collected</td>');
     expect(body).not.toMatch(/<th scope="row">2024-01-1[6-9]<\/th><td>no data/);
@@ -540,7 +546,7 @@ describe("due hours, aligned changes and bounds", () => {
       to: new Date("2024-01-15T09:00:00Z"),
     });
     seedTraffic(fx.store, options);
-    const { body } = await get("/site/example.com?range=24h");
+    const { body } = await getTraffic("/site/example.com?range=24h");
     expect(body).toContain('<th scope="row">2024-01-15 09:00</th><td>not yet collected</td>');
     expect(body).not.toContain('<rect class="gap"');
     expect(body).not.toContain("no data");
