@@ -63,6 +63,8 @@ export function median(values: readonly number[]): number | null {
 interface Metric {
   readonly id: string;
   readonly label: string;
+  /** The metric's name in the collector's run-log notes. */
+  readonly runLabel: string;
   readonly pick: (day: VitalsDay) => number | null;
   /** From the stored figure to the displayed one. */
   readonly convert: (stored: number) => number;
@@ -77,6 +79,7 @@ const millis = (v: number) => `${Math.round(v)} ms`;
 export const METRICS: readonly Metric[] = [
   {
     id: "lcp",
+    runLabel: "LCP",
     label: "Largest Contentful Paint (LCP)",
     pick: (d) => d.lcpUs,
     convert: (v) => v / 1_000_000,
@@ -85,6 +88,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     id: "inp",
+    runLabel: "INP",
     label: "Interaction to Next Paint (INP)",
     pick: (d) => d.inpUs,
     convert: (v) => v / 1_000,
@@ -93,6 +97,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     id: "cls",
+    runLabel: "CLS",
     label: "Cumulative Layout Shift (CLS)",
     pick: (d) => d.cls,
     convert: (v) => v,
@@ -101,6 +106,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     id: "page-load",
+    runLabel: "page load time",
     label: "Page load time",
     pick: (d) => d.pageLoadUs,
     convert: (v) => v / 1_000_000,
@@ -258,6 +264,22 @@ ${listed.map((r) => html`<tr><th scope="row">${ownLabel(r.label)}</th><td>${cell
   };
 }
 
+/**
+ * R42: whether the last successful vitals run recorded one metric as not provided, either for every
+ * site ("LCP unavailable: ...") or for this site ("<site>: LCP, INP, CLS unavailable (...)"). The
+ * run log keeps the notes of one run joined with "; ".
+ */
+export function metricRefused(notes: string | null, site: string, runLabel: string): boolean {
+  if (notes === null) return false;
+  const prefix = `${site}: `;
+  return notes.split("; ").some((note) => {
+    if (note.startsWith(`${runLabel} unavailable: `)) return true;
+    if (!note.startsWith(prefix)) return false;
+    const end = note.indexOf(" unavailable (", prefix.length);
+    return end >= 0 && note.slice(prefix.length, end).split(", ").includes(runLabel);
+  });
+}
+
 function vitalsSection(
   store: ReportingStore,
   site: string,
@@ -271,7 +293,7 @@ function vitalsSection(
     const notes: string[] = [];
     if (window.due === 0) notes.push(NOT_DUE_NOTE);
     else {
-      if (datasetUnavailable(store, "browser_vitals", site, false)) notes.push(UNAVAILABLE_NOTE);
+      if (datasetUnavailable(store, "browser_vitals", site, true)) notes.push(UNAVAILABLE_NOTE);
       else if (!store.hasBreakdown(site, "browser_vitals")) notes.push(NO_VITALS_NOTE);
       else notes.push(NO_DATA_NOTE);
     }
@@ -291,7 +313,14 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
   };
   const dueDay = dueEnd(now, "day");
   let estimate = false;
+  const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
   const blocks = METRICS.map((m) => {
+    const measured = days.some((d) => m.pick(d) !== null);
+    if (!measured && metricRefused(runNotes, site, m.runLabel)) {
+      return html`<h3>${m.label}</h3>
+<p>${UNAVAILABLE_NOTE}</p>
+`;
+    }
     const perBucket = new Map<string, number[]>();
     for (const d of days) {
       const stored = m.pick(d);

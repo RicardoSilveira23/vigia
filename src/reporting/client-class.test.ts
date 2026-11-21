@@ -158,6 +158,16 @@ describe("classifyUserAgent", () => {
     });
   }
 
+  test("R36: long stored user agents are classified in bounded time", () => {
+    // Stored values are cut to 512 code points; repeated rule keywords must not make a match slow.
+    const long = ["bot", "bot-", "compatible;", "+http://a/", "crawl", "Mozilla/5.0 ("].map(
+      (part) => part.repeat(Math.ceil(512 / part.length)).slice(0, 512),
+    );
+    const started = performance.now();
+    for (let i = 0; i < 200; i++) for (const ua of long) classifyUserAgent(ua);
+    expect(performance.now() - started).toBeLessThan(200);
+  });
+
   test("R36: the rules are one ordered table of a class and a pattern", () => {
     expect(CLASS_RULES.length).toBeGreaterThan(0);
     for (const rule of CLASS_RULES) expect(rule.pattern).toBeInstanceOf(RegExp);

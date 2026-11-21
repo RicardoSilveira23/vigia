@@ -50,7 +50,7 @@ export const CLASS_RULES: readonly ClassRule[] = [
   {
     class: "crawler",
     pattern:
-      /[a-z0-9_.-]*bot[a-z0-9_-]*\/|compatible;[^);]*bot|\+https?:\/\/[^\s)]*\/bots?\b|crawl|spider|slurp|mediapartners|facebookexternalhit|facebot|embedly|quora link preview|pinterestbot|bingpreview|ia_archiver|uptimerobot|pingdom|feedfetcher|feedly|netcraft/i,
+      /bot[a-z0-9_-]{0,40}\/|compatible;[^);]*bot|\+https?:\/\/[^\s)]*\/bots?\b|crawl|spider|slurp|mediapartners|facebookexternalhit|facebot|embedly|quora link preview|pinterestbot|bingpreview|ia_archiver|uptimerobot|pingdom|feedfetcher|feedly|netcraft/i,
   },
   // Link previews and Google tools that also appear inside a browser-like string.
   {
