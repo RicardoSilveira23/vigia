@@ -390,13 +390,46 @@ describe("Speed and cache", () => {
     expect(vitals).not.toContain(NO_VITALS_NOTE);
   });
 
+  test("R42: refused metrics say so when nothing at all is measured in the range", async () => {
+    traffic();
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, emptyDays: days(FROM, TO) });
+    fx.run({ dataset: "browser_vitals", reason: `${SITE}: LCP, INP, CLS unavailable (no access)` });
+    const blocks = section((await get()).body, "vitals")
+      .split("<h3>")
+      .slice(1);
+    expect(blocks.map((b) => b.includes(UNAVAILABLE_NOTE))).toEqual([true, true, true, false]);
+    expect(blocks[3]).toContain(NO_DATA_NOTE);
+  });
+
+  test("R42: a whole-site refusal marks every metric, and stored values keep their chart", async () => {
+    traffic();
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["lcp", "inp", "cls"] });
+    const inner = `browser vitals: ${SITE}: LCP, INP, CLS unavailable (r1); ${SITE}: page load time unavailable (r2)`;
+    fx.run({ dataset: "browser_vitals", reason: `${SITE}: unavailable (${inner})` });
+    const blocks = section((await get()).body, "vitals")
+      .split("<h3>")
+      .slice(1);
+    expect(blocks.map((b) => b.includes(UNAVAILABLE_NOTE))).toEqual([true, true, true, false]);
+    expect(blocks[3]).toContain("<svg");
+  });
+
+  test("R42: another site's note does not mark this site's metrics", async () => {
+    traffic();
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["lcp"] });
+    fx.run({ dataset: "browser_vitals", reason: `www.${SITE}: LCP unavailable (x)` });
+    const vitals = section((await get()).body, "vitals");
+    expect(vitals).not.toContain(UNAVAILABLE_NOTE);
+    expect(metricRefused(`www.${SITE}: LCP unavailable (x)`, SITE, "LCP")).toBe(false);
+  });
+
   test("R42: run notes name a refused metric for one site or for all", () => {
     const notes = `${SITE}: LCP, INP, CLS unavailable (x); blog.${SITE}: unavailable (y); page load time unavailable: z`;
     expect(metricRefused(notes, SITE, "LCP")).toBe(true);
     expect(metricRefused(notes, SITE, "CLS")).toBe(true);
     expect(metricRefused(notes, SITE, "page load time")).toBe(true);
     expect(metricRefused(`${SITE}: LCP unavailable (x)`, SITE, "INP")).toBe(false);
-    expect(metricRefused(notes, `blog.${SITE}`, "LCP")).toBe(false);
+    expect(metricRefused(notes, `blog.${SITE}`, "LCP")).toBe(true);
+    expect(metricRefused(`${SITE}: LCP unavailable (x)`, `blog.${SITE}`, "LCP")).toBe(false);
     expect(metricRefused(null, SITE, "LCP")).toBe(false);
   });
 
