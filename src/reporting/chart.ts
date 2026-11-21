@@ -16,8 +16,17 @@ function n(value: number): number {
   return Number(value.toFixed(2));
 }
 
-function bar(point: Point, x: number, width: number, max: number): SafeHtml {
-  const label = `${point.label}: ${formatPoint(point)}`;
+/** How a point is written as text; the default writes a count. */
+type Format = (point: Point) => string;
+
+function bar(
+  point: Point,
+  x: number,
+  width: number,
+  max: number,
+  format: Format = formatPoint,
+): SafeHtml {
+  const label = `${point.label}: ${format(point)}`;
   if (point.pending) {
     return html`<rect class="pending" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NOT_YET}</title></rect>`;
   }
@@ -33,18 +42,47 @@ function bar(point: Point, x: number, width: number, max: number): SafeHtml {
   return html`<rect class="${kind}" x="${x}" y="${n(BASE - height)}" width="${width}" height="${height}" data-label="${label}" />`;
 }
 
-/** One `<svg>`: no style attribute, no script, nothing from another host. */
+/** A reference value drawn as a horizontal line across a chart. */
+export interface Threshold {
+  readonly value: number;
+  readonly label: string;
+}
+
+/**
+ * One `<svg>`: no style attribute, no script, nothing from another host. `format` and `axis` write
+ * a point and the top of the axis when the figure is not a count; `threshold` draws a line, and the
+ * axis reaches 15% above it so that its label stays inside the chart.
+ */
 export function renderChart(input: {
   readonly title: string;
   readonly description: string;
   readonly points: readonly Point[];
+  readonly format?: Format;
+  readonly axis?: (value: number) => string;
+  readonly threshold?: Threshold;
+  /** A fixed top of the axis, for a figure with a natural ceiling such as a percentage. */
+  readonly axisMax?: number;
 }): SafeHtml {
   const { points } = input;
-  const max = Math.max(0, ...points.map((p) => p.value ?? 0));
+  const largest = Math.max(0, ...points.map((p) => p.value ?? 0));
+  // Headroom above the threshold keeps its line and label inside the chart when no bar reaches it.
+  const max =
+    input.axisMax ??
+    (input.threshold === undefined ? largest : Math.max(input.threshold.value * 1.15, largest));
+  const lineY =
+    input.threshold === undefined || max === 0
+      ? null
+      : n(BASE - (input.threshold.value / max) * PLOT_H);
+  const line =
+    input.threshold === undefined || lineY === null
+      ? null
+      : html`<line class="threshold" x1="${LEFT}" y1="${lineY}" x2="${WIDTH - RIGHT}" y2="${lineY}" stroke="currentColor" />
+<text class="threshold-label" x="${WIDTH - RIGHT}" y="${n(Math.max(lineY - 3, TOP + 10))}" text-anchor="end">${input.threshold.label}</text>
+`;
   const step = PLOT_W / Math.max(points.length, 1);
   const width = n(Math.max(step * 0.8, 0.5));
   const bars = points.map((point, i) =>
-    bar(point, n(LEFT + i * step + (step - width) / 2), width, max),
+    bar(point, n(LEFT + i * step + (step - width) / 2), width, max, input.format),
   );
   const xLabel = (point: Point | undefined, x: number, anchor: string) =>
     point === undefined
@@ -56,9 +94,9 @@ export function renderChart(input: {
 <g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 <text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
-<text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${formatNumber(max)}</text>
+<text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${(input.axis ?? formatNumber)(max)}</text>
 ${xLabel(points[0], LEFT, "start")}${points.length > 2 ? xLabel(points[Math.floor(points.length / 2)], LEFT + PLOT_W / 2, "middle") : null}${points.length > 1 ? xLabel(points[points.length - 1], WIDTH - RIGHT, "end") : null}</g>
-${bars.map((b) => html`${b}\n`)}</svg>`;
+${bars.map((b) => html`${b}\n`)}${line}</svg>`;
 }
 
 /** The figures of a chart as text: one row per point, a gap reading "no data". */
@@ -67,13 +105,15 @@ export function renderTable(input: {
   readonly period: string;
   readonly measure: string;
   readonly points: readonly Point[];
+  readonly format?: Format;
 }): SafeHtml {
+  const format = input.format ?? formatPoint;
   return html`<div class="scroll">
 <table>
 <caption>${input.caption}</caption>
 <thead><tr><th scope="col">${input.period}</th><th scope="col">${input.measure}</th></tr></thead>
 <tbody>
-${input.points.map((p) => html`<tr><th scope="row">${p.label}</th><td>${formatPoint(p)}</td></tr>\n`)}</tbody>
+${input.points.map((p) => html`<tr><th scope="row">${p.label}</th><td>${format(p)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }

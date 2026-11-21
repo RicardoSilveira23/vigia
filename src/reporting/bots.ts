@@ -140,7 +140,7 @@ ${legend}
 }
 
 /** R41: a share carries the same marks as the counts it is made of. */
-function percent(part: number, whole: number, estimate = false, partial = false): string {
+export function percent(part: number, whole: number, estimate = false, partial = false): string {
   if (whole === 0) return "n/a";
   const share = `${((part / whole) * 100).toFixed(1)}%`;
   if (estimate) return `~${share} (${partial ? "estimate, partial" : "estimate"})`;

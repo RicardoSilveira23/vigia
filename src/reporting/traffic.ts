@@ -19,6 +19,7 @@ import {
   pairedChange,
   pairHours,
 } from "./series";
+import { renderSpeed } from "./speed";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -312,15 +313,17 @@ export function renderSiteTraffic(
   const breakdowns = renderBreakdowns(store, site, range, now);
   const errors = renderErrors(store, site, range, now);
   const bots = renderBots(store, site, range, now);
+  const speed = renderSpeed(store, site, range, now);
   const main = html`<h1>${site}</h1>
 <p>Range: ${rangeText}</p>
 <p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
 ${renderRangeNav(sitePath(site), query)}
-${estimateNote(traffic.estimate || breakdowns.estimate || errors.estimate || bots.estimate)}<section id="traffic">
+${estimateNote(traffic.estimate || breakdowns.estimate || errors.estimate || bots.estimate || speed.estimate)}<section id="traffic">
 <h2>Traffic</h2>
 ${traffic.markup}</section>
 ${breakdowns.markup}
 ${errors.markup}
-${bots.markup}`;
+${bots.markup}
+${speed.markup}`;
   return { main, script: true };
 }
