@@ -32,6 +32,7 @@ import {
   estimateOf,
   largestChanges,
   markedChange,
+  partialOf,
   pathChangeText,
   SHOWN_CHANGES,
   type SiteComparison,
@@ -586,11 +587,7 @@ ${heading}<p>${text}</p>
   const shown = largestChanges(found, SHOWN_CHANGES);
   if (shown.length === 0) return line(NO_CHANGE_LINE);
   const rows = shown.map((e) => {
-    const views = formatValue(
-      e.now,
-      e.comparison.now.sampled,
-      e.comparison.now.complete < e.comparison.due,
-    );
+    const views = formatValue(e.now, e.comparison.sampledNow, partialOf(e.comparison));
     const text = pathChangeText(e.now, e.before);
     const inner = html`<span class="c-path">${e.path}</span>
 <span class="c-site"><span class="visually-hidden">Site: </span>${e.site}</span>

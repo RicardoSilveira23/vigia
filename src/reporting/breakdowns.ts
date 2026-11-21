@@ -11,6 +11,7 @@ import {
   estimateOf,
   markedChange,
   pathChangeText,
+  sumsOf,
 } from "./path-changes";
 import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
@@ -175,38 +176,37 @@ function pageChanges(
   readonly estimate: boolean;
 } | null {
   const empty = html`<td></td>`;
-  const changeCell = (text: string, shown: string) =>
-    html`<td class="c-change ${changeClass(text, false)}">${shown}</td>`;
+  const changeCell = (text: string, shown: string, nopre = false) =>
+    html`<td class="c-change ${changeClass(text, nopre)}">${shown}</td>`;
   const comparison: Comparison = compareSite(store, site, range, PAGES_SPEC, window);
   if (comparison === "no-data") return null;
   if (typeof comparison === "string") {
-    const words = comparison === "no-preceding" ? NO_PRECEDING : "no earlier data";
+    const nopre = comparison === "no-preceding";
+    const words = nopre ? NO_PRECEDING : "no earlier data";
     return {
-      cells: result.rows.map(() => changeCell(words, words)),
+      cells: result.rows.map(() => changeCell(words, words, nopre)),
       other: empty,
       estimate: false,
     };
   }
-  const before = new Map(
-    store
-      .valueSums(
-        site,
-        comparison.source,
-        result.rows.map((r) => r.value),
-        comparison.beforeFrom,
-        comparison.beforeTo,
-      )
-      .map((r) => [r.value, r.n]),
+  // Both sums of a row cover the days that have a complete pair, whichever list the row came from.
+  const sums = sumsOf(
+    store,
+    site,
+    comparison,
+    result.rows.map((r) => r.value),
   );
   const edgeRanks = comparison.source === PAGES_SPEC.edge;
   return {
     other: empty,
     estimate: estimateOf(comparison),
     cells: result.rows.map((r) => {
-      const now = edgeRanks ? r.edge : r.browser;
-      // A value the ranking list does not hold in the range is not listed, as its cell says.
-      if (now === null) return changeCell(NOT_LISTED, NOT_LISTED);
-      const earlier = before.get(r.value) ?? 0;
+      const listed = (edgeRanks ? r.edge : r.browser) !== null;
+      const sum = sums.get(r.value);
+      const [now, earlier] = [sum?.now ?? 0, sum?.before ?? 0];
+      // A value the ranking list holds on no day of the range, and no earlier figure to compare
+      // with, is not listed, as its cell says.
+      if (!listed && earlier === 0) return changeCell(NOT_LISTED, NOT_LISTED);
       return changeCell(pathChangeText(now, earlier), markedChange(comparison, now, earlier));
     }),
   };

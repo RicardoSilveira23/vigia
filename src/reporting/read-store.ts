@@ -111,19 +111,21 @@ export interface ReportingStore {
   valueDays(site: string, name: string, value: string, from: string, to: string): ValueDay[];
   /** What one source of a breakdown holds over the days `from` up to, not including, `to`. */
   sourceDays(site: string, name: string, from: string, to: string): SourceDays;
+  /** The complete days of a breakdown in the days `from` up to, not including, `to`, oldest first. */
+  completeDays(site: string, name: string, from: string, to: string): CompleteDay[];
   /**
-   * The `limit` values with the largest sums over the complete days `from` up to, not including,
-   * `to`, largest first, ties by byte order (R62, R32). The sums are made in the database.
+   * The sums of each value over two windows of days, `now` and `before` (`YYYY-MM-DD`, the end not
+   * included), leaving out the days in `skip`, in one pass over the stored rows. With `limit`, the
+   * values in the top `limit` of either window (a value with no page view in a window is not in its
+   * top); with `values`, those values. The sums are made in the database (R62, R32).
    */
-  topValues(site: string, name: string, from: string, to: string, limit: number): ValueSum[];
-  /** The sums of the given values over the same days; a value with no stored row is left out. */
-  valueSums(
+  windowSums(
     site: string,
     name: string,
-    values: readonly string[],
-    from: string,
-    to: string,
-  ): ValueSum[];
+    windows: WindowPair,
+    skip: readonly string[],
+    pick: { readonly limit: number } | { readonly values: readonly string[] },
+  ): WindowSum[];
   close(): void;
 }
 
@@ -160,10 +162,25 @@ export interface BreakdownResult {
   readonly other: { readonly edge: number | null; readonly browser: number | null } | null;
 }
 
-/** One value of a breakdown and its sum over the complete days of a range. */
-export interface ValueSum {
+/** One complete day of a stored breakdown. */
+export interface CompleteDay {
+  readonly day: string;
+  readonly sampled: boolean;
+}
+
+/** Two windows of days: `YYYY-MM-DD`, the end of each not included. */
+export interface WindowPair {
+  readonly from: string;
+  readonly to: string;
+  readonly beforeFrom: string;
+  readonly beforeTo: string;
+}
+
+/** One value and its sums over the days kept of each window. */
+export interface WindowSum {
   readonly value: string;
-  readonly n: number;
+  readonly now: number;
+  readonly before: number;
 }
 
 /**
@@ -434,6 +451,70 @@ WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND other = 0
   AND day NOT IN (SELECT value FROM json_each(?5))
 GROUP BY value
 `;
+
+/**
+ * The sums over two windows of days from one pass: `?3` to `?4` the range, `?5` to `?6` the
+ * preceding one, `?7` the days left out. Index 0 and 1: the values in the top `?8` of either window,
+ * from the index ordered by day and by value; 2 and 3: the values in the JSON list `?8`.
+ */
+const WINDOW_SUMS_SQL: readonly string[] = [
+  `
+WITH s AS (
+  SELECT value,
+    SUM(CASE WHEN day >= ?3 AND day < ?4 THEN requests ELSE 0 END) AS in_now,
+    SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
+  FROM daily_breakdowns INDEXED BY daily_breakdowns_read
+  WHERE site = ?1 AND breakdown = ?2 AND other = 0
+    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day NOT IN (SELECT value FROM json_each(?7))
+  GROUP BY value)
+SELECT value, in_now AS now, in_before AS before FROM s
+WHERE value IN (SELECT value FROM s WHERE in_now > 0 ORDER BY in_now DESC, value LIMIT ?8)
+   OR value IN (SELECT value FROM s WHERE in_before > 0 ORDER BY in_before DESC, value LIMIT ?8)
+`,
+  `
+WITH s AS (
+  SELECT value,
+    SUM(CASE WHEN day >= ?3 AND day < ?4 THEN requests ELSE 0 END) AS in_now,
+    SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
+  FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+  WHERE site = ?1 AND breakdown = ?2 AND other = 0
+    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day NOT IN (SELECT value FROM json_each(?7))
+  GROUP BY value)
+SELECT value, in_now AS now, in_before AS before FROM s
+WHERE value IN (SELECT value FROM s WHERE in_now > 0 ORDER BY in_now DESC, value LIMIT ?8)
+   OR value IN (SELECT value FROM s WHERE in_before > 0 ORDER BY in_before DESC, value LIMIT ?8)
+`,
+  `
+WITH s AS (
+  SELECT value,
+    SUM(CASE WHEN day >= ?3 AND day < ?4 THEN requests ELSE 0 END) AS in_now,
+    SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
+  FROM daily_breakdowns INDEXED BY daily_breakdowns_read
+  WHERE site = ?1 AND breakdown = ?2 AND other = 0
+    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day NOT IN (SELECT value FROM json_each(?7))
+  GROUP BY value)
+SELECT value, in_now AS now, in_before AS before FROM s WHERE value IN (SELECT value FROM json_each(?8))
+`,
+  `
+WITH s AS (
+  SELECT value,
+    SUM(CASE WHEN day >= ?3 AND day < ?4 THEN requests ELSE 0 END) AS in_now,
+    SUM(CASE WHEN day >= ?5 AND day < ?6 THEN requests ELSE 0 END) AS in_before
+  FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
+  WHERE site = ?1 AND breakdown = ?2 AND other = 0
+    AND ((day >= ?3 AND day < ?4) OR (day >= ?5 AND day < ?6))
+    AND day NOT IN (SELECT value FROM json_each(?7))
+  GROUP BY value)
+SELECT value, in_now AS now, in_before AS before FROM s WHERE value IN (SELECT value FROM json_each(?8))
+`,
+];
+
+function windowSumsSql(byValue: boolean, top: boolean): string {
+  return WINDOW_SUMS_SQL[(top ? 0 : 2) + (byValue ? 1 : 0)] ?? "";
+}
 
 /** A list of at least this many values is read whole, not cut in the query. */
 export const WHOLE_LIST_FROM = 10_000;
@@ -1083,25 +1164,29 @@ export function openReadStore(dataDir: string): ReportingStore {
       return { complete: r.complete, sampled: r.sampled === 1 };
     },
 
-    topValues(site, name, from, to, limit) {
-      const skipped = (
-        db.query(INCOMPLETE_DAYS_SQL).all(site, name, from, to) as { day: string }[]
-      ).map((r) => r.day);
-      const skipping = skipped.length > 0;
-      const byValue = (Date.parse(to) - Date.parse(from)) / DAY_MS >= BY_VALUE_FROM_DAYS;
-      return db
-        .query(topValuesSql(byValue, true, skipping))
-        .all(site, name, from, to, skipping ? JSON.stringify(skipped) : null, limit) as ValueSum[];
+    completeDays(site, name, from, to) {
+      return (
+        db.query(COMPLETE_DAYS_SQL).all(site, name, from, to) as { day: string; sampled: number }[]
+      ).map((r) => ({ day: r.day, sampled: r.sampled === 1 }));
     },
 
-    valueSums(site, name, values, from, to) {
-      if (values.length === 0) return [];
-      const skipped = (
-        db.query(INCOMPLETE_DAYS_SQL).all(site, name, from, to) as { day: string }[]
-      ).map((r) => r.day);
+    windowSums(site, name, w, skip, pick) {
+      // A long span is read from the index ordered by value, a short one by day (see BY_VALUE_FROM_DAYS).
+      const byValue = (Date.parse(w.to) - Date.parse(w.beforeFrom)) / DAY_MS >= BY_VALUE_FROM_DAYS;
+      const sql = windowSumsSql(byValue, "limit" in pick);
+      const last = "limit" in pick ? pick.limit : JSON.stringify(pick.values);
       return db
-        .query(SOURCE_VALUES_SQL)
-        .all(site, name, from, to, JSON.stringify(skipped), JSON.stringify(values)) as ValueSum[];
+        .query(sql)
+        .all(
+          site,
+          name,
+          w.from,
+          w.to,
+          w.beforeFrom,
+          w.beforeTo,
+          JSON.stringify(skip),
+          last,
+        ) as WindowSum[];
     },
 
     close() {

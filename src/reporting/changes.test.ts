@@ -235,7 +235,7 @@ describe("the pages that changed most", () => {
     expect(byPath.get("/a")?.views).toBe(String(20 * DAYS));
     expect(byPath.get("/a")?.change).toBe("~+100.0% (estimate)");
     expect(byPath.get("/b")?.views).toBe(`${formatNumber(40 * (DAYS - 1))} (partial)`);
-    expect(byPath.get("/b")?.change).toBe("+285.7% (partial)");
+    expect(byPath.get("/b")?.change).toBe("+300.0% (partial)");
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
 });
@@ -287,17 +287,84 @@ describe("the change column of the Pages list", () => {
     expect(pageRows(body)[1]).toEqual([
       "/a",
       `${20 * (DAYS - 1)} (partial)`,
-      "~+92.9% (estimate, partial)",
+      "~+100.0% (estimate, partial)",
     ]);
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
 
+  // The Traffic tab's figures table has its own change per bucket; it is not a list of values.
   test("R32: no other list has a change column", async () => {
     seedBoth(SITE, [{ value: "/a", perDay: 1 }], [{ value: "/a", perDay: 2 }], "path");
     seedBoth(SITE, [{ value: "C", perDay: 1 }], [{ value: "C", perDay: 2 }], "country");
     seedBoth(SITE, [{ value: "r", perDay: 1 }], [{ value: "r", perDay: 2 }], "browser_referrer");
-    const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["visitors"]);
+    const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["visitors", "health"]);
     expect(body).not.toContain(">Change<");
+  });
+});
+
+/** The change cell of a path in the Pages list. */
+async function pagesChange(path: string, address: string): Promise<string | undefined> {
+  const { body } = await getTabs(fx.handler(), address, ["pages"]);
+  return pageRows(body)
+    .find((r) => r[0] === path)
+    ?.at(-1);
+}
+
+/** The change of the first row of the overview section. */
+async function overviewChange(query: string): Promise<string | undefined> {
+  return changeRows(section((await overview(`/?${query}`)).body))[0]?.change;
+}
+
+describe("the days that are compared", () => {
+  test("R62: a preceding range that is stored in part is compared over the days both ranges hold", async () => {
+    // Only 12 of the 28 preceding days are stored: 2023-12-03 up to 2023-12-14.
+    seed(SITE, "path", new Date("2023-12-03T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
+    seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
+    const [row] = changeRows(section((await overview()).body));
+    // 12 paired days: 240 against 120, not 560 against 120.
+    expect(row?.views).toBe("240 (partial)");
+    expect(row?.change).toBe("+100.0% (partial)");
+    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("+100.0% (partial)");
+    const { body } = await getTabs(fx.handler(), `/site/${SITE}?page=%2Fa`, ["traffic"]);
+    const tile =
+      /<span class="t-change[^"]*"><span class="visually-hidden">Change: <\/span>([^<]*)<\/span>/;
+    expect(tile.exec(body)?.[1]).toBe("+100.0% (partial)");
+  });
+
+  test("R62: with no day complete in both ranges the path reads no earlier data and the site is left out", async () => {
+    seed(SITE, "path", new Date("2023-12-15T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
+    seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
+    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("no earlier data");
+    const part = section((await overview()).body);
+    expect(changeRows(part)).toEqual([]);
+    expect(part.match(/<p>/g)).toHaveLength(1);
+  });
+
+  test("R32: a path the ranking list holds only before the range, listed from the other list, is down 100%, as on the overview", async () => {
+    seed(SITE, "browser_path", BEFORE, START, [{ value: "/x", perDay: 40 }]);
+    seed(SITE, "browser_path", START, DUE, [{ value: "/y", perDay: 5 }]);
+    seed(SITE, "path", BEFORE, DUE, [{ value: "/x", perDay: 3 }]);
+    expect(await pagesChange("/x", `/site/${SITE}`)).toBe("-100.0%");
+    const rows = changeRows(section((await overview()).body));
+    expect(rows.find((r) => r.path === "/x")).toMatchObject({ views: "0", change: "-100.0%" });
+  });
+
+  test("R62: the overview and the Pages list agree at 7 days, with an end day and on a custom range", async () => {
+    seed(SITE, "path", new Date("2023-10-01T00:00:00Z"), new Date("2024-01-05T00:00:00Z"), [
+      { value: "/a", perDay: 10 },
+    ]);
+    seed(SITE, "path", new Date("2024-01-05T00:00:00Z"), DUE, [{ value: "/a", perDay: 30 }]);
+    // 7 days: the days 2024-01-08 up to 2024-01-14 are due, 6 of them; 2024-01-07 lies between the ranges.
+    expect(await overviewChange("range=7d")).toBe("+80.0%");
+    expect(await pagesChange("/a", `/site/${SITE}?range=7d`)).toBe("+80.0%");
+    for (const query of [
+      "range=30d&end=2024-01-10",
+      "range=custom&from=2023-12-20&to=2024-01-05",
+    ]) {
+      const shown = await overviewChange(query);
+      expect(shown).toMatch(/%/);
+      expect(await pagesChange("/a", `/site/${SITE}?${query}`)).toBe(shown);
+    }
   });
 });
 
