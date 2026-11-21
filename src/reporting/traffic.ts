@@ -1,8 +1,6 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
-import { renderBots } from "./bots";
-import { renderBreakdowns } from "./breakdowns";
 import { renderChart, renderLegend, renderSparkline, renderTable, stateItems } from "./chart";
 import { readFigures } from "./check-figures";
 import {
@@ -17,11 +15,10 @@ import {
   siteStatus,
 } from "./checks";
 import { dueEnd } from "./due";
-import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { type Resolution, type ResolvedRange, resolutionForDays, resolveRange } from "./range";
 import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
-import type { Query } from "./rules";
+import { DEFAULT_TAB, type Query, type TabName } from "./rules";
 import {
   buildPoints,
   expectedHours,
@@ -34,9 +31,7 @@ import {
   pairedChange,
   pairHours,
 } from "./series";
-import { renderSpeed } from "./speed";
 import { renderStateMark } from "./state-mark";
-import { renderWatched, type WatchedConfig } from "./watched";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -63,7 +58,11 @@ const RANGE_LINKS = [
   { range: "all", label: "All" },
 ] as const;
 
-const NOUN: Readonly<Record<Resolution, string>> = { hour: "hour", day: "day", month: "month" };
+export const NOUN: Readonly<Record<Resolution, string>> = {
+  hour: "hour",
+  day: "day",
+  month: "month",
+};
 const PERIOD: Readonly<Record<Resolution, string>> = {
   hour: "Hour (UTC)",
   day: "Day (UTC)",
@@ -81,32 +80,26 @@ export function rangeQuery(query: OkQuery): string {
   return `?range=${query.range}`;
 }
 
-/** R31: the ranges as links, the current one marked, and a form for custom dates. */
-export function renderRangeNav(path: string, query: OkQuery): SafeHtml {
+/** R72: the address of a tab of a site with the range kept; the default tab adds no parameter. */
+export function tabHref(path: string, query: OkQuery, tab: TabName): string {
+  const range = rangeQuery(query);
+  if (tab === DEFAULT_TAB) return `${path}${range}`;
+  return `${path}${range === "" ? "?" : `${range}&`}tab=${tab}`;
+}
+
+/**
+ * R31, R72: the ranges as links that keep the tab, the current one marked, and a form for custom
+ * dates that keeps it too.
+ */
+export function renderRangeNav(path: string, query: OkQuery, tab: TabName = DEFAULT_TAB): SafeHtml {
+  const kept = tab === DEFAULT_TAB ? "" : `&tab=${tab}`;
   return html`<nav aria-label="Range">
-${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}"${query.range === r.range ? html` aria-current="page"` : null}>${r.label}</a>\n`)}</nav>
+${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}${kept}"${query.range === r.range ? html` aria-current="page"` : null}>${r.label}</a>\n`)}</nav>
 <form method="get" action="${path}">
-<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
+${tab === DEFAULT_TAB ? null : html`<input type="hidden" name="tab" value="${tab}">\n`}<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
 <label>To <input type="date" name="to" value="${query.to ?? ""}" required></label>
 <button type="submit">Show<span class="more"> custom range</span></button>
 </form>`;
-}
-
-const SECTION_LINKS = [
-  { id: "traffic", label: "Traffic" },
-  { id: "pages", label: "Pages" },
-  { id: "referrers", label: "Referrers" },
-  { id: "countries", label: "Countries" },
-  { id: "errors", label: "Errors" },
-  { id: "bots", label: "Bots" },
-  { id: "speed", label: "Speed" },
-  { id: "watched", label: "Watched paths" },
-] as const;
-
-/** The sections of a site page as links within the page: `here` is the page's own address. */
-function renderSectionNav(here: string): SafeHtml {
-  return html`<nav aria-label="Sections">
-${SECTION_LINKS.map((s) => html`<a href="${here}#${s.id}">${s.label}</a>\n`)}</nav>`;
 }
 
 /** The class of a summary row: the direction of its change, or why it has none. */
@@ -117,7 +110,7 @@ function changeClass(text: string, noPreceding: boolean): string {
   return /^[0-9]/.test(text) ? "flat" : "none";
 }
 
-function describeSpan(range: ResolvedRange): string {
+export function describeSpan(range: ResolvedRange): string {
   return `${hourIso(range.start)} up to, not including, ${hourIso(range.end)}`;
 }
 
@@ -337,12 +330,12 @@ function zoneSection(
 ${charts}</section>`;
 }
 
-function estimateNote(estimate: boolean): SafeHtml | null {
+export function estimateNote(estimate: boolean): SafeHtml | null {
   return estimate ? html`<p>${ESTIMATE_NOTE}</p>\n` : null;
 }
 
 /** The oldest per-site hour of the sites, and with `all` the oldest zone day too. */
-function earliestOf(
+export function earliestOf(
   store: ReportingStore,
   sites: readonly string[],
   withZone: boolean,
@@ -354,7 +347,7 @@ function earliestOf(
 }
 
 function renderEntry(entry: Entry, query: OkQuery): SafeHtml {
-  return html`<li><a href="${sitePath(entry.site)}${rangeQuery(query)}">${renderStateMark(entry.state, entry.check.word)}<span class="look-site">${entry.site}</span><span class="look-text">${entry.check.sentence}</span></a></li>
+  return html`<li><a href="${tabHref(sitePath(entry.site), query, "health")}">${renderStateMark(entry.state, entry.check.word)}<span class="look-site">${entry.site}</span><span class="look-text">${entry.check.sentence}</span></a></li>
 `;
 }
 
@@ -524,37 +517,18 @@ ${rows.map((r) => r.markup)}</ul>
   return { main, script: true };
 }
 
-export function renderSiteTraffic(
+/** R65, R66: the Traffic tab: the summary tiles and one chart per measure. */
+export function renderTrafficTab(
   store: ReportingStore,
   site: string,
-  query: OkQuery,
+  range: ResolvedRange,
   now: Date,
-  rangeText: string,
-  watchedPaths: readonly WatchedConfig[] = [],
-): { readonly main: SafeHtml; readonly script: boolean } {
-  const range = resolveRange(
-    query,
-    now,
-    query.range === "all" || query.range === "custom" ? earliestOf(store, [site], false) : null,
-  );
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const traffic = siteTraffic(store, site, range, now);
-  const breakdowns = renderBreakdowns(store, site, range, now);
-  const errors = renderErrors(store, site, range, now);
-  const bots = renderBots(store, site, range, now);
-  const speed = renderSpeed(store, site, range, now);
-  const watched = renderWatched(store, site, range, now, watchedPaths);
-  const main = html`<h1>${site}</h1>
-<p>Range: ${rangeText}</p>
-<p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
-${renderRangeNav(sitePath(site), query)}
-${renderSectionNav(`${sitePath(site)}${rangeQuery(query)}`)}
-${estimateNote(traffic.estimate || breakdowns.estimate || errors.estimate || bots.estimate || speed.estimate || watched.estimate)}<section id="traffic">
+  return {
+    estimate: traffic.estimate,
+    markup: html`<section id="traffic">
 <h2>Traffic</h2>
-${traffic.markup}</section>
-${breakdowns.markup}
-${errors.markup}
-${bots.markup}
-${speed.markup}
-${watched.markup}`;
-  return { main, script: true };
+${traffic.markup}</section>`,
+  };
 }

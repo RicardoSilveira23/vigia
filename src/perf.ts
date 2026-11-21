@@ -29,6 +29,8 @@ const HOST = "localhost";
 const YEARS = 5;
 const WARMUPS = 5;
 const REQUESTS = 50;
+/** The tabs of a site page timed besides the default one (R64). */
+const TABS = ["pages", "visitors", "health"] as const;
 /** The watched paths seeded for every site, as the configuration would list them. */
 export const WATCHED = [
   { path: "/", label: "Home" },
@@ -151,7 +153,12 @@ function plan(): { route: string; range: string; path: string }[] {
   for (const range of ["30d", "90d", "12m", "all"]) {
     pages.push({ route: "/", range, path: `/?range=${range}` });
     for (const site of SITES) {
+      // Each tab of a site page is timed on its own; the Traffic tab is the page without a tab.
       pages.push({ route: `/site/${site}`, range, path: `/site/${site}?range=${range}` });
+      for (const tab of TABS) {
+        const route = `/site/${site}?tab=${tab}`;
+        pages.push({ route, range, path: `/site/${site}?range=${range}&tab=${tab}` });
+      }
     }
   }
   pages.push({ route: "/status", range: "-", path: "/status" });
@@ -228,7 +235,7 @@ async function main(): Promise<number> {
       results.push({ route: page.route, range: page.range, samples, bytes });
     }
 
-    const widths = [26, 5, 8, 8, 8, 9];
+    const widths = [38, 5, 8, 8, 8, 9];
     console.log(row(["route", "range", "p50 ms", "p95 ms", "max ms", "bytes"], widths));
     for (const r of results) {
       console.log(

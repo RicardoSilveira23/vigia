@@ -3,7 +3,7 @@ import { NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
 import { NOT_DUE_NOTE } from "./errors";
 import { expectedWatched, seedWatched, type WatchedSeed } from "./seed";
 import { formatNumber, NO_DATA, NOT_YET } from "./series";
-import { type Fixture, fixture, refusedReason, request } from "./test-support";
+import { type Fixture, fixture, getTabs, refusedReason } from "./test-support";
 import { NO_LONGER_WATCHED, NO_WATCHED_NOTE } from "./watched";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
@@ -33,8 +33,7 @@ function seed(pattern: string, extra: Partial<WatchedSeed> = {}): WatchedSeed {
 }
 
 async function get(path = `/site/${SITE}`, watchedPaths = CONFIG) {
-  const response = fx.handler({ watchedPaths })(request(path));
-  return { response, body: await response.text() };
+  return getTabs(fx.handler({ watchedPaths }), path, ["pages"]);
 }
 
 function section(markup: string): string {

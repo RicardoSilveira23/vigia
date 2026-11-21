@@ -97,9 +97,30 @@ input, button { min-height: 44px; padding: 0 12px; background: var(--card); colo
 input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
 button:hover { background: var(--hover); }
-nav[aria-label="Sections"] { display: flex; flex-wrap: wrap; gap: 0 8px; margin: 4px 0 0 -12px; }
-nav[aria-label="Sections"] a { padding: 0 12px; font-size: 15px; text-decoration: none; }
-nav[aria-label="Sections"] a:hover { background: var(--hover); }
+nav[aria-label="Breadcrumb"] { margin: 0 0 4px -12px; }
+nav[aria-label="Breadcrumb"] a { padding: 0 12px; font-size: 13px; text-decoration: none; }
+nav[aria-label="Breadcrumb"] a:hover { background: var(--hover); }
+/* R76: the status line is one box of fixed height whatever its text: three lines at 320 px, two to 699 px, one from 700 px. */
+.status-line { display: flex; align-items: center; min-height: 88px; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
+.status-line > a, .status-line > span { display: block; flex: 1; align-self: stretch; min-height: 0; padding: 8px 16px; text-decoration: none; }
+.status-line > a:hover { background: var(--hover); border-radius: 11px; }
+.status-line .state { margin-right: 8px; vertical-align: -1px; }
+@media (min-width: 360px) { .status-line { min-height: 64px; } }
+@media (min-width: 700px) { .status-line { min-height: 46px; } }
+nav[aria-label="Tabs"] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); margin: 8px 0 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
+nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 8px; border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; }
+nav[aria-label="Tabs"] a:hover { background: var(--hover); }
+nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); font-weight: 600; }
+nav[aria-label="Tabs"] ~ p { margin-top: 16px; }
+.checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 4px 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.check h3 { grid-area: 1 / 1; margin: 0; }
+section .check p { max-width: none; margin: 0; }
+.check .check-state { grid-area: 1 / 2; display: flex; align-items: center; gap: 8px; color: var(--text); }
+.check .check-figure { grid-area: 2 / 1; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.25; }
+.check-series { grid-area: 2 / 2; }
+.check .check-counts, .check .check-more { grid-column: 1 / -1; }
+.check .check-more a { min-height: 44px; }
 
 main > section { margin-top: 32px; }
 main > section > h2:has(a) { margin-bottom: 4px; }
@@ -235,6 +256,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 }
 @media (min-width: 700px) {
   .summary tbody { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   main > form label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
   main > form button { flex: none; }
   input { width: auto; }

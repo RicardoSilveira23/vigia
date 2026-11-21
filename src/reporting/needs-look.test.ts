@@ -126,18 +126,18 @@ test("R56: the overview opens on the checks rated warning or bad, bad first, eac
   expect(text[2]).toContain("Needs work example.com Pages are slow: LCP 3.20 s");
   expect(text[3]).toContain("Warning blog.example.com Cache hit rate is low at 40.0%");
   expect(text[4]).toContain("Warning blog.example.com No data for 2 hours, from 2024-01-02 04:00");
-  // Each entry is one link to its site, the range kept; the default range needs none.
+  // Each entry is one link to its site, the range kept; the default range needs none, and the Health tab is the target.
   expect(entries.map((e) => e[1])).toEqual([
-    "/site/example.com",
-    "/site/example.com",
-    "/site/example.com",
-    "/site/blog.example.com",
-    "/site/blog.example.com",
+    "/site/example.com?tab=health",
+    "/site/example.com?tab=health",
+    "/site/example.com?tab=health",
+    "/site/blog.example.com?tab=health",
+    "/site/blog.example.com?tab=health",
   ]);
   expect(entries[0]?.[2]).toContain('class="state bad"');
   expect(entries[1]?.[2]).toContain('class="state warn"');
   const week = looks(await overview("/?range=90d"));
-  expect(week).toContain('href="/site/example.com?range=90d"');
+  expect(week).toContain('href="/site/example.com?range=90d&amp;tab=health"');
 });
 
 test("R57: with no check rated warning or bad the overview says Nothing needs a look", async () => {

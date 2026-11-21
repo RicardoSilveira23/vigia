@@ -147,11 +147,14 @@ export function percent(part: number, whole: number, estimate = false, partial =
   return partial ? `${share} (partial)` : share;
 }
 
-function clientSections(
+/** R36: the client classes and the most frequent user agents, over whole due UTC days. */
+export function renderClients(
   store: ReportingStore,
   site: string,
-  window: Window,
+  range: ResolvedRange,
+  now: Date,
 ): { readonly estimate: boolean; readonly markup: SafeHtml } {
+  const window = dayWindow(range, now);
   // Every stored user agent, not only the top ones: the shares are over all of them.
   const result = store.breakdown(site, window.from, window.to, {
     edge: "user_agent",
@@ -229,8 +232,8 @@ ${notes}${list}</section>`,
   };
 }
 
-/** R36: blocked requests by rule, the most blocked paths and client classes, over whole due UTC days. */
-export function renderBots(
+/** R36: blocked requests by rule and the most blocked paths, over whole due UTC days. */
+export function renderBlocked(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
@@ -250,15 +253,13 @@ export function renderBots(
     empty: NO_BLOCKED_NOTE,
     note: "Each day keeps its 100 most blocked paths, so counts for less blocked paths can be missing.",
   });
-  const clients = clientSections(store, site, window);
   return {
-    estimate: rules.estimate || blockedPaths.estimate || clients.estimate,
+    estimate: rules.estimate || blockedPaths.estimate,
     markup: html`<section id="bots">
 <h2>Bots and blocked requests</h2>
 <p>${summed}</p>
 </section>
 ${rules.markup}
-${blockedPaths.markup}
-${clients.markup}`,
+${blockedPaths.markup}`,
   };
 }

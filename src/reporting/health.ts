@@ -1,0 +1,214 @@
+// The Health cards: one card per check, from the rating the overview and the status line read too
+// (R58, R67). Only reads.
+import { hourlyTotals } from "../collection/hourly";
+import { dayWindow } from "./breakdowns";
+import { renderSparkline } from "./chart";
+import {
+  type Check,
+  type CheckId,
+  notMeasuredReason,
+  type RangeFigures,
+  serverErrorPeak,
+  serverErrorShare,
+  THRESHOLDS,
+} from "./checks";
+import { dueEnd } from "./due";
+import { html, type SafeHtml } from "./escape";
+import type { ResolvedRange } from "./range";
+import type { ReportingStore } from "./read-store";
+import { buildPoints, formatNumber, type Point } from "./series";
+import { METRICS, median } from "./speed";
+import { renderStateMark } from "./state-mark";
+
+/** What each figure counts, in one line. */
+const COUNTS: Readonly<Record<CheckId, string>> = {
+  errors: "Requests answered 500 to 599, as a share of all requests on complete UTC days.",
+  blocked: "Requests blocked or challenged, as a share of all requests on complete UTC days.",
+  speed: "The median over complete UTC days of the browser-measured LCP at the 75th percentile.",
+  cache: "Requests Cloudflare served from its cache, as a share of all requests.",
+  collection: "Hours of the range that are due and have no stored row.",
+};
+
+const LCP = METRICS.find((m) => m.id === "lcp");
+
+interface Series {
+  readonly points: readonly Point[];
+  /** The bucket with the lowest value, for the cache card. */
+  readonly low: { readonly key: string; readonly value: number } | null;
+}
+
+function lowest(points: readonly Point[]): Series["low"] {
+  let low: { key: string; value: number } | null = null;
+  for (const p of points) {
+    if (p.value !== null && (low === null || p.value < low.value)) {
+      low = { key: p.key, value: p.value };
+    }
+  }
+  return low;
+}
+
+/** Sums by bucket: the rows' keys cut to the length of a day or a month bucket. */
+function sums(rows: readonly { key: string; value: number }[]): ReadonlyMap<string, number> {
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(r.key, (out.get(r.key) ?? 0) + r.value);
+  return out;
+}
+
+/** The series behind each card, one point per day, or per month on a long range. */
+function seriesOf(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  figures: RangeFigures,
+  id: CheckId,
+): Series {
+  const resolution = range.resolution === "month" ? "month" : "day";
+  const length = resolution === "month" ? 7 : 10;
+  const window = dayWindow(range, now);
+  const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
+  const build = (values: ReadonlyMap<string, number>) =>
+    buildPoints(range, resolution, values, new Set());
+  let values = new Map<string, number>();
+  if (id === "errors" && figures.status !== null && figures.status !== "unavailable") {
+    const requests = sums(
+      figures.status.days.map((d) => ({ key: d.day.slice(0, length), value: d.requests })),
+    );
+    const errors = sums(
+      figures.status.days.map((d) => ({ key: d.day.slice(0, length), value: d.serverErrors })),
+    );
+    for (const [key, n] of requests) {
+      if (n > 0) values.set(key, ((errors.get(key) ?? 0) / n) * 100);
+    }
+  } else if (id === "blocked" && window.due > 0) {
+    values = new Map(
+      sums(
+        store
+          .securityRuleSeries(site, window.from, window.to, length)
+          .counts.map((c) => ({ key: c.key, value: c.requests })),
+      ),
+    );
+  } else if (id === "speed" && LCP !== undefined && window.due > 0) {
+    const days = new Map<string, number[]>();
+    for (const d of store.vitalsDays(site, window.from, window.to)) {
+      const stored = LCP.pick(d);
+      if (stored === null) continue;
+      const key = d.day.slice(0, length);
+      days.set(key, [...(days.get(key) ?? []), LCP.convert(stored)]);
+    }
+    for (const [key, list] of days) {
+      const middle = median(list);
+      if (middle !== null) values.set(key, middle);
+    }
+  } else if (id === "cache" && limit.getTime() > range.start.getTime()) {
+    for (const r of store.cacheSeries(site, range.start, limit, length)) {
+      if (r.requests > 0)
+        values.set(r.key, (Math.min(r.cachedRequests, r.requests) / r.requests) * 100);
+    }
+  } else if (id === "collection" && limit.getTime() > range.start.getTime()) {
+    values = new Map(
+      store.hourlySeries(site, range.start, limit, length).map((r) => [r.key, r.hours]),
+    );
+  }
+  const points = build(values);
+  return { points, low: id === "cache" ? lowest(points) : null };
+}
+
+const SERIES_LABEL: Readonly<Record<CheckId, string>> = {
+  errors: "Server error share",
+  blocked: "Blocked or challenged requests",
+  speed: "Median LCP in seconds",
+  cache: "Cache hit rate",
+  collection: "Stored hours",
+};
+
+function secondary(
+  store: ReportingStore,
+  check: Check,
+  figures: RangeFigures,
+  series: Series,
+  noun: string,
+): SafeHtml | null {
+  if (check.rating === "none") return null;
+  switch (check.id) {
+    case "errors": {
+      const peak = serverErrorPeak(figures.status);
+      return peak === null ? null : html`Peak ${peak}`;
+    }
+    case "blocked": {
+      const blocked = figures.blocked;
+      if (blocked === null || blocked === "unavailable") return null;
+      return html`${formatNumber(blocked.blocked)} requests blocked or challenged in the range`;
+    }
+    case "speed":
+      return html`Good is up to ${THRESHOLDS.speed.warnSeconds} s, poor above ${THRESHOLDS.speed.badSeconds} s`;
+    case "cache": {
+      const low = series.low;
+      return low === null ? null : html`Lowest ${noun}: ${low.value.toFixed(1)}% on ${low.key}`;
+    }
+    case "collection": {
+      if (figures.collection.missing > 0) {
+        return figures.collection.first === null
+          ? null
+          : html`First hour without data: ${figures.collection.first}`;
+      }
+      const last = store.lastSuccessfulRun(hourlyTotals.name);
+      return last === null ? html`No successful run yet` : html`Last successful run: ${last}`;
+    }
+  }
+}
+
+function figureOf(check: Check, figures: RangeFigures): string {
+  // The card's secondary line carries the peak, so the figure is the share alone.
+  if (check.id === "errors" && check.rating !== "none") {
+    return serverErrorShare(figures.status) ?? check.figure;
+  }
+  return check.figure;
+}
+
+function renderCard(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  figures: RangeFigures,
+  check: Check,
+): SafeHtml {
+  const noun = range.resolution === "month" ? "month" : "day";
+  const measured = check.rating !== "none";
+  const series = measured
+    ? seriesOf(store, site, range, now, figures, check.id)
+    : { points: [], low: null };
+  const state = measured
+    ? renderStateMark(check.rating as "good" | "warn" | "bad", check.word)
+    : html`${check.word}`;
+  const line = secondary(store, check, figures, series, noun);
+  const reason = notMeasuredReason(check);
+  return html`<li class="check" id="check-${check.id}">
+<h3>${check.label}</h3>
+<p class="check-state">${state}</p>
+<p class="check-figure">${measured ? figureOf(check, figures) : reason}</p>
+<p class="check-counts">${COUNTS[check.id]}</p>
+${line === null ? null : html`<p class="check-more">${line}</p>\n`}${check.id === "collection" ? html`<p class="check-more"><a href="/status">Collection status</a></p>\n` : null}${
+  measured
+    ? html`<div class="check-series">${renderSparkline({ title: `${SERIES_LABEL[check.id]} per ${noun} for ${site}`, current: series.points, previous: [] })}</div>\n`
+    : null
+}</li>
+`;
+}
+
+/** R67: one card per check, in the fixed order of the checks. */
+export function renderHealthCards(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  figures: RangeFigures,
+  checks: readonly Check[],
+): SafeHtml {
+  return html`<section id="checks">
+<h2>Checks</h2>
+<ul class="checks">
+${checks.map((c) => renderCard(store, site, range, now, figures, c))}</ul>
+</section>`;
+}

@@ -17,8 +17,10 @@ export const NO_REFERRERS_NOTE = "Cloudflare's edge data holds no referrers.";
 export const NO_DATA_NOTE = "No data is stored for this range.";
 export const NOT_LISTED = "not listed";
 
+export type BreakdownId = "pages" | "referrers" | "countries";
+
 interface View {
-  readonly id: string;
+  readonly id: BreakdownId;
   readonly title: string;
   readonly label: string;
   readonly spec: BreakdownSpec;
@@ -210,19 +212,22 @@ ${rows}${other}</tbody>
   };
 }
 
-/** R32 to R34: the three lists for the days of the range. Daily figures cover whole UTC days. */
+/** R32 to R34: the named lists for the days of the range. Daily figures cover whole UTC days. */
 export function renderBreakdowns(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
   now: Date,
+  ids: readonly BreakdownId[],
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const window = dayWindow(range, now);
   const summed =
     window.due === 0
       ? "No whole UTC day is due yet in this range, so the lists below hold no figures."
       : `The lists below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
-  const built = VIEWS.map((view) => buildView(store, site, view, window));
+  const built = VIEWS.filter((view) => ids.includes(view.id)).map((view) =>
+    buildView(store, site, view, window),
+  );
   return {
     estimate: built.some((b) => b.estimate),
     markup: html`<p>${summed}</p>
