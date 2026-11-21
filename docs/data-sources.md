@@ -10,17 +10,17 @@ response with the real shape and made-up values. Requirement numbers refer to th
 From each dataset's `settings` node. R13 reads these again at run time; the values here are the
 ones seen.
 
-| Dataset | Scope | Enabled | Oldest data | Longest period per query | Fields per query |
-|---|---|---|---|---|---|
-| `httpRequestsAdaptiveGroups` | zone | yes | 31 days | 30 days | 40 |
-| `firewallEventsAdaptive` | zone | yes | 31 days | 30 days | 40 |
-| `firewallEventsAdaptiveByTimeGroups` | zone | yes | 31 days | 30 days | 30 |
-| `firewallEventsAdaptiveGroups` | zone | **no** | - | - | - |
-| `httpRequests1hGroups` | zone | yes | 3 days 1 hour | 3 days | 30 |
-| `httpRequests1dGroups` | zone | yes | 365 days 1 hour | 365 days 1 hour | 30 |
-| `rumPageloadEventsAdaptiveGroups` | account | yes | 184 days | 93 days | 30 |
-| `rumWebVitalsEventsAdaptiveGroups` | account | yes | 184 days | 93 days | 30 |
-| `rumPerformanceEventsAdaptiveGroups` | account | yes | 184 days | 93 days | 30 |
+| Dataset                              | Scope   | Enabled | Oldest data     | Longest period per query | Fields per query |
+| ------------------------------------ | ------- | ------- | --------------- | ------------------------ | ---------------- |
+| `httpRequestsAdaptiveGroups`         | zone    | yes     | 31 days         | 30 days                  | 40               |
+| `firewallEventsAdaptive`             | zone    | yes     | 31 days         | 30 days                  | 40               |
+| `firewallEventsAdaptiveByTimeGroups` | zone    | yes     | 31 days         | 30 days                  | 30               |
+| `firewallEventsAdaptiveGroups`       | zone    | **no**  | -               | -                        | -                |
+| `httpRequests1hGroups`               | zone    | yes     | 3 days 1 hour   | 3 days                   | 30               |
+| `httpRequests1dGroups`               | zone    | yes     | 365 days 1 hour | 365 days 1 hour          | 30               |
+| `rumPageloadEventsAdaptiveGroups`    | account | yes     | 184 days        | 93 days                  | 30               |
+| `rumWebVitalsEventsAdaptiveGroups`   | account | yes     | 184 days        | 93 days                  | 30               |
+| `rumPerformanceEventsAdaptiveGroups` | account | yes     | 184 days        | 93 days                  | 30               |
 
 Every dataset returns at most 10,000 rows per query. A query over a longer period than allowed
 fails with an error naming the limit (`error-time-range`).
@@ -57,14 +57,14 @@ and `none`, and `hit` counts as cached. Per-site hourly data goes back 31 days; 
 **R4 daily breakdowns.** Same dataset and filter, one query per dimension, ordered by
 `count_DESC`:
 
-| Breakdown | Field | Query |
-|---|---|---|
-| Path (page views only) | `clientRequestPath` with the page-view filter | `http-paths-pageviews` |
-| Referrer host | **not available**: the HTTP dataset has no referrer field | - |
-| Country | `clientCountryName` (ISO 3166 alpha-2 code) | `http-countries` |
-| Response status | `edgeResponseStatus` | `http-statuses` |
-| Cache status | `cacheStatus` | `http-cache-status` |
-| User agent | `userAgent` (full string) | `http-user-agents` |
+| Breakdown              | Field                                                     | Query                  |
+| ---------------------- | --------------------------------------------------------- | ---------------------- |
+| Path (page views only) | `clientRequestPath` with the page-view filter             | `http-paths-pageviews` |
+| Referrer host          | **not available**: the HTTP dataset has no referrer field | -                      |
+| Country                | `clientCountryName` (ISO 3166 alpha-2 code)               | `http-countries`       |
+| Response status        | `edgeResponseStatus`                                      | `http-statuses`        |
+| Cache status           | `cacheStatus`                                             | `http-cache-status`    |
+| User agent             | `userAgent` (full string)                                 | `http-user-agents`     |
 
 Also available, not required: `userAgentBrowser`, `userAgentOS`, `clientDeviceType`,
 `verifiedBotCategory`, `edgeResponseContentTypeName` (`http-content-types`). Referrer hosts come
