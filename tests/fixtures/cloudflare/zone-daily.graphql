@@ -1,0 +1,22 @@
+query ZoneDaily($zoneTag: string, $startDate: Date) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: httpRequests1dGroups(limit: 400, filter: { date_geq: $startDate }, orderBy: [date_ASC]) {
+        dimensions {
+          date
+        }
+        sum {
+          requests
+          pageViews
+          bytes
+          cachedRequests
+          cachedBytes
+          threats
+        }
+        uniq {
+          uniques
+        }
+      }
+    }
+  }
+}

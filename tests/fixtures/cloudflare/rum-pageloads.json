@@ -1,0 +1,41 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 14,
+              "dimensions": {
+                "date": "2024-01-15",
+                "requestHost": "example.com",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "sum": {
+                "visits": 5
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 2
+              },
+              "count": 2,
+              "dimensions": {
+                "date": "2024-01-15",
+                "requestHost": "blog.example.com",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "sum": {
+                "visits": 2
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

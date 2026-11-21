@@ -1,0 +1,27 @@
+query HttpHourlyPageviews($zoneTag: string, $start: Time, $end: Time) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: httpRequestsAdaptiveGroups(
+        limit: 10000
+        filter: {
+          datetime_geq: $start
+          datetime_lt: $end
+          requestSource: "eyeball"
+          edgeResponseContentTypeName: "html"
+          edgeResponseStatus_geq: 200
+          edgeResponseStatus_lt: 300
+        }
+        orderBy: [datetimeHour_ASC]
+      ) {
+        count
+        avg {
+          sampleInterval
+        }
+        dimensions {
+          datetimeHour
+          clientRequestHTTPHost
+        }
+      }
+    }
+  }
+}

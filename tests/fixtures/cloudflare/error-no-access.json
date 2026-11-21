@@ -1,0 +1,14 @@
+{
+  "data": null,
+  "errors": [
+    {
+      "message": "zone 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' does not have access to the path. Refer to this page for more details about access controls: https://developers.cloudflare.com/analytics/graphql-api/errors/",
+      "path": ["viewer", "zones", "0", "t"],
+      "extensions": {
+        "code": "authz",
+        "timestamp": "2024-01-15T03:00:00.000000000Z",
+        "ray_id": "0000000000000000-XXX"
+      }
+    }
+  ]
+}

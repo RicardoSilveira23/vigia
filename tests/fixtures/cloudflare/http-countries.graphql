@@ -1,0 +1,20 @@
+query HttpCountries($zoneTag: string, $start: Time, $end: Time) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: httpRequestsAdaptiveGroups(
+        limit: 250
+        filter: { datetime_geq: $start, datetime_lt: $end, requestSource: "eyeball" }
+        orderBy: [count_DESC]
+      ) {
+        count
+        avg {
+          sampleInterval
+        }
+        dimensions {
+          clientRequestHTTPHost
+          clientCountryName
+        }
+      }
+    }
+  }
+}

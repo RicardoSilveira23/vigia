@@ -1,0 +1,21 @@
+query RumCountries($accountTag: string, $startDate: Date, $endDate: Date) {
+  viewer {
+    accounts(filter: { accountTag: $accountTag }) {
+      t: rumPageloadEventsAdaptiveGroups(
+        limit: 1000
+        filter: { date_geq: $startDate, date_leq: $endDate }
+        orderBy: [count_DESC]
+      ) {
+        count
+        sum {
+          visits
+        }
+        dimensions {
+          date
+          siteTag
+          countryName
+        }
+      }
+    }
+  }
+}

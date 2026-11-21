@@ -1,0 +1,43 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 20,
+              "dimensions": {
+                "clientRequestHTTPHost": "example.com",
+                "edgeResponseContentTypeName": "html"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 8,
+              "dimensions": {
+                "clientRequestHTTPHost": "example.com",
+                "edgeResponseContentTypeName": "css"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 4,
+              "dimensions": {
+                "clientRequestHTTPHost": "blog.example.com",
+                "edgeResponseContentTypeName": "empty"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

@@ -1,0 +1,13 @@
+{
+  "data": null,
+  "errors": [
+    {
+      "message": "unknown field \"action\"",
+      "path": null,
+      "extensions": {
+        "timestamp": "2024-01-15T03:00:00.000000000Z",
+        "ray_id": "0000000000000000-XXX"
+      }
+    }
+  ]
+}

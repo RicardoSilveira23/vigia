@@ -1,0 +1,48 @@
+query SettingsZone($zoneTag: string) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      settings {
+        httpRequestsAdaptiveGroups {
+          enabled
+          maxDuration
+          maxNumberOfFields
+          maxPageSize
+          notOlderThan
+          availableFields
+        }
+        httpRequests1dGroups {
+          enabled
+          maxDuration
+          maxNumberOfFields
+          maxPageSize
+          notOlderThan
+          availableFields
+        }
+        firewallEventsAdaptive {
+          enabled
+          maxDuration
+          maxNumberOfFields
+          maxPageSize
+          notOlderThan
+          availableFields
+        }
+        firewallEventsAdaptiveByTimeGroups {
+          enabled
+          maxDuration
+          maxNumberOfFields
+          maxPageSize
+          notOlderThan
+          availableFields
+        }
+        firewallEventsAdaptiveGroups {
+          enabled
+          maxDuration
+          maxNumberOfFields
+          maxPageSize
+          notOlderThan
+          availableFields
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "data": null,
+  "errors": [
+    {
+      "message": "zone \"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\" cannot request a time range wider than 52w1d1h, but your query time range spans 52w2d2h0m0s",
+      "path": null,
+      "extensions": {
+        "timestamp": "2024-01-15T03:00:00.000000000Z",
+        "ray_id": "0000000000000000-XXX"
+      }
+    }
+  ]
+}

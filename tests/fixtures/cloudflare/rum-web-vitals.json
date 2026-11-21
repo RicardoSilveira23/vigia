@@ -1,0 +1,28 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 12,
+              "dimensions": {
+                "date": "2024-01-15",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "quantiles": {
+                "cumulativeLayoutShiftP75": 0.02,
+                "interactionToNextPaintP75": 48000,
+                "largestContentfulPaintP75": 1350000
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

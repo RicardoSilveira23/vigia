@@ -1,0 +1,35 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "t": [
+            {
+              "count": 12,
+              "dimensions": {
+                "date": "2024-01-15",
+                "requestPath": "/",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "sum": {
+                "visits": 4
+              }
+            },
+            {
+              "count": 4,
+              "dimensions": {
+                "date": "2024-01-15",
+                "requestPath": "/first-post/",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "sum": {
+                "visits": 3
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

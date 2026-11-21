@@ -1,0 +1,27 @@
+query HttpPathsServerError($zoneTag: string, $start: Time, $end: Time) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: httpRequestsAdaptiveGroups(
+        limit: 100
+        filter: {
+          datetime_geq: $start
+          datetime_lt: $end
+          requestSource: "eyeball"
+          edgeResponseStatus_geq: 500
+          edgeResponseStatus_lt: 600
+        }
+        orderBy: [count_DESC]
+      ) {
+        count
+        avg {
+          sampleInterval
+        }
+        dimensions {
+          clientRequestHTTPHost
+          clientRequestPath
+          edgeResponseStatus
+        }
+      }
+    }
+  }
+}

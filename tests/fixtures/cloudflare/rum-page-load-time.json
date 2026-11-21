@@ -1,0 +1,23 @@
+{
+  "data": {
+    "viewer": {
+      "accounts": [
+        {
+          "t": [
+            {
+              "count": 9,
+              "dimensions": {
+                "date": "2024-01-15",
+                "siteTag": "cccccccccccccccccccccccccccccccc"
+              },
+              "quantiles": {
+                "pageLoadTimeP75": 2100000
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

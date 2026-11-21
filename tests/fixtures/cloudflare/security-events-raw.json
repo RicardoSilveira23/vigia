@@ -1,0 +1,37 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "e": [
+            {
+              "action": "block",
+              "clientRequestHTTPHost": "example.com",
+              "clientRequestPath": "/.env",
+              "datetime": "2024-01-15T00:03:37Z",
+              "description": "Block scanner paths",
+              "edgeResponseStatus": 403,
+              "ruleId": "11111111111111111111111111111111",
+              "rulesetId": "22222222222222222222222222222222",
+              "sampleInterval": 2,
+              "source": "firewallCustom"
+            },
+            {
+              "action": "block",
+              "clientRequestHTTPHost": "blog.example.com",
+              "clientRequestPath": "/",
+              "datetime": "2024-01-15T05:41:10Z",
+              "description": "Example managed rule",
+              "edgeResponseStatus": 403,
+              "ruleId": "33333333333333333333333333333333",
+              "rulesetId": "44444444444444444444444444444444",
+              "sampleInterval": 1,
+              "source": "firewallManaged"
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}
