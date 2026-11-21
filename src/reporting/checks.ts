@@ -150,9 +150,25 @@ function rateBlocked(source: RangeFigures["blocked"]): Check {
   return make("blocked", "good", share, `Blocked requests are ${share}`);
 }
 
+/** The median LCP as text, for the check and for the site row. */
+export function lcpText(median: number): string {
+  return `${median.toFixed(2)} s`;
+}
+
+/** The range's 5xx share of requests as text; `null` when nothing is stored or there are no requests. */
+export function serverErrorShare(source: RangeFigures["status"]): string | null {
+  if (source === null || source === "unavailable") return null;
+  const requests = source.days.reduce((n, d) => n + d.requests, 0);
+  if (requests <= 0) return null;
+  return pct(
+    source.days.reduce((n, d) => n + d.serverErrors, 0),
+    requests,
+  );
+}
+
 function rateSpeed(source: RangeFigures["speed"]): Check {
   if (source === null || source === "unavailable") return missing("speed", source);
-  const lcp = `${source.median.toFixed(2)} s`;
+  const lcp = lcpText(source.median);
   const t = THRESHOLDS.speed;
   if (source.median > t.badSeconds) return make("speed", "bad", lcp, `Pages are slow: LCP ${lcp}`);
   if (source.median > t.warnSeconds)
@@ -215,6 +231,29 @@ export function needsLook(
     }
   }
   return entries;
+}
+
+export interface SiteStatus {
+  /** The worst state among the rated checks; `null` when no check is rated. */
+  readonly state: State | null;
+  /** The checks rated warning or bad. */
+  readonly toCheck: number;
+  /** R60: "N to check", "All clear", or "Not measured" when no check could be rated. */
+  readonly text: string;
+}
+
+/** R60: a site's status from the same checks that feed `needsLook`. */
+export function siteStatus(checks: readonly Check[]): SiteStatus {
+  const toCheck = checks.filter((c) => c.rating === "warn" || c.rating === "bad").length;
+  let state: State | null = null;
+  for (const c of checks) {
+    if (c.rating === "none") continue;
+    if (c.rating === "bad" || state === null || (c.rating === "warn" && state === "good")) {
+      state = c.rating;
+    }
+  }
+  const text = toCheck > 0 ? `${toCheck} to check` : state === null ? NOT_MEASURED : "All clear";
+  return { state, toCheck, text };
 }
 
 /** R82: the entries shown, and the rest that sit behind the disclosure. */
