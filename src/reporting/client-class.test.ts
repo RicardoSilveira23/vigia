@@ -158,14 +158,38 @@ describe("classifyUserAgent", () => {
     });
   }
 
-  test("R36: long stored user agents are classified in bounded time", () => {
+  test("R36: long stored user agents are classified in time that grows linearly", () => {
     // Stored values are cut to 512 code points; repeated rule keywords must not make a match slow.
-    const long = ["bot", "bot-", "compatible;", "+http://a/", "crawl", "Mozilla/5.0 ("].map(
-      (part) => part.repeat(Math.ceil(512 / part.length)).slice(0, 512),
-    );
-    const started = performance.now();
-    for (let i = 0; i < 200; i++) for (const ua of long) classifyUserAgent(ua);
-    expect(performance.now() - started).toBeLessThan(200);
+    const parts = [
+      "bot",
+      "bot-",
+      "compatible;",
+      "+http://a/",
+      "+http://",
+      "crawl",
+      "Mozilla/5.0 (",
+    ];
+    const of = (part: string, length: number) =>
+      part.repeat(Math.ceil(length / part.length)).slice(0, length);
+    const timeOf = (ua: string) => {
+      let best = Number.POSITIVE_INFINITY;
+      for (let trial = 0; trial < 3; trial++) {
+        const started = performance.now();
+        for (let i = 0; i < 500; i++) classifyUserAgent(ua);
+        best = Math.min(best, performance.now() - started);
+      }
+      return best;
+    };
+    for (const part of parts) {
+      const short = timeOf(of(part, 512));
+      const long = timeOf(of(part, 4096));
+      // Eight times the length: about 8 times the time when linear, about 64 when quadratic.
+      expect({ part, short: short < 100, growth: long / Math.max(short, 0.05) < 24 }).toEqual({
+        part,
+        short: true,
+        growth: true,
+      });
+    }
   });
 
   test("R36: the rules are one ordered table of a class and a pattern", () => {
