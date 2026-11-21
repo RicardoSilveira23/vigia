@@ -29,7 +29,13 @@ async function main(): Promise<void> {
   };
   process.once("SIGINT", stop);
   process.once("SIGTERM", stop);
-  process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+  process.once("exit", () => {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+    } catch {
+      // Nothing left to do while exiting.
+    }
+  });
   const now = new Date();
   const to = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS);
   const store = openStore(dir);
@@ -49,19 +55,26 @@ async function main(): Promise<void> {
   }
   const reading = openReadStore(dir);
   const watched = SITES.flatMap((site) => WATCHED.map((w) => ({ site, ...w })));
-  const server = startServer({
-    address: ADDRESS,
-    port: previewPort(process.env.VIGIA_PREVIEW_PORT),
-    handler: createHandler({
-      sites: SITES,
-      allowedHosts: ["localhost", ADDRESS],
-      datasets: DATASETS.map((dataset) => dataset.name),
-      watchedScopes: watched.map((w) => `${w.site} ${w.path}`),
-      watchedPaths: watched,
-      store: reading,
-      clock: { now: () => new Date(), sleep: () => Promise.resolve(), after: () => () => {} },
-    }),
-  });
+  let server: ReturnType<typeof startServer>;
+  try {
+    server = startServer({
+      address: ADDRESS,
+      port: previewPort(process.env.VIGIA_PREVIEW_PORT),
+      handler: createHandler({
+        sites: SITES,
+        allowedHosts: ["localhost", ADDRESS],
+        datasets: DATASETS.map((dataset) => dataset.name),
+        watchedScopes: watched.map((w) => `${w.site} ${w.path}`),
+        watchedPaths: watched,
+        store: reading,
+        clock: { now: () => new Date(), sleep: () => Promise.resolve(), after: () => () => {} },
+      }),
+    });
+  } catch (error) {
+    // The address is taken or cannot be bound: release the store so that it can be removed.
+    reading.close();
+    throw error;
+  }
   closeAll = () => {
     void server.stop();
     reading.close();

@@ -64,8 +64,10 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 A change is a direction, not a verdict: it is drawn in the text colour, never green or red.
 
 Status classes take the role colours, in a fixed order from the baseline up: 2xx good, 3xx
-neutral, 4xx warning, 5xx bad, other grey. In a legend the dot of a warning is a triangle and
-of a bad state a square; the table beside the chart names each class in its column head.
+neutral, 4xx warning, 5xx bad, other grey. The legend above the status-class chart and the
+successful and failed chart of a watched path names each class; good is a circle, warning a
+triangle and bad a square, each followed by its word. The table beside the chart names each
+class in its column head.
 
 ### The mark
 
@@ -82,8 +84,6 @@ accent colour.
   three charts, and a ring is a new chart for the client-class and status shares.
 - The sections of the site page other than Traffic take the colours and type but not yet the
   card with legend.
-- System fonts differ between devices. A single self-hosted, openly licensed face would make
-  the look the same everywhere at the cost of a font file in the repository.
 
 ## Decided
 

@@ -18,8 +18,12 @@ export function renderStateMark(state: State, word: string | SafeHtml, visible =
 }
 
 /** The status classes of a chart that carry a state: their legend entry gets the mark in place of a dot. */
-export const STATUS_CLASS_STATE: Readonly<Record<string, State>> = {
-  c2xx: "good",
-  c4xx: "warn",
-  c5xx: "bad",
-};
+const STATUS_CLASS_STATE: ReadonlyMap<string, State> = new Map<string, State>([
+  ["c2xx", "good"],
+  ["c4xx", "warn"],
+  ["c5xx", "bad"],
+]);
+
+export function stateOfClass(cls: string): State | undefined {
+  return STATUS_CLASS_STATE.get(cls);
+}

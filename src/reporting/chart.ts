@@ -1,7 +1,7 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
 import { html, type SafeHtml } from "./escape";
 import { formatNumber, formatPoint, NO_DATA, NOT_YET, type Point } from "./series";
-import { renderStateMark, STATUS_CLASS_STATE } from "./state-mark";
+import { renderStateMark, stateOfClass } from "./state-mark";
 
 const WIDTH = 640;
 const HEIGHT = 220;
@@ -44,7 +44,7 @@ export function stateItems(points: readonly Point[]): LegendItem[] {
 export function renderLegend(items: readonly LegendItem[]): SafeHtml {
   return html`<ul class="legend">
 ${items.map((item) => {
-  const state = STATUS_CLASS_STATE[item.cls];
+  const state = stateOfClass(item.cls);
   return state === undefined
     ? html`<li><span class="dot ${item.cls}"></span>${item.label}</li>\n`
     : html`<li>${renderStateMark(state, item.label)}</li>\n`;

@@ -117,7 +117,7 @@ caption { padding: 4px 0; color: var(--muted); text-align: left; }
 th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); font-weight: 400; text-align: left; vertical-align: baseline; }
 td { text-align: right; }
 thead th + th { text-align: right; }
-thead th { position: sticky; top: 0; z-index: 1; background: var(--card); box-shadow: 0 1px 0 var(--line2); color: var(--muted); font-weight: 600; }
+thead th { position: sticky; top: 0; z-index: 1; background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
 main > section > .scroll thead th { background: var(--bg); }
 
 .summary { max-height: none; margin: 0 0 16px; overflow: visible; }
@@ -213,7 +213,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
   .card > .scroll { grid-area: 1 / 2 / -1 / 3; height: auto; margin-top: 0; padding-left: 16px; contain: size; border-top: 0; border-left: 1px solid var(--line); }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition: none; }
+  *, *::before, *::after { transition: none !important; }
 }
 `;
 

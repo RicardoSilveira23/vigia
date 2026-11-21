@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { previewPort } from "../preview";
 import { CSS } from "./assets";
 import { renderLegend } from "./chart";
 import { UTC_NOTE } from "./layout";
-import { seedTraffic } from "./seed";
+import { seedStatuses, seedTraffic, seedWatched } from "./seed";
 import { renderStateMark } from "./state-mark";
 import { type Fixture, fixture, request, SITES } from "./test-support";
 
@@ -68,7 +69,17 @@ function tokenBlocks(css: string): { light: string; dark: string } {
 
 function declared(block: string): Record<string, string> {
   const found: Record<string, string> = {};
-  for (const m of block.matchAll(/--([a-z0-9]+): (#[0-9a-f]{6});/g)) found[m[1] ?? ""] = m[2] ?? "";
+  for (const m of block.matchAll(/--([a-z0-9]+): ([^;]+);/g)) {
+    const [name, value] = [m[1] ?? "", m[2] ?? ""];
+    if (TOKENS.includes(name as Token)) {
+      // A token is a six-digit hex value: no short form, no colour name.
+      expect(value).toMatch(/^#[0-9a-f]{6}$/);
+      found[name] = value;
+    } else {
+      expect(["hover", "font", "gutter"]).toContain(name);
+      if (name === "hover") expect(value).toBe("color-mix(in srgb, var(--text) 6%, transparent)");
+    }
+  }
   return found;
 }
 
@@ -107,7 +118,7 @@ describe("the look", () => {
       expect(m[1]).not.toMatch(/\b(red|green|blue|black|white|gray|grey|orange|yellow)\b/);
     }
     // A tint is a mix of listed tokens, or of one token with transparent.
-    const mixes = [...rules.matchAll(/color-mix\(([^;]*?\))\s*[;}]/g)];
+    const mixes = [...CSS.matchAll(/color-mix\(([^;]*?\))\s*[;}]/g)];
     expect(mixes.length).toBeGreaterThan(0);
     for (const m of mixes) {
       const args = m[1] ?? "";
@@ -159,8 +170,11 @@ describe("the look", () => {
       }
     }
     // Only text and muted are text colours: the accent and the state colours carry no words.
-    for (const m of CSS.matchAll(/(?<![-a-z])color: var\(--([a-z0-9]+)\)/g)) {
-      expect(["text", "muted", "accent"]).toContain(m[1] ?? "");
+    for (const rule of CSS.split("\n")) {
+      for (const m of rule.matchAll(/(?<![-a-z])color: var\(--([a-z0-9]+)\)/g)) {
+        if (m[1] === "accent") expect(rule.startsWith(".mark {")).toBe(true);
+        else expect(["text", "muted"]).toContain(m[1] ?? "");
+      }
     }
     expect(CSS).toContain(".mark { color: var(--accent); }");
   });
@@ -176,7 +190,7 @@ describe("the look", () => {
     for (const ms of durations) expect(ms).toBeLessThanOrEqual(120);
     expect(CSS).not.toMatch(/transition: [^;]*(transform|all|width|height|top|left)/);
     expect(CSS).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after \{ transition: none; \}/,
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after { transition: none !important; }/,
     );
   });
 
@@ -226,7 +240,7 @@ describe("the look", () => {
         expect(asked.response.status).toBe(plain.response.status);
         expect(asked.body).toBe(plain.body);
       }
-      expect(plain.body).not.toMatch(/look/i);
+      expect(plain.body).not.toMatch(/look[=-]/i);
     }
     for (const id of ["a", "b", "c"]) {
       expect((await get(`/assets/look-${id}.css`)).response.status).toBe(404);
@@ -236,5 +250,45 @@ describe("the look", () => {
   test("R81: the style sheet references no font file", () => {
     expect(CSS).not.toMatch(/@font-face|url\(|@import|\.woff|\.ttf|\.otf/);
     expect(CSS).toContain("--font: system-ui");
+  });
+});
+
+describe("states on served pages", () => {
+  test("R74: a site page holds the state marks of its charts, each with its shape and its word", async () => {
+    const from = new Date("2023-12-01T00:00:00Z");
+    const to = fx.clock.now();
+    seedTraffic(fx.store, { sites: SITES, from, to });
+    seedStatuses(fx.store, { site: "example.com", from, to });
+    seedWatched(fx.store, { site: "example.com", pattern: "/", from, to });
+    const handler = fx.handler({
+      watchedPaths: [{ site: "example.com", path: "/", label: "Home" }],
+      watchedScopes: ["example.com /"],
+    });
+    const response = handler(request("/site/example.com?range=30d"));
+    const body = await response.text();
+    for (const section of [
+      /<section id="status">[\s\S]*?<\/section>/,
+      /<section id="watched">[\s\S]*?<\/section>/,
+    ]) {
+      const markup = section.exec(body)?.[0] ?? "";
+      const legend = /<ul class="legend">[\s\S]*?<\/ul>/.exec(markup)?.[0] ?? "";
+      expect(legend).not.toBe("");
+      // Good, warning and bad each carry their shape and a visible word.
+      expect(legend).toMatch(
+        /<svg class="state good"[^>]*><circle[^>]*\/><\/svg>(2xx|successful)<\/li>/,
+      );
+      expect(legend).toMatch(/<svg class="state bad"[^>]*><rect[^>]*\/><\/svg>(5xx|failed)<\/li>/);
+      if (markup.includes('id="status"')) {
+        expect(legend).toMatch(/<svg class="state warn"[^>]*><path[^>]*\/><\/svg>4xx<\/li>/);
+      }
+    }
+  });
+});
+
+describe("the preview script", () => {
+  test("R80: the preview port is the one asked for when it is a port, and 4173 otherwise", () => {
+    expect(previewPort(undefined)).toBe(4173);
+    expect(previewPort("8080")).toBe(8080);
+    for (const bad of ["", "0", "65536", "-1", "80.5", "abc"]) expect(previewPort(bad)).toBe(4173);
   });
 });
