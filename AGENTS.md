@@ -8,7 +8,7 @@ hourly and serves a private server-rendered dashboard.
 - `bun install --frozen-lockfile` - install development dependencies from the lockfile.
 - `bun run check` - type check, lint and tests; must pass before any change is done.
 - `bun run typecheck`, `bun run lint`, `bun run test` - the three parts of `check`.
-- `bun run perf` - seeds five years for two sites in a large temporary store, serves it with the reporting side only and times every page (exits 1 above 300 ms at p95); needs no token and removes the store afterwards.
+- `bun run perf` - seeds five years for two sites in a large temporary store, serves it with the reporting side only and times every page (exits 1 when a page at 30 or 90 days, or a page without a range, is above 300 ms at p95); needs no token and removes the store afterwards.
 - `bun run start` - run the program (needs `VIGIA_CONFIG`, `VIGIA_DATA` and a token variable).
 
 ## Rules

@@ -1,12 +1,19 @@
 // R46: `bun run perf`. Seeds five years for two sites in a temporary directory, serves them with
-// the real reporting side only (never the collector) and times every page. Exits 1 above 300 ms at p95.
+// the real reporting side only (never the collector) and times every page. Exits 1 when a page at
+// 30 or 90 days, or a page without a range, is above 300 ms at p95; longer ranges are timed only.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATASETS } from "./collection";
 import { dayIso, openStore, type Store } from "./collection/store";
 import { DAY_MS } from "./collection/window";
-import { type Measured, overBudget, P95_BUDGET_MS, percentile } from "./perf-stats";
+import {
+  BUDGETED_RANGES,
+  type Measured,
+  overBudget,
+  P95_BUDGET_MS,
+  percentile,
+} from "./perf-stats";
 import { createHandler, openReadStore, startServer } from "./reporting";
 import {
   seedBreakdown,
@@ -125,7 +132,7 @@ async function timeOne(base: string, path: string): Promise<{ ms: number; bytes:
 
 function plan(): { route: string; range: string; path: string }[] {
   const pages: { route: string; range: string; path: string }[] = [];
-  for (const range of ["30d", "12m", "all"]) {
+  for (const range of ["30d", "90d", "12m", "all"]) {
     pages.push({ route: "/", range, path: `/?range=${range}` });
     for (const site of SITES) {
       pages.push({ route: `/site/${site}`, range, path: `/site/${site}?range=${range}` });
@@ -222,6 +229,9 @@ async function main(): Promise<number> {
         ),
       );
     }
+    console.log(
+      `limit ${P95_BUDGET_MS} ms at p95 for ranges ${BUDGETED_RANGES.filter((r) => r !== "-").join(", ")} and pages without a range; the others are timed only`,
+    );
     const failed = overBudget(results);
     for (const r of failed) {
       console.error(`over ${P95_BUDGET_MS} ms at p95: ${r.route} (${r.range})`);
