@@ -292,3 +292,65 @@ export function seedStatuses(store: Store, seed: StatusSeed): void {
   }
   store.writeDaily("status", rows, days, undefined);
 }
+
+export interface RuleSeed {
+  readonly site: string;
+  /** Days from `from` up to, not including, `to`. */
+  readonly from: Date;
+  readonly to: Date;
+  /** Each rule description, its action and its base count per day. */
+  readonly rules: readonly {
+    readonly rule: string;
+    readonly action?: string;
+    readonly perDay: number;
+  }[];
+  readonly sampledDays?: readonly string[];
+  /** Days written as not complete. */
+  readonly incompleteDays?: readonly string[];
+}
+
+/** The count of one rule on one day: its base count plus a small, day-dependent part. */
+export function ruleFigure(perDay: number, day: string): number {
+  return perDay + (Math.floor(Date.parse(day) / DAY_MS) % 3);
+}
+
+/** What a page must show for a rule (by description, all actions) over the seeded days in `[from, to)`. */
+export function expectedRule(seed: RuleSeed, rule: string, from: string, to: string): number {
+  let sum = 0;
+  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    if (day < from || day >= to || seed.incompleteDays?.includes(day) === true) continue;
+    for (const r of seed.rules) if (r.rule === rule) sum += ruleFigure(r.perDay, day);
+  }
+  return sum;
+}
+
+export function seedRules(store: Store, seed: RuleSeed): void {
+  const rows = [];
+  const days = [];
+  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    const sampled = seed.sampledDays?.includes(day) === true;
+    let total = 0;
+    for (const r of seed.rules) {
+      const requests = ruleFigure(r.perDay, day);
+      rows.push({
+        site: seed.site,
+        day,
+        rule: r.rule,
+        action: r.action ?? "block",
+        requests,
+        sampled,
+      });
+      total += requests;
+    }
+    days.push({
+      site: seed.site,
+      day,
+      total,
+      sampled,
+      complete: seed.incompleteDays?.includes(day) !== true,
+    });
+  }
+  store.writeSecurityRules("security_rule", rows, days, undefined);
+}

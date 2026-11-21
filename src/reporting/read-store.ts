@@ -72,6 +72,11 @@ export interface ReportingStore {
    * (`YYYY-MM-DD`), summed over complete days only (R35). `keyLength` is 10 for days, 7 for months.
    */
   statusSeries(site: string, from: string, to: string, keyLength: number): StatusRow[];
+  /**
+   * The requests blocked or challenged per bucket and rule over the days `from` up to, not
+   * including, `to`, summed over complete days only (R36). `keyLength` is 10 for days, 7 for months.
+   */
+  securityRuleSeries(site: string, from: string, to: string, keyLength: number): RuleSeries;
   /** Whether any day of the stored breakdown exists for the site, on any date. */
   hasBreakdown(site: string, name: string): boolean;
   close(): void;
@@ -123,6 +128,22 @@ export interface StatusRow {
   readonly s5xx: number;
   /** Requests of the stored total that no 2xx to 5xx class holds: 1xx, other codes, the other row. */
   readonly sOther: number;
+}
+
+/** The complete security days per bucket, and the requests of every rule in each. */
+export interface RuleSeries {
+  /** Buckets with at least one complete day, oldest first. */
+  readonly buckets: readonly {
+    readonly key: string;
+    readonly days: number;
+    readonly sampled: boolean;
+  }[];
+  /** Blocked or challenged requests per bucket and rule, actions added up. */
+  readonly counts: readonly {
+    readonly key: string;
+    readonly rule: string;
+    readonly requests: number;
+  }[];
 }
 
 export interface TrafficFigures {
@@ -197,6 +218,22 @@ JOIN daily_breakdowns b ON b.site = d.site AND b.breakdown = d.breakdown AND b.d
 WHERE d.site = ?1 AND d.breakdown = 'status' AND d.day >= ?2 AND d.day < ?3 AND d.complete = 1
   AND b.other = 0 AND b.value GLOB '[2-5][0-9][0-9]'
 GROUP BY key, class
+`;
+
+/** The complete security days per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
+export const SECURITY_DAYS_SQL = `
+SELECT substr(day, 1, ?4) AS key, COUNT(*) AS days, MAX(sampled) AS sampled
+FROM daily_days WHERE site = ?1 AND breakdown = 'security_rule' AND day >= ?2 AND day < ?3 AND complete = 1
+GROUP BY key ORDER BY key
+`;
+
+/** The requests per bucket and rule (every action added up) over the complete security days. */
+export const SECURITY_SUMS_SQL = `
+SELECT substr(r.day, 1, ?4) AS key, r.rule AS rule, SUM(r.requests) AS requests
+FROM daily_days d
+JOIN security_rules r ON r.site = d.site AND r.day = d.day
+WHERE d.site = ?1 AND d.breakdown = 'security_rule' AND d.day >= ?2 AND d.day < ?3 AND d.complete = 1
+GROUP BY key, r.rule
 `;
 
 /** Whether the site has any stored day of the breakdown, on any date. */
@@ -537,6 +574,23 @@ export function openReadStore(dataDir: string): ReportingStore {
       // The day's stored total is the whole; what the four classes hold is taken out of it.
       for (const row of rows.values()) row.sOther = Math.max(0, row.sOther);
       return [...rows.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    },
+
+    securityRuleSeries(site, from, to, keyLength) {
+      const days = db.query(SECURITY_DAYS_SQL).all(site, from, to, keyLength) as {
+        key: string;
+        days: number;
+        sampled: number;
+      }[];
+      const counts = db.query(SECURITY_SUMS_SQL).all(site, from, to, keyLength) as {
+        key: string;
+        rule: string;
+        requests: number;
+      }[];
+      return {
+        buckets: days.map((d) => ({ key: d.key, days: d.days, sampled: d.sampled === 1 })),
+        counts,
+      };
     },
 
     hasBreakdown(site, name) {

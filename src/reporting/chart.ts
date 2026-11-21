@@ -85,15 +85,24 @@ export type StatusClass = (typeof STATUS_CLASSES)[number];
 /** One series per status class over the same buckets (R35). */
 export type ClassPoints = Readonly<Record<StatusClass, readonly Point[]>>;
 
-/** One `<svg>` of stacked bars, one segment per status class; gaps and pending buckets as in `renderChart`. */
-export function renderStackedChart(input: {
+/** One named series of a stacked chart: `cls` is the CSS class of its segments. */
+export interface NamedSeries {
+  readonly name: string;
+  /** The name is the app's own label, not a stored value: drawn in emphasis so that the two differ. */
+  readonly own?: boolean;
+  readonly cls: string;
+  readonly points: readonly Point[];
+}
+
+/** One `<svg>` of stacked bars over the same buckets, one segment per series; gaps and pending buckets as in `renderChart`. */
+export function renderSeriesChart(input: {
   readonly title: string;
   readonly description: string;
-  readonly points: ClassPoints;
+  readonly series: readonly NamedSeries[];
 }): SafeHtml {
-  const first = input.points["2xx"];
+  const first = input.series[0]?.points ?? [];
   const sums = first.map((_, i) =>
-    STATUS_CLASSES.reduce((sum, c) => sum + (input.points[c][i]?.value ?? 0), 0),
+    input.series.reduce((sum, s) => sum + (s.points[i]?.value ?? 0), 0),
   );
   const max = Math.max(0, ...sums);
   const step = PLOT_W / Math.max(first.length, 1);
@@ -102,12 +111,12 @@ export function renderStackedChart(input: {
     const x = n(LEFT + i * step + (step - width) / 2);
     if (head.pending || head.value === null) return bar(head, x, width, max);
     let top = BASE;
-    return STATUS_CLASSES.map((c) => {
-      const point = input.points[c][i] ?? head;
+    return input.series.map((s) => {
+      const point = s.points[i] ?? head;
       const height = max === 0 ? 0 : n(((point.value ?? 0) / max) * PLOT_H);
       top = n(top - height);
-      const kind = `bar seg c${c}${point.estimate ? " estimate" : ""}${point.partial ? " partial" : ""}`;
-      return html`<rect class="${kind}" x="${x}" y="${top}" width="${width}" height="${height}" data-label="${`${point.label} ${c}: ${formatPoint(point)}`}" />\n`;
+      const kind = `bar seg ${s.cls}${point.estimate ? " estimate" : ""}${point.partial ? " partial" : ""}`;
+      return html`<rect class="${kind}" x="${x}" y="${top}" width="${width}" height="${height}" data-label="${`${point.label} ${s.name}: ${formatPoint(point)}`}" />\n`;
     });
   });
   const xLabel = (point: Point | undefined, x: number, anchor: string) =>
@@ -125,19 +134,57 @@ ${xLabel(first[0], LEFT, "start")}${first.length > 2 ? xLabel(first[Math.floor(f
 ${bars.map((b) => html`${b}\n`)}</svg>`;
 }
 
+/** A series name as text, or as an emphasised app label when it is not a stored value. */
+export function ownLabel(s: { readonly name: string; readonly own?: boolean }): SafeHtml {
+  return s.own ? html`<em class="own">${s.name}</em>` : html`${s.name}`;
+}
+
+/** The figures of a stacked chart as text: one row per bucket, one column per series. */
+export function renderSeriesTable(input: {
+  readonly caption: string;
+  readonly period: string;
+  readonly series: readonly {
+    readonly name: string;
+    readonly own?: boolean;
+    readonly points: readonly Point[];
+  }[];
+}): SafeHtml {
+  const first = input.series[0]?.points ?? [];
+  return html`<div class="scroll">
+<table>
+<caption>${input.caption}</caption>
+<thead><tr><th scope="col">${input.period}</th>${input.series.map((s) => html`<th scope="col">${ownLabel(s)}</th>`)}</tr></thead>
+<tbody>
+${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}</tr>\n`)}</tbody>
+</table>
+</div>`;
+}
+
+const statusSeries = (points: ClassPoints): NamedSeries[] =>
+  STATUS_CLASSES.map((c) => ({ name: c, cls: `c${c}`, points: points[c] }));
+
+/** One `<svg>` of stacked bars, one segment per status class; gaps and pending buckets as in `renderChart`. */
+export function renderStackedChart(input: {
+  readonly title: string;
+  readonly description: string;
+  readonly points: ClassPoints;
+}): SafeHtml {
+  return renderSeriesChart({
+    title: input.title,
+    description: input.description,
+    series: statusSeries(input.points),
+  });
+}
+
 /** The figures of the stacked chart as text: one row per bucket, one column per class. */
 export function renderClassTable(input: {
   readonly caption: string;
   readonly period: string;
   readonly points: ClassPoints;
 }): SafeHtml {
-  const first = input.points["2xx"];
-  return html`<div class="scroll">
-<table>
-<caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th>${STATUS_CLASSES.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
-<tbody>
-${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${STATUS_CLASSES.map((c) => html`<td>${input.points[c][i] === undefined ? NO_DATA : formatPoint(input.points[c][i])}</td>`)}</tr>\n`)}</tbody>
-</table>
-</div>`;
+  return renderSeriesTable({
+    caption: input.caption,
+    period: input.period,
+    series: statusSeries(input.points),
+  });
 }
