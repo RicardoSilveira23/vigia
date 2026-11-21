@@ -150,6 +150,16 @@ main > section > .scroll thead th { background: var(--bg); }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
+.looks { margin: 8px 0 0; padding: 0; list-style: none; }
+.looks li + li { margin-top: 8px; }
+.looks a { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; padding: 8px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+.looks a:hover { background: var(--hover); }
+.look-site { font-weight: 600; }
+.look-text { flex: 1 1 240px; color: var(--muted); }
+#needs-a-look details { margin-top: 8px; }
+#needs-a-look summary { display: flex; align-items: center; min-height: 44px; padding: 0 16px; cursor: pointer; }
+#needs-a-look summary:hover { background: var(--hover); }
+#needs-a-look .calm { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
 .state { flex: none; width: 10px; height: 10px; }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }

@@ -4,6 +4,8 @@ import { DAY_MS, HOUR_MS } from "../collection/window";
 import { renderBots } from "./bots";
 import { renderBreakdowns } from "./breakdowns";
 import { renderChart, renderLegend, renderTable, stateItems } from "./chart";
+import { readChecks } from "./check-figures";
+import { type Entry, needsLook, SHOWN_ENTRIES } from "./checks";
 import { dueEnd } from "./due";
 import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -20,6 +22,7 @@ import {
   pairHours,
 } from "./series";
 import { renderSpeed } from "./speed";
+import { renderStateMark } from "./state-mark";
 import { renderWatched, type WatchedConfig } from "./watched";
 
 type OkQuery = Extract<Query, { ok: true }>;
@@ -297,6 +300,36 @@ function earliestOf(
   return present.length === 0 ? null : new Date(Math.min(...present));
 }
 
+function renderEntry(entry: Entry, query: OkQuery): SafeHtml {
+  return html`<li><a href="${sitePath(entry.site)}${rangeQuery(query)}">${renderStateMark(entry.state, entry.check.word)}<span class="look-site">${entry.site}</span><span class="look-text">${entry.check.sentence}</span></a></li>
+`;
+}
+
+/** R56, R57, R82: the checks rated warning or bad across all sites, or the line saying there are none. */
+function renderNeedsLook(entries: readonly Entry[], query: OkQuery): SafeHtml {
+  if (entries.length === 0) {
+    return html`<section id="needs-a-look" aria-label="Attention">
+<p class="calm">${renderStateMark("good", "Nothing needs a look")}</p>
+</section>`;
+  }
+  const shown = entries.slice(0, SHOWN_ENTRIES);
+  const rest = entries.slice(SHOWN_ENTRIES);
+  return html`<section id="needs-a-look">
+<h2>Needs a look</h2>
+<ul class="looks">
+${shown.map((e) => renderEntry(e, query))}</ul>
+${
+  rest.length === 0
+    ? null
+    : html`<details>
+<summary>${rest.length} more</summary>
+<ul class="looks">
+${rest.map((e) => renderEntry(e, query))}</ul>
+</details>
+`
+}</section>`;
+}
+
 export function renderOverview(
   store: ReportingStore,
   sites: readonly string[],
@@ -313,10 +346,14 @@ export function renderOverview(
   const blocks = sites.map((site) => ({ site, traffic: siteTraffic(store, site, range, now) }));
   const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
   const estimate = blocks.some((b) => b.traffic.estimate);
+  const looks = needsLook(
+    sites.map((site) => ({ site, checks: readChecks(store, site, range, now) })),
+  );
   const main = html`<h1>Overview</h1>
 <p>Range: ${rangeText}</p>
 <p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
 ${renderRangeNav("/", query)}
+${renderNeedsLook(looks, query)}
 ${estimateNote(estimate)}${blocks.map(
   (b) => html`<section>
 <h2><a href="${sitePath(b.site)}${rangeQuery(query)}">${b.site}</a></h2>
