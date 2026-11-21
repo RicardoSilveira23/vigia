@@ -26,7 +26,9 @@ const SOURCES = [
   { name: "browser_path", label: "Page views (browser)" },
 ] as const;
 
-export const NO_PATH_DATA = "This path has no data: no complete day is stored in this range.";
+export const NO_PATH_DATA = "This path has no data.";
+export const NO_PATH_LISTED =
+  "This path has no data. It is not listed on any day stored for this range or the one before.";
 export const DAILY_NOTE = "Path data is stored per UTC day, so this view shows daily points.";
 
 type Days = ReadonlyMap<string, ValueDay>;
@@ -213,7 +215,7 @@ export function renderPathView(
   const ranking = listed ? rankingOf(current, edge, browser) : null;
   if (ranking === null) {
     return {
-      markup: html`<section id="traffic">\n${heading}\n<p>${NO_PATH_DATA}</p>\n</section>`,
+      markup: html`<section id="traffic">\n${heading}\n<p>${edge.size + browser.size === 0 ? NO_PATH_DATA : NO_PATH_LISTED}</p>\n</section>`,
       estimate: false,
     };
   }

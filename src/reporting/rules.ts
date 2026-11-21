@@ -1,4 +1,5 @@
 // Plain functions: no I/O. Host, route and query rules (R50, R54).
+import { isUnsafeChar } from "./escape";
 
 /**
  * The host of a Host header, lowercased and without its port, or undefined when the header is
@@ -120,7 +121,8 @@ export function isPagePath(value: string): boolean {
   if (!value.startsWith("/") || value.length > MAX_PAGE_LENGTH) return false;
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
-    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return false;
+    // Exactly what the escaper would replace, so a path reads the same in a page and in a field.
+    if (isUnsafeChar(code)) return false;
   }
   return true;
 }

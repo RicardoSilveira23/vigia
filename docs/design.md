@@ -63,14 +63,20 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 
 ### States, never by colour alone
 
-| State             | Mark in the chart                           | In text                     |
-| ----------------- | ------------------------------------------- | --------------------------- |
-| No data           | full-height grey box with a dashed outline  | "no data"                   |
-| Not yet collected | full-height empty box with a dotted outline | "not yet collected"         |
-| Estimate          | lighter bar with a dotted outline           | `~` and "(estimate)"        |
-| Partial           | lighter bar with a dashed outline           | "(partial)"                 |
-| Zero              | a line on the baseline                      | `0`                         |
-| Change            | arrow up-right, down-right or right         | the sign and the percentage |
+| State             | Mark in the chart                                     | In text                     |
+| ----------------- | ----------------------------------------------------- | --------------------------- |
+| No data           | full-height grey box with a dashed outline            | "no data"                   |
+| Not yet collected | full-height empty box with a dotted outline           | "not yet collected"         |
+| Not listed        | full-height box with a faint fill and a solid outline | "not listed"                |
+| Estimate          | lighter bar with a dotted outline                     | `~` and "(estimate)"        |
+| Partial           | lighter bar with a dashed outline                     | "(partial)"                 |
+| Zero              | a line on the baseline                                | `0`                         |
+| Change            | arrow up-right, down-right or right                   | the sign and the percentage |
+
+Not listed is a day stored without the path in its list (the path view only). It is neither zero
+nor no data. Its box differs from no data by a lighter fill and a solid outline, and from not yet
+collected by that fill, so no two of the three boxes share both fill and outline. Its legend
+entry is a small box drawn the same way.
 
 On the line chart the same states read as follows. Estimate: a hollow marker on the line.
 Partial: the segment into the bucket is dashed; a partial bucket with no segment into it (it

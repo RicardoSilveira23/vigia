@@ -127,6 +127,7 @@ describe("query rules", () => {
       "page=/%00",
       "page=/%7F",
       "page=/%C2%9F",
+      "page=/%E2%80%AE",
       "page=/a&page=/a",
       "page=/a&tab=pages",
       "page=/a&measure=visits",

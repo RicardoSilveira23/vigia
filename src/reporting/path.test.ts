@@ -167,8 +167,14 @@ describe("a site narrowed to one path", () => {
     seed("path", BEFORE, DUE, [{ value: "/a", perDay: 3 }]);
     const { response, body } = await get(`/site/${SITE}?page=/nothing`);
     expect(response.status).toBe(200);
-    expect(section(body)).toContain("This path has no data");
+    expect(section(body)).toContain("This path has no data. It is not listed on any day");
     expect(body).toContain('<span class="crumb" aria-current="page">/nothing</span>');
+  });
+
+  test("R68: with no complete day stored the view says no data and gives no cause about lists", async () => {
+    const { response, body } = await get(`/site/${SITE}?page=/a`);
+    expect(response.status).toBe(200);
+    expect(section(body)).toContain("<p>This path has no data.</p>");
   });
 
   test("R69: a day without the path in the stored list reads not listed, not zero and not no data", async () => {
@@ -257,6 +263,10 @@ describe("a site narrowed to one path", () => {
       "page=/a%1Fb",
       "page=/a%7Fb",
       "page=/a%C2%85b",
+      "page=/a%E2%80%AEb",
+      "page=/a%E2%80%8Bb",
+      "page=/a%E2%80%A8b",
+      "page=/a%EF%BF%BFb",
     ];
     for (const query of bad) {
       const { response, body } = await get(`/site/${SITE}?${query}`);

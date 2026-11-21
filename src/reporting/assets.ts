@@ -168,7 +168,7 @@ main > section > .scroll thead th { background: var(--bg); }
 .dot.c3xx { background: var(--neutral); }
 .dot.cother { background: color-mix(in srgb, var(--neutral) 50%, transparent); }
 .dot.k-gap { background: color-mix(in srgb, var(--neutral) 20%, transparent); border: 1px dashed var(--muted); border-radius: 2px; }
-.dot.k-unlisted { background: none; border: 3px double var(--muted); border-radius: 2px; }
+.dot.k-unlisted { background: color-mix(in srgb, var(--neutral) 8%, transparent); border: 1px solid var(--muted); border-radius: 2px; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
@@ -218,7 +218,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .bar.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 3 2; }
 .bar.zero { stroke: var(--muted); }
 .gap { fill: color-mix(in srgb, var(--neutral) 20%, transparent); stroke: var(--muted); stroke-dasharray: 2 2; }
-.unlisted { fill: none; stroke: var(--muted); stroke-dasharray: 6 2 1 2; }
+.unlisted { fill: color-mix(in srgb, var(--neutral) 8%, transparent); stroke: var(--muted); }
 .pending { fill: none; stroke: var(--muted); stroke-dasharray: 1 3; }
 .threshold { stroke: var(--muted); stroke-dasharray: 6 3; }
 .bar.seg { rx: 0; stroke: var(--card); }
