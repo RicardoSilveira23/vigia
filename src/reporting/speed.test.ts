@@ -18,6 +18,7 @@ import {
   formatBytes,
   MONTH_NOTE,
   median,
+  metricRefused,
   NO_THRESHOLD_NOTE,
   NO_VITALS_NOTE,
   UNIT_NOTE,
@@ -348,6 +349,55 @@ describe("Speed and cache", () => {
     expect(section(body, "vitals")).not.toContain(NO_VITALS_NOTE);
     expect(section(body, "vitals")).not.toContain("browser-analytics tag");
     expect(section(body, "bytes")).toContain("<svg");
+  });
+
+  test("R42: a vitals part refused for the site says the plan does not provide those metrics", async () => {
+    traffic();
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["lcp", "inp", "cls"] });
+    fx.run({ dataset: "browser_vitals", reason: `${SITE}: LCP, INP, CLS unavailable (no access)` });
+    const vitals = section((await get()).body, "vitals");
+    const blocks = vitals.split("<h3>").slice(1);
+    expect(blocks).toHaveLength(4);
+    for (const block of blocks.slice(0, 3)) {
+      expect(block).toContain(UNAVAILABLE_NOTE);
+      expect(block).not.toContain("<svg");
+    }
+    expect(blocks[3]).toStartWith("Page load time");
+    expect(blocks[3]).toContain("<svg");
+    expect(blocks[3]).not.toContain(UNAVAILABLE_NOTE);
+  });
+
+  test("R42: a metric the plan does not offer says so in its own block", async () => {
+    traffic();
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["inp"] });
+    fx.run({ dataset: "browser_vitals", reason: "INP unavailable: field not offered" });
+    const blocks = section((await get()).body, "vitals")
+      .split("<h3>")
+      .slice(1);
+    expect(blocks.map((b) => b.includes(UNAVAILABLE_NOTE))).toEqual([false, true, false, false]);
+    expect(blocks.filter((b) => b.includes("<svg"))).toHaveLength(3);
+  });
+
+  test("R42: a plan that offers no vitals metric says the plan does not provide them", async () => {
+    traffic();
+    fx.run({
+      dataset: "browser_vitals",
+      outcome: "failed",
+      reason: "LCP: rumWebVitalsEventsAdaptiveGroups cannot be queried: disabled",
+    });
+    const vitals = section((await get()).body, "vitals");
+    expect(vitals).toContain(UNAVAILABLE_NOTE);
+    expect(vitals).not.toContain(NO_VITALS_NOTE);
+  });
+
+  test("R42: run notes name a refused metric for one site or for all", () => {
+    const notes = `${SITE}: LCP, INP, CLS unavailable (x); blog.${SITE}: unavailable (y); page load time unavailable: z`;
+    expect(metricRefused(notes, SITE, "LCP")).toBe(true);
+    expect(metricRefused(notes, SITE, "CLS")).toBe(true);
+    expect(metricRefused(notes, SITE, "page load time")).toBe(true);
+    expect(metricRefused(`${SITE}: LCP unavailable (x)`, SITE, "INP")).toBe(false);
+    expect(metricRefused(notes, `blog.${SITE}`, "LCP")).toBe(false);
+    expect(metricRefused(null, SITE, "LCP")).toBe(false);
   });
 
   test("R42: vitals days with no figure at all say no data is stored", async () => {
