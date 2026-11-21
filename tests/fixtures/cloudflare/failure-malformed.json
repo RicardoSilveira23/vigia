@@ -1,0 +1,21 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": { "sampleInterval": 1 },
+              "count": "twelve",
+              "dimensions": {
+                "clientRequestHTTPHost": "example.com",
+                "datetimeHour": "2024-01-15T00:00:00Z"
+              },
+              "sum": { "edgeResponseBytes": 48210, "visits": 3 }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
