@@ -246,6 +246,34 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
+  test("R32: an empty browser result still lists the top edge paths", async () => {
+    seed("path", [
+      { value: "/a", perDay: 10 },
+      { value: "/b", perDay: 30 },
+    ]);
+    seed("browser_path", []);
+    const { body } = await get();
+    expect(
+      rows(section(body, "pages"))
+        .slice(1)
+        .map((r) => r[0]),
+    ).toEqual(["/b", "/a"]);
+  });
+
+  test("R32: a partial browser result lists browser-ranked rows, then the top edge paths, without duplicates", async () => {
+    seed("path", [
+      { value: "/a", perDay: 10 },
+      { value: "/b", perDay: 30 },
+      { value: "/c", perDay: 20 },
+    ]);
+    seed("browser_path", [{ value: "/a", perDay: 2 }]);
+    const { body } = await get();
+    const table = rows(section(body, "pages")).slice(1);
+    expect(table.map((r) => r[0])).toEqual(["/a", "/b", "/c"]);
+    expect(table[0]).toEqual(["/a", total(10), total(2)]);
+    expect(table[1]).toEqual(["/b", total(30), NOT_LISTED]);
+  });
+
   test("R41: sampled rows mark their figures as estimates and the page says so", async () => {
     seed("path", [{ value: "/a", perDay: 10 }], { sampled: true });
     const { body } = await get();
