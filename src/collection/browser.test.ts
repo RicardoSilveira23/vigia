@@ -76,7 +76,7 @@ function setup(
     }
     return counts;
   };
-  return { run, runAll, calls: cloudflare.calls };
+  return { run, runAll, calls: cloudflare.calls, clock };
 }
 
 function breakdown(name: string, site: string, day: string): StoredDailyRow[] {
@@ -371,24 +371,25 @@ describe("recorded probe fixtures", () => {
     const outcomes = await run();
     expect(outcomes.every((o) => o.result.ok)).toBe(true);
 
-    // Two groups of one day (two request hosts) are summed; one is sampled (interval 2).
+    // Two request hosts share the tag: the site gets its own group (14 page views), not the blend
+    // of both (16), whose other group is sampled (interval 2).
     const totals = store.readBrowserTotals().filter((r) => r.pageViews > 0);
-    expect(totals).toEqual([{ site: SITE, day: TODAY, pageViews: 16, visits: 7, sampled: true }]);
+    expect(totals).toEqual([{ site: SITE, day: TODAY, pageViews: 14, visits: 5, sampled: false }]);
 
     const rows = (name: string) =>
       breakdown(name, SITE, TODAY).map((r) => [r.value, r.requests, r.other, r.sampled]);
     expect(rows("browser_path")).toEqual([
-      ["/", 12, false, true],
-      ["/first-post/", 4, false, true],
+      ["/", 12, false, false],
+      ["/first-post/", 4, false, false],
     ]);
     expect(rows("browser_referrer")).toEqual([
-      ["(none)", 4, false, true],
-      ["example.com", 10, false, true],
-      ["search.example.net", 2, false, true],
+      ["(none)", 4, false, false],
+      ["example.com", 10, false, false],
+      ["search.example.net", 2, false, false],
     ]);
     expect(rows("browser_country")).toEqual([
-      ["PT", 11, false, true],
-      ["US", 5, false, true],
+      ["PT", 11, false, false],
+      ["US", 5, false, false],
     ]);
 
     expect(store.readBrowserVitals()).toEqual([
@@ -582,7 +583,7 @@ describe("failures and unavailable sites", () => {
     }
   });
 
-  test("R13: a tag the account refuses in one dataset only is unavailable in that one", async () => {
+  test("R13: a tag the account refuses in both vitals queries makes the site unavailable for the vitals", async () => {
     // Both vitals queries are refused for the tag: the site is unavailable for the dataset.
     const { run } = setup({}, [TAG], { rejectTags: [TAG] });
     const outcomes = await run([browserVitals]);
@@ -614,6 +615,46 @@ describe("failures and unavailable sites", () => {
     expect(store.readDaily().rows).toEqual([]);
   });
 
+  test("R13: only the page load query refused for the account: vitals are stored, page load is null and noted", async () => {
+    const { run } = setup({}, [TAG], { refuseOperations: ["BrowserPageLoad"] });
+    const outcomes = await run([browserVitals]);
+    expect(outcomes[0]?.result.ok).toBe(true);
+    const rows = store.readBrowserVitals();
+    expect(rows.length).toBe(ALL_DAYS);
+    expect(rows.every((r) => r.pageLoadP75UsUnconfirmed === null)).toBe(true);
+    const q = browserQuantiles(TAG, YESTERDAY);
+    const yesterday = rows.find((r) => r.day === YESTERDAY);
+    expect(yesterday?.lcpP75UsUnconfirmed).toBe(q.largestContentfulPaintP75 ?? null);
+    expect(yesterday?.inpP75UsUnconfirmed).toBe(q.interactionToNextPaintP75 ?? null);
+    expect(yesterday?.clsP75).toBe(q.cumulativeLayoutShiftP75 ?? null);
+    const reason = logOf("browser_vitals")?.reason ?? "";
+    expect(reason).toContain("page load time unavailable");
+    expect(reason).toContain(SITE);
+    expect(logOf("browser_vitals")?.outcome).toBe("ok");
+  });
+
+  test("R14: HTTP 429 in the middle of a breakdown fails that dataset only, writes nothing for it and is not retried", async () => {
+    const { run, calls } = setup({}, [TAG], { rateLimit: { operation: "BrowserPaths", after: 3 } });
+    const outcomes = await run();
+    expect(outcomes.map((o) => [o.dataset, o.result.ok])).toEqual([
+      ["browser_totals", true],
+      ["browser_vitals", true],
+      ["browser_paths", false],
+      ["browser_referrers", true],
+      ["browser_countries", true],
+    ]);
+    expect(logOf("browser_paths")?.reason).toContain("HTTP 429");
+    // Three answered calls and the refused one: no retry.
+    expect(calls.filter((c) => c.operation === "BrowserPaths").length).toBe(4);
+    const { totals, vitals, daily } = everything();
+    expect(daily.rows.some((r) => r.breakdown === "browser_path")).toBe(false);
+    expect(daily.days.some((d) => d.breakdown === "browser_path")).toBe(false);
+    expect(totals.length).toBe(ALL_DAYS);
+    expect(vitals.length).toBe(ALL_DAYS);
+    expect(daily.rows.some((r) => r.breakdown === "browser_referrer")).toBe(true);
+    expect(daily.rows.some((r) => r.breakdown === "browser_country")).toBe(true);
+  });
+
   test("R13, R16: a failed page load query fails the vitals dataset and stores no row and no marker", async () => {
     const { run } = setup({}, [TAG], { errorOperations: ["BrowserPageLoad"] });
     const outcomes = await run([browserVitals]);
@@ -636,6 +677,20 @@ describe("failures and unavailable sites", () => {
     }
   });
 
+  test("R16: a date that does not exist, such as 2024-13-45 or 2023-09-31, discards the whole answer", async () => {
+    // 2023-09-31 lies inside the days asked for: only the calendar check can refuse it.
+    for (const badDate of ["2024-13-45", "2023-09-31"]) {
+      const { run } = setup({}, [TAG], { badDate });
+      const outcomes = await run([browserTotals]);
+      expect(outcomes[0]?.result.ok).toBe(false);
+      expect(store.readBrowserTotals()).toEqual([]);
+      expect(store.readDaily().days).toEqual([]);
+      store.close();
+      rmSync(join(dir, STORE_FILE), { force: true });
+      store = openStore(dir);
+    }
+  });
+
   test("R13: a refused site costs at most one query per dataset per run and does not make the others start over", async () => {
     const { run, runAll, calls } = setup({}, [TAG, OTHER_TAG], { rejectTags: [TAG] });
     await runAll();
@@ -645,8 +700,9 @@ describe("failures and unavailable sites", () => {
     await run();
     const second = calls.slice(before);
     expect(everything()).toEqual(done);
-    // The refused tag: one query for the totals (shared by four datasets) and one for the vitals.
-    expect(second.filter((c) => c.siteTag === TAG).length).toBeLessThanOrEqual(2);
+    // The refused tag: one query for the totals (shared by four datasets) and one for each of the
+    // two vitals parts.
+    expect(second.filter((c) => c.siteTag === TAG).length).toBeLessThanOrEqual(3);
     expect(second.filter((c) => c.siteTag === OTHER_TAG).length).toBe(9);
   });
 
@@ -709,6 +765,54 @@ describe("replacement", () => {
     expect(store.readRunLog().map((e) => [e.dataset, e.outcome])).toEqual(
       BROWSER_DATASETS.map((d) => [d.name, "ok"]),
     );
+  });
+});
+
+describe("two sites sharing one tag", () => {
+  test("R8: every query names the site's host, and two sites with one tag store their own figures", async () => {
+    const { runAll, calls } = setup({}, [TAG, TAG], { hostSkew: true });
+    await runAll();
+    for (const call of calls) {
+      expect(call.query).toContain("requestHost: $host");
+      expect([SITE, OTHER] as string[]).toContain(call.host ?? "");
+    }
+    expect(new Set(calls.map((c) => c.host))).toEqual(new Set([SITE, OTHER]));
+    const first = browserPageViews(TAG, YESTERDAY, { hostSkew: true }, SITE);
+    const second = browserPageViews(TAG, YESTERDAY, { hostSkew: true }, OTHER);
+    expect(second).not.toBe(first);
+    const total = (site: string) =>
+      store.readBrowserTotals().find((r) => r.site === site && r.day === YESTERDAY)?.pageViews;
+    expect(total(SITE)).toBe(first);
+    expect(total(OTHER)).toBe(second);
+    for (const name of ["browser_path", "browser_referrer", "browser_country"]) {
+      expect(sum(breakdown(name, SITE, YESTERDAY))).toBe(first);
+      expect(sum(breakdown(name, OTHER, YESTERDAY))).toBe(second);
+    }
+    const cls = (site: string) =>
+      store.readBrowserVitals().find((r) => r.site === site && r.day === YESTERDAY)?.clsP75;
+    expect(cls(SITE)).toBe(browserQuantiles(TAG, YESTERDAY, {}, SITE).cumulativeLayoutShiftP75);
+    expect(cls(OTHER)).toBe(
+      browserQuantiles(TAG, YESTERDAY, { hostSkew: true }, OTHER).cumulativeLayoutShiftP75,
+    );
+    expect(cls(OTHER)).not.toBe(cls(SITE));
+  });
+});
+
+describe("budget fairness", () => {
+  test("R8: with more sites than the budget reaches, every site gets yesterday's marker within as many runs as sites", async () => {
+    const tags = Array.from({ length: 25 }, (_, i) => String.fromCharCode(97 + i).repeat(32));
+    const { run, clock } = setup({}, tags);
+    for (let i = 0; i < tags.length; i++) {
+      await run([browserPaths]);
+      await clock.sleep(3_600_000);
+    }
+    const marked = new Set(
+      store
+        .readDaily()
+        .days.filter((d) => d.breakdown === "browser_path" && d.day === YESTERDAY)
+        .map((d) => d.site),
+    );
+    expect(marked.size).toBe(25);
   });
 });
 

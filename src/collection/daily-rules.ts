@@ -80,10 +80,13 @@ export function referrerHost(raw: string): string | undefined {
   const host = authority
     .slice(authority.lastIndexOf("@") + 1)
     .replace(/:\d*$/, "")
+    .replace(/\.$/, "")
     .toLowerCase();
   // Only the characters of a hostname (or a bracketed IPv6 literal) are kept: anything else, such as
   // markup, an escape or a stray separator, is not a host.
   if (!/^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$/.test(host)) return undefined;
+  // "...", "-" and the like are no host either.
+  if (!/[a-z0-9]/.test(host)) return undefined;
   return truncate(host);
 }
 

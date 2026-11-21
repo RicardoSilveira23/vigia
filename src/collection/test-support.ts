@@ -24,9 +24,13 @@ export function browserConfig(
   tags: readonly (string | undefined)[] = [TAG],
 ): Config {
   const base = testConfig(dataDir);
+  // More tags than the two standard sites: more sites, named site2.example.com and so on.
+  const sites = Array.from({ length: Math.max(base.sites.length, tags.length) }, (_, i) => {
+    return base.sites[i] ?? { hostname: `site${i}.example.com` };
+  });
   return {
     ...base,
-    sites: base.sites.map((site, i) => {
+    sites: sites.map((site, i) => {
       const tag = tags[i];
       return tag === undefined ? site : { ...site, browserAnalyticsTag: tag };
     }),
@@ -194,6 +198,12 @@ export interface BrowserOptions {
   errorTags?: readonly string[];
   /** No browser data at all on this date (YYYY-MM-DD). */
   silentDay?: string;
+  /** The second site (blog.example.com) holds other figures than the first, as with a shared tag. */
+  hostSkew?: boolean;
+  /** Answers these operations with an access error in the body, for every tag. */
+  refuseOperations?: readonly string[];
+  /** Answers with HTTP 429 from the call after this many answered calls of the operation. */
+  rateLimit?: { operation: string; after: number };
 }
 
 export interface SecurityOptions {
@@ -404,13 +414,22 @@ const RECORDED: Record<string, string> = {
 };
 
 /** The page views the fake holds for a tag and a whole UTC day. */
-export function browserPageViews(tag: string, day: string, options: BrowserOptions = {}): number {
+export function browserPageViews(
+  tag: string,
+  day: string,
+  options: BrowserOptions = {},
+  host: string = SITES[0],
+): number {
   if (day === options.silentDay) return 0;
   if (options.distinct !== undefined) {
     return many("x", options.distinct).reduce((n, slice) => n + slice.count, 0);
   }
   const index = Math.floor(Date.parse(day) / DAY_MS);
-  return 20 + (index % 5) + (tag.charCodeAt(0) % 7) * 10;
+  return 20 + (index % 5) + (tag.charCodeAt(0) % 7) * 10 + skew(host, options);
+}
+
+function skew(host: string, options: BrowserOptions): number {
+  return options.hostSkew && host === SITES[1] ? 7 : 0;
 }
 
 /** The values of a breakdown the fake holds for a tag and day. */
@@ -419,8 +438,9 @@ export function browserSlices(
   tag: string,
   day: string,
   options: BrowserOptions = {},
+  host: string = SITES[0],
 ): Slice[] {
-  const total = browserPageViews(tag, day, options);
+  const total = browserPageViews(tag, day, options, host);
   if (total === 0) return [];
   const prefixes: Record<string, string> = {
     BrowserPaths: "/p/",
@@ -470,8 +490,14 @@ export function browserSlices(
 }
 
 /** The percentiles the fake holds for a tag and day. */
-export function browserQuantiles(tag: string, day: string): Record<string, number> {
-  const k = (Math.floor(Date.parse(day) / DAY_MS) % 5) + (tag.charCodeAt(0) % 7);
+export function browserQuantiles(
+  tag: string,
+  day: string,
+  options: BrowserOptions = {},
+  host: string = SITES[0],
+): Record<string, number> {
+  const k =
+    (Math.floor(Date.parse(day) / DAY_MS) % 5) + (tag.charCodeAt(0) % 7) + skew(host, options);
   return {
     largestContentfulPaintP75: 1_300_000 + k * 1000,
     interactionToNextPaintP75: 48_000 + k,
@@ -483,10 +509,11 @@ export function browserQuantiles(tag: string, day: string): Record<string, numbe
 function browserAnswer(
   operation: string,
   query: string,
-  variables: { siteTag?: string; startDate?: string; endDate?: string },
+  variables: { siteTag?: string; host?: string; startDate?: string; endDate?: string },
   options: BrowserOptions,
 ): unknown[] {
   const tag = variables.siteTag ?? "";
+  const host = variables.host ?? "";
   const first = variables.startDate ?? "";
   const last = variables.endDate ?? "";
   const limit = Number(/limit: (\d+)/.exec(query)?.[1] ?? "0");
@@ -499,6 +526,8 @@ function browserAnswer(
       .filter(
         (g) =>
           g.dimensions.siteTag === tag &&
+          // Only the page load recordings carry the host; the others are one host's.
+          (g.dimensions.requestHost ?? host) === host &&
           (g.dimensions.date ?? "") >= first &&
           (g.dimensions.date ?? "") <= last,
       )
@@ -518,7 +547,7 @@ function browserAnswer(
   }
   if (operation === "BrowserTotals") {
     for (const date of days) {
-      const count = browserPageViews(tag, date, options);
+      const count = browserPageViews(tag, date, options, host);
       if (count === 0) continue;
       groups.push({
         count: date === options.malformedDay ? -1 : count,
@@ -531,10 +560,12 @@ function browserAnswer(
     return groups;
   }
   if (operation === "BrowserVitals" || operation === "BrowserPageLoad") {
-    const wanted = Object.keys(browserQuantiles(tag, first)).filter((name) => query.includes(name));
+    const wanted = Object.keys(browserQuantiles(tag, first, options, host)).filter((name) =>
+      query.includes(name),
+    );
     for (const date of days) {
       if (date === options.silentDay) continue;
-      const all = browserQuantiles(tag, date);
+      const all = browserQuantiles(tag, date, options, host);
       const quantiles = Object.fromEntries(wanted.map((name) => [name, all[name]]));
       groups.push({
         count: 12,
@@ -553,7 +584,7 @@ function browserAnswer(
   };
   const dimension = dimensions[operation];
   if (dimension === undefined) return [];
-  const slices = browserSlices(operation, tag, first, options).sort(
+  const slices = browserSlices(operation, tag, first, options, host).sort(
     (a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)),
   );
   for (const slice of options.overBreakdown ? slices : slices.slice(0, limit)) {
@@ -632,6 +663,7 @@ function securityAnswer(
 
 export function fakeCloudflare(options: CloudflareOptions = {}) {
   const calls: Call[] = [];
+  const answeredBy = new Map<string, number>();
   const fetch: FetchLike = (_url, init) => {
     const body = JSON.parse(String(init.body)) as {
       query: string;
@@ -674,6 +706,15 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
         const message = "account does not have access to the path";
         const errors = [{ message, path: null, extensions: { code: "authz" } }];
         return Promise.resolve(json(200, { data: null, errors }));
+      }
+      if (browser.refuseOperations?.includes(operation)) {
+        const errors = [{ message: "no access", path: null, extensions: { code: "authz" } }];
+        return Promise.resolve(json(200, { data: null, errors }));
+      }
+      if (browser.rateLimit?.operation === operation) {
+        const done = answeredBy.get(operation) ?? 0;
+        if (done >= browser.rateLimit.after) return Promise.resolve(json(429, {}));
+        answeredBy.set(operation, done + 1);
       }
       if (browser.errorTags?.includes(tag) || browser.errorOperations?.includes(operation)) {
         const errors = [{ message: "unknown field", path: null, extensions: {} }];

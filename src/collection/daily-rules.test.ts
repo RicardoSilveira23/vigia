@@ -206,6 +206,15 @@ describe("referrerHost", () => {
     expect(referrerHost("[::1]:8080")).toBe("[::1]");
   });
 
+  test("R18: one trailing dot is stripped and a value without a letter or digit is no host", () => {
+    expect(referrerHost("ref.example.com.")).toBe("ref.example.com");
+    expect(referrerHost("https://Ref.Example.com.:8443/a")).toBe("ref.example.com");
+    expect(referrerHost("ref.example.com..")).toBe("ref.example.com.");
+    for (const odd of ["...", "-", ".", "-.-", "https://.../x"]) {
+      expect(referrerHost(odd)).toBeUndefined();
+    }
+  });
+
   test("R19: a host is cut to 512 code points", () => {
     const host = referrerHost("h".repeat(600));
     expect(Array.from(host ?? "").length).toBe(MAX_VALUE_CHARS);

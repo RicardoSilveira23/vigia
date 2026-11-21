@@ -31,7 +31,7 @@ import { type Chunk, DAY_MS, floorDay } from "./window";
 // - `browser_vitals`: the 75th percentiles of LCP, INP and CLS and of the page load time.
 // - `browser_paths`, `browser_referrers`, `browser_countries`: page views by value, capped as R5.
 //
-// A site without a tag is skipped: no query, no row. Every query filters by the site's tag. Counts
+// A site without a tag is skipped: no query, no row. Every query filters by the site's tag and host. Counts
 // and percentiles only: no visitor, visit or address is asked for, and a referrer is kept as its
 // host, never as a URL.
 //
@@ -67,8 +67,10 @@ const PATHS_BREAKDOWN = "browser_path";
 const REFERRERS_BREAKDOWN = "browser_referrer";
 const COUNTRIES_BREAKDOWN = "browser_country";
 
-const VARIABLES = "$accountTag: string, $siteTag: string, $startDate: Date, $endDate: Date";
-const FILTER = "siteTag: $siteTag, date_geq: $startDate, date_leq: $endDate";
+const VARIABLES =
+  "$accountTag: string, $siteTag: string, $host: string, $startDate: Date, $endDate: Date";
+// Sites may share one tag, so every query filters by the site's own host as well (R8).
+const FILTER = "siteTag: $siteTag, requestHost: $host, date_geq: $startDate, date_leq: $endDate";
 
 function accountQuery(
   operation: string,
@@ -177,7 +179,11 @@ const quantile: Shape<number> = (value, path) => {
 const isoDate: Shape<string> = (value, path) => {
   const parsed = string(value, path);
   if (!parsed.ok) return parsed;
-  return /^\d{4}-\d{2}-\d{2}$/.test(parsed.value) ? parsed : { ok: false, path, problem: "type" };
+  // Round-trips through Date in UTC, so 2024-13-45 is no day.
+  const real =
+    /^\d{4}-\d{2}-\d{2}$/.test(parsed.value) &&
+    new Date(Date.parse(parsed.value)).toISOString().slice(0, 10) === parsed.value;
+  return real ? parsed : { ok: false, path, problem: "type" };
 };
 
 function accountGroups<G>(item: Shape<G>) {
@@ -199,6 +205,12 @@ interface Failed {
 }
 
 type Asked<G> = { readonly ok: true; readonly groups: readonly G[] } | Failed;
+
+/** The site a query is for: its tag and its host. */
+interface Who {
+  readonly site: string;
+  readonly tag: string;
+}
 
 /** The days a query covers, as `YYYY-MM-DD`. */
 interface Span {
@@ -233,7 +245,7 @@ async function askAccount<G>(
   ctx: DatasetContext,
   label: string,
   query: string,
-  tag: string,
+  who: Who,
   span: Span,
   shape: Shape<{ viewer: { accounts: { t: G[] }[] } }>,
   limit: number,
@@ -253,7 +265,8 @@ async function askAccount<G>(
     query,
     variables: {
       accountTag: ctx.config.accountTag,
-      siteTag: tag,
+      siteTag: who.tag,
+      host: who.site,
       startDate: span.first,
       endDate: span.last,
     },
@@ -343,17 +356,17 @@ interface DayTotal {
 
 type TotalsResult = Failed | { readonly ok: true; readonly days: ReadonlyMap<string, DayTotal> };
 
-/** The totals of the days of one batch: read once per run and tag, then shared by the datasets. */
+/** The totals of the days of one batch: read once per run and site, then shared by the datasets. */
 async function totalsFor(
   ctx: DatasetContext,
-  tag: string,
+  who: Who,
   batch: readonly Chunk[],
 ): Promise<TotalsResult> {
   const state = stateOf(ctx);
-  let cache = state.totals.get(tag);
+  let cache = state.totals.get(who.site);
   if (cache === undefined) {
     cache = { days: new Map(), fetched: new Set() };
-    state.totals.set(tag, cache);
+    state.totals.set(who.site, cache);
   }
   if (cache.failure !== undefined) return cache.failure;
   if (batch.some((chunk) => !cache.fetched.has(dayIso(chunk.start)))) {
@@ -362,7 +375,7 @@ async function totalsFor(
       ctx,
       `browser totals ${span.first}..${span.last}`,
       TOTALS_QUERY,
-      tag,
+      who,
       span,
       accountGroups(totalsGroup),
       DAY_ROWS_LIMIT,
@@ -428,7 +441,7 @@ async function totalsOfSite(ctx: DatasetContext, job: Job): Promise<SiteResult<B
   const rows: BrowserTotalsRow[] = [];
   const days: DailyDay[] = [];
   for (const batch of newestFirst(job.chunks, job.batchDays)) {
-    const answer = await totalsFor(ctx, job.tag, batch);
+    const answer = await totalsFor(ctx, job, batch);
     if (!answer.ok) {
       if (answer.kind === "exhausted") return partial(rows, days);
       return answer as SiteResult<BrowserTotalsRow>;
@@ -497,7 +510,7 @@ async function breakdownOfSite(
   const rows: DailyRow[] = [];
   const days: DailyDay[] = [];
   for (const batch of newestFirst(job.chunks, job.batchDays)) {
-    const totals = await totalsFor(ctx, job.tag, batch);
+    const totals = await totalsFor(ctx, job, batch);
     if (!totals.ok) {
       if (totals.kind === "exhausted") return partial(rows, days);
       return totals as SiteResult<DailyRow>;
@@ -515,7 +528,7 @@ async function breakdownOfSite(
         ctx,
         `${b.breakdown} ${day}`,
         query,
-        job.tag,
+        job,
         { first: day, last: day },
         shape,
         BREAKDOWN_LIMIT,
@@ -586,7 +599,7 @@ interface Quantiles {
 async function fetchPart(
   ctx: DatasetContext,
   part: Part,
-  tag: string,
+  who: Who,
   span: Span,
 ): Promise<Failed | { readonly ok: true; readonly days: Map<string, Quantiles> }> {
   const quantiles = object(
@@ -605,7 +618,7 @@ async function fetchPart(
     ctx,
     `browser vitals ${part.source} ${span.first}..${span.last}`,
     quantilesQuery(part.operation, part.source, part.metrics, part.sampling),
-    tag,
+    who,
     span,
     accountGroups(group) as Shape<{ viewer: { accounts: { t: unknown[] }[] } }>,
     DAY_ROWS_LIMIT,
@@ -637,8 +650,9 @@ async function fetchPart(
 
 /**
  * One site's percentiles. A metric the limits do not offer is not in `parts` and is stored as null.
- * A query that fails, or is refused for the site, fails or skips the whole site: a missing answer
- * is never stored as null.
+ * A query that fails fails the dataset. A part refused for the site is stored as null and noted
+ * unavailable while another part answers; when every part is refused the site is skipped. A missing
+ * answer is otherwise never stored as null.
  */
 async function vitalsOfSite(
   ctx: DatasetContext,
@@ -648,17 +662,30 @@ async function vitalsOfSite(
   const { site } = job;
   const rows: BrowserVitalsRow[] = [];
   const days: DailyDay[] = [];
+  const notes: string[] = [];
+  const refused = new Set<Part>();
   for (const batch of newestFirst(job.chunks, job.batchDays)) {
     const span = spanOf(batch);
     const answers: { part: Part; days: Map<string, Quantiles> }[] = [];
     for (const part of parts) {
-      const answer = await fetchPart(ctx, part, job.tag, span);
+      if (refused.has(part)) continue;
+      const answer = await fetchPart(ctx, part, job, span);
       if (!answer.ok) {
         // The batch is dropped whole: no marker is written for a day that is partly known.
-        if (answer.kind === "exhausted") return partial(rows, days);
+        if (answer.kind === "exhausted") return partial(rows, days, notes);
+        // R13: a part the account refuses is stored as null while another part still answers.
+        if (answer.kind === "unavailable") {
+          refused.add(part);
+          const labels = part.metrics.map((m) => m.label).join(", ");
+          notes.push(`${site}: ${labels} unavailable (${answer.reason})`);
+          continue;
+        }
         return answer as SiteResult<BrowserVitalsRow>;
       }
       answers.push({ part, days: answer.days });
+    }
+    if (answers.length === 0) {
+      return { ok: false, reason: `browser vitals: ${notes.join("; ")}`, kind: "unavailable" };
     }
     for (const chunk of batch) {
       const day = dayIso(chunk.start);
@@ -690,7 +717,7 @@ async function vitalsOfSite(
       days.push({ site, day, total: 0, sampled, complete });
     }
   }
-  return { ok: true, rows, days, notes: [], exhausted: false };
+  return { ok: true, rows, days, notes, exhausted: false };
 }
 
 interface Tagged {
@@ -706,6 +733,16 @@ function taggedSites(config: DatasetContext["config"]): Tagged[] {
     }
   }
   return out;
+}
+
+/**
+ * The sites in a start order that moves by one every hour, so that when the budget ends early the
+ * sites that starve are not always the same ones.
+ */
+function rotated<T>(sites: readonly T[], now: Date): T[] {
+  if (sites.length === 0) return [];
+  const start = Math.floor(now.getTime() / 3_600_000) % sites.length;
+  return [...sites.slice(start), ...sites.slice(0, start)];
 }
 
 interface Source {
@@ -734,7 +771,7 @@ interface Kind<R extends { site: string; day: string }> {
 function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dataset {
   async function run(ctx: DatasetContext): Promise<DatasetResult> {
     // A site without a tag is skipped; with no tagged site there is nothing to ask (R8).
-    const tagged = taggedSites(ctx.config);
+    const tagged = rotated(taggedSites(ctx.config), ctx.now);
     if (tagged.length === 0) return { ok: true };
 
     const found = await ctx.accountLimits();
