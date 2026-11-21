@@ -352,8 +352,8 @@ export function compareBytes(x: string, y: string): number {
   return x.length - y.length;
 }
 
-/** From this many days on, a source is read from the index ordered by value. */
-export const BY_VALUE_FROM_DAYS = 120;
+/** From this many days on, a source is read from the index ordered by value: below it, by day is quicker. */
+export const BY_VALUE_FROM_DAYS = 300;
 
 /** The complete status days per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
 export const STATUS_DAYS_SQL = `
