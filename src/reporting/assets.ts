@@ -197,6 +197,14 @@ main > section > .scroll thead th { background: var(--bg); }
 .c-change.down::before { content: "\\2198\\a0"; }
 .c-change.flat::before { content: "\\2192\\a0"; }
 .c-pv, .c-req, .c-err, .c-lcp { display: none; }
+.changes { margin: 8px 0 0; padding: 0; list-style: none; }
+.changes li + li { margin-top: 8px; }
+.change-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "path path path" "site views delta"; align-items: center; gap: 4px 12px; width: 100%; min-height: 44px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+a.change-row:hover { background: var(--hover); }
+.change-row .c-path { grid-area: path; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.change-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.change-row .c-views { grid-area: views; font-size: 13px; white-space: nowrap; }
+.change-row .c-change { grid-area: delta; font-size: 13px; font-weight: 600; white-space: nowrap; }
 svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: auto; }
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
@@ -295,6 +303,8 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
   .axis text, text.threshold-label { font-size: 22px; }
 }
 @media (min-width: 700px) {
+  .change-row { grid-template-columns: minmax(0, 1fr) 160px 150px 170px; grid-template-areas: "path site views delta"; gap: 0 12px; }
+  .change-row .c-views, .change-row .c-change { text-align: right; }
   section .chart-readout { min-height: 20px; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   nav[aria-label="Range"] { grid-template-columns: 176px auto 176px; grid-template-areas: "earlier pick later"; justify-content: start; }

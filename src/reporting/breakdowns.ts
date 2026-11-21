@@ -5,10 +5,17 @@ import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
+import {
+  type Comparison,
+  compareSite,
+  estimateOf,
+  markedChange,
+  pathChangeText,
+} from "./path-changes";
 import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { isPagePath } from "./rules";
-import { formatValue, NOT_LISTED } from "./series";
+import { changeClass, formatValue, NOT_LISTED } from "./series";
 
 export { NOT_LISTED };
 
@@ -33,12 +40,22 @@ interface View {
   readonly browserLabel: string;
 }
 
+/** The stored lists the Pages list is built from, and the one that ranks it. */
+export const PAGES_SPEC: BreakdownSpec = {
+  edge: "path",
+  browser: "browser_path",
+  rank: "browser",
+  limit: TOP_LIMIT,
+};
+
+export const NO_PRECEDING = "no preceding range";
+
 const VIEWS: readonly View[] = [
   {
     id: "pages",
     title: "Pages",
     label: "Path",
-    spec: { edge: "path", browser: "browser_path", rank: "browser", limit: TOP_LIMIT },
+    spec: PAGES_SPEC,
     edgeDataset: "daily_paths",
     browserDataset: "browser_paths",
     edgeLabel: "Page views (edge)",
@@ -140,11 +157,67 @@ function labelOf(
   return html`<a href="${pathLink(value)}">${text}</a>`;
 }
 
+/**
+ * R32: the change column of the Pages list, one cell per row of it: the change of the figure that
+ * ranks the list, with its R41 marks. The sums of the preceding range are made in the database,
+ * for the listed paths only.
+ */
+function pageChanges(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  window: { from: string; to: string; due: number },
+  result: BreakdownResult,
+): {
+  readonly cells: readonly SafeHtml[];
+  readonly other: SafeHtml;
+  /** R41: a change rests on a sampled day, on either side. */
+  readonly estimate: boolean;
+} | null {
+  const empty = html`<td></td>`;
+  const changeCell = (text: string, shown: string) =>
+    html`<td class="c-change ${changeClass(text, false)}">${shown}</td>`;
+  const comparison: Comparison = compareSite(store, site, range, PAGES_SPEC, window);
+  if (comparison === "no-data") return null;
+  if (typeof comparison === "string") {
+    const words = comparison === "no-preceding" ? NO_PRECEDING : "no earlier data";
+    return {
+      cells: result.rows.map(() => changeCell(words, words)),
+      other: empty,
+      estimate: false,
+    };
+  }
+  const before = new Map(
+    store
+      .valueSums(
+        site,
+        comparison.source,
+        result.rows.map((r) => r.value),
+        comparison.beforeFrom,
+        comparison.beforeTo,
+      )
+      .map((r) => [r.value, r.n]),
+  );
+  const edgeRanks = comparison.source === PAGES_SPEC.edge;
+  return {
+    other: empty,
+    estimate: estimateOf(comparison),
+    cells: result.rows.map((r) => {
+      const now = edgeRanks ? r.edge : r.browser;
+      // A value the ranking list does not hold in the range is not listed, as its cell says.
+      if (now === null) return changeCell(NOT_LISTED, NOT_LISTED);
+      const earlier = before.get(r.value) ?? 0;
+      return changeCell(pathChangeText(now, earlier), markedChange(comparison, now, earlier));
+    }),
+  };
+}
+
 function buildView(
   store: ReportingStore,
   site: string,
   view: View,
   window: { from: string; to: string; due: number },
+  range: ResolvedRange,
   pathLink?: (path: string) => string,
 ): Section {
   const result: BreakdownResult = store.breakdown(site, window.from, window.to, view.spec);
@@ -188,7 +261,7 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     }
   }
   const estimate = (hasEdge && result.edge.sampled) || (hasBrowser && result.browser.sampled);
-  const columns = [
+  const columns: string[] = [
     ...(hasEdge ? [view.edgeLabel] : []),
     ...(hasBrowser ? [view.browserLabel] : []),
   ];
@@ -198,17 +271,20 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
       ? [html`<td>${cell(browser, result.browser.sampled, browserPartial)}</td>`]
       : []),
   ];
+  // R32: only the Pages list has a change column.
+  const changes = view.id === "pages" ? pageChanges(store, site, range, window, result) : null;
+  if (changes !== null) columns.push("Change");
   const rows = result.rows.map(
-    (r) =>
-      html`<tr><th scope="row">${labelOf(view, r.value, site, pathLink)}</th>${figures(r.edge, r.browser)}</tr>\n`,
+    (r, i) =>
+      html`<tr><th scope="row">${labelOf(view, r.value, site, pathLink)}</th>${figures(r.edge, r.browser)}${changes?.cells[i] ?? null}</tr>\n`,
   );
   const other =
     result.other === null
       ? null
-      : html`<tr><th scope="row">other</th>${figures(result.other.edge, result.other.browser)}</tr>\n`;
+      : html`<tr><th scope="row">other</th>${figures(result.other.edge, result.other.browser)}${changes?.other ?? null}</tr>\n`;
   const listed = result.rows.length > 0 || other !== null;
   return {
-    estimate,
+    estimate: estimate || (listed && (changes?.estimate ?? false)),
     markup: html`<section id="${view.id}">
 <h2>${view.title}</h2>
 ${notes.map((n) => html`<p>${n}</p>\n`)}${
@@ -242,7 +318,7 @@ export function renderBreakdowns(
       ? "No whole UTC day is due yet in this range, so the lists below hold no figures."
       : `The lists below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
   const built = VIEWS.filter((view) => ids.includes(view.id)).map((view) =>
-    buildView(store, site, view, window, pathLink),
+    buildView(store, site, view, window, range, pathLink),
   );
   return {
     estimate: built.some((b) => b.estimate),

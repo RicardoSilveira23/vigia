@@ -18,6 +18,8 @@ const FROM = new Date("2023-12-17T00:00:00Z");
 const TO = new Date("2024-01-14T00:00:00Z");
 const DAYS = (TO.getTime() - FROM.getTime()) / DAY_MS;
 const SITE = "example.com";
+// Only the days of the range are seeded in these tests, so the preceding range holds none.
+const NO_EARLIER = "no earlier data";
 const SCRIPTY = `<script>alert(1)</script>"'`;
 
 let fx: Fixture;
@@ -80,9 +82,9 @@ describe("Pages, referrers and countries", () => {
     const { response, body } = await get();
     expect(response.status).toBe(200);
     expect(rows(section(body, "pages"))).toEqual([
-      ["Path", "Page views (edge)", "Page views (browser)"],
-      ["/b", total(30), total(5)],
-      ["/a", total(10), total(2)],
+      ["Path", "Page views (edge)", "Page views (browser)", "Change"],
+      ["/b", total(30), total(5), NO_EARLIER],
+      ["/a", total(10), total(2), NO_EARLIER],
     ]);
   });
 
@@ -96,10 +98,10 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "pages")).toContain("up to 50</caption>");
     const table = rows(section(body, "pages")).slice(1);
     expect(table).toHaveLength(TOP_LIMIT + 1);
-    expect(table[0]).toEqual(["/p00", total(100)]);
-    expect(table[TOP_LIMIT - 1]).toEqual(["/p49", total(51)]);
+    expect(table[0]).toEqual(["/p00", total(100), NO_EARLIER]);
+    expect(table[TOP_LIMIT - 1]).toEqual(["/p49", total(51), NO_EARLIER]);
     const beyond = values.slice(TOP_LIMIT).reduce((sum, v) => sum + v.perDay, 0) + 7;
-    expect(table[TOP_LIMIT]).toEqual(["other", total(beyond)]);
+    expect(table[TOP_LIMIT]).toEqual(["other", total(beyond), ""]);
     expect(body).not.toContain("/p50");
   });
 
@@ -107,7 +109,7 @@ describe("Pages, referrers and countries", () => {
     seed("path", [{ value: "/a", perDay: 10 }]);
     seed("country", [{ value: "Portugal", perDay: 4 }]);
     const { body } = await get();
-    expect(rows(section(body, "pages"))[0]).toEqual(["Path", "Page views (edge)"]);
+    expect(rows(section(body, "pages"))[0]).toEqual(["Path", "Page views (edge)", "Change"]);
     expect(rows(section(body, "countries"))[0]).toEqual(["Country", "Requests"]);
     expect(body).not.toContain("Page views (browser)");
   });
@@ -203,7 +205,7 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "referrers")).toContain(UNAVAILABLE_NOTE);
     expect(section(body, "countries")).toContain(UNAVAILABLE_NOTE);
     expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
-    expect(rows(section(body, "pages"))[1]).toEqual(["/a", total(10)]);
+    expect(rows(section(body, "pages"))[1]).toEqual(["/a", total(10), NO_EARLIER]);
     expect(section(body, "traffic")).toContain("<table>");
   });
 
@@ -272,14 +274,14 @@ describe("Pages, referrers and countries", () => {
     const { body } = await get();
     const table = rows(section(body, "pages")).slice(1);
     expect(table.map((r) => r[0])).toEqual(["/a", "/b", "/c"]);
-    expect(table[0]).toEqual(["/a", total(10), total(2)]);
-    expect(table[1]).toEqual(["/b", total(30), NOT_LISTED]);
+    expect(table[0]).toEqual(["/a", total(10), total(2), NO_EARLIER]);
+    expect(table[1]).toEqual(["/b", total(30), NOT_LISTED, NO_EARLIER]);
   });
 
   test("R41: sampled rows mark their figures as estimates and the page says so", async () => {
     seed("path", [{ value: "/a", perDay: 10 }], { sampled: true });
     const { body } = await get();
-    expect(rows(section(body, "pages"))[1]).toEqual(["/a", `~${total(10)} (estimate)`]);
+    expect(rows(section(body, "pages"))[1]).toEqual(["/a", `~${total(10)} (estimate)`, NO_EARLIER]);
     expect(body).toContain("Estimates are marked");
   });
 
@@ -287,7 +289,11 @@ describe("Pages, referrers and countries", () => {
     seed("path", [{ value: "/a", perDay: 10 }], { incompleteDays: ["2024-01-12"] });
     const { body } = await get();
     const pages = section(body, "pages");
-    expect(rows(pages)[1]).toEqual(["/a", `${formatNumber(10 * (DAYS - 1))} (partial)`]);
+    expect(rows(pages)[1]).toEqual([
+      "/a",
+      `${formatNumber(10 * (DAYS - 1))} (partial)`,
+      NO_EARLIER,
+    ]);
     expect(pages).toContain(`covers ${DAYS - 1} of ${DAYS} days`);
   });
 
@@ -327,7 +333,7 @@ describe("Pages, referrers and countries", () => {
     });
     const { body } = await get(`/site/${SITE}?range=7d`);
     const pages = section(body, "pages");
-    expect(rows(pages)[1]).toEqual(["/a", "50 (partial)"]);
+    expect(rows(pages)[1]).toEqual(["/a", "50 (partial)", NO_EARLIER]);
     expect(pages).toContain("covers 5 of 6 days");
   });
 

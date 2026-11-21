@@ -9,6 +9,7 @@ import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, ValueDay } from "./read-store";
 import {
   bucketKeys,
+  changeClass,
   changeText,
   expectedHours,
   formatNumber,
@@ -18,7 +19,7 @@ import {
   NOT_LISTED,
   type Point,
 } from "./series";
-import { changeClass, NOUN } from "./traffic";
+import { NOUN } from "./traffic";
 
 /** The two stored sources of a path, in the order of the Pages list's columns. */
 const SOURCES = [

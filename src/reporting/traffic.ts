@@ -1,6 +1,7 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
+import { dayWindow, PAGES_SPEC } from "./breakdowns";
 import {
   lineItems,
   renderChart,
@@ -26,6 +27,16 @@ import {
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import {
+  candidates,
+  compareSite,
+  estimateOf,
+  largestChanges,
+  markedChange,
+  pathChangeText,
+  SHOWN_CHANGES,
+  type SiteComparison,
+} from "./path-changes";
+import {
   type Direction,
   type RangeTarget,
   type Resolution,
@@ -35,9 +46,17 @@ import {
   stepRange,
 } from "./range";
 import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
-import { DEFAULT_MEASURE, DEFAULT_TAB, type MeasureName, type Query, type TabName } from "./rules";
+import {
+  DEFAULT_MEASURE,
+  DEFAULT_TAB,
+  isPagePath,
+  type MeasureName,
+  type Query,
+  type TabName,
+} from "./rules";
 import {
   buildPoints,
+  changeClass,
   expectedHours,
   formatNumber,
   formatPointWith,
@@ -216,14 +235,6 @@ ${hidden}<label>From <input type="date" name="from" value="${query.from ?? ""}" 
 </form>
 </details>
 </div>`;
-}
-
-/** The class of a summary row: the direction of its change, or why it has none. */
-export function changeClass(text: string, noPreceding: boolean): string {
-  if (noPreceding) return "nopre";
-  if (text.startsWith("+")) return "up";
-  if (text.startsWith("-")) return "down";
-  return /^[0-9]/.test(text) ? "flat" : "none";
 }
 
 function series(
@@ -528,6 +539,83 @@ export function rangeDates(range: ResolvedRange): string {
   return `${span(range)} (UTC), against ${before}`;
 }
 
+const NO_PRECEDING_LINE = "There is no preceding range to compare page views with.";
+const NO_PATH_DATA_LINE = "There is no path data to compare for this range and the one before it.";
+const NO_CHANGE_LINE = "No path's page views changed between the two ranges.";
+
+interface Changed {
+  readonly site: string;
+  readonly path: string;
+  readonly now: number;
+  readonly before: number;
+  readonly comparison: SiteComparison;
+}
+
+/**
+ * R62, R72: the three paths, over all sites, whose page views changed most against the preceding
+ * range, each one link to its site narrowed to the path with the range kept; or one line saying why
+ * there are none. A site with no path data is left out without a note.
+ */
+function renderPathChanges(
+  store: ReportingStore,
+  sites: readonly string[],
+  range: ResolvedRange,
+  now: Date,
+  query: OkQuery,
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const heading = html`<h2>Largest changes in pages</h2>
+`;
+  const line = (text: string) => ({
+    markup: html`<section id="path-changes">
+${heading}<p>${text}</p>
+</section>
+`,
+    estimate: false,
+  });
+  if (range.previous === null) return line(NO_PRECEDING_LINE);
+  const window = dayWindow(range, now);
+  const found: Changed[] = [];
+  for (const site of sites) {
+    const comparison = compareSite(store, site, range, PAGES_SPEC, window);
+    if (typeof comparison === "string") continue;
+    for (const c of candidates(store, site, comparison, PAGES_SPEC.limit)) {
+      found.push({ ...c, site, comparison });
+    }
+  }
+  if (found.length === 0) return line(NO_PATH_DATA_LINE);
+  const shown = largestChanges(found, SHOWN_CHANGES);
+  if (shown.length === 0) return line(NO_CHANGE_LINE);
+  const rows = shown.map((e) => {
+    const views = formatValue(
+      e.now,
+      e.comparison.now.sampled,
+      e.comparison.now.complete < e.comparison.due,
+    );
+    const text = pathChangeText(e.now, e.before);
+    const inner = html`<span class="c-path">${e.path}</span>
+<span class="c-site"><span class="visually-hidden">Site: </span>${e.site}</span>
+<span class="c-views"><span class="visually-hidden">Page views: </span>${views}</span>
+<span class="c-change ${changeClass(text, false)}"><span class="visually-hidden">Change: </span>${markedChange(e.comparison, e.now, e.before)}</span>
+`;
+    // A stored value no address can carry is shown as text, not linked (R52).
+    return isPagePath(e.path)
+      ? html`<li><a class="change-row" href="${tabHref(sitePath(e.site), query, DEFAULT_TAB, DEFAULT_MEASURE, query, e.path)}">
+${inner}</a></li>
+`
+      : html`<li><div class="change-row">
+${inner}</div></li>
+`;
+  });
+  return {
+    estimate: shown.some((e) => estimateOf(e.comparison)),
+    markup: html`<section id="path-changes">
+${heading}<ul class="changes">
+${rows}</ul>
+</section>
+`,
+  };
+}
+
 export function renderOverview(
   store: ReportingStore,
   sites: readonly string[],
@@ -542,7 +630,8 @@ export function renderOverview(
   const firstSite = earliestOf(store, sites, false);
   const rows = sites.map((site) => siteRow(store, site, range, now, query));
   const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
-  const estimate = rows.some((r) => r.estimate);
+  const changes = rows.length === 0 ? null : renderPathChanges(store, sites, range, now, query);
+  const estimate = rows.some((r) => r.estimate) || (changes?.estimate ?? false);
   const looks = needsLook(rows.map((r) => ({ site: r.site, checks: r.checks })));
   const main = html`<h1>All sites</h1>
 <p class="dates">${rangeDates(range)}</p>
@@ -558,7 +647,7 @@ ${estimateNote(estimate)}${
 ${rows.map((r) => r.markup)}</ul>
 </section>
 `
-}${zone}
+}${changes?.markup ?? null}${zone}
 <p><a href="/status">Collection status</a></p>`;
   return { main, script: true };
 }

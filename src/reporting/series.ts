@@ -239,3 +239,11 @@ export function changeText(
   if (text === "0.0") return "0.0%";
   return `${current > previous ? "+" : "-"}${text}%`;
 }
+
+/** The class of a change: its direction, or why it has none. */
+export function changeClass(text: string, noPreceding: boolean): string {
+  if (noPreceding) return "nopre";
+  if (text.startsWith("+")) return "up";
+  if (text.startsWith("-")) return "down";
+  return /^[0-9]/.test(text) ? "flat" : "none";
+}

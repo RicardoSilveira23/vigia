@@ -1,0 +1,337 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { largestChanges, pathChangeText } from "./path-changes";
+import { seedBreakdown } from "./seed";
+import { formatNumber } from "./series";
+import { type Fixture, fixture, getTabs, hours, request } from "./test-support";
+
+// The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
+// 2024-01-15; the days due are those before 2024-01-14, so 28 days. The range before it starts on
+// 2023-11-17, and its first 28 days are the ones compared.
+const DAYS = 28;
+const BEFORE = new Date("2023-11-17T00:00:00Z");
+const START = new Date("2023-12-17T00:00:00Z");
+const DUE = new Date("2024-01-14T00:00:00Z");
+const SITE = "example.com";
+const OTHER = "blog.example.com";
+
+let fx: Fixture;
+beforeEach(() => {
+  fx = fixture();
+});
+afterEach(() => fx.close());
+
+type Values = { value: string; perDay: number }[];
+
+function seed(
+  site: string,
+  breakdown: string,
+  from: Date,
+  to: Date,
+  values: Values,
+  extra: { sampled?: boolean; incompleteDays?: string[] } = {},
+) {
+  seedBreakdown(fx.store, { site, breakdown, from, to, values, ...extra });
+}
+
+/** The two ranges of the default view: `before` for the preceding one, `now` for the range. */
+function seedBoth(site: string, before: Values, now: Values, breakdown = "path") {
+  seed(site, breakdown, BEFORE, START, before);
+  seed(site, breakdown, START, DUE, now);
+}
+
+async function overview(path = "/") {
+  const response = fx.handler()(request(path));
+  return { response, body: await response.text() };
+}
+
+function section(markup: string): string {
+  return /<section id="path-changes">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+}
+
+interface ChangeRow {
+  readonly path: string;
+  readonly site: string;
+  readonly views: string;
+  readonly change: string;
+  readonly href: string | null;
+}
+
+function changeRows(markup: string): ChangeRow[] {
+  return [...markup.matchAll(/<li><(a|div) class="change-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g)].map(
+    (m) => {
+      const text = (cls: string) =>
+        (
+          new RegExp(`<span class="${cls}[^"]*">([\\s\\S]*?)</span>(?:</span>)?\\n`).exec(
+            m[3] ?? "",
+          )?.[1] ?? ""
+        )
+          .replace(/<span class="visually-hidden">[^<]*<\/span>/g, "")
+          .replace(/<[^>]*>/g, "")
+          .trim();
+      return {
+        path: text("c-path"),
+        site: text("c-site"),
+        views: text("c-views"),
+        change: text("c-change"),
+        href:
+          /href="([^"]*)"/
+            .exec(m[2] ?? "")?.[1]
+            ?.replaceAll("&amp;", "&")
+            .replaceAll("&#39;", "'") ?? null,
+      };
+    },
+  );
+}
+
+function pageRows(markup: string): string[][] {
+  const pages = /<section id="pages">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+  return [...pages.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
+    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
+      (c[1] ?? "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"),
+    ),
+  );
+}
+
+describe("the pages that changed most", () => {
+  test("R62: the overview lists the three paths whose page views changed most, with site, figure and change, linking to the path view", async () => {
+    seedBoth(
+      SITE,
+      [
+        { value: "/triple", perDay: 10 },
+        { value: "/half", perDay: 60 },
+        { value: "/flat", perDay: 5 },
+        { value: "/small", perDay: 1 },
+      ],
+      [
+        { value: "/triple", perDay: 30 },
+        { value: "/half", perDay: 30 },
+        { value: "/flat", perDay: 5 },
+        { value: "/small", perDay: 2 },
+      ],
+    );
+    seedBoth(OTHER, [{ value: "/x", perDay: 3 }], [{ value: "/x", perDay: 4 }]);
+    const { response, body } = await overview();
+    expect(response.status).toBe(200);
+    // Largest absolute difference first; the two smallest tie, and the larger figure goes first.
+    expect(changeRows(section(body))).toEqual([
+      {
+        path: "/half",
+        site: SITE,
+        views: String(30 * DAYS),
+        change: "-50.0%",
+        href: `/site/${SITE}?page=%2Fhalf`,
+      },
+      {
+        path: "/triple",
+        site: SITE,
+        views: String(30 * DAYS),
+        change: "+200.0%",
+        href: `/site/${SITE}?page=%2Ftriple`,
+      },
+      {
+        path: "/x",
+        site: OTHER,
+        views: String(4 * DAYS),
+        change: "+33.3%",
+        href: `/site/${OTHER}?page=%2Fx`,
+      },
+    ]);
+    expect(section(body)).toContain("<h2>Largest changes in pages</h2>");
+    // Under the site rows.
+    expect(body.indexOf('<section id="sites">')).toBeLessThan(
+      body.indexOf('<section id="path-changes">'),
+    );
+  });
+
+  test("R62: with no preceding range or no path data the section is one line", async () => {
+    seedBoth(SITE, [{ value: "/a", perDay: 1 }], [{ value: "/a", perDay: 5 }]);
+    const all = section((await overview("/?range=all")).body);
+    expect(all).toContain("no preceding range");
+    expect(changeRows(all)).toEqual([]);
+    expect(all.match(/<p>/g)).toHaveLength(1);
+    expect(all).not.toContain("<li>");
+    // A site with no stored path list: the section says so, and the overview still renders.
+    fx.close();
+    fx = fixture();
+    const none = await overview();
+    expect(none.response.status).toBe(200);
+    const line = section(none.body);
+    expect(line).toContain("no path data");
+    expect(line.match(/<p>/g)).toHaveLength(1);
+    expect(line).not.toContain("<li>");
+  });
+
+  test("R62: a path in only one of the two ranges counts as zero in the other", async () => {
+    const crowd: Values = Array.from({ length: 60 }, (_, i) => ({
+      value: `/c${String(i).padStart(2, "0")}`,
+      perDay: 100 - i,
+    }));
+    // /gone is stored in the preceding range only. /deep is the 60th of the range but the first of
+    // the preceding range, so its sum in the range is read though it is not in that top 50.
+    seedBoth(
+      SITE,
+      [{ value: "/gone", perDay: 500 }, { value: "/deep", perDay: 400 }, ...crowd],
+      [{ value: "/fresh", perDay: 300 }, { value: "/deep", perDay: 1 }, ...crowd],
+    );
+    const rows = changeRows(section((await overview()).body));
+    expect(rows.map((r) => [r.path, r.views, r.change])).toEqual([
+      ["/gone", "0", "-100.0%"],
+      ["/deep", String(DAYS), "-99.8%"],
+      ["/fresh", formatNumber(300 * DAYS), "new"],
+    ]);
+  });
+
+  test("R62: the link keeps the range and its end day and drops the measure", async () => {
+    seed(SITE, "path", new Date("2023-07-01T00:00:00Z"), new Date("2023-10-03T00:00:00Z"), [
+      { value: "/a b", perDay: 10 },
+    ]);
+    seed(SITE, "path", new Date("2023-10-03T00:00:00Z"), new Date("2024-01-01T00:00:00Z"), [
+      { value: "/a b", perDay: 30 },
+    ]);
+    const { body } = await overview("/?range=90d&end=2023-12-31&measure=bytes");
+    expect(changeRows(section(body)).map((r) => r.href)).toEqual([
+      `/site/${SITE}?range=90d&end=2023-12-31&page=${encodeURIComponent("/a b")}`,
+    ]);
+  });
+
+  test("R52: a path is shown as text, and one no address can carry is not linked", async () => {
+    const scripty = `/<script>alert(1)</script>"'`;
+    seedBoth(
+      SITE,
+      [
+        { value: scripty, perDay: 1 },
+        { value: "no-slash", perDay: 1 },
+      ],
+      [
+        { value: scripty, perDay: 9 },
+        { value: "no-slash", perDay: 8 },
+      ],
+    );
+    const { body } = await overview();
+    const part = section(body);
+    expect(part).not.toContain("<script>");
+    expect(part).toContain("&lt;script&gt;");
+    const rows = changeRows(part);
+    expect(rows.map((r) => r.path)).toEqual([
+      "/&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;",
+      "no-slash",
+    ]);
+    expect(rows[0]?.href).toBe(`/site/${SITE}?page=${encodeURIComponent(scripty)}`);
+    expect(rows[1]?.href).toBeNull();
+  });
+
+  test("R41: a change that rests on a sampled or partial sum, on either side, carries the mark", async () => {
+    // Sampled only before the range: the figure of the range is exact, the change is an estimate.
+    seed(SITE, "path", BEFORE, START, [{ value: "/a", perDay: 10 }], { sampled: true });
+    seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
+    // A day of the range that is not complete: the change is partial.
+    seed(OTHER, "path", BEFORE, START, [{ value: "/b", perDay: 10 }]);
+    seed(OTHER, "path", START, DUE, [{ value: "/b", perDay: 40 }], {
+      incompleteDays: ["2024-01-12"],
+    });
+    const { body } = await overview();
+    const rows = changeRows(section(body));
+    const byPath = new Map(rows.map((r) => [r.path, r]));
+    expect(byPath.get("/a")?.views).toBe(String(20 * DAYS));
+    expect(byPath.get("/a")?.change).toBe("~+100.0% (estimate)");
+    expect(byPath.get("/b")?.views).toBe(`${formatNumber(40 * (DAYS - 1))} (partial)`);
+    expect(byPath.get("/b")?.change).toBe("+285.7% (partial)");
+    expect(body).toContain("Estimates are marked ~ and (estimate).");
+  });
+});
+
+describe("the change column of the Pages list", () => {
+  test("R32: the Pages list shows each path's change against the preceding range over the same number of days", async () => {
+    seedBoth(
+      SITE,
+      [
+        { value: "/triple", perDay: 10 },
+        { value: "/half", perDay: 60 },
+        { value: "/flat", perDay: 5 },
+      ],
+      [
+        { value: "/triple", perDay: 30 },
+        { value: "/half", perDay: 30 },
+        { value: "/flat", perDay: 5 },
+        { value: "/fresh", perDay: 1 },
+      ],
+    );
+    const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
+    expect(pageRows(body)).toEqual([
+      ["Path", "Page views (edge)", "Change"],
+      ["/half", String(30 * DAYS), "-50.0%"],
+      ["/triple", String(30 * DAYS), "+200.0%"],
+      ["/flat", String(5 * DAYS), "0.0%"],
+      ["/fresh", String(DAYS), "new"],
+    ]);
+  });
+
+  test("R32: the change is of the figure that ranks the list, and a range with no preceding range says so", async () => {
+    seedBoth(SITE, [{ value: "/a", perDay: 100 }], [{ value: "/a", perDay: 1 }]);
+    seedBoth(SITE, [{ value: "/a", perDay: 10 }], [{ value: "/a", perDay: 20 }], "browser_path");
+    const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
+    expect(pageRows(body)[1]).toEqual(["/a", String(DAYS), String(20 * DAYS), "+100.0%"]);
+    // The range all starts at the oldest stored hour.
+    fx.store.writeHourly(hours(SITE, "2023-11-17T00:00:00Z", "2023-11-17T01:00:00Z"), undefined);
+    const all = await getTabs(fx.handler(), `/site/${SITE}?range=all`, ["pages"]);
+    expect(pageRows(all.body)[1]?.at(-1)).toBe("no preceding range");
+  });
+
+  test("R41: the change of a path carries the mark of a sampled or partial sum, on either side", async () => {
+    seed(SITE, "path", BEFORE, START, [{ value: "/a", perDay: 10 }], { sampled: true });
+    seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }], {
+      incompleteDays: ["2024-01-12"],
+    });
+    const { body, response } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
+    expect(response.status).toBe(200);
+    expect(pageRows(body)[1]).toEqual([
+      "/a",
+      `${20 * (DAYS - 1)} (partial)`,
+      "~+92.9% (estimate, partial)",
+    ]);
+    expect(body).toContain("Estimates are marked ~ and (estimate).");
+  });
+
+  test("R32: no other list has a change column", async () => {
+    seedBoth(SITE, [{ value: "/a", perDay: 1 }], [{ value: "/a", perDay: 2 }], "path");
+    seedBoth(SITE, [{ value: "C", perDay: 1 }], [{ value: "C", perDay: 2 }], "country");
+    seedBoth(SITE, [{ value: "r", perDay: 1 }], [{ value: "r", perDay: 2 }], "browser_referrer");
+    const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["visitors"]);
+    expect(body).not.toContain(">Change<");
+  });
+});
+
+describe("the change of a path as a plain function", () => {
+  test("R62: a path with no earlier page views is new, not a percentage", () => {
+    expect(pathChangeText(5, 0)).toBe("new");
+    expect(pathChangeText(0, 5)).toBe("-100.0%");
+    expect(pathChangeText(15, 5)).toBe("+200.0%");
+    expect(pathChangeText(0, 0)).toBe("n/a");
+  });
+
+  test("R62: the order is the largest difference, then the larger figure, then site, then path", () => {
+    const e = (site: string, path: string, now: number, before: number) => ({
+      site,
+      path,
+      now,
+      before,
+    });
+    const ordered = largestChanges(
+      [
+        e("b.example.com", "/b", 10, 0),
+        e("a.example.com", "/b", 10, 0),
+        e("a.example.com", "/a", 10, 0),
+        e("a.example.com", "/big", 0, 40),
+        e("a.example.com", "/same", 7, 7),
+        e("a.example.com", "/up", 30, 0),
+      ],
+      4,
+    );
+    expect(ordered.map((r) => `${r.site} ${r.path}`)).toEqual([
+      "a.example.com /big",
+      "a.example.com /up",
+      "a.example.com /a",
+      "a.example.com /b",
+    ]);
+  });
+});
