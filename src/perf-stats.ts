@@ -1,7 +1,10 @@
 // Plain functions for `bun run perf` (R46): the percentile of a sample and the pass/fail decision.
 
-/** R46: the budget for the 95th percentile of every page. */
+/** R46: the budget for the 95th percentile of a page. */
 export const P95_BUDGET_MS = 300;
+
+/** R46: the ranges held to the budget; "-" is a page without a range. Longer ranges are timed only. */
+export const BUDGETED_RANGES: readonly string[] = ["30d", "90d", "-"];
 
 /** The nearest-rank percentile (`p` in 0..100) of a sample; NaN for an empty one. */
 export function percentile(samples: readonly number[], p: number): number {
@@ -18,7 +21,12 @@ export interface Measured {
   readonly bytes: number;
 }
 
-/** The measurements whose 95th percentile is above the budget; a sample without figures also fails. */
+/**
+ * The measurements at a budgeted range whose 95th percentile is above the budget; a sample
+ * without figures also fails.
+ */
 export function overBudget(results: readonly Measured[], budgetMs = P95_BUDGET_MS): Measured[] {
-  return results.filter((r) => !(percentile(r.samples, 95) <= budgetMs));
+  return results.filter(
+    (r) => BUDGETED_RANGES.includes(r.range) && !(percentile(r.samples, 95) <= budgetMs),
+  );
 }

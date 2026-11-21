@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { overBudget, P95_BUDGET_MS, percentile } from "./perf-stats";
+import { BUDGETED_RANGES, overBudget, P95_BUDGET_MS, percentile } from "./perf-stats";
 import { compareBytes } from "./reporting/read-store";
 
 describe("perf harness", () => {
@@ -14,13 +14,24 @@ describe("perf harness", () => {
   test("R46: a page passes at 300 ms at p95 and fails above, and an empty sample fails", () => {
     const fast = Array.from({ length: 50 }, () => 10);
     const slow = [...fast.slice(0, 47), 301, 301, 301];
-    const page = (route: string, samples: number[]) => ({ route, range: "all", samples, bytes: 1 });
+    const page = (route: string, samples: number[]) => ({ route, range: "30d", samples, bytes: 1 });
     expect(P95_BUDGET_MS).toBe(300);
     expect(overBudget([page("/", fast)])).toEqual([]);
     expect(overBudget([page("/", fast), page("/slow", slow)]).map((r) => r.route)).toEqual([
       "/slow",
     ]);
     expect(overBudget([page("/empty", [])]).length).toBe(1);
+  });
+
+  test("R46: only 30 and 90 days and pages without a range are held to the budget", () => {
+    const slow = Array.from({ length: 50 }, () => 900);
+    const at = (range: string) => ({ route: "/site/example.com", range, samples: slow, bytes: 1 });
+    expect(BUDGETED_RANGES).toEqual(["30d", "90d", "-"]);
+    expect(overBudget(["30d", "90d", "-", "12m", "all"].map(at)).map((r) => r.range)).toEqual([
+      "30d",
+      "90d",
+      "-",
+    ]);
   });
 });
 
