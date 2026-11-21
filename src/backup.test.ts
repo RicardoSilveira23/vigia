@@ -200,7 +200,8 @@ describe("backup command", () => {
       `${store}-journal`,
       `${store}-wal`,
       `${store}-shm`,
-      store.toUpperCase(),
+      // Windows paths are case-insensitive, so another spelling names the same file there.
+      ...(process.platform === "win32" ? [store.toUpperCase()] : []),
     ]) {
       for (const args of [[path], [path, "--force"]]) {
         const out = await backup(args);
