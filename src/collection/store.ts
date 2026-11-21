@@ -104,6 +104,18 @@ export interface WatchedReplacement {
   }[];
 }
 
+/** The whole zone's totals for one UTC day (R10); a series of its own, never mixed with per-site rows. */
+export interface ZoneDailyRow {
+  readonly day: string;
+  readonly requests: number;
+  readonly pageViews: number;
+  readonly bytes: number;
+  readonly cachedRequests: number;
+  readonly uniques: number;
+  /** False for the current day, which is fetched again. */
+  readonly complete: boolean;
+}
+
 /** One dataset in one run (R17). `reason` is null when the run skipped nothing. */
 export interface RunLogEntry {
   readonly dataset: string;
@@ -167,7 +179,12 @@ export interface Store {
   existingWatchedDays(from: Date, to: Date): Set<string>;
   /** Writes the counts of watched paths in one transaction (R16); the replaced days go first (R12). */
   writeWatchedPaths(rows: readonly WatchedDayRow[], replace: WatchedReplacement): void;
+  /** The days (YYYY-MM-DD) of the zone series stored as whole, from `from` up to, not including, `to`. */
+  existingZoneDays(from: Date, to: Date): Set<string>;
+  /** Writes the zone series in one transaction (R16); the days in `replace` are replaced first (R12). */
+  writeZoneDaily(rows: readonly ZoneDailyRow[], replace: readonly string[]): void;
   logRun(entry: RunLogEntry): void;
+  readZoneDaily(): ZoneDailyRow[];
   readWatchedPaths(): WatchedDayRow[];
   readBrowserTotals(): BrowserTotalsRow[];
   readBrowserVitals(): BrowserVitalsRow[];
@@ -269,6 +286,17 @@ export const MIGRATIONS: readonly string[] = [
      PRIMARY KEY (site, pattern, day)
    ) WITHOUT ROWID;
    PRAGMA user_version = 5;`,
+  // The whole zone's daily totals (R10), apart from every per-site table.
+  `CREATE TABLE zone_daily (
+     day TEXT NOT NULL PRIMARY KEY,
+     requests INTEGER NOT NULL,
+     page_views INTEGER NOT NULL,
+     bytes INTEGER NOT NULL,
+     cached_requests INTEGER NOT NULL,
+     uniques INTEGER NOT NULL,
+     complete INTEGER NOT NULL
+   ) WITHOUT ROWID;
+   PRAGMA user_version = 6;`,
 ];
 
 export const STORE_FILE = "vigia.sqlite";
@@ -373,6 +401,13 @@ function replaceWatchedPeriod(db: Database, replace: WatchedReplacement): void {
       pattern,
       day,
     ]);
+  }
+}
+
+/** The replacement of R12 for the zone series; a DELETE like the ones above (R21). */
+function replaceZoneDailyPeriod(db: Database, days: readonly string[]): void {
+  for (const day of days) {
+    db.run("DELETE FROM zone_daily WHERE day = ?", [day]);
   }
 }
 
@@ -737,7 +772,57 @@ export function openStore(dataDir: string, migrations: readonly string[] = MIGRA
     },
   );
 
+  const writeZone = db.transaction((rows: readonly ZoneDailyRow[], replace: readonly string[]) => {
+    replaceZoneDailyPeriod(db, replace);
+    const replaced = new Set(replace);
+    const insertRow = db.prepare(
+      `INSERT INTO zone_daily (day, requests, page_views, bytes, cached_requests, uniques, complete)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const ignoreRow = db.prepare(
+      `INSERT OR IGNORE INTO zone_daily
+         (day, requests, page_views, bytes, cached_requests, uniques, complete)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    );
+    try {
+      for (const r of rows) {
+        // Inside the replaced days the rows are new; anywhere else a stored row is never changed.
+        (replaced.has(r.day) ? insertRow : ignoreRow).run(
+          r.day,
+          r.requests,
+          r.pageViews,
+          r.bytes,
+          r.cachedRequests,
+          r.uniques,
+          r.complete ? 1 : 0,
+        );
+      }
+    } finally {
+      insertRow.finalize();
+      ignoreRow.finalize();
+    }
+  });
+
   return {
+    writeZoneDaily(rows, replace) {
+      writeZone(rows, replace);
+    },
+    existingZoneDays(from, to) {
+      const rows = db
+        .query("SELECT day FROM zone_daily WHERE complete = 1 AND day >= ? AND day < ?")
+        .all(dayIso(from), dayIso(to)) as { day: string }[];
+      return new Set(rows.map((r) => r.day));
+    },
+    readZoneDaily() {
+      const rows = db
+        .query(
+          `SELECT day, requests, page_views AS pageViews, bytes, cached_requests AS cachedRequests,
+                  uniques, complete
+           FROM zone_daily ORDER BY day`,
+        )
+        .all() as (Omit<ZoneDailyRow, "complete"> & { complete: number })[];
+      return rows.map((r) => ({ ...r, complete: r.complete === 1 }));
+    },
     writeWatchedPaths(rows, replace) {
       writeWatched(rows, replace);
     },

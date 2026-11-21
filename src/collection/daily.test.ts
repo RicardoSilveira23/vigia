@@ -87,7 +87,7 @@ const BREAKDOWNS: readonly (readonly [string, string, string])[] = [
 ];
 
 describe("registration", () => {
-  test("R4: the seven daily datasets are registered with the run, after the hourly one and before the security and browser ones, the watched paths last", () => {
+  test("R4: the seven daily datasets are registered with the run, after the hourly one and before the security and browser ones, the watched paths and the zone series last", () => {
     expect(DATASETS.map((d) => d.name)).toEqual([
       "hourly_totals",
       ...BREAKDOWNS.map(([name]) => name),
@@ -99,6 +99,7 @@ describe("registration", () => {
       "browser_referrers",
       "browser_countries",
       "watched_paths",
+      "zone_daily",
     ]);
   });
 
