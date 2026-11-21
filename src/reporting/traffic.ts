@@ -1,6 +1,6 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
-import { DAY_MS, HOUR_MS } from "../collection/window";
+import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import {
   lineItems,
   renderChart,
@@ -174,6 +174,8 @@ ${renderTable({ caption: `${title} per ${NOUN[resolution]}`, period: PERIOD[reso
 interface Totals {
   readonly dueHour: Date;
   readonly dueLimit: Date;
+  /** Where the buckets that are over end: every hour up to the current one has ended. */
+  readonly overLimit: Date;
   readonly rows: readonly SeriesRow[];
   readonly estimateDays: ReadonlySet<string>;
   readonly current: TrafficFigures | null;
@@ -190,6 +192,7 @@ function readTotals(store: ReportingStore, site: string, range: ResolvedRange, n
   // the current range and the preceding one, of equal length, are cut at the same point.
   const dueHour = dueEnd(now, "hour");
   const dueLimit = new Date(Math.min(range.end.getTime(), dueHour.getTime()));
+  const overLimit = new Date(Math.min(range.end.getTime(), floorHour(now).getTime()));
   const elapsed = Math.max(0, dueLimit.getTime() - range.start.getTime());
   const elapsedHours = elapsed / HOUR_MS;
   const dueHours = elapsedHours;
@@ -224,6 +227,7 @@ function readTotals(store: ReportingStore, site: string, range: ResolvedRange, n
   return {
     dueHour,
     dueLimit,
+    overLimit,
     rows,
     estimateDays,
     current,
@@ -408,7 +412,7 @@ function siteRow(
           ),
           new Set(),
         );
-  const count = finishedCount(points, range, t.dueLimit);
+  const count = finishedCount(points, range, t.overLimit);
   const spark = renderSparkline({
     title: `Visits per ${NOUN[range.resolution]} for ${site}`,
     current: points.slice(0, count),
@@ -538,7 +542,7 @@ function renderTile(
   const total = figureOf(f.tile.key, f.total, f.estimate, t.currentPartial);
   const earlier = figureOf(f.tile.key, f.earlier, t.previousEstimate, t.previousIncomplete);
   const change = markChange(f.change.text, f.estimate || t.previousEstimate, f.change.partial);
-  const count = finishedCount(f.points, range, t.dueLimit);
+  const count = finishedCount(f.points, range, t.overLimit);
   const spark = renderSparkline({
     title: `${f.tile.label} per ${NOUN[range.resolution]} for ${site}`,
     current: f.points.slice(0, count),
@@ -575,6 +579,10 @@ export function renderTrafficTab(
           keyLength(range.resolution),
         );
   const hours = new Map(t.rows.map((r) => [r.key, r.hours]));
+  const previousEstimateDays =
+    range.previous === null
+      ? new Set<string>()
+      : new Set(store.estimateDays(site, range.previous.start, range.previous.end));
   let estimate = t.previousEstimate;
   const figures = TILES.map((tile): TileFigures => {
     const values = new Map(t.rows.map((r) => [r.key, r[tile.key]]));
@@ -586,7 +594,7 @@ export function renderTrafficTab(
             range.previous,
             range.resolution,
             new Map(previousRows.map((r) => [r.key, r[tile.key]])),
-            new Set(),
+            previousEstimateDays,
           );
     const total = t.current === null ? null : t.current[tile.key];
     const earlier = t.previous === null ? null : t.previous[tile.key];
@@ -609,7 +617,7 @@ export function renderTrafficTab(
   const title = `${chosen.tile.label} per ${noun}`;
   const previous = range.previous === null ? null : chosen.previousPoints;
   // The unfinished last bucket is partial: its figure will still grow.
-  const open = finishedCount(chosen.points, range, t.dueLimit);
+  const open = finishedCount(chosen.points, range, t.overLimit);
   const shown = chosen.points.map((p, i) =>
     i >= open && !p.pending && p.value !== null ? { ...p, partial: true } : p,
   );

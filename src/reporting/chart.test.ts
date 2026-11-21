@@ -170,6 +170,14 @@ describe("line chart", () => {
     expect(inner).not.toContain("<circle");
   });
 
+  test("R39: the legend has a key for each form of the partial mark that is drawn", () => {
+    const keys = (points: Point[]) => lineItems(points, null).map((i) => i.cls);
+    expect(keys([full("a", 5), full("b", 6, { partial: true })])).toContain("k-dash");
+    expect(keys([full("a", 5), full("b", 6, { partial: true })])).not.toContain("k-lone");
+    expect(keys([full("a", 5, { partial: true }), full("b", 6)])).toContain("k-lone");
+    expect(keys([full("a", 5, { partial: true }), full("b", 6)])).not.toContain("k-dash");
+  });
+
   test("R41: an estimate marker carries its bucket's label and shrinks on a dense range", () => {
     const dense = Array.from({ length: 168 }, (_, i) =>
       full(`h${i}`, 5, i === 3 ? { estimate: true } : {}),

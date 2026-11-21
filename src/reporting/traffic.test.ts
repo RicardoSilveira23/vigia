@@ -445,7 +445,7 @@ describe("without scripting", () => {
         const value = expectedBucket(options, "example.com", m.key, hour);
         expect(value).not.toBeNull();
         expect(site.body).toContain(
-          `<th scope="row">${hour.slice(0, 10)} ${hour.slice(11, 16)}</th><td>${fmtOf(m.key, value)}${t === DUE.getTime() ? " (partial)" : ""}</td>`,
+          `<th scope="row">${hour.slice(0, 10)} ${hour.slice(11, 16)}</th><td>${fmtOf(m.key, value)}</td>`,
         );
       }
       // One chart with its table, and a series in each of the four tiles.
@@ -638,9 +638,8 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial\)<\/td>/);
     // An hour with nothing stored stays a gap.
     const hourly = (await getTraffic("/site/example.com?range=24h")).body;
-    // Only the last hour, which is not yet due, is partial.
-    expect(count(hourly, /<td>[\d,]+ \(partial\)<\/td>/g)).toBe(1);
-    expect(hourly).toMatch(/<th scope="row">2024-01-15 11:00<\/th><td>[\d,]+ \(partial\)<\/td>/);
+    // Every hour up to the current one is over, so none is partial.
+    expect(hourly).not.toContain("(partial)");
   });
 
   test("R39: hours and days not yet due are not collected yet: neither gap nor partial", async () => {
@@ -1184,5 +1183,30 @@ describe("traffic tab chart, edges", () => {
     seedTraffic(fx.store, base({ sampledDays: [{ site: "example.com", day: "2024-01-10" }] }));
     const hourly = await getTraffic("/site/example.com?range=7d");
     expect(hourly.body).toMatch(/<circle class="marker" [^>]*r="1\.5"/);
+  });
+});
+
+describe("traffic tab chart, ended and preceding buckets", () => {
+  test("R39: at 00:30 with hour 23 stored, yesterday is over and reads unmarked; today is not yet collected", async () => {
+    await setNow(new Date("2024-01-16T00:30:00Z"));
+    seedTraffic(fx.store, base({ to: new Date("2024-01-16T00:00:00Z") }));
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    expect(body).toMatch(
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td>[+-][\d.]+%<\/td>/,
+    );
+    expect(body).not.toContain("(partial)");
+    expect(lineChart(body)).not.toContain('class="now partial"');
+  });
+
+  test("R41: a sampled day in the preceding range marks its figure and the change in the table", async () => {
+    seedTraffic(fx.store, base({ sampledDays: [{ site: "example.com", day: "2023-12-10" }] }));
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    // 2023-12-10 is 30 days before 2024-01-09.
+    expect(body).toMatch(
+      /<th scope="row">2024-01-09<\/th><td>[\d,]+<\/td><td>~[\d,]+ \(estimate\)<\/td><td>~[+-][\d.]+% \(estimate\)<\/td>/,
+    );
+    expect(body).toMatch(
+      /<th scope="row">2024-01-08<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td>[+-][\d.]+%<\/td>/,
+    );
   });
 });

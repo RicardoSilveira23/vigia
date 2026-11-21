@@ -313,6 +313,11 @@ export function renderSparkline(input: {
   return html`<svg class="spark" role="img" viewBox="0 0 ${SPARK_W} ${SPARK_H}" width="${SPARK_W}" height="${SPARK_H}"><title>${input.title}</title><path class="then" d="${sparkPath(then, max, count)}" /><path class="now" d="${sparkPath(now, max, count)}" /></svg>`;
 }
 
+/** A partial bucket with no bucket with data before it has no segment into it: it gets a marker. */
+function isLone(points: readonly Point[], i: number): boolean {
+  return points[i]?.partial === true && points[i - 1]?.value == null;
+}
+
 /** The legend of the Traffic line chart: the two lines, then only the marks its points really use. */
 export function lineItems(
   current: readonly Point[],
@@ -324,7 +329,11 @@ export function lineItems(
     items.push({ cls: "k-before", label: "Period before" });
   const drawn = current.filter((p) => !p.pending && p.value !== null);
   if (drawn.some((p) => p.estimate)) items.push({ cls: "k-marker", label: "estimate" });
-  if (drawn.some((p) => p.partial)) items.push({ cls: "k-dash", label: "partial" });
+  // Each form of the partial mark that is drawn gets its own key.
+  if (drawn.some((p) => p.partial && !isLone(current, current.indexOf(p))))
+    items.push({ cls: "k-dash", label: "partial" });
+  if (drawn.some((p) => p.partial && isLone(current, current.indexOf(p))))
+    items.push({ cls: "k-lone", label: "partial" });
   if (current.some((p) => !p.pending && p.value === null))
     items.push({ cls: "k-gap", label: NO_DATA });
   if (current.some((p) => p.pending)) items.push({ cls: "k-pending", label: NOT_YET });
@@ -417,7 +426,7 @@ export function renderLineChart(input: {
       boxes.push(html`${box}\n`);
     } else {
       // A partial bucket that starts a run has no dashed segment into it: it gets a dashed marker.
-      const lone = point.partial && current[i - 1]?.value == null;
+      const lone = isLone(current, i);
       if (point.estimate || lone) {
         const kind = `marker${lone ? " partial" : ""}`;
         const label = `${point.label}: ${(input.format ?? formatPoint)(point)}`;
@@ -478,7 +487,12 @@ export function renderComparisonTable(input: {
       if (p.pending) change = NOT_YET;
       else if (p.value === null) change = NO_DATA;
       else if (before === undefined || before.value === null) change = "no earlier data";
-      else change = markChange(changeText(p.value, before.value), p.estimate, p.partial);
+      else
+        change = markChange(
+          changeText(p.value, before.value),
+          p.estimate || before.estimate,
+          p.partial || before.partial,
+        );
     }
     return html`<tr><th scope="row">${p.label}</th><td>${format(p)}</td><td>${earlier}</td><td>${change}</td></tr>\n`;
   });

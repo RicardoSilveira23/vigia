@@ -264,6 +264,7 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
 .dot.k-now { border-top: 2px solid var(--accent); }
 .dot.k-before { border-top: 2px dashed var(--neutral); }
 .dot.k-dash { border-top: 2px dotted var(--accent); }
+.dot.k-lone { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
 .dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
 
 @media (hover: none) {
