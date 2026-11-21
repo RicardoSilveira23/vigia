@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATASETS } from "./collection";
 import { dayIso, openStore, type Store } from "./collection/store";
-import { DAY_MS } from "./collection/window";
+import { DAY_MS, HOUR_MS } from "./collection/window";
 import {
   BUDGETED_RANGES,
   type Measured,
@@ -71,10 +71,14 @@ function seedChurned(
 }
 
 export function seedAll(store: Store, from: Date, to: Date): void {
-  seedTraffic(store, { sites: SITES, from, to, zoneFrom: from, zoneTo: to });
+  // Hourly rows run up to the last whole hour, so that no collected hour of today is missing.
+  const hourlyTo = new Date(
+    Math.floor(Math.min(Date.now(), to.getTime() + DAY_MS) / HOUR_MS) * HOUR_MS,
+  );
+  seedTraffic(store, { sites: SITES, from, to: hourlyTo, zoneFrom: from, zoneTo: to });
   const stable = (prefix: string, count: number) =>
     Array.from({ length: count }, (_, i) => ({ value: `${prefix}${i}`, perDay: 1000 - i * 4 }));
-  for (const site of SITES) {
+  for (const [index, site] of SITES.entries()) {
     // Browser sources, countries and cache: the same values every day.
     for (const [breakdown, prefix, count] of [
       ["browser_path", "/page/", 200],
@@ -102,17 +106,23 @@ export function seedAll(store: Store, from: Date, to: Date): void {
     ] as const) {
       seedChurned(store, site, breakdown, from, to, count);
     }
+    // A day holds about 3,500 requests (the hourly seed). The first site is clean: server errors
+    // about 0.1%, blocked requests about 3%. The second has server errors near 1.3% and blocked
+    // requests near 6%, so the overview lists a mix.
     seedStatuses(store, {
       site,
       from,
       to,
-      extraRows: Array.from({ length: 94 }, (_, i) => ({ value: `${600 + i}`, requests: 3 })),
+      extraRows: [
+        ...Array.from({ length: 94 }, (_, i) => ({ value: `${600 + i}`, requests: 3 })),
+        ...(index === 0 ? [] : [{ value: "502", requests: 45 }]),
+      ],
     });
     seedRules(store, {
       site,
       from,
       to,
-      rules: Array.from({ length: 100 }, (_, i) => ({ rule: `rule ${i}`, perDay: 50 + i })),
+      rules: Array.from({ length: 100 }, (_, i) => ({ rule: `rule ${i}`, perDay: index })),
     });
     seedVitals(store, { site, from, to });
     for (const { path: pattern } of WATCHED) {
