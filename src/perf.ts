@@ -24,13 +24,13 @@ import {
   seedWatched,
 } from "./reporting/seed";
 
-const SITES = ["example.com", "blog.example.com"] as const;
+export const SITES = ["example.com", "blog.example.com"] as const;
 const HOST = "localhost";
 const YEARS = 5;
 const WARMUPS = 5;
 const REQUESTS = 50;
 /** The watched paths seeded for every site, as the configuration would list them. */
-const WATCHED = [
+export const WATCHED = [
   { path: "/", label: "Home" },
   { path: "/blog/*", label: "Blog" },
   { path: "/api/health", label: "Health" },
