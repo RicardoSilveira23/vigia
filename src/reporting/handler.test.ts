@@ -19,7 +19,20 @@ async function get(path: string, options?: Parameters<typeof request>[1]) {
   return { response, body: await response.text() };
 }
 
-const ROUTES = ["/", "/site/example.com", "/status", "/health", "/nothing-here"];
+const ROUTES = [
+  "/",
+  "/site/example.com",
+  "/status",
+  "/health",
+  "/nothing-here",
+  "/assets/mark.svg",
+  "/assets/look-a.css",
+  "/assets/look-b.css",
+  "/assets/look-c.css",
+];
+
+/** The SVG namespace is an identifier, not a reference: the one string allowed to name a host. */
+const SVG_NAMESPACE = 'xmlns="http://www.w3.org/2000/svg"';
 
 /** Inline scripts: those without a `src`. */
 function scriptElements(markup: string): number {
@@ -422,8 +435,9 @@ describe("pages", () => {
     for (const path of [...ROUTES, "/?range=x", "/site/none.example.com"]) {
       for (const status of [get(path), get(path, { host: "evil.example.com" })]) {
         const { response, body } = await status;
-        expect(body).not.toMatch(/https?:/i);
-        expect(body).not.toContain("//");
+        const text = body.replaceAll(SVG_NAMESPACE, "");
+        expect(text).not.toMatch(/https?:/i);
+        expect(text).not.toContain("//");
         const headers = [...response.headers].map(([k, v]) => `${k}: ${v}`).join("\n");
         expect(headers).not.toMatch(/https?:|\/\//i);
       }

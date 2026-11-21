@@ -3,14 +3,7 @@ import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import { renderBots } from "./bots";
 import { renderBreakdowns } from "./breakdowns";
-import {
-  type Average,
-  movingAverage,
-  renderChart,
-  renderLegend,
-  renderTable,
-  stateItems,
-} from "./chart";
+import { renderChart, renderLegend, renderTable, stateItems } from "./chart";
 import { dueEnd } from "./due";
 import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -100,18 +93,6 @@ function renderSectionNav(here: string): SafeHtml {
 ${SECTION_LINKS.map((s) => html`<a href="${here}#${s.id}">${s.label}</a>\n`)}</nav>`;
 }
 
-/** Where a moving average helps: a week over days, a day over hours, and only on a long enough series. */
-function averageFor(resolution: Resolution, points: readonly Point[]): Average | undefined {
-  const average =
-    resolution === "day" && points.length >= 14
-      ? { window: 7, label: "7-day average" }
-      : resolution === "hour" && points.length >= 48
-        ? { window: 24, label: "24-hour average" }
-        : undefined;
-  if (average === undefined) return undefined;
-  return movingAverage(points, average.window).some((v) => v !== null) ? average : undefined;
-}
-
 /** The class of a summary row: the direction of its change, or why it has none. */
 function changeClass(text: string, noPreceding: boolean): string {
   if (noPreceding) return "nopre";
@@ -131,20 +112,14 @@ function series(
   resolution: Resolution,
   points: readonly Point[],
 ): SafeHtml {
-  const average = averageFor(resolution, points);
   return html`<div class="card">
 <h3>${measure}</h3>
 <p class="sub">${caption.charAt(0).toUpperCase()}${caption.slice(1)}, one bar per ${NOUN[resolution]}</p>
-${renderLegend([
-  { cls: "k-measure", label: measure },
-  ...(average === undefined ? [] : [{ cls: "k-avg", label: average.label }]),
-  ...stateItems(points),
-])}
+${renderLegend([{ cls: "k-measure", label: measure }, ...stateItems(points)])}
 ${renderChart({
   title: `${title} per ${NOUN[resolution]}`,
   description: `Bar chart of ${caption}, one bar per ${NOUN[resolution]}. The same figures follow as a table.`,
   points,
-  average,
 })}
 ${renderTable({ caption: `${title} per ${NOUN[resolution]}`, period: PERIOD[resolution], measure, points })}
 </div>

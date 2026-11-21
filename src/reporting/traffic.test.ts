@@ -338,6 +338,20 @@ describe("without scripting", () => {
     expect(count(overview.body, /<script[^>]*>[^<]/g)).toBe(0);
   });
 
+  test("R43: a traffic chart on a long daily range draws no path without matching figures in the table", async () => {
+    seedTraffic(fx.store, base());
+    const { body } = await getTraffic("/site/example.com?range=90d");
+    expect(body).not.toContain('class="avg"');
+    expect(count(body, /<path/g)).toBe(0);
+    const labels = [...body.matchAll(/data-label="([^"]*)"/g)].map((m) => m[1] ?? "");
+    expect(labels.length).toBeGreaterThan(0);
+    for (const label of labels) {
+      const [day, figure] = label.split(": ");
+      expect(body).toContain(`<th scope="row">${day}</th>`);
+      expect(body).toContain(figure ?? "");
+    }
+  });
+
   test("R43: a chart has a role, a title and a description, and a table under it", async () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?range=30d");

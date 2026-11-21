@@ -20,29 +20,6 @@ function n(value: number): number {
 const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
 
-/**
- * The mean of each run of `window` buckets ending at a point, or null where any bucket of the run
- * is missing, not yet due or partial: the line breaks there instead of bending toward a hole.
- */
-export function movingAverage(points: readonly Point[], window: number): (number | null)[] {
-  return points.map((_, i) => {
-    if (i + 1 < window) return null;
-    let sum = 0;
-    for (let j = i + 1 - window; j <= i; j++) {
-      const p = points[j];
-      if (p === undefined || p.value === null || p.pending || p.partial) return null;
-      sum += p.value;
-    }
-    return sum / window;
-  });
-}
-
-/** A moving average drawn over the bars as a dashed line. */
-export interface Average {
-  readonly window: number;
-  readonly label: string;
-}
-
 /** One entry of a legend: `cls` picks the colour and shape of its dot. */
 export interface LegendItem {
   readonly cls: string;
@@ -114,8 +91,6 @@ export function renderChart(input: {
   readonly threshold?: Threshold;
   /** A fixed top of the axis, for a figure with a natural ceiling such as a percentage. */
   readonly axisMax?: number;
-  /** A dashed line of the moving average over the bars. */
-  readonly average?: Average | undefined;
 }): SafeHtml {
   const { points } = input;
   const largest = Math.max(0, ...points.map((p) => p.value ?? 0));
@@ -142,23 +117,6 @@ export function renderChart(input: {
     point === undefined
       ? null
       : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
-  // The average joins the middles of the bars; a hole in it starts a new stroke.
-  let path = "";
-  let joined = false;
-  const means = input.average === undefined ? [] : movingAverage(points, input.average.window);
-  for (const [i, mean] of means.entries()) {
-    if (mean === null || max === 0) {
-      joined = false;
-      continue;
-    }
-    path += `${joined ? "L" : "M"}${n(LEFT + (i + 0.5) * step)} ${n(BASE - (mean / max) * PLOT_H)}`;
-    joined = true;
-  }
-  const average =
-    input.average === undefined || path === ""
-      ? null
-      : html`<path class="avg" fill="none" stroke="currentColor" d="${path}"><title>${input.average.label}</title></path>
-`;
   return html`<svg role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
@@ -168,7 +126,7 @@ ${GRID}
 <text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
 <text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${(input.axis ?? formatNumber)(max)}</text>
 ${xLabel(points[0], LEFT, "start")}${points.length > 2 ? xLabel(points[Math.floor(points.length / 2)], LEFT + PLOT_W / 2, "middle") : null}${points.length > 1 ? xLabel(points[points.length - 1], WIDTH - RIGHT, "end") : null}</g>
-${bars.map((b) => html`${b}\n`)}${line}${average}</svg>`;
+${bars.map((b) => html`${b}\n`)}${line}</svg>`;
 }
 
 /** The figures of a chart as text: one row per point, a gap reading "no data". */

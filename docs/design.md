@@ -47,9 +47,6 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 - Vertical bars, one per hour, day or month, with a small gap. Series that add up are stacked.
 - Faint horizontal lines at each quarter, a baseline, no frame. Labels: zero and the largest
   value, and the first, middle and last bucket.
-- A dashed line shows the moving average where it helps: 7 days over daily bars from 14 days
-  up, 24 hours over hourly bars from 48 hours up. It breaks where a bucket is missing, partial
-  or not yet due.
 - The legend names the series and only the marks that the chart really contains.
 
 ### States, never by colour alone
@@ -103,14 +100,10 @@ What each is weakest at:
 - Dusk: the band and the serif are the most decoration, and pills take the most room on a
   phone.
 
-Suggested pick: Harbour. It keeps nine series apart, its one accent is also the mark's colour,
-and nothing in it competes with the bars. Logbook's rule that normal traffic recedes and only
-problems carry colour could be taken into it for the status chart.
+The three candidates were rejected (see "Decided").
 
 ## Open points
 
-- The moving average is drawn but its values are not in the table. Either the table gets a
-  column for it or the line goes.
 - A tile shows the figure with its marks at headline size, so "~9,547 (estimate, partial)"
   wraps. Setting the marks smaller needs a small markup change.
 - Sparklines in tiles and rings for shares are not drawn: the tile sits directly above its
@@ -164,5 +157,5 @@ Colours, a closed list:
     count, so the rows under it move by three entries at most (R82).
   - Warning keeps its amber beside the accent and always carries the triangle and a word (R74).
   - Text is set in the reader's system fonts; no font file is loaded (R81).
-  - The accent is never a text colour: amber on white is about 4.1:1 (R75).
+  - The accent is never a text colour: amber on white is about 3.9:1 (R75).
   - The thresholds that rate a check are the Checks table of #2 (R58, R59).

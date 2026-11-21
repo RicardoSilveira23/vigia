@@ -43,7 +43,6 @@ text.threshold-label { fill: currentColor; font-size: 10px; stroke: none; }
 .axis line { stroke: currentColor; }
 .axis text { fill: currentColor; font-size: 10px; }
 .grid line { stroke: currentColor; stroke-opacity: 0.15; }
-.avg { fill: none; stroke: currentColor; stroke-dasharray: 4 3; }
 .legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0; list-style: none; }
 .dot { display: inline-block; width: 0.625rem; height: 0.625rem; margin-right: 0.4rem; background: currentColor; border-radius: 50%; }
 `;
