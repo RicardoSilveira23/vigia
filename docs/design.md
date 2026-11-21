@@ -145,19 +145,19 @@ problems carry colour could be taken into it for the status chart.
 
 Colours, a closed list:
 
-| Token   | Light     | Dark      | Used for                         |
-| ------- | --------- | --------- | -------------------------------- |
-| bg      | `#f5f6f8` | `#0e1116` | page ground                      |
-| card    | `#ffffff` | `#151a21` | cards                            |
-| line    | `#e1e4e9` | `#252c36` | hairlines, grid                  |
-| line2   | `#c6ccd5` | `#3b4452` | axes, control borders            |
-| text    | `#141920` | `#e8ebf0` | text, change arrows              |
-| muted   | `#5b6473` | `#8f98a7` | labels, secondary figures        |
-| accent  | `#c26a00` | `#f2b33d` | mark, selection, main series     |
-| good    | `#157a4c` | `#4cc38a` | status good, with a circle       |
-| warn    | `#a35a00` | `#f0a53e` | status warning, with a triangle  |
-| bad     | `#bf2f2a` | `#f26b63` | status bad, with a square        |
-| neutral | `#8c94a1` | `#6c7584` | other, previous period           |
+| Token   | Light     | Dark      | Used for                        |
+| ------- | --------- | --------- | ------------------------------- |
+| bg      | `#f5f6f8` | `#0e1116` | page ground                     |
+| card    | `#ffffff` | `#151a21` | cards                           |
+| line    | `#e1e4e9` | `#252c36` | hairlines, grid                 |
+| line2   | `#c6ccd5` | `#3b4452` | axes, control borders           |
+| text    | `#141920` | `#e8ebf0` | text, change arrows             |
+| muted   | `#5b6473` | `#8f98a7` | labels, secondary figures       |
+| accent  | `#c26a00` | `#f2b33d` | mark, selection, main series    |
+| good    | `#157a4c` | `#4cc38a` | status good, with a circle      |
+| warn    | `#a35a00` | `#f0a53e` | status warning, with a triangle |
+| bad     | `#bf2f2a` | `#f26b63` | status bad, with a square       |
+| neutral | `#8c94a1` | `#6c7584` | other, previous period          |
 
 Still open:
 
