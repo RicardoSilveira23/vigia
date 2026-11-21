@@ -78,6 +78,32 @@ export interface BrowserVitalsRow {
   readonly sampled: boolean;
 }
 
+/**
+ * Requests for one watched path and one UTC day (R9), by status class. `pattern` is the path as
+ * configured, with a trailing `*` for a prefix; the label stays in the configuration.
+ */
+export interface WatchedDayRow {
+  readonly site: string;
+  readonly pattern: string;
+  readonly day: string;
+  readonly s2xx: number;
+  readonly s3xx: number;
+  readonly s4xx: number;
+  readonly s5xx: number;
+  readonly sampled: boolean;
+  /** False when the fetched window stopped before the end of the day; the day is fetched again. */
+  readonly complete: boolean;
+}
+
+/** The watched paths and days whose stored rows are replaced (R12) by the ones written with them. */
+export interface WatchedReplacement {
+  readonly days: readonly {
+    readonly site: string;
+    readonly pattern: string;
+    readonly day: string;
+  }[];
+}
+
 /** One dataset in one run (R17). `reason` is null when the run skipped nothing. */
 export interface RunLogEntry {
   readonly dataset: string;
@@ -137,7 +163,12 @@ export interface Store {
     days: readonly DailyDay[],
     replace: DailyReplacement | undefined,
   ): void;
+  /** Keys (see `watchedKey` and `dayKey`) of the watched path days fetched whole in the period. */
+  existingWatchedDays(from: Date, to: Date): Set<string>;
+  /** Writes the counts of watched paths in one transaction (R16); the replaced days go first (R12). */
+  writeWatchedPaths(rows: readonly WatchedDayRow[], replace: WatchedReplacement): void;
   logRun(entry: RunLogEntry): void;
+  readWatchedPaths(): WatchedDayRow[];
   readBrowserTotals(): BrowserTotalsRow[];
   readBrowserVitals(): BrowserVitalsRow[];
   readSecurityRules(): SecurityRuleRow[];
@@ -224,6 +255,20 @@ export const MIGRATIONS: readonly string[] = [
      PRIMARY KEY (site, day)
    ) WITHOUT ROWID;
    PRAGMA user_version = 4;`,
+  // One row per watched path and day, also for a day without requests; `complete` is the marker.
+  `CREATE TABLE watched_counts (
+     site TEXT NOT NULL,
+     pattern TEXT NOT NULL,
+     day TEXT NOT NULL,
+     s2xx INTEGER NOT NULL,
+     s3xx INTEGER NOT NULL,
+     s4xx INTEGER NOT NULL,
+     s5xx INTEGER NOT NULL,
+     sampled INTEGER NOT NULL,
+     complete INTEGER NOT NULL,
+     PRIMARY KEY (site, pattern, day)
+   ) WITHOUT ROWID;
+   PRAGMA user_version = 5;`,
 ];
 
 export const STORE_FILE = "vigia.sqlite";
@@ -242,6 +287,11 @@ export function dayIso(date: Date): string {
 
 export function dayKey(site: string, day: string): string {
   return `${site}|${day}`;
+}
+
+/** The key of a watched path, to use as the site of `dayKey`: a host name never holds a NUL. */
+export function watchedKey(site: string, pattern: string): string {
+  return `${site}\u0000${pattern}`;
 }
 
 function schemaVersion(db: Database): number {
@@ -310,6 +360,17 @@ function replaceSecurityPeriod(db: Database, breakdown: string, replace: DailyRe
     db.run("DELETE FROM daily_days WHERE breakdown = ? AND site = ? AND day = ?", [
       breakdown,
       site,
+      day,
+    ]);
+  }
+}
+
+/** The replacement of R12 for the watched path counts; a DELETE like the ones above (R21). */
+function replaceWatchedPeriod(db: Database, replace: WatchedReplacement): void {
+  for (const { site, pattern, day } of replace.days) {
+    db.run("DELETE FROM watched_counts WHERE site = ? AND pattern = ? AND day = ?", [
+      site,
+      pattern,
       day,
     ]);
   }
@@ -638,7 +699,68 @@ export function openStore(dataDir: string, migrations: readonly string[] = MIGRA
     },
   );
 
+  const writeWatched = db.transaction(
+    (rows: readonly WatchedDayRow[], replace: WatchedReplacement) => {
+      replaceWatchedPeriod(db, replace);
+      const replaced = new Set(
+        replace.days.map((d) => dayKey(watchedKey(d.site, d.pattern), d.day)),
+      );
+      const insertRow = db.prepare(
+        `INSERT INTO watched_counts (site, pattern, day, s2xx, s3xx, s4xx, s5xx, sampled, complete)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const ignoreRow = db.prepare(
+        `INSERT OR IGNORE INTO watched_counts
+           (site, pattern, day, s2xx, s3xx, s4xx, s5xx, sampled, complete)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      );
+      try {
+        for (const r of rows) {
+          // Inside the replaced period the rows are new; anywhere else a stored row is never changed.
+          const inPeriod = replaced.has(dayKey(watchedKey(r.site, r.pattern), r.day));
+          (inPeriod ? insertRow : ignoreRow).run(
+            r.site,
+            r.pattern,
+            r.day,
+            r.s2xx,
+            r.s3xx,
+            r.s4xx,
+            r.s5xx,
+            r.sampled ? 1 : 0,
+            r.complete ? 1 : 0,
+          );
+        }
+      } finally {
+        insertRow.finalize();
+        ignoreRow.finalize();
+      }
+    },
+  );
+
   return {
+    writeWatchedPaths(rows, replace) {
+      writeWatched(rows, replace);
+    },
+    existingWatchedDays(from, to) {
+      const rows = db
+        .query(
+          "SELECT site, pattern, day FROM watched_counts WHERE complete = 1 AND day >= ? AND day < ?",
+        )
+        .all(dayIso(from), dayIso(to)) as { site: string; pattern: string; day: string }[];
+      return new Set(rows.map((r) => dayKey(watchedKey(r.site, r.pattern), r.day)));
+    },
+    readWatchedPaths() {
+      const rows = db
+        .query(
+          `SELECT site, pattern, day, s2xx, s3xx, s4xx, s5xx, sampled, complete
+           FROM watched_counts ORDER BY site, pattern, day`,
+        )
+        .all() as (Omit<WatchedDayRow, "sampled" | "complete"> & {
+        sampled: number;
+        complete: number;
+      })[];
+      return rows.map((r) => ({ ...r, sampled: r.sampled === 1, complete: r.complete === 1 }));
+    },
     writeBrowserTotals(breakdown, rows, days, replace) {
       writeTotals(breakdown, rows, days, replace);
     },

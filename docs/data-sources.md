@@ -107,8 +107,17 @@ Raw sampled events (`firewallEventsAdaptive`, with `ruleId`, `action`, `clientRe
 - Times appear to be in microseconds (judged from their size; the schema does not say). CLS has
   no unit.
 
-**R9 watched paths.** `httpRequestsAdaptiveGroups` filtered by `clientRequestPath`, dimension
-`edgeResponseStatus`; the same fields as R6.
+**R9 watched paths.** `httpRequestsAdaptiveGroups` filtered by `clientRequestHTTPHost`,
+`requestSource: "eyeball"` and the path, with dimensions `date` and `edgeResponseStatus`; the same
+fields as R6 (`http-watched-paths` is a made-up fixture, not a recording). An exact path uses
+`clientRequestPath: $path`; a path ending in `*` uses `clientRequestPath_like: $path` with the
+prefix escaped for LIKE (`\`, `%`, `_`) and `%` appended. The path is always a query variable. One
+query covers one path and up to 30 days (the zone's period limit, never more than 31). Only
+statuses 200 to 599 are counted.
+
+Not probed: the `date` dimension on this dataset, and the `clientRequestPath_like` operator. Both
+are assumed from the field list and the filter documentation. If Cloudflare rejects either, the
+`watched_paths` dataset fails visibly in the run log and nothing else is affected.
 
 **R10 zone daily totals.** `httpRequests1dGroups`, zone-wide only (no hostname dimension),
 dimension `date`; `sum { requests pageViews bytes cachedRequests cachedBytes threats }` and `uniq

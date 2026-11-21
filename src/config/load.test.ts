@@ -13,7 +13,10 @@ function validFile(): Record<string, unknown> {
       { hostname: "example.com", browserAnalyticsTag: "b".repeat(32) },
       { hostname: "www.example.com" },
     ],
-    watchedPaths: ["/", "/blog/"],
+    watchedPaths: [
+      { site: "example.com", path: "/feed.xml", label: "Feed" },
+      { site: "www.example.com", path: "/blog/*", label: "Blog" },
+    ],
     listen: { address: "127.0.0.1", port: 8787 },
     allowedHosts: ["vigia.example.com"],
   };
@@ -164,20 +167,83 @@ describe("loadConfig", () => {
     ]);
   });
 
-  test("R2: validates watched paths: prefix, count and length", () => {
-    const paths = (count: number) => Array.from({ length: count }, (_, i) => `/p${i}`);
-    expect(errorsOf(changed({ watchedPaths: ["no-slash", 5] }))).toEqual([
-      'watchedPaths[0]: must be a string starting with "/"',
-      'watchedPaths[1]: must be a string starting with "/"',
-    ]);
-    expect(errorsOf(changed({ watchedPaths: paths(21) }))).toEqual([
+  const watched = (i: number) => ({ site: "example.com", path: `/p${i}`, label: `P${i}` });
+
+  test("R2: more than 20 watched paths is invalid, 20 is valid", () => {
+    const entries = (count: number) => Array.from({ length: count }, (_, i) => watched(i));
+    expect(errorsOf(changed({ watchedPaths: entries(21) }))).toEqual([
       "watchedPaths: must have at most 20 entries",
     ]);
-    expect(errorsOf(changed({ watchedPaths: [`/${"a".repeat(512)}`] }))).toEqual([
-      "watchedPaths[0]: must be at most 512 characters",
-    ]);
-    const { env, read } = setup(changed({ watchedPaths: paths(20) }));
+    const { env, read } = setup(changed({ watchedPaths: entries(20) }));
     expect(loadConfig(env, read).ok).toBe(true);
+  });
+
+  test("R2: validates the site, path and label of a watched path without printing values", () => {
+    const bad = [
+      { site: "unknown.example.com", path: "/a", label: "A" },
+      { site: "example.com", path: "no-slash", label: "A" },
+      { site: "example.com", path: `/${"a".repeat(512)}`, label: "A" },
+      { site: "example.com", path: "/a*b", label: "A" },
+      { site: "example.com", path: "/a**", label: "A" },
+      { site: "example.com", path: "/a", label: "" },
+      { site: "example.com", path: "/a", label: "x".repeat(101) },
+      { site: "example.com", path: "/a", label: 5 },
+      { site: "example.com", path: 5, label: "A" },
+      { site: 5, path: "/a", label: "A" },
+      { site: "example.com", path: "/a" },
+      { site: "example.com", path: "/a", label: "A", extra: 1 },
+      "/a",
+    ];
+    const errors = errorsOf(changed({ watchedPaths: bad }));
+    expect(errors.join(" ")).not.toContain("a".repeat(100));
+    expect(errors).toEqual([
+      "watchedPaths[0].site: must be the host name of a configured site",
+      'watchedPaths[1].path: must be a string starting with "/"',
+      "watchedPaths[2].path: must be at most 512 characters",
+      'watchedPaths[3].path: "*" is allowed only as the last character',
+      'watchedPaths[4].path: "*" is allowed only as the last character',
+      "watchedPaths[5].label: must be a non-empty string of at most 100 characters",
+      "watchedPaths[6].label: must be a non-empty string of at most 100 characters",
+      "watchedPaths[7].label: must be a non-empty string of at most 100 characters",
+      'watchedPaths[8].path: must be a string starting with "/"',
+      "watchedPaths[9].site: must be the host name of a configured site",
+      "watchedPaths[10].label: is required",
+      "watchedPaths[11].extra: unknown key",
+      "watchedPaths[12]: must be an object",
+    ]);
+  });
+
+  test("R2: a watched path with a query, a fragment or a control character is invalid", () => {
+    const bad = ["/a?x=1", "/a#top", "/a\nb"].map((path) => ({
+      site: "example.com",
+      path,
+      label: "A",
+    }));
+    expect(errorsOf(changed({ watchedPaths: bad }))).toEqual([
+      'watchedPaths[0].path: must not hold "?", "#" or control characters',
+      'watchedPaths[1].path: must not hold "?", "#" or control characters',
+      'watchedPaths[2].path: must not hold "?", "#" or control characters',
+    ]);
+  });
+
+  test("R2: the same site and path twice is invalid; the same path on another site is not", () => {
+    const one = { site: "example.com", path: "/feed.xml", label: "Feed" };
+    expect(errorsOf(changed({ watchedPaths: [one, { ...one, label: "Again" }] }))).toEqual([
+      "watchedPaths[1]: duplicate of an earlier entry",
+    ]);
+    const { env, read } = setup(
+      changed({ watchedPaths: [one, { ...one, site: "www.example.com" }] }),
+    );
+    expect(loadConfig(env, read).ok).toBe(true);
+  });
+
+  test("R2: a watched path may be exact or end in a star", () => {
+    const { env, read } = setup(changed({}));
+    const result = loadConfig(env, read);
+    expect(result.ok && result.config.watchedPaths.map((w) => w.path)).toEqual([
+      "/feed.xml",
+      "/blog/*",
+    ]);
   });
 
   test("R2: watched paths are optional and default to none", () => {

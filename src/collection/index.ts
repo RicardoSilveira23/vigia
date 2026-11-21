@@ -26,5 +26,6 @@ export type {
   HourlyRow,
   RunLogEntry,
   Store,
+  WatchedDayRow,
 } from "./store";
 export { openStore, SchemaTooNewError, StoreFormatError } from "./store";

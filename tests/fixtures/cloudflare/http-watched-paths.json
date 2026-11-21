@@ -1,0 +1,53 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 28,
+              "dimensions": {
+                "date": "2024-01-14",
+                "edgeResponseStatus": 200
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 2
+              },
+              "count": 10,
+              "dimensions": {
+                "date": "2024-01-14",
+                "edgeResponseStatus": 304
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 5,
+              "dimensions": {
+                "date": "2024-01-15",
+                "edgeResponseStatus": 404
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 2,
+              "dimensions": {
+                "date": "2024-01-15",
+                "edgeResponseStatus": 101
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

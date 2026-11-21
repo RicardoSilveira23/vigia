@@ -9,11 +9,21 @@ export interface SiteConfig {
   readonly browserAnalyticsTag?: string;
 }
 
+/**
+ * A path whose daily request counts are kept (R9). A `path` ending in `*` matches every path that
+ * starts with the part before it; any other path matches exactly.
+ */
+export interface WatchedPath {
+  readonly site: string;
+  readonly path: string;
+  readonly label: string;
+}
+
 export interface Config {
   readonly zoneTag: string;
   readonly accountTag: string;
   readonly sites: readonly SiteConfig[];
-  readonly watchedPaths: readonly string[];
+  readonly watchedPaths: readonly WatchedPath[];
   readonly listen: { readonly address: string; readonly port: number };
   readonly allowedHosts: readonly string[];
   readonly token: Secret;
@@ -28,6 +38,7 @@ type FileConfig = Omit<Config, "token" | "dataDir">;
 
 const MAX_WATCHED_PATHS = 20;
 const MAX_PATH_LENGTH = 512;
+const MAX_LABEL_LENGTH = 100;
 const HEX32 = /^[0-9a-f]{32}$/;
 const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const TOKEN_CHARS = /^[!-~]+$/;
@@ -79,6 +90,15 @@ function readHostname(value: unknown, path: string, errors: string[]): string | 
   return value;
 }
 
+/** A watched path is a URL path: no query, no fragment, no control character. */
+function hasForbiddenPathChar(value: string): boolean {
+  for (const char of value) {
+    const code = char.codePointAt(0) ?? 0;
+    if (char === "?" || char === "#" || code < 0x20 || code === 0x7f) return true;
+  }
+  return false;
+}
+
 function readSites(value: unknown, errors: string[]): SiteConfig[] | undefined {
   if (value === undefined) {
     errors.push("sites: is required");
@@ -114,7 +134,49 @@ function readSites(value: unknown, errors: string[]): SiteConfig[] | undefined {
   return errors.length === before ? sites : undefined;
 }
 
-function readWatchedPaths(value: unknown, errors: string[]): string[] | undefined {
+function readWatchedPath(
+  item: Record<string, unknown>,
+  path: string,
+  sites: readonly SiteConfig[] | undefined,
+  errors: string[],
+): WatchedPath | undefined {
+  const before = errors.length;
+  checkKeys(item, ["site", "path", "label"], path, errors);
+  const { site, path: urlPath, label } = item;
+  if (site === undefined) {
+    errors.push(`${path}.site: is required`);
+  } else if (typeof site !== "string") {
+    errors.push(`${path}.site: must be the host name of a configured site`);
+  } else if (sites !== undefined && !sites.some((s) => s.hostname === site)) {
+    errors.push(`${path}.site: must be the host name of a configured site`);
+  }
+  if (urlPath === undefined) {
+    errors.push(`${path}.path: is required`);
+  } else if (typeof urlPath !== "string" || !urlPath.startsWith("/")) {
+    errors.push(`${path}.path: must be a string starting with "/"`);
+  } else if (urlPath.length > MAX_PATH_LENGTH) {
+    errors.push(`${path}.path: must be at most ${MAX_PATH_LENGTH} characters`);
+  } else if (hasForbiddenPathChar(urlPath)) {
+    errors.push(`${path}.path: must not hold "?", "#" or control characters`);
+  } else if (urlPath.slice(0, -1).includes("*")) {
+    errors.push(`${path}.path: "*" is allowed only as the last character`);
+  }
+  if (label === undefined) {
+    errors.push(`${path}.label: is required`);
+  } else if (typeof label !== "string" || label.trim() === "" || label.length > MAX_LABEL_LENGTH) {
+    errors.push(
+      `${path}.label: must be a non-empty string of at most ${MAX_LABEL_LENGTH} characters`,
+    );
+  }
+  if (errors.length !== before) return undefined;
+  return { site: site as string, path: urlPath as string, label: label as string };
+}
+
+function readWatchedPaths(
+  value: unknown,
+  sites: readonly SiteConfig[] | undefined,
+  errors: string[],
+): WatchedPath[] | undefined {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
     errors.push("watchedPaths: must be a list");
@@ -124,18 +186,22 @@ function readWatchedPaths(value: unknown, errors: string[]): string[] | undefine
   if (value.length > MAX_WATCHED_PATHS) {
     errors.push(`watchedPaths: must have at most ${MAX_WATCHED_PATHS} entries`);
   }
-  const paths: string[] = [];
+  const seen = new Set<string>();
+  const watched: WatchedPath[] = [];
   for (const [i, item] of (value as unknown[]).entries()) {
     const path = `watchedPaths[${i}]`;
-    if (typeof item !== "string" || !item.startsWith("/")) {
-      errors.push(`${path}: must be a string starting with "/"`);
-    } else if (item.length > MAX_PATH_LENGTH) {
-      errors.push(`${path}: must be at most ${MAX_PATH_LENGTH} characters`);
-    } else {
-      paths.push(item);
+    if (!isRecord(item)) {
+      errors.push(`${path}: must be an object`);
+      continue;
     }
+    const read = readWatchedPath(item, path, sites, errors);
+    if (read === undefined) continue;
+    const key = JSON.stringify([read.site, read.path]);
+    if (seen.has(key)) errors.push(`${path}: duplicate of an earlier entry`);
+    seen.add(key);
+    watched.push(read);
   }
-  return errors.length === before ? paths : undefined;
+  return errors.length === before ? watched : undefined;
 }
 
 function readListen(value: unknown, errors: string[]): FileConfig["listen"] | undefined {
@@ -202,7 +268,7 @@ function validateFile(raw: unknown, errors: string[]): FileConfig | undefined {
   const zoneTag = readTag(raw.zoneTag, "zoneTag", errors);
   const accountTag = readTag(raw.accountTag, "accountTag", errors);
   const sites = readSites(raw.sites, errors);
-  const watchedPaths = readWatchedPaths(raw.watchedPaths, errors);
+  const watchedPaths = readWatchedPaths(raw.watchedPaths, sites, errors);
   const listen = readListen(raw.listen, errors);
   const allowedHosts = readAllowedHosts(raw.allowedHosts, errors);
   if (
