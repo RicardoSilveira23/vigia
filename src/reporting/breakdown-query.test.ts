@@ -5,7 +5,7 @@ import type { BreakdownSpec } from "./read-store";
 import { type BreakdownSeed, breakdownDays, seedBreakdown } from "./seed";
 import { type Fixture, fixture } from "./test-support";
 
-// The list read of a long range (120 days and more) goes through another index than a short one.
+// The list read of a long range (300 days and more) goes through another index than a short one.
 // These tests read both sides of that cut, with and without days that are not complete.
 
 const SITE = "example.com";
