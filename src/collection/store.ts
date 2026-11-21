@@ -297,6 +297,10 @@ export const MIGRATIONS: readonly string[] = [
      complete INTEGER NOT NULL
    ) WITHOUT ROWID;
    PRAGMA user_version = 6;`,
+  // Read paths of the status page: the latest run of a dataset by outcome, and a breakdown's days.
+  `CREATE INDEX run_log_dataset_outcome ON run_log (dataset, outcome, id);
+   CREATE INDEX daily_days_breakdown ON daily_days (breakdown, site, day);
+   PRAGMA user_version = 7;`,
 ];
 
 export const STORE_FILE = "vigia.sqlite";

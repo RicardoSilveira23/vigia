@@ -36,6 +36,11 @@ export type LoadResult =
 
 type FileConfig = Omit<Config, "token" | "dataDir">;
 
+/** R49: without a `listen` setting the server accepts on the loopback address only. */
+export const DEFAULT_LISTEN: Config["listen"] = { address: "127.0.0.1", port: 8787 };
+/** The Host values accepted when `allowedHosts` is not set (R50). */
+export const DEFAULT_ALLOWED_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "::1"];
+
 const MAX_WATCHED_PATHS = 20;
 const MAX_PATH_LENGTH = 512;
 const MAX_LABEL_LENGTH = 100;
@@ -205,10 +210,7 @@ function readWatchedPaths(
 }
 
 function readListen(value: unknown, errors: string[]): FileConfig["listen"] | undefined {
-  if (value === undefined) {
-    errors.push("listen: is required");
-    return undefined;
-  }
+  if (value === undefined) return { ...DEFAULT_LISTEN };
   if (!isRecord(value)) {
     errors.push("listen: must be an object");
     return undefined;
@@ -233,10 +235,7 @@ function readListen(value: unknown, errors: string[]): FileConfig["listen"] | un
 }
 
 function readAllowedHosts(value: unknown, errors: string[]): string[] | undefined {
-  if (value === undefined) {
-    errors.push("allowedHosts: is required");
-    return undefined;
-  }
+  if (value === undefined) return [...DEFAULT_ALLOWED_HOSTS];
   if (!Array.isArray(value) || value.length === 0) {
     errors.push("allowedHosts: must be a non-empty list");
     return undefined;
@@ -244,8 +243,8 @@ function readAllowedHosts(value: unknown, errors: string[]): string[] | undefine
   const before = errors.length;
   const hosts: string[] = [];
   for (const [i, item] of (value as unknown[]).entries()) {
-    if (typeof item !== "string" || !isHostname(item)) {
-      errors.push(`allowedHosts[${i}]: must be a lowercase DNS host name`);
+    if (typeof item !== "string" || !(isHostname(item) || isIP(item) !== 0)) {
+      errors.push(`allowedHosts[${i}]: must be a lowercase DNS host name or an IP address`);
     } else {
       hosts.push(item);
     }

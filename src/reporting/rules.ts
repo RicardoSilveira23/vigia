@@ -1,0 +1,129 @@
+// Plain functions: no I/O. Host, route and query rules (R50, R54).
+
+/**
+ * The host of a Host header, lowercased and without its port, or undefined when the header is
+ * missing, empty or malformed. `[::1]:8787` gives `::1`. A trailing dot is kept, so it does not match.
+ */
+export function normalizeHost(header: string | null): string | undefined {
+  if (header === null) return undefined;
+  const value = header.trim().toLowerCase();
+  if (value === "" || value.length > 300) return undefined;
+  let host: string;
+  let port: string | undefined;
+  if (value.startsWith("[")) {
+    const end = value.indexOf("]");
+    if (end < 0) return undefined;
+    host = value.slice(1, end);
+    if (!host.includes(":")) return undefined;
+    const rest = value.slice(end + 1);
+    if (rest !== "" && !rest.startsWith(":")) return undefined;
+    port = rest === "" ? undefined : rest.slice(1);
+  } else {
+    const colon = value.indexOf(":");
+    host = colon < 0 ? value : value.slice(0, colon);
+    port = colon < 0 ? undefined : value.slice(colon + 1);
+  }
+  if (host === "") return undefined;
+  if (port !== undefined && (!/^[0-9]{1,5}$/.test(port) || Number(port) > 65535)) return undefined;
+  return host;
+}
+
+/** R50: true when the Host header names one of the allowed hosts exactly. */
+export function isAllowedHost(header: string | null, allowed: readonly string[]): boolean {
+  const host = normalizeHost(header);
+  return host !== undefined && allowed.some((entry) => entry.toLowerCase() === host);
+}
+
+export type Route =
+  | { readonly kind: "overview" }
+  | { readonly kind: "status" }
+  | { readonly kind: "health" }
+  | { readonly kind: "site"; readonly host: string }
+  | { readonly kind: "notFound" };
+
+/** Routes on the exact path. A site segment is decoded once; whether it is a site is checked later. */
+export function matchRoute(pathname: string): Route {
+  if (pathname === "/") return { kind: "overview" };
+  if (pathname === "/status") return { kind: "status" };
+  if (pathname === "/health") return { kind: "health" };
+  const prefix = "/site/";
+  if (pathname.startsWith(prefix)) {
+    const segment = pathname.slice(prefix.length);
+    if (segment === "" || segment.length > 600 || segment.includes("/")) {
+      return { kind: "notFound" };
+    }
+    try {
+      return { kind: "site", host: decodeURIComponent(segment) };
+    } catch {
+      return { kind: "notFound" };
+    }
+  }
+  return { kind: "notFound" };
+}
+
+export const RANGES = ["24h", "7d", "30d", "90d", "12m", "all", "custom"] as const;
+export type RangeName = (typeof RANGES)[number];
+export const DEFAULT_RANGE: RangeName = "30d";
+
+export type QueryParameter = "range" | "from" | "to";
+
+export type Query =
+  | {
+      readonly ok: true;
+      readonly range: RangeName;
+      /** `YYYY-MM-DD`, set with `to` for a custom range only. */
+      readonly from: string | undefined;
+      readonly to: string | undefined;
+    }
+  | { readonly ok: false; readonly parameter: QueryParameter };
+
+const MAX_VALUE_LENGTH = 32;
+const DATE = /^([0-9]{4})-([0-9]{2})-([0-9]{2})$/;
+
+/** True for a real calendar date written `YYYY-MM-DD`. */
+export function isCalendarDate(value: string): boolean {
+  const match = DATE.exec(value);
+  if (match === null) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return (
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
+  );
+}
+
+function isRange(value: string): value is RangeName {
+  return (RANGES as readonly string[]).includes(value);
+}
+
+/**
+ * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
+ * duplicates, then `range`, `from`, `to`. Other parameters are ignored.
+ */
+export function parseQuery(params: URLSearchParams): Query {
+  const names: readonly QueryParameter[] = ["range", "from", "to"];
+  for (const name of names) {
+    if (params.getAll(name).length > 1) return { ok: false, parameter: name };
+  }
+  const get = (name: QueryParameter): string | undefined => {
+    const value = params.get(name);
+    return value === null ? undefined : value.slice(0, MAX_VALUE_LENGTH + 1);
+  };
+  const [range, from, to] = [get("range"), get("from"), get("to")];
+  if (range !== undefined && (range.length > MAX_VALUE_LENGTH || !isRange(range))) {
+    return { ok: false, parameter: "range" };
+  }
+  if (from === undefined && to === undefined) {
+    // A custom range cannot do without its dates.
+    if (range === "custom") return { ok: false, parameter: "from" };
+    return { ok: true, range: range ?? DEFAULT_RANGE, from: undefined, to: undefined };
+  }
+  if (from === undefined) return { ok: false, parameter: "from" };
+  if (to === undefined) return { ok: false, parameter: "to" };
+  if (from.length > MAX_VALUE_LENGTH || !isCalendarDate(from)) {
+    return { ok: false, parameter: "from" };
+  }
+  if (to.length > MAX_VALUE_LENGTH || !isCalendarDate(to)) return { ok: false, parameter: "to" };
+  if (range !== undefined && range !== "custom") return { ok: false, parameter: "range" };
+  if (to < from) return { ok: false, parameter: "to" };
+  return { ok: true, range: "custom", from, to };
+}

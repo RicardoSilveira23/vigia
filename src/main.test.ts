@@ -21,7 +21,15 @@ beforeAll(async () => {
   dir = await mkdtemp(join(tmpdir(), "vigia-test-"));
   configPath = join(dir, "config.json");
   tokenPath = join(dir, "token");
-  await writeFile(configPath, await readFile(EXAMPLE_CONFIG, "utf8"));
+  // No test binds the fixed port of the example: each start in this file listens on a free one.
+  const example = JSON.parse(await readFile(EXAMPLE_CONFIG, "utf8")) as Record<string, unknown>;
+  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response("") });
+  const port = probe.port;
+  await probe.stop(true);
+  await writeFile(
+    configPath,
+    JSON.stringify({ ...example, listen: { address: "127.0.0.1", port } }),
+  );
   await writeFile(tokenPath, `${TOKEN_MARKER}\n`);
 });
 
