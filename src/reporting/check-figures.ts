@@ -50,27 +50,16 @@ export function readFigures(
   if (window.due > 0) {
     if (unavailable("daily_statuses")) status = "unavailable";
     else {
-      const rows = store.statusSeries(site, window.from, window.to, 10);
-      if (rows.length > 0) {
-        const days = rows.map((r) => ({
-          day: r.key,
-          requests: r.s2xx + r.s3xx + r.s4xx + r.s5xx + r.sOther,
-          serverErrors: r.s5xx,
-        }));
-        requestsOfDays = days.reduce((n, d) => n + d.requests, 0);
-        status = { days };
+      const found = store.checkFigures(site, window.from, window.to);
+      if (found.days.length > 0) {
+        requestsOfDays = found.days.reduce((n, d) => n + d.requests, 0);
+        status = { days: found.days };
+        if (found.blocked !== null && !unavailable("security_rules")) {
+          blocked = { requests: requestsOfDays, blocked: found.blocked };
+        }
       }
     }
     if (unavailable("security_rules")) blocked = "unavailable";
-    else if (requestsOfDays > 0) {
-      const found = store.securityRuleSeries(site, window.from, window.to, 7);
-      if (found.buckets.length > 0) {
-        blocked = {
-          requests: requestsOfDays,
-          blocked: found.counts.reduce((n, c) => n + c.requests, 0),
-        };
-      }
-    }
   }
 
   let speed: RangeFigures["speed"] = null;

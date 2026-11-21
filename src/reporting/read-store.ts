@@ -82,6 +82,13 @@ export interface ReportingStore {
    */
   statusSeries(site: string, from: string, to: string, keyLength: number): StatusRow[];
   /**
+   * What the server errors and blocked requests checks need (R58) for the days `from` up to, not
+   * including, `to`: the requests and 5xx requests of each complete status day, and the requests
+   * blocked or challenged over the complete security days (null when none is stored). The sums are
+   * made in the database; the figures equal those of `statusSeries` and `securityRuleSeries`.
+   */
+  checkFigures(site: string, from: string, to: string): CheckFigures;
+  /**
    * The requests blocked or challenged per bucket and rule over the days `from` up to, not
    * including, `to`, summed over complete days only (R36). `keyLength` is 10 for days, 7 for months.
    */
@@ -145,6 +152,15 @@ export interface StatusRow {
   readonly s5xx: number;
   /** Requests of the stored total that no 2xx to 5xx class holds: 1xx, other codes, the other row. */
   readonly sOther: number;
+}
+
+export interface CheckFigures {
+  readonly days: readonly {
+    readonly day: string;
+    readonly requests: number;
+    readonly serverErrors: number;
+  }[];
+  readonly blocked: number | null;
 }
 
 /** One bucket of a watched path: the complete days behind it and its requests by outcome. */
@@ -247,6 +263,12 @@ FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3
 `;
 
 /** The breakdowns listed are the edge-derived ones, where Cloudflare samples. */
+/** The first day of `[?2, ?3)` (whole days) with fewer than 24 stored hours. */
+export const SHORT_DAYS_SQL = `
+SELECT substr(hour, 1, 10) AS day FROM hourly_totals
+WHERE site = ?1 AND hour >= ?2 AND hour < ?3 GROUP BY day HAVING COUNT(*) < 24 ORDER BY day LIMIT 1
+`;
+
 export const HOUR_PRESENT_SQL = `SELECT 1 AS found FROM hourly_totals WHERE site = ?1 AND hour = ?2`;
 
 /**
@@ -389,6 +411,36 @@ JOIN daily_breakdowns b ON b.site = d.site AND b.breakdown = d.breakdown AND b.d
 WHERE d.site = ?1 AND d.breakdown = 'status' AND d.day >= ?2 AND d.day < ?3 AND d.complete = 1
   AND b.other = 0 AND b.value GLOB '[2-5][0-9][0-9]'
 GROUP BY key, class
+`;
+
+/** The complete status days with their stored totals: `?1` site, `?2` first day, `?3` day after the last. */
+export const CHECK_STATUS_DAYS_SQL = `
+SELECT day, total FROM daily_days
+WHERE site = ?1 AND breakdown = 'status' AND day >= ?2 AND day < ?3 AND complete = 1
+ORDER BY day
+`;
+
+/**
+ * The 5xx requests per complete status day. The value range lets the by-value index (migration 9)
+ * be read from `500` on, so only the 5xx rows are visited, not every status of every day.
+ */
+export const CHECK_5XX_SQL = `
+SELECT b.day AS day, SUM(b.requests) AS n
+FROM daily_breakdowns b
+WHERE b.site = ?1 AND b.breakdown = 'status' AND b.value >= '500' AND b.value < '600'
+  AND b.value GLOB '5[0-9][0-9]' AND b.other = 0 AND b.day >= ?2 AND b.day < ?3
+  AND EXISTS (SELECT 1 FROM daily_days d WHERE d.site = b.site AND d.breakdown = b.breakdown
+              AND d.day = b.day AND d.complete = 1)
+GROUP BY b.day
+`;
+
+/**
+ * The complete security days and the requests blocked or challenged in them. A security day's
+ * stored total is the sum of its rule rows (the collector writes it so), so no rule row is read.
+ */
+export const CHECK_BLOCKED_SQL = `
+SELECT COUNT(*) AS days, COALESCE(SUM(total), 0) AS requests FROM daily_days
+WHERE site = ?1 AND breakdown = 'security_rule' AND day >= ?2 AND day < ?3 AND complete = 1
 `;
 
 /** The complete days of each watched path per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
@@ -634,13 +686,30 @@ export function openReadStore(dataDir: string): ReportingStore {
     },
 
     firstMissingHour(site, from, to) {
-      const [first, end] = [hourIso(from), hourIso(to)];
-      if (first >= end) return null;
-      if (db.query(HOUR_PRESENT_SQL).get(site, first) === null) return first;
-      const row = db.query(FIRST_MISSING_AFTER_SQL).get(site, first, end) as {
-        next: string;
+      // Within a short span, hour by hour; over whole days, by the day's count first.
+      const within = (start: string, end: string): string | null => {
+        if (start >= end) return null;
+        if (db.query(HOUR_PRESENT_SQL).get(site, start) === null) return start;
+        const row = db.query(FIRST_MISSING_AFTER_SQL).get(site, start, end) as {
+          next: string;
+        } | null;
+        return row === null ? null : row.next;
+      };
+      const [start, end] = [hourIso(from), hourIso(to)];
+      const dayStart = new Date(Math.ceil(from.getTime() / DAY_MS) * DAY_MS);
+      const dayEnd = new Date(Math.floor(to.getTime() / DAY_MS) * DAY_MS);
+      if (dayStart.getTime() >= dayEnd.getTime()) return within(start, end);
+      const [wholeFrom, wholeTo] = [hourIso(dayStart), hourIso(dayEnd)];
+      const head = within(start, wholeFrom);
+      if (head !== null) return head;
+      const short = db.query(SHORT_DAYS_SQL).get(site, wholeFrom, wholeTo) as {
+        day: string;
       } | null;
-      return row === null ? null : row.next;
+      if (short !== null) {
+        const first = new Date(`${short.day}T00:00:00Z`);
+        return within(hourIso(first), hourIso(new Date(first.getTime() + DAY_MS)));
+      }
+      return within(wholeTo, end);
     },
 
     earliestHour(site) {
@@ -834,6 +903,31 @@ export function openReadStore(dataDir: string): ReportingStore {
       // The day's stored total is the whole; what the four classes hold is taken out of it.
       for (const row of rows.values()) row.sOther = Math.max(0, row.sOther);
       return [...rows.values()].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+    },
+
+    checkFigures(site, from, to) {
+      const totals = db.query(CHECK_STATUS_DAYS_SQL).all(site, from, to) as {
+        day: string;
+        total: number;
+      }[];
+      const errors = new Map(
+        (db.query(CHECK_5XX_SQL).all(site, from, to) as { day: string; n: number }[]).map((r) => [
+          r.day,
+          r.n,
+        ]),
+      );
+      const blocked = db.query(CHECK_BLOCKED_SQL).get(site, from, to) as {
+        days: number;
+        requests: number;
+      };
+      return {
+        days: totals.map((d) => ({
+          day: d.day,
+          requests: d.total,
+          serverErrors: errors.get(d.day) ?? 0,
+        })),
+        blocked: blocked.days === 0 ? null : blocked.requests,
+      };
     },
 
     securityRuleSeries(site, from, to, keyLength) {

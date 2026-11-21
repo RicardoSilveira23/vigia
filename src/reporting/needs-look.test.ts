@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { dayIso, hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
-import { type Fixture, fixture, request } from "./test-support";
+import { type Fixture, fixture, hours, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range is 30 days to the end of today;
 // the days due are 2023-12-17 up to, not including, 2024-01-14.
@@ -75,7 +75,8 @@ function seed(site: string, spec: Spec = {}): void {
   fx.store.writeSecurityRules(
     "security_rule",
     rules,
-    days.map((d) => ({ ...d, total: 0 })),
+    // A security day's total is the sum of its rule rows, as the collector stores it.
+    days.map((d) => ({ ...d, total: Math.round(((spec.blocked ?? 0) * 1000) / 100) })),
     undefined,
   );
   fx.store.writeBrowserVitals(
@@ -199,4 +200,41 @@ test("R56: the markup holds no style attribute and no style element", async () =
   const body = await overview();
   expect(body).not.toMatch(/\sstyle=/);
   expect(body).not.toContain("<style");
+});
+
+test("R58: the sums made in the database equal those of the row queries", () => {
+  seedProblems();
+  const [from, to] = ["2023-12-17", "2024-01-14"];
+  for (const site of [A, B]) {
+    const found = fx.reading.checkFigures(site, from, to);
+    const rows = fx.reading.statusSeries(site, from, to, 10);
+    expect(found.days).toEqual(
+      rows.map((r) => ({
+        day: r.key,
+        requests: r.s2xx + r.s3xx + r.s4xx + r.s5xx + r.sOther,
+        serverErrors: r.s5xx,
+      })),
+    );
+    const blocked = fx.reading
+      .securityRuleSeries(site, from, to, 7)
+      .counts.reduce((n, c) => n + c.requests, 0);
+    expect(found.blocked).toBe(
+      fx.reading.securityRuleSeries(site, from, to, 7).buckets.length === 0 ? null : blocked,
+    );
+  }
+  expect(fx.reading.checkFigures(A, "2030-01-01", "2030-02-01").blocked).toBeNull();
+});
+
+test("R58: the first missing hour is found in the head, a whole day, and the tail of a span", () => {
+  const span = (from: string, to: string) => [new Date(from), new Date(to)] as const;
+  // Stored: 2024-01-01 06:00 up to 2024-01-04 12:00, less 2024-01-02 17:00 and 2024-01-04 03:00.
+  const skip = ["2024-01-02T17:00:00Z", "2024-01-04T03:00:00Z"];
+  fx.store.writeHourly(hours(A, "2024-01-01T06:00:00Z", "2024-01-04T12:00:00Z", skip), undefined);
+  const first = (from: string, to: string) => fx.reading.firstMissingHour(A, ...span(from, to));
+  expect(first("2024-01-01T06:00:00Z", "2024-01-04T12:00:00Z")).toBe("2024-01-02T17:00:00Z");
+  expect(first("2024-01-01T00:00:00Z", "2024-01-04T12:00:00Z")).toBe("2024-01-01T00:00:00Z");
+  expect(first("2024-01-03T00:00:00Z", "2024-01-04T12:00:00Z")).toBe("2024-01-04T03:00:00Z");
+  expect(first("2024-01-04T04:00:00Z", "2024-01-04T12:00:00Z")).toBeNull();
+  expect(first("2024-01-04T04:00:00Z", "2024-01-04T14:00:00Z")).toBe("2024-01-04T12:00:00Z");
+  expect(first("2024-01-01T06:00:00Z", "2024-01-02T17:00:00Z")).toBeNull();
 });
