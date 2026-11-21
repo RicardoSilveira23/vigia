@@ -115,13 +115,13 @@ test("R63: a site page opens on N to check with the check names, or All normal",
   for (const tab of TABS) {
     const query = `?tab=${tab}`;
     const bad = await get(A, query);
-    expect(text(statusLine(bad))).toBe("Bad 3 to check: Server errors, Blocked requests, Speed");
+    expect(text(statusLine(bad))).toBe("Bad, 3 to check: Server errors, Blocked requests, Speed");
     // The line links to the Health tab.
     expect(statusLine(bad)).toContain('<a href="/site/example.com?tab=health">');
-    expect(text(statusLine(await get(B, query)))).toBe("Warning 2 to check: Cache, Collection");
+    expect(text(statusLine(await get(B, query)))).toBe("Warning, 2 to check: Cache, Collection");
     const clean = statusLine(await get(CLEAN, query));
     expect(text(clean)).toBe(
-      "Good All normal: Server errors, Blocked requests, Speed, Cache, Collection",
+      "Good, All normal: Server errors, Blocked requests, Speed, Cache, Collection",
     );
     expect(clean).not.toContain("<a ");
   }
@@ -135,7 +135,7 @@ test("R63: a site page opens on N to check with the check names, or All normal",
 });
 
 test("R63: a site with nothing stored lists the collection check alone", async () => {
-  expect(text(statusLine(await get(A)))).toBe("Warning 1 to check: Collection");
+  expect(text(statusLine(await get(A)))).toBe("Warning, 1 to check: Collection");
 });
 
 const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
