@@ -230,7 +230,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 /* R65, R72, R76: four tiles of one size; picking one changes only the underline of the picked tile. */
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .tiles li { display: grid; }
-.tile { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: 4px; min-height: 176px; padding: 12px 12px 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: 12px; text-decoration: none; }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: 4px; min-height: 176px; padding: 12px 12px 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: 12px; text-decoration: none; }
 .tile:hover { background: var(--hover); }
 .tile[aria-current="true"] { border-bottom-color: var(--accent); }
 .t-label { color: var(--muted); font-size: 13px; }
@@ -241,7 +241,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .t-change.down::before { content: "\\2198\\a0"; }
 .t-change.flat::before { content: "\\2192\\a0"; }
 .t-prev { color: var(--muted); font-size: 13px; }
-.t-series { align-self: end; margin-top: auto; }
+.t-series { grid-row: 5; align-self: end; }
 .chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .chart-card h3 { margin: 0; }
 section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; line-height: 20px; }
@@ -249,6 +249,8 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
 .chart-card .legend { min-height: 48px; }
 .chart-card summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
 .chart-card summary:hover { background: var(--hover); }
+.chart-card summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
+.chart-card details[open] summary::before { content: "\\25BE"; }
 .chart-card details .scroll { max-height: 352px; border-top: 1px solid var(--line); }
 .chart-card caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .line-chart path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
