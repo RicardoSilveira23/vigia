@@ -70,6 +70,20 @@ export function isUnavailable(reason: string | null, site: string): boolean {
   return reason.startsWith(note) || reason.includes(`; ${note}`);
 }
 
+/**
+ * R42, R13: whether a failed run's reason says the plan or the account does not provide the
+ * dataset, as the collector words a refusal from the reported limits ("<dataset> cannot be
+ * queried: <why>"). Refusals about age, period or history are not plan refusals.
+ */
+export function isPlanRefusal(reason: string | null): boolean {
+  return (
+    reason !== null &&
+    /cannot be queried: (unavailable|disabled|field-unavailable|not reported by discovery|no history is served)/.test(
+      reason,
+    )
+  );
+}
+
 /** The label shown for a stored value: the empty referrer and the site's own host get words. */
 export function displayValue(view: string, value: string, site: string): string {
   if (view === "referrers") {
@@ -113,9 +127,17 @@ function buildView(
   const result: BreakdownResult = store.breakdown(site, window.from, window.to, view.spec);
   const hasEdge = result.edge.complete > 0;
   const hasBrowser = result.browser.complete > 0;
-  const unavailable = (dataset: string | null) =>
-    dataset !== null &&
-    isUnavailable(store.runSummary(dataset).lastSuccess?.unavailable ?? null, site);
+  const unavailable = (dataset: string | null) => {
+    if (dataset === null) return false;
+    const { lastSuccess, lastFailure } = store.runSummary(dataset);
+    if (isUnavailable(lastSuccess?.unavailable ?? null, site)) return true;
+    // R42: a plan refusal is logged as a failed run; it counts until a later run succeeds.
+    return (
+      lastFailure !== null &&
+      isPlanRefusal(lastFailure.reason) &&
+      (lastSuccess === null || lastFailure.endedAt >= lastSuccess.endedAt)
+    );
+  };
   const notes: string[] = [];
   if (!hasEdge && !hasBrowser) {
     if (unavailable(view.browserDataset) || unavailable(view.edgeDataset))

@@ -211,6 +211,41 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
+  test("R42: a plan refusal logged as a failed run shows the note on pages, referrers and countries", async () => {
+    for (const dataset of ["browser_paths", "browser_referrers", "daily_countries"]) {
+      fx.run({
+        dataset,
+        outcome: "failed",
+        reason: "rumPageloadEventsAdaptiveGroups cannot be queried: disabled",
+      });
+    }
+    const { response, body } = await get();
+    expect(response.status).toBe(200);
+    for (const id of ["pages", "referrers", "countries"]) {
+      expect(section(body, id)).toContain(UNAVAILABLE_NOTE);
+      expect(section(body, id)).not.toContain(NO_DATA_NOTE);
+    }
+    expect(section(body, "traffic")).toContain("<table>");
+  });
+
+  test("R42: a later successful run clears a plan refusal, and other failures are not shown as one", async () => {
+    fx.run({
+      dataset: "browser_paths",
+      outcome: "failed",
+      reason: "x cannot be queried: field-unavailable (y)",
+    });
+    await fx.clock.sleep(1000);
+    fx.run({ dataset: "browser_paths" });
+    fx.run({
+      dataset: "browser_referrers",
+      outcome: "failed",
+      reason: "x cannot be queried: too-old",
+    });
+    const { body } = await get();
+    expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
+    expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
+  });
+
   test("R41: sampled rows mark their figures as estimates and the page says so", async () => {
     seed("path", [{ value: "/a", perDay: 10 }], { sampled: true });
     const { body } = await get();
