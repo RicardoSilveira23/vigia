@@ -25,7 +25,15 @@ import {
 } from "./checks";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
-import { type Resolution, type ResolvedRange, resolutionForDays, resolveRange } from "./range";
+import {
+  type Direction,
+  type RangeTarget,
+  type Resolution,
+  type ResolvedRange,
+  resolutionForDays,
+  resolveRange,
+  stepRange,
+} from "./range";
 import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
 import { DEFAULT_MEASURE, DEFAULT_TAB, type MeasureName, type Query, type TabName } from "./rules";
 import {
@@ -71,13 +79,14 @@ const ZONE_MEASURES = [
   { key: "uniques", label: "Uniques" },
 ] as const;
 
+/** The named ranges of the range choice: "Last 30 days" ends now, "30 days" ends on an end day. */
 const RANGE_LINKS = [
-  { range: "24h", label: "24 hours" },
-  { range: "7d", label: "7 days" },
-  { range: "30d", label: "30 days" },
-  { range: "90d", label: "90 days" },
-  { range: "12m", label: "12 months" },
-  { range: "all", label: "All" },
+  { range: "24h", label: "24 hours", last: "Last 24 hours" },
+  { range: "7d", label: "7 days", last: "Last 7 days" },
+  { range: "30d", label: "30 days", last: "Last 30 days" },
+  { range: "90d", label: "90 days", last: "Last 90 days" },
+  { range: "12m", label: "12 months", last: "Last 12 months" },
+  { range: "all", label: "All", last: "All" },
 ] as const;
 
 export const NOUN: Readonly<Record<Resolution, string>> = {
@@ -95,10 +104,11 @@ export function sitePath(site: string): string {
   return `/site/${encodeURIComponent(site.toWellFormed())}`;
 }
 
-function rangeParams(query: OkQuery): string[] {
-  if (query.range === "30d") return [];
+function rangeParams(query: RangeTarget): string[] {
   if (query.range === "custom") return ["range=custom", `from=${query.from}`, `to=${query.to}`];
-  return [`range=${query.range}`];
+  // An end day needs its range written out, whatever the range is.
+  if (query.end !== undefined) return [`range=${query.range}`, `end=${query.end}`];
+  return query.range === "30d" ? [] : [`range=${query.range}`];
 }
 
 /** The query string that keeps the range in a link; the default range needs none. */
@@ -116,26 +126,85 @@ export function tabHref(
   query: OkQuery,
   tab: TabName,
   measure: MeasureName = query.measure,
+  range: RangeTarget = query,
 ): string {
-  const params = rangeParams(query);
+  const params = rangeParams(range);
   if (tab !== DEFAULT_TAB) params.push(`tab=${tab}`);
   if (measure !== DEFAULT_MEASURE) params.push(`measure=${measure}`);
   return params.length === 0 ? path : `${path}?${params.join("&")}`;
 }
 
+function hiddenFields(query: OkQuery, tab: TabName): SafeHtml {
+  return html`${
+    tab === DEFAULT_TAB
+      ? null
+      : html`<input type="hidden" name="tab" value="${tab}">
+`
+  }${
+    query.measure === DEFAULT_MEASURE
+      ? null
+      : html`<input type="hidden" name="measure" value="${query.measure}">
+`
+  }`;
+}
+
+/** R70, R71: a link to the earlier or later period, or the same element without an address. */
+function renderStep(
+  direction: Direction,
+  path: string,
+  query: OkQuery,
+  tab: TabName,
+  now: Date,
+  earliest: Date | null,
+): SafeHtml {
+  const label = direction === "earlier" ? "Earlier period" : "Later period";
+  const target = stepRange(query, now, direction, earliest);
+  if (target === null) {
+    return html`<a class="step ${direction}" aria-disabled="true">${label}</a>
+`;
+  }
+  return html`<a class="step ${direction}" href="${tabHref(path, query, tab, query.measure, target)}">${label}</a>
+`;
+}
+
 /**
- * R31, R72: the ranges as links that keep the tab, the current one marked, and a form for custom
- * dates that keeps it too.
+ * R31, R70, R72, R76: earlier and later links around a form that sets a named range, and a form
+ * for custom dates in a disclosure. Both forms keep the tab and the measure and drop the end day.
+ * `earliest` is the oldest stored hour or day the page can show.
  */
-export function renderRangeNav(path: string, query: OkQuery, tab: TabName = DEFAULT_TAB): SafeHtml {
-  const kept = `${tab === DEFAULT_TAB ? "" : `&tab=${tab}`}${query.measure === DEFAULT_MEASURE ? "" : `&measure=${query.measure}`}`;
-  return html`<nav aria-label="Range">
-${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}${kept}"${query.range === r.range ? html` aria-current="page"` : null}>${r.label}</a>\n`)}</nav>
+export function renderRangeNav(
+  path: string,
+  query: OkQuery,
+  tab: TabName,
+  now: Date,
+  earliest: Date | null,
+): SafeHtml {
+  const hidden = hiddenFields(query, tab);
+  const ending = query.end !== undefined;
+  const chosen = query.range === "custom";
+  return html`<div class="range-control">
+<nav aria-label="Range">
+${renderStep("earlier", path, query, tab, now, earliest)}<form method="get" action="${path}">
+${hidden}<select name="range" aria-label="Range">
+<option value="" disabled hidden${chosen ? html` selected` : null}>Custom</option>
+${RANGE_LINKS.map(
+  (
+    r,
+  ) => html`<option value="${r.range}"${query.range === r.range ? html` selected` : null}>${ending ? r.label : r.last}</option>
+`,
+)}</select>
+<button type="submit">Show</button>
+</form>
+${renderStep("later", path, query, tab, now, earliest)}</nav>
+<details>
+<summary>Custom dates</summary>
 <form method="get" action="${path}">
-${tab === DEFAULT_TAB ? null : html`<input type="hidden" name="tab" value="${tab}">\n`}${query.measure === DEFAULT_MEASURE ? null : html`<input type="hidden" name="measure" value="${query.measure}">\n`}<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
+${hidden}<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
 <label>To <input type="date" name="to" value="${query.to ?? ""}" required></label>
 <button type="submit">Show<span class="more"> custom range</span></button>
-</form>`;
+</form>
+</details>
+</div>`;
 }
 
 /** The class of a summary row: the direction of its change, or why it has none. */
@@ -144,10 +213,6 @@ function changeClass(text: string, noPreceding: boolean): string {
   if (text.startsWith("+")) return "up";
   if (text.startsWith("-")) return "down";
   return /^[0-9]/.test(text) ? "flat" : "none";
-}
-
-export function describeSpan(range: ResolvedRange): string {
-  return `${hourIso(range.start)} up to, not including, ${hourIso(range.end)}`;
 }
 
 function series(
@@ -441,7 +506,7 @@ function siteRow(
 }
 
 /** One line: the dates of the range and of the one before it; hourly ranges also give the hour. */
-function rangeDates(range: ResolvedRange): string {
+export function rangeDates(range: ResolvedRange): string {
   const hourly = range.resolution === "hour";
   const label = (date: Date) =>
     hourly ? `${hourIso(date).slice(0, 10)} ${hourIso(date).slice(11, 16)}` : dayOf(date);
@@ -470,7 +535,7 @@ export function renderOverview(
   const looks = needsLook(rows.map((r) => ({ site: r.site, checks: r.checks })));
   const main = html`<h1>All sites</h1>
 <p class="dates">${rangeDates(range)}</p>
-${renderRangeNav("/", query)}
+${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true))}
 ${renderNeedsLook(looks, query)}
 ${estimateNote(estimate)}${
   rows.length === 0
