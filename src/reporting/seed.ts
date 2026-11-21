@@ -363,6 +363,8 @@ export interface VitalsSeed {
   /** Days written as complete with no figures: Cloudflare reported nothing for them. */
   readonly emptyDays?: readonly string[];
   readonly sampledDays?: readonly string[];
+  /** Metrics stored as null on every day: Cloudflare did not provide them. */
+  readonly nullMetrics?: readonly ("lcp" | "inp" | "cls" | "pageLoad")[];
 }
 
 /** The stored 75th percentiles of one site and day, timings in microseconds as stored. Never zero. */
@@ -385,13 +387,15 @@ export function seedVitals(store: Store, seed: VitalsSeed): void {
     const sampled = seed.sampledDays?.includes(day) === true;
     if (seed.emptyDays?.includes(day) !== true) {
       const f = vitalsFigure(seed.site, day);
+      const keep = <T>(metric: "lcp" | "inp" | "cls" | "pageLoad", value: T): T | null =>
+        seed.nullMetrics?.includes(metric) === true ? null : value;
       rows.push({
         site: seed.site,
         day,
-        lcpP75UsUnconfirmed: f.lcpUs,
-        inpP75UsUnconfirmed: f.inpUs,
-        clsP75: f.clsP75,
-        pageLoadP75UsUnconfirmed: f.pageLoadUs,
+        lcpP75UsUnconfirmed: keep("lcp", f.lcpUs),
+        inpP75UsUnconfirmed: keep("inp", f.inpUs),
+        clsP75: keep("cls", f.clsP75),
+        pageLoadP75UsUnconfirmed: keep("pageLoad", f.pageLoadUs),
         sampled,
       });
     }
