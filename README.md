@@ -66,6 +66,48 @@ The copy is a normal SQLite file: open it with any SQLite tool, and pick it up w
 tool. To restore, stop the program, remove the store file's side files (`-journal`, and `-wal` and
 `-shm` if present), replace the store file with the copy and start the program again.
 
+## Container
+
+`Dockerfile` builds an image from the pinned Bun version. It runs as a non-root numeric user, keeps
+the data in the `/data` volume (`VIGIA_DATA=/data`) and holds no setting value. Run it with
+compose:
+
+```
+cp compose.example.yaml compose.yaml
+cp config.example.json config.json   # edit it: see below
+printf '%s' "<your API token>" > cf-token.txt && chmod 444 cf-token.txt
+docker compose up -d --build
+```
+
+The example runs with a read-only root file system, the configuration file mounted read-only, the
+token as a compose secret read through `VIGIA_CF_TOKEN_FILE`, and the port published on the host's
+loopback address only. Without compose, run the image with `--read-only --tmpfs /tmp` and a volume
+on `/data`. In `config.json`:
+
+- set `"listen": { "address": "0.0.0.0", "port": 8787 }`, so the published port reaches the
+  server inside the container;
+- keep `"localhost"` in `allowedHosts`: the image health check calls `/health` with
+  `Host: localhost`. Add the name your browser or reverse proxy sends (a request with another Host
+  gets `421`).
+
+Make a backup of the running container with
+`docker compose exec vigia bun src/main.ts backup /data/backup.sqlite`.
+
+### Moving the data to another machine
+
+Stop the container (`docker compose down`), copy the data volume's contents, or the backup file
+(see Backup for the restore steps), into the new machine's data volume (the store file is
+`vigia.sqlite`), and start the container there. Settings and the token are not in the data: bring
+`config.json` and the token file too.
+
+### No login
+
+The application has no login. Whenever other machines can reach it, put an authenticating reverse
+proxy in front. In outline: keep the published port on loopback; run a proxy on the same machine
+that requires a sign-in (single sign-on, basic authentication over HTTPS or similar) and forwards
+to `127.0.0.1:8787`; terminate TLS there; pass the public name as the Host and list it in
+`allowedHosts`; add the security headers to every response; do not expose the port itself.
+
 ## Checks
 
 ```

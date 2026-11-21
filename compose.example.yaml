@@ -1,0 +1,27 @@
+# Copy to compose.yaml and adjust. Placeholders only: keep real values out of tracked files.
+services:
+  vigia:
+    build: .
+    read_only: true
+    restart: unless-stopped
+    environment:
+      VIGIA_CONFIG: /run/vigia/config.json
+      VIGIA_CF_TOKEN_FILE: /run/secrets/vigia_cf_token
+    volumes:
+      - vigia-data:/data
+      - ./config.json:/run/vigia/config.json:ro
+    secrets:
+      - vigia_cf_token
+    tmpfs:
+      - /tmp
+    # Host side on loopback only; the program listens on 0.0.0.0 inside the container
+    # ("listen" in config.json).
+    ports:
+      - "127.0.0.1:8787:8787"
+
+secrets:
+  vigia_cf_token:
+    file: ./cf-token.txt # untracked file holding only the API token
+
+volumes:
+  vigia-data:
