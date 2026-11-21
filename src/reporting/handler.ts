@@ -1,4 +1,5 @@
 import type { Clock } from "../collection/clock";
+import { hourlyTotals } from "../collection/hourly";
 import { html, type SafeHtml } from "./escape";
 import { renderPage } from "./layout";
 import type { ReportingStore } from "./read-store";
@@ -16,7 +17,7 @@ export interface HandlerDeps {
   readonly clock: Clock;
 }
 
-/** R48: the last successful run must have ended less than this long ago. */
+/** R48: the last successful hourly run must have ended less than this long ago. */
 export const HEALTH_MAX_AGE_MS = 3 * 3_600_000;
 
 interface Page {
@@ -83,7 +84,7 @@ function overview(deps: HandlerDeps, url: URL): Page {
 <p>Traffic figures are not shown yet.</p>
 <h2>Sites</h2>
 <ul>
-${deps.sites.map((site) => html`<li><a href="/site/${encodeURIComponent(site)}">${site}</a></li>\n`)}
+${deps.sites.map((site) => html`<li><a href="/site/${encodeURIComponent(site.toWellFormed())}">${site}</a></li>\n`)}
 </ul>
 <p><a href="/status">Collection status</a></p>`,
     ),
@@ -106,7 +107,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
 }
 
 function health(deps: HandlerDeps): Page {
-  const last = deps.store.lastSuccessfulRun();
+  const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
   const age = last === null ? Number.NaN : deps.clock.now().getTime() - Date.parse(last);
   // No site data in the body: the word only (R48).
   const fresh = age < HEALTH_MAX_AGE_MS;

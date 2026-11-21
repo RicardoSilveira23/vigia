@@ -173,14 +173,39 @@ describe("health", () => {
     expect((await get("/health")).response.status).toBe(503);
   });
 
-  test("R48: a later success makes it healthy again, and the body holds no site data", async () => {
+  test("R48: the hourly dataset succeeding within 3 hours gives 200 and a body with no site data", async () => {
     fx.run({ dataset: "hourly_totals" });
-    await fx.clock.sleep(4 * HOUR_MS);
-    fx.run({ dataset: "daily_paths" });
+    await fx.clock.sleep(2 * HOUR_MS);
     const { response, body } = await get("/health");
     expect(response.status).toBe(200);
     for (const site of SITES) expect(body).not.toContain(site);
     expect(body).not.toContain("<");
+  });
+
+  test("R48: the hourly dataset failing for over 3 hours gives 503 while another dataset logs ok", async () => {
+    fx.run({ dataset: "hourly_totals" });
+    for (let i = 0; i < 4; i++) {
+      await fx.clock.sleep(HOUR_MS);
+      fx.run({ dataset: "hourly_totals", outcome: "failed", reason: "x" });
+      fx.run({ dataset: "daily_paths" });
+    }
+    const { response, body } = await get("/health");
+    expect(response.status).toBe(503);
+    expect(body).toBe("stale");
+  });
+
+  test("R48: no hourly run ever gives 503 even when another dataset has succeeded", async () => {
+    fx.run({ dataset: "daily_paths" });
+    expect((await get("/health")).response.status).toBe(503);
+  });
+});
+
+describe("overview links", () => {
+  test("R52: a site name with a lone surrogate does not break the overview", async () => {
+    const handler = fx.handler({ sites: [`a${String.fromCharCode(0xd800)}b.example.com`] });
+    const response = handler(request("/"));
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain('href="/site/a%EF%BF%BDb.example.com"');
   });
 });
 

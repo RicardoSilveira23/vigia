@@ -34,7 +34,7 @@ Two optional settings in the JSON file control who can reach it:
 A request whose Host header is missing or not listed gets `421` and no data. This includes health
 probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any other method gets
 `405`. Every response carries a content security policy, `X-Content-Type-Options: nosniff`,
-`Referrer-Policy: no-referrer` and `Cache-Control: no-store`. The server opens the store read-only. The runtime itself answers a few malformed or oversized requests before the application sees them, so the reverse proxy should add the same response headers.
+`Referrer-Policy: no-referrer` and `Cache-Control: no-store`. The server opens the store read-only. The reverse proxy should add the same security headers to every response it serves.
 
 ## Routes
 
@@ -43,7 +43,7 @@ probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any o
   An invalid parameter gets `400`, an unknown site `404`.
 - `/status` - per dataset: the last successful run, the last failure and its reason, the gaps in
   the store and what the plan does not provide.
-- `/health` - `200` with `ok` when the last successful run ended less than 3 hours ago, `503` with
+- `/health` - `200` with `ok` when the last successful hourly run ended less than 3 hours ago, `503` with
   `stale` otherwise.
 
 ## Checks

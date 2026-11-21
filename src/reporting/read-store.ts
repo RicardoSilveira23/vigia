@@ -41,8 +41,8 @@ export interface GapReport {
 
 /** Everything the pages read from the store. Reads only. */
 export interface ReportingStore {
-  /** When the latest successful run of any dataset ended, or null when there is none. */
-  lastSuccessfulRun(): string | null;
+  /** When the latest successful run of the dataset ended, or null when there is none. */
+  lastSuccessfulRun(dataset: string): string | null;
   runSummary(dataset: string): RunSummary;
   /** Null when the dataset has no stored time series to check. */
   gaps(dataset: string, now: Date, configured?: readonly string[]): GapReport | null;
@@ -135,10 +135,12 @@ export function openReadStore(dataDir: string): ReportingStore {
   const db = openReadDatabase(dataDir);
 
   return {
-    lastSuccessfulRun() {
+    lastSuccessfulRun(dataset) {
       const row = db
-        .query("SELECT ended_at FROM run_log WHERE outcome = 'ok' ORDER BY id DESC LIMIT 1")
-        .get() as { ended_at: string } | null;
+        .query(
+          "SELECT ended_at FROM run_log WHERE dataset = ? AND outcome = 'ok' ORDER BY id DESC LIMIT 1",
+        )
+        .get(dataset) as { ended_at: string } | null;
       return row === null ? null : row.ended_at;
     },
 
