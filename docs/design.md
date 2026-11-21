@@ -120,7 +120,48 @@ problems carry colour could be taken into it for the status chart.
 - System fonts differ between devices. A single self-hosted, openly licensed face would make
   the look the same everywhere at the cost of a font file in the repository.
 
-## Decision
+## Decided
 
-2026-11-21: open. The repository owner picks one candidate; the pick and its reason are
-recorded here, with the colour list, and the switch and the two other style sheets are removed.
+- 2026-11-21: Harbour, Logbook and Dusk are rejected: their colours, and a mark that read as a
+  tombstone. The page must do more than restyle one static sheet: what it shows first matters
+  as much as how it looks.
+- 2026-11-21: the look is Calm. Light-first neutral ground, white cards with hairline borders,
+  12 px card and 8 px control radius, no shadows, tabular figures, one accent: lamp amber.
+- 2026-11-21: the mark is a lighthouse in profile: tower, lantern and roof, with one wide beam to
+  the right, on a ground line, in the accent colour.
+- 2026-11-21: the layout is Ronda, which shows problems first:
+  - The overview opens on "Needs a look" across all sites, or "Nothing needs a look". Under it
+    each site is one row: its status, visits, change and a sparkline against the period before.
+    On a desktop the rows add page views, requests, 5xx and LCP columns.
+  - Then come the pages that changed most, each opening its site scoped to that page.
+  - A site page opens on one status line, then has tabs: Traffic (tiles with sparklines and the
+    line chart), Pages, Visitors and Health. Not-found paths and status classes sit under
+    Health.
+  - The range steps to the earlier or later period, beside the presets.
+  - Nothing moves except colour and background changes of up to 120 ms, and those stop for a
+    reader who asks for reduced motion. Script may add interaction (tabs, row selection, chart
+    readout), but every figure stays in the HTML.
+- This supersedes "What holds in every candidate" where they differ, and the candidates table.
+
+Colours, a closed list:
+
+| Token   | Light     | Dark      | Used for                         |
+| ------- | --------- | --------- | -------------------------------- |
+| bg      | `#f5f6f8` | `#0e1116` | page ground                      |
+| card    | `#ffffff` | `#151a21` | cards                            |
+| line    | `#e1e4e9` | `#252c36` | hairlines, grid                  |
+| line2   | `#c6ccd5` | `#3b4452` | axes, control borders            |
+| text    | `#141920` | `#e8ebf0` | text, change arrows              |
+| muted   | `#5b6473` | `#8f98a7` | labels, secondary figures        |
+| accent  | `#c26a00` | `#f2b33d` | mark, selection, main series     |
+| good    | `#157a4c` | `#4cc38a` | status good, with a circle       |
+| warn    | `#a35a00` | `#f0a53e` | status warning, with a triangle  |
+| bad     | `#bf2f2a` | `#f26b63` | status bad, with a square        |
+| neutral | `#8c94a1` | `#6c7584` | other, previous period           |
+
+Still open:
+
+- The "Needs a look" list changes height with the range, so the rows under it move.
+- The warning amber sits close to the accent; it always carries a triangle and a word.
+- The face: an openly licensed face served from the dashboard itself, or system fonts.
+- Amber text on white is about 4.1:1, under 4.5:1 for small text.
