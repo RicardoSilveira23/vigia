@@ -46,6 +46,26 @@ probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any o
 - `/health` - `200` with `ok` when the last successful hourly run ended less than 3 hours ago, `503` with
   `stale` otherwise.
 
+## Backup
+
+```
+bun run start backup <path> [--force]
+```
+
+Writes a consistent copy of the database to `<path>` while the program may be running. It reads
+only `VIGIA_DATA`: it needs no configuration file or API token, and it starts neither the
+collector nor the server. The copy is made with SQLite's `VACUUM INTO`, which takes a snapshot in
+one read transaction, so it is consistent; the collector waits briefly for it rather than failing.
+The target directory must exist, and the target may not be the store file or a file beside it. An
+existing file is not overwritten unless `--force` is given. The copy is written to a temporary
+file in the same directory and then moved into place, so a failed backup leaves no partial file at
+the target. On an interrupt (SIGINT, SIGTERM) the temporary file is removed; a process killed
+outright can leave a `.tmp` file beside the target.
+
+The copy is a normal SQLite file: open it with any SQLite tool, and pick it up with any backup
+tool. To restore, stop the program, remove the store file's side files (`-journal`, and `-wal` and
+`-shm` if present), replace the store file with the copy and start the program again.
+
 ## Checks
 
 ```

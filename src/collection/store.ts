@@ -471,6 +471,8 @@ export function openStore(dataDir: string, migrations: readonly string[] = MIGRA
   mkdirSync(dataDir, { recursive: true });
   const db = new Database(path, { create: true });
   try {
+    // A reader (a backup, the dashboard) may hold a shared lock; wait for it instead of failing.
+    db.exec("PRAGMA busy_timeout = 15000");
     for (let version = schemaVersion(db); version < migrations.length; version++) {
       const sql = migrations[version];
       if (sql === undefined) break;

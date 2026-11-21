@@ -1,4 +1,6 @@
 // This module owns every write and all traffic to Cloudflare.
+export type { BackupOptions, BackupResult } from "./backup";
+export { backupStore } from "./backup";
 export type {
   AnalyticsClient,
   ClientOptions,
