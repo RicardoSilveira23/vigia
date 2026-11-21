@@ -5,10 +5,13 @@ import { Secret } from "../config/secret";
 import { createAnalyticsClient, type FetchLike } from "./client";
 import type { FakeClock } from "./fakes";
 import { type WatchedOptions, watchedAnswer } from "./test-support-watched";
+import { type ZoneOptions, zoneDailyAnswer } from "./test-support-zone";
 import { DAY_MS, HOUR_MS } from "./window";
 
 export type { WatchedOptions } from "./test-support-watched";
 export { likeMatches, WATCHED_PATHS, watchedStatuses } from "./test-support-watched";
+export type { ZoneOptions } from "./test-support-zone";
+export { ZONE_TODAY, zoneDayTotals } from "./test-support-zone";
 
 // Shared by the tests: a Cloudflare that answers from a formula, so a 48-hour fixture is data.
 
@@ -105,6 +108,12 @@ function zoneSettings(options: CloudflareOptions): unknown {
   if (settings !== undefined) {
     Object.assign(settings, options.limits ?? {});
   }
+  const daily = all?.httpRequests1dGroups;
+  if (daily !== undefined && options.zone?.history !== undefined) {
+    // The history the zone reports: the days held, and an hour over, as Cloudflare does.
+    daily.notOlderThan = options.zone.history * 86_400 + 3_600;
+    daily.maxDuration = daily.notOlderThan;
+  }
   const missing = options.missingFields ?? [];
   for (const name of ["httpRequestsAdaptiveGroups", "firewallEventsAdaptiveByTimeGroups"]) {
     const found = all?.[name];
@@ -175,6 +184,7 @@ export interface CloudflareOptions {
   accountDisabledDatasets?: readonly string[];
   browser?: BrowserOptions;
   watched?: WatchedOptions;
+  zone?: ZoneOptions;
 }
 
 export interface BrowserOptions {
@@ -738,6 +748,10 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
     }
     if (operation === "WatchedPaths") {
       const answer = watchedAnswer(body.query, body.variables, options.watched ?? {});
+      return Promise.resolve(json(200, wrap(answer)));
+    }
+    if (operation === "ZoneDaily") {
+      const answer = zoneDailyAnswer(body.query, body.variables, options.zone ?? {});
       return Promise.resolve(json(200, wrap(answer)));
     }
     if (operation.startsWith("Daily")) {

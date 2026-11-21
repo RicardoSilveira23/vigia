@@ -111,7 +111,7 @@ describe("registration", () => {
       browserReferrers,
       browserCountries,
     ]);
-    expect(DATASETS.map((d) => d.name).slice(-6, -1)).toEqual([
+    expect(DATASETS.map((d) => d.name).slice(-7, -2)).toEqual([
       "browser_totals",
       "browser_vitals",
       "browser_paths",

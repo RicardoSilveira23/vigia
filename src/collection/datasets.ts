@@ -8,6 +8,7 @@ import { type DiscoveredLimits, discoverLimits, type ScopeLimits } from "./limit
 import { SECURITY_DATASETS } from "./security";
 import type { Store } from "./store";
 import { WATCHED_DATASETS } from "./watched";
+import { ZONE_DAILY_DATASETS } from "./zone-daily";
 
 export type DatasetResult =
   /** `unavailable` lists what a successful run skipped, for the run log (R13). */
@@ -38,6 +39,7 @@ export const DATASETS: readonly Dataset[] = [
   ...SECURITY_DATASETS,
   ...BROWSER_DATASETS,
   ...WATCHED_DATASETS,
+  ...ZONE_DAILY_DATASETS,
 ];
 
 export interface RunDeps {
