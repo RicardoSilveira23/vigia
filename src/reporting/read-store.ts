@@ -109,6 +109,21 @@ export interface ReportingStore {
    * when the day's stored list does not hold it (R68, R69).
    */
   valueDays(site: string, name: string, value: string, from: string, to: string): ValueDay[];
+  /** What one source of a breakdown holds over the days `from` up to, not including, `to`. */
+  sourceDays(site: string, name: string, from: string, to: string): SourceDays;
+  /**
+   * The `limit` values with the largest sums over the complete days `from` up to, not including,
+   * `to`, largest first, ties by byte order (R62, R32). The sums are made in the database.
+   */
+  topValues(site: string, name: string, from: string, to: string, limit: number): ValueSum[];
+  /** The sums of the given values over the same days; a value with no stored row is left out. */
+  valueSums(
+    site: string,
+    name: string,
+    values: readonly string[],
+    from: string,
+    to: string,
+  ): ValueSum[];
   close(): void;
 }
 
@@ -143,6 +158,32 @@ export interface BreakdownResult {
   readonly rows: readonly BreakdownRow[];
   /** What the rows left out: values beyond the limit and the stored "other" rows. Null when none. */
   readonly other: { readonly edge: number | null; readonly browser: number | null } | null;
+}
+
+/** One value of a breakdown and its sum over the complete days of a range. */
+export interface ValueSum {
+  readonly value: string;
+  readonly n: number;
+}
+
+/**
+ * The stored source that ranks a list for a range, or null when neither holds a complete day: the
+ * one the spec names, or the other when that holds none (`browser` also yields when the edge holds
+ * more complete days).
+ */
+export function rankingSource(
+  spec: BreakdownSpec,
+  edge: SourceDays,
+  browser: SourceDays,
+): string | null {
+  const hasEdge = spec.edge !== null && edge.complete > 0;
+  const hasBrowser = spec.browser !== null && browser.complete > 0;
+  const browserFirst = spec.rank === "browser" ? browser.complete >= edge.complete : !hasEdge;
+  return (
+    (browserFirst && hasBrowser ? spec.browser : null) ??
+    (hasEdge ? spec.edge : null) ??
+    (hasBrowser ? spec.browser : null)
+  );
 }
 
 /** One complete day of a stored breakdown and what it holds for one value. */
@@ -807,12 +848,8 @@ export function openReadStore(dataDir: string): ReportingStore {
       const browser = { complete: browserDays.complete, sampled: browserDays.sampled };
       const hasEdge = spec.edge !== null && edge.complete > 0;
       const hasBrowser = spec.browser !== null && browser.complete > 0;
-      const browserFirst = spec.rank === "browser" ? browser.complete >= edge.complete : !hasEdge;
       // The source that ranks the values: the one the spec names, or the other when that has none.
-      const ranking =
-        (browserFirst && hasBrowser ? spec.browser : null) ??
-        (hasEdge ? spec.edge : null) ??
-        (hasBrowser ? spec.browser : null);
+      const ranking = rankingSource(spec, edge, browser);
       if (ranking === null) return { edge, browser, rows: [], other: null };
 
       const spanDays = (Date.parse(to) - Date.parse(from)) / DAY_MS;
@@ -1036,6 +1073,35 @@ export function openReadStore(dataDir: string): ReportingStore {
         sampled: d.sampled === 1,
         n: counts.get(d.day) ?? null,
       }));
+    },
+
+    sourceDays(site, name, from, to) {
+      const r = db.query(SOURCE_DAYS_SQL).get(site, name, from, to) as {
+        complete: number;
+        sampled: number;
+      };
+      return { complete: r.complete, sampled: r.sampled === 1 };
+    },
+
+    topValues(site, name, from, to, limit) {
+      const skipped = (
+        db.query(INCOMPLETE_DAYS_SQL).all(site, name, from, to) as { day: string }[]
+      ).map((r) => r.day);
+      const skipping = skipped.length > 0;
+      const byValue = (Date.parse(to) - Date.parse(from)) / DAY_MS >= BY_VALUE_FROM_DAYS;
+      return db
+        .query(topValuesSql(byValue, true, skipping))
+        .all(site, name, from, to, skipping ? JSON.stringify(skipped) : null, limit) as ValueSum[];
+    },
+
+    valueSums(site, name, values, from, to) {
+      if (values.length === 0) return [];
+      const skipped = (
+        db.query(INCOMPLETE_DAYS_SQL).all(site, name, from, to) as { day: string }[]
+      ).map((r) => r.day);
+      return db
+        .query(SOURCE_VALUES_SQL)
+        .all(site, name, from, to, JSON.stringify(skipped), JSON.stringify(values)) as ValueSum[];
     },
 
     close() {
