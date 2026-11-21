@@ -8,11 +8,21 @@ svg { max-width: 100%; height: auto; }
 .scroll { overflow-x: auto; }
 .bar { fill: currentColor; }
 .bar.estimate { opacity: 0.55; }
+em.own { font-style: italic; }
 .bar.seg { stroke: Canvas; }
 .bar.seg.c2xx { fill-opacity: 0.3; }
 .bar.seg.c3xx { fill-opacity: 0.5; }
 .bar.seg.c4xx { fill-opacity: 0.75; }
 .bar.seg.cother { fill-opacity: 0.15; }
+.bar.seg.s0 { fill-opacity: 1; }
+.bar.seg.s1 { fill-opacity: 0.85; }
+.bar.seg.s2 { fill-opacity: 0.7; }
+.bar.seg.s3 { fill-opacity: 0.58; }
+.bar.seg.s4 { fill-opacity: 0.46; }
+.bar.seg.s5 { fill-opacity: 0.36; }
+.bar.seg.s6 { fill-opacity: 0.27; }
+.bar.seg.s7 { fill-opacity: 0.19; }
+.bar.seg.s8 { fill-opacity: 0.12; }
 .bar.zero { stroke: currentColor; }
 .bar.partial { stroke: currentColor; stroke-dasharray: 2 2; fill-opacity: 0.5; }
 .bar.seg.partial { stroke: currentColor; stroke-dasharray: 2 2; }

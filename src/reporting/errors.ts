@@ -32,7 +32,7 @@ const ROW_KEY: Readonly<Record<StatusClass, "s2xx" | "s3xx" | "s4xx" | "s5xx" | 
   other: "sOther",
 };
 
-interface Section {
+export interface Section {
   readonly markup: SafeHtml;
   readonly estimate: boolean;
 }
@@ -40,7 +40,12 @@ interface Section {
 export const NOT_DUE_NOTE = "No whole UTC day is due yet in this range.";
 
 /** The note of a section with nothing to show: nothing due yet, unavailable on the plan, or no data. */
-function emptyNote(store: ReportingStore, dataset: string, site: string, due: number): string {
+export function emptyNote(
+  store: ReportingStore,
+  dataset: string,
+  site: string,
+  due: number,
+): string {
   if (due === 0) return NOT_DUE_NOTE;
   return datasetUnavailable(store, dataset, site, true) ? UNAVAILABLE_NOTE : NO_DATA_NOTE;
 }
@@ -102,7 +107,7 @@ ${renderClassTable({
   };
 }
 
-function pathSection(
+export function pathSection(
   store: ReportingStore,
   site: string,
   window: { from: string; to: string; due: number },
@@ -112,6 +117,8 @@ function pathSection(
     readonly name: string;
     readonly dataset: string;
     readonly empty: string;
+    /** A sentence shown above the table when the list has rows. */
+    readonly note?: string;
   },
 ): Section {
   const result = store.breakdown(site, window.from, window.to, {
@@ -133,11 +140,14 @@ function pathSection(
   }
   const partial = days < window.due;
   const estimate = result.edge.sampled;
-  const notes = partial
-    ? [
-        `Partial: Cloudflare edge data covers ${days} of ${window.due} days of this range that are due.`,
-      ]
-    : [];
+  const notes = [
+    ...(list.note === undefined ? [] : [list.note]),
+    ...(partial
+      ? [
+          `Partial: Cloudflare edge data covers ${days} of ${window.due} days of this range that are due.`,
+        ]
+      : []),
+  ];
   const body =
     result.rows.length === 0
       ? html`<p>${list.empty}</p>\n`
