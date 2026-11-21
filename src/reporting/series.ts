@@ -1,0 +1,217 @@
+// Plain functions: no I/O. Buckets stored rows into points; a bucket with no row is a gap, not zero (R39).
+import { hourIso } from "../collection/store";
+import { DAY_MS, HOUR_MS } from "../collection/window";
+import type { Resolution, Span } from "./range";
+
+export interface Point {
+  /** `2024-01-15T03:00:00Z`, `2024-01-15` or `2024-01`. */
+  readonly key: string;
+  readonly label: string;
+  /** Null: nothing stored for this bucket. */
+  readonly value: number | null;
+  /** R41: a sampled day lies in this bucket. */
+  readonly estimate: boolean;
+  /** R39: some, not all, of the hours that are due in this bucket are stored. */
+  readonly partial: boolean;
+  /** R39: the whole bucket lies at or after the last whole hour: not collected yet, not a gap. */
+  readonly pending: boolean;
+}
+
+export const NO_DATA = "no data";
+export const NOT_YET = "not yet collected";
+
+const KEY_LENGTH: Readonly<Record<Resolution, number>> = { hour: 20, day: 10, month: 7 };
+
+/** The length of a bucket key, which is what the store groups by. */
+export function keyLength(resolution: Resolution): number {
+  return KEY_LENGTH[resolution];
+}
+
+function labelOf(key: string, resolution: Resolution): string {
+  return resolution === "hour" ? `${key.slice(0, 10)} ${key.slice(11, 16)}` : key;
+}
+
+/** Every bucket key from `start` up to, not including, `end`, oldest first. */
+export function bucketKeys(span: Span, resolution: Resolution): string[] {
+  const keys: string[] = [];
+  const [from, to] = [span.start.getTime(), span.end.getTime()];
+  if (resolution === "month") {
+    let year = span.start.getUTCFullYear();
+    let month = span.start.getUTCMonth();
+    while (Date.UTC(year, month, 1) < to) {
+      keys.push(`${String(year).padStart(4, "0")}-${String(month + 1).padStart(2, "0")}`);
+      month++;
+      if (month === 12) {
+        month = 0;
+        year++;
+      }
+    }
+    return keys;
+  }
+  const step = resolution === "hour" ? HOUR_MS : DAY_MS;
+  for (let t = from; t < to; t += step) {
+    const iso = hourIso(new Date(t));
+    keys.push(resolution === "hour" ? iso : iso.slice(0, 10));
+  }
+  return keys;
+}
+
+/** The hours a bucket should hold within `[from, to)`: whole hours, none when `to` is not after `from`. */
+export function expectedHours(key: string, resolution: Resolution, from: Date, to: Date): number {
+  let start: number;
+  let end: number;
+  if (resolution === "hour") {
+    start = Date.parse(key);
+    end = start + HOUR_MS;
+  } else if (resolution === "day") {
+    start = Date.parse(`${key}T00:00:00Z`);
+    end = start + DAY_MS;
+  } else {
+    const [year, month] = [Number(key.slice(0, 4)), Number(key.slice(5, 7))];
+    start = Date.UTC(year, month - 1, 1);
+    end = Date.UTC(year, month, 1);
+  }
+  const hours = (Math.min(end, to.getTime()) - Math.max(start, from.getTime())) / HOUR_MS;
+  return Math.max(0, Math.round(hours));
+}
+
+/** A month the range start or end cuts: its figure covers only part of the month. */
+function monthIsCut(key: string, span: Span): boolean {
+  const [year, month] = [Number(key.slice(0, 4)), Number(key.slice(5, 7))];
+  return (
+    Date.UTC(year, month - 1, 1) < span.start.getTime() ||
+    Date.UTC(year, month, 1) > span.end.getTime()
+  );
+}
+
+/**
+ * `values` and `hours` (the stored hours behind each value) by bucket key; `estimateDays` are
+ * `YYYY-MM-DD` days built from sampled rows. With `dueEnd` (the last whole hour), a bucket with
+ * fewer stored hours than are due is partial, and one with none due is pending.
+ */
+export function buildPoints(
+  span: Span,
+  resolution: Resolution,
+  values: ReadonlyMap<string, number>,
+  estimateDays: ReadonlySet<string>,
+  hours?: ReadonlyMap<string, number>,
+  dueEnd?: Date,
+): Point[] {
+  const length = resolution === "month" ? 7 : 10;
+  const prefixes = new Set([...estimateDays].map((d) => d.slice(0, length)));
+  const limit =
+    dueEnd === undefined ? span.end : new Date(Math.min(span.end.getTime(), dueEnd.getTime()));
+  return bucketKeys(span, resolution).map((key) => {
+    const value = values.get(key);
+    const cut = resolution === "month" && monthIsCut(key, span);
+    const expected =
+      hours === undefined ? undefined : expectedHours(key, resolution, span.start, limit);
+    const stored = hours?.get(key);
+    return {
+      key,
+      label: labelOf(key, resolution),
+      value: value === undefined ? null : value,
+      estimate: prefixes.has(key.slice(0, length)),
+      partial:
+        value !== undefined &&
+        (cut || (expected !== undefined && stored !== undefined && stored < expected)),
+      pending: value === undefined && expected === 0,
+    };
+  });
+}
+
+/** Fixed grouping, whatever the locale. */
+export function formatNumber(value: number): string {
+  return String(Math.trunc(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+}
+
+/** R39, R41: a gap reads "no data", never 0; an estimate carries its mark; a partial one says so. */
+export function formatValue(value: number | null, estimate: boolean, partial = false): string {
+  if (value === null) return NO_DATA;
+  const number = formatNumber(value);
+  if (estimate) return `~${number} (${partial ? "estimate, partial" : "estimate"})`;
+  return partial ? `${number} (partial)` : number;
+}
+
+export function formatPoint(point: Point): string {
+  return point.pending ? NOT_YET : formatValue(point.value, point.estimate, point.partial);
+}
+
+export type MeasureKey = "visits" | "pageViews" | "requests";
+type Sums = Readonly<Record<MeasureKey, number>>;
+
+export interface HourFigures extends Sums {
+  /** `2024-01-15T03:00:00Z`. */
+  readonly key: string;
+}
+
+export interface Paired {
+  /** The hours of the current range that are due. */
+  readonly dueUnits: number;
+  /** The due hours stored in both ranges, at the same offset from each start. */
+  readonly pairs: number;
+  readonly current: Sums;
+  readonly previous: Sums;
+}
+
+const MEASURE_KEYS = ["visits", "pageViews", "requests"] as const;
+
+/**
+ * R29: unit i of the current range is paired with unit i of the preceding one, `shiftMs` (the
+ * distance between the two starts) earlier. Only hours stored in both enter the sums.
+ */
+export function pairHours(
+  current: readonly HourFigures[],
+  previous: readonly HourFigures[],
+  shiftMs: number,
+  dueUnits: number,
+): Paired {
+  const earlier = new Map(previous.map((r) => [hourIso(new Date(Date.parse(r.key) + shiftMs)), r]));
+  const now = { visits: 0, pageViews: 0, requests: 0 };
+  const then = { visits: 0, pageViews: 0, requests: 0 };
+  let pairs = 0;
+  for (const row of current) {
+    const other = earlier.get(row.key);
+    if (other === undefined) continue;
+    pairs++;
+    for (const m of MEASURE_KEYS) {
+      now[m] += row[m];
+      then[m] += other[m];
+    }
+  }
+  return { dueUnits, pairs, current: now, previous: then };
+}
+
+/**
+ * R29: the change over the paired units. Words when there is no earlier data, or when fewer than
+ * half of the due units pair up; `partial` is true when any due unit was left out.
+ */
+export function pairedChange(
+  paired: Paired,
+  measure: MeasureKey,
+  hasCurrent: boolean,
+  hasEarlier: boolean,
+): { readonly text: string; readonly partial: boolean } {
+  if (!hasEarlier) return { text: "no earlier data", partial: false };
+  if (!hasCurrent) return { text: NO_DATA, partial: false };
+  if (paired.pairs === 0 || paired.pairs * 2 < paired.dueUnits) {
+    return { text: "incomplete data", partial: false };
+  }
+  const text = changeText(paired.current[measure], paired.previous[measure]);
+  return { text, partial: paired.pairs < paired.dueUnits };
+}
+
+/** R29: the change against the preceding range, as text. */
+export function changeText(
+  current: number | null,
+  previous: number | null,
+  incomplete = false,
+): string {
+  if (previous === null) return "no earlier data";
+  if (incomplete) return "incomplete data";
+  if (previous === 0) return "n/a";
+  if (current === null) return NO_DATA;
+  const text = ((Math.abs(current - previous) / previous) * 100).toFixed(1);
+  if (text === "0.0") return "0.0%";
+  return `${current > previous ? "+" : "-"}${text}%`;
+}

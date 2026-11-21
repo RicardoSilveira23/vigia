@@ -1,0 +1,317 @@
+// The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
+import { hourIso } from "../collection/store";
+import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
+import { renderChart, renderTable } from "./chart";
+import { dueEnd } from "./due";
+import { html, type SafeHtml } from "./escape";
+import { type Resolution, type ResolvedRange, resolutionForDays, resolveRange } from "./range";
+import type { ReportingStore } from "./read-store";
+import type { Query } from "./rules";
+import {
+  buildPoints,
+  formatValue,
+  type HourFigures,
+  keyLength,
+  type Point,
+  pairedChange,
+  pairHours,
+} from "./series";
+
+type OkQuery = Extract<Query, { ok: true }>;
+
+export const ESTIMATE_NOTE = "Estimates are marked ~ and (estimate).";
+
+const MEASURES = [
+  { key: "visits", label: "Visits" },
+  { key: "pageViews", label: "Page views" },
+  { key: "requests", label: "Requests" },
+] as const;
+
+const ZONE_MEASURES = [
+  { key: "requests", label: "Requests" },
+  { key: "pageViews", label: "Page views" },
+  { key: "uniques", label: "Uniques" },
+] as const;
+
+const RANGE_LINKS = [
+  { range: "24h", label: "24 hours" },
+  { range: "7d", label: "7 days" },
+  { range: "30d", label: "30 days" },
+  { range: "90d", label: "90 days" },
+  { range: "12m", label: "12 months" },
+  { range: "all", label: "All" },
+] as const;
+
+const NOUN: Readonly<Record<Resolution, string>> = { hour: "hour", day: "day", month: "month" };
+const PERIOD: Readonly<Record<Resolution, string>> = {
+  hour: "Hour (UTC)",
+  day: "Day (UTC)",
+  month: "Month (UTC)",
+};
+
+export function sitePath(site: string): string {
+  return `/site/${encodeURIComponent(site.toWellFormed())}`;
+}
+
+/** The query string that keeps the range in a link; the default range needs none. */
+export function rangeQuery(query: OkQuery): string {
+  if (query.range === "30d") return "";
+  if (query.range === "custom") return `?range=custom&from=${query.from}&to=${query.to}`;
+  return `?range=${query.range}`;
+}
+
+/** R31: the ranges as links, the current one marked, and a form for custom dates. */
+export function renderRangeNav(path: string, query: OkQuery): SafeHtml {
+  return html`<nav aria-label="Range">
+${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}"${query.range === r.range ? html` aria-current="page"` : null}>${r.label}</a>\n`)}</nav>
+<form method="get" action="${path}">
+<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
+<label>To <input type="date" name="to" value="${query.to ?? ""}" required></label>
+<button type="submit">Show custom range</button>
+</form>`;
+}
+
+function describeSpan(range: ResolvedRange): string {
+  return `${hourIso(range.start)} up to, not including, ${hourIso(range.end)}`;
+}
+
+function series(
+  title: string,
+  caption: string,
+  measure: string,
+  resolution: Resolution,
+  points: readonly Point[],
+): SafeHtml {
+  return html`<h3>${measure}</h3>
+${renderChart({
+  title: `${title} per ${NOUN[resolution]}`,
+  description: `Bar chart of ${caption}, one bar per ${NOUN[resolution]}. The same figures follow as a table.`,
+  points,
+})}
+${renderTable({ caption: `${title} per ${NOUN[resolution]}`, period: PERIOD[resolution], measure, points })}
+`;
+}
+
+interface SiteTraffic {
+  readonly estimate: boolean;
+  readonly markup: SafeHtml;
+}
+
+/** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
+function markChange(text: string, estimate: boolean, partial: boolean): string {
+  if (!/^[+-]?\d/.test(text)) return text;
+  if (estimate) return `~${text} (${partial ? "estimate, partial" : "estimate"})`;
+  return partial ? `${text} (partial)` : text;
+}
+
+function siteTraffic(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): SiteTraffic {
+  // The totals cover the whole hours that have passed; the change only the hours that are due (R29, R39).
+  const dueHour = dueEnd(now, "hour");
+  const dueEndAt = new Date(Math.min(range.end.getTime(), floorHour(now).getTime()));
+  const elapsed = Math.max(0, dueEndAt.getTime() - range.start.getTime());
+  const elapsedHours = elapsed / HOUR_MS;
+  const dueLimit = new Date(Math.min(range.end.getTime(), dueHour.getTime()));
+  const dueHours = Math.max(0, (dueLimit.getTime() - range.start.getTime()) / HOUR_MS);
+  const rows = store.hourlySeries(site, range.start, range.end, keyLength(range.resolution));
+  const estimateDays = new Set(store.estimateDays(site, range.start, range.end));
+  const current = elapsed > 0 ? store.hourlyTotal(site, range.start, dueEndAt) : null;
+  const before = range.previous === null ? null : range.previous.start;
+  const beforeEnd = before === null ? null : new Date(before.getTime() + elapsed);
+  const previous =
+    before === null || beforeEnd === null || elapsed === 0
+      ? null
+      : store.hourlyTotal(site, before, beforeEnd);
+  const previousEstimate =
+    before !== null &&
+    beforeEnd !== null &&
+    previous !== null &&
+    store.estimateDays(site, before, beforeEnd).length > 0;
+  const previousIncomplete = previous !== null && previous.hours < elapsedHours;
+  const nowHours: readonly HourFigures[] =
+    dueHours > 0 ? store.hourlySeries(site, range.start, dueLimit, 20) : [];
+  const thenHours: readonly HourFigures[] =
+    before !== null && dueHours > 0
+      ? store.hourlySeries(site, before, new Date(before.getTime() + dueHours * HOUR_MS), 20)
+      : [];
+  const paired = pairHours(
+    nowHours,
+    thenHours,
+    before === null ? 0 : range.start.getTime() - before.getTime(),
+    dueHours,
+  );
+  const currentPartial = current !== null && nowHours.length < dueHours;
+  let estimate = false;
+  const summary: SafeHtml[] = [];
+  const charts: SafeHtml[] = [];
+  for (const m of MEASURES) {
+    const values = new Map(rows.map((r) => [r.key, r[m.key]]));
+    const hours = new Map(rows.map((r) => [r.key, r.hours]));
+    const points = buildPoints(range, range.resolution, values, estimateDays, hours, dueHour);
+    const total = current === null ? null : current[m.key];
+    const isEstimate = total !== null && points.some((p) => p.estimate && p.value !== null);
+    estimate ||= isEstimate;
+    const earlier = previous === null ? null : previous[m.key];
+    const none = range.previous === null ? "no preceding range" : null;
+    const figure = pairedChange(paired, m.key, total !== null, earlier !== null);
+    const change = markChange(figure.text, isEstimate || previousEstimate, figure.partial);
+    summary.push(
+      html`<tr><th scope="row">${m.label}</th><td>${formatValue(total, isEstimate, currentPartial)}</td><td>${none ?? formatValue(earlier, previousEstimate, previousIncomplete)}</td><td>${none ?? change}</td></tr>
+`,
+    );
+    charts.push(
+      series(
+        `${m.label}, ${site}`,
+        `${m.label.toLowerCase()} for ${site}`,
+        m.label,
+        range.resolution,
+        points,
+      ),
+    );
+  }
+  estimate ||= previousEstimate;
+  const markup = html`<div class="scroll">
+<table>
+<caption>Summary for ${site}</caption>
+<thead><tr><th scope="col">Measure</th><th scope="col">This range</th><th scope="col">Preceding range</th><th scope="col">Change</th></tr></thead>
+<tbody>
+${summary}</tbody>
+</table>
+</div>
+${charts}`;
+  return { estimate, markup };
+}
+
+function dayOf(date: Date): string {
+  return hourIso(date).slice(0, 10);
+}
+
+/**
+ * R30: the whole-zone days of the range that lie before any per-site data. They start no earlier
+ * than the oldest stored zone day and end today, which bounds the section whatever the range is.
+ */
+function zoneSection(
+  store: ReportingStore,
+  range: ResolvedRange,
+  firstSiteDay: string | null,
+  now: Date,
+): SafeHtml | null {
+  const afterLast = dayOf(
+    new Date(Date.parse(`${dayOf(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS),
+  );
+  const afterToday = dayOf(new Date(Date.parse(`${dayOf(now)}T00:00:00Z`) + DAY_MS));
+  let stop = firstSiteDay !== null && firstSiteDay < afterLast ? firstSiteDay : afterLast;
+  if (afterToday < stop) stop = afterToday;
+  let from = dayOf(range.start);
+  if (stop <= from) return null;
+  const earliest = store.earliestZoneDay();
+  if (earliest === null) {
+    return html`<section id="zone">
+<h2>Whole zone, before per-site data</h2>
+<p>No whole-zone data stored.</p>
+</section>`;
+  }
+  if (earliest > from) from = earliest;
+  if (stop <= from) return null;
+  const span = { start: new Date(`${from}T00:00:00Z`), end: new Date(`${stop}T00:00:00Z`) };
+  const rows = store.zoneSeries(from, stop);
+  // R31: the section's own span sets its resolution; a day is the finest a zone figure has.
+  const days = (span.end.getTime() - span.start.getTime()) / DAY_MS;
+  const resolution: Resolution = resolutionForDays(days) === "month" ? "month" : "day";
+  const length = resolution === "month" ? 7 : 10;
+  const dueDay = dueEnd(now, "day");
+  const charts = ZONE_MEASURES.map((m) => {
+    const values = new Map<string, number>();
+    const stored = new Map<string, number>();
+    for (const r of rows) {
+      const key = r.day.slice(0, length);
+      values.set(key, (values.get(key) ?? 0) + r[m.key]);
+      stored.set(key, (stored.get(key) ?? 0) + 24);
+    }
+    const points = buildPoints(span, resolution, values, new Set(), stored, dueDay);
+    return series(
+      `${m.label}, whole zone`,
+      `${m.label.toLowerCase()} for the whole zone`,
+      m.label,
+      resolution,
+      points,
+    );
+  });
+  return html`<section id="zone">
+<h2>Whole zone, before per-site data</h2>
+<p>These totals, one per ${NOUN[resolution]}, are for the whole zone, not for one site. They cover the days from ${from} up to, not including, ${stop}, before per-site figures begin.</p>
+${charts}</section>`;
+}
+
+function estimateNote(estimate: boolean): SafeHtml | null {
+  return estimate ? html`<p>${ESTIMATE_NOTE}</p>\n` : null;
+}
+
+/** The oldest per-site hour of the sites, and with `all` the oldest zone day too. */
+function earliestOf(
+  store: ReportingStore,
+  sites: readonly string[],
+  withZone: boolean,
+): Date | null {
+  const found = sites.map((s) => store.earliestHour(s));
+  if (withZone) found.push(store.earliestZoneDay());
+  const present = found.filter((v): v is string => v !== null).map((v) => Date.parse(v));
+  return present.length === 0 ? null : new Date(Math.min(...present));
+}
+
+export function renderOverview(
+  store: ReportingStore,
+  sites: readonly string[],
+  query: OkQuery,
+  now: Date,
+  rangeText: string,
+): { readonly main: SafeHtml; readonly script: boolean } {
+  const range = resolveRange(
+    query,
+    now,
+    query.range === "all" || query.range === "custom" ? earliestOf(store, sites, true) : null,
+  );
+  const firstSite = earliestOf(store, sites, false);
+  const blocks = sites.map((site) => ({ site, traffic: siteTraffic(store, site, range, now) }));
+  const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
+  const estimate = blocks.some((b) => b.traffic.estimate);
+  const main = html`<h1>Overview</h1>
+<p>Range: ${rangeText}</p>
+<p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
+${renderRangeNav("/", query)}
+${estimateNote(estimate)}${blocks.map(
+  (b) => html`<section>
+<h2><a href="${sitePath(b.site)}${rangeQuery(query)}">${b.site}</a></h2>
+${b.traffic.markup}</section>
+`,
+)}${zone}
+<p><a href="/status">Collection status</a></p>`;
+  return { main, script: true };
+}
+
+export function renderSiteTraffic(
+  store: ReportingStore,
+  site: string,
+  query: OkQuery,
+  now: Date,
+  rangeText: string,
+): { readonly main: SafeHtml; readonly script: boolean } {
+  const range = resolveRange(
+    query,
+    now,
+    query.range === "all" || query.range === "custom" ? earliestOf(store, [site], false) : null,
+  );
+  const traffic = siteTraffic(store, site, range, now);
+  const main = html`<h1>${site}</h1>
+<p>Range: ${rangeText}</p>
+<p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
+${renderRangeNav(sitePath(site), query)}
+${estimateNote(traffic.estimate)}<section id="traffic">
+<h2>Traffic</h2>
+${traffic.markup}</section>`;
+  return { main, script: true };
+}

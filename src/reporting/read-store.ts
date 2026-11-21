@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { join } from "node:path";
 import { dayIso, hourIso, STORE_FILE } from "../collection/store";
-import { DAY_MS, floorDay, floorHour, HOUR_MS } from "../collection/window";
+import { DAY_MS, HOUR_MS } from "../collection/window";
+import { dueEnd } from "./due";
 
 /** The last successful run of a dataset, and what that run recorded as unavailable (R13). */
 export interface SuccessSummary {
@@ -46,8 +47,62 @@ export interface ReportingStore {
   runSummary(dataset: string): RunSummary;
   /** Null when the dataset has no stored time series to check. */
   gaps(dataset: string, now: Date, configured?: readonly string[]): GapReport | null;
+  /** One site's stored hours from `from` up to, not including, `to`, summed per bucket key (R29). */
+  hourlySeries(site: string, from: Date, to: Date, keyLength: number): SeriesRow[];
+  /** The sum over a range, or null when no hour of the site is stored in it. */
+  hourlyTotal(site: string, from: Date, to: Date): TrafficFigures | null;
+  /** The oldest stored hour of a site (ISO), or null. */
+  earliestHour(site: string): string | null;
+  /** The oldest stored whole day of the zone series, or null. */
+  earliestZoneDay(): string | null;
+  /** The zone series for the days `from` up to, not including, `to` (`YYYY-MM-DD`), whole days only. */
+  zoneSeries(from: string, to: string): ZoneRow[];
+  /**
+   * The days of a site in the range built from sampled rows: a day with any sampled row in an
+   * edge-derived breakdown. Hourly rows carry no flag of their own, so this stands in for it.
+   */
+  estimateDays(site: string, from: Date, to: Date): string[];
   close(): void;
 }
+
+export interface TrafficFigures {
+  /** How many stored hours these figures add up (R39). */
+  readonly hours: number;
+  readonly visits: number;
+  readonly pageViews: number;
+  readonly requests: number;
+}
+
+export interface SeriesRow extends TrafficFigures {
+  readonly key: string;
+}
+
+export interface ZoneRow {
+  readonly day: string;
+  readonly requests: number;
+  readonly pageViews: number;
+  readonly uniques: number;
+}
+
+/** `GROUP BY 1` is the bucket key: the hour, day or month prefix of the stored hour. */
+export const SERIES_SQL = `
+SELECT substr(hour, 1, ?4) AS key, SUM(visits) AS visits, SUM(page_views) AS pageViews,
+       SUM(requests) AS requests,
+       COUNT(*) AS hours
+FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3 GROUP BY 1 ORDER BY 1
+`;
+
+export const TOTAL_SQL = `
+SELECT COUNT(*) AS n, SUM(visits) AS visits, SUM(page_views) AS pageViews, SUM(requests) AS requests
+FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3
+`;
+
+/** The breakdowns listed are the edge-derived ones, where Cloudflare samples. */
+export const ESTIMATE_SQL = `
+SELECT DISTINCT day FROM daily_days
+WHERE site = ?1 AND sampled = 1 AND breakdown IN ('path', 'country', 'status', 'cache', 'user_agent', 'path_404', 'path_5xx') AND day >= ?2 AND day <= ?3
+ORDER BY day
+`;
 
 export const MAX_GAP_RANGES = 20;
 
@@ -167,11 +222,8 @@ export function openReadStore(dataDir: string): ReportingStore {
       const seconds = (unit: string) => Math.floor(Date.parse(unit) / 1000);
       const format = (t: number) =>
         hourly ? hourIso(new Date(t * 1000)) : dayIso(new Date(t * 1000));
-      // The newest unit that must be stored: collection runs hourly and fetches a day when the
-      // next run finds it ended, so the last two hours and the last two days are not yet due.
-      const lastDue =
-        (hourly ? floorHour(now).getTime() - 2 * HOUR_MS : floorDay(now).getTime() - 2 * DAY_MS) /
-        1000;
+      // The newest unit that must be stored is the one before the end of what is due (see `dueEnd`).
+      const lastDue = (dueEnd(now, hourly ? "hour" : "day").getTime() - stepSeconds * 1000) / 1000;
 
       const own = sourceOf(source);
       const scopes = db.query(SCOPES_SQL).all(own.kind, own.breakdown) as {
@@ -230,6 +282,51 @@ export function openReadStore(dataDir: string): ReportingStore {
         unit: hourly ? "hour" : "day",
         empty: configured.filter((scope) => !stored.has(scope)),
       };
+    },
+
+    hourlySeries(site, from, to, keyLength) {
+      return db.query(SERIES_SQL).all(site, hourIso(from), hourIso(to), keyLength) as SeriesRow[];
+    },
+
+    hourlyTotal(site, from, to) {
+      const row = db.query(TOTAL_SQL).get(site, hourIso(from), hourIso(to)) as {
+        n: number;
+        visits: number;
+        pageViews: number;
+        requests: number;
+      };
+      return row.n === 0
+        ? null
+        : { hours: row.n, visits: row.visits, pageViews: row.pageViews, requests: row.requests };
+    },
+
+    earliestHour(site) {
+      const row = db.query("SELECT MIN(hour) AS v FROM hourly_totals WHERE site = ?").get(site) as {
+        v: string | null;
+      };
+      return row.v;
+    },
+
+    earliestZoneDay() {
+      const row = db.query("SELECT MIN(day) AS v FROM zone_daily WHERE complete = 1").get() as {
+        v: string | null;
+      };
+      return row.v;
+    },
+
+    zoneSeries(from, to) {
+      return db
+        .query(
+          `SELECT day, requests, page_views AS pageViews, uniques FROM zone_daily
+           WHERE complete = 1 AND day >= ?1 AND day < ?2 ORDER BY day`,
+        )
+        .all(from, to) as ZoneRow[];
+    },
+
+    estimateDays(site, from, to) {
+      const last = dayIso(new Date(to.getTime() - 1));
+      const rows = db.query(ESTIMATE_SQL).all(site, dayIso(from), last) as { day: string }[];
+      return rows.map((r) => r.day);
     },
 
     close() {

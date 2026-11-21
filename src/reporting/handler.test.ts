@@ -21,12 +21,13 @@ async function get(path: string, options?: Parameters<typeof request>[1]) {
 
 const ROUTES = ["/", "/site/example.com", "/status", "/health", "/nothing-here"];
 
+/** Inline scripts: those without a `src`. */
 function scriptElements(markup: string): number {
   let count = 0;
   new HTMLRewriter()
     .on("script", {
-      element() {
-        count++;
+      element(element) {
+        if (element.getAttribute("src") === null) count++;
       },
     })
     .transform(new Response(markup));
@@ -121,7 +122,7 @@ describe("status page", () => {
     expect(body).not.toContain("\u0000");
     expect(scriptElements(body)).toBe(0);
     // The page keeps one title, one main and one h1: nothing the values held opened an element.
-    expect(await elementCount(body, "title")).toBe(1);
+    expect(await elementCount(body, "head > title")).toBe(1);
     expect(await elementCount(body, "main")).toBe(1);
     expect(await elementCount(body, "h1")).toBe(1);
   });
@@ -148,7 +149,7 @@ describe("status page", () => {
     expect(body).toContain(`<h1>${shown}</h1>`);
     expect(body).toContain(`<title>${shown} - Vigia</title>`);
     expect(scriptElements(body)).toBe(0);
-    expect(await elementCount(body, "title")).toBe(1);
+    expect(await elementCount(body, "head > title")).toBe(1);
   });
 });
 
@@ -281,7 +282,7 @@ describe("methods", () => {
     const files = readdirSync(here).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts"));
     expect(files).toContain("read-store.ts");
     for (const file of files) {
-      if (file === "test-support.ts") continue;
+      if (file === "test-support.ts" || file === "seed.ts") continue;
       const source = readFileSync(join(here, file), "utf8");
       expect(source).not.toMatch(
         /\b(INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|REPLACE\s+INTO|VACUUM|ATTACH)\b/,
@@ -293,7 +294,7 @@ describe("methods", () => {
 });
 
 describe("response headers", () => {
-  const CSP = "default-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+  const CSP = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 
   function expectHeaders(response: Response): void {
     expect(response.headers.get("content-security-policy")).toBe(CSP);
@@ -351,7 +352,10 @@ describe("response headers", () => {
   test("R53: a page uses no inline script or style, so the policy needs no exception", async () => {
     for (const path of ["/", "/site/example.com", "/status"]) {
       const { body } = await get(path);
-      expect(body).not.toMatch(/<script|<style|\sstyle=|\son[a-z]+=/i);
+      // A script is allowed only as a same-origin file: never one with a body.
+      expect(body).not.toMatch(/<style|\sstyle=|\son[a-z]+=/i);
+      expect(body).not.toMatch(/<script(?![^>]*\ssrc="\/assets\/)/i);
+      expect(body).not.toMatch(/<script[^>]*>[^<]/i);
     }
   });
 });
@@ -428,6 +432,6 @@ describe("pages", () => {
     for (const link of overview.matchAll(/(?:href|src)="([^"]*)"/g)) {
       expect(link[1]).toMatch(/^\/(?!\/)/);
     }
-    expect(await elementCount(overview, "script, link, img, iframe, form")).toBe(0);
+    expect(await elementCount(overview, "img, iframe")).toBe(0);
   });
 });
