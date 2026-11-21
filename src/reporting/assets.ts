@@ -160,6 +160,25 @@ main > section > .scroll thead th { background: var(--bg); }
 #needs-a-look summary { display: flex; align-items: center; min-height: 44px; padding: 0 16px; cursor: pointer; }
 #needs-a-look summary:hover { background: var(--hover); }
 #needs-a-look .calm { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
+.sites { margin: 8px 0 0; padding: 0; list-style: none; }
+.sites li + li { margin-top: 8px; }
+.site-head { display: none; }
+.site-row { display: grid; grid-template-columns: minmax(0, 1fr) 128px; grid-template-areas: "name status" "visits series" "change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+.site-row:hover { background: var(--hover); }
+.site-row .c-name { grid-area: name; font-weight: 600; }
+.site-row .c-status { grid-area: status; display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.site-row .c-visits { grid-area: visits; font-size: 17px; font-weight: 600; line-height: 1.25; }
+.site-row .c-change { grid-area: change; font-size: 13px; font-weight: 600; }
+.site-row .c-series { grid-area: series; grid-row: 2 / 4; }
+.prev { color: var(--muted); font-size: 13px; font-weight: 400; white-space: nowrap; }
+.c-change.up::before { content: "\\2197\\a0"; }
+.c-change.down::before { content: "\\2198\\a0"; }
+.c-change.flat::before { content: "\\2192\\a0"; }
+.c-pv, .c-req, .c-err, .c-lcp { display: none; }
+svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: auto; }
+.spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.spark .now { stroke: var(--accent); }
+.spark .then { stroke: var(--neutral); stroke-dasharray: 3 3; }
 .state { flex: none; width: 10px; height: 10px; }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
@@ -214,6 +233,14 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 @media (min-width: 1000px) {
   nav[aria-label="Range"] { display: inline-grid; grid-template-columns: repeat(6, auto); margin-right: 16px; vertical-align: middle; }
   main > form { display: inline-flex; align-items: center; vertical-align: middle; }
+  .site-row, .site-head { display: grid; grid-template-columns: minmax(0, 1fr) 116px 112px 76px 120px 80px 84px 64px 56px; grid-template-areas: none; align-items: center; gap: 0 12px; }
+  .site-head { margin-bottom: 4px; padding: 0 17px; color: var(--muted); font-size: 13px; }
+  .site-row .c-name, .site-row .c-status, .site-row .c-visits, .site-row .c-change, .site-row .c-series { grid-area: auto; grid-row: auto; }
+  .site-row .c-pv, .site-row .c-req, .site-row .c-err, .site-row .c-lcp { display: block; }
+  .site-head .c-pv, .site-head .c-req, .site-head .c-err, .site-head .c-lcp { display: block; }
+  .c-visits, .c-pv, .c-req, .c-err, .c-lcp { text-align: right; }
+  .site-row .prev { display: block; }
+  svg.spark[role="img"] { width: 120px; }
   .card { display: grid; grid-template-columns: minmax(0, 1fr) 272px; grid-template-rows: auto auto auto auto 24px; column-gap: 24px; }
   .card > h3 { grid-area: 1 / 1; }
   .card > .sub { grid-area: 2 / 1; }
@@ -228,7 +255,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 `;
 
 /** Shows the label a bar already carries; it computes no figure. */
-export const SCRIPT = `for (const svg of document.querySelectorAll("svg[role=img]")) {
+export const SCRIPT = `for (const svg of document.querySelectorAll("svg[role=img]:not(.spark)")) {
   const readout = document.createElement("p");
   readout.className = "readout";
   svg.insertAdjacentElement("afterend", readout);
