@@ -12,6 +12,27 @@ const FIXTURES = join(import.meta.dir, "../../tests/fixtures/cloudflare");
 
 export const SITES = ["example.com", "blog.example.com"] as const;
 
+/** The tag of the first site in browser tests; the second site has none unless a test gives it one. */
+export const TAG = "b".repeat(32);
+export const OTHER_TAG = "d".repeat(32);
+/** The tag the recorded probe fixtures carry. */
+export const RECORDED_TAG = "c".repeat(32);
+
+/** The test configuration with browser-analytics tags on the first site, and optionally the second. */
+export function browserConfig(
+  dataDir: string,
+  tags: readonly (string | undefined)[] = [TAG],
+): Config {
+  const base = testConfig(dataDir);
+  return {
+    ...base,
+    sites: base.sites.map((site, i) => {
+      const tag = tags[i];
+      return tag === undefined ? site : { ...site, browserAnalyticsTag: tag };
+    }),
+  };
+}
+
 export function testConfig(dataDir: string): Config {
   return {
     zoneTag: "0".repeat(32),
@@ -55,6 +76,8 @@ export interface Call {
   readonly host: string | undefined;
   /** The action filter of a security rules query. */
   readonly action: string | undefined;
+  /** The browser-analytics tag a browser query filters by. */
+  readonly siteTag: string | undefined;
   readonly start: string;
   readonly end: string;
 }
@@ -92,6 +115,31 @@ function wrap(groups: unknown[]) {
   return { data: { viewer: { zones: [{ t: groups }] } }, errors: null };
 }
 
+function wrapAccount(groups: unknown[]) {
+  return { data: { viewer: { accounts: [{ t: groups }] } }, errors: null };
+}
+
+function accountSettings(options: CloudflareOptions): unknown {
+  const body = read("settings-account.json") as {
+    data: { viewer: { accounts: { settings: Record<string, Record<string, unknown>> }[] } };
+  };
+  const all = body.data.viewer.accounts[0]?.settings ?? {};
+  const missing = options.accountMissingFields ?? [];
+  for (const found of Object.values(all)) {
+    if (options.accountMaxDuration !== undefined) found.maxDuration = options.accountMaxDuration;
+    if (missing.length > 0 && Array.isArray(found.availableFields)) {
+      found.availableFields = found.availableFields.filter(
+        (field: unknown) => !missing.includes(String(field)),
+      );
+    }
+  }
+  for (const name of options.accountDisabledDatasets ?? []) {
+    const found = all[name];
+    if (found !== undefined) found.enabled = false;
+  }
+  return body;
+}
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status });
 }
@@ -109,6 +157,43 @@ export interface CloudflareOptions {
   security?: SecurityOptions;
   /** Datasets the zone settings report as disabled. */
   disabledDatasets?: readonly string[];
+  /** Field names (as `quantiles_pageLoadTimeP75`) the account settings leave out of every dataset. */
+  accountMissingFields?: readonly string[];
+  /** The longest period (seconds) the account settings allow per query, for every dataset. */
+  accountMaxDuration?: number;
+  /** Datasets the account settings report as disabled. */
+  accountDisabledDatasets?: readonly string[];
+  browser?: BrowserOptions;
+}
+
+export interface BrowserOptions {
+  /** The breakdowns hold this many distinct values, with counts of 1 to 3. */
+  distinct?: number;
+  /** Adds paths with a query string and a fragment, and one of 2,000 characters. */
+  oddPaths?: boolean;
+  /** Adds referrers that are full URLs, with a path, a query string and credentials. */
+  urlReferrers?: boolean;
+  sampleInterval?: number;
+  /** Answers from the recorded probe fixtures instead of from the formulas. */
+  recorded?: boolean;
+  /** Answers for these tags with an error in the body, as for a tag the account does not know. */
+  rejectTags?: readonly string[];
+  /** Answers with HTTP 503 for these tags. */
+  failTags?: readonly string[];
+  /** Answers a one-row-per-day query with as many rows as its limit. */
+  overLimit?: boolean;
+  /** Answers a breakdown with every value, ignoring the limit in the query. */
+  overBreakdown?: boolean;
+  /** The totals of this date (YYYY-MM-DD) hold a negative count. */
+  malformedDay?: string;
+  /** The first group of a totals answer carries this as its date. */
+  badDate?: string;
+  /** Answers these operations (as "BrowserPageLoad") with an error in the body that is not about access. */
+  errorOperations?: readonly string[];
+  /** Answers every browser query for these tags with an error in the body that is not about access. */
+  errorTags?: readonly string[];
+  /** No browser data at all on this date (YYYY-MM-DD). */
+  silentDay?: string;
 }
 
 export interface SecurityOptions {
@@ -309,6 +394,174 @@ function dailyAnswer(
   return groups;
 }
 
+const RECORDED: Record<string, string> = {
+  BrowserTotals: "rum-pageloads.json",
+  BrowserPaths: "rum-paths.json",
+  BrowserReferrers: "rum-referrers.json",
+  BrowserCountries: "rum-countries.json",
+  BrowserVitals: "rum-web-vitals.json",
+  BrowserPageLoad: "rum-page-load-time.json",
+};
+
+/** The page views the fake holds for a tag and a whole UTC day. */
+export function browserPageViews(tag: string, day: string, options: BrowserOptions = {}): number {
+  if (day === options.silentDay) return 0;
+  if (options.distinct !== undefined) {
+    return many("x", options.distinct).reduce((n, slice) => n + slice.count, 0);
+  }
+  const index = Math.floor(Date.parse(day) / DAY_MS);
+  return 20 + (index % 5) + (tag.charCodeAt(0) % 7) * 10;
+}
+
+/** The values of a breakdown the fake holds for a tag and day. */
+export function browserSlices(
+  operation: string,
+  tag: string,
+  day: string,
+  options: BrowserOptions = {},
+): Slice[] {
+  const total = browserPageViews(tag, day, options);
+  if (total === 0) return [];
+  const prefixes: Record<string, string> = {
+    BrowserPaths: "/p/",
+    BrowserReferrers: "ref",
+    BrowserCountries: "C",
+  };
+  if (options.distinct !== undefined) {
+    return many(prefixes[operation] ?? "", options.distinct).map((slice) =>
+      operation === "BrowserReferrers" ? { ...slice, value: `${slice.value}.example.com` } : slice,
+    );
+  }
+  const extras: Slice[] = [];
+  if (operation === "BrowserPaths" && options.oddPaths) {
+    extras.push(
+      { value: "/search?q=first&token=abc", count: 3 },
+      { value: "/search?q=second", count: 2 },
+      { value: "/page#section", count: 1 },
+      { value: `/${"x".repeat(1999)}`, count: 1 },
+    );
+  }
+  if (operation === "BrowserReferrers" && options.urlReferrers) {
+    extras.push(
+      { value: "https://User:Secret@Referrer.Example.com:8443/some/page?token=abc#top", count: 3 },
+      { value: "referrer.example.com/other?x=1", count: 2 },
+      { value: "https://", count: 1 },
+    );
+  }
+  const left = total - extras.reduce((n, slice) => n + slice.count, 0);
+  const parts: Record<string, readonly (readonly [string, number])[]> = {
+    BrowserPaths: [
+      ["/", 0.5],
+      ["/about/", 0.3],
+      ["/first-post/", 0],
+    ],
+    BrowserReferrers: [
+      ["news.example.com", 0.5],
+      ["", 0.2],
+      ["search.example.net", 0],
+    ],
+    BrowserCountries: [
+      ["PT", 0.6],
+      ["US", 0.3],
+      ["DE", 0],
+    ],
+  };
+  return [...split(left, parts[operation] ?? []), ...extras];
+}
+
+/** The percentiles the fake holds for a tag and day. */
+export function browserQuantiles(tag: string, day: string): Record<string, number> {
+  const k = (Math.floor(Date.parse(day) / DAY_MS) % 5) + (tag.charCodeAt(0) % 7);
+  return {
+    largestContentfulPaintP75: 1_300_000 + k * 1000,
+    interactionToNextPaintP75: 48_000 + k,
+    cumulativeLayoutShiftP75: 0.02 + k / 1000,
+    pageLoadTimeP75: 2_100_000 + k * 1000,
+  };
+}
+
+function browserAnswer(
+  operation: string,
+  query: string,
+  variables: { siteTag?: string; startDate?: string; endDate?: string },
+  options: BrowserOptions,
+): unknown[] {
+  const tag = variables.siteTag ?? "";
+  const first = variables.startDate ?? "";
+  const last = variables.endDate ?? "";
+  const limit = Number(/limit: (\d+)/.exec(query)?.[1] ?? "0");
+  const recorded = RECORDED[operation];
+  if (options.recorded && recorded !== undefined) {
+    const body = read(recorded) as {
+      data: { viewer: { accounts: { t: { dimensions: Record<string, string> }[] }[] } };
+    };
+    return (body.data.viewer.accounts[0]?.t ?? [])
+      .filter(
+        (g) =>
+          g.dimensions.siteTag === tag &&
+          (g.dimensions.date ?? "") >= first &&
+          (g.dimensions.date ?? "") <= last,
+      )
+      .map((g) =>
+        // Cloudflare answers with the sampling interval when the query asks for it; the recorded
+        // page load answer was probed without it.
+        query.includes("sampleInterval") && !("avg" in g)
+          ? { ...g, avg: { sampleInterval: 1 } }
+          : g,
+      );
+  }
+  const avg = { sampleInterval: options.sampleInterval ?? 1 };
+  const groups: unknown[] = [];
+  const days: string[] = [];
+  for (let d = Date.parse(first); d <= Date.parse(last); d += DAY_MS) {
+    days.push(new Date(d).toISOString().slice(0, 10));
+  }
+  if (operation === "BrowserTotals") {
+    for (const date of days) {
+      const count = browserPageViews(tag, date, options);
+      if (count === 0) continue;
+      groups.push({
+        count: date === options.malformedDay ? -1 : count,
+        avg,
+        sum: { visits: Math.floor(count / 2) },
+        dimensions: { date: groups.length === 0 && options.badDate ? options.badDate : date },
+      });
+    }
+    while (options.overLimit && groups.length < limit) groups.push(groups[0] ?? groups.length);
+    return groups;
+  }
+  if (operation === "BrowserVitals" || operation === "BrowserPageLoad") {
+    const wanted = Object.keys(browserQuantiles(tag, first)).filter((name) => query.includes(name));
+    for (const date of days) {
+      if (date === options.silentDay) continue;
+      const all = browserQuantiles(tag, date);
+      const quantiles = Object.fromEntries(wanted.map((name) => [name, all[name]]));
+      groups.push({
+        count: 12,
+        ...(query.includes("sampleInterval") ? { avg } : {}),
+        quantiles,
+        dimensions: { date },
+      });
+    }
+    while (options.overLimit && groups.length < limit) groups.push(groups[0] ?? groups.length);
+    return groups;
+  }
+  const dimensions: Record<string, string> = {
+    BrowserPaths: "requestPath",
+    BrowserReferrers: "refererHost",
+    BrowserCountries: "countryName",
+  };
+  const dimension = dimensions[operation];
+  if (dimension === undefined) return [];
+  const slices = browserSlices(operation, tag, first, options).sort(
+    (a, b) => b.count - a.count || String(a.value).localeCompare(String(b.value)),
+  );
+  for (const slice of options.overBreakdown ? slices : slices.slice(0, limit)) {
+    groups.push({ count: slice.count, dimensions: { date: first, [dimension]: slice.value } });
+  }
+  return groups;
+}
+
 /** The rules and counts the fake holds per action: three rules block, two act otherwise. */
 export function securityRuleCounts(
   action: string,
@@ -388,26 +641,47 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
         hosts?: string[];
         host?: string;
         action?: string;
+        siteTag?: string;
+        startDate?: string;
+        endDate?: string;
       };
     };
     if (body.query.includes("SettingsZone"))
       return Promise.resolve(json(200, zoneSettings(options)));
     if (body.query.includes("SettingsAccount")) {
-      return Promise.resolve(json(200, read("settings-account.json")));
+      return Promise.resolve(json(200, accountSettings(options)));
     }
     const operation = /query (\w+)/.exec(body.query)?.[1] ?? "unknown";
-    const start = body.variables.start ?? "";
-    const end = body.variables.end ?? "";
+    const start = body.variables.start ?? body.variables.startDate ?? "";
+    const end = body.variables.end ?? body.variables.endDate ?? "";
     calls.push({
       operation,
       query: body.query,
       hosts: body.variables.hosts,
       host: body.variables.host,
       action: body.variables.action,
+      siteTag: body.variables.siteTag,
       start,
       end,
     });
     if (options.failStart === start) return Promise.resolve(json(401, {}));
+    if (operation.startsWith("Browser")) {
+      const browser = options.browser ?? {};
+      const tag = body.variables.siteTag ?? "";
+      if (browser.failTags?.includes(tag)) return Promise.resolve(json(503, {}));
+      if (browser.rejectTags?.includes(tag)) {
+        // The answer of a tag the account has no access to.
+        const message = "account does not have access to the path";
+        const errors = [{ message, path: null, extensions: { code: "authz" } }];
+        return Promise.resolve(json(200, { data: null, errors }));
+      }
+      if (browser.errorTags?.includes(tag) || browser.errorOperations?.includes(operation)) {
+        const errors = [{ message: "unknown field", path: null, extensions: {} }];
+        return Promise.resolve(json(200, { data: null, errors }));
+      }
+      const answer = browserAnswer(operation, body.query, body.variables, browser);
+      return Promise.resolve(json(200, wrapAccount(answer)));
+    }
     if (operation === "SecurityRules" || operation === "SecurityPaths") {
       const answer = securityAnswer(operation, body.query, body.variables, options.security ?? {});
       return Promise.resolve(json(200, wrap(answer)));

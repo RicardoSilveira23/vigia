@@ -18,5 +18,13 @@ export { canRun, discoverLimits } from "./limits";
 export type { Scheduler } from "./scheduler";
 export { RUN_INTERVAL_MS, startScheduler } from "./scheduler";
 export type { Shape } from "./shape";
-export type { DailyDay, DailyRow, HourlyRow, RunLogEntry, Store } from "./store";
+export type {
+  BrowserTotalsRow,
+  BrowserVitalsRow,
+  DailyDay,
+  DailyRow,
+  HourlyRow,
+  RunLogEntry,
+  Store,
+} from "./store";
 export { openStore, SchemaTooNewError, StoreFormatError } from "./store";

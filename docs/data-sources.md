@@ -121,4 +121,5 @@ than 365 days back. A zone returns rows only from the day it was added.
 - `cacheStatus` and `securityAction` values other than those seen (no challenges and no stale
   cache hits occurred during the probe).
 - No 5xx responses occurred, so the row shape of `http-paths-5xx` is taken from the 404 query.
-- The time unit of the browser-analytics quantiles is inferred, not documented.
+- The time unit of the browser-analytics quantiles is inferred, not documented. The collector stores
+  them as returned, in columns named `_us_unconfirmed`; CLS has no unit.
