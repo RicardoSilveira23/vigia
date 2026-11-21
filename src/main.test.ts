@@ -1,7 +1,12 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdirSync, readFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { startApp } from "./app";
+import { FakeClock } from "./collection/fakes";
+import { STORE_FILE } from "./collection/store";
 
 const MAIN = join(import.meta.dir, "main.ts");
 const EXAMPLE_CONFIG = join(import.meta.dir, "..", "config.example.json");
@@ -63,17 +68,49 @@ function expectNoMarkers(out: { stdout: string; stderr: string }): void {
 }
 
 describe("entry point", () => {
+  // The program now keeps running and calls Cloudflare, so a start that succeeds is exercised
+  // in this process, with a fetch that fails and a clock that never waits.
+  async function startInProcess(settings: Record<string, string>) {
+    const lines: string[] = [];
+    const clock = new FakeClock();
+    const result = startApp({
+      env: settings,
+      readTextFile: (path) => readFileSync(path, "utf8"),
+      fetch: () => Promise.reject(new Error(VALUE_MARKER)),
+      clock,
+      log: (line) => lines.push(line),
+    });
+    if (result.ok) await result.stop();
+    return { result, lines };
+  }
+
   test("R1: starts with settings given only through the environment", async () => {
-    const out = await run(validSettings());
-    expect(out.code).toBe(0);
-    expect(out.stdout).toContain("configuration is valid");
-    expectNoMarkers(out);
+    const { result, lines } = await startInProcess(validSettings());
+    expect(result.ok).toBe(true);
+    expect(lines).toContain("configuration is valid");
+    expect(lines.join(" ")).not.toContain(TOKEN_MARKER);
+    expect(lines.join(" ")).not.toContain(VALUE_MARKER);
   });
 
   test("R1: accepts the token from the file named by VIGIA_CF_TOKEN_FILE", async () => {
     const { VIGIA_CF_TOKEN: _direct, ...rest } = validSettings();
-    const out = await run({ ...rest, VIGIA_CF_TOKEN_FILE: tokenPath });
-    expect(out.code).toBe(0);
+    const { result, lines } = await startInProcess({ ...rest, VIGIA_CF_TOKEN_FILE: tokenPath });
+    expect(result.ok).toBe(true);
+    expect(lines.join(" ")).not.toContain(TOKEN_MARKER);
+  });
+
+  test("R22: a store from a newer version makes the program exit non-zero, unmodified", async () => {
+    const dataDir = join(dir, "newer");
+    mkdirSync(dataDir);
+    const file = join(dataDir, STORE_FILE);
+    const db = new Database(file, { create: true });
+    db.exec("CREATE TABLE later (x INTEGER); PRAGMA user_version = 999;");
+    db.close();
+    const before = readFileSync(file);
+    const out = await run({ ...validSettings(), VIGIA_DATA: dataDir });
+    expect(out.code).not.toBe(0);
+    expect(out.stderr).toContain("VIGIA_DATA");
+    expect(Buffer.compare(readFileSync(file), before)).toBe(0);
     expectNoMarkers(out);
   });
 
