@@ -265,9 +265,9 @@ ${listed.map((r) => html`<tr><th scope="row">${ownLabel(r.label)}</th><td>${cell
 }
 
 /**
- * R42: whether the last successful vitals run recorded one metric as not provided, either for every
- * site ("LCP unavailable: ...") or for this site ("<site>: LCP, INP, CLS unavailable (...)"). The
- * run log keeps the notes of one run joined with "; ".
+ * R42: whether the last successful vitals run recorded one metric as not provided: for every site
+ * ("LCP unavailable: ..."), for this site ("<site>: LCP, INP, CLS unavailable (...)"), or the whole
+ * site ("<site>: unavailable (...)"). The run log keeps the notes of one run joined with "; ".
  */
 export function metricRefused(notes: string | null, site: string, runLabel: string): boolean {
   if (notes === null) return false;
@@ -275,6 +275,7 @@ export function metricRefused(notes: string | null, site: string, runLabel: stri
   return notes.split("; ").some((note) => {
     if (note.startsWith(`${runLabel} unavailable: `)) return true;
     if (!note.startsWith(prefix)) return false;
+    if (note.startsWith(`${prefix}unavailable (`)) return true;
     const end = note.indexOf(" unavailable (", prefix.length);
     return end >= 0 && note.slice(prefix.length, end).split(", ").includes(runLabel);
   });
@@ -289,14 +290,26 @@ function vitalsSection(
 ): Section {
   const days = window.due === 0 ? [] : store.vitalsDays(site, window.from, window.to);
   const hasValue = days.some((d) => METRICS.some((m) => m.pick(d) !== null));
+  const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
+  const refused = (m: Metric) => metricRefused(runNotes, site, m.runLabel);
   if (!hasValue) {
     const notes: string[] = [];
     if (window.due === 0) notes.push(NOT_DUE_NOTE);
-    else {
-      if (datasetUnavailable(store, "browser_vitals", site, true)) notes.push(UNAVAILABLE_NOTE);
-      else if (!store.hasBreakdown(site, "browser_vitals")) notes.push(NO_VITALS_NOTE);
-      else notes.push(NO_DATA_NOTE);
-    }
+    else if (datasetUnavailable(store, "browser_vitals", site, true)) notes.push(UNAVAILABLE_NOTE);
+    else if (METRICS.some(refused)) {
+      // Some metrics are not provided and the others have nothing in this range: say which is which.
+      return {
+        estimate: false,
+        markup: html`<section id="vitals">
+<h2>Web vitals</h2>
+${METRICS.map(
+  (m) => html`<h3>${m.label}</h3>
+<p>${refused(m) ? UNAVAILABLE_NOTE : NO_DATA_NOTE}</p>
+`,
+)}</section>`,
+      };
+    } else if (!store.hasBreakdown(site, "browser_vitals")) notes.push(NO_VITALS_NOTE);
+    else notes.push(NO_DATA_NOTE);
     return {
       estimate: false,
       markup: html`<section id="vitals">
@@ -313,10 +326,9 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
   };
   const dueDay = dueEnd(now, "day");
   let estimate = false;
-  const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
   const blocks = METRICS.map((m) => {
     const measured = days.some((d) => m.pick(d) !== null);
-    if (!measured && metricRefused(runNotes, site, m.runLabel)) {
+    if (!measured && refused(m)) {
       return html`<h3>${m.label}</h3>
 <p>${UNAVAILABLE_NOTE}</p>
 `;
