@@ -65,6 +65,31 @@ export function normalizePath(path: string): string {
   return truncate(cut === -1 ? path : path.slice(0, cut));
 }
 
+/** The key of a breakdown value Cloudflare reports as empty (no referrer, no country). */
+export const NONE = "(none)";
+
+/**
+ * The host of a referrer, lowercase and cut to length (R18, R19): never a scheme, user, port, path,
+ * query or fragment. An empty value is `NONE`. A value that holds no usable host is undefined, and
+ * its count falls into "other".
+ */
+export function referrerHost(raw: string): string | undefined {
+  const value = raw.trim();
+  if (value === "") return NONE;
+  const authority = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[/?#]/, 1)[0] ?? "";
+  const host = authority
+    .slice(authority.lastIndexOf("@") + 1)
+    .replace(/:\d*$/, "")
+    .replace(/\.$/, "")
+    .toLowerCase();
+  // Only the characters of a hostname (or a bracketed IPv6 literal) are kept: anything else, such as
+  // markup, an escape or a stray separator, is not a host.
+  if (!/^(?:[a-z0-9.-]+|\[[0-9a-f:.]+\])$/.test(host)) return undefined;
+  // "...", "-" and the like are no host either.
+  if (!/[a-z0-9]/.test(host)) return undefined;
+  return truncate(host);
+}
+
 export interface Entry {
   readonly value: string;
   readonly requests: number;

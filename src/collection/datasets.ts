@@ -1,13 +1,17 @@
 import type { Config } from "../config";
+import { BROWSER_DATASETS } from "./browser";
 import type { AnalyticsClient } from "./client";
 import type { Clock } from "./clock";
 import { DAILY_DATASETS } from "./daily";
 import { hourlyTotals } from "./hourly";
-import { discoverLimits, type ScopeLimits } from "./limits";
+import { type DiscoveredLimits, discoverLimits, type ScopeLimits } from "./limits";
 import { SECURITY_DATASETS } from "./security";
 import type { Store } from "./store";
 
-export type DatasetResult = { readonly ok: true } | { readonly ok: false; readonly reason: string };
+export type DatasetResult =
+  /** `unavailable` lists what a successful run skipped, for the run log (R13). */
+  | { readonly ok: true; readonly unavailable?: readonly string[] }
+  | { readonly ok: false; readonly reason: string };
 
 export interface DatasetContext {
   readonly client: AnalyticsClient;
@@ -17,6 +21,8 @@ export interface DatasetContext {
   readonly now: Date;
   /** The zone's limits, read once per run and shared by the datasets. */
   zoneLimits(): Promise<ScopeLimits>;
+  /** The account's limits, read in the same call as the zone's. */
+  accountLimits(): Promise<ScopeLimits>;
 }
 
 export interface Dataset {
@@ -25,7 +31,12 @@ export interface Dataset {
 }
 
 /** Later datasets are added here, one line each. */
-export const DATASETS: readonly Dataset[] = [hourlyTotals, ...DAILY_DATASETS, ...SECURITY_DATASETS];
+export const DATASETS: readonly Dataset[] = [
+  hourlyTotals,
+  ...DAILY_DATASETS,
+  ...SECURITY_DATASETS,
+  ...BROWSER_DATASETS,
+];
 
 export interface RunDeps {
   readonly client: AnalyticsClient;
@@ -45,19 +56,21 @@ export async function runDatasets(
   deps: RunDeps,
 ): Promise<DatasetOutcome[]> {
   const now = deps.clock.now();
-  let limits: Promise<ScopeLimits> | undefined;
+  let limits: Promise<DiscoveredLimits> | undefined;
+  const discovered = () => {
+    limits ??= discoverLimits(deps.client, {
+      zoneTag: deps.config.zoneTag,
+      accountTag: deps.config.accountTag,
+    });
+    return limits;
+  };
   const context: DatasetContext = {
     client: deps.client,
     store: deps.store,
     config: deps.config,
     now,
-    zoneLimits: () => {
-      limits ??= discoverLimits(deps.client, {
-        zoneTag: deps.config.zoneTag,
-        accountTag: deps.config.accountTag,
-      }).then((found) => found.zone);
-      return limits;
-    },
+    zoneLimits: () => discovered().then((found) => found.zone),
+    accountLimits: () => discovered().then((found) => found.account),
   };
   const outcomes: DatasetOutcome[] = [];
   for (const dataset of datasets) {
@@ -76,7 +89,12 @@ export async function runDatasets(
       startedAt: startedAt.toISOString(),
       endedAt: endedAt.toISOString(),
       outcome: result.ok ? "ok" : "failed",
-      reason: result.ok ? null : result.reason,
+      // A successful run that skipped something (R13) keeps what it skipped as its reason.
+      reason: result.ok
+        ? result.unavailable === undefined || result.unavailable.length === 0
+          ? null
+          : result.unavailable.join("; ")
+        : result.reason,
     });
     outcomes.push({ dataset: dataset.name, result });
   }

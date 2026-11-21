@@ -101,6 +101,8 @@ describe("source rules", () => {
       "function replaceHourlyPeriod",
       "function replaceDailyPeriod",
       "function replaceSecurityPeriod",
+      "function replaceBrowserTotalsPeriod",
+      "function replaceBrowserVitalsPeriod",
     ];
     const found: string[] = [];
     for (const { name, text } of sourceFiles()) {

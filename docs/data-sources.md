@@ -101,6 +101,9 @@ Raw sampled events (`firewallEventsAdaptive`, with `ruleId`, `action`, `clientRe
   interactionToNextPaintP75 cumulativeLayoutShiftP75 }` (`rum-web-vitals`).
 - Page load time: `rumPerformanceEventsAdaptiveGroups`, `quantiles { pageLoadTimeP75 }`
   (`rum-page-load-time`).
+- Every query also filters by `requestHost`, because sites may share one tag. The host filter on
+  the two vitals datasets is unverified (they were not probed); if Cloudflare rejects it there,
+  the dataset fails visibly.
 - Times appear to be in microseconds (judged from their size; the schema does not say). CLS has
   no unit.
 
@@ -121,4 +124,5 @@ than 365 days back. A zone returns rows only from the day it was added.
 - `cacheStatus` and `securityAction` values other than those seen (no challenges and no stale
   cache hits occurred during the probe).
 - No 5xx responses occurred, so the row shape of `http-paths-5xx` is taken from the 404 query.
-- The time unit of the browser-analytics quantiles is inferred, not documented.
+- The time unit of the browser-analytics quantiles is inferred, not documented. The collector stores
+  them as returned, in columns named `_us_unconfirmed`; CLS has no unit.

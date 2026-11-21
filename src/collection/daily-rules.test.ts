@@ -3,8 +3,10 @@ import {
   capBreakdown,
   type Entry,
   MAX_VALUE_CHARS,
+  NONE,
   normalizePath,
   planDays,
+  referrerHost,
   truncate,
 } from "./daily-rules";
 import { dayKey } from "./store";
@@ -169,5 +171,52 @@ describe("capBreakdown", () => {
       true,
     );
     expect(capBreakdown([entry("a", 1, true), entry("a", 1)], 5).kept[0]?.sampled).toBe(true);
+  });
+});
+
+describe("referrerHost", () => {
+  test("R18: a host stays a lowercase host and an empty value gets an explicit key", () => {
+    expect(referrerHost("News.Example.com")).toBe("news.example.com");
+    expect(referrerHost("")).toBe(NONE);
+    expect(referrerHost("   ")).toBe(NONE);
+  });
+
+  test("R18: a URL is reduced to its host, without scheme, credentials, port, path, query or fragment", () => {
+    expect(referrerHost("https://User:Pw@Ref.Example.com:8443/a/b?q=1#top")).toBe(
+      "ref.example.com",
+    );
+    expect(referrerHost("ref.example.com/a?b=c")).toBe("ref.example.com");
+    expect(referrerHost("ref.example.com?x=1")).toBe("ref.example.com");
+    expect(referrerHost("ref.example.com#frag")).toBe("ref.example.com");
+    expect(referrerHost("user@ref.example.com")).toBe("ref.example.com");
+  });
+
+  test("R18: a value with no host in it is dropped", () => {
+    expect(referrerHost("https://")).toBeUndefined();
+    expect(referrerHost("/just/a/path")).toBeUndefined();
+    expect(referrerHost("two words")).toBeUndefined();
+    for (const odd of [
+      "<script>alert(1)<",
+      "javascript:alert(1)",
+      "example.com%2fa%3fq=1",
+      "ref.example.com;jsessionid=abc123",
+    ]) {
+      expect(referrerHost(odd)).toBeUndefined();
+    }
+    expect(referrerHost("[::1]:8080")).toBe("[::1]");
+  });
+
+  test("R18: one trailing dot is stripped and a value without a letter or digit is no host", () => {
+    expect(referrerHost("ref.example.com.")).toBe("ref.example.com");
+    expect(referrerHost("https://Ref.Example.com.:8443/a")).toBe("ref.example.com");
+    expect(referrerHost("ref.example.com..")).toBe("ref.example.com.");
+    for (const odd of ["...", "-", ".", "-.-", "https://.../x"]) {
+      expect(referrerHost(odd)).toBeUndefined();
+    }
+  });
+
+  test("R19: a host is cut to 512 code points", () => {
+    const host = referrerHost("h".repeat(600));
+    expect(Array.from(host ?? "").length).toBe(MAX_VALUE_CHARS);
   });
 });

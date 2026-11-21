@@ -53,7 +53,32 @@ export interface SecurityRuleRow {
   readonly sampled: boolean;
 }
 
-/** One dataset in one run (R17). `reason` is null on success. */
+/** Browser-measured page views and visits for one site and day (R8). */
+export interface BrowserTotalsRow {
+  readonly site: string;
+  readonly day: string;
+  readonly pageViews: number;
+  readonly visits: number;
+  readonly sampled: boolean;
+}
+
+/**
+ * The 75th percentiles of one site and day (R8). A value is null when Cloudflare did not offer it
+ * (R13) or reported nothing for the day. The timings are stored exactly as Cloudflare returns
+ * them. Their unit is not documented and looks like microseconds, so the names say "unconfirmed";
+ * nothing here converts them. CLS has no unit.
+ */
+export interface BrowserVitalsRow {
+  readonly site: string;
+  readonly day: string;
+  readonly lcpP75UsUnconfirmed: number | null;
+  readonly inpP75UsUnconfirmed: number | null;
+  readonly clsP75: number | null;
+  readonly pageLoadP75UsUnconfirmed: number | null;
+  readonly sampled: boolean;
+}
+
+/** One dataset in one run (R17). `reason` is null when the run skipped nothing. */
 export interface RunLogEntry {
   readonly dataset: string;
   readonly startedAt: string;
@@ -98,7 +123,23 @@ export interface Store {
     days: readonly DailyDay[],
     replace: DailyReplacement | undefined,
   ): void;
+  /** Writes the browser totals and their day markers (under `breakdown`) in one transaction (R16). */
+  writeBrowserTotals(
+    breakdown: string,
+    rows: readonly BrowserTotalsRow[],
+    days: readonly DailyDay[],
+    replace: DailyReplacement | undefined,
+  ): void;
+  /** Writes the browser vitals and their day markers (under `breakdown`) in one transaction (R16). */
+  writeBrowserVitals(
+    breakdown: string,
+    rows: readonly BrowserVitalsRow[],
+    days: readonly DailyDay[],
+    replace: DailyReplacement | undefined,
+  ): void;
   logRun(entry: RunLogEntry): void;
+  readBrowserTotals(): BrowserTotalsRow[];
+  readBrowserVitals(): BrowserVitalsRow[];
   readSecurityRules(): SecurityRuleRow[];
   readHourly(): HourlyRow[];
   readDaily(): { rows: StoredDailyRow[]; days: StoredDailyDay[] };
@@ -164,6 +205,25 @@ export const MIGRATIONS: readonly string[] = [
      PRIMARY KEY (site, day, action, rule)
    ) WITHOUT ROWID;
    PRAGMA user_version = 3;`,
+  `CREATE TABLE browser_totals (
+     site TEXT NOT NULL,
+     day TEXT NOT NULL,
+     page_views INTEGER NOT NULL,
+     visits INTEGER NOT NULL,
+     sampled INTEGER NOT NULL,
+     PRIMARY KEY (site, day)
+   ) WITHOUT ROWID;
+   CREATE TABLE browser_vitals (
+     site TEXT NOT NULL,
+     day TEXT NOT NULL,
+     lcp_p75_us_unconfirmed REAL,
+     inp_p75_us_unconfirmed REAL,
+     cls_p75 REAL,
+     page_load_p75_us_unconfirmed REAL,
+     sampled INTEGER NOT NULL,
+     PRIMARY KEY (site, day)
+   ) WITHOUT ROWID;
+   PRAGMA user_version = 4;`,
 ];
 
 export const STORE_FILE = "vigia.sqlite";
@@ -247,6 +307,38 @@ function replaceDailyPeriod(db: Database, breakdown: string, replace: DailyRepla
 function replaceSecurityPeriod(db: Database, breakdown: string, replace: DailyReplacement): void {
   for (const { site, day } of replace.days) {
     db.run("DELETE FROM security_rules WHERE site = ? AND day = ?", [site, day]);
+    db.run("DELETE FROM daily_days WHERE breakdown = ? AND site = ? AND day = ?", [
+      breakdown,
+      site,
+      day,
+    ]);
+  }
+}
+
+/** The replacement of R12 for the browser totals; a DELETE like the ones above (R21). */
+function replaceBrowserTotalsPeriod(
+  db: Database,
+  breakdown: string,
+  replace: DailyReplacement,
+): void {
+  for (const { site, day } of replace.days) {
+    db.run("DELETE FROM browser_totals WHERE site = ? AND day = ?", [site, day]);
+    db.run("DELETE FROM daily_days WHERE breakdown = ? AND site = ? AND day = ?", [
+      breakdown,
+      site,
+      day,
+    ]);
+  }
+}
+
+/** The replacement of R12 for the browser vitals; a DELETE like the ones above (R21). */
+function replaceBrowserVitalsPeriod(
+  db: Database,
+  breakdown: string,
+  replace: DailyReplacement,
+): void {
+  for (const { site, day } of replace.days) {
+    db.run("DELETE FROM browser_vitals WHERE site = ? AND day = ?", [site, day]);
     db.run("DELETE FROM daily_days WHERE breakdown = ? AND site = ? AND day = ?", [
       breakdown,
       site,
@@ -436,7 +528,146 @@ export function openStore(dataDir: string, migrations: readonly string[] = MIGRA
     },
   );
 
+  const writeTotals = db.transaction(
+    (
+      breakdown: string,
+      rows: readonly BrowserTotalsRow[],
+      days: readonly DailyDay[],
+      replace?: DailyReplacement,
+    ) => {
+      if (replace !== undefined) replaceBrowserTotalsPeriod(db, breakdown, replace);
+      const replaced = new Set(replace?.days.map((d) => dayKey(d.site, d.day)));
+      const inPeriod = (site: string, day: string) => replaced.has(dayKey(site, day));
+      const insertRow = db.prepare(
+        "INSERT INTO browser_totals (site, day, page_views, visits, sampled) VALUES (?, ?, ?, ?, ?)",
+      );
+      const ignoreRow = db.prepare(
+        "INSERT OR IGNORE INTO browser_totals (site, day, page_views, visits, sampled) VALUES (?, ?, ?, ?, ?)",
+      );
+      const insertDay = db.prepare(
+        "INSERT INTO daily_days (site, day, breakdown, total, sampled, complete) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      const ignoreDay = db.prepare(
+        "INSERT OR IGNORE INTO daily_days (site, day, breakdown, total, sampled, complete) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      try {
+        for (const r of rows) {
+          (inPeriod(r.site, r.day) ? insertRow : ignoreRow).run(
+            r.site,
+            r.day,
+            r.pageViews,
+            r.visits,
+            r.sampled ? 1 : 0,
+          );
+        }
+        for (const d of days) {
+          (inPeriod(d.site, d.day) ? insertDay : ignoreDay).run(
+            d.site,
+            d.day,
+            breakdown,
+            d.total,
+            d.sampled ? 1 : 0,
+            d.complete ? 1 : 0,
+          );
+        }
+      } finally {
+        insertRow.finalize();
+        ignoreRow.finalize();
+        insertDay.finalize();
+        ignoreDay.finalize();
+      }
+    },
+  );
+
+  const writeVitals = db.transaction(
+    (
+      breakdown: string,
+      rows: readonly BrowserVitalsRow[],
+      days: readonly DailyDay[],
+      replace?: DailyReplacement,
+    ) => {
+      if (replace !== undefined) replaceBrowserVitalsPeriod(db, breakdown, replace);
+      const replaced = new Set(replace?.days.map((d) => dayKey(d.site, d.day)));
+      const inPeriod = (site: string, day: string) => replaced.has(dayKey(site, day));
+      const insertRow = db.prepare(
+        `INSERT INTO browser_vitals
+           (site, day, lcp_p75_us_unconfirmed, inp_p75_us_unconfirmed, cls_p75,
+            page_load_p75_us_unconfirmed, sampled)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const ignoreRow = db.prepare(
+        `INSERT OR IGNORE INTO browser_vitals
+           (site, day, lcp_p75_us_unconfirmed, inp_p75_us_unconfirmed, cls_p75,
+            page_load_p75_us_unconfirmed, sampled)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      );
+      const insertDay = db.prepare(
+        "INSERT INTO daily_days (site, day, breakdown, total, sampled, complete) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      const ignoreDay = db.prepare(
+        "INSERT OR IGNORE INTO daily_days (site, day, breakdown, total, sampled, complete) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      try {
+        for (const r of rows) {
+          (inPeriod(r.site, r.day) ? insertRow : ignoreRow).run(
+            r.site,
+            r.day,
+            r.lcpP75UsUnconfirmed,
+            r.inpP75UsUnconfirmed,
+            r.clsP75,
+            r.pageLoadP75UsUnconfirmed,
+            r.sampled ? 1 : 0,
+          );
+        }
+        for (const d of days) {
+          (inPeriod(d.site, d.day) ? insertDay : ignoreDay).run(
+            d.site,
+            d.day,
+            breakdown,
+            d.total,
+            d.sampled ? 1 : 0,
+            d.complete ? 1 : 0,
+          );
+        }
+      } finally {
+        insertRow.finalize();
+        ignoreRow.finalize();
+        insertDay.finalize();
+        ignoreDay.finalize();
+      }
+    },
+  );
+
   return {
+    writeBrowserTotals(breakdown, rows, days, replace) {
+      writeTotals(breakdown, rows, days, replace);
+    },
+    writeBrowserVitals(breakdown, rows, days, replace) {
+      writeVitals(breakdown, rows, days, replace);
+    },
+    readBrowserTotals() {
+      const rows = db
+        .query(
+          `SELECT site, day, page_views AS pageViews, visits, sampled
+           FROM browser_totals ORDER BY site, day`,
+        )
+        .all() as (Omit<BrowserTotalsRow, "sampled"> & { sampled: number })[];
+      return rows.map((r) => ({ ...r, sampled: r.sampled === 1 }));
+    },
+    readBrowserVitals() {
+      const rows = db
+        .query(
+          `SELECT site, day,
+                  lcp_p75_us_unconfirmed AS lcpP75UsUnconfirmed,
+                  inp_p75_us_unconfirmed AS inpP75UsUnconfirmed,
+                  cls_p75 AS clsP75,
+                  page_load_p75_us_unconfirmed AS pageLoadP75UsUnconfirmed,
+                  sampled
+           FROM browser_vitals ORDER BY site, day`,
+        )
+        .all() as (Omit<BrowserVitalsRow, "sampled"> & { sampled: number })[];
+      return rows.map((r) => ({ ...r, sampled: r.sampled === 1 }));
+    },
     writeSecurityRules(breakdown, rows, days, replace) {
       writeRules(breakdown, rows, days, replace);
     },
