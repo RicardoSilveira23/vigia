@@ -298,13 +298,14 @@ function vitalsSection(
     else if (datasetUnavailable(store, "browser_vitals", site, true)) notes.push(UNAVAILABLE_NOTE);
     else if (METRICS.some(refused)) {
       // Some metrics are not provided and the others have nothing in this range: say which is which.
+      const empty = store.hasBreakdown(site, "browser_vitals") ? NO_DATA_NOTE : NO_VITALS_NOTE;
       return {
         estimate: false,
         markup: html`<section id="vitals">
 <h2>Web vitals</h2>
 ${METRICS.map(
   (m) => html`<h3>${m.label}</h3>
-<p>${refused(m) ? UNAVAILABLE_NOTE : NO_DATA_NOTE}</p>
+<p>${refused(m) ? UNAVAILABLE_NOTE : empty}</p>
 `,
 )}</section>`,
       };
