@@ -125,7 +125,7 @@ describe("overview figures", () => {
     const { body } = await get("/?range=7d");
     const text = rowText(body, "example.com", "?range=7d");
     expect(text).toContain("Change: no earlier data");
-    expect(text).toContain("was no data");
+    expect(text).not.toContain("was ");
   });
 
   test("R29: the range all has no preceding range, and its row says so", async () => {

@@ -330,13 +330,16 @@ test("R58: the blocked share counts only the days complete in both breakdowns", 
   expect(blocked("c.example.com")?.rating).toBe("none");
 });
 
+/** The markup of one site's row on the overview. */
+function rowHtml(body: string, site: string, query = ""): string {
+  const start = body.indexOf(`<li><a class="site-row" href="/site/${site}${query}">`);
+  const end = body.indexOf("</a></li>", start);
+  return start < 0 || end < 0 ? "" : body.slice(start, end);
+}
+
 /** The text of one site's row on the overview: tags gone, visually hidden labels kept. */
 function rowText(body: string, site: string, query = ""): string {
-  const href = `/site/${site}${query}`;
-  const start = body.indexOf(`<li><a class="site-row" href="${href}">`);
-  const end = body.indexOf("</a></li>", start);
-  const row = start < 0 || end < 0 ? "" : body.slice(start, end);
-  return row
+  return rowHtml(body, site, query)
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -353,7 +356,7 @@ test("R60: a site row shows the worst state with N to check or All clear", async
   const html = /<a class="site-row" href="\/site\/example.com">([\s\S]*?)<\/a>/.exec(body)?.[1];
   // Worst state is bad for the first site, warning for the second.
   expect(html).toContain('class="state bad"');
-  expect(body).toMatch(/blog\.example\.com">[\s\S]*?class="state warn"/);
+  expect(rowHtml(body, "blog.example.com")).toContain('class="state warn"');
 
   fx.close();
   fx = fixture();
@@ -362,7 +365,7 @@ test("R60: a site row shows the worst state with N to check or All clear", async
   const calm = await overview();
   expect(rowText(calm, A)).toContain("1 to check");
   expect(rowText(calm, B)).toContain("All clear");
-  expect(calm).toMatch(/blog\.example\.com">[\s\S]*?class="state good"/);
+  expect(rowHtml(calm, B)).toContain('class="state good"');
 });
 
 test("R61: a site row shows the 5xx share and LCP, reads no data where none is stored, and links to the site with the range kept", async () => {

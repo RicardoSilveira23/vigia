@@ -79,6 +79,10 @@ body > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px
 body > footer p { margin: 0; }
 main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 24px var(--gutter) 48px; }
 main > p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+/* R76: the lines above the range control keep one height whatever their text: three lines at 320 px, two to 699 px, one from 700 px. */
+main > h1 + p, main > h1 + p + p { min-height: 59px; }
+@media (min-width: 360px) { main > h1 + p, main > h1 + p + p { min-height: 39px; } }
+@media (min-width: 700px) { main > h1 + p, main > h1 + p + p { min-height: 20px; } }
 main > section ~ p { margin-top: 24px; }
 main > section ~ p + p { margin-top: 4px; }
 

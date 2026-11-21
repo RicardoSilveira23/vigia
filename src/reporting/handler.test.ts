@@ -407,8 +407,10 @@ describe("parameters", () => {
       for (const path of ["/", "/site/example.com"]) {
         const { response, body } = await get(`${path}?range=${range}`);
         expect(response.status).toBe(200);
-        if (path === "/") expect(body).toContain("(UTC), against ");
-        else expect(body).toContain(`Range: ${range}`);
+        if (path === "/") {
+          expect(body).toContain("(UTC), against ");
+          expect(body).toContain(`<a href="/?range=${range}" aria-current="page">`);
+        } else expect(body).toContain(`Range: ${range}`);
       }
     }
     const custom = await get("/site/blog.example.com?range=custom&from=2024-01-01&to=2024-01-31");

@@ -465,7 +465,7 @@ function siteRow(
   const markup = html`<li><a class="site-row" href="${sitePath(site)}${rangeQuery(query)}">
 <span class="c-name">${site}</span>
 <span class="c-status">${statusCell(checks)}</span>
-<span class="c-visits">${labelled("Visits", total("visits"))}${none === null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
+<span class="c-visits">${labelled("Visits", total("visits"))}${none === null && earlier !== null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
 <span class="c-change ${changeClass(figure.text, none !== null)}">${labelled("Change", none ?? change)}</span>
 <span class="c-series">${spark}</span>
 <span class="c-pv">${labelled("Page views", total("pageViews"))}</span>
@@ -509,13 +509,17 @@ export function renderOverview(
 <p>${rangeDates(range)}</p>
 ${renderRangeNav("/", query)}
 ${renderNeedsLook(looks, query)}
-${estimateNote(estimate)}<section id="sites">
+${estimateNote(estimate)}${
+  rows.length === 0
+    ? null
+    : html`<section id="sites">
 <h2>Sites</h2>
 <ul class="sites">
 <li class="site-head" aria-hidden="true"><span class="c-name">Site</span><span class="c-status">Status</span><span class="c-visits">Visits</span><span class="c-change">Change</span><span class="c-series">Visits per ${NOUN[range.resolution]}</span><span class="c-pv">Page views</span><span class="c-req">Requests</span><span class="c-err">5xx</span><span class="c-lcp">LCP</span></li>
 ${rows.map((r) => r.markup)}</ul>
 </section>
-${zone}
+`
+}${zone}
 <p><a href="/status">Collection status</a></p>`;
   return { main, script: true };
 }
