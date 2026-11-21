@@ -3,5 +3,11 @@
   "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
   "files": { "includes": ["**", "!**/bun.lock"] },
   "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } }
+  "linter": { "enabled": true, "rules": { "preset": "recommended" } },
+  "overrides": [
+    {
+      "includes": [".claude/skills/**/*.md", ".claude/agents/**/*.md", ".claude/commands/**/*.md"],
+      "formatter": { "enabled": false }
+    }
+  ]
 }

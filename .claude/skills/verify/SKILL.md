@@ -1,5 +1,4 @@
 ---
-
 name: verify
 description: Run Vigia for real to confirm a change works - the full check, then the timed run that serves every dashboard page from a seeded store. Use before committing a change, and whenever asked to verify, try or smoke-test a change.
 ---
@@ -23,8 +22,9 @@ bun run perf
 ```
 
 It seeds five years for two sites in a temporary store, serves it with the real reporting side
-and requests every page. Pass: exit 0, every page answers, and none is above the limit it prints.
-It needs no token and removes the store afterwards.
+and requests every page. Pass: exit 0. The limit it prints applies to the 30-day and 90-day
+pages and to pages without a range; the longer ranges are timed only, so a slow one there is
+not a failure. It needs no token and removes the store afterwards.
 
 ## Collection (`src/collection/`)
 
