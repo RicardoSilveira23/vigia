@@ -7,6 +7,7 @@ import { hourlyTotals } from "./hourly";
 import { type DiscoveredLimits, discoverLimits, type ScopeLimits } from "./limits";
 import { SECURITY_DATASETS } from "./security";
 import type { Store } from "./store";
+import { WATCHED_DATASETS } from "./watched";
 
 export type DatasetResult =
   /** `unavailable` lists what a successful run skipped, for the run log (R13). */
@@ -16,7 +17,7 @@ export type DatasetResult =
 export interface DatasetContext {
   readonly client: AnalyticsClient;
   readonly store: Store;
-  readonly config: Pick<Config, "zoneTag" | "accountTag" | "sites">;
+  readonly config: Pick<Config, "zoneTag" | "accountTag" | "sites" | "watchedPaths">;
   /** When the run started; every dataset plans against this one moment. */
   readonly now: Date;
   /** The zone's limits, read once per run and shared by the datasets. */
@@ -36,6 +37,7 @@ export const DATASETS: readonly Dataset[] = [
   ...DAILY_DATASETS,
   ...SECURITY_DATASETS,
   ...BROWSER_DATASETS,
+  ...WATCHED_DATASETS,
 ];
 
 export interface RunDeps {

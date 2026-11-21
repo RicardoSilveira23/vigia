@@ -1,0 +1,26 @@
+query WatchedPaths($zoneTag: string, $start: Time, $end: Time, $host: string, $path: string) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: httpRequestsAdaptiveGroups(
+        limit: 10000
+        filter: {
+          datetime_geq: $start
+          datetime_lt: $end
+          requestSource: "eyeball"
+          clientRequestHTTPHost: $host
+          clientRequestPath: $path
+        }
+        orderBy: [count_DESC]
+      ) {
+        count
+        avg {
+          sampleInterval
+        }
+        dimensions {
+          date
+          edgeResponseStatus
+        }
+      }
+    }
+  }
+}

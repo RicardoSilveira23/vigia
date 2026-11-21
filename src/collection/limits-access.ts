@@ -47,3 +47,9 @@ export function usable(
 export function describeFailure(label: string, failure: Failure): string {
   return `${label}: ${failure.reason}`;
 }
+
+/** The longest period one query may span, in milliseconds, or undefined when the dataset is unknown. */
+export function longestPeriodMs(limits: Limits, dataset: string): number | undefined {
+  const found = datasetOf(limits, dataset);
+  return found === undefined ? undefined : found.longestPeriodSeconds * 1000;
+}

@@ -62,7 +62,7 @@ function tamper(...statements: string[]): void {
 
 describe("registration", () => {
   test("R7: both security datasets are registered with the run", () => {
-    expect(DATASETS.map((d) => d.name).slice(-7, -5)).toEqual(["security_rules", "security_paths"]);
+    expect(DATASETS.map((d) => d.name).slice(-8, -6)).toEqual(["security_rules", "security_paths"]);
     expect(SECURITY_DATASETS).toEqual([securityRules, securityPaths]);
   });
 });

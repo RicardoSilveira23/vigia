@@ -4,7 +4,11 @@ import type { Config } from "../config";
 import { Secret } from "../config/secret";
 import { createAnalyticsClient, type FetchLike } from "./client";
 import type { FakeClock } from "./fakes";
+import { type WatchedOptions, watchedAnswer } from "./test-support-watched";
 import { DAY_MS, HOUR_MS } from "./window";
+
+export type { WatchedOptions } from "./test-support-watched";
+export { likeMatches, WATCHED_PATHS, watchedStatuses } from "./test-support-watched";
 
 // Shared by the tests: a Cloudflare that answers from a formula, so a 48-hour fixture is data.
 
@@ -80,6 +84,8 @@ export interface Call {
   readonly host: string | undefined;
   /** The action filter of a security rules query. */
   readonly action: string | undefined;
+  /** The path (or LIKE value) a watched path query filters by. */
+  readonly path: string | undefined;
   /** The browser-analytics tag a browser query filters by. */
   readonly siteTag: string | undefined;
   readonly start: string;
@@ -168,6 +174,7 @@ export interface CloudflareOptions {
   /** Datasets the account settings report as disabled. */
   accountDisabledDatasets?: readonly string[];
   browser?: BrowserOptions;
+  watched?: WatchedOptions;
 }
 
 export interface BrowserOptions {
@@ -673,6 +680,7 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
         hosts?: string[];
         host?: string;
         action?: string;
+        path?: string;
         siteTag?: string;
         startDate?: string;
         endDate?: string;
@@ -692,6 +700,7 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
       hosts: body.variables.hosts,
       host: body.variables.host,
       action: body.variables.action,
+      path: body.variables.path,
       siteTag: body.variables.siteTag,
       start,
       end,
@@ -725,6 +734,10 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
     }
     if (operation === "SecurityRules" || operation === "SecurityPaths") {
       const answer = securityAnswer(operation, body.query, body.variables, options.security ?? {});
+      return Promise.resolve(json(200, wrap(answer)));
+    }
+    if (operation === "WatchedPaths") {
+      const answer = watchedAnswer(body.query, body.variables, options.watched ?? {});
       return Promise.resolve(json(200, wrap(answer)));
     }
     if (operation.startsWith("Daily")) {

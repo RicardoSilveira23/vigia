@@ -6,7 +6,10 @@
     { "hostname": "www.example.com" },
     { "hostname": "blog.example.com" }
   ],
-  "watchedPaths": ["/", "/blog/"],
+  "watchedPaths": [
+    { "site": "example.com", "path": "/feed.xml", "label": "Feed" },
+    { "site": "blog.example.com", "path": "/downloads/*", "label": "Downloads" }
+  ],
   "listen": { "address": "127.0.0.1", "port": 8787 },
   "allowedHosts": ["vigia.example.com"]
 }
