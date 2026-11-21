@@ -1,0 +1,211 @@
+// The Pages, Referrers and Countries sections of a site page (R32 to R34, R39 to R42, R52).
+import { dayIso } from "../collection/store";
+import { DAY_MS } from "../collection/window";
+import { dueEnd } from "./due";
+import { html, type SafeHtml } from "./escape";
+import type { ResolvedRange } from "./range";
+import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
+import { formatValue } from "./series";
+
+/** R32 to R34: each list shows this many rows before "other". */
+export const TOP_LIMIT = 50;
+
+export const UNAVAILABLE_NOTE = "The plan does not provide this view for this site.";
+export const NO_REFERRERS_NOTE = "Cloudflare's edge data holds no referrers.";
+export const NO_DATA_NOTE = "No data is stored for this range.";
+export const NOT_LISTED = "not listed";
+
+interface View {
+  readonly id: string;
+  readonly title: string;
+  readonly label: string;
+  readonly spec: BreakdownSpec;
+  /** The run-log dataset names whose "unavailable" notes concern each source. */
+  readonly edgeDataset: string | null;
+  readonly browserDataset: string;
+  readonly edgeLabel: string;
+  readonly browserLabel: string;
+}
+
+const VIEWS: readonly View[] = [
+  {
+    id: "pages",
+    title: "Pages",
+    label: "Path",
+    spec: { edge: "path", browser: "browser_path", rank: "browser", limit: TOP_LIMIT },
+    edgeDataset: "daily_paths",
+    browserDataset: "browser_paths",
+    edgeLabel: "Page views (edge)",
+    browserLabel: "Page views (browser)",
+  },
+  {
+    id: "referrers",
+    title: "Referrers",
+    label: "Referrer host",
+    spec: { edge: null, browser: "browser_referrer", rank: "browser", limit: TOP_LIMIT },
+    edgeDataset: null,
+    browserDataset: "browser_referrers",
+    edgeLabel: "",
+    browserLabel: "Page views (browser)",
+  },
+  {
+    id: "countries",
+    title: "Countries",
+    label: "Country",
+    spec: { edge: "country", browser: "browser_country", rank: "edge", limit: TOP_LIMIT },
+    edgeDataset: "daily_countries",
+    browserDataset: "browser_countries",
+    edgeLabel: "Requests",
+    browserLabel: "Page views (browser)",
+  },
+];
+
+/**
+ * R42: whether a successful run recorded the site as unavailable. The run log keeps the notes of
+ * one run joined with "; ", each starting with the site.
+ */
+export function isUnavailable(reason: string | null, site: string): boolean {
+  if (reason === null) return false;
+  const note = `${site}: unavailable (`;
+  return reason.startsWith(note) || reason.includes(`; ${note}`);
+}
+
+/** The label shown for a stored value: the empty referrer and the site's own host get words. */
+export function displayValue(view: string, value: string, site: string): string {
+  if (view === "referrers") {
+    if (value === "(none)") return "direct";
+    if (value.toLowerCase() === site.toLowerCase()) return "internal";
+  }
+  if (view === "countries" && value === "(none)") return "unknown";
+  return value;
+}
+
+/**
+ * The whole UTC days the lists add up (`YYYY-MM-DD`, `to` not included): from the first day of the
+ * range up to the last day that is due, and how many that is. Today is never one of them.
+ */
+export function dayWindow(
+  range: ResolvedRange,
+  now: Date,
+): { from: string; to: string; due: number } {
+  const from = dayIso(range.start);
+  const afterRange = Date.parse(`${dayIso(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS;
+  const stop = Math.min(afterRange, dueEnd(now, "day").getTime());
+  const due = Math.max(0, (stop - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+  return { from, to: dayIso(new Date(Math.max(stop, Date.parse(`${from}T00:00:00Z`)))), due };
+}
+
+interface Section {
+  readonly markup: SafeHtml;
+  readonly estimate: boolean;
+}
+
+function cell(value: number | null, estimate: boolean, partial: boolean): string {
+  return value === null ? NOT_LISTED : formatValue(value, estimate, partial);
+}
+
+function buildView(
+  store: ReportingStore,
+  site: string,
+  view: View,
+  window: { from: string; to: string; due: number },
+): Section {
+  const result: BreakdownResult = store.breakdown(site, window.from, window.to, view.spec);
+  const hasEdge = result.edge.complete > 0;
+  const hasBrowser = result.browser.complete > 0;
+  const unavailable = (dataset: string | null) =>
+    dataset !== null &&
+    isUnavailable(store.runSummary(dataset).lastSuccess?.unavailable ?? null, site);
+  const notes: string[] = [];
+  if (!hasEdge && !hasBrowser) {
+    if (unavailable(view.browserDataset) || unavailable(view.edgeDataset))
+      notes.push(UNAVAILABLE_NOTE);
+    // R33: for a site that never had browser referrers the edge data is no substitute.
+    if (view.id === "referrers" && !store.hasBreakdown(site, view.spec.browser ?? ""))
+      notes.push(NO_REFERRERS_NOTE);
+    else if (!notes.includes(UNAVAILABLE_NOTE)) notes.push(NO_DATA_NOTE);
+    return {
+      estimate: false,
+      markup: html`<section id="${view.id}">
+<h2>${view.title}</h2>
+${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
+    };
+  }
+  if (view.edgeDataset !== null && !hasEdge && unavailable(view.edgeDataset)) {
+    notes.push(`${UNAVAILABLE_NOTE} (Cloudflare edge figures)`);
+  }
+  if (!hasBrowser && unavailable(view.browserDataset)) {
+    notes.push(`${UNAVAILABLE_NOTE} (browser-measured figures)`);
+  }
+  const partialOf = (days: { complete: number }) => days.complete < window.due;
+  const edgePartial = partialOf(result.edge);
+  const browserPartial = partialOf(result.browser);
+  for (const [days, name, partial] of [
+    [result.edge, "Cloudflare edge", edgePartial],
+    [result.browser, "browser", browserPartial],
+  ] as const) {
+    if (days.complete > 0 && partial) {
+      notes.push(
+        `Partial: ${name} data covers ${days.complete} of ${window.due} days of this range that are due.`,
+      );
+    }
+  }
+  const estimate = (hasEdge && result.edge.sampled) || (hasBrowser && result.browser.sampled);
+  const columns = [
+    ...(hasEdge ? [view.edgeLabel] : []),
+    ...(hasBrowser ? [view.browserLabel] : []),
+  ];
+  const figures = (edge: number | null, browser: number | null): SafeHtml[] => [
+    ...(hasEdge ? [html`<td>${cell(edge, result.edge.sampled, edgePartial)}</td>`] : []),
+    ...(hasBrowser
+      ? [html`<td>${cell(browser, result.browser.sampled, browserPartial)}</td>`]
+      : []),
+  ];
+  const rows = result.rows.map(
+    (r) =>
+      html`<tr><th scope="row">${displayValue(view.id, r.value, site)}</th>${figures(r.edge, r.browser)}</tr>\n`,
+  );
+  const other =
+    result.other === null
+      ? null
+      : html`<tr><th scope="row">other</th>${figures(result.other.edge, result.other.browser)}</tr>\n`;
+  const listed = result.rows.length > 0 || other !== null;
+  return {
+    estimate,
+    markup: html`<section id="${view.id}">
+<h2>${view.title}</h2>
+${notes.map((n) => html`<p>${n}</p>\n`)}${
+  listed
+    ? html`<div class="scroll">
+<table>
+<caption>${view.title} for ${site}, up to ${TOP_LIMIT}</caption>
+<thead><tr><th scope="col">${view.label}</th>${columns.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
+<tbody>
+${rows}${other}</tbody>
+</table>
+</div>
+`
+    : html`<p>${NO_DATA_NOTE}</p>\n`
+}</section>`,
+  };
+}
+
+/** R32 to R34: the three lists for the days of the range. Daily figures cover whole UTC days. */
+export function renderBreakdowns(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const window = dayWindow(range, now);
+  const summed =
+    window.due === 0
+      ? "No whole UTC day is due yet in this range, so the lists below hold no figures."
+      : `The lists below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+  const built = VIEWS.map((view) => buildView(store, site, view, window));
+  return {
+    estimate: built.some((b) => b.estimate),
+    markup: html`<p>${summed}</p>
+${built.map((b) => html`${b.markup}\n`)}`,
+  };
+}
