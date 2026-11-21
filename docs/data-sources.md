@@ -116,6 +116,8 @@ than 365 days back. A zone returns rows only from the day it was added.
 ## Not answered
 
 - Rate limits were not measured. Cloudflare documents 300 queries per 5 minutes per token.
+- The spelling of the challenge actions (`challenge`, `jschallenge`, `managed_challenge` are used
+  in the collector, unverified) in the filters of R7.
 - `cacheStatus` and `securityAction` values other than those seen (no challenges and no stale
   cache hits occurred during the probe).
 - No 5xx responses occurred, so the row shape of `http-paths-5xx` is taken from the 404 query.

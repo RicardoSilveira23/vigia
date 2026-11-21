@@ -4,7 +4,7 @@ import type { Config } from "../config";
 import { Secret } from "../config/secret";
 import { createAnalyticsClient, type FetchLike } from "./client";
 import type { FakeClock } from "./fakes";
-import { HOUR_MS } from "./window";
+import { DAY_MS, HOUR_MS } from "./window";
 
 // Shared by the tests: a Cloudflare that answers from a formula, so a 48-hour fixture is data.
 
@@ -53,6 +53,8 @@ export interface Call {
   readonly hosts: readonly string[] | undefined;
   /** The single host of a per-site query. */
   readonly host: string | undefined;
+  /** The action filter of a security rules query. */
+  readonly action: string | undefined;
   readonly start: string;
   readonly end: string;
 }
@@ -65,15 +67,23 @@ function zoneSettings(options: CloudflareOptions): unknown {
   const body = read("settings-zone.json") as {
     data: { viewer: { zones: { settings: Record<string, Record<string, unknown>> }[] } };
   };
-  const settings = body.data.viewer.zones[0]?.settings.httpRequestsAdaptiveGroups;
+  const all = body.data.viewer.zones[0]?.settings;
+  const settings = all?.httpRequestsAdaptiveGroups;
   if (settings !== undefined) {
     Object.assign(settings, options.limits ?? {});
-    const missing = options.missingFields ?? [];
-    if (missing.length > 0 && Array.isArray(settings.availableFields)) {
-      settings.availableFields = settings.availableFields.filter(
+  }
+  const missing = options.missingFields ?? [];
+  for (const name of ["httpRequestsAdaptiveGroups", "firewallEventsAdaptiveByTimeGroups"]) {
+    const found = all?.[name];
+    if (found !== undefined && missing.length > 0 && Array.isArray(found.availableFields)) {
+      found.availableFields = found.availableFields.filter(
         (field: unknown) => !missing.includes(String(field)),
       );
     }
+  }
+  for (const name of options.disabledDatasets ?? []) {
+    const found = all?.[name];
+    if (found !== undefined) found.enabled = false;
   }
   return body;
 }
@@ -96,6 +106,25 @@ export interface CloudflareOptions {
   /** Field names the zone settings leave out of httpRequestsAdaptiveGroups. */
   missingFields?: readonly string[];
   daily?: DailyOptions;
+  security?: SecurityOptions;
+  /** Datasets the zone settings report as disabled. */
+  disabledDatasets?: readonly string[];
+}
+
+export interface SecurityOptions {
+  /** Distinct blocked paths (default 150), with counts from `paths + 50` down to 51. */
+  paths?: number;
+  /** Distinct rules that blocked requests (default 3). */
+  rules?: number;
+  /** Adds a rule with a description of 600 characters and a lone surrogate. */
+  oddRules?: boolean;
+  /** Adds paths with a query string, a fragment and lone surrogates, and one of 2,000 characters. */
+  oddPaths?: boolean;
+  sampleInterval?: number;
+  /** Answers with every group, ignoring the limit in the query. */
+  overLimit?: boolean;
+  /** The rule counts of the day starting on this date (YYYY-MM-DD) hold a negative count. */
+  malformedDay?: string;
 }
 
 export interface DailyOptions {
@@ -280,12 +309,86 @@ function dailyAnswer(
   return groups;
 }
 
+/** The rules and counts the fake holds per action: three rules block, two act otherwise. */
+export function securityRuleCounts(
+  action: string,
+  options: SecurityOptions = {},
+): [string, number][] {
+  if (action === "block") {
+    const out: [string, number][] = Array.from({ length: options.rules ?? 3 }, (_, i) => [
+      `Block rule ${i}`,
+      1500 - i,
+    ]);
+    // A description of 600 characters ending in a lone surrogate.
+    if (options.oddRules) out.push([`${"r".repeat(600)}�`, 5]);
+    return out;
+  }
+  if (action === "challenge") return [["Block rule 0", 7]];
+  if (action === "managed_challenge") return [["Managed rule", 2]];
+  return [];
+}
+
+/** The path groups the fake holds, as [path, count]: counts are distinct, so the top is clear. */
+export function securityPathCounts(options: SecurityOptions = {}): [string, number][] {
+  const n = options.paths ?? 150;
+  const out: [string, number][] = Array.from({ length: n }, (_, i) => [
+    `/blocked/${String(i).padStart(3, "0")}`,
+    n + 50 - i,
+  ]);
+  if (options.oddPaths) {
+    out.push(["/search?q=first&token=abc", 1000], ["/search?q=second#top", 900]);
+    out.push(["/lone-\ud800", 800], ["/lone-\udfff", 700], [`/${"x".repeat(1999)}`, 600]);
+  }
+  return out;
+}
+
+function securityAnswer(
+  operation: string,
+  query: string,
+  variables: { start?: string; end?: string; action?: string },
+  options: SecurityOptions,
+): unknown[] {
+  const limit = Number(/limit: (\d+)/.exec(query)?.[1] ?? "0");
+  const avg = { sampleInterval: options.sampleInterval ?? 1 };
+  if (operation === "SecurityPaths") {
+    const groups = securityPathCounts(options)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, options.overLimit ? undefined : limit);
+    return groups.map(([path, count]) => ({
+      count,
+      avg,
+      dimensions: { clientRequestPath: path },
+    }));
+  }
+  const held = securityRuleCounts(variables.action ?? "", options);
+  const groups: unknown[] = [];
+  // One group per rule and day of the period asked for.
+  for (
+    let d = Date.parse(variables.start ?? "");
+    d < Date.parse(variables.end ?? "");
+    d += DAY_MS
+  ) {
+    const date = new Date(d).toISOString().slice(0, 10);
+    for (const [description, count] of held) {
+      const n = date === options.malformedDay ? -1 : count;
+      groups.push({ count: n, avg, dimensions: { date, description } });
+    }
+  }
+  return options.overLimit ? groups : groups.slice(0, limit);
+}
+
 export function fakeCloudflare(options: CloudflareOptions = {}) {
   const calls: Call[] = [];
   const fetch: FetchLike = (_url, init) => {
     const body = JSON.parse(String(init.body)) as {
       query: string;
-      variables: { start?: string; end?: string; hosts?: string[]; host?: string };
+      variables: {
+        start?: string;
+        end?: string;
+        hosts?: string[];
+        host?: string;
+        action?: string;
+      };
     };
     if (body.query.includes("SettingsZone"))
       return Promise.resolve(json(200, zoneSettings(options)));
@@ -300,10 +403,15 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
       query: body.query,
       hosts: body.variables.hosts,
       host: body.variables.host,
+      action: body.variables.action,
       start,
       end,
     });
     if (options.failStart === start) return Promise.resolve(json(401, {}));
+    if (operation === "SecurityRules" || operation === "SecurityPaths") {
+      const answer = securityAnswer(operation, body.query, body.variables, options.security ?? {});
+      return Promise.resolve(json(200, wrap(answer)));
+    }
     if (operation.startsWith("Daily")) {
       const answer = dailyAnswer(operation, body.query, body.variables, options.daily ?? {});
       return Promise.resolve(json(200, wrap(answer)));

@@ -42,6 +42,17 @@ export interface DailyReplacement {
 export type StoredDailyRow = DailyRow & { readonly breakdown: string };
 export type StoredDailyDay = DailyDay & { readonly breakdown: string };
 
+/** Requests a security rule acted on for one site and day (R7), by the action it took. */
+export interface SecurityRuleRow {
+  readonly site: string;
+  readonly day: string;
+  /** The rule's description as Cloudflare groups it, cut to length: never an expression. */
+  readonly rule: string;
+  readonly action: string;
+  readonly requests: number;
+  readonly sampled: boolean;
+}
+
 /** One dataset in one run (R17). `reason` is null on success. */
 export interface RunLogEntry {
   readonly dataset: string;
@@ -77,7 +88,18 @@ export interface Store {
     days: readonly DailyDay[],
     replace: DailyReplacement | undefined,
   ): void;
+  /**
+   * Writes the security rule counts and the day markers (kept in `daily_days` under `breakdown`)
+   * in one transaction (R16). The stored ones of the replaced sites and days go first (R12).
+   */
+  writeSecurityRules(
+    breakdown: string,
+    rows: readonly SecurityRuleRow[],
+    days: readonly DailyDay[],
+    replace: DailyReplacement | undefined,
+  ): void;
   logRun(entry: RunLogEntry): void;
+  readSecurityRules(): SecurityRuleRow[];
   readHourly(): HourlyRow[];
   readDaily(): { rows: StoredDailyRow[]; days: StoredDailyDay[] };
   readRunLog(): RunLogEntry[];
@@ -132,6 +154,16 @@ export const MIGRATIONS: readonly string[] = [
      PRIMARY KEY (site, day, breakdown)
    ) WITHOUT ROWID;
    PRAGMA user_version = 2;`,
+  `CREATE TABLE security_rules (
+     site TEXT NOT NULL,
+     day TEXT NOT NULL,
+     action TEXT NOT NULL,
+     rule TEXT NOT NULL,
+     requests INTEGER NOT NULL,
+     sampled INTEGER NOT NULL,
+     PRIMARY KEY (site, day, action, rule)
+   ) WITHOUT ROWID;
+   PRAGMA user_version = 3;`,
 ];
 
 export const STORE_FILE = "vigia.sqlite";
@@ -208,6 +240,18 @@ function replaceDailyPeriod(db: Database, breakdown: string, replace: DailyRepla
     const args = [breakdown, site, day];
     db.run("DELETE FROM daily_breakdowns WHERE breakdown = ? AND site = ? AND day = ?", args);
     db.run("DELETE FROM daily_days WHERE breakdown = ? AND site = ? AND day = ?", args);
+  }
+}
+
+/** The replacement of R12 for the security rule counts; a DELETE like the two above (R21). */
+function replaceSecurityPeriod(db: Database, breakdown: string, replace: DailyReplacement): void {
+  for (const { site, day } of replace.days) {
+    db.run("DELETE FROM security_rules WHERE site = ? AND day = ?", [site, day]);
+    db.run("DELETE FROM daily_days WHERE breakdown = ? AND site = ? AND day = ?", [
+      breakdown,
+      site,
+      day,
+    ]);
   }
 }
 
@@ -338,7 +382,73 @@ export function openStore(dataDir: string, migrations: readonly string[] = MIGRA
     },
   );
 
+  const writeRules = db.transaction(
+    (
+      breakdown: string,
+      rows: readonly SecurityRuleRow[],
+      days: readonly DailyDay[],
+      replace?: DailyReplacement,
+    ) => {
+      if (replace !== undefined) replaceSecurityPeriod(db, breakdown, replace);
+      const replaced = new Set(replace?.days.map((d) => dayKey(d.site, d.day)));
+      const inPeriod = (site: string, day: string) => replaced.has(dayKey(site, day));
+      const insertRule = db.prepare(
+        `INSERT INTO security_rules (site, day, action, rule, requests, sampled)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      );
+      const ignoreRule = db.prepare(
+        `INSERT OR IGNORE INTO security_rules (site, day, action, rule, requests, sampled)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      );
+      const insertDay = db.prepare(
+        "INSERT INTO daily_days (site, day, breakdown, total, sampled, complete) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      const ignoreDay = db.prepare(
+        "INSERT OR IGNORE INTO daily_days (site, day, breakdown, total, sampled, complete) VALUES (?, ?, ?, ?, ?, ?)",
+      );
+      try {
+        for (const r of rows) {
+          (inPeriod(r.site, r.day) ? insertRule : ignoreRule).run(
+            r.site,
+            r.day,
+            r.action,
+            r.rule,
+            r.requests,
+            r.sampled ? 1 : 0,
+          );
+        }
+        for (const d of days) {
+          (inPeriod(d.site, d.day) ? insertDay : ignoreDay).run(
+            d.site,
+            d.day,
+            breakdown,
+            d.total,
+            d.sampled ? 1 : 0,
+            d.complete ? 1 : 0,
+          );
+        }
+      } finally {
+        insertRule.finalize();
+        ignoreRule.finalize();
+        insertDay.finalize();
+        ignoreDay.finalize();
+      }
+    },
+  );
+
   return {
+    writeSecurityRules(breakdown, rows, days, replace) {
+      writeRules(breakdown, rows, days, replace);
+    },
+    readSecurityRules() {
+      const rows = db
+        .query(
+          `SELECT site, day, action, rule, requests, sampled
+           FROM security_rules ORDER BY site, day, action, rule`,
+        )
+        .all() as (Omit<SecurityRuleRow, "sampled"> & { sampled: number })[];
+      return rows.map((r) => ({ ...r, sampled: r.sampled === 1 }));
+    },
     existingDays(breakdown, from, to) {
       const rows = db
         .query(

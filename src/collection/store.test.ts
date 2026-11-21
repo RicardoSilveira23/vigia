@@ -97,7 +97,11 @@ describe("source rules", () => {
   const DELETE_SQL = /\bDELETE\s+FROM\b/i;
 
   test("R21: a SQL DELETE appears only inside the replacement functions", () => {
-    const functions = ["function replaceHourlyPeriod", "function replaceDailyPeriod"];
+    const functions = [
+      "function replaceHourlyPeriod",
+      "function replaceDailyPeriod",
+      "function replaceSecurityPeriod",
+    ];
     const found: string[] = [];
     for (const { name, text } of sourceFiles()) {
       let outside = text;
