@@ -31,11 +31,31 @@ not a failure. It needs no token and removes the store afterwards.
 Verified by `bun run check` on fixtures and the fake clock. Do not start the program against
 Cloudflare to verify a change: `bun run start` needs a real token and writes to the real store.
 
+## How a page looks (markup, styles, charts)
+
+```
+bun run preview
+```
+
+It seeds 120 days for two sites in a temporary store and serves it with the reporting side only
+on the address it prints: `http://127.0.0.1:4173/`, or the port `VIGIA_PREVIEW_PORT` names. It
+needs no token and makes no request to Cloudflare. Open the address it prints, not `localhost`.
+When it fails to start because the port is taken, name another port; do not look at whatever
+else answers on that one.
+
+It runs until it is stopped. Open each changed page at 393 px and 1280 px, in light and dark
+where the change touches colour. Say in the report which pages were looked at and at which sizes.
+
+Stopping it with Ctrl+C removes the store. A forced stop, which is how a background task usually
+ends on Windows, skips that and leaves a directory named `vigia-preview-*` of about 75 MB in the
+system temporary directory. List those directories before starting; after a forced stop remove
+the one that is new, and no other. When more than one is new, remove none and say so.
+
 ## Limits
 
-There is no command yet that serves a seeded store to look at in a browser. A change to how a
-page looks is checked by its tests and by reading the HTML a test renders; say in the report that
-it was not looked at.
+The preview shows made-up figures: it proves how a page looks, not that a figure is right.
+Figures are checked by the tests against the seed. A page that was not looked at is named as
+such in the report.
 
 ## Rules
 
