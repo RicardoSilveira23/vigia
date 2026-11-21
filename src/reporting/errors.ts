@@ -1,0 +1,198 @@
+// The Errors section of a site page: status classes per day or month and the paths answered 404 or 5xx (R35, R39 to R43, R52).
+import { floorDay } from "../collection/window";
+import {
+  datasetUnavailable,
+  dayWindow,
+  NO_DATA_NOTE,
+  NOT_LISTED,
+  TOP_LIMIT,
+  UNAVAILABLE_NOTE,
+} from "./breakdowns";
+import {
+  type ClassPoints,
+  renderClassTable,
+  renderStackedChart,
+  STATUS_CLASSES,
+  type StatusClass,
+} from "./chart";
+import { dueEnd } from "./due";
+import { html, type SafeHtml } from "./escape";
+import type { ResolvedRange } from "./range";
+import type { ReportingStore, StatusRow } from "./read-store";
+import { buildPoints, formatValue } from "./series";
+
+export const NO_5XX_NOTE = "No 5xx responses are stored for this range.";
+export const NO_404_NOTE = "No 404 responses are stored for this range.";
+
+const ROW_KEY: Readonly<Record<StatusClass, "s2xx" | "s3xx" | "s4xx" | "s5xx" | "sOther">> = {
+  "2xx": "s2xx",
+  "3xx": "s3xx",
+  "4xx": "s4xx",
+  "5xx": "s5xx",
+  other: "sOther",
+};
+
+interface Section {
+  readonly markup: SafeHtml;
+  readonly estimate: boolean;
+}
+
+export const NOT_DUE_NOTE = "No whole UTC day is due yet in this range.";
+
+/** The note of a section with nothing to show: nothing due yet, unavailable on the plan, or no data. */
+function emptyNote(store: ReportingStore, dataset: string, site: string, due: number): string {
+  if (due === 0) return NOT_DUE_NOTE;
+  return datasetUnavailable(store, dataset, site, true) ? UNAVAILABLE_NOTE : NO_DATA_NOTE;
+}
+
+function statusSection(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  window: { from: string; to: string; due: number },
+): Section {
+  // R31: daily up to 180 days, monthly beyond. A day is the finest a status figure has.
+  const resolution = range.resolution === "month" ? "month" : "day";
+  const length = resolution === "month" ? 7 : 10;
+  const rows: readonly StatusRow[] = store.statusSeries(site, window.from, window.to, length);
+  if (rows.length === 0) {
+    const note = emptyNote(store, "daily_statuses", site, window.due);
+    return {
+      estimate: false,
+      markup: html`<section id="status">
+<h2>Status classes</h2>
+<p>${note}</p>
+</section>`,
+    };
+  }
+  // The span is whole days, so that daily buckets line up whatever the range start is.
+  const span = {
+    start: floorDay(range.start),
+    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
+  };
+  const stored = new Map(rows.map((r) => [r.key, r.days * 24]));
+  const sampled = new Set(rows.filter((r) => r.sampled).map((r) => r.key));
+  const dueDay = dueEnd(now, "day");
+  const points = Object.fromEntries(
+    STATUS_CLASSES.map((c) => {
+      // A bucket with stored days and no row of a class counted none of it: zero, not a gap.
+      const values = new Map(rows.map((r) => [r.key, r[ROW_KEY[c]]]));
+      return [c, buildPoints(span, resolution, values, sampled, stored, dueDay)];
+    }),
+  ) as unknown as ClassPoints;
+  const noun = resolution === "month" ? "month" : "day";
+  const estimate = rows.some((r) => r.sampled);
+  return {
+    estimate,
+    markup: html`<section id="status">
+<h2>Status classes</h2>
+<p>Requests by response status class, one bar per ${noun}, from stored ${noun === "day" ? "days" : "days summed per month"}.</p>
+${renderStackedChart({
+  title: `Requests by status class, ${site}, per ${noun}`,
+  description: `Stacked bar chart of requests by status class for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+  points,
+})}
+${renderClassTable({
+  caption: `Requests by status class per ${noun}`,
+  period: resolution === "month" ? "Month (UTC)" : "Day (UTC)",
+  points,
+})}
+</section>`,
+  };
+}
+
+function pathSection(
+  store: ReportingStore,
+  site: string,
+  window: { from: string; to: string; due: number },
+  list: {
+    readonly id: string;
+    readonly title: string;
+    readonly name: string;
+    readonly dataset: string;
+    readonly empty: string;
+  },
+): Section {
+  const result = store.breakdown(site, window.from, window.to, {
+    edge: list.name,
+    browser: null,
+    rank: "edge",
+    limit: TOP_LIMIT,
+  });
+  const days = result.edge.complete;
+  if (days === 0) {
+    const note = emptyNote(store, list.dataset, site, window.due);
+    return {
+      estimate: false,
+      markup: html`<section id="${list.id}">
+<h2>${list.title}</h2>
+<p>${note}</p>
+</section>`,
+    };
+  }
+  const partial = days < window.due;
+  const estimate = result.edge.sampled;
+  const notes = partial
+    ? [
+        `Partial: Cloudflare edge data covers ${days} of ${window.due} days of this range that are due.`,
+      ]
+    : [];
+  const body =
+    result.rows.length === 0
+      ? html`<p>${list.empty}</p>\n`
+      : html`<div class="scroll">
+<table>
+<caption>${list.title} for ${site}, up to ${TOP_LIMIT}</caption>
+<thead><tr><th scope="col">Path</th><th scope="col">Requests</th></tr></thead>
+<tbody>
+${result.rows.map((r) => html`<tr><th scope="row">${r.value}</th><td>${r.edge === null ? NOT_LISTED : formatValue(r.edge, estimate, partial)}</td></tr>\n`)}</tbody>
+</table>
+</div>
+`;
+  return {
+    estimate,
+    markup: html`<section id="${list.id}">
+<h2>${list.title}</h2>
+${notes.map((n) => html`<p>${n}</p>\n`)}${body}</section>`,
+  };
+}
+
+/** R35: status classes over time and the paths answered 404 and 5xx. Lists cover whole due UTC days. */
+export function renderErrors(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const window = dayWindow(range, now);
+  const summed =
+    window.due === 0
+      ? "No whole UTC day is due yet in this range, so there is nothing to show below."
+      : `The figures below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+  const built = [
+    statusSection(store, site, range, now, window),
+    pathSection(store, site, window, {
+      id: "paths-404",
+      title: "Paths answered 404",
+      name: "path_404",
+      dataset: "daily_paths_404",
+      empty: NO_404_NOTE,
+    }),
+    pathSection(store, site, window, {
+      id: "paths-5xx",
+      title: "Paths answered 500 to 599",
+      name: "path_5xx",
+      dataset: "daily_paths_5xx",
+      empty: NO_5XX_NOTE,
+    }),
+  ];
+  return {
+    estimate: built.some((b) => b.estimate),
+    markup: html`<section id="errors">
+<h2>Errors and broken links</h2>
+<p>${summed}</p>
+</section>
+${built.map((b) => html`${b.markup}\n`)}`,
+  };
+}

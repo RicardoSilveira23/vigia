@@ -1,4 +1,5 @@
 // The Pages, Referrers and Countries sections of a site page (R32 to R34, R39 to R42, R52).
+
 import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
@@ -72,8 +73,9 @@ export function isUnavailable(reason: string | null, site: string): boolean {
 }
 
 /**
- * R42: whether a dataset is unavailable for a site: the last successful run recorded it as
- * unavailable, or, for an edge dataset, the plan refused it in a failed run after the last success.
+ * R42: whether the plan does not provide a dataset for the site. A browser dataset says so in a
+ * successful run's note. An edge dataset is a failed run whose reason is a limits refusal, newer
+ * than any successful run; the caller has already found no complete day stored.
  */
 export function datasetUnavailable(
   store: ReportingStore,
