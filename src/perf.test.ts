@@ -1,0 +1,37 @@
+import { describe, expect, test } from "bun:test";
+import { overBudget, P95_BUDGET_MS, percentile } from "./perf-stats";
+import { compareBytes } from "./reporting/read-store";
+
+describe("perf harness", () => {
+  test("R46: the percentile is the nearest rank of the sorted sample", () => {
+    const samples = Array.from({ length: 50 }, (_, i) => 50 - i);
+    expect(percentile(samples, 50)).toBe(25);
+    expect(percentile(samples, 95)).toBe(48);
+    expect(percentile(samples, 100)).toBe(50);
+    expect(percentile([], 95)).toBeNaN();
+  });
+
+  test("R46: a page passes at 300 ms at p95 and fails above, and an empty sample fails", () => {
+    const fast = Array.from({ length: 50 }, () => 10);
+    const slow = [...fast.slice(0, 47), 301, 301, 301];
+    const page = (route: string, samples: number[]) => ({ route, range: "all", samples, bytes: 1 });
+    expect(P95_BUDGET_MS).toBe(300);
+    expect(overBudget([page("/", fast)])).toEqual([]);
+    expect(overBudget([page("/", fast), page("/slow", slow)]).map((r) => r.route)).toEqual([
+      "/slow",
+    ]);
+    expect(overBudget([page("/empty", [])]).length).toBe(1);
+  });
+});
+
+describe("query ordering", () => {
+  test("R46: values tie in the order of their UTF-8 bytes, as the sort in the store compares them", () => {
+    const samples = ["", "a", "ab", "b", "é", "\uE000", "\uFFFD", "\u{1F600}", "\u{10000}", "z"];
+    for (const x of samples) {
+      for (const y of samples) {
+        const expected = Math.sign(Buffer.compare(Buffer.from(x), Buffer.from(y)));
+        expect(Math.sign(compareBytes(x, y))).toBe(expected);
+      }
+    }
+  });
+});
