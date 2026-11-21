@@ -11,7 +11,7 @@ import {
   type QueryRequest,
 } from "./client";
 import { FakeClock, fakeFetch, type Reply } from "./fakes";
-import { array, count, number, object, string } from "./shape";
+import { array, count, number, object, record, string } from "./shape";
 
 const FIXTURES = join(import.meta.dir, "../../tests/fixtures/cloudflare");
 const MARKER = "marker-token-7f3a9c-do-not-leak";
@@ -161,11 +161,11 @@ describe("R14 retries", () => {
   });
 
   test("R14: a call that takes longer than 30 s times out and is retried three times", async () => {
-    expect(json("failure-timeout.json").delayMs).toBeGreaterThan(30000);
     const { result, clock, calls } = await run([{ kind: "hang" }]);
     expect(calls).toHaveLength(4);
     expect(clock.sleeps).toEqual([2000, 8000, 30000]);
     expect(failureOf(result).kind).toBe("timeout");
+    expect(clock.delays).toEqual([30000, 30000, 30000, 30000]);
   });
 
   test("R14: the statuses 500 and 599 count as server errors", async () => {
@@ -271,7 +271,58 @@ describe("R16 validation", () => {
   });
 });
 
+describe("R16 more validation", () => {
+  test("R16: a count that is not a whole number fails the response", async () => {
+    const { result } = await run([mutated((row) => (row.count = 1.5))]);
+    expect(failureOf(result).kind).toBe("malformed");
+  });
+
+  test("R16: a shape check that throws gives a malformed failure, not a rejected promise", async () => {
+    const clock = new FakeClock();
+    const { fetch } = fakeFetch(clock, [okFixture]);
+    const client = createAnalyticsClient({ token: new Secret(MARKER), fetch, clock });
+    const result = await client.query({
+      query: "q",
+      variables: {},
+      shape: () => {
+        throw new Error(`boom ${MARKER}`);
+      },
+    });
+    expect(failureOf(result).kind).toBe("malformed");
+    expect(failureOf(result).attempts).toBe(1);
+    expect(JSON.stringify(result)).not.toContain(MARKER);
+  });
+});
+
+describe("R15 request that cannot be built", () => {
+  test("R15: a value JSON cannot hold is a typed failure and is not retried", async () => {
+    const clock = new FakeClock();
+    const { fetch, calls } = fakeFetch(clock, [okFixture]);
+    const client = createAnalyticsClient({ token: new Secret(MARKER), fetch, clock });
+    const result = await client.query({ ...request, variables: { big: 10n } });
+    expect(failureOf(result).kind).toBe("invalid-request");
+    expect(failureOf(result).attempts).toBe(1);
+    expect(calls).toHaveLength(0);
+    expect(clock.sleeps).toEqual([]);
+  });
+});
+
 describe("R24 token", () => {
+  test("R24: a response key with a marker and markup never reaches the failure", async () => {
+    const clock = new FakeClock();
+    const key = `${MARKER}<script>alert(1)</script>`;
+    const { fetch } = fakeFetch(clock, [
+      { kind: "json", status: 200, body: { data: { [key]: "not a number", ok_1: 1 } } },
+    ]);
+    const client = createAnalyticsClient({ token: new Secret(MARKER), fetch, clock });
+    const result = await client.query({ query: "q", variables: {}, shape: record(count) });
+    const failure = failureOf(result);
+    expect(failure.kind).toBe("malformed");
+    expect(failure.reason).toBe("data.<key>: type");
+    expect(JSON.stringify(failure)).not.toContain(MARKER);
+    expect(JSON.stringify(failure)).not.toContain("<script>");
+  });
+
   test("R24: the marker token is sent as the bearer token and nowhere else in the request", async () => {
     const { calls } = await run([okFixture]);
     const headers = calls[0]?.init.headers as Record<string, string>;

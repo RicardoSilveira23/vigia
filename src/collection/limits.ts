@@ -1,5 +1,16 @@
 import type { AnalyticsClient, Failure } from "./client";
-import { array, boolean, count, object, record, type Shape, string } from "./shape";
+import {
+  anything,
+  array,
+  boolean,
+  childPath,
+  count,
+  object,
+  record,
+  SAFE_KEY,
+  type Shape,
+  string,
+} from "./shape";
 
 type ShapeValue<S> = S extends Shape<infer U> ? U : never;
 
@@ -59,8 +70,10 @@ export interface DatasetLimits {
   readonly enabled: boolean;
   /** Field names as Cloudflare lists them, such as `count` or `dimensions_datetimeHour`. */
   readonly availableFields: readonly string[];
-  /** The oldest moment a query may reach back to, at the time of discovery. */
-  readonly oldestDate: Date;
+  /** How far back a query may reach, in seconds before the moment it is asked. */
+  readonly notOlderThanSeconds: number;
+  /** Set when this dataset's settings were malformed; the dataset is then unusable. */
+  readonly invalid?: string;
   /** The longest period one query may cover, in seconds. */
   readonly longestPeriodSeconds: number;
   readonly maxFields: number;
@@ -81,25 +94,40 @@ const datasetSettings = object({
 
 type DatasetSettings = ShapeValue<typeof datasetSettings>;
 
+// Each dataset is validated on its own, so one malformed dataset does not fail the others.
 const zoneShape = object({
-  viewer: object({ zones: array(object({ settings: record(datasetSettings) })) }),
+  viewer: object({ zones: array(object({ settings: record(anything) })) }),
 });
 
 const accountShape = object({
-  viewer: object({ accounts: array(object({ settings: record(datasetSettings) })) }),
+  viewer: object({ accounts: array(object({ settings: record(anything) })) }),
 });
 
-type RawSettings = Record<string, DatasetSettings>;
+type RawSettings = Record<string, unknown>;
 
-function toLimits(raw: RawSettings, now: Date): Limits {
+function toLimits(raw: RawSettings): Limits {
   const out: Record<string, DatasetLimits> = {};
   for (const name of Object.keys(raw)) {
-    const s = raw[name];
-    if (s === undefined) continue;
+    // A name that is not plain is dropped: it cannot be a dataset this program asks for.
+    if (!SAFE_KEY.test(name)) continue;
+    const parsed = datasetSettings(raw[name], childPath("settings", name));
+    if (!parsed.ok) {
+      out[name] = {
+        enabled: false,
+        availableFields: [],
+        notOlderThanSeconds: 0,
+        longestPeriodSeconds: 0,
+        maxFields: 0,
+        maxPageSize: 0,
+        invalid: `${parsed.path}: ${parsed.problem}`,
+      };
+      continue;
+    }
+    const s: DatasetSettings = parsed.value;
     out[name] = {
       enabled: s.enabled,
       availableFields: s.availableFields,
-      oldestDate: new Date(now.getTime() - s.notOlderThan * 1000),
+      notOlderThanSeconds: s.notOlderThan,
       longestPeriodSeconds: s.maxDuration,
       maxFields: s.maxNumberOfFields,
       maxPageSize: s.maxPageSize,
@@ -124,7 +152,6 @@ export interface DiscoveredLimits {
 export async function discoverLimits(
   client: AnalyticsClient,
   tags: { readonly zoneTag: string; readonly accountTag: string },
-  now: Date,
 ): Promise<DiscoveredLimits> {
   const [zone, account] = await Promise.all([
     client.query({
@@ -144,7 +171,7 @@ export async function discoverLimits(
           ok: false,
           failure: { kind: "malformed", reason: "data.viewer: missing", attempts: 1 },
         }
-      : { ok: true, limits: toLimits(settings, now) };
+      : { ok: true, limits: toLimits(settings) };
   return {
     zone: zone.ok
       ? first(zone.data.viewer.zones[0]?.settings)
@@ -169,24 +196,33 @@ export type CanRun =
       readonly ok: false;
       readonly reason:
         | "unknown-dataset"
+        | "unavailable"
         | "disabled"
+        | "end-before-start"
         | "field-unavailable"
         | "too-many-fields"
         | "too-old"
         | "period-too-long";
       /** The field that is missing, when the reason is `field-unavailable`. */
       readonly field?: string;
+      /** Why the dataset's settings could not be used, when the reason is `unavailable`. */
+      readonly detail?: string;
     };
 
-/** Whether a planned query fits the limits Cloudflare reports. */
-export function canRun(limits: Limits, query: PlannedQuery): CanRun {
-  const dataset = limits[query.dataset];
+/** Whether a planned query fits the limits Cloudflare reports, at the moment `now`. */
+export function canRun(limits: Limits, query: PlannedQuery, now: Date): CanRun {
+  const dataset = Object.hasOwn(limits, query.dataset) ? limits[query.dataset] : undefined;
   if (dataset === undefined) return { ok: false, reason: "unknown-dataset" };
+  if (dataset.invalid !== undefined) {
+    return { ok: false, reason: "unavailable", detail: dataset.invalid };
+  }
+  if (query.end.getTime() < query.start.getTime()) return { ok: false, reason: "end-before-start" };
   if (!dataset.enabled) return { ok: false, reason: "disabled" };
   const missing = query.fields.find((field) => !dataset.availableFields.includes(field));
   if (missing !== undefined) return { ok: false, reason: "field-unavailable", field: missing };
   if (query.fields.length > dataset.maxFields) return { ok: false, reason: "too-many-fields" };
-  if (query.start.getTime() < dataset.oldestDate.getTime()) return { ok: false, reason: "too-old" };
+  const oldest = now.getTime() - dataset.notOlderThanSeconds * 1000;
+  if (query.start.getTime() < oldest) return { ok: false, reason: "too-old" };
   if ((query.end.getTime() - query.start.getTime()) / 1000 > dataset.longestPeriodSeconds) {
     return { ok: false, reason: "period-too-long" };
   }

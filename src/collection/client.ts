@@ -16,6 +16,7 @@ export type FailureKind =
   | "unauthorised"
   | "rate-limited"
   | "rejected"
+  | "invalid-request"
   | "malformed";
 
 /**
@@ -110,6 +111,18 @@ export function createAnalyticsClient(options: ClientOptions): AnalyticsClient {
   const { clock } = options;
 
   async function attempt<T>(request: QueryRequest<T>): Promise<Attempt<T>> {
+    let headers: Record<string, string>;
+    let payload: string;
+    try {
+      headers = {
+        authorization: `Bearer ${token.reveal()}`,
+        "content-type": "application/json",
+      };
+      payload = JSON.stringify({ query: request.query, variables: request.variables });
+    } catch {
+      // A programming error (for example a value JSON cannot hold): never retried.
+      return bad("invalid-request", "the request could not be built");
+    }
     const controller = new AbortController();
     let timedOut = false;
     const cancel = clock.after(REQUEST_TIMEOUT_MS, () => {
@@ -121,11 +134,8 @@ export function createAnalyticsClient(options: ClientOptions): AnalyticsClient {
     try {
       const response = await send(CLOUDFLARE_API_URL, {
         method: "POST",
-        headers: {
-          authorization: `Bearer ${token.reveal()}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ query: request.query, variables: request.variables }),
+        headers,
+        body: payload,
         signal: controller.signal,
       });
       status = response.status;
@@ -152,7 +162,12 @@ export function createAnalyticsClient(options: ClientOptions): AnalyticsClient {
     }
     if (!isRecord(body)) return bad("malformed", "the body is not an object", status);
     if (Array.isArray(body.errors) && body.errors.length > 0) return classifyErrors(body.errors);
-    const parsed = request.shape(body.data, "data");
+    let parsed: ReturnType<Shape<T>>;
+    try {
+      parsed = request.shape(body.data, "data");
+    } catch {
+      return bad("malformed", "the response shape check failed", status);
+    }
     if (!parsed.ok) return bad("malformed", `${parsed.path}: ${parsed.problem}`, status);
     return { ok: true, data: parsed.value };
   }

@@ -3,6 +3,8 @@ import type { Clock } from "./clock";
 /** A clock that never waits: it records the sleeps and keeps timers until a test fires them. */
 export class FakeClock implements Clock {
   readonly sleeps: number[] = [];
+  /** The delay of every timer set up with `after`. */
+  readonly delays: number[] = [];
   #timers = new Set<() => void>();
   #time = new Date("2024-01-15T12:00:00Z");
 
@@ -16,7 +18,8 @@ export class FakeClock implements Clock {
     return Promise.resolve();
   }
 
-  after(_ms: number, fn: () => void): () => void {
+  after(ms: number, fn: () => void): () => void {
+    this.delays.push(ms);
     this.#timers.add(fn);
     return () => {
       this.#timers.delete(fn);

@@ -3,6 +3,14 @@
 
 export type Problem = "missing" | "type" | "negative";
 
+/** Keys of a response that may appear in a failure path; any other key is shown as `<key>`. */
+export const SAFE_KEY = /^[A-Za-z0-9_]{1,64}$/;
+
+/** Extends a path with an object key; a key that is not plain is never copied into the path. */
+export function childPath(path: string, key: string): string {
+  return `${path}.${SAFE_KEY.test(key) ? key : "<key>"}`;
+}
+
 export type Parsed<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly path: string; readonly problem: Problem };
@@ -43,12 +51,17 @@ export const number: Shape<number> = (value, path) =>
       ? pass(value)
       : fail(path, "type");
 
-/** A count: a finite number that is not negative. */
+/** A count: a whole number that is not negative. */
 export const count: Shape<number> = (value, path) => {
   const parsed = number(value, path);
   if (!parsed.ok) return parsed;
+  if (!Number.isInteger(parsed.value)) return fail(path, "type");
   return parsed.value < 0 ? fail(path, "negative") : parsed;
 };
+
+/** Accepts any present value, for a caller that validates the parts itself. */
+export const anything: Shape<unknown> = (value, path) =>
+  value === undefined || value === null ? fail(path, "missing") : pass(value);
 
 export function array<T>(item: Shape<T>): Shape<T[]> {
   return (value, path) => {
@@ -71,7 +84,7 @@ export function record<T>(item: Shape<T>): Shape<Record<string, T>> {
     if (!isRecord(value)) return fail(path, "type");
     const out: Record<string, T> = {};
     for (const key of Object.keys(value)) {
-      const parsed = item(value[key], `${path}.${key}`);
+      const parsed = item(value[key], childPath(path, key));
       if (!parsed.ok) return parsed;
       out[key] = parsed.value;
     }
@@ -90,7 +103,7 @@ export function object<S extends Record<string, Shape<unknown>>>(fields: S): Sha
     for (const key of Object.keys(fields)) {
       const shape = fields[key];
       if (shape === undefined) continue;
-      const parsed = shape(value[key], `${path}.${key}`);
+      const parsed = shape(value[key], childPath(path, key));
       if (!parsed.ok) return parsed;
       out[key] = parsed.value;
     }
