@@ -63,13 +63,13 @@ function renderStatusLine(checks: readonly Check[], healthHref: string): SafeHtm
       .filter((c) => c.rating === "warn" || c.rating === "bad")
       .map((c) => c.label)
       .join(", ");
-    return html`<p class="status-line"><a href="${healthHref}">${renderStateMark(status.state, "", true)}<strong>${status.toCheck} to check:</strong> ${names}</a></p>`;
+    return html`<p class="status-line"><a href="${healthHref}">${renderStateMark(status.state, STATE_WORDS[status.state], false)}<strong>${status.toCheck} to check:</strong> ${names}</a></p>`;
   }
   const rated = checks
     .filter((c) => c.rating !== "none")
     .map((c) => c.label)
     .join(", ");
-  return html`<p class="status-line"><span>${renderStateMark("good", "", true)}<strong>All normal:</strong> ${rated}</span></p>`;
+  return html`<p class="status-line"><span>${renderStateMark("good", STATE_WORDS.good, false)}<strong>All normal:</strong> ${rated}</span></p>`;
 }
 
 /** R64, R67, R72, R76: four links; only the current marker and the targets differ from tab to tab. */

@@ -1,6 +1,7 @@
 // The Health cards: one card per check, from the rating the overview and the status line read too
 // (R58, R67). Only reads.
 import { hourlyTotals } from "../collection/hourly";
+import { DAY_MS } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderSparkline } from "./chart";
 import {
@@ -67,8 +68,11 @@ function seriesOf(
   const length = resolution === "month" ? 7 : 10;
   const window = dayWindow(range, now);
   const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
+  // The span is whole days, so that daily buckets line up whatever the range start is.
+  const first = new Date(Math.floor(range.start.getTime() / DAY_MS) * DAY_MS);
+  const span = { start: first, end: new Date(Math.max(range.end.getTime(), first.getTime())) };
   const build = (values: ReadonlyMap<string, number>) =>
-    buildPoints(range, resolution, values, new Set());
+    buildPoints(span, resolution, values, new Set());
   let values = new Map<string, number>();
   if (id === "errors" && figures.status !== null && figures.status !== "unavailable") {
     const requests = sums(
@@ -81,13 +85,12 @@ function seriesOf(
       if (n > 0) values.set(key, ((errors.get(key) ?? 0) / n) * 100);
     }
   } else if (id === "blocked" && window.due > 0) {
-    values = new Map(
-      sums(
-        store
-          .securityRuleSeries(site, window.from, window.to, length)
-          .counts.map((c) => ({ key: c.key, value: c.requests })),
-      ),
-    );
+    const found = store.securityRuleSeries(site, window.from, window.to, length);
+    // A bucket with stored days and no row blocked nothing: zero, not a gap.
+    values = new Map(found.buckets.map((b) => [b.key, 0]));
+    for (const [key, n] of sums(found.counts.map((c) => ({ key: c.key, value: c.requests })))) {
+      values.set(key, n);
+    }
   } else if (id === "speed" && LCP !== undefined && window.due > 0) {
     const days = new Map<string, number[]>();
     for (const d of store.vitalsDays(site, window.from, window.to)) {
@@ -153,7 +156,9 @@ function secondary(
           : html`First hour without data: ${figures.collection.first}`;
       }
       const last = store.lastSuccessfulRun(hourlyTotals.name);
-      return last === null ? html`No successful run yet` : html`Last successful run: ${last}`;
+      return last === null
+        ? html`No successful run yet`
+        : html`Last successful run: ${last.slice(0, 10)} ${last.slice(11, 16)}`;
     }
   }
 }

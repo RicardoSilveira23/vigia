@@ -23,6 +23,8 @@ interface Spec {
   readonly blocked?: number;
   readonly lcpSeconds?: number;
   readonly cached?: number;
+  /** Cache percentage of the hours of the last day of the data, 2024-01-15. */
+  readonly todayCached?: number;
   readonly skipHours?: readonly string[];
 }
 
@@ -39,7 +41,8 @@ function seed(site: string, spec: Spec = {}): void {
       pageViews: 10,
       visits: 5,
       bytes: 1,
-      cachedRequests: ((spec.cached ?? 80) * 50) / 100,
+      cachedRequests:
+        (((hour >= "2024-01-15" ? spec.todayCached : undefined) ?? spec.cached ?? 80) * 50) / 100,
     });
   }
   fx.store.writeHourly(hourly, undefined);
@@ -112,13 +115,13 @@ test("R63: a site page opens on N to check with the check names, or All normal",
   for (const tab of TABS) {
     const query = `?tab=${tab}`;
     const bad = await get(A, query);
-    expect(text(statusLine(bad))).toBe("3 to check: Server errors, Blocked requests, Speed");
+    expect(text(statusLine(bad))).toBe("Bad 3 to check: Server errors, Blocked requests, Speed");
     // The line links to the Health tab.
     expect(statusLine(bad)).toContain('<a href="/site/example.com?tab=health">');
-    expect(text(statusLine(await get(B, query)))).toBe("2 to check: Cache, Collection");
+    expect(text(statusLine(await get(B, query)))).toBe("Warning 2 to check: Cache, Collection");
     const clean = statusLine(await get(CLEAN, query));
     expect(text(clean)).toBe(
-      "All normal: Server errors, Blocked requests, Speed, Cache, Collection",
+      "Good All normal: Server errors, Blocked requests, Speed, Cache, Collection",
     );
     expect(clean).not.toContain("<a ");
   }
@@ -132,14 +135,28 @@ test("R63: a site page opens on N to check with the check names, or All normal",
 });
 
 test("R63: a site with nothing stored lists the collection check alone", async () => {
-  expect(text(statusLine(await get(A)))).toBe("1 to check: Collection");
+  expect(text(statusLine(await get(A)))).toBe("Warning 1 to check: Collection");
 });
 
 const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
   traffic: ["traffic"],
   pages: ["pages", "watched"],
   visitors: ["referrers", "countries", "client-classes", "user-agents"],
-  health: ["checks", "errors", "status", "paths-404", "paths-5xx", "blocked", "speed"],
+  health: [
+    "checks",
+    "errors",
+    "status",
+    "paths-404",
+    "paths-5xx",
+    "bots",
+    "blocked",
+    "blocked-paths",
+    "speed",
+    "bytes",
+    "cache-ratio",
+    "cache-status",
+    "vitals",
+  ],
 };
 
 test("R64: each tab renders its own views and only those, and Traffic is the default", async () => {
@@ -285,4 +302,25 @@ test("R76: the tab bar is the same markup on every tab and range but for the cur
       expect(text(next.status)).toBe(text(first.status));
     }
   }
+});
+
+test("R67: the cache series reaches the current day on a range that starts mid-day", async () => {
+  seed(A, { cached: 80, todayCached: 10 });
+  for (const range of ["24h", "7d"]) {
+    const body = await get(A, `?range=${range}&tab=health`);
+    expect(text(body)).toContain("Lowest day: 10.0% on 2024-01-15");
+  }
+});
+
+test("R67: a complete day with nothing blocked is a zero in the Blocked series, not a gap", async () => {
+  seed(CLEAN);
+  const body = await get(CLEAN, "?tab=health");
+  const card = /<li class="check" id="check-blocked">([\s\S]*?)<\/li>/.exec(body)?.[1] ?? "";
+  expect(card).toMatch(/<path class="now" d="M/);
+});
+
+test("R67: the last successful run reads as a date and minutes", async () => {
+  seedAll();
+  const body = text(await get(CLEAN, "?tab=health"));
+  expect(body).toMatch(/Last successful run: \d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
 });
