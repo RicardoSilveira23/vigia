@@ -1,4 +1,5 @@
 // The Pages, Referrers and Countries sections of a site page (R32 to R34, R39 to R42, R52).
+import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
 import { dueEnd } from "./due";
@@ -71,17 +72,20 @@ export function isUnavailable(reason: string | null, site: string): boolean {
 }
 
 /**
- * R42, R13: whether a failed run's reason says the plan or the account does not provide the
- * dataset, as the collector words a refusal from the reported limits ("<dataset> cannot be
- * queried: <why>"). Refusals about age, period or history are not plan refusals.
+ * R42: whether a dataset is unavailable for a site: the last successful run recorded it as
+ * unavailable, or, for an edge dataset, the plan refused it in a failed run after the last success.
  */
-export function isPlanRefusal(reason: string | null): boolean {
-  return (
-    reason !== null &&
-    /cannot be queried: (unavailable|disabled|field-unavailable|not reported by discovery|no history is served)/.test(
-      reason,
-    )
-  );
+export function datasetUnavailable(
+  store: ReportingStore,
+  dataset: string,
+  site: string,
+  edge: boolean,
+): boolean {
+  const runs = store.runSummary(dataset);
+  if (isUnavailable(runs.lastSuccess?.unavailable ?? null, site)) return true;
+  const failure = runs.lastFailure;
+  if (!edge || failure === null || !isPlanRefusal(failure.reason)) return false;
+  return runs.lastSuccess === null || failure.endedAt >= runs.lastSuccess.endedAt;
 }
 
 /** The label shown for a stored value: the empty referrer and the site's own host get words. */
@@ -127,17 +131,9 @@ function buildView(
   const result: BreakdownResult = store.breakdown(site, window.from, window.to, view.spec);
   const hasEdge = result.edge.complete > 0;
   const hasBrowser = result.browser.complete > 0;
-  const unavailable = (dataset: string | null) => {
-    if (dataset === null) return false;
-    const { lastSuccess, lastFailure } = store.runSummary(dataset);
-    if (isUnavailable(lastSuccess?.unavailable ?? null, site)) return true;
-    // R42: a plan refusal is logged as a failed run; it counts until a later run succeeds.
-    return (
-      lastFailure !== null &&
-      isPlanRefusal(lastFailure.reason) &&
-      (lastSuccess === null || lastFailure.endedAt >= lastSuccess.endedAt)
-    );
-  };
+  const unavailable = (dataset: string | null) =>
+    // Only read when neither source has data, so a refusal of either source explains the gap.
+    dataset !== null && datasetUnavailable(store, dataset, site, true);
   const notes: string[] = [];
   if (!hasEdge && !hasBrowser) {
     if (unavailable(view.browserDataset) || unavailable(view.edgeDataset))
