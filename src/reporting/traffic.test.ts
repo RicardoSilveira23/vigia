@@ -816,3 +816,19 @@ describe("speed", () => {
     expect(performance.now() - started).toBeLessThan(1000);
   });
 });
+
+describe("range form", () => {
+  test("R31: the submit button keeps an accessible name that says custom range, on every page", async () => {
+    seedTraffic(fx.store, base());
+    for (const path of ["/", "/?range=7d", "/site/example.com"]) {
+      const { body } = await get(path);
+      expect(body).toContain(
+        '<button type="submit">Show<span class="more"> custom range</span></button>',
+      );
+    }
+    const css = (await get("/assets/vigia.css")).body;
+    // Below 700 px the extra words are visually hidden, not removed from the name.
+    expect(css).toMatch(/main > form \.more \{ position: absolute;/);
+    expect(css).not.toMatch(/\.more \{ display: none/);
+  });
+});

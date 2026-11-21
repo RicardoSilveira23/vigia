@@ -163,13 +163,13 @@ main > section > .scroll thead th { background: var(--bg); }
 .sites { margin: 8px 0 0; padding: 0; list-style: none; }
 .sites li + li { margin-top: 8px; }
 .site-head { display: none; }
-.site-row { display: grid; grid-template-columns: minmax(0, 1fr) 128px; grid-template-areas: "name status" "visits series" "change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+.site-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 128px; grid-template-areas: "name name status" "visits change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
 .site-row:hover { background: var(--hover); }
 .site-row .c-name { grid-area: name; font-weight: 600; }
 .site-row .c-status { grid-area: status; display: flex; align-items: center; gap: 8px; font-size: 13px; }
 .site-row .c-visits { grid-area: visits; font-size: 17px; font-weight: 600; line-height: 1.25; }
 .site-row .c-change { grid-area: change; font-size: 13px; font-weight: 600; }
-.site-row .c-series { grid-area: series; grid-row: 2 / 4; }
+.site-row .c-series { grid-area: series; }
 .prev { color: var(--muted); font-size: 13px; font-weight: 400; white-space: nowrap; }
 .c-change.up::before { content: "\\2197\\a0"; }
 .c-change.down::before { content: "\\2198\\a0"; }
@@ -222,6 +222,11 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
   .readout { display: none; }
 }
 @media (max-width: 699px) {
+  main > form { flex-wrap: nowrap; }
+  main > form label { flex: 1 1 0; min-width: 0; }
+  main > form button { flex: none; }
+  main > form .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  main > section#needs-a-look, main > section#sites { margin-top: 24px; }
   .axis text, text.threshold-label { font-size: 22px; }
 }
 @media (min-width: 700px) {

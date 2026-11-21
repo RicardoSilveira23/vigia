@@ -88,7 +88,7 @@ ${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}"${query.range ==
 <form method="get" action="${path}">
 <label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
 <label>To <input type="date" name="to" value="${query.to ?? ""}" required></label>
-<button type="submit">Show custom range</button>
+<button type="submit">Show<span class="more"> custom range</span></button>
 </form>`;
 }
 
