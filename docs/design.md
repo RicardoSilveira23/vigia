@@ -159,9 +159,10 @@ Colours, a closed list:
 | bad     | `#bf2f2a` | `#f26b63` | status bad, with a square       |
 | neutral | `#8c94a1` | `#6c7584` | other, previous period          |
 
-Still open:
-
-- The "Needs a look" list changes height with the range, so the rows under it move.
-- The warning amber sits close to the accent; it always carries a triangle and a word.
-- The face: an openly licensed face served from the dashboard itself, or system fonts.
-- Amber text on white is about 4.1:1, under 4.5:1 for small text.
+- 2026-11-21, the details (the requirements of #2 named):
+  - "Needs a look" shows at most three entries, the rest behind a disclosure that names their
+    count, so the rows under it move by three entries at most (R82).
+  - Warning keeps its amber beside the accent and always carries the triangle and a word (R74).
+  - Text is set in the reader's system fonts; no font file is loaded (R81).
+  - The accent is never a text colour: amber on white is about 4.1:1 (R75).
+  - The thresholds that rate a check are the Checks table of #2 (R58, R59).
