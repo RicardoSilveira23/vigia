@@ -1,0 +1,12 @@
+{
+  "zoneTag": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "accountTag": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "sites": [
+    { "hostname": "example.com", "browserAnalyticsTag": "cccccccccccccccccccccccccccccccc" },
+    { "hostname": "www.example.com" },
+    { "hostname": "blog.example.com" }
+  ],
+  "watchedPaths": ["/", "/blog/"],
+  "listen": { "address": "127.0.0.1", "port": 8787 },
+  "allowedHosts": ["vigia.example.com"]
+}

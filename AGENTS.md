@@ -1,0 +1,26 @@
+# Vigia
+
+One Bun + TypeScript + SQLite process: copies Cloudflare per-site traffic data to a local store
+hourly and serves a private server-rendered dashboard.
+
+## Commands
+
+- `bun install --frozen-lockfile` - install development dependencies from the lockfile.
+- `bun run check` - type check, lint and tests; must pass before any change is done.
+- `bun run typecheck`, `bun run lint`, `bun run test` - the three parts of `check`.
+- `bun run start` - run the program (needs `VIGIA_CONFIG`, `VIGIA_DATA` and a token variable).
+
+## Rules
+
+- Two top-level modules in `src/`: `collection` and `reporting`. `collection` owns every write
+  and all traffic to Cloudflare; `reporting` only reads.
+- Rules are plain functions with no I/O. The Cloudflare client, the SQLite store and the clock
+  sit behind interfaces, so tests run on fixtures and a fake clock.
+- No runtime dependency: `dependencies` in `package.json` stays empty. Development dependencies
+  use exact versions.
+- Every test name starts with the requirement it covers, for example `test("R14: ...")`.
+- No identifier, hostname or secret enters a tracked file. Settings come from environment
+  variables or from files they name. Examples and fixtures use `example.com` and obvious
+  placeholder tags.
+- The API token never appears in logs, errors or any output. Error messages name a setting,
+  never its value.
