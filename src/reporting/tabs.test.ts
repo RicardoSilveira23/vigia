@@ -255,11 +255,8 @@ test("R72: tab links keep the range and range links keep the tab", async () => {
     "/site/example.com?range=7d&amp;tab=health",
   ]);
   const range = /<nav aria-label="Range">[\s\S]*?<\/nav>/.exec(week)?.[0] ?? "";
-  expect(hrefs(range)).toEqual(
-    ["24h", "7d", "30d", "90d", "12m", "all"].map(
-      (r) => `/site/example.com?range=${r}&amp;tab=pages`,
-    ),
-  );
+  // The range choice is a form that keeps the tab; the step link keeps the tab and sets the range.
+  expect(hrefs(range)).toEqual(["/site/example.com?range=7d&amp;end=2024-01-08&amp;tab=pages"]);
   expect(week).toContain('<input type="hidden" name="tab" value="pages">');
   expect(hrefs(/<nav aria-label="Breadcrumb">[\s\S]*?<\/nav>/.exec(week)?.[0] ?? "")).toEqual([
     "/?range=7d",

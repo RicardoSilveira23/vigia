@@ -81,6 +81,7 @@ describe("query rules", () => {
         range: "30d",
         from: undefined,
         to: undefined,
+        end: undefined,
         tab,
         measure: "visits",
       });
@@ -120,6 +121,7 @@ describe("query rules", () => {
       range: "30d",
       from: undefined,
       to: undefined,
+      end: undefined,
       tab: "traffic",
       measure: "visits",
     });
@@ -129,6 +131,7 @@ describe("query rules", () => {
         range,
         from: undefined,
         to: undefined,
+        end: undefined,
         tab: "traffic",
         measure: "visits",
       });
@@ -138,6 +141,7 @@ describe("query rules", () => {
       range: "custom",
       from: "2024-01-01",
       to: "2024-01-31",
+      end: undefined,
       tab: "traffic",
       measure: "visits",
     });
@@ -149,6 +153,7 @@ describe("query rules", () => {
       range: "custom",
       from: "2024-02-29",
       to: "2024-02-29",
+      end: undefined,
       tab: "traffic",
       measure: "visits",
     });
@@ -178,6 +183,7 @@ describe("query rules", () => {
       range: "7d",
       from: undefined,
       to: undefined,
+      end: undefined,
       tab: "traffic",
       measure: "visits",
     });

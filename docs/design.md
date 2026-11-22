@@ -33,9 +33,13 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 
 - Header: the mark and the name, one link to the overview. Footer, on every page: the link to the
   status page and the note that every day is a UTC day.
-- Under the page title: the range as six links in one control with the current one marked, the
-  custom dates beside it on a desktop and under it on a phone, then on a site page one status line
-  and the four tabs as links.
+- Under the page title: a line with the dates of the range and of the preceding range (it keeps
+  its height on every range), then the range control: an "Earlier period" link, a select of the
+  six named ranges with a "Show" button, and a "Later period" link, then the custom dates in a
+  disclosure. A phone shows the select above the two links; a desktop shows one row. The control
+  keeps its size and place on every range; a link that has nowhere to go stays in the same box,
+  dashed and muted, without an address. On a site page one status line and the four tabs as links
+  follow.
 - The Traffic tab has four tiles (visits, page views, requests, bytes served) and one chart card.
   A tile is a link that sets the measure: the label, the figure large with its estimate and
   partial marks set smaller, the change with an arrow and sign, "vs" the preceding figure and a

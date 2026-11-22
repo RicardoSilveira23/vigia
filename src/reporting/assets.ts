@@ -86,14 +86,24 @@ main > p.dates { min-height: 59px; }
 main > section ~ p { margin-top: 24px; }
 main > section ~ p + p { margin-top: 4px; }
 
-nav[aria-label="Range"] { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 16px 0 8px; border-bottom: 1px solid var(--line); }
-nav[aria-label="Range"] a { justify-content: center; padding: 0 12px; border-bottom: 2px solid transparent; font-size: 15px; text-decoration: none; white-space: nowrap; }
-nav[aria-label="Range"] a:hover { background: var(--hover); }
-nav[aria-label="Range"] a[aria-current] { border-bottom-color: var(--accent); font-weight: 600; }
-main > form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 8px 0; color: var(--muted); font-size: 13px; }
-main > form label { display: flex; flex: 1 1 128px; flex-direction: column; gap: 4px; }
-main > form button { flex: 1 1 100%; }
+/* R76: earlier, the range choice and later keep one box on every range; an inert step has the same box. */
+.range-control { margin: 16px 0 8px; }
+nav[aria-label="Range"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "pick pick" "earlier later"; gap: 8px; }
+nav[aria-label="Range"] form { grid-area: pick; display: flex; align-items: center; gap: 8px; }
+nav[aria-label="Range"] select { flex: 1 1 0; min-width: 0; }
+nav[aria-label="Range"] button { flex: none; }
+a.step { justify-content: center; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; text-decoration: none; white-space: nowrap; }
+a.step.earlier { grid-area: earlier; }
+a.step.later { grid-area: later; }
+a.step[href]:hover { background: var(--hover); }
+a.step:not([href]) { color: var(--muted); border-style: dashed; cursor: default; }
+.range-control summary { display: flex; align-items: center; min-height: 44px; padding: 0 12px; margin: 0 -12px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.range-control summary:hover { background: var(--hover); }
+.range-control details form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 8px; color: var(--muted); font-size: 13px; }
+.range-control details label { display: flex; flex: 1 1 128px; flex-direction: column; gap: 4px; }
+.range-control details button { flex: 1 1 100%; }
 input, button { min-height: 44px; padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 8px; transition: background-color 120ms, color 120ms, border-color 120ms; }
+select { min-height: 44px; padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 8px; }
 input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
 button:hover { background: var(--hover); }
@@ -271,23 +281,23 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
   .readout { display: none; }
 }
 @media (max-width: 699px) {
-  main > form { flex-wrap: nowrap; }
-  main > form label { flex: 1 1 0; min-width: 0; }
-  main > form button { flex: none; }
-  main > form .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .range-control details form { flex-wrap: nowrap; }
+  .range-control details label { flex: 1 1 0; min-width: 0; }
+  .range-control details button { flex: none; }
+  .range-control form .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   main > section#needs-a-look, main > section#sites { margin-top: 24px; }
   .axis text, text.threshold-label { font-size: 22px; }
 }
 @media (min-width: 700px) {
   section .chart-readout { min-height: 20px; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  main > form label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
-  main > form button { flex: none; }
+  nav[aria-label="Range"] { grid-template-columns: 176px auto 176px; grid-template-areas: "earlier pick later"; justify-content: start; }
+  nav[aria-label="Range"] select { flex: none; width: 192px; }
+  .range-control details label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
+  .range-control details button { flex: none; }
   input { width: auto; }
 }
 @media (min-width: 1000px) {
-  nav[aria-label="Range"] { display: inline-grid; grid-template-columns: repeat(6, auto); margin-right: 16px; vertical-align: middle; }
-  main > form { display: inline-flex; align-items: center; vertical-align: middle; }
   .site-row, .site-head { display: grid; grid-template-columns: minmax(0, 1fr) 116px 112px 76px 120px 80px 84px 64px 56px; grid-template-areas: none; align-items: center; gap: 0 12px; }
   .site-head { margin-bottom: 4px; padding: 0 17px; color: var(--muted); font-size: 13px; }
   .site-row .c-name, .site-row .c-status, .site-row .c-visits, .site-row .c-change, .site-row .c-series { grid-area: auto; grid-row: auto; }

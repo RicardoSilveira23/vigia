@@ -13,10 +13,9 @@ import { type Query, TABS, type TabName } from "./rules";
 import { renderSpeed } from "./speed";
 import { renderStateMark, type State } from "./state-mark";
 import {
-  describeSpan,
   earliestOf,
   estimateNote,
-  NOUN,
+  rangeDates,
   rangeQuery,
   renderRangeNav,
   renderTrafficTab,
@@ -141,8 +140,8 @@ export function renderSitePage(
   const main = html`<nav aria-label="Breadcrumb"><a href="/${rangeQuery(query)}">All sites</a></nav>
 <h1>${site}</h1>
 <p>Range: ${rangeText}</p>
-<p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
-${renderRangeNav(here, query, query.tab)}
+<p class="dates">${rangeDates(range)}</p>
+${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false))}
 ${renderStatusLine(checks, tabHref(here, query, "health"))}
 ${renderTabBar(checks, site, query, query.tab)}
 ${estimateNote(tab.estimate)}${tab.markup}`;

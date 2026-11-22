@@ -409,7 +409,7 @@ describe("parameters", () => {
         expect(response.status).toBe(200);
         if (path === "/") {
           expect(body).toContain("(UTC), against ");
-          expect(body).toContain(`<a href="/?range=${range}" aria-current="page">`);
+          expect(body).toContain(`<option value="${range}" selected>`);
         } else expect(body).toContain(`Range: ${range}`);
       }
     }

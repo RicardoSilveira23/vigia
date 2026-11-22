@@ -313,10 +313,10 @@ describe("ranges", () => {
   test("R31: the range is kept in the navigation, in the form and in the links to sites", async () => {
     seedTraffic(fx.store, base());
     const week = (await get("/?range=7d")).body;
-    expect(week).toContain('<a href="/?range=7d" aria-current="page">7 days</a>');
-    expect(count(week, /aria-current/g)).toBe(1);
+    expect(week).toContain('<option value="7d" selected>Last 7 days</option>');
+    expect(count(week, /aria-current/g)).toBe(0);
     for (const r of ["24h", "7d", "30d", "90d", "12m", "all"]) {
-      expect(week).toContain(`href="/?range=${r}"`);
+      expect(week).toContain(`<option value="${r}"`);
     }
     for (const site of SITES)
       expect(week).toContain(`<a class="site-row" href="/site/${site}?range=7d">`);
@@ -325,16 +325,16 @@ describe("ranges", () => {
     expect(week).toContain('<input type="date" name="to"');
 
     const page = (await get("/site/example.com?range=90d")).body;
-    expect(page).toContain('href="/site/example.com?range=30d"');
     expect(page).toContain('<form method="get" action="/site/example.com">');
-    expect(page).toContain('aria-current="page">90 days</a>');
+    expect(page).toContain('<option value="90d" selected>Last 90 days</option>');
 
     const custom = (await get("/?from=2024-01-01&to=2024-01-31")).body;
     expect(custom).toContain(
       '<a class="site-row" href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31">',
     );
     expect(custom).toContain('name="from" value="2024-01-01"');
-    expect(count(custom, /aria-current/g)).toBe(0);
+    expect(count(custom, / selected>/g)).toBe(1);
+    expect(custom).toContain('<option value="" disabled hidden selected>Custom</option>');
   });
 
   test("R31: the form can be submitted: the policy allows a form to this origin", async () => {
@@ -898,16 +898,16 @@ describe("range form", () => {
     }
     const css = (await get("/assets/vigia.css")).body;
     // Below 700 px the extra words are visually hidden, not removed from the name.
-    expect(css).toMatch(/main > form \.more \{ position: absolute;/);
+    expect(css).toMatch(/\.range-control form \.more \{ position: absolute;/);
     expect(css).not.toMatch(/\.more \{ display: none/);
   });
 
-  test("R76: only the overview's dates line reserves a height, so other pages keep theirs", async () => {
+  test("R76: the dates line under the title reserves a height on the overview and a site page", async () => {
     seedTraffic(fx.store, base());
     for (const path of ["/", "/?range=24h", "/?range=all"]) {
       expect((await get(path)).body).toContain('<h1>All sites</h1>\n<p class="dates">');
     }
-    expect((await get("/site/example.com")).body).not.toContain('class="dates"');
+    expect((await get("/site/example.com")).body).toContain('<p class="dates">');
     const css = (await get("/assets/vigia.css")).body;
     expect(css).toMatch(/main > p\.dates \{ min-height: 59px; \}/);
     expect(css).not.toMatch(/h1 \+ p[^{]*\{[^}]*min-height/);
@@ -1102,7 +1102,6 @@ describe("measure in the address", () => {
       '<a class="tile" href="/site/example.com?range=7d&amp;measure=bytes" aria-current="true">',
     );
     // Range links and the custom form keep the measure; the default range and measure add nothing.
-    expect(page).toContain('<a href="/site/example.com?range=24h&amp;measure=bytes">24 hours</a>');
     expect(page).toContain('<input type="hidden" name="measure" value="bytes">');
     // The tabs keep it too, so that Traffic is as it was left.
     expect(page).toContain('href="/site/example.com?range=7d&amp;tab=pages&amp;measure=bytes"');
@@ -1121,9 +1120,8 @@ describe("measure in the address", () => {
     );
     // On another tab the range links keep both.
     const pages = (await get("/site/example.com?range=7d&tab=pages&measure=bytes")).body;
-    expect(pages).toContain(
-      '<a href="/site/example.com?range=24h&amp;tab=pages&amp;measure=bytes">24 hours</a>',
-    );
+    expect(pages).toContain('<input type="hidden" name="tab" value="pages">');
+    expect(pages).toContain('<input type="hidden" name="measure" value="bytes">');
     expect(pages).not.toContain('class="tile"');
   });
 });
