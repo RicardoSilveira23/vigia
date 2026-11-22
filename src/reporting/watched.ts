@@ -4,7 +4,7 @@ import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
-import { ownLabel, renderSeriesChart, renderSeriesTable } from "./chart";
+import { ownLabel, renderLegend, renderSeriesChart, renderSeriesTable } from "./chart";
 import { dueEnd } from "./due";
 import { emptyNote, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -95,6 +95,10 @@ function pathBlock(
 </tbody>
 </table>
 </div>
+${renderLegend([
+  { cls: "c2xx", label: "successful" },
+  { cls: "c5xx", label: "failed" },
+])}
 ${renderSeriesChart({
   title: `Requests for ${name}, per ${noun}`,
   description: `Stacked bar chart of successful and failed requests for ${name}, one bar per ${noun}. The same figures follow as a table.`,

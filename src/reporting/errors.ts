@@ -11,6 +11,7 @@ import {
 import {
   type ClassPoints,
   renderClassTable,
+  renderLegend,
   renderStackedChart,
   STATUS_CLASSES,
   type StatusClass,
@@ -93,6 +94,7 @@ function statusSection(
     markup: html`<section id="status">
 <h2>Status classes</h2>
 <p>Requests by response status class, one bar per ${noun}, from stored ${noun === "day" ? "days" : "days summed per month"}.</p>
+${renderLegend(STATUS_CLASSES.map((c) => ({ cls: `c${c}`, label: c })))}
 ${renderStackedChart({
   title: `Requests by status class, ${site}, per ${noun}`,
   description: `Stacked bar chart of requests by status class for ${site}, one bar per ${noun}. The same figures follow as a table.`,
