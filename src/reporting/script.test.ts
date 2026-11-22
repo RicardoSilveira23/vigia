@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { SCRIPT_PATH } from "./assets";
-import { FILTER_ROWS, peakOf, peakOfSeries } from "./chart";
+import { CHART_RULES } from "./bots";
+import { TOP_LIMIT } from "./breakdowns";
+import { FILTER_ROWS, peakOf, peakOfSeries, READ_NAME } from "./chart";
 import {
   seedBreakdown,
   seedRules,
@@ -25,10 +27,19 @@ beforeEach(() => {
 });
 afterEach(() => fx.close());
 
-function seedAll(pages = 4): void {
+/** More than 50 rules, each named at the 512-character limit, so the table has columns the chart does not draw. */
+const LONG_RULES = Array.from({ length: 55 }, (_, i) => ({
+  rule: `${String(i).padStart(2, "0")}${"x".repeat(510)}`,
+  perDay: 100 - i,
+}));
+
+function seedAll(
+  pages = 4,
+  rules: { rule: string; perDay: number }[] = [{ rule: "Rule A", perDay: 5 }],
+): void {
   seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
   seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
-  seedRules(fx.store, { site: SITE, from: FROM, to: TO, rules: [{ rule: "Rule A", perDay: 5 }] });
+  seedRules(fx.store, { site: SITE, from: FROM, to: TO, rules });
   seedVitals(fx.store, { site: SITE, from: FROM, to: TO });
   seedWatched(fx.store, { site: SITE, pattern: "/feed.xml", from: FROM, to: TO });
   seedBreakdown(fx.store, {
@@ -119,38 +130,61 @@ describe("the readout, the filter and the range script", () => {
   });
 
   test("R83: the reading names the drawn series in legend order and the total, and fits its readout line at 393 px and 1280 px", async () => {
-    seedAll();
-    // Characters a line holds at 13 px in the card: about 45 at 393 px (4 lines) and 150 at 1280 px (2 lines).
-    const budget = { phone: 4 * 45, desktop: 2 * 150 };
+    seedAll(4, LONG_RULES);
+    // Characters a line holds at 13 px in the card: 40 at 393 px (4 lines of the 80 px readout) and 140 at 1280 px (2 lines of 40 px).
+    const budget = { phone: 4 * 40, desktop: 2 * 140 };
     let stacked = 0;
+    let blocked = false;
     for (const card of cards(await body())) {
-      const heads = [...card.matchAll(/<th scope="col"(?: data-read="([^"]*)")?>/g)].slice(1);
-      const marks = heads.map((h) => h[1]);
-      const rows = [
-        ...card.matchAll(/<tr><th scope="row"(?: data-total="([^"]*)")?>([^<]*)<\/th>(.*?)<\/tr>/g),
-      ];
+      const heads = [...card.matchAll(/<th scope="col"( data-read="([^"]*)")?[^>]*>/g)].slice(1);
+      const marks = heads.map((h) => h[2]);
+      const rows = [...card.matchAll(/<tr><th scope="row">([^<]*)<\/th>(.*?)<\/tr>/g)];
       expect(rows.length).toBeGreaterThan(0);
       const marked = marks.some((m) => m !== undefined);
-      if (marks.length >= 2) {
+      if (card.includes('class="bar seg')) {
         stacked++;
+        // A stacked chart marks its drawn series and the total, in table order, total last.
         expect(marked).toBe(true);
-        expect(marks.at(-1)).not.toBeUndefined();
+        expect(marks.at(-1)).toBe("total");
+        expect(marks.filter((m) => m !== undefined).length).toBeLessThanOrEqual(CHART_RULES + 1);
+      }
+      if (card.includes("Blocked or challenged")) {
+        blocked = true;
+        // Eight drawn rules and the total are read; the ninth rule up to the 50th and the table's own "other rules" are not.
+        expect(marks.filter((m) => m !== undefined)).toHaveLength(CHART_RULES + 1);
+        expect(marks.filter((m) => m === undefined)).toHaveLength(TOP_LIMIT - CHART_RULES + 1);
+        expect(heads.length).toBe(TOP_LIMIT + 2);
+        // The chart's own remainder is drawn as a ninth series, and the table's heads keep every name whole.
+        expect(card).toContain('class="bar seg s8"');
+        expect(card).toContain(`>${LONG_RULES[0]?.rule}</th>`);
       }
       for (const row of rows) {
-        const cells = [...(row[3] ?? "").matchAll(/<td>([^<]*)<\/td>/g)].map((c) => c[1] ?? "");
-        const read = cells.flatMap((cell, i) => {
+        const cells = [...(row[2] ?? "").matchAll(/<td>([^<]*)<\/td>/g)].map((c) => c[1] ?? "");
+        const readable = cells.flatMap((cell, i) => {
           const name = marks[i];
           if (marked && name === undefined) return [];
-          return [name === undefined || name === "" ? cell : `${name} ${cell}`];
+          return [{ name: name ?? "", cell }];
         });
-        const sum = row[1] === undefined ? [] : [`total ${row[1]}`];
-        const reading = `${row[2]}: ${[...read, ...sum].join(", ")}`;
-        if (marked && marks.length >= 2) expect(read.length).toBeLessThanOrEqual(9);
-        expect(reading.length).toBeLessThanOrEqual(budget.phone);
-        expect(reading.length).toBeLessThanOrEqual(budget.desktop);
+        // A bucket with no figures reads one state in every column: it is said once.
+        const once = readable.length > 1 && readable.every((r) => r.cell === readable[0]?.cell);
+        const line = (figure: (name: string, cell: string) => string) =>
+          once
+            ? `${row[1]}: ${readable[0]?.cell}`
+            : `${row[1]}: ${readable.map((r) => (r.name === "" ? figure(r.name, r.cell) : `${r.name} ${figure(r.name, r.cell)}`)).join(", ")}`;
+        // What is read is the marked cells of the row, as they are; the worst case gives a series figure 6 digits and the total 7.
+        const worst = line((name, cell) =>
+          cell === "" ? cell : name === "total" ? "9,999,999" : "999,999",
+        );
+        for (const reading of [line((_, cell) => cell), worst]) {
+          expect(reading.length).toBeLessThanOrEqual(budget.desktop);
+          if (card.includes('class="bar seg'))
+            expect(reading.length).toBeLessThanOrEqual(budget.phone);
+        }
+        for (const r of readable) expect(Array.from(r.name).length).toBeLessThanOrEqual(READ_NAME);
       }
     }
     expect(stacked).toBeGreaterThanOrEqual(3);
+    expect(blocked).toBe(true);
   });
 
   test("R86: a list of more than 10 rows is marked for the filter and a shorter one is not", async () => {

@@ -108,12 +108,20 @@ describe("Watched paths", () => {
         want.failed,
         want.succeeded + want.failed,
       ]);
-      expect(daily?.[0]).toEqual(["Day (UTC)", "successful", "failed"]);
+      expect(daily?.[0]).toEqual(["Day (UTC)", "successful", "failed", "Total"]);
       expect(daily?.length).toBe(1 + 30);
       const day = expectedWatched(s, "2023-12-20", "2023-12-21");
       const row = daily?.find((r) => r[0] === "2023-12-20") ?? [];
-      expect([row[1], row[2]]).toEqual([formatNumber(day.succeeded), formatNumber(day.failed)]);
-      expect(daily?.find((r) => r[0] === "2024-01-14")?.slice(1)).toEqual([NOT_YET, NOT_YET]);
+      expect([row[1], row[2], row[3]]).toEqual([
+        formatNumber(day.succeeded),
+        formatNumber(day.failed),
+        formatNumber(day.succeeded + day.failed),
+      ]);
+      expect(daily?.find((r) => r[0] === "2024-01-14")?.slice(1)).toEqual([
+        NOT_YET,
+        NOT_YET,
+        NOT_YET,
+      ]);
       expect(part).toContain("<svg");
       expect(part).toContain('class="bar seg c2xx"');
     }
@@ -173,7 +181,11 @@ describe("Watched paths", () => {
     const s = seed(FEED, { missingDays: ["2023-12-25"] });
     const { body } = await get();
     const [totals, daily] = tables(block(body, "Feed"));
-    expect(daily?.find((r) => r[0] === "2023-12-25")?.slice(1)).toEqual([NO_DATA, NO_DATA]);
+    expect(daily?.find((r) => r[0] === "2023-12-25")?.slice(1)).toEqual([
+      NO_DATA,
+      NO_DATA,
+      NO_DATA,
+    ]);
     expect(totals?.[1]?.[1]).toContain("(partial)");
     const want = expectedWatched(s, "2023-12-17", "2024-01-14");
     expect(want.days).toBe(27);

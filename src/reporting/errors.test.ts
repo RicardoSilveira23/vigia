@@ -47,7 +47,16 @@ function statusRows(body: string): Map<string, string[]> {
   return new Map(
     rows(section(body, "status"))
       .slice(1)
-      .map((r) => [r[0] ?? "", r.slice(1)]),
+      .map((r) => [r[0] ?? "", r.slice(1, -1)]),
+  );
+}
+
+/** The Total cell at the end of each status row: the bucket's figures added up. */
+function statusTotals(body: string): Map<string, string> {
+  return new Map(
+    rows(section(body, "status"))
+      .slice(1)
+      .map((r) => [r[0] ?? "", r.at(-1) ?? ""]),
   );
 }
 
@@ -89,6 +98,7 @@ describe("Errors and broken links", () => {
       "4xx",
       "5xx",
       "other",
+      "Total",
     ]);
     for (const [index, cls] of ([2, 3, 4, 5] as const).entries()) {
       expect(column(body, index)).toBe(expectedClass(seed, cls, "2023-12-17", "2024-01-14"));
@@ -97,6 +107,14 @@ describe("Errors and broken links", () => {
     const one = (cls: 2 | 3 | 4 | 5) =>
       formatNumber(expectedClass(seed, cls, "2023-12-20", "2023-12-21"));
     expect(day).toEqual([one(2), one(3), one(4), one(5), "0"]);
+    expect(statusTotals(body).get("2023-12-20")).toBe(
+      formatNumber(
+        ([2, 3, 4, 5] as const).reduce(
+          (sum, cls) => sum + expectedClass(seed, cls, "2023-12-20", "2023-12-21"),
+          0,
+        ),
+      ),
+    );
     expect(section(body, "status")).toContain("<svg");
     expect(statusRows(body).get("2024-01-14")).toEqual(Array(5).fill(NOT_YET));
   });

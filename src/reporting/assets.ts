@@ -358,9 +358,10 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
       const name = named !== undefined ? named : cells.length > 1 ? text(heads[i + 1]) : "";
       parts.push(name === "" ? text(cell) : name + " " + text(cell));
     });
-    const head = row.querySelector("th");
-    if (head.dataset.total !== undefined) parts.push("total " + head.dataset.total);
-    return text(head) + ": " + parts.join(", ");
+    /* A bucket with no figures reads one state in every column: say it once. */
+    const states = Array.from(row.querySelectorAll("td")).filter((cell, i) => !marked || heads[i + 1].dataset.read !== undefined).map(text);
+    const once = states.length > 1 && states.every((state) => state === states[0]);
+    return text(row.querySelector("th")) + ": " + (once ? states[0] : parts.join(", "));
   };
   const show = (i) => {
     at = i;

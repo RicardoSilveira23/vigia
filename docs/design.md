@@ -48,8 +48,10 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 - Every chart on every tab is one card: the title where the section has none, a readout line naming
   the peak (fixed height), the chart, a legend of fixed minimum height, and the figures as a table
   inside a disclosure. With the script, the readout line shows the bucket under the pointer: its
-  label and the figures of the series the chart draws, in legend order, with the total of a stack;
-  the full row stays in the table.
+  label and the figures of the series the chart draws, in legend order, then the total of a stack
+  (a column of the table); the full row stays in the table. A series name is cut to six
+  characters in the reading. The Blocked chart's reading names its eight drawn rules and the
+  total, not its "other rules" remainder.
 
 ### Charts
 

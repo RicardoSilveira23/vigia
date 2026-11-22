@@ -237,7 +237,10 @@ export function ownLabel(s: { readonly name: string; readonly own?: boolean }): 
   return s.own ? html`<em class="own">${s.name}</em>` : html`${s.name}`;
 }
 
-/** The figures of a stacked chart as text: one row per bucket, one column per series. */
+/** The longest series name a readout names, ellipsis included: eight of them and the total fit its fixed height. */
+export const READ_NAME = 6;
+
+/** The figures of a stacked chart as text: one row per bucket, one column per series, then their total. */
 export function renderSeriesTable(input: {
   readonly caption: string;
   readonly period: string;
@@ -262,16 +265,23 @@ export function renderSeriesTable(input: {
     );
   };
   // R83: the heads marked `data-read` are the columns the readout names, in this order; the rest stay in the table only. The row head carries the total of the bucket, which the chart also stacks.
-  const head = (s: (typeof input.series)[number]) =>
-    s.read === false
-      ? html`<th scope="col">${ownLabel(s)}</th>`
-      : html`<th scope="col" data-read="${s.name}">${ownLabel(s)}</th>`;
+  const head = (s: (typeof input.series)[number]) => {
+    if (s.read === false) return html`<th scope="col">${ownLabel(s)}</th>`;
+    // A name longer than the readout can hold is cut for the reading only; the head and the table keep it whole.
+    const cut =
+      Array.from(s.name).length > READ_NAME
+        ? `${Array.from(s.name)
+            .slice(0, READ_NAME - 1)
+            .join("")}…`
+        : s.name;
+    return html`<th scope="col" data-read="${cut}">${ownLabel(s)}</th>`;
+  };
   return html`<div class="scroll">
 <table>
 <caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}</tr></thead>
+<thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}<th scope="col" data-read="total">Total</th></tr></thead>
 <tbody>
-${first.map((p, i) => html`<tr><th scope="row" data-total="${total(i)}">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}</tr>\n`)}</tbody>
+${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td>${total(i)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }
