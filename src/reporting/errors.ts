@@ -10,6 +10,9 @@ import {
 } from "./breakdowns";
 import {
   type ClassPoints,
+  filterMark,
+  peakOfSeries,
+  renderChartCard,
   renderClassTable,
   renderLegend,
   renderStackedChart,
@@ -94,16 +97,19 @@ function statusSection(
     markup: html`<section id="status">
 <h2>Status classes</h2>
 <p>Requests by response status class, one bar per ${noun}, from stored ${noun === "day" ? "days" : "days summed per month"}.</p>
-${renderLegend(STATUS_CLASSES.map((c) => ({ cls: `c${c}`, label: c })))}
-${renderStackedChart({
-  title: `Requests by status class, ${site}, per ${noun}`,
-  description: `Stacked bar chart of requests by status class for ${site}, one bar per ${noun}. The same figures follow as a table.`,
-  points,
-})}
-${renderClassTable({
-  caption: `Requests by status class per ${noun}`,
-  period: resolution === "month" ? "Month (UTC)" : "Day (UTC)",
-  points,
+${renderChartCard({
+  readout: peakOfSeries(STATUS_CLASSES.map((c) => ({ points: points[c] }))),
+  chart: renderStackedChart({
+    title: `Requests by status class, ${site}, per ${noun}`,
+    description: `Stacked bar chart of requests by status class for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+    points,
+  }),
+  legend: html`${renderLegend(STATUS_CLASSES.map((c) => ({ cls: `c${c}`, label: c })))}\n`,
+  table: renderClassTable({
+    caption: `Requests by status class per ${noun}`,
+    period: resolution === "month" ? "Month (UTC)" : "Day (UTC)",
+    points,
+  }),
 })}
 </section>`,
   };
@@ -153,7 +159,7 @@ export function pathSection(
   const body =
     result.rows.length === 0
       ? html`<p>${list.empty}</p>\n`
-      : html`<div class="scroll">
+      : html`<div class="scroll"${filterMark(list.title, result.rows.length)}>
 <table>
 <caption>${list.title} for ${site}, up to ${TOP_LIMIT}</caption>
 <thead><tr><th scope="col">Path</th><th scope="col">Requests</th></tr></thead>

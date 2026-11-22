@@ -1,0 +1,221 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { SCRIPT_PATH } from "./assets";
+import { CHART_RULES } from "./bots";
+import { TOP_LIMIT } from "./breakdowns";
+import { FILTER_ROWS, peakOf, peakOfSeries, READ_NAME } from "./chart";
+import {
+  seedBreakdown,
+  seedRules,
+  seedStatuses,
+  seedTraffic,
+  seedVitals,
+  seedWatched,
+} from "./seed";
+import { type Fixture, fixture, getTabs, request } from "./test-support";
+
+// The fake clock starts at 2024-01-15T12:00:00Z; the default range is 30 days.
+const NOW = new Date("2024-01-15T12:00:00Z");
+const FROM = new Date("2023-12-17T00:00:00Z");
+const TO = new Date("2024-01-14T00:00:00Z");
+const SITE = "example.com";
+const TABS = ["traffic", "pages", "visitors", "health"] as const;
+const WATCHED = [{ site: SITE, path: "/feed.xml", label: "Feed" }];
+
+let fx: Fixture;
+beforeEach(() => {
+  fx = fixture();
+});
+afterEach(() => fx.close());
+
+/** More than 50 rules, each named at the 512-character limit, so the table has columns the chart does not draw. */
+const LONG_RULES = Array.from({ length: 55 }, (_, i) => ({
+  rule: `${String(i).padStart(2, "0")}${"x".repeat(510)}`,
+  perDay: 100 - i,
+}));
+
+function seedAll(
+  pages = 4,
+  rules: { rule: string; perDay: number }[] = [{ rule: "Rule A", perDay: 5 }],
+): void {
+  seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
+  seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+  seedRules(fx.store, { site: SITE, from: FROM, to: TO, rules });
+  seedVitals(fx.store, { site: SITE, from: FROM, to: TO });
+  seedWatched(fx.store, { site: SITE, pattern: "/feed.xml", from: FROM, to: TO });
+  seedBreakdown(fx.store, {
+    site: SITE,
+    breakdown: "path",
+    from: FROM,
+    to: TO,
+    values: Array.from({ length: pages }, (_, i) => ({ value: `/p${i}`, perDay: 10 + i })),
+  });
+}
+
+async function body(extra = ""): Promise<string> {
+  const { body: markup } = await getTabs(
+    fx.handler({ watchedPaths: WATCHED }),
+    `/site/${SITE}${extra}`,
+    TABS,
+  );
+  return markup;
+}
+
+const cards = (markup: string): string[] =>
+  markup.match(/<div class="chart-card">[\s\S]*?<\/details>\n<\/div>/g) ?? [];
+const count = (markup: string, pattern: RegExp): number => markup.match(pattern)?.length ?? 0;
+
+describe("the readout, the filter and the range script", () => {
+  test("R84: every chart is served with a readout line naming the peak and its table inside details", async () => {
+    seedAll();
+    const markup = await body();
+    const found = cards(markup);
+    // One card per chart: every chart that is not a sparkline.
+    const charts = count(markup, /<svg (?:class="line-chart" )?role="img"/g);
+    expect(charts).toBeGreaterThan(8);
+    expect(found.length).toBe(charts);
+    for (const card of found) {
+      const line =
+        /<p class="chart-readout" aria-live="polite" data-served="([^"]*)">([^<]*)<\/p>/.exec(card);
+      expect(line).not.toBeNull();
+      expect(line?.[2]).toBe(line?.[1] ?? "");
+      expect(line?.[2]).toMatch(/^(Peak: .+|No data in this range)$/);
+      expect(card.indexOf('<p class="chart-readout"')).toBeLessThan(card.indexOf("<svg"));
+      expect(card).toMatch(/<details>\n<summary>Figures<\/summary>\n<div class="scroll">\n<table>/);
+      expect(card).not.toMatch(/<details[^>]* open/);
+    }
+  });
+
+  test("R84: the peak is the bucket with the largest figure and a stacked chart adds its segments", () => {
+    const point = (label: string, value: number | null) => ({
+      key: label,
+      label,
+      value,
+      estimate: false,
+      partial: false,
+      pending: false,
+    });
+    expect(peakOf([point("a", 3), point("b", 9), point("c", 9), point("d", null)])).toBe(
+      "Peak: b, 9",
+    );
+    expect(peakOf([point("a", null)])).toBe("No data in this range");
+    expect(
+      peakOfSeries([
+        { points: [point("a", 5), point("b", 1)] },
+        { points: [point("a", 1), point("b", 7)] },
+      ]),
+    ).toBe("Peak: b, 8");
+    expect(peakOfSeries([{ points: [point("a", null)] }])).toBe("No data in this range");
+  });
+
+  test("R83: each chart carries the plot bounds, a guide that is not displayed and one table row per bucket for the readout", async () => {
+    seedAll();
+    const found = cards(await body());
+    expect(found.length).toBeGreaterThan(8);
+    for (const card of found) {
+      expect(card).toMatch(/<svg [^>]*data-plot-left="56" data-plot-width="576"/);
+      expect(card).toMatch(/<line class="guide" display="none" /);
+      expect(count(card, /<tbody>[\s\S]*?<\/tbody>/g)).toBe(1);
+      expect(count(card, /<tbody>\n(?:<tr>[\s\S]*?<\/tr>\n)+<\/tbody>/g)).toBe(1);
+    }
+    // The Traffic chart: 30 daily buckets, 30 rows; before and change are read from the row.
+    const traffic = found[0] ?? "";
+    expect(count(traffic, /<tr><th scope="row">\d{4}-\d{2}-\d{2}<\/th>/g)).toBe(30);
+    expect(traffic).toContain('<th scope="col" data-read="before">Period before</th>');
+    expect(traffic).toContain('<th scope="col" data-read="change">Change</th>');
+    // A bar chart: one bar per row.
+    const bytes = found.find((c) => c.includes("Bytes served, example.com")) ?? "";
+    expect(count(bytes, /<rect class="(?:bar|gap|pending)/g)).toBe(
+      count(bytes, /<tr><th scope="row">/g),
+    );
+  });
+
+  test("R83: the reading names the drawn series in legend order and the total, and fits its readout line at 393 px and 1280 px", async () => {
+    seedAll(4, LONG_RULES);
+    // Characters a line holds at 13 px in the card: 40 at 393 px (4 lines of the 80 px readout) and 140 at 1280 px (2 lines of 40 px).
+    const budget = { phone: 4 * 40, desktop: 2 * 140 };
+    let stacked = 0;
+    let blocked = false;
+    for (const card of cards(await body())) {
+      const heads = [...card.matchAll(/<th scope="col"( data-read="([^"]*)")?[^>]*>/g)].slice(1);
+      const marks = heads.map((h) => h[2]);
+      const rows = [...card.matchAll(/<tr><th scope="row">([^<]*)<\/th>(.*?)<\/tr>/g)];
+      expect(rows.length).toBeGreaterThan(0);
+      const marked = marks.some((m) => m !== undefined);
+      if (card.includes('class="bar seg')) {
+        stacked++;
+        // A stacked chart marks its drawn series and the total, in table order, total last.
+        expect(marked).toBe(true);
+        expect(marks.at(-1)).toBe("total");
+        expect(marks.filter((m) => m !== undefined).length).toBeLessThanOrEqual(CHART_RULES + 1);
+      }
+      if (card.includes("Blocked or challenged")) {
+        blocked = true;
+        // Eight drawn rules and the total are read; the ninth rule up to the 50th and the table's own "other rules" are not.
+        expect(marks.filter((m) => m !== undefined)).toHaveLength(CHART_RULES + 1);
+        expect(marks.filter((m) => m === undefined)).toHaveLength(TOP_LIMIT - CHART_RULES + 1);
+        expect(heads.length).toBe(TOP_LIMIT + 2);
+        // The chart's own remainder is drawn as a ninth series, and the table's heads keep every name whole.
+        expect(card).toContain('class="bar seg s8"');
+        expect(card).toContain(`>${LONG_RULES[0]?.rule}</th>`);
+      }
+      for (const row of rows) {
+        const cells = [...(row[2] ?? "").matchAll(/<td>([^<]*)<\/td>/g)].map((c) => c[1] ?? "");
+        const readable = cells.flatMap((cell, i) => {
+          const name = marks[i];
+          if (marked && name === undefined) return [];
+          return [{ name: name ?? "", cell }];
+        });
+        // A bucket with no figures reads one state in every column: it is said once.
+        const once = readable.length > 1 && readable.every((r) => r.cell === readable[0]?.cell);
+        const line = (figure: (name: string, cell: string) => string) =>
+          once
+            ? `${row[1]}: ${readable[0]?.cell}`
+            : `${row[1]}: ${readable.map((r) => (r.name === "" ? figure(r.name, r.cell) : `${r.name} ${figure(r.name, r.cell)}`)).join(", ")}`;
+        // What is read is the marked cells of the row, as they are; the worst case gives a series figure 6 digits and the total 7.
+        const worst = line((name, cell) =>
+          cell === "" ? cell : name === "total" ? "9,999,999" : "999,999",
+        );
+        for (const reading of [line((_, cell) => cell), worst]) {
+          expect(reading.length).toBeLessThanOrEqual(budget.desktop);
+          if (card.includes('class="bar seg'))
+            expect(reading.length).toBeLessThanOrEqual(budget.phone);
+        }
+        for (const r of readable) expect(Array.from(r.name).length).toBeLessThanOrEqual(READ_NAME);
+      }
+    }
+    expect(stacked).toBeGreaterThanOrEqual(3);
+    expect(blocked).toBe(true);
+  });
+
+  test("R86: a list of more than 10 rows is marked for the filter and a shorter one is not", async () => {
+    seedAll(FILTER_ROWS + 1);
+    const long = await body();
+    expect(count(long, /<div class="scroll" data-filter="Pages">/g)).toBe(1);
+    fx.close();
+    fx = fixture();
+    seedAll(FILTER_ROWS);
+    const short = await body();
+    expect(short).not.toContain("data-filter");
+  });
+
+  test("R87: without the script the range form has its button, no field is served and the served lines and tables are in the page", async () => {
+    seedAll(FILTER_ROWS + 1);
+    const markup = await body();
+    expect(markup).toContain('<button type="submit">Show</button>');
+    expect(markup).not.toMatch(/<input[^>]*type="search"|class="filter|No row matches/);
+    expect(markup).not.toMatch(/<(?:tr|button|input)[^>]* hidden/);
+    expect(count(markup, /<table>/g)).toBeGreaterThan(count(markup, /class="chart-readout"/g));
+  });
+
+  test("R44: the page names one script file of this origin, and no inline script, style or handler", async () => {
+    seedAll();
+    const markup = await body();
+    expect(count(markup, /<script/g)).toBe(TABS.length);
+    for (const tag of markup.match(/<script[^>]*>/g) ?? [])
+      expect(tag).toBe(`<script src="${SCRIPT_PATH}" defer></script>`.replace("</script>", ""));
+    expect(markup).not.toMatch(/\sstyle=|<style|\son[a-z]+=/i);
+    expect(SCRIPT_PATH).toBe("/assets/vigia.js");
+    const old = fx.handler()(request("/assets/hover.js"));
+    expect(old.status).toBe(404);
+  });
+});

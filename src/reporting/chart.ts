@@ -4,6 +4,7 @@ import {
   changeText,
   formatNumber,
   formatPoint,
+  formatValue,
   markChange,
   NO_DATA,
   NOT_LISTED,
@@ -27,6 +28,12 @@ function n(value: number): number {
 }
 
 /** Faint horizontal lines at each quarter of the plot: the same for every chart. */
+const GUIDE = html`<line class="guide" display="none" x1="${LEFT}" y1="${TOP}" x2="${LEFT}" y2="${BASE}" />
+`;
+
+/** R83: the plot's left edge and width in viewBox units, from which the script finds the bucket under a pointer. */
+const PLOT = html`data-plot-left="${LEFT}" data-plot-width="${PLOT_W}"`;
+
 const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
 
@@ -137,11 +144,11 @@ export function renderChart(input: {
     point === undefined
       ? null
       : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
-  return html`<svg role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  return html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
-<g class="axis">
+${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 <text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
 <text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${(input.axis ?? formatNumber)(max)}</text>
@@ -213,11 +220,11 @@ export function renderSeriesChart(input: {
     point === undefined
       ? null
       : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
-  return html`<svg role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  return html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
-<g class="axis">
+${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 <text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
 <text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${formatNumber(max)}</text>
@@ -230,23 +237,51 @@ export function ownLabel(s: { readonly name: string; readonly own?: boolean }): 
   return s.own ? html`<em class="own">${s.name}</em>` : html`${s.name}`;
 }
 
-/** The figures of a stacked chart as text: one row per bucket, one column per series. */
+/** The longest series name a readout names, ellipsis included: eight of them and the total fit its fixed height. */
+export const READ_NAME = 6;
+
+/** The figures of a stacked chart as text: one row per bucket, one column per series, then their total. */
 export function renderSeriesTable(input: {
   readonly caption: string;
   readonly period: string;
   readonly series: readonly {
     readonly name: string;
     readonly own?: boolean;
+    /** False for a series the chart does not draw: its column is in the table but not in the readout. Default true. */
+    readonly read?: boolean;
     readonly points: readonly Point[];
   }[];
 }): SafeHtml {
   const first = input.series[0]?.points ?? [];
+  const total = (i: number): string => {
+    const own = input.series.map((s) => s.points[i]).filter((p): p is Point => p !== undefined);
+    const live = own.filter((p) => !p.pending && p.value !== null);
+    const head = own[0];
+    if (live.length === 0) return head === undefined ? NO_DATA : formatPoint(head);
+    return formatValue(
+      live.reduce((sum, p) => sum + (p.value ?? 0), 0),
+      live.some((p) => p.estimate),
+      live.some((p) => p.partial),
+    );
+  };
+  // R83: the heads marked `data-read` are the columns the readout names, in this order; the rest stay in the table only. The row head carries the total of the bucket, which the chart also stacks.
+  const head = (s: (typeof input.series)[number]) => {
+    if (s.read === false) return html`<th scope="col">${ownLabel(s)}</th>`;
+    // A name longer than the readout can hold is cut for the reading only; the head and the table keep it whole.
+    const cut =
+      Array.from(s.name).length > READ_NAME
+        ? `${Array.from(s.name)
+            .slice(0, READ_NAME - 1)
+            .join("")}…`
+        : s.name;
+    return html`<th scope="col" data-read="${cut}">${ownLabel(s)}</th>`;
+  };
   return html`<div class="scroll">
 <table>
 <caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th>${input.series.map((s) => html`<th scope="col">${ownLabel(s)}</th>`)}</tr></thead>
+<thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}<th scope="col" data-read="total">Total</th></tr></thead>
 <tbody>
-${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}</tr>\n`)}</tbody>
+${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td>${total(i)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }
@@ -462,11 +497,11 @@ export function renderLineChart(input: {
       : html`<text x="${at}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
   const path = (cls: string, d: string) =>
     d === "" ? null : html`<path class="${cls}" d="${d}" />\n`;
-  return html`<svg class="line-chart" role="img" viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  return html`<svg class="line-chart" role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
-<g class="axis">
+${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 <text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
 <text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${(input.axis ?? formatNumber)(largest)}</text>
@@ -514,9 +549,76 @@ export function renderComparisonTable(input: {
   return html`<div class="scroll">
 <table>
 <caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th><th scope="col">${input.measure}, this period</th><th scope="col">Period before</th><th scope="col">Change</th></tr></thead>
+<thead><tr><th scope="col">${input.period}</th><th scope="col" data-read="">${input.measure}, this period</th><th scope="col" data-read="before">Period before</th><th scope="col" data-read="change">Change</th></tr></thead>
 <tbody>
 ${rows}</tbody>
 </table>
 </div>`;
+}
+
+/** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */
+export function peakOf(points: readonly Point[], format: Format = formatPoint): string {
+  let best: Point | null = null;
+  for (const p of points) {
+    if (p.pending || p.value === null) continue;
+    if (best === null || p.value > (best.value ?? 0)) best = p;
+  }
+  return best === null ? NO_RANGE_DATA : `Peak: ${best.label}, ${format(best)}`;
+}
+
+/** R84: for a stacked chart, the bucket whose segments add up to the most. */
+export function peakOfSeries(series: readonly { readonly points: readonly Point[] }[]): string {
+  const first = series[0]?.points ?? [];
+  let best: {
+    readonly label: string;
+    readonly sum: number;
+    readonly marks: [boolean, boolean];
+  } | null = null;
+  for (const [i, head] of first.entries()) {
+    const own = series.map((s) => s.points[i]).filter((p): p is Point => p !== undefined);
+    const live = own.filter((p) => !p.pending && p.value !== null);
+    if (live.length === 0) continue;
+    const sum = live.reduce((total, p) => total + (p.value ?? 0), 0);
+    if (best === null || sum > best.sum)
+      best = {
+        label: head.label,
+        sum,
+        marks: [live.some((p) => p.estimate), live.some((p) => p.partial)],
+      };
+  }
+  if (best === null) return NO_RANGE_DATA;
+  return `Peak: ${best.label}, ${formatValue(best.sum, best.marks[0], best.marks[1])}`;
+}
+
+export const NO_RANGE_DATA = "No data in this range";
+
+/**
+ * R83, R84: the wrapper of every chart: the readout line (as served: the peak; the script shows
+ * the bucket under the pointer and restores this text), the chart, its legend and its figures
+ * inside a disclosure that opens without script.
+ */
+export function renderChartCard(input: {
+  /** Heading and any lines under it; null when the section has them. */
+  readonly heading?: SafeHtml | null;
+  readonly readout: string;
+  readonly chart: SafeHtml;
+  readonly legend?: SafeHtml | null;
+  readonly table: SafeHtml;
+}): SafeHtml {
+  return html`<div class="chart-card">
+${input.heading ?? null}<p class="chart-readout" aria-live="polite" data-served="${input.readout}">${input.readout}</p>
+${input.chart}
+${input.legend ?? null}<details>
+<summary>Figures</summary>
+${input.table}
+</details>
+</div>`;
+}
+
+/** R86: a list longer than this many rows gets a filter field from the script. */
+export const FILTER_ROWS = 10;
+
+/** The attribute that marks a list for the filter: present only above `FILTER_ROWS` rows. */
+export function filterMark(name: string, rows: number): SafeHtml | null {
+  return rows > FILTER_ROWS ? html` data-filter="${name}"` : null;
 }

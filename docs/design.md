@@ -26,7 +26,7 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
   only restyles that markup.
 - The style sheet, the mark and the one script come from the dashboard's own origin. Fonts are the
   reader's system fonts: no font file is loaded.
-- Nothing moves. The only script shows the label of the bar under the pointer.
+- Nothing moves. The only script reads a bucket of a chart into its readout line (a fixed height), filters a long list and submits the range form when its choice changes; it shows text already in the page and nothing depends on it.
 - Every link and control is at least 44 px tall.
 
 ### Layout
@@ -45,9 +45,13 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
   partial marks set smaller, the change with an arrow and sign, "vs" the preceding figure and a
   small series against the preceding range. Four across on a desktop, two across on a phone,
   all of one size; picking a tile moves only the amber underline of the picked tile.
-- The chart card holds the title, a readout line naming the peak (fixed height), the line chart,
-  a legend of fixed minimum height, and the figures as a table inside a disclosure. Other series
-  keep the card with a table in a box of fixed height that scrolls inside the card.
+- Every chart on every tab is one card: the title where the section has none, a readout line naming
+  the peak (fixed height), the chart, a legend of fixed minimum height, and the figures as a table
+  inside a disclosure. With the script, the readout line shows the bucket under the pointer: its
+  label and the figures of the series the chart draws, in legend order, then the total of a stack
+  (a column of the table); the full row stays in the table. A series name is cut to six
+  characters in the reading. The Blocked chart's reading names its eight drawn rules and the
+  total, not its "other rules" remainder.
 
 ### Charts
 
@@ -88,9 +92,9 @@ it differs from a partial segment (amber, dotted) in colour and in dash, in ligh
 A change is a direction, not a verdict: it is drawn in the text colour, never green or red.
 
 Status classes take the role colours, in a fixed order from the baseline up: 2xx good, 3xx
-neutral, 4xx warning, 5xx bad, other grey. The legend above the status-class chart and the
+neutral, 4xx warning, 5xx bad, other grey. The legend of the status-class chart and the
 successful and failed chart of a watched path names each class; good is a circle, warning a
-triangle and bad a square, each followed by its word. The table beside the chart names each
+triangle and bad a square, each followed by its word. The table in the card names each
 class in its column head.
 
 ### The mark
@@ -103,8 +107,6 @@ accent colour.
 ## Open points
 
 - Rings for shares are not drawn: a ring is a new chart for the client-class and status shares.
-- The sections of the site page other than Traffic take the colours and type but not yet the
-  card with legend.
 
 ## Decided
 

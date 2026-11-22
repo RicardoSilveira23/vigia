@@ -2,7 +2,15 @@
 // most blocked paths and the share of each client class (R36, R39 to R43, R52).
 import { floorDay } from "../collection/window";
 import { dayWindow, NO_DATA_NOTE, TOP_LIMIT } from "./breakdowns";
-import { type NamedSeries, ownLabel, renderSeriesChart, renderSeriesTable } from "./chart";
+import {
+  filterMark,
+  type NamedSeries,
+  ownLabel,
+  peakOfSeries,
+  renderChartCard,
+  renderSeriesChart,
+  renderSeriesTable,
+} from "./chart";
 import { CLASS_LABELS, CLIENT_CLASSES, type ClientClass, classifyUserAgent } from "./client-class";
 import { dueEnd } from "./due";
 import { emptyNote, pathSection, type Section } from "./errors";
@@ -104,17 +112,24 @@ function ruleSection(
     });
   }
   const listed = ranked.slice(0, TOP_LIMIT);
-  const tableSeries = listed.map((rule) => ({ ...ruleName(rule), points: rulePoints(rule) }));
+  const tableSeries = listed.map((rule, i) => ({
+    ...ruleName(rule),
+    // The chart draws the first CHART_RULES of these; the readout names those and the total.
+    read: i < CHART_RULES,
+    points: rulePoints(rule),
+  }));
   if (ranked.length > listed.length) {
     tableSeries.push({
       name: OTHER_RULES,
       own: true,
+      read: false,
       points: pointsOf((key) => rest(listed, key)),
     });
   }
   const estimate = found.buckets.some((b) => b.sampled);
   const legend = html`<p>Chart segments, bottom to top: ${chartSeries.map((s, i) => html`${i === 0 ? "" : ", "}${ownLabel(s)}`)}.</p>`;
   const none = ranked.length === 0;
+  const period = resolution === "month" ? "Month (UTC)" : "Day (UTC)";
   return {
     estimate,
     markup: html`<section id="blocked">
@@ -122,19 +137,26 @@ function ruleSection(
 <p>Requests stopped or challenged by a security rule, one bar per ${noun}, by the rule's description. The chart draws the ${CHART_RULES} rules with the most requests and groups the rest; the table lists up to ${TOP_LIMIT}.</p>
 ${none ? html`<p>${NO_BLOCKED_NOTE}</p>\n` : null}${
   none
-    ? null
-    : html`${renderSeriesChart({
-        title: `Blocked or challenged requests by rule, ${site}, per ${noun}`,
-        description: `Stacked bar chart of requests blocked or challenged for ${site}, one bar per ${noun}, by rule. The same figures follow as a table.`,
-        series: chartSeries,
-      })}
-${legend}
-`
-}${renderSeriesTable({
-  caption: `Blocked or challenged requests per ${noun} by rule`,
-  period: resolution === "month" ? "Month (UTC)" : "Day (UTC)",
-  series: none ? [{ name: "Requests", own: true, points: pointsOf(() => 0) }] : tableSeries,
-})}
+    ? renderSeriesTable({
+        caption: `Blocked or challenged requests per ${noun} by rule`,
+        period,
+        series: [{ name: "Requests", own: true, points: pointsOf(() => 0) }],
+      })
+    : renderChartCard({
+        readout: peakOfSeries(chartSeries),
+        chart: renderSeriesChart({
+          title: `Blocked or challenged requests by rule, ${site}, per ${noun}`,
+          description: `Stacked bar chart of requests blocked or challenged for ${site}, one bar per ${noun}, by rule. The same figures follow as a table.`,
+          series: chartSeries,
+        }),
+        legend: html`${legend}\n`,
+        table: renderSeriesTable({
+          caption: `Blocked or challenged requests per ${noun} by rule`,
+          period,
+          series: tableSeries,
+        }),
+      })
+}
 </section>`,
   };
 }
@@ -210,7 +232,7 @@ ${CLIENT_CLASSES.map((c) => html`<tr><th scope="row">${CLASS_LABELS[c]}</th><td>
   const list =
     top.length === 0
       ? html`<p>${NO_USER_AGENTS_NOTE}</p>\n`
-      : html`<div class="scroll">
+      : html`<div class="scroll"${filterMark("User agents", top.length)}>
 <table>
 <caption>The ${USER_AGENT_LIMIT} most frequent user agents for ${site}</caption>
 <thead><tr><th scope="col">User agent</th><th scope="col">Class</th><th scope="col">Requests</th></tr></thead>

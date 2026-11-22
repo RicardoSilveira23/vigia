@@ -49,7 +49,7 @@ export function matchRoute(pathname: string): Route {
   if (pathname === "/status") return { kind: "status" };
   if (pathname === "/health") return { kind: "health" };
   if (pathname === "/assets/vigia.css") return { kind: "asset", name: "css" };
-  if (pathname === "/assets/hover.js") return { kind: "asset", name: "script" };
+  if (pathname === "/assets/vigia.js") return { kind: "asset", name: "script" };
   if (pathname === "/assets/mark.svg") return { kind: "asset", name: "mark" };
   const prefix = "/site/";
   if (pathname.startsWith(prefix)) {

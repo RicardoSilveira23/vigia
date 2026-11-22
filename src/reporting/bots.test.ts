@@ -68,7 +68,16 @@ function dayRows(body: string): Map<string, string[]> {
   return new Map(
     rows(section(body, "blocked"))
       .slice(1)
-      .map((r) => [r[0] ?? "", r.slice(1)]),
+      .map((r) => [r[0] ?? "", r.slice(1, -1)]),
+  );
+}
+
+/** The Total cell at the end of each row of the blocked-by-rule table. */
+function dayTotals(body: string): Map<string, string> {
+  return new Map(
+    rows(section(body, "blocked"))
+      .slice(1)
+      .map((r) => [r[0] ?? "", r.at(-1) ?? ""]),
   );
 }
 
@@ -119,6 +128,7 @@ describe("Blocked requests by rule", () => {
       "Block bad bots",
       "Country challenge",
       "Rate limit login",
+      "Total",
     ]);
     const day = "2023-12-20";
     const next = "2023-12-21";
@@ -129,6 +139,14 @@ describe("Blocked requests by rule", () => {
     );
     expect(dayRows(body).get(day)?.[0]).toBe(
       formatNumber(ruleFigure(30, day) + ruleFigure(5, day)),
+    );
+    expect(dayTotals(body).get(day)).toBe(
+      formatNumber(
+        ["Block bad bots", "Country challenge", "Rate limit login"].reduce(
+          (sum, r) => sum + expectedRule(seed, r, day, next),
+          0,
+        ),
+      ),
     );
     expect(dayRows(body).get("2024-01-14")?.[0]).toBe(NOT_YET);
     expect(section(body, "blocked")).toContain("<svg");
@@ -144,7 +162,7 @@ describe("Blocked requests by rule", () => {
     );
     const { body } = await get(`/site/${SITE}?range=custom&from=2023-07-18&to=2024-01-14`);
     const table = rows(section(body, "blocked"));
-    expect(table[0]).toEqual(["Month (UTC)", "Rule A", "Rule B"]);
+    expect(table[0]).toEqual(["Month (UTC)", "Rule A", "Rule B", "Total"]);
     const bounds: [string, string, string][] = [
       ["2023-07", "2023-07-18", "2023-08-01"],
       ["2023-08", "2023-08-01", "2023-09-01"],
@@ -174,7 +192,7 @@ describe("Blocked requests by rule", () => {
     expect(block).toContain(`${own(OTHER_RULES)}.`);
     // Twelve rules are fewer than 50: all are table columns and none is grouped there.
     const head = rows(block)[0] ?? [];
-    expect(head).toHaveLength(1 + 12);
+    expect(head).toHaveLength(1 + 12 + 1);
     expect(head).not.toContain(own(OTHER_RULES));
   });
 
@@ -187,7 +205,7 @@ describe("Blocked requests by rule", () => {
     );
     const { body } = await get();
     const table = rows(section(body, "blocked"));
-    expect(table[0]).toHaveLength(1 + TOP_LIMIT + 1);
+    expect(table[0]).toHaveLength(1 + TOP_LIMIT + 1 + 1);
     expect(table[0]?.[TOP_LIMIT + 1]).toBe(own(OTHER_RULES));
     const day = table.find((r) => r[0] === "2023-12-20") ?? [];
     const rest = ["Rule 50", "Rule 51", "Rule 52"].reduce(
@@ -202,7 +220,7 @@ describe("Blocked requests by rule", () => {
     seedRules(fx.store, { site: SITE, from: FROM, to: second, rules: [{ rule: "", perDay: 4 }] });
     seedRules(fx.store, { site: SITE, from: second, to: TO, rules: [] });
     const { body } = await get();
-    expect(rows(section(body, "blocked"))[0]).toEqual(["Day (UTC)", own(NO_RULE_NAME)]);
+    expect(rows(section(body, "blocked"))[0]).toEqual(["Day (UTC)", own(NO_RULE_NAME), "Total"]);
     expect(dayRows(body).get("2023-12-18")).toEqual(["0"]);
   });
 
@@ -213,7 +231,7 @@ describe("Blocked requests by rule", () => {
       { rule: "", perDay: 5 },
     ]);
     const table = rows(section((await get()).body, "blocked"));
-    expect(table[0]).toEqual(["Day (UTC)", OTHER_RULES, NO_RULE_NAME, own(NO_RULE_NAME)]);
+    expect(table[0]).toEqual(["Day (UTC)", OTHER_RULES, NO_RULE_NAME, own(NO_RULE_NAME), "Total"]);
   });
 
   test("R39: a day that is not complete is a gap that reads no data", async () => {
