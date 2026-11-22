@@ -3,20 +3,33 @@ import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import { renderBots } from "./bots";
 import { renderBreakdowns } from "./breakdowns";
-import { renderChart, renderLegend, renderTable, stateItems } from "./chart";
-import { readChecks } from "./check-figures";
-import { type Entry, needsLook, SHOWN_ENTRIES } from "./checks";
+import { renderChart, renderLegend, renderSparkline, renderTable, stateItems } from "./chart";
+import { readFigures } from "./check-figures";
+import {
+  type Check,
+  type Entry,
+  lcpText,
+  needsLook,
+  type RangeFigures,
+  rateChecks,
+  SHOWN_ENTRIES,
+  serverErrorShare,
+  siteStatus,
+} from "./checks";
 import { dueEnd } from "./due";
 import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { type Resolution, type ResolvedRange, resolutionForDays, resolveRange } from "./range";
-import type { ReportingStore } from "./read-store";
+import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
 import type { Query } from "./rules";
 import {
   buildPoints,
+  expectedHours,
   formatValue,
   type HourFigures,
   keyLength,
+  NO_DATA,
+  type Paired,
   type Point,
   pairedChange,
   pairHours,
@@ -75,7 +88,7 @@ ${RANGE_LINKS.map((r) => html`<a href="${path}?range=${r.range}"${query.range ==
 <form method="get" action="${path}">
 <label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
 <label>To <input type="date" name="to" value="${query.to ?? ""}" required></label>
-<button type="submit">Show custom range</button>
+<button type="submit">Show<span class="more"> custom range</span></button>
 </form>`;
 }
 
@@ -141,12 +154,21 @@ function markChange(text: string, estimate: boolean, partial: boolean): string {
   return partial ? `${text} (partial)` : text;
 }
 
-function siteTraffic(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  now: Date,
-): SiteTraffic {
+interface Totals {
+  readonly dueHour: Date;
+  readonly dueLimit: Date;
+  readonly rows: readonly SeriesRow[];
+  readonly estimateDays: ReadonlySet<string>;
+  readonly current: TrafficFigures | null;
+  readonly previous: TrafficFigures | null;
+  readonly previousEstimate: boolean;
+  readonly previousIncomplete: boolean;
+  readonly currentPartial: boolean;
+  readonly paired: Paired;
+}
+
+/** R29, R39: what the totals, the preceding figure and the change of one site rest on. */
+function readTotals(store: ReportingStore, site: string, range: ResolvedRange, now: Date): Totals {
   // The totals, the preceding figure and the change all cover the hours that are due (R29, R39):
   // the current range and the preceding one, of equal length, are cut at the same point.
   const dueHour = dueEnd(now, "hour");
@@ -182,6 +204,37 @@ function siteTraffic(
     dueHours,
   );
   const currentPartial = current !== null && nowHours.length < dueHours;
+  return {
+    dueHour,
+    dueLimit,
+    rows,
+    estimateDays,
+    current,
+    previous,
+    previousEstimate,
+    previousIncomplete,
+    paired,
+    currentPartial,
+  };
+}
+
+function siteTraffic(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): SiteTraffic {
+  const {
+    dueHour,
+    rows,
+    estimateDays,
+    current,
+    previous,
+    previousEstimate,
+    previousIncomplete,
+    paired,
+    currentPartial,
+  } = readTotals(store, site, range, now);
   let estimate = false;
   const summary: SafeHtml[] = [];
   const charts: SafeHtml[] = [];
@@ -330,12 +383,117 @@ ${rest.map((e) => renderEntry(e, query))}</ul>
 }</section>`;
 }
 
+interface SiteRow {
+  readonly site: string;
+  readonly estimate: boolean;
+  readonly checks: readonly Check[];
+  readonly markup: SafeHtml;
+}
+
+/** The buckets of a series that are over: the unfinished last one is left out of the small series. */
+function finishedCount(points: readonly Point[], range: ResolvedRange, limit: Date): number {
+  const open = points.findIndex(
+    (p) =>
+      expectedHours(p.key, range.resolution, range.start, range.end) >
+      expectedHours(p.key, range.resolution, range.start, limit),
+  );
+  return open < 0 ? points.length : open;
+}
+
+function labelled(label: string, text: string): SafeHtml {
+  return html`<span class="visually-hidden">${label}: </span>${text}`;
+}
+
+function statusCell(checks: readonly Check[]): SafeHtml {
+  const status = siteStatus(checks);
+  if (status.state === null) return html`${status.text}`;
+  const word = { good: "Good", warn: "Warning", bad: "Bad" }[status.state];
+  return html`${renderStateMark(status.state, status.text)}<span class="visually-hidden">, ${word}</span>`;
+}
+
+/** R29, R60, R61: one site as one row, one link to its page with the range kept. */
+function siteRow(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  query: OkQuery,
+): SiteRow {
+  const t = readTotals(store, site, range, now);
+  // One rating feeds the status here and the list of entries, so the two cannot disagree (R56, R60).
+  const figures: RangeFigures = readFigures(store, site, range, now);
+  const checks = rateChecks(figures);
+  const visits = new Map(t.rows.map((r) => [r.key, r.visits]));
+  const hours = new Map(t.rows.map((r) => [r.key, r.hours]));
+  const points = buildPoints(range, range.resolution, visits, t.estimateDays, hours, t.dueHour);
+  const estimate = t.current !== null && points.some((p) => p.estimate && p.value !== null);
+  const none = range.previous === null ? "no preceding range" : null;
+  const earlier = t.previous === null ? null : t.previous.visits;
+  const figure = pairedChange(t.paired, "visits", t.current !== null, earlier !== null);
+  const change = markChange(figure.text, estimate || t.previousEstimate, figure.partial);
+  const previousPoints =
+    range.previous === null
+      ? []
+      : buildPoints(
+          range.previous,
+          range.resolution,
+          new Map(
+            store
+              .hourlySeries(
+                site,
+                range.previous.start,
+                range.previous.end,
+                keyLength(range.resolution),
+              )
+              .map((r) => [r.key, r.visits]),
+          ),
+          new Set(),
+        );
+  const count = finishedCount(points, range, t.dueLimit);
+  const spark = renderSparkline({
+    title: `Visits per ${NOUN[range.resolution]} for ${site}`,
+    current: points.slice(0, count),
+    previous: previousPoints.slice(0, count),
+  });
+  const total = (key: "visits" | "pageViews" | "requests") =>
+    formatValue(t.current === null ? null : t.current[key], estimate, t.currentPartial);
+  const errorShare = serverErrorShare(figures.status);
+  const lcp =
+    figures.speed === null || figures.speed === "unavailable"
+      ? NO_DATA
+      : lcpText(figures.speed.median);
+  const markup = html`<li><a class="site-row" href="${sitePath(site)}${rangeQuery(query)}">
+<span class="c-name">${site}</span>
+<span class="c-status">${statusCell(checks)}</span>
+<span class="c-visits">${labelled("Visits", total("visits"))}${none === null && earlier !== null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
+<span class="c-change ${changeClass(figure.text, none !== null)}">${labelled("Change", none ?? change)}</span>
+<span class="c-series">${spark}</span>
+<span class="c-pv">${labelled("Page views", total("pageViews"))}</span>
+<span class="c-req">${labelled("Requests", total("requests"))}</span>
+<span class="c-err">${labelled("5xx share", errorShare ?? NO_DATA)}</span>
+<span class="c-lcp">${labelled("LCP", lcp)}</span>
+</a></li>
+`;
+  return { site, estimate: estimate || t.previousEstimate, checks, markup };
+}
+
+/** One line: the dates of the range and of the one before it; hourly ranges also give the hour. */
+function rangeDates(range: ResolvedRange): string {
+  const hourly = range.resolution === "hour";
+  const label = (date: Date) =>
+    hourly ? `${hourIso(date).slice(0, 10)} ${hourIso(date).slice(11, 16)}` : dayOf(date);
+  const last = hourly ? HOUR_MS : 1;
+  const span = (r: { start: Date; end: Date }) =>
+    `${label(r.start)} to ${label(new Date(r.end.getTime() - last))}`;
+  const before = range.previous === null ? "no preceding range" : span(range.previous);
+  return `${span(range)} (UTC), against ${before}`;
+}
+
 export function renderOverview(
   store: ReportingStore,
   sites: readonly string[],
   query: OkQuery,
   now: Date,
-  rangeText: string,
 ): { readonly main: SafeHtml; readonly script: boolean } {
   const range = resolveRange(
     query,
@@ -343,23 +501,25 @@ export function renderOverview(
     query.range === "all" || query.range === "custom" ? earliestOf(store, sites, true) : null,
   );
   const firstSite = earliestOf(store, sites, false);
-  const blocks = sites.map((site) => ({ site, traffic: siteTraffic(store, site, range, now) }));
+  const rows = sites.map((site) => siteRow(store, site, range, now, query));
   const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
-  const estimate = blocks.some((b) => b.traffic.estimate);
-  const looks = needsLook(
-    sites.map((site) => ({ site, checks: readChecks(store, site, range, now) })),
-  );
-  const main = html`<h1>Overview</h1>
-<p>Range: ${rangeText}</p>
-<p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
+  const estimate = rows.some((r) => r.estimate);
+  const looks = needsLook(rows.map((r) => ({ site: r.site, checks: r.checks })));
+  const main = html`<h1>All sites</h1>
+<p class="dates">${rangeDates(range)}</p>
 ${renderRangeNav("/", query)}
 ${renderNeedsLook(looks, query)}
-${estimateNote(estimate)}${blocks.map(
-  (b) => html`<section>
-<h2><a href="${sitePath(b.site)}${rangeQuery(query)}">${b.site}</a></h2>
-${b.traffic.markup}</section>
-`,
-)}${zone}
+${estimateNote(estimate)}${
+  rows.length === 0
+    ? null
+    : html`<section id="sites">
+<h2>Sites</h2>
+<ul class="sites">
+<li class="site-head" aria-hidden="true"><span class="c-name">Site</span><span class="c-status">Status</span><span class="c-visits">Visits</span><span class="c-change">Change</span><span class="c-series">Visits per ${NOUN[range.resolution]}</span><span class="c-pv">Page views</span><span class="c-req">Requests</span><span class="c-err">5xx</span><span class="c-lcp">LCP</span></li>
+${rows.map((r) => r.markup)}</ul>
+</section>
+`
+}${zone}
 <p><a href="/status">Collection status</a></p>`;
   return { main, script: true };
 }

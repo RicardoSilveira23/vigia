@@ -150,7 +150,7 @@ describe("status page", () => {
     const handler = fx.handler({ sites });
     const overview = await handler(request("/")).text();
     const shown = escapeHtml(HOSTILE);
-    expect(overview).toContain(`>${shown}</a>`);
+    expect(overview).toContain(`>${shown}</span>`);
     expect(overview).toContain(`href="/site/${escapeHtml(encodeURIComponent(HOSTILE))}"`);
     expect(scriptElements(overview)).toBe(0);
     const page = handler(request(`/site/${encodeURIComponent(HOSTILE)}`));
@@ -407,14 +407,19 @@ describe("parameters", () => {
       for (const path of ["/", "/site/example.com"]) {
         const { response, body } = await get(`${path}?range=${range}`);
         expect(response.status).toBe(200);
-        expect(body).toContain(`Range: ${range}`);
+        if (path === "/") {
+          expect(body).toContain("(UTC), against ");
+          expect(body).toContain(`<a href="/?range=${range}" aria-current="page">`);
+        } else expect(body).toContain(`Range: ${range}`);
       }
     }
     const custom = await get("/site/blog.example.com?range=custom&from=2024-01-01&to=2024-01-31");
     expect(custom.response.status).toBe(200);
     expect(custom.body).toContain("Range: custom, 2024-01-01 to 2024-01-31");
-    expect((await get("/?from=2024-01-01&to=2024-01-31")).body).toContain("Range: custom, 2024");
-    expect((await get("/")).body).toContain("Range: 30d");
+    expect((await get("/?from=2024-01-01&to=2024-01-31")).body).toContain(
+      "2024-01-01 to 2024-01-31 (UTC), against ",
+    );
+    expect((await get("/site/example.com")).body).toContain("Range: 30d");
   });
 });
 

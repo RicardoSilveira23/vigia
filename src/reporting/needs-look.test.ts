@@ -110,7 +110,7 @@ test("R56: the overview opens on the checks rated warning or bad, bad first, eac
   const body = await overview();
   const section = looks(body);
   // The list sits before the first site section and its heading is "Needs a look".
-  expect(body.indexOf('id="needs-a-look"')).toBeLessThan(body.indexOf("<section>"));
+  expect(body.indexOf('id="needs-a-look"')).toBeLessThan(body.indexOf('<section id="sites">'));
   expect(section).toContain("<h2>Needs a look</h2>");
   const entries = [...section.matchAll(/<li><a href="([^"]*)">([\s\S]*?)<\/a><\/li>/g)];
   expect(entries).toHaveLength(5);
@@ -328,4 +328,54 @@ test("R58: the blocked share counts only the days complete in both breakdowns", 
   statusDays("c.example.com", 3, 0);
   securityDays("c.example.com", 3, 10, 500);
   expect(blocked("c.example.com")?.rating).toBe("none");
+});
+
+/** The markup of one site's row on the overview. */
+function rowHtml(body: string, site: string, query = ""): string {
+  const start = body.indexOf(`<li><a class="site-row" href="/site/${site}${query}">`);
+  const end = body.indexOf("</a></li>", start);
+  return start < 0 || end < 0 ? "" : body.slice(start, end);
+}
+
+/** The text of one site's row on the overview: tags gone, visually hidden labels kept. */
+function rowText(body: string, site: string, query = ""): string {
+  return rowHtml(body, site, query)
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+test("R60: a site row shows the worst state with N to check or All clear", async () => {
+  seedProblems();
+  const body = await overview();
+  // The status is the count of the list's entries for that site: one rating feeds both.
+  const entries = looks(body).match(/<span class="look-site">example\.com<\/span>/g)?.length;
+  expect(entries).toBe(3);
+  expect(rowText(body, "example.com")).toContain("3 to check");
+  expect(rowText(body, "blog.example.com")).toContain("2 to check");
+  const html = /<a class="site-row" href="\/site\/example.com">([\s\S]*?)<\/a>/.exec(body)?.[1];
+  // Worst state is bad for the first site, warning for the second.
+  expect(html).toContain('class="state bad"');
+  expect(rowHtml(body, "blog.example.com")).toContain('class="state warn"');
+
+  fx.close();
+  fx = fixture();
+  seed(A, { blocked: 6 });
+  seed(B);
+  const calm = await overview();
+  expect(rowText(calm, A)).toContain("1 to check");
+  expect(rowText(calm, B)).toContain("All clear");
+  expect(rowHtml(calm, B)).toContain('class="state good"');
+});
+
+test("R61: a site row shows the 5xx share and LCP, reads no data where none is stored, and links to the site with the range kept", async () => {
+  seed(A, { errors: 2, lcpSeconds: 3.2 });
+  const body = await overview("/?range=90d");
+  const query = "?range=90d";
+  expect(rowText(body, A, query)).toContain("5xx share: 2.0%");
+  expect(rowText(body, A, query)).toContain("LCP: 3.20 s");
+  expect(rowText(body, B, query)).toContain("5xx share: no data");
+  expect(rowText(body, B, query)).toContain("LCP: no data");
+  expect(body).toContain('<a class="site-row" href="/site/example.com?range=90d">');
+  expect(body).toContain('<a class="site-row" href="/site/blog.example.com?range=90d">');
 });

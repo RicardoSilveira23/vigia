@@ -64,33 +64,58 @@ async function setNow(date: Date): Promise<void> {
   await fx.clock.sleep(date.getTime() - fx.clock.now().getTime());
 }
 
+function rowHtml(body: string, site: string, query: string): string {
+  const pattern = new RegExp(
+    `<li><a class="site-row" href="/site/${site}${query.replace("?", "\\?")}">([\\s\\S]*?)</a></li>`,
+  );
+  return pattern.exec(body)?.[1] ?? "";
+}
+
+/** The text of one site's row: tags gone, the visually hidden labels kept. */
+function rowText(body: string, site: string, query: string): string {
+  return rowHtml(body, site, query)
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function fmt(value: number | null): string {
   return value === null ? "no data" : formatNumber(value);
 }
 
 describe("overview figures", () => {
-  test("R29: each site shows visits, page views and requests with the change against the preceding range", async () => {
+  test("R29: each site is one row with visits, its change and preceding figure, page views, requests and a visits series", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
     const start = new Date(NOW.getTime() - 7 * DAY_MS);
     const before = new Date(start.getTime() - 7 * DAY_MS);
+    expect(body).toContain("<h1>All sites</h1>");
+    expect(body).toContain(
+      "2024-01-08 12:00 to 2024-01-15 11:00 (UTC), against 2024-01-01 12:00 to 2024-01-08 11:00",
+    );
+    expect(count(body, /<li><a class="site-row"/g)).toBe(SITES.length);
+    // The charts and tables of each site stay on its own page.
+    expect(body).not.toContain("<caption>Summary for");
+    expect(count(body, /<table/g)).toBe(0);
     for (const site of SITES) {
-      for (const m of MEASURES) {
+      const text = rowText(body, site, "?range=7d");
+      const figures = (key: Measure) => {
         // Totals and change cover the hours that are due, cut at the same point in both ranges.
-        const now = expectedTotal(options, site, m.key, start, DUE);
-        const prev = expectedTotal(
-          options,
-          site,
-          m.key,
-          before,
-          new Date(start.getTime() - HOUR_MS),
-        );
+        const now = expectedTotal(options, site, key, start, DUE);
+        const prev = expectedTotal(options, site, key, before, new Date(start.getTime() - HOUR_MS));
         expect(now).not.toBeNull();
-        const row = `<th scope="row">${m.label}</th><td>${fmt(now)}</td><td>${fmt(prev)}</td><td>${changeText(now, prev)}</td>`;
-        expect(body).toContain(row);
-      }
-      expect(body).toContain(`<caption>Summary for ${site}</caption>`);
+        return { now, prev };
+      };
+      const visits = figures("visits");
+      expect(text).toContain(`Visits: ${fmt(visits.now)} was ${fmt(visits.prev)}`);
+      expect(text).toContain(`Change: ${changeText(visits.now, visits.prev)}`);
+      expect(text).toContain(`Page views: ${fmt(figures("pageViews").now)}`);
+      expect(text).toContain(`Requests: ${fmt(figures("requests").now)}`);
+      const row = rowHtml(body, site, "?range=7d");
+      expect(row).toContain('<svg class="spark" role="img"');
+      expect(row).toContain(`<title>Visits per hour for ${site}</title>`);
+      expect(count(row, /<path class="(?:now|then)"/g)).toBe(2);
     }
   });
 
@@ -98,7 +123,27 @@ describe("overview figures", () => {
     const options = base({ from: new Date("2024-01-12T00:00:00Z") });
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
-    expect(body).toContain("<td>no data</td><td>no earlier data</td>");
+    const text = rowText(body, "example.com", "?range=7d");
+    expect(text).toContain("Change: no earlier data");
+    expect(text).not.toContain("was ");
+  });
+
+  test("R29: the range all has no preceding range, and its row says so", async () => {
+    seedTraffic(fx.store, base());
+    const { body } = await get("/?range=all");
+    expect(rowText(body, "example.com", "?range=all")).toContain("Change: no preceding range");
+    expect(body).toContain("against no preceding range");
+  });
+
+  test("R29: the small series leaves out the unfinished bucket and draws both ranges", async () => {
+    seedTraffic(fx.store, base());
+    const { body } = await get("/?range=30d");
+    const row = rowHtml(body, "example.com", "");
+    const d = (cls: string) => new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(row)?.[1] ?? "";
+    const points = (path: string) => path.split(/[ML]/).filter((p) => p.trim() !== "");
+    // 2023-12-17 to 2024-01-15 is 30 days; the last, 2024-01-15, is not over at 12:00.
+    expect(points(d("now"))).toHaveLength(29);
+    expect(points(d("then"))).toHaveLength(29);
   });
 
   test("R29: the whole-zone daily series is shown on the overview only for days before per-site data (R30)", async () => {
@@ -226,7 +271,7 @@ describe("ranges", () => {
       expect(week).toContain(`href="/?range=${r}"`);
     }
     for (const site of SITES)
-      expect(week).toContain(`<a href="/site/${site}?range=7d">${site}</a>`);
+      expect(week).toContain(`<a class="site-row" href="/site/${site}?range=7d">`);
     expect(week).toContain('<form method="get" action="/">');
     expect(week).toContain('<input type="date" name="from"');
     expect(week).toContain('<input type="date" name="to"');
@@ -238,7 +283,7 @@ describe("ranges", () => {
 
     const custom = (await get("/?from=2024-01-01&to=2024-01-31")).body;
     expect(custom).toContain(
-      '<a href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31">example.com</a>',
+      '<a class="site-row" href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31">',
     );
     expect(custom).toContain('name="from" value="2024-01-01"');
     expect(count(custom, /aria-current/g)).toBe(0);
@@ -254,18 +299,27 @@ describe("gaps, UTC and estimates", () => {
   test("R39: a missing day is a gap in the table and in the chart, and shows no zero", async () => {
     const options = base({ missingDays: ["2024-01-10"] });
     seedTraffic(fx.store, options);
-    const { body } = await get("/?range=30d");
-    expect(count(body, /<th scope="row">2024-01-10<\/th><td>no data<\/td>/g)).toBe(6);
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    expect(count(body, /<th scope="row">2024-01-10<\/th><td>no data<\/td>/g)).toBe(3);
     expect(body).not.toMatch(/<th scope="row">2024-01-10<\/th><td>0<\/td>/);
     expect(
       count(
         body,
         /<rect class="gap"[^>]*data-label="2024-01-10: no data"><title>no data<\/title>/g,
       ),
-    ).toBe(6);
+    ).toBe(3);
     expect(body).not.toContain("bar zero");
     const day = expectedBucket(options, "example.com", "visits", "2024-01-09");
     expect(body).toContain(`<th scope="row">2024-01-09</th><td>${fmt(day)}</td>`);
+  });
+
+  test("R39: a missing day breaks the line of the row's series and the totals stay figures", async () => {
+    seedTraffic(fx.store, base({ missingDays: ["2024-01-10"] }));
+    const { body } = await get("/?range=30d");
+    const row = rowHtml(body, "example.com", "");
+    const now = /<path class="now" d="([^"]*)"/.exec(row)?.[1] ?? "";
+    expect(count(now, /M/g)).toBe(2);
+    expect(rowText(body, "example.com", "")).not.toContain("Visits: 0 ");
   });
 
   test("R39: a missing hour is a gap in an hourly range", async () => {
@@ -285,12 +339,15 @@ describe("gaps, UTC and estimates", () => {
   test("R41: a sampled day is marked as an estimate where it is shown, and only there", async () => {
     const options = base({ sampledDays: [{ site: "example.com", day: "2024-01-10" }] });
     seedTraffic(fx.store, options);
-    const { body } = await get("/?range=30d");
-    expect(body).toContain(ESTIMATE_NOTE);
+    const overview = (await get("/?range=30d")).body;
+    expect(overview).toContain(ESTIMATE_NOTE);
+    // Visits, page views and requests of the sampled site carry the mark; the other site does not.
+    expect(count(rowText(overview, "example.com", ""), /~[\d,]+ \(estimate\)/g)).toBe(3);
+    expect(rowText(overview, "blog.example.com", "")).not.toContain("estimate");
+    const { body } = await get("/site/example.com?range=30d");
     const day = expectedBucket(options, "example.com", "visits", "2024-01-10");
     expect(body).toContain(`<th scope="row">2024-01-10</th><td>~${fmt(day)} (estimate)</td>`);
     expect(body).toMatch(/<rect class="bar estimate"[^>]*data-label="2024-01-10: ~/);
-    // Three measures of one site; the other site and the other days carry no mark.
     expect(count(body, /<td>~[\d,]+ \(estimate\)<\/td>/g)).toBe(3 + 3);
     const blog = await get("/site/blog.example.com?range=30d");
     expect(blog.body).not.toContain("estimate");
@@ -333,8 +390,12 @@ describe("without scripting", () => {
     expect(count(site.body, /<table/g)).toBe(3 + 1);
 
     const overview = await get("/?range=30d");
-    expect(count(overview.body, /<svg role="img"/g)).toBe(SITES.length * 3);
-    expect(count(overview.body, /<caption>[^<]* per day<\/caption>/g)).toBe(SITES.length * 3);
+    expect(count(overview.body, /<svg class="spark" role="img"/g)).toBe(SITES.length);
+    expect(count(overview.body, /<svg role="img"/g)).toBe(0);
+    // Every figure of a row is text: the series only draws what the row's text gives.
+    for (const site of SITES) {
+      expect(rowText(overview.body, site, "")).toMatch(/Visits: [\d,]+ was [\d,]+ Change: /);
+    }
     expect(count(overview.body, /<script[^>]*>[^<]/g)).toBe(0);
   });
 
@@ -389,11 +450,13 @@ describe("references and escaping", () => {
     const handler = fx.handler({ sites: [HOSTILE] });
     const overview = await handler(request("/")).text();
     const site = await handler(request(`/site/${encodeURIComponent(HOSTILE)}`)).text();
+    expect(overview).toContain(`<title>Visits per day for ${shown}</title>`);
+    expect(overview).toContain(`<span class="c-name">${shown}</span>`);
+    expect(site).toContain(`<caption>Summary for ${shown}</caption>`);
+    expect(site).toContain(`<title>Visits, ${shown} per day</title>`);
     for (const body of [overview, site]) {
       expect(body).not.toContain("<script>alert");
       expect(body).not.toContain('</title>"');
-      expect(body).toContain(`<caption>Summary for ${shown}</caption>`);
-      expect(body).toContain(`<title>Visits, ${shown} per day</title>`);
       expect(body).not.toContain("\u0000");
       expect(body).not.toContain(String.fromCodePoint(0x202e));
       expect(body.match(/<script/g)?.length).toBe(1);
@@ -586,10 +649,11 @@ describe("bounds, partial data and like-for-like changes", () => {
   test("R29: fewer than half of the due units paired gives no percentage", async () => {
     seedTraffic(fx.store, base({ from: new Date("2023-12-05T00:00:00Z") }));
     const { body } = await get("/?range=30d");
-    expect(
-      count(body, /<td>[\d,]+<\/td><td>[\d,]+ \(partial\)<\/td><td>incomplete data<\/td>/g),
-    ).toBe(6);
-    expect(body).not.toMatch(/<td>[+-]\d+\.\d%<\/td>/);
+    for (const site of SITES) {
+      const text = rowText(body, site, "");
+      expect(text).toMatch(/Visits: [\d,]+ was [\d,]+ \(partial\) Change: incomplete data/);
+    }
+    expect(body).not.toMatch(/Change: [+-]\d/);
   });
 });
 
@@ -712,9 +776,11 @@ describe("due hours, aligned changes and bounds", () => {
     seedTraffic(fx.store, base());
     const { response, body } = await get("/?from=1990-01-01&to=2005-01-01");
     expect(response.status).toBe(200);
-    expect(body).toContain('<th scope="row">2004-12</th><td>no data</td>');
+    expect(body).toContain("<title>Visits per month for example.com</title>");
+    expect(
+      rowText(body, "example.com", "?range=custom&amp;from=1990-01-01&amp;to=2005-01-01"),
+    ).toContain("Visits: no data");
     expect(body).not.toContain("not yet collected");
-    expect(count(body, /<th scope="row">\d{4}-\d{2}-\d{2}/g)).toBe(0);
     expect(body.length).toBeLessThan(600_000);
   });
 
@@ -748,5 +814,32 @@ describe("speed", () => {
     const { response } = await get("/?range=all");
     expect(response.status).toBe(200);
     expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
+describe("range form", () => {
+  test("R31: the submit button keeps an accessible name that says custom range, on every page", async () => {
+    seedTraffic(fx.store, base());
+    for (const path of ["/", "/?range=7d", "/site/example.com"]) {
+      const { body } = await get(path);
+      expect(body).toContain(
+        '<button type="submit">Show<span class="more"> custom range</span></button>',
+      );
+    }
+    const css = (await get("/assets/vigia.css")).body;
+    // Below 700 px the extra words are visually hidden, not removed from the name.
+    expect(css).toMatch(/main > form \.more \{ position: absolute;/);
+    expect(css).not.toMatch(/\.more \{ display: none/);
+  });
+
+  test("R76: only the overview's dates line reserves a height, so other pages keep theirs", async () => {
+    seedTraffic(fx.store, base());
+    for (const path of ["/", "/?range=24h", "/?range=all"]) {
+      expect((await get(path)).body).toContain('<h1>All sites</h1>\n<p class="dates">');
+    }
+    expect((await get("/site/example.com")).body).not.toContain('class="dates"');
+    const css = (await get("/assets/vigia.css")).body;
+    expect(css).toMatch(/main > p\.dates \{ min-height: 59px; \}/);
+    expect(css).not.toMatch(/h1 \+ p[^{]*\{[^}]*min-height/);
   });
 });

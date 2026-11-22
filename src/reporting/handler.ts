@@ -96,8 +96,8 @@ function rangeText(query: Extract<Query, { ok: true }>): string {
 
 function overview(deps: HandlerDeps, url: URL): Page {
   return queryOf(url, (query) => {
-    const view = renderOverview(deps.store, deps.sites, query, deps.clock.now(), rangeText(query));
-    return viewPage("Overview", view);
+    const view = renderOverview(deps.store, deps.sites, query, deps.clock.now());
+    return viewPage("All sites", view);
   });
 }
 
