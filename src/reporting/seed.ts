@@ -238,10 +238,24 @@ export interface StatusSeed {
 /** The status codes a seed writes, with the class each belongs to. */
 export const STATUS_CODES = ["200", "204", "301", "404", "500", "503"] as const;
 
-/** The count of one status code on one day: a pure function, never zero, so a test can recompute it. */
+/** Each code's share of a day, so that a day's total is about what the hourly seed adds up to (3,500). */
+const STATUS_WEIGHT: Readonly<Record<string, number>> = {
+  "200": 130,
+  "204": 10,
+  "301": 15,
+  "404": 5,
+  "500": 0.1,
+  "503": 0.1,
+};
+
+/**
+ * The count of one status code on one day: a pure function, never zero, so a test can recompute
+ * it. A day holds about 3,500 requests, nearly all 2xx, and a few server errors (about 0.1%).
+ */
 export function statusFigure(site: string, day: string, code: string): number {
   const t = Math.floor(Date.parse(day) / DAY_MS);
-  return 10 + ((t * 7 + siteSalt(site) + Number(code)) % 23);
+  const base = 10 + ((t * 7 + siteSalt(site) + Number(code)) % 23);
+  return Math.max(1, Math.round(base * (STATUS_WEIGHT[code] ?? 1)));
 }
 
 /** The days a status seed writes, in order. */

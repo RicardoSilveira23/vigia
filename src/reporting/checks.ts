@@ -1,0 +1,221 @@
+// Plain functions: no I/O. Rates one site on five checks over a range (R56 to R59, R82) and lists
+// the checks that need a look. The overview list, and later the site row, status line and Health
+// cards, all read this one result, so they cannot disagree.
+import type { State } from "./state-mark";
+
+/** R58: every threshold of the Checks table, in one place. Shares are percentages. */
+export const THRESHOLDS = {
+  /** Fewer requests than this in the range and a share is not rated (R59). */
+  minRequests: 200,
+  serverErrors: { warnShare: 0.4, warnDay: 3, badShare: 1 },
+  blocked: { warnShare: 5 },
+  /** The median daily LCP at the 75th percentile, in seconds; the rating is for a figure above. */
+  speed: { warnSeconds: 2.5, badSeconds: 4 },
+  /** The cache hit ratio, in percent; the rating is for a figure below. */
+  cache: { warnBelow: 45 },
+  /** Due hours with no stored row; at least this many is a warning. */
+  collection: { warnHours: 1 },
+} as const;
+
+export const CHECK_IDS = ["errors", "blocked", "speed", "cache", "collection"] as const;
+export type CheckId = (typeof CHECK_IDS)[number];
+
+const LABELS: Readonly<Record<CheckId, string>> = {
+  errors: "Server errors",
+  blocked: "Blocked requests",
+  speed: "Speed",
+  cache: "Cache",
+  collection: "Collection",
+};
+
+/** A rated check is good, warning or bad; one with nothing to rate is not measured. */
+export type Rating = State | "none";
+
+export interface Check {
+  readonly id: CheckId;
+  readonly label: string;
+  readonly rating: Rating;
+  /** The word beside the state mark: Good, Warning, Bad; for speed Good, Needs work, Poor. */
+  readonly word: string;
+  /** The figure behind the rating, as text. */
+  readonly figure: string;
+  /** One sentence a reader can act on. */
+  readonly sentence: string;
+}
+
+/** A figure that is not stored (`null`) or that the plan does not provide (`"unavailable"`). */
+type Source<T> = T | "unavailable" | null;
+
+export interface RangeFigures {
+  /** The requests and 5xx requests of each complete day of the range. */
+  readonly status: Source<{
+    readonly days: readonly {
+      readonly day: string;
+      readonly requests: number;
+      readonly serverErrors: number;
+    }[];
+  }>;
+  /** Requests of the same days, and the requests blocked or challenged. */
+  readonly blocked: Source<{ readonly requests: number; readonly blocked: number }>;
+  /** The median of the stored daily LCP values, in seconds. */
+  readonly speed: Source<{ readonly median: number }>;
+  /** Requests and cached requests from the hourly rows. */
+  readonly cache: Source<{ readonly requests: number; readonly cached: number }>;
+  /** Due hours of the range with no stored row, and the first of them (`YYYY-MM-DD HH:00`). */
+  readonly collection: { readonly missing: number; readonly first: string | null };
+}
+
+const STATE_WORD: Readonly<Record<State, string>> = { good: "Good", warn: "Warning", bad: "Bad" };
+const SPEED_WORD: Readonly<Record<State, string>> = {
+  good: "Good",
+  warn: "Needs work",
+  bad: "Poor",
+};
+
+export const NOT_MEASURED = "Not measured";
+
+/** `part` is at least `percent` of `whole`, without a division that could round across the line. */
+function atLeast(part: number, whole: number, percent: number): boolean {
+  return part * 100 >= percent * whole - 1e-9;
+}
+
+const pct = (part: number, whole: number) => `${((part / whole) * 100).toFixed(1)}%`;
+
+function make(id: CheckId, rating: State, figure: string, sentence: string): Check {
+  const word = (id === "speed" ? SPEED_WORD : STATE_WORD)[rating];
+  return { id, label: LABELS[id], rating, word, figure, sentence };
+}
+
+function notMeasured(id: CheckId, reason: string): Check {
+  return {
+    id,
+    label: LABELS[id],
+    rating: "none",
+    word: NOT_MEASURED,
+    figure: NOT_MEASURED,
+    sentence: `${LABELS[id]}: not measured, ${reason}`,
+  };
+}
+
+/** R59: why a check has nothing to rate. */
+function missing(id: CheckId, source: "unavailable" | null, few = false): Check {
+  if (source === "unavailable") return notMeasured(id, "the plan does not provide the data");
+  return notMeasured(id, few ? `fewer than ${THRESHOLDS.minRequests} requests` : "no data stored");
+}
+
+function rateErrors(source: RangeFigures["status"]): Check {
+  if (source === null || source === "unavailable") return missing("errors", source);
+  const requests = source.days.reduce((n, d) => n + d.requests, 0);
+  if (requests < THRESHOLDS.minRequests) return missing("errors", null, true);
+  const errors = source.days.reduce((n, d) => n + d.serverErrors, 0);
+  const t = THRESHOLDS.serverErrors;
+  let peak: { day: string; errors: number; requests: number } | null = null;
+  for (const d of source.days) {
+    if (d.requests <= 0) continue;
+    if (peak === null || d.serverErrors * peak.requests > peak.errors * d.requests) {
+      peak = { day: d.day, errors: d.serverErrors, requests: d.requests };
+    }
+  }
+  const share = pct(errors, requests);
+  const peakText = peak === null ? "" : `${pct(peak.errors, peak.requests)} on ${peak.day}`;
+  const figure = peak === null ? share : `${share} of requests, peak ${peakText}`;
+  const dayHigh = peak !== null && atLeast(peak.errors, peak.requests, t.warnDay);
+  if (atLeast(errors, requests, t.badShare)) {
+    return make(
+      "errors",
+      "bad",
+      figure,
+      `Server errors are ${share} of requests${peak === null ? "" : `, peaking at ${peakText}`}`,
+    );
+  }
+  if (atLeast(errors, requests, t.warnShare)) {
+    return make(
+      "errors",
+      "warn",
+      figure,
+      `Server errors are ${share} of requests${peak === null ? "" : `, peaking at ${peakText}`}`,
+    );
+  }
+  if (dayHigh) return make("errors", "warn", figure, `Server errors peaked at ${peakText}`);
+  return make("errors", "good", figure, `Server errors are ${share} of requests`);
+}
+
+function rateBlocked(source: RangeFigures["blocked"]): Check {
+  if (source === null || source === "unavailable") return missing("blocked", source);
+  if (source.requests < THRESHOLDS.minRequests) return missing("blocked", null, true);
+  const share = pct(Math.min(source.blocked, source.requests), source.requests);
+  if (atLeast(source.blocked, source.requests, THRESHOLDS.blocked.warnShare)) {
+    return make("blocked", "warn", share, `Blocked requests are high at ${share}`);
+  }
+  return make("blocked", "good", share, `Blocked requests are ${share}`);
+}
+
+function rateSpeed(source: RangeFigures["speed"]): Check {
+  if (source === null || source === "unavailable") return missing("speed", source);
+  const lcp = `${source.median.toFixed(2)} s`;
+  const t = THRESHOLDS.speed;
+  if (source.median > t.badSeconds) return make("speed", "bad", lcp, `Pages are slow: LCP ${lcp}`);
+  if (source.median > t.warnSeconds)
+    return make("speed", "warn", lcp, `Pages are slow: LCP ${lcp}`);
+  return make("speed", "good", lcp, `Pages are quick: LCP ${lcp}`);
+}
+
+function rateCache(source: RangeFigures["cache"]): Check {
+  if (source === null || source === "unavailable") return missing("cache", source);
+  if (source.requests < THRESHOLDS.minRequests) return missing("cache", null, true);
+  const cached = Math.min(source.cached, source.requests);
+  const share = pct(cached, source.requests);
+  if (cached * 100 < THRESHOLDS.cache.warnBelow * source.requests - 1e-9) {
+    return make("cache", "warn", share, `Cache hit rate is low at ${share}`);
+  }
+  return make("cache", "good", share, `Cache hit rate is ${share}`);
+}
+
+function rateCollection(source: RangeFigures["collection"]): Check {
+  const hours = (n: number) => `${n} hour${n === 1 ? "" : "s"}`;
+  if (source.missing >= THRESHOLDS.collection.warnHours) {
+    const from = source.first === null ? "" : `, from ${source.first}`;
+    return make(
+      "collection",
+      "warn",
+      hours(source.missing),
+      `No data for ${hours(source.missing)}${from}`,
+    );
+  }
+  return make("collection", "good", "none missing", "No collected hour is missing");
+}
+
+/** R58: the five checks of one site, in a fixed order. */
+export function rateChecks(figures: RangeFigures): readonly Check[] {
+  return [
+    rateErrors(figures.status),
+    rateBlocked(figures.blocked),
+    rateSpeed(figures.speed),
+    rateCache(figures.cache),
+    rateCollection(figures.collection),
+  ];
+}
+
+export interface Entry {
+  readonly site: string;
+  readonly check: Check;
+  readonly state: State;
+}
+
+/** R56: one entry per check rated warning or bad, bad first, then warning, each group in site order. */
+export function needsLook(
+  sites: readonly { readonly site: string; readonly checks: readonly Check[] }[],
+): readonly Entry[] {
+  const entries: Entry[] = [];
+  for (const wanted of ["bad", "warn"] as const) {
+    for (const { site, checks } of sites) {
+      for (const check of checks) {
+        if (check.rating === wanted) entries.push({ site, check, state: wanted });
+      }
+    }
+  }
+  return entries;
+}
+
+/** R82: the entries shown, and the rest that sit behind the disclosure. */
+export const SHOWN_ENTRIES = 3;
