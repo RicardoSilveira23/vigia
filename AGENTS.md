@@ -8,7 +8,7 @@ hourly and serves a private server-rendered dashboard.
 - `bun install --frozen-lockfile` - install development dependencies from the lockfile.
 - `bun run check` - type check, lint and tests; must pass before any change is done.
 - `bun run typecheck`, `bun run lint`, `bun run test` - the three parts of `check`.
-- `bun run preview` - serves a seeded temporary store on `127.0.0.1:4173` (reporting side only, no token, no Cloudflare; `VIGIA_PREVIEW_PORT` picks the port) for checking pages by hand; the store is removed on exit.
+- `bun run preview` - serves a seeded temporary store on `127.0.0.1:4173` (reporting side only, no token, no Cloudflare; `VIGIA_PREVIEW_PORT` picks the port) for checking pages by hand; the store is removed on exit, and the next start removes one a killed preview left (R88).
 - `bun run perf` - seeds five years for two sites in a large temporary store, serves it with the reporting side only and times every page (exits 1 when a page at 30 or 90 days, or a page without a range, is above 300 ms at p95); needs no token and removes the store afterwards.
 - `bun run start` - run the program (needs `VIGIA_CONFIG`, `VIGIA_DATA` and a token variable).
 

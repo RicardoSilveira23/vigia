@@ -46,10 +46,8 @@ else answers on that one.
 It runs until it is stopped. Open each changed page at 393 px and 1280 px, in light and dark
 where the change touches colour. Say in the report which pages were looked at and at which sizes.
 
-Stopping it with Ctrl+C removes the store. A forced stop, which is how a background task usually
-ends on Windows, skips that and leaves a directory named `vigia-preview-*` of about 75 MB in the
-system temporary directory. List those directories before starting; after a forced stop remove
-the one that is new, and no other. When more than one is new, remove none and say so.
+A normal stop (Ctrl+C, SIGTERM) removes the store. A forced kill leaves it, and the next start
+removes it.
 
 ## Limits
 
