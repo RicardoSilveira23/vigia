@@ -2,6 +2,8 @@
 // table, read top to bottom; the first match wins. Nothing here is stored, so editing the table
 // reclassifies history at the next render. A declared crawler is a claim, not a verified fact.
 
+import { plain } from "./terms";
+
 export type ClientClass = "browser" | "crawler" | "script" | "empty-or-other";
 
 export const CLIENT_CLASSES: readonly ClientClass[] = [
@@ -12,10 +14,10 @@ export const CLIENT_CLASSES: readonly ClientClass[] = [
 ];
 
 export const CLASS_LABELS: Readonly<Record<ClientClass, string>> = {
-  browser: "Browser",
-  crawler: "Declared crawler",
-  script: "Script or library",
-  "empty-or-other": "Empty or other",
+  browser: plain("clientBrowser"),
+  crawler: plain("clientCrawler"),
+  script: plain("clientScript"),
+  "empty-or-other": plain("clientUnknown"),
 };
 
 export interface ClassRule {

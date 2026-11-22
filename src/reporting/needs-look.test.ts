@@ -122,9 +122,11 @@ test("R56: the overview opens on the checks rated warning or bad, bad first, eac
   );
   // Bad first, then warnings in site order and check order.
   expect(text[0]).toContain("Bad example.com Server errors are 2.0% of requests");
-  expect(text[1]).toContain("Warning example.com Blocked requests are high at 6.0%");
-  expect(text[2]).toContain("Needs work example.com Pages are slow: LCP 3.20 s");
-  expect(text[3]).toContain("Warning blog.example.com Cache hit rate is low at 40.0%");
+  expect(text[1]).toContain(
+    "Warning example.com Requests stopped by security rules are high at 6.0%",
+  );
+  expect(text[2]).toContain("Warning example.com Pages are slow to load: 3.20 s");
+  expect(text[3]).toContain("Warning blog.example.com Share served by Cloudflare is low at 40.0%");
   expect(text[4]).toContain("Warning blog.example.com No data for 2 hours, from 2024-01-02 04:00");
   // Each entry is one link to its site, the range kept; the default range needs none, and the Health tab is the target.
   expect(entries.map((e) => e[1])).toEqual([
@@ -179,7 +181,7 @@ test("R59: an unavailable dataset or fewer than 200 requests reads not measured 
   const section = looks(body);
   expect(section).not.toContain("Pages are slow");
   expect(section).not.toContain("Server errors");
-  expect(section).not.toContain("Cache hit rate");
+  expect(section).not.toContain("Share served by Cloudflare");
   // What is listed is site B's collection: it stores one hour of a range that is due much longer.
   const entries = [...section.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => m[0]);
   expect(entries).toHaveLength(1);
@@ -372,10 +374,10 @@ test("R61: a site row shows the 5xx share and LCP, reads no data where none is s
   seed(A, { errors: 2, lcpSeconds: 3.2 });
   const body = await overview("/?range=90d");
   const query = "?range=90d";
-  expect(rowText(body, A, query)).toContain("5xx share: 2.0%");
-  expect(rowText(body, A, query)).toContain("LCP: 3.20 s");
-  expect(rowText(body, B, query)).toContain("5xx share: no data");
-  expect(rowText(body, B, query)).toContain("LCP: no data");
+  expect(rowText(body, A, query)).toContain("Server errors: 2.0%");
+  expect(rowText(body, A, query)).toContain("Loading speed: 3.20 s");
+  expect(rowText(body, B, query)).toContain("Server errors: no data");
+  expect(rowText(body, B, query)).toContain("Loading speed: no data");
   expect(body).toContain('<a class="site-row" href="/site/example.com?range=90d">');
   expect(body).toContain('<a class="site-row" href="/site/blog.example.com?range=90d">');
 });

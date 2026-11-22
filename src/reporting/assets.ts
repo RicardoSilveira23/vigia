@@ -112,13 +112,13 @@ nav[aria-label="Breadcrumb"] .crumb { display: inline-flex; align-items: center;
 nav[aria-label="Breadcrumb"] .sep { color: var(--muted); font-size: 13px; }
 nav[aria-label="Breadcrumb"] a { padding: 0 12px; font-size: 13px; text-decoration: none; }
 nav[aria-label="Breadcrumb"] a:hover { background: var(--hover); }
-/* R76: the status line is one box of fixed height whatever its text: three lines at 320 px, two to 699 px, one from 700 px. */
-.status-line { display: flex; align-items: center; min-height: 88px; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
-.status-line > a, .status-line > span { display: block; flex: 1; align-self: stretch; min-height: 0; padding: 8px 16px; text-decoration: none; }
+/* The status line is a box no taller than its text. */
+.status-line { display: flex; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
+.status-line > a, .status-line > span { display: block; box-sizing: border-box; flex: 1; align-self: stretch; padding: 10px 16px; text-decoration: none; }
+.status-line > a { min-height: 44px; }
+.status-line > span { min-height: 0; }
 .status-line > a:hover { background: var(--hover); border-radius: 11px; }
 .status-line .state { margin-right: 8px; vertical-align: -1px; }
-@media (min-width: 360px) { .status-line { min-height: 64px; } }
-@media (min-width: 700px) { .status-line { min-height: 46px; } }
 nav[aria-label="Tabs"] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); margin: 8px 0 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
 nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 8px; border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; }
 nav[aria-label="Tabs"] a:hover { background: var(--hover); }

@@ -12,6 +12,7 @@ import {
   type Point,
 } from "./series";
 import { renderStateMark, stateOfClass } from "./state-mark";
+import { codeLabel, plain, statusClassName } from "./terms";
 
 const WIDTH = 640;
 const HEIGHT = 220;
@@ -47,9 +48,9 @@ export interface LegendItem {
 export function stateItems(points: readonly Point[]): LegendItem[] {
   const items: LegendItem[] = [];
   if (points.some((p) => !p.pending && p.value !== null && p.estimate))
-    items.push({ cls: "k-estimate", label: "estimate" });
+    items.push({ cls: "k-estimate", label: plain("estimate") });
   if (points.some((p) => !p.pending && p.value !== null && p.partial))
-    items.push({ cls: "k-partial", label: "partial" });
+    items.push({ cls: "k-partial", label: plain("partial") });
   if (points.some((p) => !p.pending && p.value === null && p.unlisted !== true))
     items.push({ cls: "k-gap", label: NO_DATA });
   if (points.some((p) => p.unlisted === true)) items.push({ cls: "k-unlisted", label: NOT_LISTED });
@@ -187,6 +188,8 @@ export interface NamedSeries {
   readonly name: string;
   /** The name is the app's own label, not a stored value: drawn in emphasis so that the two differ. */
   readonly own?: boolean;
+  /** The name the readout uses, whole; without it a long name is cut to READ_NAME. */
+  readonly short?: string;
   readonly cls: string;
   readonly points: readonly Point[];
 }
@@ -247,6 +250,8 @@ export function renderSeriesTable(input: {
   readonly series: readonly {
     readonly name: string;
     readonly own?: boolean;
+    /** The name the readout uses, whole; without it a long name is cut to READ_NAME. */
+    readonly short?: string;
     /** False for a series the chart does not draw: its column is in the table but not in the readout. Default true. */
     readonly read?: boolean;
     readonly points: readonly Point[];
@@ -269,25 +274,38 @@ export function renderSeriesTable(input: {
     if (s.read === false) return html`<th scope="col">${ownLabel(s)}</th>`;
     // A name longer than the readout can hold is cut for the reading only; the head and the table keep it whole.
     const cut =
-      Array.from(s.name).length > READ_NAME
-        ? `${Array.from(s.name)
-            .slice(0, READ_NAME - 1)
-            .join("")}…`
-        : s.name;
+      s.short !== undefined
+        ? s.short
+        : Array.from(s.name).length > READ_NAME
+          ? `${Array.from(s.name)
+              .slice(0, READ_NAME - 1)
+              .join("")}…`
+          : s.name;
     return html`<th scope="col" data-read="${cut}">${ownLabel(s)}</th>`;
   };
   return html`<div class="scroll">
 <table>
 <caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}<th scope="col" data-read="total">Total</th></tr></thead>
+<thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}<th scope="col" data-read="total">${plain("total")}</th></tr></thead>
 <tbody>
 ${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td>${total(i)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }
 
+/** R139: a status class as a plain word with the code in brackets. */
+export const statusLabel = (c: StatusClass): string => codeLabel("status-class", c);
+
+/** The status class's plain name alone, for the reading of a chart. */
+const statusReading = (c: StatusClass): string => statusClassName(c);
+
 const statusSeries = (points: ClassPoints): NamedSeries[] =>
-  STATUS_CLASSES.map((c) => ({ name: c, cls: `c${c}`, points: points[c] }));
+  STATUS_CLASSES.map((c) => ({
+    name: statusLabel(c),
+    short: statusReading(c),
+    cls: `c${c}`,
+    points: points[c],
+  }));
 
 /** One `<svg>` of stacked bars, one segment per status class; gaps and pending buckets as in `renderChart`. */
 export function renderStackedChart(input: {
@@ -364,17 +382,17 @@ export function lineItems(
   current: readonly Point[],
   previous: readonly Point[] | null,
 ): LegendItem[] {
-  const items: LegendItem[] = [{ cls: "k-now", label: "This period" }];
+  const items: LegendItem[] = [{ cls: "k-now", label: plain("thisPeriod") }];
   // The dashed line is drawn only where the preceding range has a bucket with data.
   if (previous?.slice(0, current.length).some((p) => p.value !== null))
-    items.push({ cls: "k-before", label: "Period before" });
+    items.push({ cls: "k-before", label: plain("periodBefore") });
   const drawn = current.filter((p) => !p.pending && p.value !== null);
-  if (drawn.some((p) => p.estimate)) items.push({ cls: "k-marker", label: "estimate" });
+  if (drawn.some((p) => p.estimate)) items.push({ cls: "k-marker", label: plain("estimate") });
   // Each form of the partial mark that is drawn gets its own key.
   if (drawn.some((p) => p.partial && !isLone(current, current.indexOf(p))))
-    items.push({ cls: "k-dash", label: "partial" });
+    items.push({ cls: "k-dash", label: plain("partial") });
   if (drawn.some((p) => p.partial && isLone(current, current.indexOf(p))))
-    items.push({ cls: "k-lone", label: "partial" });
+    items.push({ cls: "k-lone", label: plain("partial") });
   if (current.some((p) => !p.pending && p.value === null && p.unlisted !== true))
     items.push({ cls: "k-gap", label: NO_DATA });
   if (current.some((p) => p.unlisted === true))
@@ -549,7 +567,7 @@ export function renderComparisonTable(input: {
   return html`<div class="scroll">
 <table>
 <caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th><th scope="col" data-read="">${input.measure}, this period</th><th scope="col" data-read="before">Period before</th><th scope="col" data-read="change">Change</th></tr></thead>
+<thead><tr><th scope="col">${input.period}</th><th scope="col" data-read="">${input.measure}, ${plain("thisPeriod").toLowerCase()}</th><th scope="col" data-read="before">${plain("periodBefore")}</th><th scope="col" data-read="change">${plain("change")}</th></tr></thead>
 <tbody>
 ${rows}</tbody>
 </table>

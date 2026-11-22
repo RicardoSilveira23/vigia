@@ -3,7 +3,15 @@
 import { renderBlocked, renderClients } from "./bots";
 import { renderBreakdowns } from "./breakdowns";
 import { readFigures } from "./check-figures";
-import { type Check, type RangeFigures, rateChecks, siteStatus } from "./checks";
+import {
+  ALL_CLEAR,
+  type Check,
+  NOT_MEASURED,
+  type RangeFigures,
+  rateChecks,
+  STATE_WORD,
+  siteStatus,
+} from "./checks";
 import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { renderHealthCards } from "./health";
@@ -12,7 +20,8 @@ import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { DEFAULT_MEASURE, type Query, TABS, type TabName } from "./rules";
 import { renderSpeed } from "./speed";
-import { renderStateMark, type State } from "./state-mark";
+import { renderStateMark } from "./state-mark";
+import { plain } from "./terms";
 import {
   earliestOf,
   estimateNote,
@@ -33,16 +42,10 @@ interface Tab {
 }
 
 const TAB_LABELS: Readonly<Record<TabName, string>> = {
-  traffic: "Traffic",
-  pages: "Pages",
-  visitors: "Visitors",
-  health: "Health",
-};
-
-const STATE_WORDS: Readonly<Record<State, string>> = {
-  good: "Good",
-  warn: "Warning",
-  bad: "Bad",
+  traffic: plain("traffic"),
+  pages: plain("pages"),
+  visitors: plain("visitors"),
+  health: plain("health"),
 };
 
 function joined(tabs: readonly Tab[]): Tab {
@@ -52,24 +55,25 @@ function joined(tabs: readonly Tab[]): Tab {
   };
 }
 
-/** R63: "N to check" and the names of the checks rated warning or bad, or "All normal" and those rated. */
+/**
+ * R63, R95: "N to check" and the names of the checks rated warning or bad, or "All clear" and the
+ * count of checks rated and of checks not measured.
+ */
 function renderStatusLine(checks: readonly Check[], healthHref: string): SafeHtml {
   const status = siteStatus(checks);
   if (status.state === null) {
-    return html`<p class="status-line"><span>Not measured</span></p>`;
+    return html`<p class="status-line"><span>${NOT_MEASURED}</span></p>`;
   }
   if (status.toCheck > 0) {
     const names = checks
       .filter((c) => c.rating === "warn" || c.rating === "bad")
       .map((c) => c.label)
       .join(", ");
-    return html`<p class="status-line"><a href="${healthHref}">${renderStateMark(status.state, `${STATE_WORDS[status.state]}, `, false)}<strong>${status.toCheck} to check:</strong> ${names}</a></p>`;
+    return html`<p class="status-line"><a href="${healthHref}">${renderStateMark(status.state, `${STATE_WORD[status.state]}, `, false)}<strong>${status.toCheck} to check:</strong> ${names}</a></p>`;
   }
-  const rated = checks
-    .filter((c) => c.rating !== "none")
-    .map((c) => c.label)
-    .join(", ");
-  return html`<p class="status-line"><span>${renderStateMark("good", `${STATE_WORDS.good}, `, false)}<strong>All normal:</strong> ${rated}</span></p>`;
+  const rated = checks.filter((c) => c.rating !== "none").length;
+  const unmeasured = checks.length - rated;
+  return html`<p class="status-line"><span>${renderStateMark("good", `${STATE_WORD.good}, `, false)}<strong>${ALL_CLEAR}:</strong> ${rated} ${rated === 1 ? "check" : "checks"} rated, ${unmeasured} ${NOT_MEASURED.toLowerCase()}</span></p>`;
 }
 
 /** R64, R67, R72, R76: four links; only the current marker and the targets differ from tab to tab. */
@@ -82,12 +86,12 @@ function renderTabBar(
   const status = siteStatus(checks);
   const worst = status.toCheck > 0 ? status.state : null;
   return html`<nav aria-label="Tabs">
-${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), query, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateMark(worst, `, ${STATE_WORDS[worst]}, ${status.toCheck} to check`, false) : null}</a>\n`)}</nav>`;
+${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), query, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateMark(worst, `, ${STATE_WORD[worst]}, ${status.toCheck} to check`, false) : null}</a>\n`)}</nav>`;
 }
 
 /** R68: all sites, the site and, with a path, the path itself; the site link drops the path and keeps the rest. */
 function renderBreadcrumb(site: string, query: OkQuery): SafeHtml {
-  const all = html`<a href="/${rangeQuery(query)}">All sites</a>`;
+  const all = html`<a href="/${rangeQuery(query)}">${plain("allSites")}</a>`;
   if (query.page === undefined) return html`<nav aria-label="Breadcrumb">${all}</nav>`;
   const here = tabHref(sitePath(site), { ...query, page: undefined }, "traffic");
   return html`<nav aria-label="Breadcrumb">${all}<span class="sep" aria-hidden="true">/</span><a href="${here}">${site}</a><span class="sep" aria-hidden="true">/</span><span class="crumb" aria-current="page">${query.page}</span></nav>`;

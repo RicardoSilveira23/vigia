@@ -86,15 +86,25 @@ describe("a site narrowed to one path", () => {
     const view = section(body);
     // 28 days at 10 against 28 days at 5; the browser source holds nothing before.
     expect(tiles(view)).toEqual([
-      { label: "Page views (edge)", figure: "280", change: "+100.0%", prev: "vs 140" },
-      { label: "Page views (browser)", figure: "56", change: "no earlier data", prev: "" },
+      {
+        label: "Page views counted by Cloudflare",
+        figure: "280",
+        change: "+100.0%",
+        prev: "vs 140",
+      },
+      {
+        label: "Page views counted in readers&#39; browsers",
+        figure: "56",
+        change: "no earlier data",
+        prev: "",
+      },
     ]);
     // The browser source ranks the list, so its days are the series.
-    expect(view).toContain("<h3>Page views (browser) per day</h3>");
+    expect(view).toContain("<h3>Page views counted in readers&#39; browsers per day</h3>");
     const table = rows(view);
     expect(table[0]).toEqual([
       "Day (UTC)",
-      "Page views (browser), this period",
+      "Page views counted in readers&#39; browsers, this period",
       "Period before",
       "Change",
     ]);
@@ -121,7 +131,7 @@ describe("a site narrowed to one path", () => {
       expect(section(body)).toContain(
         "Path data is stored per UTC day, so this view shows daily points.",
       );
-      expect(section(body)).toContain("<h3>Page views (edge) per day</h3>");
+      expect(section(body)).toContain("<h3>Page views counted by Cloudflare per day</h3>");
     }
     const week = await get(`/site/${SITE}?range=7d&page=/a`);
     // 2024-01-08 12:00 up to 2024-01-15 12:00 touches eight days; 08 to 13 are whole days due.
@@ -134,7 +144,7 @@ describe("a site narrowed to one path", () => {
     seed("path", new Date("2023-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
     const view = section(body);
-    expect(view).toContain("<h3>Page views (edge) per month</h3>");
+    expect(view).toContain("<h3>Page views counted by Cloudflare per month</h3>");
     const table = rows(view);
     expect(table.find((r) => r[0] === "2023-06")?.[1]).toBe("30");
     // January 2024 is running and holds 13 due days.
@@ -146,7 +156,7 @@ describe("a site narrowed to one path", () => {
     const { body } = await get(`/site/${SITE}?page=/a`);
     const view = section(body);
     expect(tiles(view)[0]).toEqual({
-      label: "Page views (edge)",
+      label: "Page views counted by Cloudflare",
       figure: "~112 (estimate)",
       change: "~0.0% (estimate)",
       prev: "vs ~112 (estimate)",
@@ -294,7 +304,9 @@ describe("a site narrowed to one path", () => {
     expect(body).toContain(`<span class="crumb" aria-current="page">${escaped}</span>`);
     expect(body).toContain(`<title>${SITE}: ${escaped} - Vigia</title>`);
     expect(body).toContain(`<h2>Page ${escaped}</h2>`);
-    expect(body).toContain(`<title>Page views (edge) per day for ${escaped}</title>`);
+    expect(body).toContain(
+      `<title>Page views counted by Cloudflare per day for ${escaped}</title>`,
+    );
     expect(body).toContain(`name="page" value="${escaped}"`);
     expect(body).not.toContain("<script>alert");
     expect(body.match(/<script[ >]/g)?.length).toBe(1);

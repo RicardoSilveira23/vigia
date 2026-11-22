@@ -79,15 +79,15 @@ describe("rating", () => {
     });
     expect(worst.map((c) => c.sentence)).toEqual([
       "Server errors are 0.6% of requests, peaking at 6.1% on 2024-01-04",
-      "Blocked requests are high at 5.3%",
-      "Pages are slow: LCP 3.20 s",
-      "Cache hit rate is low at 41.2%",
+      "Requests stopped by security rules are high at 5.3%",
+      "Pages are slow to load: 3.20 s",
+      "Share served by Cloudflare is low at 41.2%",
       "No data for 26 hours, from 2026-11-03 04:00",
     ]);
     expect(worst.map((c) => c.word)).toEqual([
       "Warning",
       "Warning",
-      "Needs work",
+      "Warning",
       "Warning",
       "Warning",
     ]);
@@ -95,7 +95,7 @@ describe("rating", () => {
     expect(rate({ status: errorDays(30) }, "errors").sentence).toBe(
       "Server errors peaked at 3.0% on 2024-01-04",
     );
-    expect(rate({ speed: { median: 4.5 } }, "speed").word).toBe("Poor");
+    expect(rate({ speed: { median: 4.5 } }, "speed").word).toBe("Bad");
     expect(rate({}, "errors").word).toBe("Good");
     expect(
       rate({ collection: { missing: 1, first: "2024-01-01 04:00" } }, "collection").sentence,

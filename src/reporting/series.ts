@@ -2,6 +2,7 @@
 import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import type { Resolution, Span } from "./range";
+import { plain } from "./terms";
 
 export interface Point {
   /** `2024-01-15T03:00:00Z`, `2024-01-15` or `2024-01`. */
@@ -22,9 +23,11 @@ export interface Point {
   readonly unlisted?: boolean;
 }
 
-export const NO_DATA = "no data";
-export const NOT_YET = "not yet collected";
-export const NOT_LISTED = "not listed";
+export const NO_DATA = plain("noData");
+export const NOT_YET = plain("notYetCollected");
+export const NOT_LISTED = plain("notListed");
+const ESTIMATE = plain("estimate");
+const PARTIAL = plain("partial");
 
 const KEY_LENGTH: Readonly<Record<Resolution, number>> = { hour: 20, day: 10, month: 7 };
 
@@ -135,8 +138,8 @@ export function formatNumber(value: number): string {
 export function formatValue(value: number | null, estimate: boolean, partial = false): string {
   if (value === null) return NO_DATA;
   const number = formatNumber(value);
-  if (estimate) return `~${number} (${partial ? "estimate, partial" : "estimate"})`;
-  return partial ? `${number} (partial)` : number;
+  if (estimate) return `~${number} (${partial ? `${ESTIMATE}, ${PARTIAL}` : ESTIMATE})`;
+  return partial ? `${number} (${PARTIAL})` : number;
 }
 
 /** Like `formatPoint` for a figure that is not an integer count: `text` writes the number. */
@@ -145,8 +148,8 @@ export function formatPointWith(point: Point, text: (value: number) => string): 
   if (point.unlisted === true) return NOT_LISTED;
   if (point.value === null) return NO_DATA;
   const figure = text(point.value);
-  if (point.estimate) return `~${figure} (${point.partial ? "estimate, partial" : "estimate"})`;
-  return point.partial ? `${figure} (partial)` : figure;
+  if (point.estimate) return `~${figure} (${point.partial ? `${ESTIMATE}, ${PARTIAL}` : ESTIMATE})`;
+  return point.partial ? `${figure} (${PARTIAL})` : figure;
 }
 
 export function formatPoint(point: Point): string {
@@ -221,8 +224,8 @@ export function pairedChange(
 /** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
 export function markChange(text: string, estimate: boolean, partial: boolean): string {
   if (!/^[+-]?\d/.test(text)) return text;
-  if (estimate) return `~${text} (${partial ? "estimate, partial" : "estimate"})`;
-  return partial ? `${text} (partial)` : text;
+  if (estimate) return `~${text} (${partial ? `${ESTIMATE}, ${PARTIAL}` : ESTIMATE})`;
+  return partial ? `${text} (${PARTIAL})` : text;
 }
 
 /** R29: the change against the preceding range, as text. */

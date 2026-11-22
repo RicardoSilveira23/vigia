@@ -110,19 +110,21 @@ const text = (markup: string) =>
 const statusLine = (body: string) => /<p class="status-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
 const tabBar = (body: string) => /<nav aria-label="Tabs">[\s\S]*?<\/nav>/.exec(body)?.[0] ?? "";
 
-test("R63: a site page opens on N to check with the check names, or All normal", async () => {
+test("R63: a site page opens on N to check with the check names, or All clear", async () => {
   seedAll();
   for (const tab of TABS) {
     const query = `?tab=${tab}`;
     const bad = await get(A, query);
-    expect(text(statusLine(bad))).toBe("Bad, 3 to check: Server errors, Blocked requests, Speed");
+    expect(text(statusLine(bad))).toBe(
+      "Bad, 3 to check: Server errors, Stopped by security rules, Loading speed",
+    );
     // The line links to the Health tab.
     expect(statusLine(bad)).toContain('<a href="/site/example.com?tab=health">');
-    expect(text(statusLine(await get(B, query)))).toBe("Warning, 2 to check: Cache, Collection");
-    const clean = statusLine(await get(CLEAN, query));
-    expect(text(clean)).toBe(
-      "Good, All normal: Server errors, Blocked requests, Speed, Cache, Collection",
+    expect(text(statusLine(await get(B, query)))).toBe(
+      "Warning, 2 to check: Served by Cloudflare, Data collection",
     );
+    const clean = statusLine(await get(CLEAN, query));
+    expect(text(clean)).toBe("Good, All clear: 5 checks rated, 0 not measured");
     expect(clean).not.toContain("<a ");
   }
   expect(statusLine(await get(A, "?range=7d&tab=pages"))).toContain(
@@ -135,7 +137,7 @@ test("R63: a site page opens on N to check with the check names, or All normal",
 });
 
 test("R63: a site with nothing stored lists the collection check alone", async () => {
-  expect(text(statusLine(await get(A)))).toBe("Warning, 1 to check: Collection");
+  expect(text(statusLine(await get(A)))).toBe("Warning, 1 to check: Data collection");
 });
 
 const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
@@ -187,18 +189,18 @@ test("R67: the Health tab has one card per check and its label carries the worst
   // The cards read the rating the status line reads: name, word, figure, what it counts, more.
   expect(by.errors).toStartWith("Server errors Bad 2.0%");
   expect(by.errors).toContain("Peak 2.0% on 2023-12-17");
-  expect(by.blocked).toStartWith("Blocked requests Warning 6.0%");
-  expect(by.blocked).toContain("requests blocked or challenged in the range");
-  expect(by.speed).toStartWith("Speed Needs work 3.20 s");
-  expect(by.speed).toContain("Good is up to 2.5 s, poor above 4 s");
-  expect(by.cache).toStartWith("Cache Good 80.0%");
-  expect(by.collection).toStartWith("Collection Good none missing");
+  expect(by.blocked).toStartWith("Stopped by security rules Warning 6.0%");
+  expect(by.blocked).toContain("requests stopped by security rules in the range");
+  expect(by.speed).toStartWith("Loading speed Warning 3.20 s");
+  expect(by.speed).toContain("Good up to 2.5 s, Bad above 4 s");
+  expect(by.cache).toStartWith("Served by Cloudflare Good 80.0%");
+  expect(by.collection).toStartWith("Data collection Good none missing");
   expect(by.collection).toContain("Last successful run");
   expect(cards[0]?.[2]).toContain('class="state bad"');
   expect(cards[0]?.[2]).toContain('<svg class="spark"');
   expect(cards[4]?.[2]).toContain('<a href="/status">');
   const other = await get(B, "?tab=health");
-  expect(text(other)).toContain("Cache Warning 40.0%");
+  expect(text(other)).toContain("Served by Cloudflare Warning 40.0%");
   expect(text(other)).toContain("Lowest day: 40.0% on");
   expect(text(other)).toContain("First hour without data: 2024-01-02 04:00");
   // The label carries the worst state mark and the count as text, on every tab.
