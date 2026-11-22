@@ -5,11 +5,12 @@ import { DAY_MS, floorDay, floorHour } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { lineItems, renderComparisonTable, renderLegend, renderLineChart } from "./chart";
 import { html, type SafeHtml } from "./escape";
+import { pathChangeText } from "./path-changes";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, ValueDay } from "./read-store";
 import {
   bucketKeys,
-  changeText,
+  changeClass,
   expectedHours,
   formatNumber,
   formatPointWith,
@@ -18,7 +19,7 @@ import {
   NOT_LISTED,
   type Point,
 } from "./series";
-import { changeClass, NOUN } from "./traffic";
+import { NOUN } from "./traffic";
 
 /** The two stored sources of a path, in the order of the Pages list's columns. */
 const SOURCES = [
@@ -89,9 +90,10 @@ function changeOf(
 ): { readonly text: string; readonly mark: boolean } {
   if (before.complete === 0) return { text: "no earlier data", mark: false };
   if (now.complete === 0) return { text: NO_DATA, mark: false };
-  if (now.listed === 0) return { text: NOT_LISTED, mark: false };
-  // A path that was not listed before has no base for a percentage.
-  const text = changeText(now.total, before.listed === 0 ? 0 : before.total);
+  if (now.listed === 0 && before.listed === 0) return { text: NOT_LISTED, mark: false };
+  // The same words as the Pages list and the overview: a path not listed before is new, one not
+  // listed now has dropped to zero.
+  const text = pathChangeText(now.total, before.total);
   return { text: markChange(text, now.sampled || before.sampled, partial), mark: true };
 }
 
@@ -158,13 +160,15 @@ function peakLine(points: readonly Point[]): string {
 function renderTile(
   label: string,
   now: Sum,
-  before: Sum | null,
+  paired: { readonly now: Sum; readonly before: Sum } | null,
   partial: boolean,
-  beforePartial: boolean,
+  pairsPartial: boolean,
 ): SafeHtml {
   const figure = figureOf(now, partial);
-  const change = before === null ? null : changeOf(now, before, partial || beforePartial);
-  const earlier = before === null ? null : figureOf(before, beforePartial);
+  // The change and the earlier figure rest on the days that have a complete pair.
+  const before = paired === null ? null : paired.before;
+  const change = paired === null ? null : changeOf(paired.now, paired.before, pairsPartial);
+  const earlier = before === null ? null : figureOf(before, pairsPartial);
   const marks = (m: string) => (m === "" ? null : html`<span class="t-marks"> ${m}</span>`);
   return html`<li><div class="tile">
 <span class="t-label">${label}</span>
@@ -223,13 +227,29 @@ export function renderPathView(
     const days = stored[i];
     if (days === undefined || days.size === 0) return [];
     const sum = sumOf(days, current);
-    const then = range.previous === null ? null : sumOf(days, before);
+    // Day k of the range is paired with day k of the preceding one; only pairs of complete days count.
+    const kept = current.flatMap((day, k) =>
+      days.has(day) && days.has(before[k] ?? "") ? [k] : [],
+    );
+    const then =
+      range.previous === null
+        ? null
+        : {
+            now: sumOf(
+              days,
+              kept.map((k) => current[k] ?? ""),
+            ),
+            before: sumOf(
+              days,
+              kept.map((k) => before[k] ?? ""),
+            ),
+          };
     const tile = renderTile(
       source.label,
       sum,
       then,
       sum.complete < window.due,
-      then !== null && then.complete < window.due,
+      kept.length < window.due,
     );
     return [{ sum, then, tile }];
   });
@@ -250,7 +270,9 @@ export function renderPathView(
       ? "No whole UTC day is due yet in this range, so the figures below hold nothing."
       : `The figures add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
   const estimate =
-    tiles.some((t) => t.sum.sampled || (t.then?.sampled ?? false)) ||
+    tiles.some(
+      (t) => t.sum.sampled || (t.then?.now.sampled ?? false) || (t.then?.before.sampled ?? false),
+    ) ||
     points.some((p) => p.estimate) ||
     (previous?.some((p) => p.estimate) ?? false);
   const markup = html`<section id="traffic">

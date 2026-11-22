@@ -197,6 +197,14 @@ main > section > .scroll thead th { background: var(--bg); }
 .c-change.down::before { content: "\\2198\\a0"; }
 .c-change.flat::before { content: "\\2192\\a0"; }
 .c-pv, .c-req, .c-err, .c-lcp { display: none; }
+.changes { margin: 8px 0 0; padding: 0; list-style: none; }
+.changes li + li { margin-top: 8px; }
+.change-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "path path" "site site" "views delta"; align-items: center; gap: 4px 12px; width: 100%; min-height: 44px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+a.change-row:hover { background: var(--hover); }
+.change-row .c-path { grid-area: path; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.change-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.change-row .c-views { grid-area: views; min-width: 0; font-size: 13px; }
+.change-row .c-change { grid-area: delta; min-width: 0; font-size: 13px; font-weight: 600; text-align: right; }
 svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: auto; }
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
@@ -304,6 +312,8 @@ section .chart-readout { min-height: 40px; max-width: none; margin: 4px 0 8px; l
   input { width: auto; }
 }
 @media (min-width: 1000px) {
+  .change-row { grid-template-columns: minmax(0, 1fr) 160px 210px 250px; grid-template-areas: "path site views delta"; gap: 0 12px; }
+  .change-row .c-views, .change-row .c-change { text-align: right; }
   .site-row, .site-head { display: grid; grid-template-columns: minmax(0, 1fr) 116px 112px 76px 120px 80px 84px 64px 56px; grid-template-areas: none; align-items: center; gap: 0 12px; }
   .site-head { margin-bottom: 4px; padding: 0 17px; color: var(--muted); font-size: 13px; }
   .site-row .c-name, .site-row .c-status, .site-row .c-visits, .site-row .c-change, .site-row .c-series { grid-area: auto; grid-row: auto; }

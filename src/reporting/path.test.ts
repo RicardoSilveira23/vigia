@@ -212,7 +212,8 @@ describe("a site narrowed to one path", () => {
     const { body } = await get(`/site/${SITE}?page=/a`);
     const view = section(body);
     expect(tiles(view)[0]?.figure).toBe("not listed");
-    expect(tiles(view)[0]?.change).toBe("not listed");
+    // The figure stays not listed; the change is down to zero from 140, as the Pages list and the overview read it.
+    expect(tiles(view)[0]?.change).toBe("-100.0%");
     expect(tiles(view)[0]?.prev).toBe("vs 140");
     expect(rows(view).find((r) => r[0] === "2024-01-05")?.[1]).toBe("not listed");
   });
