@@ -146,7 +146,7 @@ export function formatPoint(point: Point): string {
   return point.pending ? NOT_YET : formatValue(point.value, point.estimate, point.partial);
 }
 
-export type MeasureKey = "visits" | "pageViews" | "requests";
+export type MeasureKey = "visits" | "pageViews" | "requests" | "bytes";
 type Sums = Readonly<Record<MeasureKey, number>>;
 
 export interface HourFigures extends Sums {
@@ -163,7 +163,7 @@ export interface Paired {
   readonly previous: Sums;
 }
 
-const MEASURE_KEYS = ["visits", "pageViews", "requests"] as const;
+const MEASURE_KEYS = ["visits", "pageViews", "requests", "bytes"] as const;
 
 /**
  * R29: unit i of the current range is paired with unit i of the preceding one, `shiftMs` (the
@@ -176,8 +176,8 @@ export function pairHours(
   dueUnits: number,
 ): Paired {
   const earlier = new Map(previous.map((r) => [hourIso(new Date(Date.parse(r.key) + shiftMs)), r]));
-  const now = { visits: 0, pageViews: 0, requests: 0 };
-  const then = { visits: 0, pageViews: 0, requests: 0 };
+  const now = { visits: 0, pageViews: 0, requests: 0, bytes: 0 };
+  const then = { visits: 0, pageViews: 0, requests: 0, bytes: 0 };
   let pairs = 0;
   for (const row of current) {
     const other = earlier.get(row.key);
@@ -208,6 +208,13 @@ export function pairedChange(
   }
   const text = changeText(paired.current[measure], paired.previous[measure]);
   return { text, partial: paired.pairs < paired.dueUnits };
+}
+
+/** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
+export function markChange(text: string, estimate: boolean, partial: boolean): string {
+  if (!/^[+-]?\d/.test(text)) return text;
+  if (estimate) return `~${text} (${partial ? "estimate, partial" : "estimate"})`;
+  return partial ? `${text} (partial)` : text;
 }
 
 /** R29: the change against the preceding range, as text. */

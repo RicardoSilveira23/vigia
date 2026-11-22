@@ -200,6 +200,8 @@ export interface TrafficFigures {
   readonly visits: number;
   readonly pageViews: number;
   readonly requests: number;
+  /** Bytes served. */
+  readonly bytes: number;
 }
 
 export interface SeriesRow extends TrafficFigures {
@@ -236,7 +238,7 @@ export interface ZoneRow {
 /** `GROUP BY 1` is the bucket key: the hour, day or month prefix of the stored hour. */
 export const SERIES_SQL = `
 SELECT substr(hour, 1, ?4) AS key, SUM(visits) AS visits, SUM(page_views) AS pageViews,
-       SUM(requests) AS requests,
+       SUM(requests) AS requests, SUM(bytes) AS bytes,
        COUNT(*) AS hours
 FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3 GROUP BY 1 ORDER BY 1
 `;
@@ -259,7 +261,8 @@ ORDER BY d.day
 `;
 
 export const TOTAL_SQL = `
-SELECT COUNT(*) AS n, SUM(visits) AS visits, SUM(page_views) AS pageViews, SUM(requests) AS requests
+SELECT COUNT(*) AS n, SUM(visits) AS visits, SUM(page_views) AS pageViews, SUM(requests) AS requests,
+       SUM(bytes) AS bytes
 FROM hourly_totals WHERE site = ?1 AND hour >= ?2 AND hour < ?3
 `;
 
@@ -683,10 +686,17 @@ export function openReadStore(dataDir: string): ReportingStore {
         visits: number;
         pageViews: number;
         requests: number;
+        bytes: number;
       };
       return row.n === 0
         ? null
-        : { hours: row.n, visits: row.visits, pageViews: row.pageViews, requests: row.requests };
+        : {
+            hours: row.n,
+            visits: row.visits,
+            pageViews: row.pageViews,
+            requests: row.requests,
+            bytes: row.bytes,
+          };
     },
 
     firstMissingHour(site, from, to) {

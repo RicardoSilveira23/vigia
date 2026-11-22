@@ -82,6 +82,7 @@ describe("query rules", () => {
         from: undefined,
         to: undefined,
         tab,
+        measure: "visits",
       });
     }
     expect(q("range=7d")).toMatchObject({ tab: "traffic" });
@@ -92,6 +93,27 @@ describe("query rules", () => {
     expect(q("range=x&tab=x")).toEqual({ ok: false, parameter: "range" });
   });
 
+  test("R54: measure is one of four names, absent means visits, anything else or a repeat is named", () => {
+    for (const measure of ["visits", "views", "requests", "bytes"] as const) {
+      expect(q(`measure=${measure}`)).toMatchObject({ ok: true, tab: "traffic", measure });
+    }
+    expect(q("")).toMatchObject({ measure: "visits" });
+    for (const query of [
+      "measure=x",
+      "measure=",
+      "measure=Visits",
+      "measure=pageViews",
+      "measure=visits&measure=views",
+      "measure=a&measure=a",
+    ]) {
+      expect(q(query)).toEqual({ ok: false, parameter: "measure" });
+    }
+    expect(q(`measure=${"a".repeat(5000)}`)).toEqual({ ok: false, parameter: "measure" });
+    // An earlier parameter is named first.
+    expect(q("range=x&measure=x")).toEqual({ ok: false, parameter: "range" });
+    expect(q("tab=x&measure=x")).toEqual({ ok: false, parameter: "tab" });
+  });
+
   test("R54: the default range is 30d, and all seven ranges are accepted", () => {
     expect(q("")).toEqual({
       ok: true,
@@ -99,6 +121,7 @@ describe("query rules", () => {
       from: undefined,
       to: undefined,
       tab: "traffic",
+      measure: "visits",
     });
     for (const range of ["24h", "7d", "30d", "90d", "12m", "all"] as const) {
       expect(q(`range=${range}`)).toEqual({
@@ -107,6 +130,7 @@ describe("query rules", () => {
         from: undefined,
         to: undefined,
         tab: "traffic",
+        measure: "visits",
       });
     }
     expect(q("range=custom&from=2024-01-01&to=2024-01-31")).toEqual({
@@ -115,6 +139,7 @@ describe("query rules", () => {
       from: "2024-01-01",
       to: "2024-01-31",
       tab: "traffic",
+      measure: "visits",
     });
   });
 
@@ -125,6 +150,7 @@ describe("query rules", () => {
       from: "2024-02-29",
       to: "2024-02-29",
       tab: "traffic",
+      measure: "visits",
     });
   });
 
@@ -153,6 +179,7 @@ describe("query rules", () => {
       from: undefined,
       to: undefined,
       tab: "traffic",
+      measure: "visits",
     });
   });
 

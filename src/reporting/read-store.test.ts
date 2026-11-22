@@ -161,8 +161,8 @@ describe("traffic reads", () => {
     const from = new Date("2024-01-10T00:00:00Z");
     const to = new Date("2024-01-12T00:00:00Z");
     expect(fx.reading.hourlySeries("example.com", from, to, 10)).toEqual([
-      { key: "2024-01-10", visits: 2, pageViews: 2, requests: 2, hours: 2 },
-      { key: "2024-01-11", visits: 2, pageViews: 2, requests: 2, hours: 2 },
+      { key: "2024-01-10", visits: 2, pageViews: 2, requests: 2, bytes: 2, hours: 2 },
+      { key: "2024-01-11", visits: 2, pageViews: 2, requests: 2, bytes: 2, hours: 2 },
     ]);
     expect(fx.reading.hourlySeries("example.com", from, to, 7)[0]?.requests).toBe(4);
     expect(fx.reading.hourlyTotal("example.com", from, to)).toEqual({
@@ -170,6 +170,7 @@ describe("traffic reads", () => {
       visits: 4,
       pageViews: 4,
       requests: 4,
+      bytes: 4,
     });
     expect(fx.reading.hourlyTotal("blog.example.com", from, to)).toBeNull();
   });

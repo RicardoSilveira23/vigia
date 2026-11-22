@@ -36,12 +36,14 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 - Under the page title: the range as six links in one control with the current one marked, the
   custom dates beside it on a desktop and under it on a phone, then on a site page one status line
   and the four tabs as links.
-- Headline figures are tiles drawn from the summary table: the label, the figure large, the
-  change with an arrow and sign, and the preceding figure. Three across on a desktop, one per
-  row on a phone, with a fixed minimum height.
-- Each series is a card: title, one line saying what is counted, a legend, the chart, and the
-  same figures as a table in a box of fixed height that scrolls inside the card. The three
-  cards of a site stack, so their time axes line up.
+- The Traffic tab has four tiles (visits, page views, requests, bytes served) and one chart card.
+  A tile is a link that sets the measure: the label, the figure large with its estimate and
+  partial marks set smaller, the change with an arrow and sign, "vs" the preceding figure and a
+  small series against the preceding range. Four across on a desktop, two across on a phone,
+  all of one size; picking a tile moves only the amber underline of the picked tile.
+- The chart card holds the title, a readout line naming the peak (fixed height), the line chart,
+  a legend of fixed minimum height, and the figures as a table inside a disclosure. Other series
+  keep the card with a table in a box of fixed height that scrolls inside the card.
 
 ### Charts
 
@@ -49,6 +51,11 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 - Faint horizontal lines at each quarter, a baseline, no frame. Labels: zero and the largest
   value, and the first, middle and last bucket.
 - The legend names the series and only the marks that the chart really contains.
+- The Traffic chart is a line, because it compares two ranges on one scale: the range as a solid
+  amber line with a soft area under it, the preceding range as a dashed neutral line. Buckets are
+  paired by index; a preceding bucket past the last bucket of the range is not drawn. A run of
+  buckets with data is one stroke, a missing bucket ends it, a run of one is a dot. The last
+  bucket, while it is not over, is partial.
 
 ### States, never by colour alone
 
@@ -60,6 +67,13 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 | Partial           | lighter bar with a dashed outline           | "(partial)"                 |
 | Zero              | a line on the baseline                      | `0`                         |
 | Change            | arrow up-right, down-right or right         | the sign and the percentage |
+
+On the line chart the same states read as follows. Estimate: a hollow marker on the line.
+Partial: the segment into the bucket is dashed; a partial bucket with no segment into it (it
+starts a run) has a hollow marker with a dashed outline. No data: the same full-height grey box,
+and the line breaks. Not yet collected: the same full-height empty box. Zero: a vertex on the
+baseline. The preceding range is a dashed neutral line; it is the only dashed line in neutral, so
+it differs from a partial segment (amber, dotted) in colour and in dash, in light and in dark.
 
 A change is a direction, not a verdict: it is drawn in the text colour, never green or red.
 
@@ -78,10 +92,7 @@ accent colour.
 
 ## Open points
 
-- A tile shows the figure with its marks at headline size, so "~9,547 (estimate, partial)"
-  wraps. Setting the marks smaller needs a small markup change.
-- Sparklines in tiles and rings for shares are not drawn: the tile sits directly above its
-  three charts, and a ring is a new chart for the client-class and status shares.
+- Rings for shares are not drawn: a ring is a new chart for the client-class and status shares.
 - The sections of the site page other than Traffic take the colours and type but not yet the
   card with legend.
 

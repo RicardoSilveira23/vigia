@@ -73,7 +73,12 @@ export const TABS = ["traffic", "pages", "visitors", "health"] as const;
 export type TabName = (typeof TABS)[number];
 export const DEFAULT_TAB: TabName = "traffic";
 
-export type QueryParameter = "range" | "from" | "to" | "tab";
+/** R54: the measure of the Traffic chart, as the address writes it. */
+export const MEASURES = ["visits", "views", "requests", "bytes"] as const;
+export type MeasureName = (typeof MEASURES)[number];
+export const DEFAULT_MEASURE: MeasureName = "visits";
+
+export type QueryParameter = "range" | "from" | "to" | "tab" | "measure";
 
 export type Query =
   | {
@@ -84,6 +89,8 @@ export type Query =
       readonly to: string | undefined;
       /** The tab of a site page; `traffic` when the address names none. */
       readonly tab: TabName;
+      /** The measure of the Traffic chart; `visits` when the address names none. */
+      readonly measure: MeasureName;
     }
   | { readonly ok: false; readonly parameter: QueryParameter };
 
@@ -105,28 +112,35 @@ function isTab(value: string): value is TabName {
   return (TABS as readonly string[]).includes(value);
 }
 
+function isMeasure(value: string): value is MeasureName {
+  return (MEASURES as readonly string[]).includes(value);
+}
+
 function isRange(value: string): value is RangeName {
   return (RANGES as readonly string[]).includes(value);
 }
 
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
- * duplicates, then `range`, `from`, `to`, `tab`. Other parameters are ignored.
+ * duplicates, then `range`, `from`, `to`, `tab`, `measure`. Other parameters are ignored.
  */
 export function parseQuery(params: URLSearchParams): Query {
-  for (const name of ["range", "from", "to", "tab"] as const) {
+  for (const name of ["range", "from", "to", "tab", "measure"] as const) {
     if (params.getAll(name).length > 1) return { ok: false, parameter: name };
   }
   const dates = parseRange(params);
   if (!dates.ok) return dates;
-  const tab = params.get("tab");
-  if (tab === null) return { ...dates, tab: DEFAULT_TAB };
+  const tab = params.get("tab") ?? DEFAULT_TAB;
   if (tab.length > MAX_VALUE_LENGTH || !isTab(tab)) return { ok: false, parameter: "tab" };
-  return { ...dates, tab };
+  const measure = params.get("measure") ?? DEFAULT_MEASURE;
+  if (measure.length > MAX_VALUE_LENGTH || !isMeasure(measure)) {
+    return { ok: false, parameter: "measure" };
+  }
+  return { ...dates, tab, measure };
 }
 
 type RangeQuery =
-  | Omit<Extract<Query, { ok: true }>, "tab">
+  | Omit<Extract<Query, { ok: true }>, "tab" | "measure">
   | { readonly ok: false; readonly parameter: QueryParameter };
 
 function parseRange(params: URLSearchParams): RangeQuery {
