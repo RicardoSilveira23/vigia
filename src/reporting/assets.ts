@@ -107,7 +107,9 @@ select { min-height: 44px; padding: 0 12px; background: var(--card); color: var(
 input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
 button:hover { background: var(--hover); }
-nav[aria-label="Breadcrumb"] { margin: 0 0 4px -12px; }
+nav[aria-label="Breadcrumb"] { display: flex; flex-wrap: wrap; align-items: center; margin: 0 0 4px -12px; }
+nav[aria-label="Breadcrumb"] .crumb { display: inline-flex; align-items: center; min-width: 0; min-height: 44px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+nav[aria-label="Breadcrumb"] .sep { color: var(--muted); font-size: 13px; }
 nav[aria-label="Breadcrumb"] a { padding: 0 12px; font-size: 13px; text-decoration: none; }
 nav[aria-label="Breadcrumb"] a:hover { background: var(--hover); }
 /* R76: the status line is one box of fixed height whatever its text: three lines at 320 px, two to 699 px, one from 700 px. */
@@ -166,6 +168,7 @@ main > section > .scroll thead th { background: var(--bg); }
 .dot.c3xx { background: var(--neutral); }
 .dot.cother { background: color-mix(in srgb, var(--neutral) 50%, transparent); }
 .dot.k-gap { background: color-mix(in srgb, var(--neutral) 20%, transparent); border: 1px dashed var(--muted); border-radius: 2px; }
+.dot.k-unlisted { background: color-mix(in srgb, var(--neutral) 8%, transparent); border: 1px solid var(--muted); border-radius: 2px; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
@@ -215,6 +218,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .bar.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 3 2; }
 .bar.zero { stroke: var(--muted); }
 .gap { fill: color-mix(in srgb, var(--neutral) 20%, transparent); stroke: var(--muted); stroke-dasharray: 2 2; }
+.unlisted { fill: color-mix(in srgb, var(--neutral) 8%, transparent); stroke: var(--muted); }
 .pending { fill: none; stroke: var(--muted); stroke-dasharray: 1 3; }
 .threshold { stroke: var(--muted); stroke-dasharray: 6 3; }
 .bar.seg { rx: 0; stroke: var(--card); }
@@ -242,6 +246,8 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .tiles li { display: grid; }
 .tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: 4px; min-height: 176px; padding: 12px 12px 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: 12px; text-decoration: none; }
 .tile:hover { background: var(--hover); }
+div.tile { min-height: 0; grid-template-rows: none; }
+div.tile:hover { background: var(--card); }
 .tile[aria-current="true"] { border-bottom-color: var(--accent); }
 .t-label { color: var(--muted); font-size: 13px; }
 .t-figure { font-size: 22px; font-weight: 600; line-height: 1.25; }

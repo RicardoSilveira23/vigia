@@ -16,7 +16,7 @@ export class SafeHtml {
   }
 }
 
-function isUnsafeChar(code: number): boolean {
+export function isUnsafeChar(code: number): boolean {
   return (
     code <= 0x1f || // C0 controls, NUL included
     (code >= 0x7f && code <= 0x9f) || // DEL and C1 controls

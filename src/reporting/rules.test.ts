@@ -84,6 +84,7 @@ describe("query rules", () => {
         end: undefined,
         tab,
         measure: "visits",
+        page: undefined,
       });
     }
     expect(q("range=7d")).toMatchObject({ tab: "traffic" });
@@ -115,6 +116,28 @@ describe("query rules", () => {
     expect(q("tab=x&measure=x")).toEqual({ ok: false, parameter: "tab" });
   });
 
+  test("R54: page is a path of at most 1024 characters with no control character, on the Traffic tab and with no measure", () => {
+    expect(q("page=/a%20b")).toMatchObject({ ok: true, page: "/a b", tab: "traffic" });
+    expect(q("")).toMatchObject({ page: undefined });
+    expect(q(`page=/${"a".repeat(1023)}`)).toMatchObject({ ok: true });
+    for (const query of [
+      "page=a",
+      "page=",
+      `page=/${"a".repeat(1024)}`,
+      "page=/%00",
+      "page=/%7F",
+      "page=/%C2%9F",
+      "page=/%E2%80%AE",
+      "page=/a&page=/a",
+      "page=/a&tab=pages",
+      "page=/a&measure=visits",
+    ]) {
+      expect(q(query)).toEqual({ ok: false, parameter: "page" });
+    }
+    // An earlier parameter is named first.
+    expect(q("tab=x&page=a")).toEqual({ ok: false, parameter: "tab" });
+  });
+
   test("R54: the default range is 30d, and all seven ranges are accepted", () => {
     expect(q("")).toEqual({
       ok: true,
@@ -124,6 +147,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      page: undefined,
     });
     for (const range of ["24h", "7d", "30d", "90d", "12m", "all"] as const) {
       expect(q(`range=${range}`)).toEqual({
@@ -134,6 +158,7 @@ describe("query rules", () => {
         end: undefined,
         tab: "traffic",
         measure: "visits",
+        page: undefined,
       });
     }
     expect(q("range=custom&from=2024-01-01&to=2024-01-31")).toEqual({
@@ -144,6 +169,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      page: undefined,
     });
   });
 
@@ -156,6 +182,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      page: undefined,
     });
   });
 
@@ -186,6 +213,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      page: undefined,
     });
   });
 

@@ -119,8 +119,9 @@ export function rangeQuery(query: OkQuery): string {
 }
 
 /**
- * R72: the address of a tab of a site with the range and the measure kept; a default tab or
- * measure adds no parameter. `measure` names another measure for a tile link.
+ * R72: the address of a tab of a site with the range, the measure and the path kept; a default
+ * tab or measure adds no parameter. `measure` names another measure for a tile link. A path goes
+ * with the Traffic tab and no measure only (R54), so any other link drops it; `page` names another.
  */
 export function tabHref(
   path: string,
@@ -128,10 +129,14 @@ export function tabHref(
   tab: TabName,
   measure: MeasureName = query.measure,
   range: RangeTarget = query,
+  page: string | undefined = query.page,
 ): string {
   const params = rangeParams(range);
   if (tab !== DEFAULT_TAB) params.push(`tab=${tab}`);
   if (measure !== DEFAULT_MEASURE) params.push(`measure=${measure}`);
+  if (page !== undefined && tab === DEFAULT_TAB && measure === DEFAULT_MEASURE) {
+    params.push(`page=${encodeURIComponent(page.toWellFormed())}`);
+  }
   return params.length === 0 ? path : `${path}?${params.join("&")}`;
 }
 
@@ -145,6 +150,11 @@ function hiddenFields(query: OkQuery, tab: TabName): SafeHtml {
     query.measure === DEFAULT_MEASURE
       ? null
       : html`<input type="hidden" name="measure" value="${query.measure}">
+`
+  }${
+    query.page === undefined || tab !== DEFAULT_TAB
+      ? null
+      : html`<input type="hidden" name="page" value="${query.page.toWellFormed()}">
 `
   }`;
 }
@@ -209,7 +219,7 @@ ${hidden}<label>From <input type="date" name="from" value="${query.from ?? ""}" 
 }
 
 /** The class of a summary row: the direction of its change, or why it has none. */
-function changeClass(text: string, noPreceding: boolean): string {
+export function changeClass(text: string, noPreceding: boolean): string {
   if (noPreceding) return "nopre";
   if (text.startsWith("+")) return "up";
   if (text.startsWith("-")) return "down";

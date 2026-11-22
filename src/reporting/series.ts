@@ -15,10 +15,16 @@ export interface Point {
   readonly partial: boolean;
   /** R39: the whole bucket lies at or after the last whole hour: not collected yet, not a gap. */
   readonly pending: boolean;
+  /**
+   * R69: a day was stored but its list does not hold the value. Not zero and not no data; the
+   * value is null. Set by the path view only.
+   */
+  readonly unlisted?: boolean;
 }
 
 export const NO_DATA = "no data";
 export const NOT_YET = "not yet collected";
+export const NOT_LISTED = "not listed";
 
 const KEY_LENGTH: Readonly<Record<Resolution, number>> = { hour: 20, day: 10, month: 7 };
 
@@ -136,6 +142,7 @@ export function formatValue(value: number | null, estimate: boolean, partial = f
 /** Like `formatPoint` for a figure that is not an integer count: `text` writes the number. */
 export function formatPointWith(point: Point, text: (value: number) => string): string {
   if (point.pending) return NOT_YET;
+  if (point.unlisted === true) return NOT_LISTED;
   if (point.value === null) return NO_DATA;
   const figure = text(point.value);
   if (point.estimate) return `~${figure} (${point.partial ? "estimate, partial" : "estimate"})`;
@@ -143,6 +150,7 @@ export function formatPointWith(point: Point, text: (value: number) => string): 
 }
 
 export function formatPoint(point: Point): string {
+  if (point.unlisted === true) return NOT_LISTED;
   return point.pending ? NOT_YET : formatValue(point.value, point.estimate, point.partial);
 }
 

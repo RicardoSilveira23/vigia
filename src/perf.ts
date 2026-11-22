@@ -33,6 +33,8 @@ const REQUESTS = 50;
 const TABS = ["pages", "visitors", "health"] as const;
 // The Traffic tab reads the chosen measure; `visits` is the page without a measure.
 const MEASURES = ["views", "requests", "bytes"] as const;
+/** A path every seeded day of the browser list holds, for the path view (R68). */
+const PATH = "/page/0";
 /** The watched paths seeded for every site, as the configuration would list them. */
 export const WATCHED = [
   { path: "/", label: "Home" },
@@ -161,6 +163,12 @@ function plan(): { route: string; range: string; path: string }[] {
         const route = `/site/${site}?measure=${measure}`;
         pages.push({ route, range, path: `/site/${site}?range=${range}&measure=${measure}` });
       }
+      // R68: one stored path of the site, at the same ranges.
+      pages.push({
+        route: `/site/${site}?page`,
+        range,
+        path: `/site/${site}?range=${range}&page=${encodeURIComponent(PATH)}`,
+      });
       for (const tab of TABS) {
         const route = `/site/${site}?tab=${tab}`;
         pages.push({ route, range, path: `/site/${site}?range=${range}&tab=${tab}` });
@@ -176,6 +184,11 @@ function plan(): { route: string; range: string; path: string }[] {
   pages.push({ route: "/?end", range: "30d", path: `/?${stepped}` });
   for (const site of SITES) {
     pages.push({ route: `/site/${site}?end`, range: "30d", path: `/site/${site}?${stepped}` });
+    pages.push({
+      route: `/site/${site}?end&page`,
+      range: "30d",
+      path: `/site/${site}?${stepped}&page=${encodeURIComponent(PATH)}`,
+    });
     pages.push({
       route: `/site/${site}?end&tab=health`,
       range: "30d",

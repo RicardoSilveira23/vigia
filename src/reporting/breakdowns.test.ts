@@ -44,7 +44,10 @@ function section(markup: string, id: string): string {
 
 function rows(markup: string): string[][] {
   return [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) => c[1] ?? ""),
+    // A path is a link to its view (R32): the cell's text is what the row says.
+    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
+      (c[1] ?? "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"),
+    ),
   );
 }
 
