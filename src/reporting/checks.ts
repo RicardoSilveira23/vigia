@@ -2,6 +2,7 @@
 // the checks that need a look. The overview list, and later the site row, status line and Health
 // cards, all read this one result, so they cannot disagree.
 import type { State } from "./state-mark";
+import { plain } from "./terms";
 
 /** R58: every threshold of the Checks table, in one place. Shares are percentages. */
 export const THRESHOLDS = {
@@ -21,11 +22,11 @@ export const CHECK_IDS = ["errors", "blocked", "speed", "cache", "collection"] a
 export type CheckId = (typeof CHECK_IDS)[number];
 
 const LABELS: Readonly<Record<CheckId, string>> = {
-  errors: "Server errors",
-  blocked: "Blocked requests",
-  speed: "Speed",
-  cache: "Cache",
-  collection: "Collection",
+  errors: plain("errors"),
+  blocked: plain("blocked"),
+  speed: plain("speed"),
+  cache: plain("cache"),
+  collection: plain("collection"),
 };
 
 /** A rated check is good, warning or bad; one with nothing to rate is not measured. */
@@ -35,7 +36,7 @@ export interface Check {
   readonly id: CheckId;
   readonly label: string;
   readonly rating: Rating;
-  /** The word beside the state mark: Good, Warning, Bad; for speed Good, Needs work, Poor. */
+  /** The word beside the state mark: Good, Warning, Bad or Not measured (R94). */
   readonly word: string;
   /** The figure behind the rating, as text. */
   readonly figure: string;
@@ -65,14 +66,15 @@ export interface RangeFigures {
   readonly collection: { readonly missing: number; readonly first: string | null };
 }
 
-const STATE_WORD: Readonly<Record<State, string>> = { good: "Good", warn: "Warning", bad: "Bad" };
-const SPEED_WORD: Readonly<Record<State, string>> = {
-  good: "Good",
-  warn: "Needs work",
-  bad: "Poor",
+/** R94: the word of each state, from the table of terms. */
+export const STATE_WORD: Readonly<Record<State, string>> = {
+  good: plain("good"),
+  warn: plain("warn"),
+  bad: plain("bad"),
 };
 
-export const NOT_MEASURED = "Not measured";
+export const NOT_MEASURED = plain("notMeasured");
+export const ALL_CLEAR = plain("allClear");
 
 /** `part` is at least `percent` of `whole`, without a division that could round across the line. */
 function atLeast(part: number, whole: number, percent: number): boolean {
@@ -82,7 +84,7 @@ function atLeast(part: number, whole: number, percent: number): boolean {
 const pct = (part: number, whole: number) => `${((part / whole) * 100).toFixed(1)}%`;
 
 function make(id: CheckId, rating: State, figure: string, sentence: string): Check {
-  const word = (id === "speed" ? SPEED_WORD : STATE_WORD)[rating];
+  const word = STATE_WORD[rating];
   return { id, label: LABELS[id], rating, word, figure, sentence };
 }
 
@@ -172,9 +174,14 @@ function rateBlocked(source: RangeFigures["blocked"]): Check {
   if (source.requests < THRESHOLDS.minRequests) return missing("blocked", null, true);
   const share = pct(Math.min(source.blocked, source.requests), source.requests);
   if (atLeast(source.blocked, source.requests, THRESHOLDS.blocked.warnShare)) {
-    return make("blocked", "warn", share, `Blocked requests are high at ${share}`);
+    return make(
+      "blocked",
+      "warn",
+      share,
+      `Requests stopped by security rules are high at ${share}`,
+    );
   }
-  return make("blocked", "good", share, `Blocked requests are ${share}`);
+  return make("blocked", "good", share, `Requests stopped by security rules are ${share}`);
 }
 
 /** The median LCP as text, for the check and for the site row. */
@@ -197,10 +204,11 @@ function rateSpeed(source: RangeFigures["speed"]): Check {
   if (source === null || source === "unavailable") return missing("speed", source);
   const lcp = lcpText(source.median);
   const t = THRESHOLDS.speed;
-  if (source.median > t.badSeconds) return make("speed", "bad", lcp, `Pages are slow: LCP ${lcp}`);
+  if (source.median > t.badSeconds)
+    return make("speed", "bad", lcp, `Pages are slow to load: ${lcp}`);
   if (source.median > t.warnSeconds)
-    return make("speed", "warn", lcp, `Pages are slow: LCP ${lcp}`);
-  return make("speed", "good", lcp, `Pages are quick: LCP ${lcp}`);
+    return make("speed", "warn", lcp, `Pages are slow to load: ${lcp}`);
+  return make("speed", "good", lcp, `Pages load quickly: ${lcp}`);
 }
 
 function rateCache(source: RangeFigures["cache"]): Check {
@@ -209,9 +217,9 @@ function rateCache(source: RangeFigures["cache"]): Check {
   const cached = Math.min(source.cached, source.requests);
   const share = pct(cached, source.requests);
   if (cached * 100 < THRESHOLDS.cache.warnBelow * source.requests - 1e-9) {
-    return make("cache", "warn", share, `Cache hit rate is low at ${share}`);
+    return make("cache", "warn", share, `Share served by Cloudflare is low at ${share}`);
   }
-  return make("cache", "good", share, `Cache hit rate is ${share}`);
+  return make("cache", "good", share, `Share served by Cloudflare is ${share}`);
 }
 
 function rateCollection(source: RangeFigures["collection"]): Check {
@@ -279,7 +287,7 @@ export function siteStatus(checks: readonly Check[]): SiteStatus {
       state = c.rating;
     }
   }
-  const text = toCheck > 0 ? `${toCheck} to check` : state === null ? NOT_MEASURED : "All clear";
+  const text = toCheck > 0 ? `${toCheck} to check` : state === null ? NOT_MEASURED : ALL_CLEAR;
   return { state, toCheck, text };
 }
 

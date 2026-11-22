@@ -226,8 +226,8 @@ describe("Speed and cache", () => {
     });
     const { body } = await get();
     const listed = rows(section(body, "cache-status")).slice(1);
-    expect(listed[0]).toEqual(["hit", "840", "66.7%"]);
-    expect(listed[1]).toEqual(["miss", "280", "22.2%"]);
+    expect(listed[0]).toEqual(["Served from cache (hit)", "840", "66.7%"]);
+    expect(listed[1]).toEqual(["Fetched from your site (miss)", "280", "22.2%"]);
     expect(listed.map((r) => r[0])).toContain('<em class="own">(empty)</em>');
     expect(listed.map((r) => r[0])).toContain('<em class="own">other</em>');
   });
@@ -242,13 +242,9 @@ describe("Speed and cache", () => {
     const { body } = await get();
     const day = "2023-12-20";
     const f = vitalsFigure(SITE, day);
-    expect(table(metric(body, "Largest Contentful Paint")).get(day)).toBe(
-      `${(f.lcpUs / 1e6).toFixed(2)} s`,
-    );
-    expect(table(metric(body, "Interaction to Next Paint")).get(day)).toBe(
-      `${Math.round(f.inpUs / 1e3)} ms`,
-    );
-    expect(table(metric(body, "Cumulative Layout Shift")).get(day)).toBe(f.clsP75.toFixed(3));
+    expect(table(metric(body, "Loading speed")).get(day)).toBe(`${(f.lcpUs / 1e6).toFixed(2)} s`);
+    expect(table(metric(body, "Responsiveness")).get(day)).toBe(`${Math.round(f.inpUs / 1e3)} ms`);
+    expect(table(metric(body, "Visual stability")).get(day)).toBe(f.clsP75.toFixed(3));
     expect(table(metric(body, "Page load time")).get(day)).toBe(
       `${(f.pageLoadUs / 1e6).toFixed(2)} s`,
     );
@@ -261,12 +257,12 @@ describe("Speed and cache", () => {
     seedVitals(fx.store, { site: SITE, from: FROM, to: TO });
     const { body } = await get();
     const line = '<line class="threshold"';
-    expect(metric(body, "Largest Contentful Paint")).toContain(line);
-    expect(metric(body, "Largest Contentful Paint")).toContain("good: 2.5 s");
-    expect(metric(body, "Interaction to Next Paint")).toContain(line);
-    expect(metric(body, "Interaction to Next Paint")).toContain("good: 200 ms");
-    expect(metric(body, "Cumulative Layout Shift")).toContain(line);
-    expect(metric(body, "Cumulative Layout Shift")).toContain("good: 0.1");
+    expect(metric(body, "Loading speed")).toContain(line);
+    expect(metric(body, "Loading speed")).toContain("Good: 2.5 s");
+    expect(metric(body, "Responsiveness")).toContain(line);
+    expect(metric(body, "Responsiveness")).toContain("Good: 200 ms");
+    expect(metric(body, "Visual stability")).toContain(line);
+    expect(metric(body, "Visual stability")).toContain("Good: 0.1");
     const load = metric(body, "Page load time");
     expect(load).not.toContain('class="threshold"');
     expect(load).toContain(NO_THRESHOLD_NOTE);
@@ -287,13 +283,13 @@ describe("Speed and cache", () => {
         ? (s[(s.length - 1) / 2] ?? 0)
         : ((s[s.length / 2 - 1] ?? 0) + (s[s.length / 2] ?? 0)) / 2;
     };
-    expect(table(metric(body, "Largest Contentful Paint")).get(month)).toBe(
+    expect(table(metric(body, "Loading speed")).get(month)).toBe(
       `${(mid(perDay.map((f) => f.lcpUs)) / 1e6).toFixed(2)} s`,
     );
-    expect(table(metric(body, "Interaction to Next Paint")).get(month)).toBe(
+    expect(table(metric(body, "Responsiveness")).get(month)).toBe(
       `${Math.round(mid(perDay.map((f) => f.inpUs)) / 1e3)} ms`,
     );
-    expect(table(metric(body, "Cumulative Layout Shift")).get(month)).toBe(
+    expect(table(metric(body, "Visual stability")).get(month)).toBe(
       mid(perDay.map((f) => f.clsP75)).toFixed(3),
     );
     expect(table(metric(body, "Page load time")).get(month)).toBe(
@@ -305,8 +301,8 @@ describe("Speed and cache", () => {
   test("R37: a day Cloudflare reported nothing for is a gap in the vitals, not zero", async () => {
     seedVitals(fx.store, { site: SITE, from: FROM, to: TO, emptyDays: ["2023-12-25"] });
     const { body } = await get();
-    expect(table(metric(body, "Largest Contentful Paint")).get("2023-12-25")).toBe(NO_DATA);
-    expect(table(metric(body, "Largest Contentful Paint")).get("2023-12-24")).toMatch(/ s$/);
+    expect(table(metric(body, "Loading speed")).get("2023-12-25")).toBe(NO_DATA);
+    expect(table(metric(body, "Loading speed")).get("2023-12-24")).toMatch(/ s$/);
   });
 
   test("R37: unit formatting uses decimal units at the boundaries", () => {
@@ -574,11 +570,11 @@ describe("Speed and cache", () => {
       `~${ratioText(options, day)} (estimate)`,
     );
     const f = vitalsFigure(SITE, day);
-    expect(table(metric(body, "Largest Contentful Paint")).get(day)).toBe(
+    expect(table(metric(body, "Loading speed")).get(day)).toBe(
       `~${(f.lcpUs / 1e6).toFixed(2)} s (estimate)`,
     );
     expect(table(section(body, "bytes")).get("2024-01-09")).not.toContain("~");
-    expect(table(metric(body, "Largest Contentful Paint")).get("2024-01-09")).not.toContain("~");
+    expect(table(metric(body, "Loading speed")).get("2024-01-09")).not.toContain("~");
     expect(body).toContain(ESTIMATE_NOTE);
     expect(section(body, "bytes")).toMatch(
       /<rect class="bar estimate"[^>]*data-label="2024-01-10: ~/,
@@ -609,9 +605,9 @@ describe("Speed and cache", () => {
     const keys = days(FROM, TO);
     const shownBytes = table(bytes);
     const shownRatio = table(ratio);
-    const lcp = table(metric(body, "Largest Contentful Paint"));
-    const inp = table(metric(body, "Interaction to Next Paint"));
-    const cls = table(metric(body, "Cumulative Layout Shift"));
+    const lcp = table(metric(body, "Loading speed"));
+    const inp = table(metric(body, "Responsiveness"));
+    const cls = table(metric(body, "Visual stability"));
     const load = table(metric(body, "Page load time"));
     for (const day of keys) {
       const f = vitalsFigure(SITE, day);

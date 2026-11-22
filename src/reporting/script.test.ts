@@ -123,7 +123,7 @@ describe("the readout, the filter and the range script", () => {
     expect(traffic).toContain('<th scope="col" data-read="before">Period before</th>');
     expect(traffic).toContain('<th scope="col" data-read="change">Change</th>');
     // A bar chart: one bar per row.
-    const bytes = found.find((c) => c.includes("Bytes served, example.com")) ?? "";
+    const bytes = found.find((c) => c.includes("Data sent, example.com")) ?? "";
     expect(count(bytes, /<rect class="(?:bar|gap|pending)/g)).toBe(
       count(bytes, /<tr><th scope="row">/g),
     );
@@ -148,7 +148,7 @@ describe("the readout, the filter and the range script", () => {
         expect(marks.at(-1)).toBe("total");
         expect(marks.filter((m) => m !== undefined).length).toBeLessThanOrEqual(CHART_RULES + 1);
       }
-      if (card.includes("Blocked or challenged")) {
+      if (card.includes("Requests stopped by security rules")) {
         blocked = true;
         // Eight drawn rules and the total are read; the ninth rule up to the 50th and the table's own "other rules" are not.
         expect(marks.filter((m) => m !== undefined)).toHaveLength(CHART_RULES + 1);
@@ -180,7 +180,11 @@ describe("the readout, the filter and the range script", () => {
           if (card.includes('class="bar seg'))
             expect(reading.length).toBeLessThanOrEqual(budget.phone);
         }
-        for (const r of readable) expect(Array.from(r.name).length).toBeLessThanOrEqual(READ_NAME);
+        // Only a stored rule description is cut for the reading; the app's own names are read whole.
+        if (card.includes("Requests stopped by security rules")) {
+          for (const r of readable)
+            expect(Array.from(r.name).length).toBeLessThanOrEqual(READ_NAME);
+        }
       }
     }
     expect(stacked).toBeGreaterThanOrEqual(3);

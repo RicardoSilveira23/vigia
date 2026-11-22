@@ -20,14 +20,16 @@ import type { ReportingStore } from "./read-store";
 import { buildPoints, formatNumber, type Point } from "./series";
 import { METRICS, median } from "./speed";
 import { renderStateMark } from "./state-mark";
+import { plain } from "./terms";
 
 /** What each figure counts, in one line. */
 const COUNTS: Readonly<Record<CheckId, string>> = {
-  errors: "Requests answered 500 to 599, as a share of all requests on complete UTC days.",
-  blocked: "Requests blocked or challenged, as a share of all requests on complete UTC days.",
-  speed: "The median over complete UTC days of the browser-measured LCP at the 75th percentile.",
-  cache: "Requests Cloudflare served from its cache, as a share of all requests.",
-  collection: "Hours of the range that are due and have no stored row.",
+  errors: "Requests your site failed to answer, as a share of all requests on whole UTC days.",
+  blocked: "Requests stopped by security rules, as a share of all requests on whole UTC days.",
+  speed:
+    "The middle value over whole UTC days of how fast pages loaded, as measured in readers' browsers.",
+  cache: "Requests Cloudflare answered from a stored copy, as a share of all requests.",
+  collection: "Hours of the range that have ended and have no stored figures.",
 };
 
 const LCP = METRICS.find((m) => m.id === "lcp");
@@ -118,11 +120,11 @@ function seriesOf(
 }
 
 const SERIES_LABEL: Readonly<Record<CheckId, string>> = {
-  errors: "Server error share",
-  blocked: "Blocked or challenged requests",
-  speed: "Median LCP in seconds",
-  cache: "Cache hit rate",
-  collection: "Stored hours",
+  errors: `${plain("errors")} share`,
+  blocked: plain("blocked"),
+  speed: `${plain("speed")}, median in seconds`,
+  cache: plain("cacheShare"),
+  collection: plain("storedHours"),
 };
 
 function secondary(
@@ -141,10 +143,10 @@ function secondary(
     case "blocked": {
       const blocked = figures.blocked;
       if (blocked === null || blocked === "unavailable") return null;
-      return html`${formatNumber(blocked.blocked)} requests blocked or challenged in the range`;
+      return html`${formatNumber(blocked.blocked)} requests stopped by security rules in the range`;
     }
     case "speed":
-      return html`Good is up to ${THRESHOLDS.speed.warnSeconds} s, poor above ${THRESHOLDS.speed.badSeconds} s`;
+      return html`${plain("good")} up to ${THRESHOLDS.speed.warnSeconds} s, ${plain("bad")} above ${THRESHOLDS.speed.badSeconds} s`;
     case "cache": {
       const low = series.low;
       return low === null ? null : html`Lowest ${noun}: ${low.value.toFixed(1)}% on ${low.key}`;
@@ -158,7 +160,7 @@ function secondary(
       const last = store.lastSuccessfulRun(hourlyTotals.name);
       return last === null
         ? html`No successful run yet`
-        : html`Last successful run: ${last.slice(0, 10)} ${last.slice(11, 16)}`;
+        : html`${plain("lastSuccess")}: ${last.slice(0, 10)} ${last.slice(11, 16)}`;
     }
   }
 }
@@ -194,7 +196,7 @@ function renderCard(
 <p class="check-state">${state}</p>
 <p class="check-figure">${measured ? figureOf(check, figures) : reason}</p>
 <p class="check-counts">${COUNTS[check.id]}</p>
-${line === null ? null : html`<p class="check-more">${line}</p>\n`}${check.id === "collection" ? html`<p class="check-more"><a href="/status">Collection status</a></p>\n` : null}${
+${line === null ? null : html`<p class="check-more">${line}</p>\n`}${check.id === "collection" ? html`<p class="check-more"><a href="/status">${plain("dataCollection")}</a></p>\n` : null}${
   measured
     ? html`<div class="check-series">${renderSparkline({ title: `${SERIES_LABEL[check.id]} per ${noun} for ${site}`, current: series.points, previous: [] })}</div>\n`
     : null
@@ -212,7 +214,7 @@ export function renderHealthCards(
   checks: readonly Check[],
 ): SafeHtml {
   return html`<section id="checks">
-<h2>Checks</h2>
+<h2>${plain("checks")}</h2>
 <ul class="checks">
 ${checks.map((c) => renderCard(store, site, range, now, figures, c))}</ul>
 </section>`;

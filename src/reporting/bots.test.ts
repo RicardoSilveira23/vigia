@@ -304,10 +304,10 @@ describe("Client classes", () => {
     const total = (50 + 30 + 10 + 5 + 3 + 2) * DAYS;
     const share = (n: number) => `${((n / total) * 100).toFixed(1)}%`;
     expect(table).toEqual([
-      ["Browser", formatNumber(50 * DAYS), share(50 * DAYS)],
-      ["Declared crawler", formatNumber(30 * DAYS), share(30 * DAYS)],
-      ["Script or library", formatNumber(10 * DAYS), share(10 * DAYS)],
-      ["Empty or other", formatNumber(10 * DAYS), share(10 * DAYS)],
+      ["Browsers", formatNumber(50 * DAYS), share(50 * DAYS)],
+      ["Crawlers that name themselves", formatNumber(30 * DAYS), share(30 * DAYS)],
+      ["Scripts and tools", formatNumber(10 * DAYS), share(10 * DAYS)],
+      ["Unidentified", formatNumber(10 * DAYS), share(10 * DAYS)],
       ["Total", formatNumber(total), "100.0%"],
     ]);
   });
@@ -318,11 +318,11 @@ describe("Client classes", () => {
     const { body } = await get();
     const table = rows(section(body, "user-agents")).slice(1);
     expect(table).toHaveLength(USER_AGENT_LIMIT);
-    expect(table[0]).toEqual([BOT_UA, "Declared crawler", formatNumber(500 * DAYS)]);
-    expect(table[1]).toEqual([own(NO_USER_AGENT), "Empty or other", formatNumber(450 * DAYS)]);
-    expect(table[2]).toEqual(["curl/7.0", "Script or library", formatNumber(100 * DAYS)]);
+    expect(table[0]).toEqual([BOT_UA, "Crawlers that name themselves", formatNumber(500 * DAYS)]);
+    expect(table[1]).toEqual([own(NO_USER_AGENT), "Unidentified", formatNumber(450 * DAYS)]);
+    expect(table[2]).toEqual(["curl/7.0", "Scripts and tools", formatNumber(100 * DAYS)]);
     // Shares count all 27 values, not only the 20 listed.
-    const scripts = rows(section(body, "client-classes")).find((r) => r[0] === "Script or library");
+    const scripts = rows(section(body, "client-classes")).find((r) => r[0] === "Scripts and tools");
     expect(scripts?.[1]).toBe(formatNumber(many.reduce((s, m) => s + m.perDay, 0) * DAYS));
   });
 
@@ -360,7 +360,7 @@ describe("Client classes", () => {
     seedList("user_agent", UAS, { incompleteDays: ["2024-01-05"], sampled: true });
     const { body } = await get();
     const block = section(body, "client-classes");
-    expect(block).toContain(`covers ${DAYS - 1} of ${DAYS} days`);
+    expect(block).toContain(`covers ${DAYS - 1} of ${DAYS} whole days`);
     expect(rows(block)[1]?.[1]).toBe(`~${formatNumber(50 * (DAYS - 1))} (estimate, partial)`);
   });
 });

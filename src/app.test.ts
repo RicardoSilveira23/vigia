@@ -55,7 +55,7 @@ describe("web server in the process", () => {
         headers: { host: "vigia.example.com" },
       });
       expect(ok.status).toBe(200);
-      expect(await ok.text()).toContain("<h2>hourly_totals</h2>");
+      expect(await ok.text()).toContain("<h2>Hourly traffic totals (hourly_totals)</h2>");
       const refused = await fetch(`http://127.0.0.1:${port}/status`);
       expect(refused.status).toBe(421);
       const post = await fetch(`http://127.0.0.1:${port}/status`, {

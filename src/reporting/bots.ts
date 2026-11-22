@@ -18,6 +18,7 @@ import { html, type SafeHtml } from "./escape";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { buildPoints, formatValue, type Point } from "./series";
+import { periodHead, plain, withTerm } from "./terms";
 
 /** The rules drawn as their own segment; the rest of the rules share one "other rules" segment. */
 export const CHART_RULES = 8;
@@ -25,8 +26,8 @@ export const CHART_RULES = 8;
 export const USER_AGENT_LIMIT = 20;
 export const OTHER_RULES = "other rules";
 export const NO_RULE_NAME = "(no description)";
-export const NO_BLOCKED_NOTE = "No blocked or challenged requests are stored for this range.";
-export const NO_USER_AGENTS_NOTE = "No user agents are stored for this range.";
+export const NO_BLOCKED_NOTE = "No requests stopped by security rules are stored for this range.";
+export const NO_USER_AGENTS_NOTE = "No names visitors give are stored for this range.";
 export const NO_USER_AGENT = "(empty)";
 
 type Window = { from: string; to: string; due: number };
@@ -53,7 +54,7 @@ function ruleSection(
     return {
       estimate: false,
       markup: html`<section id="blocked">
-<h2>Blocked or challenged requests</h2>
+<h2>${withTerm("blocked")}</h2>
 <p>${note}</p>
 </section>`,
     };
@@ -129,29 +130,29 @@ function ruleSection(
   const estimate = found.buckets.some((b) => b.sampled);
   const legend = html`<p>Chart segments, bottom to top: ${chartSeries.map((s, i) => html`${i === 0 ? "" : ", "}${ownLabel(s)}`)}.</p>`;
   const none = ranked.length === 0;
-  const period = resolution === "month" ? "Month (UTC)" : "Day (UTC)";
+  const period = periodHead(resolution);
   return {
     estimate,
     markup: html`<section id="blocked">
-<h2>Blocked or challenged requests</h2>
+<h2>${withTerm("blocked")}</h2>
 <p>Requests stopped or challenged by a security rule, one bar per ${noun}, by the rule's description. The chart draws the ${CHART_RULES} rules with the most requests and groups the rest; the table lists up to ${TOP_LIMIT}.</p>
 ${none ? html`<p>${NO_BLOCKED_NOTE}</p>\n` : null}${
   none
     ? renderSeriesTable({
-        caption: `Blocked or challenged requests per ${noun} by rule`,
+        caption: `Requests stopped by security rules per ${noun} by rule`,
         period,
-        series: [{ name: "Requests", own: true, points: pointsOf(() => 0) }],
+        series: [{ name: plain("requests"), own: true, points: pointsOf(() => 0) }],
       })
     : renderChartCard({
         readout: peakOfSeries(chartSeries),
         chart: renderSeriesChart({
-          title: `Blocked or challenged requests by rule, ${site}, per ${noun}`,
-          description: `Stacked bar chart of requests blocked or challenged for ${site}, one bar per ${noun}, by rule. The same figures follow as a table.`,
+          title: `Requests stopped by security rules, ${site}, per ${noun}`,
+          description: `Stacked bar chart of requests stopped by security rules for ${site}, one bar per ${noun}, by rule. The same figures follow as a table.`,
           series: chartSeries,
         }),
         legend: html`${legend}\n`,
         table: renderSeriesTable({
-          caption: `Blocked or challenged requests per ${noun} by rule`,
+          caption: `Requests stopped by security rules per ${noun} by rule`,
           period,
           series: tableSeries,
         }),
@@ -190,11 +191,11 @@ export function renderClients(
     return {
       estimate: false,
       markup: html`<section id="client-classes">
-<h2>Client classes</h2>
+<h2>${withTerm("clients")}</h2>
 <p>${note}</p>
 </section>
 <section id="user-agents">
-<h2>Most frequent user agents</h2>
+<h2>${withTerm("userAgents")}</h2>
 <p>${note}</p>
 </section>`,
     };
@@ -203,7 +204,7 @@ export function renderClients(
   const estimate = result.edge.sampled;
   const notes = partial
     ? [
-        html`<p>Partial: Cloudflare edge data covers ${days} of ${window.due} days of this range that are due.</p>\n`,
+        html`<p>Partial: Cloudflare data covers ${days} of ${window.due} whole days of this range.</p>\n`,
       ]
     : [];
   const sums = new Map<ClientClass, number>(CLIENT_CLASSES.map((c) => [c, 0]));
@@ -220,10 +221,10 @@ export function renderClients(
     ? html`<p>${NO_DATA_NOTE}</p>\n`
     : html`<div class="scroll">
 <table>
-<caption>Requests by client class for ${site}</caption>
-<thead><tr><th scope="col">Client class</th><th scope="col">Requests</th><th scope="col">Share</th></tr></thead>
+<caption>Requests by who is asking for ${site}</caption>
+<thead><tr><th scope="col">${plain("clients")}</th><th scope="col">${plain("requests")}</th><th scope="col">${plain("share")}</th></tr></thead>
 <tbody>
-${CLIENT_CLASSES.map((c) => html`<tr><th scope="row">${CLASS_LABELS[c]}</th><td>${cell(sums.get(c) ?? 0)}</td><td>${percent(sums.get(c) ?? 0, total, estimate, partial)}</td></tr>\n`)}<tr><th scope="row">Total</th><td>${cell(total)}</td><td>${percent(total, total, estimate, partial)}</td></tr>
+${CLIENT_CLASSES.map((c) => html`<tr><th scope="row">${CLASS_LABELS[c]}</th><td>${cell(sums.get(c) ?? 0)}</td><td>${percent(sums.get(c) ?? 0, total, estimate, partial)}</td></tr>\n`)}<tr><th scope="row">${plain("total")}</th><td>${cell(total)}</td><td>${percent(total, total, estimate, partial)}</td></tr>
 </tbody>
 </table>
 </div>
@@ -232,10 +233,10 @@ ${CLIENT_CLASSES.map((c) => html`<tr><th scope="row">${CLASS_LABELS[c]}</th><td>
   const list =
     top.length === 0
       ? html`<p>${NO_USER_AGENTS_NOTE}</p>\n`
-      : html`<div class="scroll"${filterMark("User agents", top.length)}>
+      : html`<div class="scroll"${filterMark(plain("userAgents"), top.length)}>
 <table>
-<caption>The ${USER_AGENT_LIMIT} most frequent user agents for ${site}</caption>
-<thead><tr><th scope="col">User agent</th><th scope="col">Class</th><th scope="col">Requests</th></tr></thead>
+<caption>${plain("userAgents")} for ${site}, up to ${USER_AGENT_LIMIT}</caption>
+<thead><tr><th scope="col">${plain("userAgent")}</th><th scope="col">${plain("kind")}</th><th scope="col">${plain("requests")}</th></tr></thead>
 <tbody>
 ${top.map((r) => html`<tr><th scope="row">${r.value === "" ? html`<em class="own">${NO_USER_AGENT}</em>` : r.value}</th><td>${CLASS_LABELS[classifyUserAgent(r.value)]}</td><td>${cell(r.edge ?? 0)}</td></tr>\n`)}</tbody>
 </table>
@@ -244,11 +245,11 @@ ${top.map((r) => html`<tr><th scope="row">${r.value === "" ? html`<em class="own
   return {
     estimate,
     markup: html`<section id="client-classes">
-<h2>Client classes</h2>
-<p>Requests by the class of the user agent they carried, worked out now from the stored user agents. A declared crawler is what the user agent claims, not a verified one. Requests Cloudflare grouped as "other" count as empty or other.</p>
+<h2>${withTerm("clients")}</h2>
+<p>Requests by the kind of visitor, worked out now from the stored names visitors give. A crawler that names itself is what its name claims, not a verified one. Requests Cloudflare grouped as "other" count as unidentified.</p>
 ${notes}${shares}</section>
 <section id="user-agents">
-<h2>Most frequent user agents</h2>
+<h2>${withTerm("userAgents")}</h2>
 <p>Total of ${cell(total)} requests over ${days} days.</p>
 ${notes}${list}</section>`,
   };
@@ -264,21 +265,21 @@ export function renderBlocked(
   const window = dayWindow(range, now);
   const summed =
     window.due === 0
-      ? "No whole UTC day is due yet in this range, so there is nothing to show below."
+      ? "No whole UTC day of this range has ended yet, so there is nothing to show below."
       : `The figures below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
   const rules = ruleSection(store, site, range, now, window);
   const blockedPaths = pathSection(store, site, window, {
     id: "blocked-paths",
-    title: "Most blocked paths",
+    title: plain("blockedPaths"),
     name: "security_path",
     dataset: "security_paths",
     empty: NO_BLOCKED_NOTE,
-    note: "Each day keeps its 100 most blocked paths, so counts for less blocked paths can be missing.",
+    note: "Each day keeps only its 100 most stopped addresses, so counts for less often stopped addresses can be missing.",
   });
   return {
     estimate: rules.estimate || blockedPaths.estimate,
     markup: html`<section id="bots">
-<h2>Bots and blocked requests</h2>
+<h2>${plain("botsAndBlocked")}</h2>
 <p>${summed}</p>
 </section>
 ${rules.markup}

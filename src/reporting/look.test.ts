@@ -194,7 +194,7 @@ describe("the look", () => {
   });
 
   test("R78: links and controls have a minimum height of 44 px", () => {
-    for (const selector of ["a", "input, button"]) {
+    for (const selector of ["a", "input, button", "[.]status-line > a"]) {
       expect(CSS).toMatch(new RegExp(`^${selector} \\{[^}]*min-height: 44px`, "m"));
     }
   });
@@ -275,11 +275,15 @@ describe("states on served pages", () => {
       expect(legend).not.toBe("");
       // Good, warning and bad each carry their shape and a visible word.
       expect(legend).toMatch(
-        /<svg class="state good"[^>]*><circle[^>]*\/><\/svg>(2xx|successful)<\/li>/,
+        /<svg class="state good"[^>]*><circle[^>]*\/><\/svg>(OK \(2xx\)|successful)<\/li>/,
       );
-      expect(legend).toMatch(/<svg class="state bad"[^>]*><rect[^>]*\/><\/svg>(5xx|failed)<\/li>/);
+      expect(legend).toMatch(
+        /<svg class="state bad"[^>]*><rect[^>]*\/><\/svg>(Server error \(5xx\)|failed)<\/li>/,
+      );
       if (markup.includes('id="status"')) {
-        expect(legend).toMatch(/<svg class="state warn"[^>]*><path[^>]*\/><\/svg>4xx<\/li>/);
+        expect(legend).toMatch(
+          /<svg class="state warn"[^>]*><path[^>]*\/><\/svg>Not found or refused \(4xx\)<\/li>/,
+        );
       }
     }
   });
