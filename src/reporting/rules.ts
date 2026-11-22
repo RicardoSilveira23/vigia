@@ -69,7 +69,11 @@ export const RANGES = ["24h", "7d", "30d", "90d", "12m", "all", "custom"] as con
 export type RangeName = (typeof RANGES)[number];
 export const DEFAULT_RANGE: RangeName = "30d";
 
-export type QueryParameter = "range" | "from" | "to";
+export const TABS = ["traffic", "pages", "visitors", "health"] as const;
+export type TabName = (typeof TABS)[number];
+export const DEFAULT_TAB: TabName = "traffic";
+
+export type QueryParameter = "range" | "from" | "to" | "tab";
 
 export type Query =
   | {
@@ -78,6 +82,8 @@ export type Query =
       /** `YYYY-MM-DD`, set with `to` for a custom range only. */
       readonly from: string | undefined;
       readonly to: string | undefined;
+      /** The tab of a site page; `traffic` when the address names none. */
+      readonly tab: TabName;
     }
   | { readonly ok: false; readonly parameter: QueryParameter };
 
@@ -95,19 +101,35 @@ export function isCalendarDate(value: string): boolean {
   );
 }
 
+function isTab(value: string): value is TabName {
+  return (TABS as readonly string[]).includes(value);
+}
+
 function isRange(value: string): value is RangeName {
   return (RANGES as readonly string[]).includes(value);
 }
 
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
- * duplicates, then `range`, `from`, `to`. Other parameters are ignored.
+ * duplicates, then `range`, `from`, `to`, `tab`. Other parameters are ignored.
  */
 export function parseQuery(params: URLSearchParams): Query {
-  const names: readonly QueryParameter[] = ["range", "from", "to"];
-  for (const name of names) {
+  for (const name of ["range", "from", "to", "tab"] as const) {
     if (params.getAll(name).length > 1) return { ok: false, parameter: name };
   }
+  const dates = parseRange(params);
+  if (!dates.ok) return dates;
+  const tab = params.get("tab");
+  if (tab === null) return { ...dates, tab: DEFAULT_TAB };
+  if (tab.length > MAX_VALUE_LENGTH || !isTab(tab)) return { ok: false, parameter: "tab" };
+  return { ...dates, tab };
+}
+
+type RangeQuery =
+  | Omit<Extract<Query, { ok: true }>, "tab">
+  | { readonly ok: false; readonly parameter: QueryParameter };
+
+function parseRange(params: URLSearchParams): RangeQuery {
   const get = (name: QueryParameter): string | undefined => {
     const value = params.get(name);
     return value === null ? undefined : value.slice(0, MAX_VALUE_LENGTH + 1);

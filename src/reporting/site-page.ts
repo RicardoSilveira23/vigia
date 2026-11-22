@@ -1,0 +1,150 @@
+// A site page: the breadcrumb, the title, the range, one status line and four tabs, of which one
+// is rendered per request (R63, R64, R67, R72, R76). Only reads.
+import { renderBlocked, renderClients } from "./bots";
+import { renderBreakdowns } from "./breakdowns";
+import { readFigures } from "./check-figures";
+import { type Check, type RangeFigures, rateChecks, siteStatus } from "./checks";
+import { renderErrors } from "./errors";
+import { html, type SafeHtml } from "./escape";
+import { renderHealthCards } from "./health";
+import { resolveRange } from "./range";
+import type { ReportingStore } from "./read-store";
+import { type Query, TABS, type TabName } from "./rules";
+import { renderSpeed } from "./speed";
+import { renderStateMark, type State } from "./state-mark";
+import {
+  describeSpan,
+  earliestOf,
+  estimateNote,
+  NOUN,
+  rangeQuery,
+  renderRangeNav,
+  renderTrafficTab,
+  sitePath,
+  tabHref,
+} from "./traffic";
+import { renderWatched, type WatchedConfig } from "./watched";
+
+type OkQuery = Extract<Query, { ok: true }>;
+
+interface Tab {
+  readonly markup: SafeHtml;
+  readonly estimate: boolean;
+}
+
+const TAB_LABELS: Readonly<Record<TabName, string>> = {
+  traffic: "Traffic",
+  pages: "Pages",
+  visitors: "Visitors",
+  health: "Health",
+};
+
+const STATE_WORDS: Readonly<Record<State, string>> = {
+  good: "Good",
+  warn: "Warning",
+  bad: "Bad",
+};
+
+function joined(tabs: readonly Tab[]): Tab {
+  return {
+    estimate: tabs.some((t) => t.estimate),
+    markup: html`${tabs.map((t) => html`${t.markup}\n`)}`,
+  };
+}
+
+/** R63: "N to check" and the names of the checks rated warning or bad, or "All normal" and those rated. */
+function renderStatusLine(checks: readonly Check[], healthHref: string): SafeHtml {
+  const status = siteStatus(checks);
+  if (status.state === null) {
+    return html`<p class="status-line"><span>Not measured</span></p>`;
+  }
+  if (status.toCheck > 0) {
+    const names = checks
+      .filter((c) => c.rating === "warn" || c.rating === "bad")
+      .map((c) => c.label)
+      .join(", ");
+    return html`<p class="status-line"><a href="${healthHref}">${renderStateMark(status.state, `${STATE_WORDS[status.state]}, `, false)}<strong>${status.toCheck} to check:</strong> ${names}</a></p>`;
+  }
+  const rated = checks
+    .filter((c) => c.rating !== "none")
+    .map((c) => c.label)
+    .join(", ");
+  return html`<p class="status-line"><span>${renderStateMark("good", `${STATE_WORDS.good}, `, false)}<strong>All normal:</strong> ${rated}</span></p>`;
+}
+
+/** R64, R67, R72, R76: four links; only the current marker and the targets differ from tab to tab. */
+function renderTabBar(
+  checks: readonly Check[],
+  site: string,
+  query: OkQuery,
+  current: TabName,
+): SafeHtml {
+  const status = siteStatus(checks);
+  const worst = status.toCheck > 0 ? status.state : null;
+  return html`<nav aria-label="Tabs">
+${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), query, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateMark(worst, `, ${STATE_WORDS[worst]}, ${status.toCheck} to check`, false) : null}</a>\n`)}</nav>`;
+}
+
+/** R64: the views of each tab, and only those. */
+function renderTab(
+  store: ReportingStore,
+  site: string,
+  query: OkQuery,
+  range: ReturnType<typeof resolveRange>,
+  now: Date,
+  figures: RangeFigures,
+  checks: readonly Check[],
+  watchedPaths: readonly WatchedConfig[],
+): Tab {
+  switch (query.tab) {
+    case "traffic":
+      return renderTrafficTab(store, site, range, now);
+    case "pages":
+      return joined([
+        renderBreakdowns(store, site, range, now, ["pages"]),
+        renderWatched(store, site, range, now, watchedPaths),
+      ]);
+    case "visitors":
+      return joined([
+        renderBreakdowns(store, site, range, now, ["referrers", "countries"]),
+        renderClients(store, site, range, now),
+      ]);
+    case "health":
+      return joined([
+        { markup: renderHealthCards(store, site, range, now, figures, checks), estimate: false },
+        renderErrors(store, site, range, now),
+        renderBlocked(store, site, range, now),
+        renderSpeed(store, site, range, now),
+      ]);
+  }
+}
+
+export function renderSitePage(
+  store: ReportingStore,
+  site: string,
+  query: OkQuery,
+  now: Date,
+  rangeText: string,
+  watchedPaths: readonly WatchedConfig[] = [],
+): { readonly main: SafeHtml; readonly script: boolean } {
+  const range = resolveRange(
+    query,
+    now,
+    query.range === "all" || query.range === "custom" ? earliestOf(store, [site], false) : null,
+  );
+  // One rating feeds the status line, the Health tab label and the Health cards, as it feeds the
+  // overview, so they cannot disagree (R58).
+  const figures = readFigures(store, site, range, now);
+  const checks = rateChecks(figures);
+  const tab = renderTab(store, site, query, range, now, figures, checks, watchedPaths);
+  const here = sitePath(site);
+  const main = html`<nav aria-label="Breadcrumb"><a href="/${rangeQuery(query)}">All sites</a></nav>
+<h1>${site}</h1>
+<p>Range: ${rangeText}</p>
+<p>Showing ${describeSpan(range)}, one point per ${NOUN[range.resolution]}.</p>
+${renderRangeNav(here, query, query.tab)}
+${renderStatusLine(checks, tabHref(here, query, "health"))}
+${renderTabBar(checks, site, query, query.tab)}
+${estimateNote(tab.estimate)}${tab.markup}`;
+  return { main, script: true };
+}

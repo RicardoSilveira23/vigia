@@ -74,16 +74,47 @@ describe("routes", () => {
 });
 
 describe("query rules", () => {
+  test("R54: tab is one of four names, absent means traffic, anything else or a repeat is named", () => {
+    for (const tab of ["traffic", "pages", "visitors", "health"] as const) {
+      expect(q(`tab=${tab}`)).toEqual({
+        ok: true,
+        range: "30d",
+        from: undefined,
+        to: undefined,
+        tab,
+      });
+    }
+    expect(q("range=7d")).toMatchObject({ tab: "traffic" });
+    for (const query of ["tab=x", "tab=", "tab=Pages", "tab=traffic&tab=pages", "tab=a&tab=a"]) {
+      expect(q(query)).toEqual({ ok: false, parameter: "tab" });
+    }
+    expect(q(`tab=${"a".repeat(5000)}`)).toEqual({ ok: false, parameter: "tab" });
+    expect(q("range=x&tab=x")).toEqual({ ok: false, parameter: "range" });
+  });
+
   test("R54: the default range is 30d, and all seven ranges are accepted", () => {
-    expect(q("")).toEqual({ ok: true, range: "30d", from: undefined, to: undefined });
+    expect(q("")).toEqual({
+      ok: true,
+      range: "30d",
+      from: undefined,
+      to: undefined,
+      tab: "traffic",
+    });
     for (const range of ["24h", "7d", "30d", "90d", "12m", "all"] as const) {
-      expect(q(`range=${range}`)).toEqual({ ok: true, range, from: undefined, to: undefined });
+      expect(q(`range=${range}`)).toEqual({
+        ok: true,
+        range,
+        from: undefined,
+        to: undefined,
+        tab: "traffic",
+      });
     }
     expect(q("range=custom&from=2024-01-01&to=2024-01-31")).toEqual({
       ok: true,
       range: "custom",
       from: "2024-01-01",
       to: "2024-01-31",
+      tab: "traffic",
     });
   });
 
@@ -93,6 +124,7 @@ describe("query rules", () => {
       range: "custom",
       from: "2024-02-29",
       to: "2024-02-29",
+      tab: "traffic",
     });
   });
 
@@ -120,6 +152,7 @@ describe("query rules", () => {
       range: "7d",
       from: undefined,
       to: undefined,
+      tab: "traffic",
     });
   });
 

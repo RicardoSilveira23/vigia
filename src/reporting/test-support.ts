@@ -113,3 +113,25 @@ export function refusedReason(
   if (reason === undefined) throw new Error("the limits refused nothing");
   return reason;
 }
+
+/** The address with `tab` added to its query. */
+export function tabbed(path: string, tab: string): string {
+  return `${path}${path.includes("?") ? "&" : "?"}tab=${tab}`;
+}
+
+/** The response of the first tab, and the bodies of the named tabs of a site page one after another. */
+export async function getTabs(
+  handler: (request: Request) => Response,
+  path: string,
+  tabs: readonly string[],
+): Promise<{ response: Response; body: string }> {
+  let first: Response | undefined;
+  let body = "";
+  for (const tab of tabs) {
+    const response = handler(request(tabbed(path, tab)));
+    first ??= response;
+    body += await response.text();
+  }
+  if (first === undefined) throw new Error("no tab named");
+  return { response: first, body };
+}

@@ -103,19 +103,46 @@ function missing(id: CheckId, source: "unavailable" | null, few = false): Check 
   return notMeasured(id, few ? `fewer than ${THRESHOLDS.minRequests} requests` : "no data stored");
 }
 
+interface Peak {
+  readonly day: string;
+  readonly errors: number;
+  readonly requests: number;
+}
+
+/** The day with the highest 5xx share; `null` when no day has requests. */
+function peakDay(days: readonly { day: string; requests: number; serverErrors: number }[]) {
+  let peak: Peak | null = null;
+  for (const d of days) {
+    if (d.requests <= 0) continue;
+    if (peak === null || d.serverErrors * peak.requests > peak.errors * d.requests) {
+      peak = { day: d.day, errors: d.serverErrors, requests: d.requests };
+    }
+  }
+  return peak;
+}
+
+/** The peak 5xx share as text, such as `6.1% on 2026-11-18`; `null` when there is none. */
+export function serverErrorPeak(source: RangeFigures["status"]): string | null {
+  if (source === null || source === "unavailable") return null;
+  const peak = peakDay(source.days);
+  return peak === null ? null : `${pct(peak.errors, peak.requests)} on ${peak.day}`;
+}
+
+/** R59: why a check has no rating, as `notMeasured` words it; the empty string when it has one. */
+export function notMeasuredReason(check: Check): string {
+  const prefix = `${check.label}: not measured, `;
+  return check.rating === "none" && check.sentence.startsWith(prefix)
+    ? check.sentence.slice(prefix.length)
+    : "";
+}
+
 function rateErrors(source: RangeFigures["status"]): Check {
   if (source === null || source === "unavailable") return missing("errors", source);
   const requests = source.days.reduce((n, d) => n + d.requests, 0);
   if (requests < THRESHOLDS.minRequests) return missing("errors", null, true);
   const errors = source.days.reduce((n, d) => n + d.serverErrors, 0);
   const t = THRESHOLDS.serverErrors;
-  let peak: { day: string; errors: number; requests: number } | null = null;
-  for (const d of source.days) {
-    if (d.requests <= 0) continue;
-    if (peak === null || d.serverErrors * peak.requests > peak.errors * d.requests) {
-      peak = { day: d.day, errors: d.serverErrors, requests: d.requests };
-    }
-  }
+  const peak = peakDay(source.days);
   const share = pct(errors, requests);
   const peakText = peak === null ? "" : `${pct(peak.errors, peak.requests)} on ${peak.day}`;
   const figure = peak === null ? share : `${share} of requests, peak ${peakText}`;

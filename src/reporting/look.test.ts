@@ -264,8 +264,9 @@ describe("states on served pages", () => {
       watchedPaths: [{ site: "example.com", path: "/", label: "Home" }],
       watchedScopes: ["example.com /"],
     });
-    const response = handler(request("/site/example.com?range=30d"));
-    const body = await response.text();
+    const body =
+      (await handler(request("/site/example.com?range=30d&tab=health")).text()) +
+      (await handler(request("/site/example.com?range=30d&tab=pages")).text());
     for (const section of [
       /<section id="status">[\s\S]*?<\/section>/,
       /<section id="watched">[\s\S]*?<\/section>/,

@@ -34,8 +34,8 @@ desktop second, so every decision here is checked at 375 px and at 1280 px, in l
 - Header: the mark and the name, one link to the overview. Footer, on every page: the link to the
   status page and the note that every day is a UTC day.
 - Under the page title: the range as six links in one control with the current one marked, the
-  custom dates beside it on a desktop and under it on a phone, then on a site page the sections
-  as links within the page.
+  custom dates beside it on a desktop and under it on a phone, then on a site page one status line
+  and the four tabs as links.
 - Headline figures are tiles drawn from the summary table: the label, the figure large, the
   change with an arrow and sign, and the preceding figure. Three across on a desktop, one per
   row on a phone, with a fixed minimum height.

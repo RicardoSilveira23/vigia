@@ -5,8 +5,9 @@ import { html, type SafeHtml } from "./escape";
 import { renderPage } from "./layout";
 import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
+import { renderSitePage } from "./site-page";
 import { buildStatus, renderStatus } from "./status";
-import { renderOverview, renderSiteTraffic } from "./traffic";
+import { renderOverview } from "./traffic";
 
 export interface HandlerDeps {
   readonly sites: readonly string[];
@@ -106,7 +107,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   if (!deps.sites.includes(host))
     return generic(404, "Not found", "There is nothing at this address.");
   return queryOf(url, (query) => {
-    const view = renderSiteTraffic(
+    const view = renderSitePage(
       deps.store,
       host,
       query,

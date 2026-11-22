@@ -1,0 +1,326 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { dayIso, hourIso } from "../collection/store";
+import { DAY_MS, HOUR_MS } from "../collection/window";
+import { type Fixture, fixture, request } from "./test-support";
+
+// The fake clock starts at 2024-01-15T12:00:00Z. The default range is 30 days to the end of today;
+// the days due are 2023-12-17 up to, not including, 2024-01-14.
+const NOW = new Date("2024-01-15T12:00:00Z");
+const FIRST_DAY = new Date("2023-12-17T00:00:00Z");
+const LAST_DAY = new Date("2024-01-14T00:00:00Z");
+const A = "example.com";
+const B = "blog.example.com";
+const CLEAN = "clean.example.com";
+
+let fx: Fixture;
+beforeEach(() => {
+  fx = fixture();
+});
+afterEach(() => fx.close());
+
+interface Spec {
+  readonly errors?: number;
+  readonly blocked?: number;
+  readonly lcpSeconds?: number;
+  readonly cached?: number;
+  /** Cache percentage of the hours of the last day of the data, 2024-01-15. */
+  readonly todayCached?: number;
+  readonly skipHours?: readonly string[];
+}
+
+/** One site whose every check is good unless `spec` says otherwise; percentages are of 1000 a day. */
+function seed(site: string, spec: Spec = {}): void {
+  const hourly = [];
+  for (let t = FIRST_DAY.getTime(); t < NOW.getTime(); t += HOUR_MS) {
+    const hour = hourIso(new Date(t));
+    if (spec.skipHours?.includes(hour)) continue;
+    hourly.push({
+      site,
+      hour,
+      requests: 50,
+      pageViews: 10,
+      visits: 5,
+      bytes: 1,
+      cachedRequests:
+        (((hour >= "2024-01-15" ? spec.todayCached : undefined) ?? spec.cached ?? 80) * 50) / 100,
+    });
+  }
+  fx.store.writeHourly(hourly, undefined);
+  const rows = [];
+  const rules = [];
+  const vitals = [];
+  const days = [];
+  const blocked = Math.round(((spec.blocked ?? 0) * 1000) / 100);
+  for (let t = FIRST_DAY.getTime(); t <= LAST_DAY.getTime(); t += DAY_MS) {
+    const day = dayIso(new Date(t));
+    const errors = Math.round(((spec.errors ?? 0) * 1000) / 100);
+    rows.push({ site, day, other: false, value: "200", requests: 1000 - errors, sampled: false });
+    if (errors > 0)
+      rows.push({ site, day, other: false, value: "500", requests: errors, sampled: false });
+    if (blocked > 0)
+      rules.push({ site, day, rule: "rule", action: "block", requests: blocked, sampled: false });
+    vitals.push({
+      site,
+      day,
+      lcpP75UsUnconfirmed: (spec.lcpSeconds ?? 2) * 1_000_000,
+      inpP75UsUnconfirmed: 100_000,
+      clsP75: 0.05,
+      pageLoadP75UsUnconfirmed: 1_000_000,
+      sampled: false,
+    });
+    days.push({ site, day, total: 1000, sampled: false, complete: true });
+  }
+  fx.store.writeDaily("status", rows, days, undefined);
+  fx.store.writeSecurityRules(
+    "security_rule",
+    rules,
+    days.map((d) => ({ ...d, total: blocked })),
+    undefined,
+  );
+  fx.store.writeBrowserVitals(
+    "browser_vitals",
+    vitals,
+    days.map((d) => ({ ...d, total: 0 })),
+    undefined,
+  );
+}
+
+/** One site with a bad and two warning checks, one with two warnings, and one with none. */
+function seedAll(): void {
+  seed(A, { errors: 2, blocked: 6, lcpSeconds: 3.2 });
+  seed(B, { cached: 40, skipHours: ["2024-01-02T04:00:00Z", "2024-01-02T05:00:00Z"] });
+  seed(CLEAN);
+  fx.run({ dataset: "hourly_totals" });
+}
+
+async function get(site: string, query = ""): Promise<string> {
+  const handler = fx.handler({ sites: [A, B, CLEAN] });
+  const response = handler(request(`/site/${site}${query}`));
+  expect(response.status).toBe(200);
+  return response.text();
+}
+
+const TABS = ["traffic", "pages", "visitors", "health"] as const;
+const text = (markup: string) =>
+  markup
+    .replace(/<svg[\s\S]*?<\/svg>/g, "")
+    .replace(/<[^>]*>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+const statusLine = (body: string) => /<p class="status-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
+const tabBar = (body: string) => /<nav aria-label="Tabs">[\s\S]*?<\/nav>/.exec(body)?.[0] ?? "";
+
+test("R63: a site page opens on N to check with the check names, or All normal", async () => {
+  seedAll();
+  for (const tab of TABS) {
+    const query = `?tab=${tab}`;
+    const bad = await get(A, query);
+    expect(text(statusLine(bad))).toBe("Bad, 3 to check: Server errors, Blocked requests, Speed");
+    // The line links to the Health tab.
+    expect(statusLine(bad)).toContain('<a href="/site/example.com?tab=health">');
+    expect(text(statusLine(await get(B, query)))).toBe("Warning, 2 to check: Cache, Collection");
+    const clean = statusLine(await get(CLEAN, query));
+    expect(text(clean)).toBe(
+      "Good, All normal: Server errors, Blocked requests, Speed, Cache, Collection",
+    );
+    expect(clean).not.toContain("<a ");
+  }
+  expect(statusLine(await get(A, "?range=7d&tab=pages"))).toContain(
+    'href="/site/example.com?range=7d&amp;tab=health"',
+  );
+  // The line sits between the title and the first view.
+  const body = await get(A);
+  expect(body.indexOf("<h1>")).toBeLessThan(body.indexOf('class="status-line"'));
+  expect(body.indexOf('class="status-line"')).toBeLessThan(body.indexOf("<section"));
+});
+
+test("R63: a site with nothing stored lists the collection check alone", async () => {
+  expect(text(statusLine(await get(A)))).toBe("Warning, 1 to check: Collection");
+});
+
+const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
+  traffic: ["traffic"],
+  pages: ["pages", "watched"],
+  visitors: ["referrers", "countries", "client-classes", "user-agents"],
+  health: [
+    "checks",
+    "errors",
+    "status",
+    "paths-404",
+    "paths-5xx",
+    "bots",
+    "blocked",
+    "blocked-paths",
+    "speed",
+    "bytes",
+    "cache-ratio",
+    "cache-status",
+    "vitals",
+  ],
+};
+
+test("R64: each tab renders its own views and only those, and Traffic is the default", async () => {
+  seedAll();
+  for (const tab of TABS) {
+    const body = await get(A, `?tab=${tab}`);
+    for (const [owner, ids] of Object.entries(VIEWS)) {
+      for (const id of ids) {
+        expect(body.includes(`<section id="${id}">`)).toBe(owner === tab);
+      }
+    }
+  }
+  expect(await get(A)).toBe(await get(A, "?tab=traffic"));
+  // Four tabs as links with the tab in the address; the current one is marked.
+  const bar = tabBar(await get(A, "?tab=visitors"));
+  expect(bar.match(/<a /g)).toHaveLength(4);
+  expect(bar).toContain('href="/site/example.com?tab=visitors" aria-current="page"');
+  expect(bar.match(/aria-current/g)).toHaveLength(1);
+  expect(text(bar)).toStartWith("Traffic Pages Visitors Health");
+});
+
+test("R67: the Health tab has one card per check and its label carries the worst state", async () => {
+  seedAll();
+  const body = await get(A, "?tab=health");
+  const cards = [...body.matchAll(/<li class="check" id="check-(\w+)">([\s\S]*?)<\/li>/g)];
+  expect(cards.map((c) => c[1])).toEqual(["errors", "blocked", "speed", "cache", "collection"]);
+  const by = Object.fromEntries(cards.map((c) => [c[1], text(c[2] ?? "")]));
+  // The cards read the rating the status line reads: name, word, figure, what it counts, more.
+  expect(by.errors).toStartWith("Server errors Bad 2.0%");
+  expect(by.errors).toContain("Peak 2.0% on 2023-12-17");
+  expect(by.blocked).toStartWith("Blocked requests Warning 6.0%");
+  expect(by.blocked).toContain("requests blocked or challenged in the range");
+  expect(by.speed).toStartWith("Speed Needs work 3.20 s");
+  expect(by.speed).toContain("Good is up to 2.5 s, poor above 4 s");
+  expect(by.cache).toStartWith("Cache Good 80.0%");
+  expect(by.collection).toStartWith("Collection Good none missing");
+  expect(by.collection).toContain("Last successful run");
+  expect(cards[0]?.[2]).toContain('class="state bad"');
+  expect(cards[0]?.[2]).toContain('<svg class="spark"');
+  expect(cards[4]?.[2]).toContain('<a href="/status">');
+  const other = await get(B, "?tab=health");
+  expect(text(other)).toContain("Cache Warning 40.0%");
+  expect(text(other)).toContain("Lowest day: 40.0% on");
+  expect(text(other)).toContain("First hour without data: 2024-01-02 04:00");
+  // The label carries the worst state mark and the count as text, on every tab.
+  const label = (page: string) => /<a [^>]*>Health[\s\S]*?<\/a>/.exec(tabBar(page))?.[0] ?? "";
+  for (const tab of TABS) {
+    const bad = label(await get(A, `?tab=${tab}`));
+    expect(bad).toContain('class="state bad"');
+    expect(text(bad)).toBe("Health , Bad, 3 to check");
+    const warn = label(await get(B, `?tab=${tab}`));
+    expect(warn).toContain('class="state warn"');
+    expect(text(warn)).toBe("Health , Warning, 2 to check");
+    expect(label(await get(CLEAN, `?tab=${tab}`))).not.toContain("<svg");
+  }
+});
+
+test("R67: a check that is not measured shows its card with not measured and the reason", async () => {
+  const body = await get(A, "?tab=health");
+  const errors = /<li class="check" id="check-errors">([\s\S]*?)<\/li>/.exec(body)?.[1] ?? "";
+  expect(text(errors)).toStartWith("Server errors Not measured no data stored");
+  expect(errors).not.toContain("<svg");
+});
+
+test("R54: an unknown or repeated tab gets 400 naming tab", async () => {
+  seedAll();
+  const handler = fx.handler({ sites: [A, B, CLEAN] });
+  for (const query of [
+    "tab=x",
+    "tab=",
+    "tab=Health",
+    "tab=pages&tab=health",
+    "tab=pages&tab=pages",
+  ]) {
+    const response = handler(request(`/site/${A}?${query}`));
+    expect(response.status).toBe(400);
+    const body = await response.text();
+    expect(body).toContain("The parameter tab is not valid.");
+    expect(body).not.toContain("Health");
+  }
+  const hostile = handler(request(`/site/${A}?tab=%3Cscript%3E`));
+  expect(hostile.status).toBe(400);
+  expect(await hostile.text()).not.toContain("script");
+  expect(handler(request("/site/unknown.example.com?tab=x")).status).toBe(404);
+});
+
+const hrefs = (markup: string) => [...markup.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+
+test("R72: tab links keep the range and range links keep the tab", async () => {
+  seedAll();
+  const week = await get(A, "?range=7d&tab=pages");
+  expect(hrefs(tabBar(week))).toEqual([
+    "/site/example.com?range=7d",
+    "/site/example.com?range=7d&amp;tab=pages",
+    "/site/example.com?range=7d&amp;tab=visitors",
+    "/site/example.com?range=7d&amp;tab=health",
+  ]);
+  const range = /<nav aria-label="Range">[\s\S]*?<\/nav>/.exec(week)?.[0] ?? "";
+  expect(hrefs(range)).toEqual(
+    ["24h", "7d", "30d", "90d", "12m", "all"].map(
+      (r) => `/site/example.com?range=${r}&amp;tab=pages`,
+    ),
+  );
+  expect(week).toContain('<input type="hidden" name="tab" value="pages">');
+  expect(hrefs(/<nav aria-label="Breadcrumb">[\s\S]*?<\/nav>/.exec(week)?.[0] ?? "")).toEqual([
+    "/?range=7d",
+  ]);
+  // The default range and the default tab add nothing; a custom range keeps its dates.
+  expect(hrefs(tabBar(await get(A)))).toEqual([
+    "/site/example.com",
+    "/site/example.com?tab=pages",
+    "/site/example.com?tab=visitors",
+    "/site/example.com?tab=health",
+  ]);
+  expect(await get(A)).not.toContain('name="tab"');
+  const custom = await get(A, "?range=custom&from=2024-01-01&to=2024-01-10&tab=health");
+  expect(hrefs(tabBar(custom))[3]).toBe(
+    "/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-10&amp;tab=health",
+  );
+  expect(custom).toContain('<input type="hidden" name="tab" value="health">');
+});
+
+/** The header and title, the status line and the tab bar, with what changes from tab to tab taken out. */
+function skeleton(body: string): { frame: string; status: string; bar: string } {
+  const plain = (s: string) => s.replace(/ href="[^"]*"/g, "").replace(/ aria-current="page"/g, "");
+  return {
+    frame: plain(/<header>[\s\S]*?<\/h1>/.exec(body)?.[0] ?? ""),
+    status: statusLine(body),
+    bar: plain(tabBar(body)),
+  };
+}
+
+test("R76: the tab bar is the same markup on every tab and range but for the current marker and link targets", async () => {
+  seedAll();
+  const first = skeleton(await get(A));
+  expect(first.bar).not.toBe("");
+  expect(first.frame).not.toBe("");
+  for (const tab of TABS) {
+    for (const range of ["7d", "30d", "90d"]) {
+      const next = skeleton(await get(A, `?range=${range}&tab=${tab}`));
+      expect(next.bar).toBe(first.bar);
+      expect(next.frame).toBe(first.frame);
+      expect(text(next.status)).toBe(text(first.status));
+    }
+  }
+});
+
+test("R67: the cache series reaches the current day on a range that starts mid-day", async () => {
+  seed(A, { cached: 80, todayCached: 10 });
+  for (const range of ["24h", "7d"]) {
+    const body = await get(A, `?range=${range}&tab=health`);
+    expect(text(body)).toContain("Lowest day: 10.0% on 2024-01-15");
+  }
+});
+
+test("R67: a complete day with nothing blocked is a zero in the Blocked series, not a gap", async () => {
+  seed(CLEAN);
+  const body = await get(CLEAN, "?tab=health");
+  const card = /<li class="check" id="check-blocked">([\s\S]*?)<\/li>/.exec(body)?.[1] ?? "";
+  expect(card).toMatch(/<path class="now" d="M/);
+});
+
+test("R67: the last successful run reads as a date and minutes", async () => {
+  seedAll();
+  const body = text(await get(CLEAN, "?tab=health"));
+  expect(body).toMatch(/Last successful run: \d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
+});
