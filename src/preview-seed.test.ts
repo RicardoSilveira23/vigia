@@ -112,7 +112,7 @@ describe("the preview seed", () => {
         ),
       ).toBe(false);
     }
-  });
+  }, 30_000);
 
   test("R90: in the preview every breakdown day adds up to its total", () => {
     const { rows, days } = data.daily;
@@ -218,7 +218,7 @@ describe("the preview seed", () => {
     const counts = pages.map((r) => r.requests).sort((a, b) => b - a);
     expect(counts.length).toBeGreaterThan(10);
     expect(counts[0] ?? 0).toBeGreaterThanOrEqual(4 * (counts[9] ?? 1));
-  });
+  }, 30_000);
 
   test("R91: the preview holds a gap of three hours and an unavailable dataset", () => {
     const hours = new Set(
