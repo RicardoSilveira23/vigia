@@ -15,11 +15,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATASETS } from "./collection";
 import { openStore } from "./collection/store";
-import { DAY_MS } from "./collection/window";
-import { SITES, seedAll, WATCHED } from "./perf";
+import { PREVIEW_DAYS, PREVIEW_SITES, PREVIEW_WATCHED, seedPreview } from "./preview-seed";
 import { createHandler, openReadStore, startServer } from "./reporting";
 
-const DAYS = 120;
 const ADDRESS = "127.0.0.1";
 const DEFAULT_PORT = 4173;
 
@@ -143,31 +141,19 @@ export async function startPreview(options: {
   };
   try {
     writeFileSync(join(dir, PID_FILE), String(process.pid));
-    const now = new Date();
-    const to = new Date(Math.floor(now.getTime() / DAY_MS) * DAY_MS);
     const store = openStore(dir);
     try {
-      seedAll(store, new Date(to.getTime() - DAYS * DAY_MS), to);
-      for (const dataset of DATASETS) {
-        store.logRun({
-          dataset: dataset.name,
-          startedAt: now.toISOString(),
-          endedAt: now.toISOString(),
-          outcome: "ok",
-          reason: null,
-        });
-      }
+      seedPreview(store, new Date());
     } finally {
       store.close();
     }
     reading = openReadStore(dir);
-    const watched = SITES.flatMap((site) => WATCHED.map((w) => ({ site, ...w })));
     const handler = createHandler({
-      sites: SITES,
+      sites: PREVIEW_SITES,
       allowedHosts: ["localhost", ADDRESS],
       datasets: DATASETS.map((dataset) => dataset.name),
-      watchedScopes: watched.map((w) => `${w.site} ${w.path}`),
-      watchedPaths: watched,
+      watchedScopes: PREVIEW_WATCHED.map((w) => `${w.site} ${w.path}`),
+      watchedPaths: PREVIEW_WATCHED,
       store: reading,
       clock: { now: () => new Date(), sleep: () => Promise.resolve(), after: () => () => {} },
     });
@@ -210,7 +196,7 @@ async function main(): Promise<void> {
     await preview.stop();
     process.exit(0);
   }
-  console.log(`preview on ${preview.url} (seeded ${DAYS} days; Ctrl+C removes the store)`);
+  console.log(`preview on ${preview.url} (seeded ${PREVIEW_DAYS} days; Ctrl+C removes the store)`);
 }
 
 if (import.meta.main) await main();

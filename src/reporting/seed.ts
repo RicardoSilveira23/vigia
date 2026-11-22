@@ -1,5 +1,6 @@
-// Test support: fills a store with made-up traffic. Every figure is a pure function of the site and
-// the hour (or the day), so a test can recompute what a page must show. It is not used by the program.
+// Fills a store with made-up traffic for the tests and for `bun run perf`. Every figure is a pure
+// function of the site and the hour (or the day), so a test can recompute what a page must show.
+// `bun run preview` has its own, more lifelike seed (`src/preview-seed.ts`).
 import { dayIso, hourIso, type Store } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 

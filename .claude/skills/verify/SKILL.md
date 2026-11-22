@@ -37,7 +37,8 @@ Cloudflare to verify a change: `bun run start` needs a real token and writes to 
 bun run preview
 ```
 
-It seeds 120 days for two sites in a temporary store and serves it with the reporting side only
+It seeds 120 days for three sites (a busy blog, a quiet tool with a gap and a bad check, a
+three-day-old site) in a temporary store and serves it with the reporting side only
 on the address it prints: `http://127.0.0.1:4173/`, or the port `VIGIA_PREVIEW_PORT` names. It
 needs no token and makes no request to Cloudflare. Open the address it prints, not `localhost`.
 When it fails to start because the port is taken, name another port; do not look at whatever
