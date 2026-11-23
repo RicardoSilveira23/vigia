@@ -22,10 +22,11 @@ import {
 } from "./chart";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore, StatusRow } from "./read-store";
 import { buildPoints, formatValue } from "./series";
-import { periodHead, plain, withTerm } from "./terms";
+import { periodHead, plain, type TermKey, withTerm } from "./terms";
 
 export const NO_5XX_NOTE = "No server errors are stored for this range.";
 export const NO_404_NOTE = "No addresses that were not found are stored for this range.";
@@ -98,7 +99,6 @@ function statusSection(
     estimate,
     markup: html`<section id="status">
 <h2>${withTerm("statusClasses")}</h2>
-<p>Requests by how your site answered, one bar per ${noun}, from stored ${noun === "day" ? "days" : "days summed per month"}.</p>
 ${renderChartCard({
   readout: peakOfSeries(STATUS_CLASSES.map((c) => ({ points: points[c] }))),
   chart: renderStackedChart({
@@ -112,6 +112,19 @@ ${renderChartCard({
     period: periodHead(resolution),
     points,
   }),
+  explain: {
+    terms: [
+      "statusClasses",
+      "statusOk",
+      "statusRedirected",
+      "statusClient",
+      "statusServer",
+      "statusOther",
+      "total",
+      "utc",
+    ],
+    ...(resolution === "month" ? { notes: ["A month adds up its stored days."] } : {}),
+  },
 })}
 </section>`,
   };
@@ -124,12 +137,14 @@ export function pathSection(
   list: {
     readonly id: string;
     readonly title: string;
+    /** The entry of the table of terms that names the list. */
+    readonly term: TermKey;
     /** The heading of the section: the title with its technical term in brackets. */
     readonly heading?: string;
     readonly name: string;
     readonly dataset: string;
     readonly empty: string;
-    /** A sentence shown above the table when the list has rows. */
+    /** A builder's caveat, shown in the disclosure of the list when it has rows. */
     readonly note?: string;
   },
 ): Section {
@@ -153,15 +168,11 @@ export function pathSection(
   const partial = days < window.due;
   const estimate = result.edge.sampled;
   const notes = [
-    ...(list.note === undefined ? [] : [list.note]),
     ...(partial
       ? [`Partial: Cloudflare data covers ${days} of ${window.due} whole days of this range.`]
       : []),
   ];
-  const body =
-    result.rows.length === 0
-      ? html`<p>${list.empty}</p>\n`
-      : html`<div class="scroll"${filterMark(list.title, result.rows.length)}>
+  const table = html`<div class="scroll"${filterMark(list.title, result.rows.length)}>
 <table>
 <caption>${list.title} for ${site}, up to ${TOP_LIMIT}</caption>
 <thead><tr><th scope="col">${plain("path")}</th><th scope="col">${plain("requests")}</th></tr></thead>
@@ -170,6 +181,14 @@ ${result.rows.map((r) => html`<tr><th scope="row">${r.value}</th><td>${r.edge ==
 </table>
 </div>
 `;
+  const explain = renderExplain([list.term, "path", "requests"], {
+    notes: list.note === undefined ? [] : [list.note],
+    scan: String(table),
+  });
+  const body =
+    result.rows.length === 0
+      ? html`<p>${list.empty}</p>\n`
+      : html`${explain === null ? null : html`${explain}\n`}${table}`;
   return {
     estimate,
     markup: html`<section id="${list.id}">
@@ -195,6 +214,7 @@ export function renderErrors(
     pathSection(store, site, window, {
       id: "paths-404",
       title: plain("notFound"),
+      term: "notFound",
       heading: withTerm("notFound"),
       name: "path_404",
       dataset: "daily_paths_404",
@@ -203,6 +223,7 @@ export function renderErrors(
     pathSection(store, site, window, {
       id: "paths-5xx",
       title: plain("failingAddresses"),
+      term: "failingAddresses",
       heading: withTerm("failingAddresses"),
       name: "path_5xx",
       dataset: "daily_paths_5xx",

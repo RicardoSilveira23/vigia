@@ -15,21 +15,21 @@ import {
 } from "./checks";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain, roundBase } from "./explain";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { buildPoints, formatNumber, type Point } from "./series";
 import { METRICS, median } from "./speed";
 import { renderStateMark } from "./state-mark";
-import { plain } from "./terms";
+import { plain, type TermKey } from "./terms";
 
-/** What each figure counts, in one line. */
-const COUNTS: Readonly<Record<CheckId, string>> = {
-  errors: "Requests your site failed to answer, as a share of all requests on whole UTC days.",
-  blocked: "Requests stopped by security rules, as a share of all requests on whole UTC days.",
-  speed:
-    "The middle value over whole UTC days of how fast pages loaded, as measured in readers' browsers.",
-  cache: "Requests Cloudflare answered from a stored copy, as a share of all requests.",
-  collection: "Hours of the range that have ended and have no stored figures.",
+/** A builder's caveat of each check: what its figure is taken over, for its disclosure. */
+const CAVEATS: Readonly<Record<CheckId, string>> = {
+  errors: "Counted over whole UTC days of the range, as a share of all requests on those days.",
+  blocked: "Counted over whole UTC days of the range, as a share of all requests on those days.",
+  speed: "The middle value of the daily figures over whole UTC days of the range.",
+  cache: "Counted over the hourly figures of the range that have ended.",
+  collection: "Counted over the hours of the range that have ended.",
 };
 
 const LCP = METRICS.find((m) => m.id === "lcp");
@@ -173,6 +173,53 @@ function figureOf(check: Check, figures: RangeFigures): string {
   return check.figure;
 }
 
+/** R137: the check's share in percent, clamped to 0 to 100 like its figure; null when it has none. */
+function shareOf(check: Check, figures: RangeFigures): number | null {
+  if (check.rating === "none") return null;
+  if (check.id === "errors") {
+    const source = figures.status;
+    if (source === null || source === "unavailable") return null;
+    const requests = source.days.reduce((n, d) => n + d.requests, 0);
+    const errors = source.days.reduce((n, d) => n + d.serverErrors, 0);
+    return requests <= 0 ? null : (Math.min(errors, requests) / requests) * 100;
+  }
+  if (check.id === "blocked") {
+    const source = figures.blocked;
+    if (source === null || source === "unavailable" || source.requests <= 0) return null;
+    return (Math.min(source.blocked, source.requests) / source.requests) * 100;
+  }
+  if (check.id === "cache") {
+    const source = figures.cache;
+    if (source === null || source === "unavailable" || source.requests <= 0) return null;
+    return (Math.min(source.cached, source.requests) / source.requests) * 100;
+  }
+  return null;
+}
+
+/** The terms a check card shows: its name, its state and whatever its lines name. */
+function termsOf(check: Check, figures: RangeFigures, store: ReportingStore): TermKey[] {
+  const state: Record<Check["rating"], TermKey> = {
+    good: "good",
+    warn: "warn",
+    bad: "bad",
+    none: "notMeasured",
+  };
+  const keys: TermKey[] = [check.id, state[check.rating]];
+  if (check.rating === "none") return keys;
+  // The sparkline's title and the lines of the card name these as well.
+  if (check.id === "errors") keys.push("requests", "utc");
+  if (check.id === "blocked") keys.push("requests", "utc");
+  if (check.id === "cache") keys.push("cacheShare", "requests");
+  if (check.id === "speed") keys.push("good", "bad", "utc");
+  if (check.id === "collection") keys.push("storedHours");
+  if (check.id === "collection") {
+    keys.push("dataCollection");
+    if (figures.collection.missing === 0 && store.lastSuccessfulRun(hourlyTotals.name) !== null)
+      keys.push("lastSuccess");
+  }
+  return keys;
+}
+
 function renderCard(
   store: ReportingStore,
   site: string,
@@ -191,16 +238,23 @@ function renderCard(
     : html`${check.word}`;
   const line = secondary(store, check, figures, series, noun);
   const reason = notMeasuredReason(check);
+  const share = shareOf(check, figures);
+  const count = share === null ? null : roundBase(share);
   return html`<li class="check" id="check-${check.id}">
 <h3>${check.label}</h3>
 <p class="check-state">${state}</p>
 <p class="check-figure">${measured ? figureOf(check, figures) : reason}</p>
-<p class="check-counts">${COUNTS[check.id]}</p>
-${line === null ? null : html`<p class="check-more">${line}</p>\n`}${check.id === "collection" ? html`<p class="check-more"><a href="/status">${plain("dataCollection")}</a></p>\n` : null}${
+${
+  count === null
+    ? null
+    : html`<p class="check-counts">${count}</p>
+`
+}${line === null ? null : html`<p class="check-more">${line}</p>\n`}${check.id === "collection" ? html`<p class="check-more"><a href="/status">${plain("dataCollection")}</a></p>\n` : null}${
   measured
     ? html`<div class="check-series">${renderSparkline({ title: `${SERIES_LABEL[check.id]} per ${noun} for ${site}`, current: series.points, previous: [] })}</div>\n`
     : null
-}</li>
+}${renderExplain(termsOf(check, figures, store), { notes: check.rating === "none" ? [] : [CAVEATS[check.id]] })}
+</li>
 `;
 }
 

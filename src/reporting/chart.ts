@@ -1,5 +1,6 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import {
   changeText,
   formatNumber,
@@ -12,7 +13,7 @@ import {
   type Point,
 } from "./series";
 import { renderStateMark, stateOfClass } from "./state-mark";
-import { codeLabel, plain, statusClassName } from "./terms";
+import { codeLabel, plain, statusClassName, type TermKey } from "./terms";
 
 const WIDTH = 640;
 const HEIGHT = 220;
@@ -622,7 +623,19 @@ export function renderChartCard(input: {
   readonly chart: SafeHtml;
   readonly legend?: SafeHtml | null;
   readonly table: SafeHtml;
+  /**
+   * R136, R138: the terms the card shows and a builder's caveats; the marks its chart and figures
+   * show are added to them. The disclosure follows the figures.
+   */
+  readonly explain?: { readonly terms: readonly TermKey[]; readonly notes?: readonly string[] };
 }): SafeHtml {
+  const explain =
+    input.explain === undefined
+      ? null
+      : renderExplain(input.explain.terms, {
+          notes: input.explain.notes ?? [],
+          scan: `${input.chart}${input.table}`,
+        });
   return html`<div class="chart-card">
 ${input.heading ?? null}<p class="chart-readout" aria-live="polite" data-served="${input.readout}">${input.readout}</p>
 ${input.chart}
@@ -630,7 +643,7 @@ ${input.legend ?? null}<details>
 <summary>Figures</summary>
 ${input.table}
 </details>
-</div>`;
+${explain === null ? null : html`${explain}\n`}</div>`;
 }
 
 /** R86: a list longer than this many rows gets a filter field from the script. */

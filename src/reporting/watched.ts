@@ -15,10 +15,11 @@ import {
 import { dueEnd } from "./due";
 import { emptyNote, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore, WatchedRow } from "./read-store";
 import { buildPoints, formatValue } from "./series";
-import { periodHead, plain, withTerm } from "./terms";
+import { periodHead, plain, type TermKey, withTerm } from "./terms";
 
 export const NO_WATCHED_NOTE =
   "No addresses are watched for this site. Add some under the configuration key watchedPaths.";
@@ -50,7 +51,7 @@ function pathBlock(
   range: ResolvedRange,
   now: Date,
   window: Window,
-  watched: { readonly heading: SafeHtml; readonly pattern: string },
+  watched: { readonly heading: SafeHtml; readonly pattern: string; readonly removed: boolean },
   rows: readonly WatchedRow[],
 ): Section {
   const { pattern } = watched;
@@ -93,9 +94,7 @@ function pathBlock(
   const ok = sum((r) => r.succeeded);
   const bad = sum((r) => r.failed);
   const name = `${pattern}, ${site}`;
-  return {
-    estimate,
-    markup: html`${head}<div class="scroll">
+  const table = html`<div class="scroll">
 <table>
 <caption>Total requests for ${pattern}, over ${days} of ${window.due} whole days</caption>
 <thead><tr><th scope="col">${plain("outcome")}</th><th scope="col">${plain("requests")}</th></tr></thead>
@@ -106,37 +105,59 @@ function pathBlock(
 </tbody>
 </table>
 </div>
-${renderChartCard({
-  readout: peakOfSeries([{ points: succeeded }, { points: failed }]),
-  chart: renderSeriesChart({
-    title: `Requests for ${name}, per ${noun}`,
-    description: `Stacked bar chart of successful and failed requests for ${name}, one bar per ${noun}. The same figures follow as a table.`,
-    series: [
-      { name: plain("outcomeOk").toLowerCase(), cls: "c2xx", points: succeeded },
-      { name: plain("outcomeFailed").toLowerCase(), cls: "c5xx", points: failed },
+`;
+  const tableExplain = renderExplain(
+    [
+      "watched",
+      pattern.endsWith("*") ? "watchedPrefix" : "watchedExact",
+      ...(watched.removed ? (["noLongerWatched"] as TermKey[]) : []),
+      "outcome",
+      "requests",
+      "outcomeOk",
+      "outcomeFailed",
+      "total",
     ],
-  }),
-  legend: html`${renderLegend([
-    { cls: "c2xx", label: plain("outcomeOk").toLowerCase() },
-    { cls: "c5xx", label: plain("outcomeFailed").toLowerCase() },
-  ])}\n`,
-  table: renderSeriesTable({
-    caption: `Requests for ${name} per ${noun}`,
-    period: periodHead(resolution),
-    series: [
-      {
-        name: plain("outcomeOk").toLowerCase(),
-        short: plain("outcomeOk").toLowerCase(),
-        points: succeeded,
-      },
-      {
-        name: plain("outcomeFailed").toLowerCase(),
-        short: plain("outcomeFailed").toLowerCase(),
-        points: failed,
-      },
-    ],
-  }),
-})}
+    { scan: String(table) },
+  );
+  return {
+    estimate,
+    markup: html`${head}${
+      tableExplain === null
+        ? null
+        : html`${tableExplain}
+`
+    }${table}${renderChartCard({
+      readout: peakOfSeries([{ points: succeeded }, { points: failed }]),
+      chart: renderSeriesChart({
+        title: `Requests for ${name}, per ${noun}`,
+        description: `Stacked bar chart of successful and failed requests for ${name}, one bar per ${noun}. The same figures follow as a table.`,
+        series: [
+          { name: plain("outcomeOk").toLowerCase(), cls: "c2xx", points: succeeded },
+          { name: plain("outcomeFailed").toLowerCase(), cls: "c5xx", points: failed },
+        ],
+      }),
+      legend: html`${renderLegend([
+        { cls: "c2xx", label: plain("outcomeOk").toLowerCase() },
+        { cls: "c5xx", label: plain("outcomeFailed").toLowerCase() },
+      ])}\n`,
+      table: renderSeriesTable({
+        caption: `Requests for ${name} per ${noun}`,
+        period: periodHead(resolution),
+        series: [
+          {
+            name: plain("outcomeOk").toLowerCase(),
+            short: plain("outcomeOk").toLowerCase(),
+            points: succeeded,
+          },
+          {
+            name: plain("outcomeFailed").toLowerCase(),
+            short: plain("outcomeFailed").toLowerCase(),
+            points: failed,
+          },
+        ],
+      }),
+      explain: { terms: ["outcomeOk", "outcomeFailed", "total", "utc"] },
+    })}
 `,
   };
 }
@@ -173,7 +194,7 @@ export function renderWatched(
         range,
         now,
         window,
-        { heading: html`${w.label}`, pattern: w.path },
+        { heading: html`${w.label}`, pattern: w.path, removed: false },
         byPattern.get(w.path) ?? [],
       ),
     ),
@@ -184,15 +205,12 @@ export function renderWatched(
         range,
         now,
         window,
-        { heading: ownLabel({ name: NO_LONGER_WATCHED, own: true }), pattern },
+        { heading: ownLabel({ name: NO_LONGER_WATCHED, own: true }), pattern, removed: true },
         byPattern.get(pattern) ?? [],
       ),
     ),
   ];
-  const intro =
-    current.length === 0
-      ? html`<p>${NO_WATCHED_NOTE}</p>\n`
-      : html`<p>Successful and failed requests per watched path, one bar per ${resolution}, from stored days.</p>\n`;
+  const intro = current.length === 0 ? html`<p>${NO_WATCHED_NOTE}</p>\n` : null;
   return {
     estimate: built.some((b) => b.estimate),
     markup: html`<section id="watched">

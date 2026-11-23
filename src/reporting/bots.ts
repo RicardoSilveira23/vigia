@@ -15,10 +15,11 @@ import { CLASS_LABELS, CLIENT_CLASSES, type ClientClass, classifyUserAgent } fro
 import { dueEnd } from "./due";
 import { emptyNote, pathSection, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { buildPoints, formatValue, type Point } from "./series";
-import { periodHead, plain, withTerm } from "./terms";
+import { periodHead, plain, type TermKey, withTerm } from "./terms";
 
 /** The rules drawn as their own segment; the rest of the rules share one "other rules" segment. */
 export const CHART_RULES = 8;
@@ -27,7 +28,7 @@ export const USER_AGENT_LIMIT = 20;
 export const OTHER_RULES = "other rules";
 export const NO_RULE_NAME = "(no description)";
 export const NO_BLOCKED_NOTE = "No requests stopped by security rules are stored for this range.";
-export const NO_USER_AGENTS_NOTE = "No names visitors give are stored for this range.";
+export const NO_USER_AGENTS_NOTE = "No names given by visitors are stored for this range.";
 export const NO_USER_AGENT = "(empty)";
 
 type Window = { from: string; to: string; due: number };
@@ -131,18 +132,19 @@ function ruleSection(
   const legend = html`<p>Chart segments, bottom to top: ${chartSeries.map((s, i) => html`${i === 0 ? "" : ", "}${ownLabel(s)}`)}.</p>`;
   const none = ranked.length === 0;
   const period = periodHead(resolution);
+  const emptyTable = renderSeriesTable({
+    caption: `Requests stopped by security rules per ${noun} by rule`,
+    period,
+    series: [{ name: plain("requests"), own: true, points: pointsOf(() => 0) }],
+  });
   return {
     estimate,
     markup: html`<section id="blocked">
 <h2>${withTerm("blocked")}</h2>
-<p>Requests stopped or challenged by a security rule, one bar per ${noun}, by the rule's description. The chart draws the ${CHART_RULES} rules with the most requests and groups the rest; the table lists up to ${TOP_LIMIT}.</p>
 ${none ? html`<p>${NO_BLOCKED_NOTE}</p>\n` : null}${
   none
-    ? renderSeriesTable({
-        caption: `Requests stopped by security rules per ${noun} by rule`,
-        period,
-        series: [{ name: plain("requests"), own: true, points: pointsOf(() => 0) }],
-      })
+    ? html`${renderExplain(["blocked", "requests", "total", "utc"], { scan: String(emptyTable) })}
+${emptyTable}`
     : renderChartCard({
         readout: peakOfSeries(chartSeries),
         chart: renderSeriesChart({
@@ -156,6 +158,12 @@ ${none ? html`<p>${NO_BLOCKED_NOTE}</p>\n` : null}${
           period,
           series: tableSeries,
         }),
+        explain: {
+          terms: ["blocked", "ruleNames", "total", "utc"],
+          notes: [
+            `The chart draws the ${CHART_RULES} rules with the most requests and groups the rest; the table lists up to ${TOP_LIMIT}.`,
+          ],
+        },
       })
 }
 </section>`,
@@ -217,9 +225,7 @@ export function renderClients(
   const total = [...sums.values()].reduce((a, b) => a + b, 0);
   const cell = (n: number) => formatValue(n, estimate, partial);
   const empty = total === 0;
-  const shares = empty
-    ? html`<p>${NO_DATA_NOTE}</p>\n`
-    : html`<div class="scroll">
+  const sharesTable = html`<div class="scroll">
 <table>
 <caption>Requests by who is asking for ${site}</caption>
 <thead><tr><th scope="col">${plain("clients")}</th><th scope="col">${plain("requests")}</th><th scope="col">${plain("share")}</th></tr></thead>
@@ -229,11 +235,29 @@ ${CLIENT_CLASSES.map((c) => html`<tr><th scope="row">${CLASS_LABELS[c]}</th><td>
 </table>
 </div>
 `;
+  const sharesExplain = renderExplain(
+    [
+      "clients",
+      "requests",
+      "share",
+      "total",
+      "clientBrowser",
+      "clientCrawler",
+      "clientScript",
+      "clientUnknown",
+    ],
+    {
+      notes: [
+        'Worked out now from the stored names visitors give. A crawler that names itself is taken at its word, not verified. Requests Cloudflare grouped as "other" count as unidentified.',
+      ],
+      scan: String(sharesTable),
+    },
+  );
+  const shares = empty
+    ? html`<p>${NO_DATA_NOTE}</p>\n`
+    : html`${sharesExplain === null ? null : html`${sharesExplain}\n`}${sharesTable}`;
   const top = result.rows.slice(0, USER_AGENT_LIMIT);
-  const list =
-    top.length === 0
-      ? html`<p>${NO_USER_AGENTS_NOTE}</p>\n`
-      : html`<div class="scroll"${filterMark(plain("userAgents"), top.length)}>
+  const listTable = html`<div class="scroll"${filterMark(plain("userAgents"), top.length)}>
 <table>
 <caption>${plain("userAgents")} for ${site}, up to ${USER_AGENT_LIMIT}</caption>
 <thead><tr><th scope="col">${plain("userAgent")}</th><th scope="col">${plain("kind")}</th><th scope="col">${plain("requests")}</th></tr></thead>
@@ -242,11 +266,25 @@ ${top.map((r) => html`<tr><th scope="row">${r.value === "" ? html`<em class="own
 </table>
 </div>
 `;
+  const kinds = [...new Set(top.map((r) => classifyUserAgent(r.value)))];
+  const kindTerms: Readonly<Record<ClientClass, TermKey>> = {
+    browser: "clientBrowser",
+    crawler: "clientCrawler",
+    script: "clientScript",
+    "empty-or-other": "clientUnknown",
+  };
+  const listExplain = renderExplain(
+    ["userAgents", "userAgent", "kind", "requests", ...kinds.map((k) => kindTerms[k])],
+    { scan: String(listTable) },
+  );
+  const list =
+    top.length === 0
+      ? html`<p>${NO_USER_AGENTS_NOTE}</p>\n`
+      : html`${listExplain === null ? null : html`${listExplain}\n`}${listTable}`;
   return {
     estimate,
     markup: html`<section id="client-classes">
 <h2>${withTerm("clients")}</h2>
-<p>Requests by the kind of visitor, worked out now from the stored names visitors give. A crawler that names itself is what its name claims, not a verified one. Requests Cloudflare grouped as "other" count as unidentified.</p>
 ${notes}${shares}</section>
 <section id="user-agents">
 <h2>${withTerm("userAgents")}</h2>
@@ -271,6 +309,7 @@ export function renderBlocked(
   const blockedPaths = pathSection(store, site, window, {
     id: "blocked-paths",
     title: plain("blockedPaths"),
+    term: "blockedPaths",
     name: "security_path",
     dataset: "security_paths",
     empty: NO_BLOCKED_NOTE,
