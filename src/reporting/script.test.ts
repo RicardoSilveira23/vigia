@@ -3,6 +3,7 @@ import { SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
 import { TOP_LIMIT } from "./breakdowns";
 import { FILTER_ROWS, peakOf, peakOfSeries, READ_NAME } from "./chart";
+import type { SafeHtml } from "./escape";
 import {
   seedBreakdown,
   seedRules,
@@ -74,11 +75,9 @@ describe("the readout, the filter and the range script", () => {
     expect(charts).toBeGreaterThan(8);
     expect(found.length).toBe(charts);
     for (const card of found) {
-      const line =
-        /<p class="chart-readout" aria-live="polite" data-served="([^"]*)">([^<]*)<\/p>/.exec(card);
+      const line = /<p class="chart-readout" aria-live="polite">(.*?)<\/p>/.exec(card);
       expect(line).not.toBeNull();
-      expect(line?.[2]).toBe(line?.[1] ?? "");
-      expect(line?.[2]).toMatch(/^(Peak: .+|No data in this range)$/);
+      expect(line?.[1]?.replace(/<[^>]*>/g, "")).toMatch(/^(Peak: .+|No data in this range)$/);
       expect(card.indexOf('<p class="chart-readout"')).toBeLessThan(card.indexOf("<svg"));
       expect(card).toMatch(/<details>\n<summary>Figures<\/summary>\n<div class="scroll">\n<table>/);
       expect(card).not.toMatch(/<details[^>]* open/);
@@ -94,17 +93,20 @@ describe("the readout, the filter and the range script", () => {
       partial: false,
       pending: false,
     });
-    expect(peakOf([point("a", 3), point("b", 9), point("c", 9), point("d", null)])).toBe(
-      "Peak: b, 9",
+    const shown = (markup: SafeHtml) => String(markup);
+    expect(shown(peakOf([point("a", 3), point("b", 9), point("c", 9), point("d", null)]))).toBe(
+      'Peak: <time datetime="b">b</time>, 9',
     );
-    expect(peakOf([point("a", null)])).toBe("No data in this range");
+    expect(shown(peakOf([point("a", null)]))).toBe("No data in this range");
     expect(
-      peakOfSeries([
-        { points: [point("a", 5), point("b", 1)] },
-        { points: [point("a", 1), point("b", 7)] },
-      ]),
-    ).toBe("Peak: b, 8");
-    expect(peakOfSeries([{ points: [point("a", null)] }])).toBe("No data in this range");
+      shown(
+        peakOfSeries([
+          { points: [point("a", 5), point("b", 1)] },
+          { points: [point("a", 1), point("b", 7)] },
+        ]),
+      ),
+    ).toBe('Peak: <time datetime="b">b</time>, 8');
+    expect(shown(peakOfSeries([{ points: [point("a", null)] }]))).toBe("No data in this range");
   });
 
   test("R83: each chart carries the plot bounds, a guide that is not displayed and one table row per bucket for the readout", async () => {
@@ -119,7 +121,9 @@ describe("the readout, the filter and the range script", () => {
     }
     // The Traffic chart: 30 daily buckets, 30 rows; before and change are read from the row.
     const traffic = found[0] ?? "";
-    expect(count(traffic, /<tr><th scope="row">\d{4}-\d{2}-\d{2}<\/th>/g)).toBe(30);
+    expect(
+      count(traffic, /<tr><th scope="row"><time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time><\/th>/g),
+    ).toBe(30);
     expect(traffic).toContain('<th scope="col" data-read="before">Period before</th>');
     expect(traffic).toContain('<th scope="col" data-read="change">Change</th>');
     // A bar chart: one bar per row.
@@ -138,7 +142,11 @@ describe("the readout, the filter and the range script", () => {
     for (const card of cards(await body())) {
       const heads = [...card.matchAll(/<th scope="col"( data-read="([^"]*)")?[^>]*>/g)].slice(1);
       const marks = heads.map((h) => h[2]);
-      const rows = [...card.matchAll(/<tr><th scope="row">([^<]*)<\/th>(.*?)<\/tr>/g)];
+      const rows = [
+        ...card.matchAll(
+          /<tr><th scope="row">(?:<time[^>]*>)?([^<]*)(?:<\/time>)?<\/th>(.*?)<\/tr>/g,
+        ),
+      ];
       expect(rows.length).toBeGreaterThan(0);
       const marked = marks.some((m) => m !== undefined);
       if (card.includes('class="bar seg')) {

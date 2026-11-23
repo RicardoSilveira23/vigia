@@ -1,4 +1,5 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
+import { timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import {
@@ -172,7 +173,7 @@ export function renderTable(input: {
 <caption>${input.caption}</caption>
 <thead><tr><th scope="col">${input.period}</th><th scope="col">${input.measure}</th></tr></thead>
 <tbody>
-${input.points.map((p) => html`<tr><th scope="row">${p.label}</th><td>${format(p)}</td></tr>\n`)}</tbody>
+${input.points.map((p) => html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${format(p)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }
@@ -289,7 +290,7 @@ export function renderSeriesTable(input: {
 <caption>${input.caption}</caption>
 <thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}<th scope="col" data-read="total">${plain("total")}</th></tr></thead>
 <tbody>
-${first.map((p, i) => html`<tr><th scope="row">${p.label}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td>${total(i)}</td></tr>\n`)}</tbody>
+${first.map((p, i) => html`<tr><th scope="row">${timeAs(p.key, p.label)}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td>${total(i)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }
@@ -563,7 +564,7 @@ export function renderComparisonTable(input: {
           p.partial || before.partial,
         );
     }
-    return html`<tr><th scope="row">${p.label}</th><td>${format(p)}</td><td>${earlier}</td><td>${change}</td></tr>\n`;
+    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${format(p)}</td><td>${earlier}</td><td>${change}</td></tr>\n`;
   });
   return html`<div class="scroll">
 <table>
@@ -576,19 +577,22 @@ ${rows}</tbody>
 }
 
 /** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */
-export function peakOf(points: readonly Point[], format: Format = formatPoint): string {
+export function peakOf(points: readonly Point[], format: Format = formatPoint): SafeHtml {
   let best: Point | null = null;
   for (const p of points) {
     if (p.pending || p.value === null) continue;
     if (best === null || p.value > (best.value ?? 0)) best = p;
   }
-  return best === null ? NO_RANGE_DATA : `Peak: ${best.label}, ${format(best)}`;
+  return best === null
+    ? html`${NO_RANGE_DATA}`
+    : html`Peak: ${timeAs(best.key, best.label)}, ${format(best)}`;
 }
 
 /** R84: for a stacked chart, the bucket whose segments add up to the most. */
-export function peakOfSeries(series: readonly { readonly points: readonly Point[] }[]): string {
+export function peakOfSeries(series: readonly { readonly points: readonly Point[] }[]): SafeHtml {
   const first = series[0]?.points ?? [];
   let best: {
+    readonly key: string;
     readonly label: string;
     readonly sum: number;
     readonly marks: [boolean, boolean];
@@ -600,13 +604,14 @@ export function peakOfSeries(series: readonly { readonly points: readonly Point[
     const sum = live.reduce((total, p) => total + (p.value ?? 0), 0);
     if (best === null || sum > best.sum)
       best = {
+        key: head.key,
         label: head.label,
         sum,
         marks: [live.some((p) => p.estimate), live.some((p) => p.partial)],
       };
   }
-  if (best === null) return NO_RANGE_DATA;
-  return `Peak: ${best.label}, ${formatValue(best.sum, best.marks[0], best.marks[1])}`;
+  if (best === null) return html`${NO_RANGE_DATA}`;
+  return html`Peak: ${timeAs(best.key, best.label)}, ${formatValue(best.sum, best.marks[0], best.marks[1])}`;
 }
 
 export const NO_RANGE_DATA = "No data in this range";
@@ -619,7 +624,7 @@ export const NO_RANGE_DATA = "No data in this range";
 export function renderChartCard(input: {
   /** Heading and any lines under it; null when the section has them. */
   readonly heading?: SafeHtml | null;
-  readonly readout: string;
+  readonly readout: string | SafeHtml;
   readonly chart: SafeHtml;
   readonly legend?: SafeHtml | null;
   readonly table: SafeHtml;
@@ -627,7 +632,10 @@ export function renderChartCard(input: {
    * R136, R138: the terms the card shows and a builder's caveats; the marks its chart and figures
    * show are added to them. The disclosure follows the figures.
    */
-  readonly explain?: { readonly terms: readonly TermKey[]; readonly notes?: readonly string[] };
+  readonly explain?: {
+    readonly terms: readonly TermKey[];
+    readonly notes?: readonly (string | SafeHtml)[];
+  };
 }): SafeHtml {
   const explain =
     input.explain === undefined
@@ -637,7 +645,7 @@ export function renderChartCard(input: {
           scan: `${input.chart}${input.table}`,
         });
   return html`<div class="chart-card">
-${input.heading ?? null}<p class="chart-readout" aria-live="polite" data-served="${input.readout}">${input.readout}</p>
+${input.heading ?? null}<p class="chart-readout" aria-live="polite">${input.readout}</p>
 ${input.chart}
 ${input.legend ?? null}<details>
 <summary>Figures</summary>

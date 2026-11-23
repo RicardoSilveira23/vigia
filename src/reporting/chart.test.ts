@@ -89,8 +89,12 @@ describe("chart", () => {
     expect(table).toContain("<caption>Visits per day</caption>");
     expect(table).toContain('<th scope="col">Visits</th>');
     expect(table.match(/<tr><th scope="row">/g)).toHaveLength(4);
-    expect(table).toContain('<th scope="row">2024-01-03</th><td>no data</td>');
-    expect(table).toContain('<th scope="row">2024-01-02</th><td>0</td>');
+    expect(table).toContain(
+      '<th scope="row"><time datetime="2024-01-03">2024-01-03</time></th><td>no data</td>',
+    );
+    expect(table).toContain(
+      '<th scope="row"><time datetime="2024-01-02">2024-01-02</time></th><td>0</td>',
+    );
     expect(table).toContain("<td>~20 (estimate)</td>");
   });
 

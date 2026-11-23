@@ -15,7 +15,7 @@ export const EXPLAIN_SUMMARY = "What is this?";
  */
 export function renderExplain(
   keys: readonly TermKey[],
-  options: { readonly notes?: readonly string[]; readonly scan?: string } = {},
+  options: { readonly notes?: readonly (string | SafeHtml)[]; readonly scan?: string } = {},
 ): SafeHtml | null {
   const notes = options.notes ?? [];
   const marks = options.scan === undefined ? [] : marksIn(options.scan);

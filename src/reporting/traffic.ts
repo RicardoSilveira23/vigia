@@ -28,6 +28,7 @@ import {
   serverErrorShare,
   siteStatus,
 } from "./checks";
+import { daySpan, momentSpan, timeAs } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { marksIn, renderExplain } from "./explain";
@@ -269,7 +270,7 @@ function series(
   resolution: Resolution,
   points: readonly Point[],
   term: TermKey,
-  note: string,
+  note: string | SafeHtml,
 ): SafeHtml {
   return html`${renderChartCard({
     heading: html`<h3>${measure}</h3>
@@ -416,7 +417,7 @@ function zoneSection(
       resolution,
       points,
       m.term,
-      `These totals, one per ${NOUN[resolution]}, are for the whole zone, not for one site. They cover the days from ${from} up to, not including, ${stop}, before per-site figures begin.`,
+      html`These totals, one per ${NOUN[resolution]}, are for the whole zone, not for one site. They cover the days ${daySpan(from, dayOf(new Date(Date.parse(`${stop}T00:00:00Z`) - DAY_MS)))}, before per-site figures begin.`,
     );
   });
   return html`<section id="zone">
@@ -441,7 +442,7 @@ export function earliestOf(
 }
 
 function renderEntry(entry: Entry, query: OkQuery): SafeHtml {
-  return html`<li><a href="${tabHref(sitePath(entry.site), query, "health")}">${renderStateMark(entry.state, entry.check.word)}<span class="look-site">${entry.site}</span><span class="look-text">${entry.check.sentence}</span></a></li>
+  return html`<li><a href="${tabHref(sitePath(entry.site), query, "health")}">${renderStateMark(entry.state, entry.check.word)}<span class="look-site">${entry.site}</span><span class="look-text">${entry.check.sentenceMarkup}</span></a></li>
 `;
 }
 
@@ -589,16 +590,23 @@ function siteRow(
   return { site, estimate: estimate || t.previousEstimate, checks, terms, markup };
 }
 
-/** One line: the dates of the range and of the one before it; hourly ranges also give the hour. */
-export function rangeDates(range: ResolvedRange): string {
+/**
+ * R96: one line: the dates of the range and, when there is one, of the one before it, and nothing
+ * else ("24 Oct to 22 Nov 2026, compared with 24 Sep to 23 Oct 2026"). Hourly ranges give the hour
+ * too. Each date is one `time` element that does not break across lines.
+ */
+export function rangeDates(range: ResolvedRange): SafeHtml {
   const hourly = range.resolution === "hour";
-  const label = (date: Date) =>
-    hourly ? `${hourIso(date).slice(0, 10)} ${hourIso(date).slice(11, 16)}` : dayOf(date);
-  const last = hourly ? HOUR_MS : 1;
-  const span = (r: { start: Date; end: Date }) =>
-    `${label(r.start)} to ${label(new Date(r.end.getTime() - last))}`;
-  const before = range.previous === null ? "no preceding range" : span(range.previous);
-  return `${span(range)} (UTC), against ${before}`;
+  const span = (r: { start: Date; end: Date }) => {
+    // Hours are given when the range does not begin and end at midnight.
+    const whole = r.start.getTime() % DAY_MS === 0 && r.end.getTime() % DAY_MS === 0;
+    return hourly && !whole
+      ? momentSpan(hourIso(r.start), hourIso(new Date(r.end.getTime() - HOUR_MS)))
+      : daySpan(dayOf(r.start), dayOf(new Date(r.end.getTime() - 1)));
+  };
+  return range.previous === null
+    ? span(range)
+    : html`${span(range)}, compared with ${span(range.previous)}`;
 }
 
 const NO_PRECEDING_LINE = "There is no preceding range to compare page views with.";
@@ -740,16 +748,16 @@ function figureOf(
 type Tile = (typeof TILES)[number];
 
 /** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */
-function peakLine(points: readonly Point[], tile: Tile): string {
+function peakLine(points: readonly Point[], tile: Tile): SafeHtml {
   let best: Point | null = null;
   for (const p of points) {
     if (p.pending || p.value === null) continue;
     if (best === null || p.value > (best.value ?? 0)) best = p;
   }
-  if (best === null) return "No data in this range";
+  if (best === null) return html`No data in this range`;
   const f = figureOf(tile.key, best.value, best.estimate, best.partial);
   const noun = tile.noun === "" ? "" : ` ${tile.noun}`;
-  return `Peak: ${best.label}, ${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
+  return html`Peak: ${timeAs(best.key, best.label)}, ${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
 }
 
 interface TileFigures {
@@ -872,12 +880,11 @@ export function renderTrafficTab(
     ),
   );
   const markup = html`<section id="traffic">
-<h2>${plain("traffic")}</h2>
 <ul class="tiles">
 ${tiles}</ul>
 ${renderExplain([...figures.map((f) => f.tile.term), "change"], { scan: String(tiles) })}
 ${renderChartCard({
-  heading: html`<h3>${title}</h3>
+  heading: html`<h2>${title}</h2>
 `,
   readout: peakLine(shown, chosen.tile),
   chart: renderLineChart({

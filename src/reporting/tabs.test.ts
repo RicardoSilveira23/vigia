@@ -188,7 +188,7 @@ test("R67: the Health tab has one card per check and its label carries the worst
   const by = Object.fromEntries(cards.map((c) => [c[1], text(c[2] ?? "")]));
   // The cards read the rating the status line reads: name, word, figure, what it counts, more.
   expect(by.errors).toStartWith("Server errors Bad 2.0%");
-  expect(by.errors).toContain("Peak 2.0% on 2023-12-17");
+  expect(by.errors).toContain("Peak 2.0% on 17 Dec 2023");
   expect(by.blocked).toStartWith("Stopped by security rules Warning 6.0%");
   expect(by.blocked).toContain("requests stopped by security rules in the range");
   expect(by.speed).toStartWith("Loading speed Warning 3.20 s");
@@ -202,7 +202,7 @@ test("R67: the Health tab has one card per check and its label carries the worst
   const other = await get(B, "?tab=health");
   expect(text(other)).toContain("Served by Cloudflare Warning 40.0%");
   expect(text(other)).toContain("Lowest day: 40.0% on");
-  expect(text(other)).toContain("First hour without data: 2024-01-02 04:00");
+  expect(text(other)).toContain("First hour without data: 2 Jan 2024, 04:00 UTC");
   // The label carries the worst state mark and the count as text, on every tab.
   const label = (page: string) => /<a [^>]*>Health[\s\S]*?<\/a>/.exec(tabBar(page))?.[0] ?? "";
   for (const tab of TABS) {
@@ -307,7 +307,7 @@ test("R67: the cache series reaches the current day on a range that starts mid-d
   seed(A, { cached: 80, todayCached: 10 });
   for (const range of ["24h", "7d"]) {
     const body = await get(A, `?range=${range}&tab=health`);
-    expect(text(body)).toContain("Lowest day: 10.0% on 2024-01-15");
+    expect(text(body)).toContain("Lowest day: 10.0% on 15 Jan 2024");
   }
 });
 
@@ -321,5 +321,5 @@ test("R67: a complete day with nothing blocked is a zero in the Blocked series, 
 test("R67: the last successful run reads as a date and minutes", async () => {
   seedAll();
   const body = text(await get(CLEAN, "?tab=health"));
-  expect(body).toMatch(/Last successful run: \d{4}-\d{2}-\d{2} \d{2}:\d{2} /);
+  expect(body).toMatch(/Last successful run: \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC /);
 });

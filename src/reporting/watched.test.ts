@@ -52,7 +52,9 @@ function tables(markup: string): string[][][] {
     .slice(1)
     .map((t) =>
       [...t.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-        [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) => c[1] ?? ""),
+        [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
+          (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
+        ),
       ),
     );
 }

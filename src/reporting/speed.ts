@@ -479,7 +479,7 @@ export function renderSpeed(
   const summed =
     window.due === 0
       ? "No whole UTC day of this range has ended yet, so the figures on how requests were served and on speed in readers' browsers hold nothing. Data sent and the share served by Cloudflare are built from hours and show those that have ended."
-      : `The figures on how requests were served and on speed in readers' browsers add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+      : null;
   const buckets = bucketSections(store, site, range, now);
   const status = cacheStatusSection(store, site, window);
   const vitals = vitalsSection(store, site, range, now, window);
@@ -487,7 +487,12 @@ export function renderSpeed(
     estimate: buckets.estimate || status.estimate || vitals.estimate,
     markup: html`<section id="speed">
 <h2>${plain("speedAndCache")}</h2>
-<p>${summed}</p>
+${
+  summed === null
+    ? null
+    : html`<p>${summed}</p>
+`
+}
 </section>
 ${buckets.markup}
 ${status.markup}

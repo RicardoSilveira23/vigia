@@ -70,8 +70,10 @@ describe("status page", () => {
     fx.run({ dataset: "daily_paths", reason: "LCP unavailable: the plan does not provide it" });
     const { response, body } = await get("/status");
     expect(response.status).toBe(200);
-    expect(body).toContain("2024-01-15T12:00:00.000Z");
-    expect(body).toContain("2024-01-15T13:00:00.000Z: limits discovery: rate limited");
+    expect(body).toContain('<time datetime="2024-01-15T12:00Z">15 Jan 2024, 12:00 UTC</time>');
+    expect(body).toContain(
+      '<time datetime="2024-01-15T13:00Z">15 Jan 2024, 13:00 UTC</time>: limits discovery: rate limited',
+    );
     expect(body).toContain("LCP unavailable: the plan does not provide it");
   });
 
@@ -98,8 +100,12 @@ describe("status page", () => {
     );
     const { body } = await get("/status");
     expect(body).toContain("3 missing hours in 2 ranges");
-    expect(body).toContain("example.com: 2024-01-12T05:00:00Z to 2024-01-12T06:00:00Z (2)");
-    expect(body).toContain("example.com: 2024-01-13T00:00:00Z to 2024-01-13T00:00:00Z (1)");
+    expect(body).toContain(
+      'example.com: <time datetime="2024-01-12T05:00Z">12 Jan 2024, 05:00 UTC</time> to <time datetime="2024-01-12T06:00Z">12 Jan 2024, 06:00 UTC</time> (2)',
+    );
+    expect(body).toContain(
+      'example.com: <time datetime="2024-01-13T00:00Z">13 Jan 2024, 00:00 UTC</time> to <time datetime="2024-01-13T00:00Z">13 Jan 2024, 00:00 UTC</time> (1)',
+    );
     expect(body).not.toContain("and 0 earlier");
   });
 
@@ -128,7 +134,9 @@ describe("status page", () => {
     const { body } = await get("/status");
     const shown = escapeHtml(HOSTILE);
     expect(shown).toBe("&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;&lt;/title&gt;���");
-    expect(body).toContain(`2024-01-15T12:00:00.000Z: ${shown}`);
+    expect(body).toContain(
+      `<time datetime="2024-01-15T12:00Z">15 Jan 2024, 12:00 UTC</time>: ${shown}`,
+    );
     expect(body).toContain(`<dd>${shown}</dd>`);
     expect(body).toContain(`<li>${shown}: `);
     expect(body).not.toContain("<script");
@@ -411,19 +419,23 @@ describe("parameters", () => {
       for (const path of ["/", "/site/example.com"]) {
         const { response, body } = await get(`${path}?range=${range}`);
         expect(response.status).toBe(200);
-        if (path === "/") {
-          expect(body).toContain("(UTC), against ");
-          expect(body).toContain(`<option value="${range}" selected>`);
-        } else expect(body).toContain(`Range: ${range}`);
+        // R96: a range with a preceding range names it; the range all has none. The range took
+        // effect when its option is the selected one.
+        if (range !== "all") expect(body).toContain(", compared with ");
+        else expect(body).not.toContain(", compared with ");
+        expect(body).toContain(`<option value="${range}" selected>`);
+        if (path !== "/") expect(body).toContain('<p class="dates">');
       }
     }
     const custom = await get("/site/blog.example.com?range=custom&from=2024-01-01&to=2024-01-31");
     expect(custom.response.status).toBe(200);
-    expect(custom.body).toContain("Range: custom, 2024-01-01 to 2024-01-31");
-    expect((await get("/?from=2024-01-01&to=2024-01-31")).body).toContain(
-      "2024-01-01 to 2024-01-31 (UTC), against ",
+    expect(custom.body).toContain(
+      '<time datetime="2024-01-01">1 Jan</time> to <time datetime="2024-01-31">31 Jan 2024</time>, compared with ',
     );
-    expect((await get("/site/example.com")).body).toContain("Range: 30d");
+    expect((await get("/?from=2024-01-01&to=2024-01-31")).body).toContain(
+      '<time datetime="2024-01-01">1 Jan</time> to <time datetime="2024-01-31">31 Jan 2024</time>, compared with ',
+    );
+    expect((await get("/site/example.com")).body).not.toContain("Range: ");
   });
 });
 

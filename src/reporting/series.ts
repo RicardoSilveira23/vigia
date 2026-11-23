@@ -1,6 +1,7 @@
 // Plain functions: no I/O. Buckets stored rows into points; a bucket with no row is a gap, not zero (R39).
 import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { formatHourBucket, formatMonth, formatWeekday } from "./dates";
 import type { Resolution, Span } from "./range";
 import { plain } from "./terms";
 
@@ -36,8 +37,18 @@ export function keyLength(resolution: Resolution): number {
   return KEY_LENGTH[resolution];
 }
 
-function labelOf(key: string, resolution: Resolution): string {
-  return resolution === "hour" ? `${key.slice(0, 10)} ${key.slice(11, 16)}` : key;
+/**
+ * R140: a bucket as a reader writes it: "Wed 11 Nov, 18:00", "Wed 11 Nov", "Nov 2026". The year
+ * follows a day or an hour when the buckets of a chart reach into more than one year.
+ */
+export function labelOf(key: string, resolution: Resolution, withYear = false): string {
+  if (resolution === "hour") return formatHourBucket(key, withYear);
+  return resolution === "day" ? formatWeekday(key, withYear) : formatMonth(key);
+}
+
+/** Whether the buckets from `start` up to, not including, `end` lie in more than one year. */
+export function spansYears(span: Span): boolean {
+  return span.start.getUTCFullYear() !== new Date(span.end.getTime() - 1).getUTCFullYear();
 }
 
 /** Every bucket key from `start` up to, not including, `end`, oldest first. */
@@ -110,6 +121,7 @@ export function buildPoints(
   const prefixes = new Set([...estimateDays].map((d) => d.slice(0, length)));
   const limit =
     dueEnd === undefined ? span.end : new Date(Math.min(span.end.getTime(), dueEnd.getTime()));
+  const withYear = spansYears(span);
   return bucketKeys(span, resolution).map((key) => {
     const value = values.get(key);
     const cut = resolution === "month" && monthIsCut(key, span);
@@ -118,7 +130,7 @@ export function buildPoints(
     const stored = hours?.get(key);
     return {
       key,
-      label: labelOf(key, resolution),
+      label: labelOf(key, resolution, withYear),
       value: value === undefined ? null : value,
       estimate: prefixes.has(key.slice(0, length)),
       partial:

@@ -135,3 +135,16 @@ export async function getTabs(
   if (first === undefined) throw new Error("no tab named");
   return { response: first, body };
 }
+
+/**
+ * A page with each bucket row head written as its ISO form (the `datetime` of its `time` element,
+ * an hour as `YYYY-MM-DD HH:MM`), so a test can key a row by its bucket. The reader's form of a
+ * label is asserted by the R140 tests.
+ */
+export function isoRowHeads(body: string): string {
+  return body.replace(
+    /<th scope="row"><time datetime="([^"]*)">[^<]*<\/time><\/th>/g,
+    (_, iso: string) =>
+      `<th scope="row">${iso.replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z$/, "$1 $2")}</th>`,
+  );
+}

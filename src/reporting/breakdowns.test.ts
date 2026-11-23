@@ -40,6 +40,11 @@ async function get(path = `/site/${SITE}`) {
   return getTabs(fx.handler(), path, ["traffic", "pages", "visitors"]);
 }
 
+/** The text of a page: its tags removed. */
+function textOf(markup: string): string {
+  return markup.replace(/<[^>]*>/g, "");
+}
+
 function section(markup: string, id: string): string {
   return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
@@ -321,17 +326,17 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
-  test("R40: the lists say they add up whole UTC days", async () => {
+  test("R97: the lists say which complete days they cover", async () => {
     const { body } = await get();
-    expect(body).toContain("whole UTC days, 2023-12-17 up to, not including, 2024-01-14");
+    expect(textOf(body)).toContain("Lists cover complete days: 17 Dec 2023 to 13 Jan 2024");
   });
 
-  test("R40: a 24h range says that no whole day is due yet and a 7d range names the days summed", async () => {
+  test("R97: a 24h range says that no whole day is due yet and a 7d range names the complete days covered", async () => {
     const day = await get(`/site/${SITE}?range=24h`);
     expect(day.body).toContain("No whole UTC day of this range has ended yet");
-    expect(day.body).not.toContain("whole UTC days,");
+    expect(day.body).not.toContain("Lists cover complete days");
     const week = await get(`/site/${SITE}?range=7d`);
-    expect(week.body).toContain("whole UTC days, 2024-01-08 up to, not including, 2024-01-14");
+    expect(textOf(week.body)).toContain("Lists cover complete days: 8 Jan to 13 Jan 2024");
   });
 
   test("R39: a missing day before yesterday is not hidden by a complete yesterday", async () => {
@@ -403,7 +408,7 @@ describe("Pages, referrers and countries", () => {
     // Parsed: the row header holds text only; the stored string opened no element.
     let elements = 0;
     await new HTMLRewriter()
-      .on("th[scope=row] *", {
+      .on("th[scope=row] :not(time)", {
         element() {
           elements++;
         },

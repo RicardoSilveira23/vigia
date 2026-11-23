@@ -78,11 +78,11 @@ describe("rating", () => {
       collection: { missing: 26, first: "2026-11-03 04:00" },
     });
     expect(worst.map((c) => c.sentence)).toEqual([
-      "Server errors are 0.6% of requests, peaking at 6.1% on 2024-01-04",
+      "Server errors are 0.6% of requests, peaking at 6.1% on 4 Jan 2024",
       "Requests stopped by security rules are high at 5.3%",
       "Pages are slow to load: 3.20 s",
       "Share served by Cloudflare is low at 41.2%",
-      "No data for 26 hours, from 2026-11-03 04:00",
+      "No data for 26 hours, from 3 Nov 2026, 04:00 UTC",
     ]);
     expect(worst.map((c) => c.word)).toEqual([
       "Warning",
@@ -91,15 +91,15 @@ describe("rating", () => {
       "Warning",
       "Warning",
     ]);
-    expect(rate({ status: errorDays(61) }, "errors").sentence).toContain("6.1% on 2024-01-04");
+    expect(rate({ status: errorDays(61) }, "errors").sentence).toContain("6.1% on 4 Jan 2024");
     expect(rate({ status: errorDays(30) }, "errors").sentence).toBe(
-      "Server errors peaked at 3.0% on 2024-01-04",
+      "Server errors peaked at 3.0% on 4 Jan 2024",
     );
     expect(rate({ speed: { median: 4.5 } }, "speed").word).toBe("Bad");
     expect(rate({}, "errors").word).toBe("Good");
     expect(
       rate({ collection: { missing: 1, first: "2024-01-01 04:00" } }, "collection").sentence,
-    ).toBe("No data for 1 hour, from 2024-01-01 04:00");
+    ).toBe("No data for 1 hour, from 1 Jan 2024, 04:00 UTC");
   });
 
   test("R59: an unavailable dataset or fewer than 200 requests reads not measured and is not listed", () => {

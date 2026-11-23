@@ -1,4 +1,5 @@
 import type { Clock } from "../collection/clock";
+import { timeKey, timeMoment } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderPage } from "./layout";
 import { GAP_SOURCES, type GapReport, type ReportingStore } from "./read-store";
@@ -69,7 +70,7 @@ function gapsView(gaps: GapReport | null): SafeHtml {
   return html`${empty}
 ${gaps.missing} missing ${unit}s in ${gaps.ranges} ${gaps.ranges === 1 ? "range" : "ranges"}
 <ul>
-${gaps.shown.map((range) => html`<li>${range.scope}: ${range.from} to ${range.to} (${range.count})</li>\n`)}
+${gaps.shown.map((range) => html`<li>${range.scope}: ${timeKey(range.from)} to ${timeKey(range.to)} (${range.count})</li>\n`)}
 </ul>
 ${more > 0 ? html`<p>and ${more} earlier</p>` : null}`;
 }
@@ -81,12 +82,12 @@ function datasetView(status: DatasetStatus): SafeHtml {
 ${never ? html`<p>No run recorded yet.</p>` : null}
 <dl>
 <dt>${plain("lastSuccess")}</dt>
-<dd>${status.lastSuccess ?? "none"}</dd>
+<dd>${status.lastSuccess === null ? "none" : timeMoment(status.lastSuccess)}</dd>
 <dt>${plain("lastFailure")}</dt>
 <dd>${
     status.lastFailure === null
       ? "none"
-      : html`${status.lastFailure.endedAt}: ${truncateReason(status.lastFailure.reason ?? "no reason recorded")}`
+      : html`${timeMoment(status.lastFailure.endedAt)}: ${truncateReason(status.lastFailure.reason ?? "no reason recorded")}`
   }</dd>
 <dt>${plain("gaps")}</dt>
 <dd>${gapsView(status.gaps)}</dd>
@@ -97,7 +98,7 @@ ${never ? html`<p>No run recorded yet.</p>` : null}
 `;
 }
 
-/** R47. Times are UTC ISO strings. */
+/** R47, R140: times are UTC ISO strings, written as a reader would, with the ISO form in `datetime`. */
 export function renderStatus(model: StatusModel): SafeHtml {
   return renderPage(
     "Status",

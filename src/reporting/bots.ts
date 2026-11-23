@@ -304,7 +304,7 @@ export function renderBlocked(
   const summed =
     window.due === 0
       ? "No whole UTC day of this range has ended yet, so there is nothing to show below."
-      : `The figures below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+      : null;
   const rules = ruleSection(store, site, range, now, window);
   const blockedPaths = pathSection(store, site, window, {
     id: "blocked-paths",
@@ -319,7 +319,12 @@ export function renderBlocked(
     estimate: rules.estimate || blockedPaths.estimate,
     markup: html`<section id="bots">
 <h2>${plain("botsAndBlocked")}</h2>
-<p>${summed}</p>
+${
+  summed === null
+    ? null
+    : html`<p>${summed}</p>
+`
+}
 </section>
 ${rules.markup}
 ${blockedPaths.markup}`,
