@@ -6,6 +6,7 @@ import { DAY_MS } from "../collection/window";
 import { filterMark } from "./chart";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import {
   type Comparison,
   compareSite,
@@ -18,7 +19,7 @@ import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { isPagePath } from "./rules";
 import { changeClass, formatValue, NOT_LISTED } from "./series";
-import { plain } from "./terms";
+import { plain, type TermKey } from "./terms";
 
 export { NOT_LISTED };
 
@@ -41,6 +42,8 @@ interface View {
   readonly browserDataset: string;
   readonly edgeLabel: string;
   readonly browserLabel: string;
+  /** The entries of the table of terms the list shows besides its figure heads: heading and row head. */
+  readonly terms: readonly TermKey[];
 }
 
 /** The stored lists the Pages list is built from, and the one that ranks it. */
@@ -63,6 +66,7 @@ const VIEWS: readonly View[] = [
     browserDataset: "browser_paths",
     edgeLabel: plain("viewsCloudflare"),
     browserLabel: plain("viewsBrowser"),
+    terms: ["pages", "path"],
   },
   {
     id: "referrers",
@@ -73,6 +77,7 @@ const VIEWS: readonly View[] = [
     browserDataset: "browser_referrers",
     edgeLabel: "",
     browserLabel: plain("viewsBrowser"),
+    terms: ["referrers", "referrerHost"],
   },
   {
     id: "countries",
@@ -83,6 +88,7 @@ const VIEWS: readonly View[] = [
     browserDataset: "browser_countries",
     edgeLabel: plain("requests"),
     browserLabel: plain("viewsBrowser"),
+    terms: ["countries", "country"],
   },
 ];
 
@@ -285,13 +291,7 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
       ? null
       : html`<tr><th scope="row">other</th>${figures(result.other.edge, result.other.browser)}${changes?.other ?? null}</tr>\n`;
   const listed = result.rows.length > 0 || other !== null;
-  return {
-    estimate: estimate || (listed && (changes?.estimate ?? false)),
-    markup: html`<section id="${view.id}">
-<h2>${view.title}</h2>
-${notes.map((n) => html`<p>${n}</p>\n`)}${
-  listed
-    ? html`<div class="scroll"${filterMark(view.title, rows.length + (other === null ? 0 : 1))}>
+  const table = html`<div class="scroll"${filterMark(view.title, rows.length + (other === null ? 0 : 1))}>
 <table>
 <caption>${view.title} for ${site}, up to ${TOP_LIMIT}</caption>
 <thead><tr><th scope="col">${view.label}</th>${columns.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
@@ -299,7 +299,23 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}${
 ${rows}${other}</tbody>
 </table>
 </div>
-`
+`;
+  const explain = renderExplain(
+    [
+      ...view.terms,
+      ...(hasEdge ? [view.id === "countries" ? "requests" : "viewsCloudflare"] : []),
+      ...(hasBrowser ? ["viewsBrowser"] : []),
+      ...(changes === null ? [] : ["change"]),
+    ] as TermKey[],
+    { scan: String(table) },
+  );
+  return {
+    estimate: estimate || (listed && (changes?.estimate ?? false)),
+    markup: html`<section id="${view.id}">
+<h2>${view.title}</h2>
+${notes.map((n) => html`<p>${n}</p>\n`)}${
+  listed
+    ? html`${explain === null ? null : html`${explain}\n`}${table}`
     : html`<p>${NO_DATA_NOTE}</p>\n`
 }</section>`,
   };

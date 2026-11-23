@@ -16,6 +16,7 @@ import {
 } from "./chart";
 import { readFigures } from "./check-figures";
 import {
+  ALL_CLEAR,
   type Check,
   type Entry,
   lcpText,
@@ -29,6 +30,7 @@ import {
 } from "./checks";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
+import { marksIn, renderExplain } from "./explain";
 import {
   candidates,
   compareSite,
@@ -77,7 +79,7 @@ import {
 } from "./series";
 import { formatBytes } from "./speed";
 import { renderStateMark } from "./state-mark";
-import { periodHead, plain } from "./terms";
+import { periodHead, plain, type TermKey } from "./terms";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -88,20 +90,38 @@ const TILES: readonly {
   readonly name: MeasureName;
   readonly key: MeasureKey;
   readonly label: string;
+  /** The entry of the table of terms that names it. */
+  readonly term: TermKey;
   /** What one unit is called in the readout line; bytes carry their unit in the figure. */
   readonly noun: string;
 }[] = [
-  { name: "visits", key: "visits", label: plain("visits"), noun: "visits" },
-  { name: "views", key: "pageViews", label: plain("pageViews"), noun: "page views" },
-  { name: "requests", key: "requests", label: plain("requests"), noun: "requests" },
-  { name: "bytes", key: "bytes", label: plain("bytes"), noun: "" },
+  { name: "visits", key: "visits", label: plain("visits"), term: "visits", noun: "visits" },
+  {
+    name: "views",
+    key: "pageViews",
+    label: plain("pageViews"),
+    term: "pageViews",
+    noun: "page views",
+  },
+  {
+    name: "requests",
+    key: "requests",
+    label: plain("requests"),
+    term: "requests",
+    noun: "requests",
+  },
+  { name: "bytes", key: "bytes", label: plain("bytes"), term: "bytes", noun: "" },
 ];
 
 const ZONE_MEASURES = [
-  { key: "requests", label: plain("requests") },
-  { key: "pageViews", label: plain("pageViews") },
-  { key: "uniques", label: plain("uniques") },
-] as const;
+  { key: "requests", label: plain("requests"), term: "requests" },
+  { key: "pageViews", label: plain("pageViews"), term: "pageViews" },
+  { key: "uniques", label: plain("uniques"), term: "uniques" },
+] as const satisfies readonly {
+  readonly key: string;
+  readonly label: string;
+  readonly term: TermKey;
+}[];
 
 /** The named ranges of the range choice: "Last 30 days" ends now, "30 days" ends on an end day. */
 const RANGE_LINKS = [
@@ -248,6 +268,8 @@ function series(
   measure: string,
   resolution: Resolution,
   points: readonly Point[],
+  term: TermKey,
+  note: string,
 ): SafeHtml {
   return html`${renderChartCard({
     heading: html`<h3>${measure}</h3>
@@ -267,6 +289,7 @@ function series(
       measure,
       points,
     }),
+    explain: { terms: [term, "zoneSection", "utc"], notes: [note] },
   })}
 `;
 }
@@ -392,11 +415,12 @@ function zoneSection(
       m.label,
       resolution,
       points,
+      m.term,
+      `These totals, one per ${NOUN[resolution]}, are for the whole zone, not for one site. They cover the days from ${from} up to, not including, ${stop}, before per-site figures begin.`,
     );
   });
   return html`<section id="zone">
 <h2>${plain("zoneSection")}</h2>
-<p>These totals, one per ${NOUN[resolution]}, are for the whole zone, not for one site. They cover the days from ${from} up to, not including, ${stop}, before per-site figures begin.</p>
 ${charts}</section>`;
 }
 
@@ -430,8 +454,26 @@ function renderNeedsLook(entries: readonly Entry[], query: OkQuery): SafeHtml {
   }
   const shown = entries.slice(0, SHOWN_ENTRIES);
   const rest = entries.slice(SHOWN_ENTRIES);
+  // The terms the entries show: each state word, and a name from the table only where an entry's
+  // sentence spells it.
+  const named: readonly TermKey[] = [
+    "errors",
+    "blocked",
+    "speed",
+    "cache",
+    "cacheShare",
+    "collection",
+  ];
+  const terms: TermKey[] = [
+    "needsLook",
+    ...entries.flatMap((e) => [
+      e.state,
+      ...named.filter((k) => e.check.sentence.toLowerCase().includes(plain(k).toLowerCase())),
+    ]),
+  ];
   return html`<section id="needs-a-look">
 <h2>${plain("needsLook")}</h2>
+${renderExplain(terms)}
 <ul class="looks">
 ${shown.map((e) => renderEntry(e, query))}</ul>
 ${
@@ -450,6 +492,8 @@ interface SiteRow {
   readonly site: string;
   readonly estimate: boolean;
   readonly checks: readonly Check[];
+  /** The terms the row shows: its state words and the marks of its figures. */
+  readonly terms: readonly TermKey[];
   readonly markup: SafeHtml;
 }
 
@@ -536,7 +580,13 @@ function siteRow(
 <span class="c-lcp">${labelled(plain("speed"), lcp)}</span>
 </a></li>
 `;
-  return { site, estimate: estimate || t.previousEstimate, checks, markup };
+  const status = siteStatus(checks);
+  const terms: TermKey[] = [
+    status.state ?? "notMeasured",
+    ...(status.text === ALL_CLEAR ? (["allClear"] as const) : []),
+    ...marksIn(String(markup)),
+  ];
+  return { site, estimate: estimate || t.previousEstimate, checks, terms, markup };
 }
 
 /** One line: the dates of the range and of the one before it; hourly ranges also give the hour. */
@@ -617,7 +667,8 @@ ${inner}</div></li>
   return {
     estimate: shown.some((e) => estimateOf(e.comparison)),
     markup: html`<section id="path-changes">
-${heading}<ul class="changes">
+${heading}${renderExplain(["largestChanges", "path", "site", "pageViews", "change"], { scan: rows.join("") })}
+<ul class="changes">
 ${rows}</ul>
 </section>
 `,
@@ -650,6 +701,19 @@ ${estimateNote(estimate)}${
     ? null
     : html`<section id="sites">
 <h2>${plain("sites")}</h2>
+${renderExplain([
+  "sites",
+  "site",
+  "status",
+  "visits",
+  "change",
+  "pageViews",
+  "requests",
+  "errors",
+  "speed",
+  ...rows.flatMap((r) => r.terms),
+])}
+
 <ul class="sites">
 <li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-status">${plain("status")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span><span class="c-series">${plain("visits")} per ${NOUN[range.resolution]}</span><span class="c-pv">${plain("pageViews")}</span><span class="c-req">${plain("requests")}</span><span class="c-err">${plain("errors")}</span><span class="c-lcp">${plain("speed")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
@@ -797,10 +861,21 @@ export function renderTrafficTab(
   const bytes = chosen.tile.key === "bytes";
   const text = bytes ? formatBytes : formatNumber;
   const format = (p: Point) => formatPointWith(p, text);
+  const tiles = figures.map((f) =>
+    renderTile(
+      f,
+      t,
+      range,
+      site,
+      tabHref(path, query, query.tab, f.tile.name),
+      f.tile.name === query.measure,
+    ),
+  );
   const markup = html`<section id="traffic">
 <h2>${plain("traffic")}</h2>
 <ul class="tiles">
-${figures.map((f) => renderTile(f, t, range, site, tabHref(path, query, query.tab, f.tile.name), f.tile.name === query.measure))}</ul>
+${tiles}</ul>
+${renderExplain([...figures.map((f) => f.tile.term), "change"], { scan: String(tiles) })}
 ${renderChartCard({
   heading: html`<h3>${title}</h3>
 `,
@@ -823,6 +898,7 @@ ${renderChartCard({
     previous,
     format,
   }),
+  explain: { terms: [chosen.tile.term, "thisPeriod", "periodBefore", "change", "utc"] },
 })}
 </section>`;
   return { markup, estimate };

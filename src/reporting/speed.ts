@@ -14,10 +14,11 @@ import {
 import { dueEnd } from "./due";
 import { emptyNote, NOT_DUE_NOTE, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore, VitalsDay } from "./read-store";
 import { buildPoints, formatPointWith, formatValue, type Point } from "./series";
-import { codeLabel, periodHead, plain, withTerm } from "./terms";
+import { cacheStatusTerm, codeLabel, periodHead, plain, type TermKey, withTerm } from "./terms";
 
 export const NO_VITALS_NOTE =
   "No browser-measured data has been stored for this site (it may have no browser-analytics tag).";
@@ -70,6 +71,8 @@ export function median(values: readonly number[]): number | null {
 
 interface Metric {
   readonly id: string;
+  /** The entry of the table of terms that names the metric. */
+  readonly term: TermKey;
   /** The heading: the plain name, with the technical term in brackets where there is one. */
   readonly label: string;
   /** The plain name alone. */
@@ -90,6 +93,7 @@ const millis = (v: number) => `${Math.round(v)} ms`;
 export const METRICS: readonly Metric[] = [
   {
     id: "lcp",
+    term: "speed",
     runLabel: "LCP",
     label: withTerm("speed"),
     name: plain("speed"),
@@ -100,6 +104,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     id: "inp",
+    term: "responsiveness",
     runLabel: "INP",
     label: withTerm("responsiveness"),
     name: plain("responsiveness"),
@@ -110,6 +115,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     id: "cls",
+    term: "visualStability",
     runLabel: "CLS",
     label: withTerm("visualStability"),
     name: plain("visualStability"),
@@ -120,6 +126,7 @@ export const METRICS: readonly Metric[] = [
   },
   {
     id: "page-load",
+    term: "pageLoad",
     runLabel: "page load time",
     label: withTerm("pageLoad"),
     name: plain("pageLoad"),
@@ -201,7 +208,6 @@ function bucketSections(
     estimate,
     markup: html`<section id="bytes">
 <h2>${withTerm("bytes")}</h2>
-<p>Data sent to visitors, one bar per ${noun}, from stored hours summed per ${noun}. Decimal units: 1 kB is 1,000 bytes; the chart axis is drawn in ${BYTE_UNITS[unit]?.name ?? "B"}, and each figure in the table is written in its own unit.</p>
 ${renderChartCard({
   readout: peakOf(bytes, bytesFormat),
   chart: renderChart({
@@ -218,11 +224,16 @@ ${renderChartCard({
     points: bytes,
     format: bytesFormat,
   }),
+  explain: {
+    terms: ["bytes", "utc"],
+    notes: [
+      `Decimal units: 1 kB is 1,000 bytes; the chart axis is drawn in ${BYTE_UNITS[unit]?.name ?? "B"}, and each figure in the table is written in its own unit.`,
+    ],
+  },
 })}
 </section>
 <section id="cache-ratio">
 <h2>${withTerm("cacheShare")}</h2>
-<p>Cached requests over all requests, as a percentage, one bar per ${noun}. A ${noun} with no requests has no ratio and shows as a gap.</p>
 ${renderChartCard({
   readout: peakOf(ratio, ratioFormat),
   chart: renderChart({
@@ -240,6 +251,12 @@ ${renderChartCard({
     points: ratio,
     format: ratioFormat,
   }),
+  explain: {
+    terms: ["cacheShare", "utc"],
+    ...(ratio.some((p) => p.value === null && !p.pending)
+      ? { notes: [`A ${noun} with no requests has no share and shows as no data.`] }
+      : {}),
+  },
 })}
 </section>`,
   };
@@ -276,6 +293,30 @@ function cacheStatusSection(store: ReportingStore, site: string, window: Window)
   }
   const total = listed.reduce((sum, r) => sum + r.requests, 0);
   const cell = (n: number) => formatValue(n, estimate, partial);
+  const table = html`<div class="scroll">
+<table>
+<caption>Requests by how they were served for ${site}</caption>
+<thead><tr><th scope="col">${plain("cacheStatus")}</th><th scope="col">${plain("requests")}</th><th scope="col">${plain("share")}</th></tr></thead>
+<tbody>
+${listed.map(
+  (
+    r,
+  ) => html`<tr><th scope="row">${ownLabel(r.label)}</th><td>${cell(r.requests)}</td><td>${percent(r.requests, total, estimate, partial)}</td></tr>
+`,
+)}</tbody>
+</table>
+</div>
+`;
+  const statusTerms = result.rows.flatMap((r) => {
+    const key = cacheStatusTerm(r.value);
+    return key === undefined ? [] : [key];
+  });
+  const explain = renderExplain(
+    ["cacheStatuses", "cacheStatus", "requests", "share", ...statusTerms],
+    {
+      scan: String(table),
+    },
+  );
   return {
     estimate,
     markup: html`<section id="cache-status">
@@ -287,15 +328,7 @@ ${
 }${
   listed.length === 0
     ? html`<p>${NO_DATA_NOTE}</p>\n`
-    : html`<div class="scroll">
-<table>
-<caption>Requests by how they were served for ${site}</caption>
-<thead><tr><th scope="col">${plain("cacheStatus")}</th><th scope="col">${plain("requests")}</th><th scope="col">${plain("share")}</th></tr></thead>
-<tbody>
-${listed.map((r) => html`<tr><th scope="row">${ownLabel(r.label)}</th><td>${cell(r.requests)}</td><td>${percent(r.requests, total, estimate, partial)}</td></tr>\n`)}</tbody>
-</table>
-</div>
-`
+    : html`${explain === null ? null : html`${explain}\n`}${table}`
 }</section>`,
   };
 }
@@ -393,7 +426,7 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
         ? ""
         : `, with the published good threshold of ${m.threshold.label.slice(6)} as a line`;
     return html`<h3>${m.label}</h3>
-${m.threshold === null ? html`<p>${NO_THRESHOLD_NOTE}</p>\n` : null}${renderChartCard({
+${renderChartCard({
   readout: peakOf(points, format),
   chart: renderChart({
     title,
@@ -403,7 +436,27 @@ ${m.threshold === null ? html`<p>${NO_THRESHOLD_NOTE}</p>\n` : null}${renderChar
     axis: m.text,
     ...(m.threshold === null ? {} : { threshold: m.threshold }),
   }),
-  table: renderTable({ caption: title, period, measure: plain("percentile75"), points, format }),
+  table: renderTable({
+    caption: title,
+    period,
+    measure: plain(m.id === "cls" ? "percentile75Stable" : "percentile75"),
+    points,
+    format,
+  }),
+  explain: {
+    terms: [
+      m.term,
+      "webVitals",
+      m.id === "cls" ? "percentile75Stable" : "percentile75",
+      "utc",
+      ...(m.threshold === null ? [] : (["good"] as const)),
+    ],
+    notes: [
+      ...(m.id === "cls" ? [] : [UNIT_NOTE]),
+      ...(m.threshold === null ? [NO_THRESHOLD_NOTE] : []),
+      ...(resolution === "month" ? [MONTH_NOTE] : []),
+    ],
+  },
 })}
 `;
   });
@@ -411,7 +464,6 @@ ${m.threshold === null ? html`<p>${NO_THRESHOLD_NOTE}</p>\n` : null}${renderChar
     estimate,
     markup: html`<section id="vitals">
 <h2>${withTerm("webVitals")}</h2>
-<p>What visitors' browsers measured, one bar per ${resolution}; each figure is one that 3 in 4 visits were at least as fast as. ${UNIT_NOTE}${resolution === "month" ? ` ${MONTH_NOTE}` : ""}</p>
 ${blocks}</section>`,
   };
 }

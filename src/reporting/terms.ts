@@ -187,6 +187,12 @@ export const TERMS = {
     explanation:
       "Three out of four visits were at least this fast, so one slow visit does not spoil the figure.",
   },
+  percentile75Stable: {
+    name: "3 in 4 visits were at least this stable",
+    term: "75th percentile",
+    explanation:
+      "Three out of four visits were at least this steady, so one jumpy visit does not spoil the figure.",
+  },
 
   // The cache share and each cache status.
   cacheShare: {
@@ -484,12 +490,15 @@ export const TERMS = {
   status: { name: "Status", explanation: "The worst rating among the checks of a site." },
   change: { name: "Change", explanation: "How much a figure moved against the period before." },
   share: { name: "Share", explanation: "The part of the total that a row makes up." },
-  total: { name: "Total", explanation: "All the rows above added together." },
+  total: {
+    name: "Total",
+    explanation: "All the figures of a row, or of a column, added together.",
+  },
   outcome: { name: "Outcome", explanation: "How a request ended." },
   path: { name: "Path", explanation: "The part of a web address after the site's name." },
   referrerHost: { name: "Referrer host", explanation: "The website a reader came from." },
   country: { name: "Country", explanation: "The country a request came from." },
-  userAgent: { name: "User agent", explanation: "The name a browser, robot or tool gave." },
+  userAgent: { name: "Name given", explanation: "The name a browser, robot or tool gave." },
   cacheStatus: { name: "Served how", explanation: "How a request was answered." },
   kind: { name: "Kind", explanation: "Which of the kinds of visitor a row belongs to." },
 } as const satisfies Readonly<Record<string, Term>>;
@@ -546,6 +555,11 @@ const CACHE_STATUS_TERMS: Readonly<Record<string, TermKey>> = {
   dynamic: "cacheDynamic",
   bypass: "cacheBypass",
 };
+
+/** The entry for a cache status Cloudflare reports; undefined for an unknown one. */
+export function cacheStatusTerm(code: string): TermKey | undefined {
+  return Object.hasOwn(CACHE_STATUS_TERMS, code) ? CACHE_STATUS_TERMS[code] : undefined;
+}
 
 /** A status class's plain name without its code, for a chart reading; an unknown code as itself. */
 export function statusClassName(code: string): string {

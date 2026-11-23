@@ -11,6 +11,7 @@ import {
   renderLineChart,
 } from "./chart";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import { pathChangeText } from "./path-changes";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, ValueDay } from "./read-store";
@@ -25,14 +26,18 @@ import {
   NOT_LISTED,
   type Point,
 } from "./series";
-import { periodHead, plain } from "./terms";
+import { periodHead, plain, type TermKey } from "./terms";
 import { NOUN } from "./traffic";
 
 /** The two stored sources of a path, in the order of the Pages list's columns. */
 const SOURCES = [
-  { name: "path", label: plain("viewsCloudflare") },
-  { name: "browser_path", label: plain("viewsBrowser") },
-] as const;
+  { name: "path", label: plain("viewsCloudflare"), term: "viewsCloudflare" },
+  { name: "browser_path", label: plain("viewsBrowser"), term: "viewsBrowser" },
+] as const satisfies readonly {
+  readonly name: string;
+  readonly label: string;
+  readonly term: TermKey;
+}[];
 
 export const NO_PATH_DATA = "This path has no data.";
 export const NO_PATH_LISTED =
@@ -258,7 +263,7 @@ export function renderPathView(
       sum.complete < window.due,
       kept.length < window.due,
     );
-    return [{ sum, then, tile }];
+    return [{ sum, then, tile, term: source.term }];
   });
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
   const noun = NOUN[resolution];
@@ -287,6 +292,7 @@ ${heading}
 <p>${summed}</p>
 ${range.resolution === "hour" ? html`<p>${DAILY_NOTE}</p>\n` : null}<ul class="tiles">
 ${tiles.map((t) => t.tile)}</ul>
+${renderExplain([...tiles.map((t) => t.term), "change"], { scan: tiles.map((t) => String(t.tile)).join("") })}
 ${renderChartCard({
   heading: html`<h3>${title}</h3>
 `,
@@ -309,6 +315,7 @@ ${renderChartCard({
     previous,
     format,
   }),
+  explain: { terms: [SOURCES[ranking].term, "thisPeriod", "periodBefore", "change", "utc"] },
 })}
 </section>`;
   return { markup, estimate };
