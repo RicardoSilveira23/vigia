@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { SCRIPT_PATH } from "./assets";
+import { SCRIPT, SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
 import { TOP_LIMIT } from "./breakdowns";
 import { FILTER_ROWS, peakOf, peakOfSeries, READ_NAME } from "./chart";
@@ -229,5 +229,132 @@ describe("the readout, the filter and the range script", () => {
     expect(SCRIPT_PATH).toBe("/assets/vigia.js");
     const old = fx.handler()(request("/assets/hover.js"));
     expect(old.status).toBe(404);
+  });
+});
+
+describe("keys", () => {
+  type Key = { key: string } & Partial<
+    Record<"ctrlKey" | "metaKey" | "altKey" | "shiftKey" | "defaultPrevented" | "repeat", boolean>
+  >;
+
+  /** A target the script's `closest` asks about: it matches when it is one of `kinds`. */
+  const target = (...kinds: string[]) => ({
+    isContentEditable: kinds.includes("contenteditable"),
+    closest: (selector: string) => (kinds.some((kind) => selector.includes(kind)) ? {} : null),
+  });
+
+  /** SCRIPT run against a small stand-in for the document: the range control and its keydown listener. */
+  function run(hrefs: { earlier: string | null; later: string | null }) {
+    const visited: string[] = [];
+    const submitted: string[] = [];
+    const options = ["", "24h", "7d", "30d", "90d", "12m", "all"].map((value) => ({
+      value,
+      disabled: value === "",
+    }));
+    const select = {
+      value: "30d",
+      options,
+      form: {
+        requestSubmit: () => submitted.push(select.value),
+        querySelectorAll: () => [],
+      },
+      addEventListener: () => {},
+    };
+    const link = (href: string | null) => ({
+      getAttribute: () => href,
+      click: () => visited.push(href ?? ""),
+    });
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const document = {
+      querySelectorAll: (selector: string) => (selector.includes("form select") ? [select] : []),
+      querySelector: (selector: string) =>
+        selector.includes("form select")
+          ? select
+          : link(selector.includes(".earlier") ? hrefs.earlier : hrefs.later),
+      addEventListener: (name: string, listener: (event: unknown) => void) => {
+        listeners[name] = listener;
+      },
+      activeElement: null,
+    };
+    new Function("document", SCRIPT)(document);
+    const press = (event: Key, where: unknown = target()) => {
+      let prevented = false;
+      listeners.keydown?.({
+        ...event,
+        target: where,
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      return prevented;
+    };
+    return { press, visited, submitted };
+  }
+
+  test("R101: arrow keys step and digits choose a range, except with a modifier or inside a field, select or chart", async () => {
+    // The selectors the script uses are in the served pages.
+    seedAll();
+    const overview = await fx.handler()(request("/")).text();
+    const site = await body();
+    for (const markup of [overview, site]) {
+      expect(markup).toContain('<nav aria-label="Range">');
+      expect(markup).toContain('class="step earlier"');
+      expect(markup).toContain('class="step later"');
+      expect(markup).toMatch(/<nav aria-label="Range">.*?<form[^>]*>.*?<select name="range"/s);
+    }
+    expect(site).toContain("data-plot-left");
+
+    const page = run({ earlier: "/?range=30d&end=2023-12-16", later: null });
+    // Arrows follow the step links; an inert step does nothing.
+    expect(page.press({ key: "ArrowLeft" })).toBe(true);
+    expect(page.visited).toEqual(["/?range=30d&end=2023-12-16"]);
+    expect(page.press({ key: "ArrowRight" })).toBe(false);
+    expect(page.visited).toHaveLength(1);
+    const later = run({ earlier: null, later: "/?range=7d" });
+    expect(later.press({ key: "ArrowLeft" })).toBe(false);
+    expect(later.press({ key: "ArrowRight" })).toBe(true);
+    expect(later.visited).toEqual(["/?range=7d"]);
+    // Digits 1 to 6 choose the named ranges in the select's order, skipping the hidden Custom option.
+    for (const [digit, range] of [
+      ["1", "24h"],
+      ["2", "7d"],
+      ["3", "30d"],
+      ["4", "90d"],
+      ["5", "12m"],
+      ["6", "all"],
+    ]) {
+      expect(page.press({ key: digit as string })).toBe(true);
+      expect(page.submitted.at(-1)).toBe(range as string);
+    }
+    expect(page.submitted).toHaveLength(6);
+    // Other keys do nothing.
+    for (const key of ["0", "7", "a", "Enter", "ArrowUp"]) expect(page.press({ key })).toBe(false);
+    expect(page.submitted).toHaveLength(6);
+    expect(page.visited).toHaveLength(1);
+    // A modifier, or a key another handler already took, does nothing.
+    for (const held of [
+      "ctrlKey",
+      "metaKey",
+      "altKey",
+      "shiftKey",
+      "defaultPrevented",
+      "repeat",
+    ] as const) {
+      expect(page.press({ key: "ArrowLeft", [held]: true })).toBe(false);
+      expect(page.press({ key: "3", [held]: true })).toBe(false);
+    }
+    // Focus in a field, a select, an editable element or a chart does nothing.
+    for (const where of [
+      target("input"),
+      target("textarea"),
+      target("select"),
+      target("contenteditable"),
+      target("svg[data-plot-left]"),
+    ]) {
+      expect(page.press({ key: "ArrowLeft" }, where)).toBe(false);
+      expect(page.press({ key: "2" }, where)).toBe(false);
+    }
+    expect(page.submitted).toHaveLength(6);
+    expect(page.visited).toHaveLength(1);
   });
 });

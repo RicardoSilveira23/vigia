@@ -90,13 +90,12 @@ main > section ~ p + p { margin-top: 4px; }
 
 /* R76: earlier, the range choice and later keep one box on every range; an inert step has the same box. */
 .range-control { margin: 16px 0 8px; }
-nav[aria-label="Range"] { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "pick pick" "earlier later"; gap: 8px; }
-nav[aria-label="Range"] form { grid-area: pick; display: flex; align-items: center; gap: 8px; }
+nav[aria-label="Range"] { display: flex; align-items: center; gap: 8px; }
+nav[aria-label="Range"] form { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
 nav[aria-label="Range"] select { flex: 1 1 0; min-width: 0; }
 nav[aria-label="Range"] button { flex: none; }
-a.step { justify-content: center; padding: 0 12px; border: 1px solid var(--line2); border-radius: 8px; text-decoration: none; white-space: nowrap; }
-a.step.earlier { grid-area: earlier; }
-a.step.later { grid-area: later; }
+a.step { flex: none; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line2); border-radius: 8px; text-decoration: none; }
+a.step svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 a.step[href]:hover { background: var(--hover); }
 a.step:not([href]) { color: var(--muted); border-style: dashed; cursor: default; }
 .range-control summary { display: flex; align-items: center; min-height: 44px; padding: 0 12px; margin: 0 -12px; color: var(--muted); font-size: 13px; cursor: pointer; }
@@ -316,7 +315,8 @@ section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin
 @media (min-width: 700px) {
   section .chart-readout { height: 40px; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  nav[aria-label="Range"] { grid-template-columns: 176px auto 176px; grid-template-areas: "earlier pick later"; justify-content: start; }
+  nav[aria-label="Range"] { justify-content: flex-start; }
+  nav[aria-label="Range"] form { flex: none; }
   nav[aria-label="Range"] select { flex: none; width: 192px; }
   .range-control details label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
   .range-control details button { flex: none; }
@@ -449,4 +449,27 @@ for (const select of document.querySelectorAll('nav[aria-label="Range"] form sel
   for (const button of form.querySelectorAll("button")) button.hidden = true;
   select.addEventListener("change", () => form.requestSubmit());
 }
+
+document.addEventListener("keydown", (event) => {
+  if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const where = event.target ?? document.activeElement;
+  if (where && (where.isContentEditable || where.closest?.('input, textarea, select, [contenteditable], svg[data-plot-left]'))) return;
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    const step = document.querySelector('nav[aria-label="Range"] a.step.' + (event.key === "ArrowLeft" ? "earlier" : "later"));
+    const href = step && step.getAttribute("href");
+    if (!href) return;
+    event.preventDefault();
+    step.click();
+    return;
+  }
+  if (!/^[1-6]$/.test(event.key)) return;
+  const select = document.querySelector('nav[aria-label="Range"] form select');
+  if (!select || typeof select.form.requestSubmit !== "function") return;
+  const named = [...select.options].filter((option) => !option.disabled);
+  const option = named["123456".indexOf(event.key)];
+  if (!option) return;
+  event.preventDefault();
+  select.value = option.value;
+  select.form.requestSubmit();
+});
 `;

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS } from "../collection/window";
+import { CSS } from "./assets";
 import { type RangeTarget, resolveRange, stepRange } from "./range";
 import { parseQuery } from "./rules";
 import { seedTraffic } from "./seed";
@@ -45,6 +46,9 @@ function step(search: string, direction: "earlier" | "later", earliest: Date | n
 
 const control = (body: string) =>
   /<div class="range-control">[\s\S]*?<\/details>\n<\/div>/.exec(body)?.[0] ?? "";
+/** The markup of an inert step: no address, an arrow drawn inline and a hidden name. */
+const inert = (direction: "earlier" | "later") =>
+  `<a class="step ${direction}" aria-disabled="true"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="${direction === "earlier" ? "M12 4 6 10l6 6" : "M8 4l6 6-6 6"}"/></svg><span class="visually-hidden">${direction === "earlier" ? "Earlier" : "Later"} period</span></a>`;
 const hrefs = (markup: string) => [...markup.matchAll(/href="([^"]*)"/g)].map((m) => m[1] ?? "");
 
 describe("range with an end day", () => {
@@ -143,15 +147,15 @@ describe("earlier and later", () => {
 
     // On the page the inert link is the same element without an address.
     const now = (await get("/")).body;
-    expect(now).toContain('<a class="step later" aria-disabled="true">Later period</a>');
-    expect(now).toContain('<a class="step earlier" href="/?range=30d&amp;end=2023-12-16">');
+    expect(now).toContain(inert("later"));
+    expect(now).toContain('<a class="step earlier" href="/?range=30d&amp;end=2023-12-16"><svg');
     const all = (await get("/site/example.com?range=all")).body;
-    expect(all).toContain('<a class="step earlier" aria-disabled="true">Earlier period</a>');
-    expect(all).toContain('<a class="step later" aria-disabled="true">Later period</a>');
+    expect(all).toContain(inert("earlier"));
+    expect(all).toContain(inert("later"));
     const oldest = (await get("/site/example.com?range=30d&end=2023-06-30")).body;
-    expect(oldest).toContain('<a class="step earlier" aria-disabled="true">Earlier period</a>');
+    expect(oldest).toContain(inert("earlier"));
     expect(oldest).toContain(
-      '<a class="step later" href="/site/example.com?range=30d&amp;end=2023-07-30">',
+      '<a class="step later" href="/site/example.com?range=30d&amp;end=2023-07-30"><svg',
     );
   });
 });
@@ -311,7 +315,9 @@ describe("the range control", () => {
   test("R87: range, earlier and later work as links and GET forms", async () => {
     const page = (await get("/site/example.com?tab=pages")).body;
     const nav = control(page);
-    expect(nav).toMatch(/<a class="step earlier" href="[^"]+">Earlier period<\/a>/);
+    expect(nav).toMatch(
+      /<a class="step earlier" href="[^"]+"><svg[^>]*>.*?<\/svg><span class="visually-hidden">Earlier period<\/span><\/a>/,
+    );
     expect(nav).toContain('<form method="get" action="/site/example.com">');
     expect(nav).toContain('<select name="range" aria-label="Range">');
     expect(nav).toContain('<button type="submit">Show</button>');
@@ -329,5 +335,54 @@ describe("the range control", () => {
     const ending = control((await get("/?range=30d&end=2023-12-20")).body);
     expect(ending).toContain('<option value="30d" selected>30 days</option>');
     expect(ending).toContain('<option value="24h">24 hours</option>');
+  });
+
+  test("R99: the range control is one row with the custom dates in a disclosure below", async () => {
+    const nav = control((await get("/site/example.com")).body);
+    const at = (needle: string) => nav.indexOf(needle);
+    expect(at('<nav aria-label="Range">')).toBeGreaterThan(-1);
+    expect(at('class="step earlier"')).toBeGreaterThan(at('<nav aria-label="Range">'));
+    expect(at('<form method="get"')).toBeGreaterThan(at('class="step earlier"'));
+    expect(at('class="step later"')).toBeGreaterThan(at('<select name="range"'));
+    expect(at("</nav>")).toBeGreaterThan(at('class="step later"'));
+    expect(at("<details>")).toBeGreaterThan(at("</nav>"));
+    // Earlier, the form and later are the three direct children of the nav, and the nav holds nothing else.
+    const row = nav.slice(at("<nav"), at("</nav>"));
+    expect(row.match(/<form/g)).toHaveLength(1);
+    expect(row.match(/<a /g)).toHaveLength(2);
+    expect(row).not.toContain("<details");
+    // The row is a flex row at every width; no breakpoint puts a step or the form on a second row.
+    expect(CSS).toContain('nav[aria-label="Range"] { display: flex; align-items: center;');
+    for (const rule of CSS.split(String.fromCharCode(10)).filter((line) =>
+      line.includes(`nav[aria-label="Range"]`),
+    ))
+      expect(rule).not.toMatch(/grid-template|flex-wrap|flex-direction: column/);
+    expect(CSS).toContain("width: 44px; height: 44px; padding: 0;");
+    expect(CSS).toContain('nav[aria-label="Range"] form { flex: 1 1 0; min-width: 0;');
+    expect(CSS).toContain('nav[aria-label="Range"] select { flex: 1 1 0; min-width: 0;');
+  });
+
+  test("R100: the step controls are named Earlier period and Later period and are inert as R71 says", async () => {
+    const live = control((await get("/site/example.com?range=30d&end=2023-12-20")).body);
+    for (const [direction, name] of [
+      ["earlier", "Earlier period"],
+      ["later", "Later period"],
+    ] as const) {
+      const link =
+        new RegExp(`<a class="step ${direction}" href="[^"]+">(.*?)</a>`).exec(live)?.[1] ?? "";
+      expect(link).toMatch(/^<svg [^>]*aria-hidden="true" focusable="false">/);
+      expect(link).toContain(`<span class="visually-hidden">${name}</span>`);
+      // The only text is the name: the arrow is a drawn path, not a character.
+      expect(link.replace(/<svg.*?<[/]svg>/, "").replace(/<[^>]*>/g, "")).toBe(name);
+    }
+    // Inert: the same element, no address, marked disabled, named the same way.
+    const now = control((await get("/")).body);
+    expect(now).toContain(inert("later"));
+    expect(now).not.toMatch(/<a class="step later"[^>]*href/);
+    const all = control((await get("/?range=all")).body);
+    expect(all).toContain(inert("earlier"));
+    expect(all).toContain(inert("later"));
+    expect(CSS).toContain("a.step:not([href]) { color: var(--muted); border-style: dashed;");
+    expect(CSS).toContain("a.step[href]:hover");
   });
 });
