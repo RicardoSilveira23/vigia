@@ -147,6 +147,7 @@ function pathPoints(
     const base = {
       key,
       label: labelOf(key, resolution, withYear),
+      tick: labelOf(key, resolution),
       estimate: false,
       partial: false,
     } as const;

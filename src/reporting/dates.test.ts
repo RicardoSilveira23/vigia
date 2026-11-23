@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { startPreview } from "../preview";
 import { PREVIEW_SITES } from "../preview-seed";
 import { CSS } from "./assets";
+import { renderChart, renderTable } from "./chart";
 import {
   daySpan,
   formatDay,
@@ -18,6 +19,7 @@ import {
   timeDay,
 } from "./dates";
 import { seedTraffic } from "./seed";
+import { buildPoints } from "./series";
 import { type Fixture, fixture, request, SITES } from "./test-support";
 
 const TAGS = /<[^>]*>/g;
@@ -166,6 +168,20 @@ describe("the formatter", () => {
       await preview.stop();
     }
   }, 180_000);
+
+  test("R140: axis ticks leave the year out when a chart spans two years", () => {
+    const span = { start: new Date("2025-12-28T00:00:00Z"), end: new Date("2026-01-04T00:00:00Z") };
+    const points = buildPoints(span, "hour", new Map([["2026-01-01T12:00:00Z", 5]]), new Set());
+    const svg = renderChart({ title: "Visits", description: "Bars.", points }).toString();
+    const ticks = [...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((m) => m[1] ?? "");
+    expect(ticks.length).toBeGreaterThan(0);
+    for (const tick of ticks) expect(tick).not.toMatch(/\b20\d{2}\b/);
+    expect(ticks).toContain("Sun 28 Dec, 00:00");
+    const table = renderTable({ caption: "Visits", period: "Hour", measure: "Visits", points });
+    expect(String(table)).toMatch(
+      /<th scope="row"><time [^>]*>Sun 28 Dec 2025, 00:00<\/time><\/th>/,
+    );
+  });
 
   test("R140: a date never breaks across lines", () => {
     expect(CSS).toContain("time { white-space: nowrap; }");

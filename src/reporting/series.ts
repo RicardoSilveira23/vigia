@@ -9,6 +9,8 @@ export interface Point {
   /** `2024-01-15T03:00:00Z`, `2024-01-15` or `2024-01`. */
   readonly key: string;
   readonly label: string;
+  /** R140: the bucket as an axis tick writes it, never with the year; the label is used when absent. */
+  readonly tick?: string;
   /** Null: nothing stored for this bucket. */
   readonly value: number | null;
   /** R41: a sampled day lies in this bucket. */
@@ -131,6 +133,7 @@ export function buildPoints(
     return {
       key,
       label: labelOf(key, resolution, withYear),
+      tick: labelOf(key, resolution),
       value: value === undefined ? null : value,
       estimate: prefixes.has(key.slice(0, length)),
       partial:

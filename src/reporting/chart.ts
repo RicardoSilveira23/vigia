@@ -146,7 +146,7 @@ export function renderChart(input: {
   const xLabel = (point: Point | undefined, x: number, anchor: string) =>
     point === undefined
       ? null
-      : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
+      : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.tick ?? point.label}</text>\n`;
   return html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
@@ -224,7 +224,7 @@ export function renderSeriesChart(input: {
   const xLabel = (point: Point | undefined, x: number, anchor: string) =>
     point === undefined
       ? null
-      : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
+      : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.tick ?? point.label}</text>\n`;
   return html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
@@ -514,7 +514,7 @@ export function renderLineChart(input: {
   const xLabel = (point: Point | undefined, at: number, anchor: string) =>
     point === undefined
       ? null
-      : html`<text x="${at}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.label}</text>\n`;
+      : html`<text x="${at}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.tick ?? point.label}</text>\n`;
   const path = (cls: string, d: string) =>
     d === "" ? null : html`<path class="${cls}" d="${d}" />\n`;
   return html`<svg class="line-chart" role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
