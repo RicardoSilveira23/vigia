@@ -119,8 +119,8 @@ describe("a site narrowed to one path", () => {
     expect(table.find((r) => r[0] === "2024-01-14")?.[1]).toBe("not yet collected");
     expect(table.length - 1).toBe(30);
     // Only this path: not the other one, and not the list.
-    // The drawings hold coordinates, which are not figures.
-    const written = view.replace(/<svg[\s\S]*?<\/svg>/g, " ");
+    // Only the geometry of the drawings is removed (positions, sizes, heights of the marks); labels and figures stay.
+    const written = view.replace(/ (?:x|y|x1|x2|y1|y2|cx|cy|r|d|width|height|data-y)="[^"]*"/g, "");
     expect(written).not.toContain("/b");
     expect(written).not.toContain("99");
     expect(written).not.toContain("77");
@@ -152,7 +152,18 @@ describe("a site narrowed to one path", () => {
     const table = rows(view);
     expect(table.find((r) => r[0] === "2023-06")?.[1]).toBe("30");
     // January 2024 is running and holds 13 due days.
-    expect(table.find((r) => r[0] === "2024-01")?.[1]).toBe("13 (partial)");
+    expect(table.find((r) => r[0] === "2024-01")?.[1]).toBe("13 (partial, so far)");
+    // R104: the running month is a hollow marker named so far, with no segment into it.
+    expect(view).toContain('<circle class="marker so-far"');
+  });
+
+  test("R104: the peak in the running month puts the noun before its marks", async () => {
+    seed("path", new Date("2024-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
+    const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
+    const peak = /<p class="chart-readout"[^>]*>([\s\S]*?)<\/p>/.exec(section(body))?.[1] ?? "";
+    expect(peak.replace(/<[^>]*>/g, "")).toMatch(
+      /^Peak: .*, [\d,]+ page views \(partial, so far\)$/,
+    );
   });
 
   test("R68: a sampled day makes the figures estimates on both ranges", async () => {

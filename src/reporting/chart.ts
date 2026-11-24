@@ -71,8 +71,18 @@ function frame(input: {
 }): SafeHtml {
   const write = input.axis === undefined || input.axis === formatNumber ? countAxis : input.axis;
   // R140: a date is a time element with its ISO form, never bare text.
-  const tick = (p: Point | undefined): SafeHtml | null =>
-    p === undefined ? null : timeAs(p.key, p.tick ?? p.label);
+  // R102: a label that carries a time is the date over the time, each kept whole, in one time element.
+  const tick = (p: Point | undefined): SafeHtml | null => {
+    if (p === undefined) return null;
+    const text = p.tick ?? p.label;
+    const at = text.lastIndexOf(", ");
+    return at < 0
+      ? timeAs(p.key, text)
+      : timeAs(
+          p.key,
+          html`<span class="tick-date">${text.slice(0, at)}</span><span class="tick-time">${text.slice(at + 2)}</span>`,
+        );
+  };
   const { points } = input;
   const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
   const last = points.length > 1 ? tick(points[points.length - 1]) : null;
@@ -481,11 +491,13 @@ export function lineItems(
   return items;
 }
 
-/** R104: a figure of the unfinished bucket, written "so far" where it would say partial. */
+/**
+ * R104: a figure of the unfinished bucket says "so far" in its marks: "(so far)", "(partial, so
+ * far)", "(estimate, so far)" or "(estimate, partial, so far)". A stored partial mark is kept.
+ */
 export function soFarText(text: string): string {
-  const partial = `${plain("partial")})`;
-  return text.endsWith(partial)
-    ? `${text.slice(0, -partial.length)}${plain("soFar")})`
+  return /\((?:estimate|partial)[^)]*\)$/.test(text)
+    ? `${text.slice(0, -1)}, ${plain("soFar")})`
     : `${text} (${plain("soFar")})`;
 }
 
@@ -664,7 +676,7 @@ export function renderComparisonTable(input: {
           p.partial || before.partial,
         );
     }
-    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${say(format(p))}</td><td>${earlier}</td><td>${unfinished && change.endsWith(`${plain("partial")})`) ? soFarText(change) : change}</td></tr>\n`;
+    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${say(format(p))}</td><td>${earlier}</td><td>${unfinished && /^~?[+-]?\d/.test(change) ? soFarText(change) : change}</td></tr>\n`;
   });
   return html`<div class="scroll">
 <table>
@@ -717,9 +729,10 @@ export function peakOfSeries(series: readonly { readonly points: readonly Point[
 export const NO_RANGE_DATA = "No data in this range";
 
 /**
- * R83, R84: the wrapper of every chart: the readout line (as served: the peak; the script shows
- * the bucket under the pointer and restores this text), the chart, its legend and its figures
- * inside a disclosure that opens without script.
+ * R83, R84, R105: the wrapper of every chart: the readout line (as served: the peak, on one line that
+ * is cut with an ellipsis; the script writes the bucket under the pointer into it, whole, and
+ * restores the peak), the chart with the same reading beside the bucket, its legend and its
+ * figures inside a disclosure that opens without script.
  */
 export function renderChartCard(input: {
   /** Heading and any lines under it; null when the section has them. */

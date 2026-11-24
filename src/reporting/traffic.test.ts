@@ -367,7 +367,7 @@ describe("gaps, UTC and estimates", () => {
     expect(body).not.toContain('<path class="now partial"');
     expect(count(body, /<circle class="marker so-far"/g)).toBe(1);
     // No vertex of a line with data reaches the baseline, where only a zero sits.
-    expect(now).not.toMatch(/ 192(?=[ L]|$)/);
+    expect(now).not.toMatch(/ 184(?=[ L]|$)/);
     expect(body).toContain('<li><span class="dot k-gap"></span>no data</li>');
     const day = expectedBucket(options, "example.com", "visits", "2024-01-09");
     expect(body).toContain(`<th scope="row">2024-01-09</th><td>${fmt(day)}</td>`);
@@ -653,7 +653,7 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(body).toContain('<li><span class="dot k-open"></span>so far</li>');
     expect(tileText(body, "Visits")).toMatch(/^Visits [\d,]+ \(partial\) Change: /);
     const year = (await get("/site/example.com?range=12m")).body;
-    expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(so far\)<\/td>/);
+    expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial, so far\)<\/td>/);
     // An hour with nothing stored stays a gap.
     const hourly = (await getTraffic("/site/example.com?range=24h")).body;
     // Every hour up to the current one is over, so none is partial.
@@ -1050,6 +1050,39 @@ describe("traffic tab chart", () => {
     expect(readout).toContain('<time datetime="2024-01-15">');
     expect(readout).toMatch(/ visits \(so far\)$/);
     expect(readout).not.toContain("partial");
+  });
+
+  test("R104: hours missed inside the unfinished bucket keep their partial mark beside so far", async () => {
+    seedTraffic(fx.store, base({ missingHours: ["2024-01-15T05:00:00Z", "2024-01-15T06:00:00Z"] }));
+    const day = await getTraffic("/site/example.com?range=30d");
+    // Today is open and also stored partial: both are said, in the value and in its change.
+    expect(day.body).toMatch(
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial, so far\)<\/td><td>[\d,]+<\/td><td>[+-][\d.]+% \(partial, so far\)<\/td>/,
+    );
+    expect(legendWords(day.body)).toEqual(["This period", "Period before", "so far"]);
+    // Both marks are explained.
+    const explained = /<dl data-explanation>[\s\S]*?<\/dl>/g;
+    const terms = (day.body.match(explained) ?? []).join("");
+    expect(terms).toContain("<dt>partial</dt>");
+    expect(terms).toContain("<dt>so far</dt>");
+    // The month of the year view is the same.
+    const year = await getTraffic("/site/example.com?range=12m");
+    expect(year.body).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial, so far\)<\/td>/);
+    // The legend names only forms that are drawn: the open bucket is the so far marker, its partial status is in the text.
+    expect(legendWords(year.body)).not.toContain("partial");
+    // A peak in that bucket says both; a bucket that is open and complete says so far only.
+    fx.close();
+    fx = fixture();
+    seedTraffic(
+      fx.store,
+      base({
+        siteStart: { "example.com": new Date("2024-01-15T00:00:00Z") },
+        missingHours: ["2024-01-15T05:00:00Z", "2024-01-15T06:00:00Z"],
+      }),
+    );
+    const peak = await getTraffic("/site/example.com?range=30d");
+    const readout = /<p class="chart-readout"[^>]*>([\s\S]*?)<\/p>/.exec(peak.body)?.[1] ?? "";
+    expect(readout).toMatch(/ visits \(partial, so far\)$/);
   });
 
   test("R84: with nothing stored in the range the readout says so", async () => {

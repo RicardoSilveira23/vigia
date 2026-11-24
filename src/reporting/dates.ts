@@ -82,7 +82,7 @@ function isoOf(iso: string): string {
 }
 
 /** The element: its text is the reader's form, its `datetime` the ISO form. */
-function wrap(iso: string, text: string): SafeHtml {
+function wrap(iso: string, text: string | SafeHtml): SafeHtml {
   return html`<time datetime="${isoOf(iso)}">${text}</time>`;
 }
 
@@ -102,7 +102,7 @@ export function timeMoment(iso: string): SafeHtml {
 }
 
 /** `<time datetime="2026-11">Nov 2026</time>`, or a text in the given form for a bucket key. */
-export function timeAs(iso: string, text: string): SafeHtml {
+export function timeAs(iso: string, text: string | SafeHtml): SafeHtml {
   return wrap(iso, text);
 }
 

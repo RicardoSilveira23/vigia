@@ -9,6 +9,7 @@ import {
   renderComparisonTable,
   renderLegend,
   renderLineChart,
+  soFarText,
 } from "./chart";
 import { timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
@@ -19,7 +20,7 @@ import type { ReportingStore, ValueDay } from "./read-store";
 import {
   bucketKeys,
   changeClass,
-  expectedHours,
+  finishedCount,
   formatNumber,
   formatPointWith,
   labelOf,
@@ -118,15 +119,8 @@ function changeOf(
  * and is partial when a due day is missing or unlisted, when the span cuts it, or when it is still
  * running at `now` (R39, R41, R69).
  */
-function pathPoints(
-  span: Span,
-  resolution: "day" | "month",
-  days: Days,
-  now: Date,
-  dueDay: string,
-): Point[] {
+function pathPoints(span: Span, resolution: "day" | "month", days: Days, dueDay: string): Point[] {
   const first = floorDay(span.start);
-  const limit = new Date(Math.min(span.end.getTime(), floorHour(now).getTime()));
   const withYear = spansYears({ start: first, end: span.end });
   return bucketKeys({ start: first, end: span.end }, resolution).map((key) => {
     const [from, end] =
@@ -155,28 +149,34 @@ function pathPoints(
     const sum = sumOf(days, due);
     if (sum.complete === 0) return { ...base, value: null, pending: false };
     if (sum.listed === 0) return { ...base, value: null, pending: false, unlisted: true };
-    const open =
-      expectedHours(key, resolution, span.start, span.end) >
-      expectedHours(key, resolution, span.start, limit);
     const cut = resolution === "month" && (from < first.getTime() || end > span.end.getTime());
     return {
       ...base,
       value: sum.total,
       estimate: sum.sampled,
-      partial: resolution === "month" && (sum.listed < due.length || cut || open),
+      partial: resolution === "month" && (sum.listed < due.length || cut),
       pending: false,
     };
   });
 }
 
-function peakLine(points: readonly Point[]): SafeHtml {
+function peakLine(points: readonly Point[], open: number): SafeHtml {
   let best: Point | null = null;
-  for (const p of points) {
+  let at = -1;
+  for (const [i, p] of points.entries()) {
     if (p.pending || p.value === null) continue;
-    if (best === null || p.value > (best.value ?? 0)) best = p;
+    if (best === null || p.value > (best.value ?? 0)) {
+      best = p;
+      at = i;
+    }
   }
   if (best === null) return html`No data in this range`;
-  return html`Peak: ${timeAs(best.key, best.label)}, ${formatPointWith(best, formatNumber)} page views`;
+  // The noun comes before the marks: "4,768 page views (partial, so far)".
+  const figure = formatPointWith(best, formatNumber).replace(
+    /^[^ ]+/,
+    (number) => `${number} page views`,
+  );
+  return html`Peak: ${timeAs(best.key, best.label)}, ${at === open ? soFarText(figure) : figure}`;
 }
 
 function renderTile(
@@ -280,13 +280,17 @@ export function renderPathView(
   const rankedDays = stored[ranking] ?? new Map();
   const label = SOURCES[ranking].label;
   const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
-  const points = pathPoints(range, resolution, rankedDays, now, dueDay);
+  const points = pathPoints(range, resolution, rankedDays, dueDay);
   const previous =
-    range.previous === null
-      ? null
-      : pathPoints(range.previous, resolution, rankedDays, now, dueDay);
+    range.previous === null ? null : pathPoints(range.previous, resolution, rankedDays, dueDay);
   const title = `${label} per ${noun}`;
   const format = (p: Point) => formatPointWith(p, formatNumber);
+  // R104: the bucket that is not over yet, kept apart from a stored partial mark.
+  const open = finishedCount(
+    points,
+    range,
+    new Date(Math.min(range.end.getTime(), floorHour(now).getTime())),
+  );
   const summed =
     window.due === 0
       ? "No whole UTC day of this range has ended yet, so the figures below hold nothing."
@@ -311,7 +315,7 @@ ${renderExplain([...tiles.map((t) => t.term), "change"], { scan: tiles.map((t) =
 ${renderChartCard({
   heading: html`<h3>${title}</h3>
 `,
-  readout: peakLine(points),
+  readout: peakLine(points, open),
   chart: renderLineChart({
     title: `${title} for ${path}`,
     description: `Line chart of ${label.charAt(0).toLowerCase() + label.slice(1)} of ${path}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
@@ -319,8 +323,9 @@ ${renderChartCard({
     previous,
     format,
     axis: formatNumber,
+    open,
   }),
-  legend: html`${renderLegend(lineItems(points, previous))}
+  legend: html`${renderLegend(lineItems(points, previous, open))}
 `,
   table: renderComparisonTable({
     caption: `${title} for ${path}`,
@@ -329,6 +334,7 @@ ${renderChartCard({
     current: points,
     previous,
     format,
+    open,
   }),
   explain: { terms: [SOURCES[ranking].term, "thisPeriod", "periodBefore", "change", "utc"] },
 })}

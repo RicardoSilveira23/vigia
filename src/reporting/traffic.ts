@@ -65,7 +65,7 @@ import {
 import {
   buildPoints,
   changeClass,
-  expectedHours,
+  finishedCount,
   formatNumber,
   formatPointWith,
   formatValue,
@@ -500,16 +500,6 @@ interface SiteRow {
   readonly markup: SafeHtml;
 }
 
-/** The buckets of a series that are over: the unfinished last one is left out of the small series. */
-function finishedCount(points: readonly Point[], range: ResolvedRange, limit: Date): number {
-  const open = points.findIndex(
-    (p) =>
-      expectedHours(p.key, range.resolution, range.start, range.end) >
-      expectedHours(p.key, range.resolution, range.start, limit),
-  );
-  return open < 0 ? points.length : open;
-}
-
 function labelled(label: string, text: string): SafeHtml {
   return html`<span class="visually-hidden">${label}: </span>${text}`;
 }
@@ -870,11 +860,9 @@ export function renderTrafficTab(
   const noun = NOUN[range.resolution];
   const title = `${chosen.tile.label} per ${noun}`;
   const previous = range.previous === null ? null : chosen.previousPoints;
-  // The unfinished last bucket is partial: its figure will still grow.
+  // The unfinished last bucket is kept apart from a stored partial mark: the chart names it "so far".
   const open = finishedCount(chosen.points, range, t.overLimit);
-  const shown = chosen.points.map((p, i) =>
-    i >= open && !p.pending && p.value !== null ? { ...p, partial: true } : p,
-  );
+  const shown = chosen.points;
   const bytes = chosen.tile.key === "bytes";
   const text = bytes ? formatBytes : formatNumber;
   const format = (p: Point) => formatPointWith(p, text);

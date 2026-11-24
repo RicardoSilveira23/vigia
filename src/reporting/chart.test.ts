@@ -266,6 +266,33 @@ describe("labels, axis and unfinished bucket", () => {
     expect(CSS).not.toMatch(/\.axis text|text\.threshold-label/);
   });
 
+  test("R102: an hourly bucket label is its date over its time in one time element, so three fit at 375 px", () => {
+    const hour = (key: string, tick: string): Point => ({
+      ...point(key, 5),
+      key,
+      label: tick,
+      tick,
+    });
+    const markup = chart([
+      hour("2024-01-01T16:00:00Z", "Mon 1 Jan, 16:00"),
+      hour("2024-01-02T04:00:00Z", "Tue 2 Jan, 04:00"),
+      hour("2024-01-02T15:00:00Z", "Tue 2 Jan, 15:00"),
+    ]);
+    const labels = /<div class="x-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
+    expect(labels).toContain(
+      '<span><time datetime="2024-01-01T16:00Z"><span class="tick-date">Mon 1 Jan</span><span class="tick-time">16:00</span></time></span>',
+    );
+    expect(labels.match(/<time /g)).toHaveLength(3);
+    // The date and the time are blocks, each kept whole, so a label is two short lines (about 65 px at 12 px).
+    expect(CSS).toMatch(
+      /\.x-axis \.tick-date, \.x-axis \.tick-time \{[^}]*display: block[^}]*white-space: nowrap/,
+    );
+    // The labels sit in three equal columns of the plot, the first at its left edge and the last at its right edge.
+    expect(CSS).toMatch(/\.x-axis \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+    expect(CSS).toContain(".x-axis > span:nth-child(3) { text-align: right; }");
+    expect(labels).not.toContain("style=");
+  });
+
   test("R103: the value axis ends at 1, 2, 2.5 or 5 times a power of ten and labels zero, middle and top", () => {
     expect(axisTop(349)).toBe(500);
     expect(axisTop(23)).toBe(25);
@@ -321,7 +348,7 @@ describe("labels, axis and unfinished bucket", () => {
     expect(d.match(/[ML]/g)).toHaveLength(2);
     expect(svg).not.toContain('class="now partial"');
     expect(svg).toMatch(
-      /<circle class="marker so-far" cx="533\.33" cy="36.8" [^>]*data-label="c: 8 \(so far\)"/,
+      /<circle class="marker so-far" cx="533\.33" cy="36\.8" [^>]*data-label="c: 8 \(partial, so far\)"/,
     );
     expect(svg.match(/<circle class="marker/g)).toHaveLength(1);
     // The legend names it, and the figures table reads it the same way.
@@ -338,7 +365,7 @@ describe("labels, axis and unfinished bucket", () => {
       format: (p) => `${p.value}${p.partial ? " (partial)" : ""}`,
       open: 2,
     }).toString();
-    expect(table).toContain("<td>8 (so far)</td>");
+    expect(table).toContain("<td>8 (partial, so far)</td>");
     expect(table).not.toContain("(partial)");
     // Without an open bucket nothing changes: the partial bucket is dashed into.
     const before = renderLineChart({
@@ -383,10 +410,16 @@ describe("labels, axis and unfinished bucket", () => {
       expect(Math.max(...xs)).toBe(160);
     }
     // The drawing fills the width the box gives it, in a tile and in a row, at every width.
-    const rules = CSS.match(/svg\.spark\[role="img"\] \{[^}]*\}/g) ?? [];
-    expect(rules).toHaveLength(1);
-    expect(rules[0]).toContain("width: 100%");
-    expect(rules[0]).not.toMatch(/width: \d+px/);
-    expect(CSS).not.toMatch(/svg\.spark\[role="img"\] \{ width: \d+px/);
+    const scoped =
+      CSS.match(
+        /\.tile svg\.spark\[role="img"\], \.site-row svg\.spark\[role="img"\] \{[^}]*\}/g,
+      ) ?? [];
+    // One rule outside every width query and one in the widest, after the fixed widths, so none of them wins.
+    expect(scoped).toHaveLength(2);
+    for (const rule of scoped) expect(rule).toContain("width: 100%");
+    expect(CSS.indexOf(scoped[0] ?? "")).toBeGreaterThan(CSS.indexOf("width: 128px"));
+    expect(CSS.lastIndexOf(scoped[1] ?? "")).toBeGreaterThan(CSS.indexOf("width: 120px"));
+    // A check card is neither a tile nor a row and keeps the size it had.
+    expect(CSS).toContain('svg.spark[role="img"] { display: block; width: 128px;');
   });
 });

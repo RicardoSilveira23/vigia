@@ -523,8 +523,9 @@ describe("Speed and cache", () => {
     const [labelAt, lineY] = [Number(label?.[1]), Number(line?.[1])];
     expect(lineY).toBeGreaterThan(8);
     expect(labelAt).toBe(Math.round((lineY / 184) * 100));
-    // The 16 px label sits above the line: the line is at least 16 px down the plot.
-    expect(lineY).toBeGreaterThanOrEqual(16);
+    // Like with like, in CSS px: at a plot 600 px wide (a 1280 px page) a viewBox unit is 600/640 px, and
+    // the 16 px label sits above the line, so the line is at least 16 px down the plot.
+    expect(lineY * (600 / 640)).toBeGreaterThanOrEqual(16);
     const heights = [...svg.matchAll(/<rect class="bar"[^>]* height="([\d.]+)"/g)].map((m) =>
       Number(m[1]),
     );
