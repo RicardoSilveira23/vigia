@@ -385,7 +385,7 @@ describe("labels, axis and unfinished bucket", () => {
     expect(markup).toContain(
       '<circle class="read bar" display="none" cx="0" cy="0" r="4" data-y="92 0 -" />',
     );
-    expect(markup).toContain('<p class="reading" aria-live="polite" hidden></p>');
+    expect(markup).toContain('<p class="reading" aria-hidden="true" hidden></p>');
     const line = renderLineChart({
       title: "t",
       description: "d",

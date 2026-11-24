@@ -90,7 +90,7 @@ function frame(input: {
 <div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
 <div class="plot">
 ${input.plot}
-${input.extra ?? null}<p class="reading" aria-live="polite" hidden></p>
+${input.extra ?? null}<p class="reading" aria-hidden="true" hidden></p>
 </div>
 <div class="x-axis"><span>${tick(points[0])}</span><span>${middle}</span><span>${last}</span></div>
 </div>`;

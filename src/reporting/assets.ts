@@ -347,6 +347,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .range-control details button { flex: none; }
   .range-control form .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   main > section#needs-a-look, main > section#sites { margin-top: 24px; }
+  /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
+  section .chart-readout { height: 40px; white-space: normal; }
 }
 @media (min-width: 700px) {
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

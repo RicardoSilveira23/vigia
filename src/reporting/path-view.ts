@@ -116,8 +116,8 @@ function changeOf(
 /**
  * The points of a span, one per UTC day or month: a due day with no stored day is no data, one
  * stored without the path is not listed, one not due yet is pending. A month adds its listed days
- * and is partial when a due day is missing or unlisted, when the span cuts it, or when it is still
- * running at `now` (R39, R41, R69).
+ * and is partial when a due day is missing or unlisted, or when the span cuts it (R39, R41, R69);
+ * the running bucket is marked "so far" by the caller (R104).
  */
 function pathPoints(span: Span, resolution: "day" | "month", days: Days, dueDay: string): Point[] {
   const first = floorDay(span.start);
