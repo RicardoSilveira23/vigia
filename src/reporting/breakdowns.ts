@@ -3,7 +3,6 @@
 import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
-import { filterMark } from "./chart";
 import { daySpan } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
@@ -17,6 +16,7 @@ import {
   sumsOf,
 } from "./path-changes";
 import type { ResolvedRange } from "./range";
+import { type RankedCell, type RankedRow, renderRanked } from "./ranked";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { isPagePath } from "./rules";
 import { changeClass, formatValue, NOT_LISTED } from "./series";
@@ -121,13 +121,44 @@ export function datasetUnavailable(
   return runs.lastSuccess === null || failure.endedAt >= runs.lastSuccess.endedAt;
 }
 
+const REGION_NAMES = (() => {
+  try {
+    return new Intl.DisplayNames(["en"], { type: "region", fallback: "none" });
+  } catch {
+    return null;
+  }
+})();
+
+/** R109: a two-letter code shown by its English name when the runtime knows one, else as itself. */
+export function countryName(value: string): string {
+  if (!/^[A-Za-z]{2}$/.test(value)) return value;
+  try {
+    return REGION_NAMES?.of(value.toUpperCase()) ?? value;
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * R110: a referrer as a host: the scheme, the credentials, the port, the path, the query and the
+ * fragment of a stored address are left off. A value that holds no host is shown as it is.
+ */
+export function referrerHost(value: string): string {
+  const authority = value.replace(/^[a-z][a-z0-9+.-]*:\/\//i, "").split(/[/?#]/, 1)[0] ?? "";
+  const host = authority.slice(authority.lastIndexOf("@") + 1).replace(/:\d*$/, "");
+  // Anything that is not a host name or an address is junk, and is shown as stored.
+  return /^(?:[\p{L}\p{N}][\p{L}\p{N}.-]*|\[[0-9a-f:.]+\])$/iu.test(host) ? host : value;
+}
+
 /** The label shown for a stored value: the empty referrer and the site's own host get words. */
 export function displayValue(view: string, value: string, site: string): string {
   if (view === "referrers") {
     if (value === "(none)") return "direct";
-    if (value.toLowerCase() === site.toLowerCase()) return "internal";
+    const host = referrerHost(value);
+    if (host.toLowerCase() === site.toLowerCase()) return "internal";
+    return host;
   }
-  if (view === "countries" && value === "(none)") return "unknown";
+  if (view === "countries") return value === "(none)" ? "unknown" : countryName(value);
   return value;
 }
 
@@ -198,14 +229,16 @@ function pageChanges(
   window: { from: string; to: string; due: number },
   result: BreakdownResult,
 ): {
-  readonly cells: readonly SafeHtml[];
-  readonly other: SafeHtml;
+  readonly cells: readonly RankedCell[];
+  readonly other: RankedCell;
   /** R41: a change rests on a sampled day, on either side. */
   readonly estimate: boolean;
 } | null {
-  const empty = html`<td></td>`;
-  const changeCell = (text: string, shown: string, nopre = false) =>
-    html`<td class="c-change ${changeClass(text, nopre)}">${shown}</td>`;
+  const empty: RankedCell = { text: "" };
+  const changeCell = (text: string, shown: string, nopre = false): RankedCell => ({
+    text: shown,
+    cls: `c-change ${changeClass(text, nopre)}`,
+  });
   const comparison: Comparison = compareSite(store, site, range, PAGES_SPEC, window);
   if (comparison === "no-data") return null;
   if (typeof comparison === "string") {
@@ -301,36 +334,56 @@ ${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     ...(hasEdge ? [view.edgeLabel] : []),
     ...(hasBrowser ? [view.browserLabel] : []),
   ];
-  const figures = (edge: number | null, browser: number | null): SafeHtml[] => [
-    ...(hasEdge ? [html`<td>${cell(edge, result.edge.sampled, edgePartial)}</td>`] : []),
-    ...(hasBrowser
-      ? [html`<td>${cell(browser, result.browser.sampled, browserPartial)}</td>`]
-      : []),
+  const figures = (edge: number | null, browser: number | null): RankedCell[] => [
+    ...(hasEdge ? [{ text: cell(edge, result.edge.sampled, edgePartial) }] : []),
+    ...(hasBrowser ? [{ text: cell(browser, result.browser.sampled, browserPartial) }] : []),
   ];
   // R32: only the Pages list has a change column.
   const changes = view.id === "pages" ? pageChanges(store, site, range, window, result) : null;
   if (changes !== null) columns.push(plain("change"));
-  const rows = result.rows.map(
-    (r, i) =>
-      html`<tr><th scope="row">${labelOf(view, r.value, site, pathLink)}</th>${figures(r.edge, r.browser)}${changes?.cells[i] ?? null}</tr>\n`,
-  );
-  const other =
+  // R108: the shares are of the figure that ranks the list; a source with no data does not rank.
+  const byEdge = view.spec.rank === "edge" ? hasEdge : !hasBrowser;
+  const ranking = byEdge ? result.edge : result.browser;
+  const figureOf = (edge: number | null, browser: number | null) => (byEdge ? edge : browser);
+  const rankedRows: RankedRow[] = result.rows.map((r, i) => ({
+    head: labelOf(view, r.value, site, pathLink),
+    cells: [
+      ...figures(r.edge, r.browser),
+      ...(changes === null ? [] : [changes.cells[i] ?? { text: "" }]),
+    ],
+    figure: figureOf(r.edge, r.browser),
+  }));
+  const other: RankedRow | null =
     result.other === null
       ? null
-      : html`<tr><th scope="row">other</th>${figures(result.other.edge, result.other.browser)}${changes?.other ?? null}</tr>\n`;
+      : {
+          head: "other",
+          cells: [
+            ...figures(result.other.edge, result.other.browser),
+            ...(changes === null ? [] : [changes.other]),
+          ],
+          figure: figureOf(result.other.edge, result.other.browser),
+        };
   const listed = result.rows.length > 0 || other !== null;
-  const table = html`<div class="scroll"${filterMark(view.title, rows.length + (other === null ? 0 : 1))}>
-<table>
-<caption>${view.title} for ${site}, up to ${TOP_LIMIT}</caption>
-<thead><tr><th scope="col">${view.label}</th>${columns.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
-<tbody>
-${rows}${other}</tbody>
-</table>
-</div>
-`;
+  const total = [...rankedRows, ...(other === null ? [] : [other])].reduce(
+    (sum, r) => sum + (r.figure ?? 0),
+    0,
+  );
+  const table = renderRanked({
+    name: view.title,
+    caption: `${view.title} for ${site}, up to ${TOP_LIMIT}`,
+    head: view.label,
+    columns,
+    rows: rankedRows,
+    other,
+    total,
+    estimate: ranking.sampled,
+    partial: partialOf(ranking),
+  });
   const explain = renderExplain(
     [
       ...view.terms,
+      "share",
       ...(hasEdge ? [view.id === "countries" ? "requests" : "viewsCloudflare"] : []),
       ...(hasBrowser ? ["viewsBrowser"] : []),
       ...(changes === null ? [] : ["change"]),

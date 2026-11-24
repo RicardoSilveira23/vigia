@@ -598,12 +598,12 @@ describe("Speed and cache", () => {
     for (const part of [bytes, ratio]) {
       expect(await elementCount(part, "svg")).toBe(1);
       expect(part).toMatch(
-        /<\/svg>[\s\S]*?<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/,
+        /<\/svg>[\s\S]*?<details>\s*<summary>Figures<\/summary>\s*<div class="tablebox">\s*<table>/,
       );
     }
     expect(
       vitals.match(
-        /<\/svg>[\s\S]*?<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/g,
+        /<\/svg>[\s\S]*?<details>\s*<summary>Figures<\/summary>\s*<div class="tablebox">\s*<table>/g,
       )?.length,
     ).toBe(4);
     const keys = days(FROM, TO);

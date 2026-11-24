@@ -85,10 +85,11 @@ function changeRows(markup: string): ChangeRow[] {
 
 function pageRows(markup: string): string[][] {
   const pages = /<section id="pages">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+  // The bar (R108) and the share column are left out: they have their own tests.
   return [...pages.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
-      (c[1] ?? "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"),
-    ),
+    [...(m[1] ?? "").replace(/<svg.*?<\/svg>/g, "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)]
+      .map((c) => (c[1] ?? "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"))
+      .slice(0, -1),
   );
 }
 

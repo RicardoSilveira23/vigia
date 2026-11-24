@@ -37,12 +37,20 @@ function section(markup: string, id: string): string {
   return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
 
+/** The rows of a table. A list that opens to more rows repeats its heads (R107): the repeat is left out. */
 function rows(markup: string): string[][] {
-  return [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
-      (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
+  const all = [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
+    [...(m[1] ?? "").replace(/<svg.*?<\/svg>/g, "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(
+      (c) => (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
     ),
   );
+  const head = all[0]?.join("|");
+  return all.filter((r, i) => i === 0 || r.join("|") !== head);
+}
+
+/** The rows of a ranked list: its share column (R108) has its own tests. */
+function listRows(markup: string): string[][] {
+  return rows(markup).map((r) => r.slice(0, -1));
 }
 
 function statusRows(body: string): Map<string, string[]> {
@@ -73,6 +81,17 @@ async function elementCount(markup: string, selector: string): Promise<number> {
     .transform(new Response(markup))
     .text();
   return count;
+}
+
+/** R52: the elements inside the row heads of `scope` besides the bar (an svg.rank-bar and what it holds); `bars` counts the bars. */
+async function rowHeadElements(
+  markup: string,
+  scope: string,
+): Promise<{ extra: number; bars: number }> {
+  const all = await elementCount(markup, `${scope} th[scope=row] *`);
+  const bars = await elementCount(markup, `${scope} th[scope=row] svg.rank-bar`);
+  const inner = await elementCount(markup, `${scope} th[scope=row] svg.rank-bar *`);
+  return { extra: all - bars - inner, bars };
 }
 
 function cellNumber(cell: string | undefined): number {
@@ -139,12 +158,12 @@ describe("Errors and broken links", () => {
     const { body } = await get();
     const list404 = section(body, "paths-404");
     expect(list404).toContain("up to 50</caption>");
-    const table = rows(list404).slice(1);
+    const table = listRows(list404).slice(1);
     expect(table).toHaveLength(TOP_LIMIT);
     expect(table[0]).toEqual(["/p00", formatNumber(100 * DAYS)]);
     expect(table[TOP_LIMIT - 1]).toEqual(["/p49", formatNumber(51 * DAYS)]);
     expect(list404).not.toContain("/p50");
-    expect(rows(section(body, "paths-5xx")).slice(1)).toEqual([
+    expect(listRows(section(body, "paths-5xx")).slice(1)).toEqual([
       ["/api/a", formatNumber(9 * DAYS)],
       ["/api/b", formatNumber(3 * DAYS)],
       ["/api/c", formatNumber(3 * DAYS)],
@@ -178,7 +197,7 @@ describe("Errors and broken links", () => {
     expect(section(body, "status")).toContain('class="gap"');
     const list = section(body, "paths-404");
     expect(list).toContain(`covers ${DAYS - 1} of ${DAYS} whole days`);
-    expect(rows(list)[1]).toEqual(["/a", `${formatNumber(2 * (DAYS - 1))} (partial)`]);
+    expect(listRows(list)[1]).toEqual(["/a", `${formatNumber(2 * (DAYS - 1))} (partial)`]);
   });
 
   test("R41: sampled days mark the series and the lists as estimates", async () => {
@@ -187,7 +206,7 @@ describe("Errors and broken links", () => {
     const { body } = await get();
     expect(statusRows(body).get("2024-01-05")?.[0]).toContain("(estimate)");
     expect(statusRows(body).get("2024-01-06")?.[0]).not.toContain("estimate");
-    expect(rows(section(body, "paths-404"))[1]).toEqual([
+    expect(listRows(section(body, "paths-404"))[1]).toEqual([
       "/a",
       `~${formatNumber(2 * DAYS)} (estimate)`,
     ]);
@@ -359,7 +378,7 @@ describe("Errors and broken links", () => {
     const { body } = await get();
     expect(await elementCount(body, "script:not([src])")).toBe(0);
     for (const id of ["paths-404", "paths-5xx"]) {
-      expect(await elementCount(body, `#${id} th[scope=row] *`)).toBe(0);
+      expect(await rowHeadElements(body, `#${id}`)).toEqual({ extra: 0, bars: 1 });
       let text = "";
       await new HTMLRewriter()
         .on(`#${id} th[scope=row]`, {

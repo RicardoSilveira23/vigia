@@ -3,7 +3,6 @@
 import { floorDay } from "../collection/window";
 import { dayWindow, NO_DATA_NOTE, TOP_LIMIT } from "./breakdowns";
 import {
-  filterMark,
   type NamedSeries,
   ownLabel,
   peakOfSeries,
@@ -17,6 +16,7 @@ import { emptyNote, pathSection, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
+import { renderRanked } from "./ranked";
 import type { ReportingStore } from "./read-store";
 import { buildPoints, formatValue, type Point } from "./series";
 import { periodHead, plain, type TermKey, withTerm } from "./terms";
@@ -225,7 +225,7 @@ export function renderClients(
   const total = [...sums.values()].reduce((a, b) => a + b, 0);
   const cell = (n: number) => formatValue(n, estimate, partial);
   const empty = total === 0;
-  const sharesTable = html`<div class="scroll">
+  const sharesTable = html`<div class="tablebox">
 <table>
 <caption>Requests by who is asking for ${site}</caption>
 <thead><tr><th scope="col">${plain("clients")}</th><th scope="col">${plain("requests")}</th><th scope="col">${plain("share")}</th></tr></thead>
@@ -257,15 +257,21 @@ ${CLIENT_CLASSES.map((c) => html`<tr><th scope="row">${CLASS_LABELS[c]}</th><td>
     ? html`<p>${NO_DATA_NOTE}</p>\n`
     : html`${sharesExplain === null ? null : html`${sharesExplain}\n`}${sharesTable}`;
   const top = result.rows.slice(0, USER_AGENT_LIMIT);
-  const listTable = html`<div class="scroll"${filterMark(plain("userAgents"), top.length)}>
-<table>
-<caption>${plain("userAgents")} for ${site}, up to ${USER_AGENT_LIMIT}</caption>
-<thead><tr><th scope="col">${plain("userAgent")}</th><th scope="col">${plain("kind")}</th><th scope="col">${plain("requests")}</th></tr></thead>
-<tbody>
-${top.map((r) => html`<tr><th scope="row">${r.value === "" ? html`<em class="own">${NO_USER_AGENT}</em>` : r.value}</th><td>${CLASS_LABELS[classifyUserAgent(r.value)]}</td><td>${cell(r.edge ?? 0)}</td></tr>\n`)}</tbody>
-</table>
-</div>
-`;
+  const listTable = renderRanked({
+    name: plain("userAgents"),
+    caption: `${plain("userAgents")} for ${site}, up to ${USER_AGENT_LIMIT}`,
+    head: plain("userAgent"),
+    columns: [plain("kind"), plain("requests")],
+    rows: top.map((r) => ({
+      head: r.value === "" ? html`<em class="own">${NO_USER_AGENT}</em>` : r.value,
+      cells: [{ text: CLASS_LABELS[classifyUserAgent(r.value)] }, { text: cell(r.edge ?? 0) }],
+      figure: r.edge ?? 0,
+    })),
+    other: null,
+    total,
+    estimate,
+    partial,
+  });
   const kinds = [...new Set(top.map((r) => classifyUserAgent(r.value)))];
   const kindTerms: Readonly<Record<ClientClass, TermKey>> = {
     browser: "clientBrowser",
@@ -274,7 +280,7 @@ ${top.map((r) => html`<tr><th scope="row">${r.value === "" ? html`<em class="own
     "empty-or-other": "clientUnknown",
   };
   const listExplain = renderExplain(
-    ["userAgents", "userAgent", "kind", "requests", ...kinds.map((k) => kindTerms[k])],
+    ["userAgents", "userAgent", "kind", "requests", "share", ...kinds.map((k) => kindTerms[k])],
     { scan: String(listTable) },
   );
   const list =

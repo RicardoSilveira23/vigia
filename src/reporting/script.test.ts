@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { CSS, SCRIPT, SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
 import { TOP_LIMIT } from "./breakdowns";
-import { FILTER_ROWS, peakOf, peakOfSeries, READ_NAME } from "./chart";
+import { peakOf, peakOfSeries, READ_NAME } from "./chart";
 import type { SafeHtml } from "./escape";
+import { SHOWN_ROWS as FILTER_ROWS } from "./ranked";
 import {
   seedBreakdown,
   seedRules,
@@ -79,7 +80,9 @@ describe("the readout, the filter and the range script", () => {
       expect(line).not.toBeNull();
       expect(line?.[1]?.replace(/<[^>]*>/g, "")).toMatch(/^(Peak: .+|No data in this range)$/);
       expect(card.indexOf('<p class="chart-readout"')).toBeLessThan(card.indexOf("<svg"));
-      expect(card).toMatch(/<details>\n<summary>Figures<\/summary>\n<div class="scroll">\n<table>/);
+      expect(card).toMatch(
+        /<details>\n<summary>Figures<\/summary>\n<div class="tablebox">\n<table>/,
+      );
       expect(card).not.toMatch(/<details[^>]* open/);
     }
   });
@@ -206,10 +209,13 @@ describe("the readout, the filter and the range script", () => {
     expect(blocked).toBe(true);
   });
 
-  test("R86: a list of more than 10 rows is marked for the filter and a shorter one is not", async () => {
+  test("R86: a list of more than 10 rows is marked for the filter, which belongs to its opened disclosure, and a shorter one is not", async () => {
     seedAll(FILTER_ROWS + 1);
     const long = await body();
-    expect(count(long, /<div class="scroll" data-filter="Pages">/g)).toBe(1);
+    expect(count(long, /<div class="ranked" data-filter="Pages">/g)).toBe(1);
+    // The script puts the field in the disclosure, so it shows when the list is open; closing it clears the field.
+    expect(SCRIPT).toContain('details.querySelector("summary").after(label, status)');
+    expect(SCRIPT).toContain('details.addEventListener("toggle"');
     fx.close();
     fx = fixture();
     seedAll(FILTER_ROWS);

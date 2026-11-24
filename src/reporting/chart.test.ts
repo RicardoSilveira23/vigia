@@ -7,6 +7,7 @@ import {
   renderComparisonTable,
   renderLineChart,
   renderSeriesChart,
+  renderSeriesTable,
   renderSparkline,
   renderStackedChart,
   renderTable,
@@ -96,6 +97,46 @@ describe("chart", () => {
     expect(table).not.toContain("<script>");
   });
 
+  test("R111: every figure cell of a figures table names its column, escaped, so it can stack on a phone", () => {
+    const hostile = '<b>"x"</b>';
+    const series = renderSeriesTable({
+      caption: "Requests per day",
+      period: "Day",
+      series: [
+        { name: hostile, points: POINTS },
+        { name: "Not found or refused (4xx)", points: POINTS },
+        { name: "Server error (5xx)", points: POINTS },
+      ],
+    }).toString();
+    const cells = series.match(/<td[^>]*>/g) ?? [];
+    expect(cells).toHaveLength(POINTS.length * 4);
+    expect(cells.every((c) => /^<td data-label="[^"<]+">$/.test(c))).toBe(true);
+    expect(series).toContain('data-label="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"');
+    expect(series).toContain('data-label="Not found or refused (4xx)"');
+    expect(series).not.toContain("<b>");
+    const one = renderTable({
+      caption: "c",
+      period: "Day",
+      measure: "Visits",
+      points: POINTS,
+    }).toString();
+    expect(one).toContain('<td data-label="Visits">');
+    const compared = renderComparisonTable({
+      caption: "c",
+      period: "Day",
+      measure: "Visits",
+      current: POINTS,
+      previous: POINTS,
+    }).toString();
+    expect((compared.match(/<td data-label="[^"]+">/g) ?? []).length).toBe(POINTS.length * 3);
+    // Phone: more than two figure columns stack, each figure under its label; the tables never swipe.
+    const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
+    expect(phone).toContain(
+      ".tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label);",
+    );
+    expect(CSS).not.toMatch(/\.tablebox\s*\{[^}]*overflow/);
+  });
+
   test("R43: the table has a caption, scoped headers and one row per point, a gap reading no data", () => {
     const table = renderTable({
       caption: "Visits per day",
@@ -103,17 +144,17 @@ describe("chart", () => {
       measure: "Visits",
       points: POINTS,
     }).toString();
-    expect(table).toContain('<div class="scroll">');
+    expect(table).toContain('<div class="tablebox">');
     expect(table).toContain("<caption>Visits per day</caption>");
     expect(table).toContain('<th scope="col">Visits</th>');
     expect(table.match(/<tr><th scope="row">/g)).toHaveLength(4);
     expect(table).toContain(
-      '<th scope="row"><time datetime="2024-01-03">2024-01-03</time></th><td>no data</td>',
+      '<th scope="row"><time datetime="2024-01-03">2024-01-03</time></th><td data-label="Visits">no data</td>',
     );
     expect(table).toContain(
-      '<th scope="row"><time datetime="2024-01-02">2024-01-02</time></th><td>0</td>',
+      '<th scope="row"><time datetime="2024-01-02">2024-01-02</time></th><td data-label="Visits">0</td>',
     );
-    expect(table).toContain("<td>~20 (estimate)</td>");
+    expect(table).toContain('<td data-label="Visits">~20 (estimate)</td>');
   });
 
   test("R43: an empty series still draws a valid chart", () => {
@@ -365,7 +406,7 @@ describe("labels, axis and unfinished bucket", () => {
       format: (p) => `${p.value}${p.partial ? " (partial)" : ""}`,
       open: 2,
     }).toString();
-    expect(table).toContain("<td>8 (partial, so far)</td>");
+    expect(table).toContain('<td data-label="Visits, this period">8 (partial, so far)</td>');
     expect(table).not.toContain("(partial)");
     // Without an open bucket nothing changes: the partial bucket is dashed into.
     const before = renderLineChart({

@@ -10,7 +10,6 @@ import {
 } from "./breakdowns";
 import {
   type ClassPoints,
-  filterMark,
   peakOfSeries,
   renderChartCard,
   renderClassTable,
@@ -24,6 +23,7 @@ import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
+import { renderRanked } from "./ranked";
 import type { ReportingStore, StatusRow } from "./read-store";
 import { buildPoints, formatValue } from "./series";
 import { periodHead, plain, type TermKey, withTerm } from "./terms";
@@ -172,16 +172,22 @@ export function pathSection(
       ? [`Partial: Cloudflare data covers ${days} of ${window.due} whole days of this range.`]
       : []),
   ];
-  const table = html`<div class="scroll"${filterMark(list.title, result.rows.length)}>
-<table>
-<caption>${list.title} for ${site}, up to ${TOP_LIMIT}</caption>
-<thead><tr><th scope="col">${plain("path")}</th><th scope="col">${plain("requests")}</th></tr></thead>
-<tbody>
-${result.rows.map((r) => html`<tr><th scope="row">${r.value}</th><td>${r.edge === null ? NOT_LISTED : formatValue(r.edge, estimate, partial)}</td></tr>\n`)}</tbody>
-</table>
-</div>
-`;
-  const explain = renderExplain([list.term, "path", "requests"], {
+  const table = renderRanked({
+    name: list.title,
+    caption: `${list.title} for ${site}, up to ${TOP_LIMIT}`,
+    head: plain("path"),
+    columns: [plain("requests")],
+    rows: result.rows.map((r) => ({
+      head: r.value,
+      cells: [{ text: r.edge === null ? NOT_LISTED : formatValue(r.edge, estimate, partial) }],
+      figure: r.edge,
+    })),
+    other: null,
+    total: result.rows.reduce((sum, r) => sum + (r.edge ?? 0), 0) + (result.other?.edge ?? 0),
+    estimate,
+    partial,
+  });
+  const explain = renderExplain([list.term, "path", "requests", "share"], {
     notes: list.note === undefined ? [] : [list.note],
     scan: String(table),
   });

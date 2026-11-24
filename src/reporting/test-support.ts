@@ -142,9 +142,14 @@ export async function getTabs(
  * label is asserted by the R140 tests.
  */
 export function isoRowHeads(body: string): string {
-  return body.replace(
-    /<th scope="row"><time datetime="([^"]*)">[^<]*<\/time><\/th>/g,
-    (_, iso: string) =>
-      `<th scope="row">${iso.replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z$/, "$1 $2")}</th>`,
-  );
+  // The figure cells of a bucket row lose their `data-label` too (R111; asserted on its own), so a test reads a row as cells only.
+  return body
+    .replace(/<tr><th scope="row"><time [\s\S]*?<\/tr>/g, (row) =>
+      row.replace(/<td data-label="[^"]*">/g, "<td>"),
+    )
+    .replace(
+      /<th scope="row"><time datetime="([^"]*)">[^<]*<\/time><\/th>/g,
+      (_, iso: string) =>
+        `<th scope="row">${iso.replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z$/, "$1 $2")}</th>`,
+    );
 }

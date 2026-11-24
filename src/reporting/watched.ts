@@ -94,7 +94,7 @@ function pathBlock(
   const ok = sum((r) => r.succeeded);
   const bad = sum((r) => r.failed);
   const name = `${pattern}, ${site}`;
-  const table = html`<div class="scroll">
+  const table = html`<div class="tablebox">
 <table>
 <caption>Total requests for ${pattern}, over ${days} of ${window.due} whole days</caption>
 <thead><tr><th scope="col">${plain("outcome")}</th><th scope="col">${plain("requests")}</th></tr></thead>
