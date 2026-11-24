@@ -16,14 +16,14 @@ import {
 import { renderStateMark, stateOfClass } from "./state-mark";
 import { codeLabel, plain, statusClassName, type TermKey } from "./terms";
 
+// R102: the drawing is the plot alone. Axis and bucket labels are text around it, laid out by the style sheet.
 const WIDTH = 640;
-const HEIGHT = 220;
-const LEFT = 56;
-const RIGHT = 8;
-const TOP = 8;
-const BOTTOM = 28;
+const HEIGHT = 184;
+const LEFT = 0;
+const RIGHT = 0;
+const TOP = 0;
 const PLOT_W = WIDTH - LEFT - RIGHT;
-const PLOT_H = HEIGHT - TOP - BOTTOM;
+const PLOT_H = HEIGHT - TOP;
 const BASE = TOP + PLOT_H;
 
 function n(value: number): number {
@@ -39,6 +39,67 @@ const PLOT = html`data-plot-left="${LEFT}" data-plot-width="${PLOT_W}"`;
 
 const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
+
+/**
+ * R103: the top of the value axis: the smallest of 1, 2, 2.5 and 5 times a power of ten that is at
+ * or above the largest drawn value. Nothing drawn (zero, or not a figure) gives 1.
+ */
+export function axisTop(largest: number): number {
+  if (!Number.isFinite(largest) || largest <= 0) return 1;
+  const power = Math.floor(Math.log10(largest));
+  for (const exponent of [power, power + 1]) {
+    for (const factor of [1, 2, 2.5, 5]) {
+      const top = Number((factor * 10 ** exponent).toPrecision(12));
+      if (top >= largest) return top;
+    }
+  }
+  return 10 ** (power + 1);
+}
+
+/** A figure on the value axis of a count: a half or a quarter is not cut to a whole number. */
+function countAxis(value: number): string {
+  return Number.isInteger(value) ? formatNumber(value) : String(value);
+}
+
+/** R102, R103: the value labels (top, middle, zero) as text beside the plot; the bucket labels (first, middle, last) as text under it. */
+function frame(input: {
+  readonly plot: SafeHtml;
+  readonly max: number;
+  readonly axis?: ((value: number) => string) | undefined;
+  readonly points: readonly Point[];
+  readonly extra?: SafeHtml | null;
+}): SafeHtml {
+  const write = input.axis === undefined || input.axis === formatNumber ? countAxis : input.axis;
+  // R140: a date is a time element with its ISO form, never bare text.
+  const tick = (p: Point | undefined): SafeHtml | null =>
+    p === undefined ? null : timeAs(p.key, p.tick ?? p.label);
+  const { points } = input;
+  const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
+  const last = points.length > 1 ? tick(points[points.length - 1]) : null;
+  return html`<div class="chart">
+<div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
+<div class="plot">
+${input.plot}
+${input.extra ?? null}<p class="reading" aria-live="polite" hidden></p>
+</div>
+<div class="x-axis"><span>${tick(points[0])}</span><span>${middle}</span><span>${last}</span></div>
+</div>`;
+}
+
+/**
+ * R105: one circle per drawn series, hidden as served; the script moves it to the bucket read.
+ * `ys` is the height of that series at each bucket in viewBox units, null where it has none.
+ */
+function readMarks(
+  series: readonly { readonly cls: string; readonly ys: readonly (number | null)[] }[],
+): SafeHtml {
+  return html`${series
+    .filter((s) => s.ys.some((y) => y !== null))
+    .map(
+      (s) =>
+        html`<circle class="read ${s.cls}" display="none" cx="0" cy="0" r="4" data-y="${s.ys.map((y) => (y === null ? "-" : String(y))).join(" ")}" />\n`,
+    )}`;
+}
 
 /** One entry of a legend: `cls` picks the colour and shape of its dot. */
 export interface LegendItem {
@@ -127,7 +188,9 @@ export function renderChart(input: {
   // Headroom above the threshold keeps its line and label inside the chart when no bar reaches it.
   const max =
     input.axisMax ??
-    (input.threshold === undefined ? largest : Math.max(input.threshold.value * 1.15, largest));
+    axisTop(
+      input.threshold === undefined ? largest : Math.max(input.threshold.value * 1.15, largest),
+    );
   const lineY =
     input.threshold === undefined || max === 0
       ? null
@@ -136,27 +199,35 @@ export function renderChart(input: {
     input.threshold === undefined || lineY === null
       ? null
       : html`<line class="threshold" x1="${LEFT}" y1="${lineY}" x2="${WIDTH - RIGHT}" y2="${lineY}" stroke="currentColor" />
-<text class="threshold-label" x="${WIDTH - RIGHT}" y="${n(Math.max(lineY - 3, TOP + 10))}" text-anchor="end">${input.threshold.label}</text>
+`;
+  // The threshold's label is text over the plot, put at the line's height in whole percents by a class.
+  const thresholdLabel =
+    input.threshold === undefined || lineY === null
+      ? null
+      : html`<span class="threshold-label at-${Math.round((lineY / PLOT_H) * 100)}">${input.threshold.label}</span>
 `;
   const step = PLOT_W / Math.max(points.length, 1);
   const width = n(Math.max(step * 0.8, 0.5));
   const bars = points.map((point, i) =>
     bar(point, n(LEFT + i * step + (step - width) / 2), width, max, input.format),
   );
-  const xLabel = (point: Point | undefined, x: number, anchor: string) =>
-    point === undefined
-      ? null
-      : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.tick ?? point.label}</text>\n`;
-  return html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  const marks = readMarks([
+    {
+      cls: "bar",
+      ys: points.map((p) =>
+        p.pending || p.value === null || max === 0 ? null : n(BASE - (p.value / max) * PLOT_H),
+      ),
+    },
+  ]);
+  const svg = html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
 ${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
-<text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
-<text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${(input.axis ?? formatNumber)(max)}</text>
-${xLabel(points[0], LEFT, "start")}${points.length > 2 ? xLabel(points[Math.floor(points.length / 2)], LEFT + PLOT_W / 2, "middle") : null}${points.length > 1 ? xLabel(points[points.length - 1], WIDTH - RIGHT, "end") : null}</g>
-${bars.map((b) => html`${b}\n`)}${line}</svg>`;
+</g>
+${bars.map((b) => html`${b}\n`)}${line}${marks}</svg>`;
+  return frame({ plot: svg, max, axis: input.axis, points, extra: thresholdLabel });
 }
 
 /** The figures of a chart as text: one row per point, a gap reading "no data". */
@@ -206,7 +277,7 @@ export function renderSeriesChart(input: {
   const sums = first.map((_, i) =>
     input.series.reduce((sum, s) => sum + (s.points[i]?.value ?? 0), 0),
   );
-  const max = Math.max(0, ...sums);
+  const max = axisTop(Math.max(0, ...sums));
   const step = PLOT_W / Math.max(first.length, 1);
   const width = n(Math.max(step * 0.8, 0.5));
   const bars = first.map((head, i) => {
@@ -221,20 +292,25 @@ export function renderSeriesChart(input: {
       return html`<rect class="${kind}" x="${x}" y="${top}" width="${width}" height="${height}" data-label="${`${point.label} ${s.name}: ${formatPoint(point)}`}" />\n`;
     });
   });
-  const xLabel = (point: Point | undefined, x: number, anchor: string) =>
-    point === undefined
-      ? null
-      : html`<text x="${x}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.tick ?? point.label}</text>\n`;
-  return html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  const ys = input.series.map((_, k) =>
+    first.map((head, i) => {
+      if (head.pending || head.value === null || max === 0) return null;
+      const upTo = input.series
+        .slice(0, k + 1)
+        .reduce((sum, t) => sum + (t.points[i]?.value ?? 0), 0);
+      return n(BASE - (upTo / max) * PLOT_H);
+    }),
+  );
+  const marks = readMarks(input.series.map((s, k) => ({ cls: s.cls, ys: ys[k] ?? [] })));
+  const svg = html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
 ${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
-<text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
-<text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${formatNumber(max)}</text>
-${xLabel(first[0], LEFT, "start")}${first.length > 2 ? xLabel(first[Math.floor(first.length / 2)], LEFT + PLOT_W / 2, "middle") : null}${first.length > 1 ? xLabel(first[first.length - 1], WIDTH - RIGHT, "end") : null}</g>
-${bars.map((b) => html`${b}\n`)}</svg>`;
+</g>
+${bars.map((b) => html`${b}\n`)}${marks}</svg>`;
+  return frame({ plot: svg, max, points: first });
 }
 
 /** A series name as text, or as an emphasised app label when it is not a stored value. */
@@ -341,8 +417,7 @@ const SPARK_PAD = 2;
 
 /** A line through the values, broken at every gap; a lone value is a dot. */
 function sparkPath(values: readonly (number | null)[], max: number, count: number): string {
-  const x = (i: number) =>
-    n(count < 2 ? SPARK_W / 2 : SPARK_PAD + (i / (count - 1)) * (SPARK_W - 2 * SPARK_PAD));
+  const x = (i: number) => n(count < 2 ? SPARK_W / 2 : (i / (count - 1)) * SPARK_W);
   const y = (v: number) =>
     n(
       max === 0 ? SPARK_H - SPARK_PAD : SPARK_H - SPARK_PAD - (v / max) * (SPARK_H - 2 * SPARK_PAD),
@@ -383,6 +458,7 @@ function isLone(points: readonly Point[], i: number): boolean {
 export function lineItems(
   current: readonly Point[],
   previous: readonly Point[] | null,
+  open = -1,
 ): LegendItem[] {
   const items: LegendItem[] = [{ cls: "k-now", label: plain("thisPeriod") }];
   // The dashed line is drawn only where the preceding range has a bucket with data.
@@ -390,10 +466,12 @@ export function lineItems(
     items.push({ cls: "k-before", label: plain("periodBefore") });
   const drawn = current.filter((p) => !p.pending && p.value !== null);
   if (drawn.some((p) => p.estimate)) items.push({ cls: "k-marker", label: plain("estimate") });
-  // Each form of the partial mark that is drawn gets its own key.
-  if (drawn.some((p) => p.partial && !isLone(current, current.indexOf(p))))
+  // R104: the unfinished bucket is a hollow marker, named so far; the partial marks follow, each form with its own key.
+  const isOpen = (p: Point) => current.indexOf(p) === open;
+  if (drawn.some(isOpen)) items.push({ cls: "k-open", label: plain("soFar") });
+  if (drawn.some((p) => p.partial && !isOpen(p) && !isLone(current, current.indexOf(p))))
     items.push({ cls: "k-dash", label: plain("partial") });
-  if (drawn.some((p) => p.partial && isLone(current, current.indexOf(p))))
+  if (drawn.some((p) => p.partial && !isOpen(p) && isLone(current, current.indexOf(p))))
     items.push({ cls: "k-lone", label: plain("partial") });
   if (current.some((p) => !p.pending && p.value === null && p.unlisted !== true))
     items.push({ cls: "k-gap", label: NO_DATA });
@@ -401,6 +479,14 @@ export function lineItems(
     items.push({ cls: "k-unlisted", label: NOT_LISTED });
   if (current.some((p) => p.pending)) items.push({ cls: "k-pending", label: NOT_YET });
   return items;
+}
+
+/** R104: a figure of the unfinished bucket, written "so far" where it would say partial. */
+export function soFarText(text: string): string {
+  const partial = `${plain("partial")})`;
+  return text.endsWith(partial)
+    ? `${text.slice(0, -partial.length)}${plain("soFar")})`
+    : `${text} (${plain("soFar")})`;
 }
 
 interface Strokes {
@@ -453,10 +539,12 @@ function strokes(
 }
 
 /**
- * R66, R39, R40, R41: one `<svg>` of a measure as a solid line with a soft area under it, over the
- * preceding range as a dashed line, on one scale. A missing bucket breaks the line and keeps its
- * full-height box (R39); an estimate bucket has a hollow marker (R41); the segment into a partial
- * bucket is dashed. Every position is an attribute; there is no style attribute and no script.
+ * R66, R39, R40, R41, R104: one `<svg>` of a measure as a solid line with a soft area under it, over
+ * the preceding range as a dashed line, on one scale. A missing bucket breaks the line and keeps
+ * its full-height box (R39); an estimate bucket has a hollow marker (R41); the segment into a
+ * partial bucket is dashed. The bucket at `open`, the one not over yet, is a hollow marker at its
+ * value with no segment into it. Every position is an attribute; there is no style attribute and
+ * no script.
  */
 export function renderLineChart(input: {
   readonly title: string;
@@ -466,8 +554,15 @@ export function renderLineChart(input: {
   readonly previous: readonly Point[] | null;
   readonly format?: Format;
   readonly axis?: (value: number) => string;
+  /** The index of the bucket that is not over yet; none when absent. */
+  readonly open?: number;
 }): SafeHtml {
   const { current } = input;
+  const openAt = input.open ?? -1;
+  const isOpen = (i: number) => {
+    const point = current[i];
+    return i === openAt && point !== undefined && !point.pending && point.value !== null;
+  };
   // Buckets are paired by index: a preceding bucket past the last current one is not drawn.
   const previous = (input.previous ?? []).slice(0, current.length);
   const largest = Math.max(
@@ -475,33 +570,35 @@ export function renderLineChart(input: {
     ...current.map((p) => p.value ?? 0),
     ...previous.map((p) => p.value ?? 0),
   );
+  const max = axisTop(largest);
   const step = PLOT_W / Math.max(current.length, 1);
   const x = (i: number) => n(LEFT + (i + 0.5) * step);
-  const y = (value: number) => (largest === 0 ? BASE : n(BASE - (value / largest) * PLOT_H));
+  const y = (value: number) => (max === 0 ? BASE : n(BASE - (value / max) * PLOT_H));
   const width = n(Math.max(step * 0.8, 0.5));
   // Hourly ranges have many buckets close together: the markers shrink with the step.
   const radius = n(Math.min(5, Math.max(1.5, step / 3)));
+  const format = input.format ?? formatPoint;
   const boxes: SafeHtml[] = [];
   const markers: SafeHtml[] = [];
   for (const [i, point] of current.entries()) {
     if (point.pending || point.value === null) {
-      const box = bar(point, n(LEFT + i * step + (step - width) / 2), width, largest, input.format);
+      const box = bar(point, n(LEFT + i * step + (step - width) / 2), width, max, input.format);
       boxes.push(html`${box}\n`);
     } else {
       // A partial bucket that starts a run has no dashed segment into it: it gets a dashed marker.
-      const lone = isLone(current, i);
-      if (point.estimate || lone) {
-        const kind = `marker${lone ? " partial" : ""}`;
-        const label = `${point.label}: ${(input.format ?? formatPoint)(point)}`;
+      const lone = !isOpen(i) && isLone(current, i);
+      if (point.estimate || lone || isOpen(i)) {
+        const kind = `marker${isOpen(i) ? " so-far" : lone ? " partial" : ""}`;
+        const text = isOpen(i) ? soFarText(format(point)) : format(point);
         markers.push(
-          html`<circle class="${kind}" cx="${x(i)}" cy="${y(point.value)}" r="${radius}" data-label="${label}" />\n`,
+          html`<circle class="${kind}" cx="${x(i)}" cy="${y(point.value)}" r="${radius}" data-label="${`${point.label}: ${text}`}" />\n`,
         );
       }
     }
   }
   const now = strokes(
-    current.map((p) => p.value),
-    current.map((p) => p.partial),
+    current.map((p, i) => (isOpen(i) ? null : p.value)),
+    current.map((p, i) => p.partial && !isOpen(i)),
     x,
     y,
   );
@@ -511,22 +608,21 @@ export function renderLineChart(input: {
     x,
     y,
   );
-  const xLabel = (point: Point | undefined, at: number, anchor: string) =>
-    point === undefined
-      ? null
-      : html`<text x="${at}" y="${HEIGHT - 8}" text-anchor="${anchor}">${point.tick ?? point.label}</text>\n`;
   const path = (cls: string, d: string) =>
     d === "" ? null : html`<path class="${cls}" d="${d}" />\n`;
-  return html`<svg class="line-chart" role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  const marks = readMarks([
+    { cls: "then", ys: previous.map((p) => (p.pending || p.value === null ? null : y(p.value))) },
+    { cls: "now", ys: current.map((p) => (p.pending || p.value === null ? null : y(p.value))) },
+  ]);
+  const svg = html`<svg class="line-chart" role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
 ${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
-<text x="${LEFT - 4}" y="${BASE}" text-anchor="end">0</text>
-<text x="${LEFT - 4}" y="${TOP + 8}" text-anchor="end">${(input.axis ?? formatNumber)(largest)}</text>
-${xLabel(current[0], LEFT, "start")}${current.length > 2 ? xLabel(current[Math.floor(current.length / 2)], LEFT + PLOT_W / 2, "middle") : null}${current.length > 1 ? xLabel(current[current.length - 1], WIDTH - RIGHT, "end") : null}</g>
-${boxes}${path("area", now.area)}${path("then", then.solid)}${path("now", now.solid)}${path("now partial", now.dashed)}${markers}</svg>`;
+</g>
+${boxes}${path("area", now.area)}${path("then", then.solid)}${path("now", now.solid)}${path("now partial", now.dashed)}${markers}${marks}</svg>`;
+  return frame({ plot: svg, max, axis: input.axis, points: current });
 }
 
 /** The figures of the line chart as text: the bucket, this period, the period before and the change. */
@@ -537,9 +633,13 @@ export function renderComparisonTable(input: {
   readonly current: readonly Point[];
   readonly previous: readonly Point[] | null;
   readonly format?: Format;
+  /** The index of the bucket that is not over yet: its figures read "so far". */
+  readonly open?: number;
 }): SafeHtml {
   const format = input.format ?? formatPoint;
   const rows = input.current.map((p, i) => {
+    const unfinished = i === input.open && !p.pending && p.value !== null;
+    const say = (text: string): string => (unfinished ? soFarText(text) : text);
     const before = input.previous === null ? undefined : input.previous[i];
     let earlier: string;
     let change: string;
@@ -564,7 +664,7 @@ export function renderComparisonTable(input: {
           p.partial || before.partial,
         );
     }
-    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${format(p)}</td><td>${earlier}</td><td>${change}</td></tr>\n`;
+    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${say(format(p))}</td><td>${earlier}</td><td>${unfinished && change.endsWith(`${plain("partial")})`) ? soFarText(change) : change}</td></tr>\n`;
   });
   return html`<div class="scroll">
 <table>

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { axisTop } from "./chart";
 import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
 import { UTC_NOTE } from "./layout";
@@ -361,9 +362,10 @@ describe("gaps, UTC and estimates", () => {
     // The line of the range is two strokes, one on each side of the gap, and no stroke reaches it.
     const now = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
     expect(count(now, /M/g)).toBe(2);
-    // 28 vertices are solid; the segment into today, which is unfinished, is dashed.
+    // 28 vertices are solid; today, which is unfinished, is a hollow marker with no segment into it.
     expect(count(now, /[ML]/g)).toBe(28);
-    expect(body).toContain('<path class="now partial"');
+    expect(body).not.toContain('<path class="now partial"');
+    expect(count(body, /<circle class="marker so-far"/g)).toBe(1);
     // No vertex of a line with data reaches the baseline, where only a zero sits.
     expect(now).not.toMatch(/ 192(?=[ L]|$)/);
     expect(body).toContain('<li><span class="dot k-gap"></span>no data</li>');
@@ -473,12 +475,13 @@ describe("without scripting", () => {
     const rows = count(body, /<tr><th scope="row">\d{4}-\d{2}-\d{2}<\/th>/g);
     expect(rows).toBe(90);
     const line = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
-    // Today is unfinished: its segment is dashed, the rest is one stroke.
+    // Today is unfinished: it is a marker with no segment into it, the rest is one stroke.
     expect(count(line, /[ML]/g)).toBe(rows - 1);
     expect(count(line, /M/g)).toBe(1);
-    const dashed = /<path class="now partial" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
-    expect(count(dashed, /[ML]/g)).toBe(2);
-    expect(body).not.toContain("data-label");
+    expect(lineChart(body)).not.toContain('class="now partial"');
+    expect(count(lineChart(body), /<circle class="marker so-far"/g)).toBe(1);
+    // A dense range has no marker but today's.
+    expect(count(body, /data-label=/g)).toBe(1);
   });
 
   test("R43: a chart has a role, a title and a description, and a table under it", async () => {
@@ -488,7 +491,12 @@ describe("without scripting", () => {
     expect(count(body, /<desc>/g)).toBe(1);
     expect(body).toContain("<title>Visits per day for example.com</title>");
     // The legend follows the chart, and the table is behind a disclosure that is closed as served.
-    expect(count(body, /<\/svg>\n<ul class="legend">/g)).toBe(1);
+    expect(
+      count(
+        body,
+        /<\/svg>\n<p class="reading"[^>]*><\/p>\n<\/div>\n<div class="x-axis">[\s\S]*?<\/div>\n<\/div>\n<ul class="legend">/g,
+      ),
+    ).toBe(1);
     expect(count(body, /<details>\n<summary>Figures<\/summary>\n<div class="scroll">/g)).toBe(1);
   });
 });
@@ -639,12 +647,13 @@ describe("bounds, partial data and like-for-like changes", () => {
     const day = expectedBucket(options, "example.com", "visits", "2024-01-10");
     expect(body).toContain(`<th scope="row">2024-01-10</th><td>${fmt(day)} (partial)</td>`);
     expect(count(body, /<th scope="row">2024-01-1[^0]<\/th><td>[\d,]+<\/td>/g)).toBeGreaterThan(0);
-    // The segment into the partial day is dashed and the legend names it.
+    // The segment into the partial day is dashed and the legend names it; today is the one marker, named so far.
     expect(count(body, /<path class="now partial"/g)).toBe(1);
     expect(body).toContain('<li><span class="dot k-dash"></span>partial</li>');
+    expect(body).toContain('<li><span class="dot k-open"></span>so far</li>');
     expect(tileText(body, "Visits")).toMatch(/^Visits [\d,]+ \(partial\) Change: /);
     const year = (await get("/site/example.com?range=12m")).body;
-    expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial\)<\/td>/);
+    expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(so far\)<\/td>/);
     // An hour with nothing stored stays a gap.
     const hourly = (await getTraffic("/site/example.com?range=24h")).body;
     // Every hour up to the current one is over, so none is partial.
@@ -659,11 +668,11 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(body).not.toMatch(/<th scope="row">2024-01-1[6-9]<\/th><td>no data/);
     expect(count(body, /<rect class="pending"/g)).toBe(5);
     expect(body).toContain('<li><span class="dot k-pending"></span>not yet collected</li>');
-    // Today holds the hours that are due but is not over: partial, with its change marked.
+    // Today holds the hours that are due but is not over: so far, with its change marked.
     expect(body).toMatch(
-      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial\)<\/td><td>[\d,]+<\/td><td>[+-]?[\d.]+% \(partial\)<\/td>/,
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(so far\)<\/td><td>[\d,]+<\/td><td>[+-]?[\d.]+% \(so far\)<\/td>/,
     );
-    expect(count(body, /\(partial\)<\/td>/g)).toBe(2);
+    expect(count(body, /\(so far\)<\/td>/g)).toBe(2);
     expect(body).not.toContain('<rect class="gap"');
   });
 
@@ -947,8 +956,8 @@ describe("traffic tab chart", () => {
     expect(chart).toContain('<path class="area"');
     expect(chart).toContain('<path class="then"');
     expect(chart).toContain('<path class="now"');
-    expect(legendWords(plain.body)).toEqual(["This period", "Period before", "partial"]);
-    expect(chart).not.toContain("<circle");
+    expect(legendWords(plain.body)).toEqual(["This period", "Period before", "so far"]);
+    expect(chart).not.toMatch(/<circle class="marker (?!so-far)/);
     expect(chart).not.toContain("<rect");
 
     // The chosen measure is the one drawn: its title, tile and figures.
@@ -977,6 +986,7 @@ describe("traffic tab chart", () => {
       "This period",
       "Period before",
       "estimate",
+      "so far",
       "partial",
       "no data",
     ]);
@@ -984,7 +994,7 @@ describe("traffic tab chart", () => {
     // The range all has no preceding range: no dashed line and no entry for it.
     const all = await getTraffic("/site/example.com?range=all");
     expect(lineChart(all.body)).not.toContain('class="then"');
-    expect(legendWords(all.body)).toEqual(["This period", "estimate", "partial"]);
+    expect(legendWords(all.body)).toEqual(["This period", "estimate", "so far"]);
     expect(all.body).toContain("no preceding range");
   });
 
@@ -998,7 +1008,7 @@ describe("traffic tab chart", () => {
     const top = Math.max(
       ...days30().map((d) => expectedBucket(options, "example.com", "bytes", d) ?? 0),
     );
-    expect(lineChart(body)).toContain(`>${formatBytes(top)}</text>`);
+    expect(body).toContain(`<span>${formatBytes(axisTop(top))}</span>`);
   });
 
   test("R84: the chart is served with a readout line naming the peak and its figures in a table inside details", async () => {
@@ -1031,6 +1041,15 @@ describe("traffic tab chart", () => {
     expect(details).toContain("<table>");
     expect(details).toContain(`<th scope="row">${visits.day}</th><td>${fmt(visits.value)}</td>`);
     expect(body).not.toMatch(/<details[^>]* open/);
+  });
+
+  test("R104: a peak in the unfinished bucket reads so far in the readout", async () => {
+    seedTraffic(fx.store, base({ siteStart: { "example.com": new Date("2024-01-15T00:00:00Z") } }));
+    const { body } = await getTraffic("/site/example.com?range=30d");
+    const readout = /<p class="chart-readout"[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? "";
+    expect(readout).toContain('<time datetime="2024-01-15">');
+    expect(readout).toMatch(/ visits \(so far\)$/);
+    expect(readout).not.toContain("partial");
   });
 
   test("R84: with nothing stored in the range the readout says so", async () => {
@@ -1136,16 +1155,17 @@ describe("measure in the address", () => {
 });
 
 describe("traffic tab chart, edges", () => {
-  test("R39: the unfinished current bucket is dashed into, marked partial in the table, and its change is marked", async () => {
+  test("R39: the unfinished current bucket is a marker, marked so far in the table, and its change is marked", async () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(body).toMatch(
-      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial\)<\/td><td>[\d,]+<\/td><td>[+-][\d.]+% \(partial\)<\/td>/,
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(so far\)<\/td><td>[\d,]+<\/td><td>[+-][\d.]+% \(so far\)<\/td>/,
     );
     expect(body).toMatch(
       /<th scope="row">2024-01-14<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td>[+-][\d.]+%<\/td>/,
     );
-    expect(count(lineChart(body), /<path class="now partial"/g)).toBe(1);
+    expect(count(lineChart(body), /<path class="now partial"/g)).toBe(0);
+    expect(count(lineChart(body), /<circle class="marker so-far"/g)).toBe(1);
     expect(body).toContain("Peak:");
   });
 

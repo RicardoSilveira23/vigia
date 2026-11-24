@@ -119,9 +119,11 @@ describe("a site narrowed to one path", () => {
     expect(table.find((r) => r[0] === "2024-01-14")?.[1]).toBe("not yet collected");
     expect(table.length - 1).toBe(30);
     // Only this path: not the other one, and not the list.
-    expect(view).not.toContain("/b");
-    expect(view).not.toContain("99");
-    expect(view).not.toContain("77");
+    // The drawings hold coordinates, which are not figures.
+    const written = view.replace(/<svg[\s\S]*?<\/svg>/g, " ");
+    expect(written).not.toContain("/b");
+    expect(written).not.toContain("99");
+    expect(written).not.toContain("77");
     expect(body).not.toContain('<section id="pages">');
   });
 

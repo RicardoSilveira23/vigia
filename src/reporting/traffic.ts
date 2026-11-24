@@ -12,6 +12,7 @@ import {
   renderLineChart,
   renderSparkline,
   renderTable,
+  soFarText,
   stateItems,
 } from "./chart";
 import { readFigures } from "./check-figures";
@@ -749,16 +750,23 @@ function figureOf(
 type Tile = (typeof TILES)[number];
 
 /** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */
-function peakLine(points: readonly Point[], tile: Tile): SafeHtml {
-  let best: Point | null = null;
-  for (const p of points) {
-    if (p.pending || p.value === null) continue;
-    if (best === null || p.value > (best.value ?? 0)) best = p;
+/** R84, R104: the peak names the unfinished bucket "so far" when it is the peak. */
+function peakLine(points: readonly Point[], tile: Tile, open: number): SafeHtml {
+  let peak: Point | null = null;
+  let at = -1;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p === undefined || p.pending || p.value === null) continue;
+    if (peak === null || p.value > (peak.value ?? 0)) {
+      peak = p;
+      at = i;
+    }
   }
-  if (best === null) return html`No data in this range`;
-  const f = figureOf(tile.key, best.value, best.estimate, best.partial);
+  if (peak === null) return html`No data in this range`;
+  const f = figureOf(tile.key, peak.value, peak.estimate, peak.partial);
   const noun = tile.noun === "" ? "" : ` ${tile.noun}`;
-  return html`Peak: ${timeAs(best.key, best.label)}, ${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
+  const text = `${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
+  return html`Peak: ${timeAs(peak.key, peak.label)}, ${at >= open ? soFarText(text) : text}`;
 }
 
 interface TileFigures {
@@ -887,7 +895,7 @@ ${renderExplain([...figures.map((f) => f.tile.term), "change"], { scan: String(t
 ${renderChartCard({
   heading: html`<h2>${title}</h2>
 `,
-  readout: peakLine(shown, chosen.tile),
+  readout: peakLine(shown, chosen.tile, open),
   chart: renderLineChart({
     title: `${title} for ${site}`,
     description: `Line chart of ${chosen.tile.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
@@ -895,8 +903,9 @@ ${renderChartCard({
     previous,
     format,
     axis: text,
+    open,
   }),
-  legend: html`${renderLegend(lineItems(shown, previous))}
+  legend: html`${renderLegend(lineItems(shown, previous, open))}
 `,
   table: renderComparisonTable({
     caption: `${title} for ${site}`,
@@ -905,6 +914,7 @@ ${renderChartCard({
     current: shown,
     previous,
     format,
+    open,
   }),
   explain: { terms: [chosen.tile.term, "thisPeriod", "periodBefore", "change", "utc"] },
 })}

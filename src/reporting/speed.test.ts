@@ -515,20 +515,21 @@ describe("Speed and cache", () => {
       points: [point(1, 1), point(2, 2), point(3, 3)],
       threshold: { value: 10, label: "good: 10" },
     }).toString();
-    const label = /<text class="threshold-label"[^>]* y="([\d.]+)"/.exec(svg);
+    // R102: the label is text over the plot, at the line's height in whole percents; it sits above the line.
+    const label = /<span class="threshold-label at-(\d+)">good: 10<\/span>/.exec(svg);
     const line = /<line class="threshold"[^>]* y1="([\d.]+)"/.exec(svg);
     expect(label).not.toBeNull();
     expect(line).not.toBeNull();
-    const [labelY, lineY] = [Number(label?.[1]), Number(line?.[1])];
-    // The 10px text sits above its baseline: its top must be inside the viewBox (y >= 0).
-    expect(labelY - 10).toBeGreaterThanOrEqual(0);
+    const [labelAt, lineY] = [Number(label?.[1]), Number(line?.[1])];
     expect(lineY).toBeGreaterThan(8);
-    expect(labelY).toBeLessThan(lineY);
+    expect(labelAt).toBe(Math.round((lineY / 184) * 100));
+    // The 16 px label sits above the line: the line is at least 16 px down the plot.
+    expect(lineY).toBeGreaterThanOrEqual(16);
     const heights = [...svg.matchAll(/<rect class="bar"[^>]* height="([\d.]+)"/g)].map((m) =>
       Number(m[1]),
     );
     expect(heights.length).toBe(3);
-    expect(Math.max(...heights)).toBeLessThan(184 * (3 / 11.5) + 0.1);
+    expect(Math.max(...heights)).toBeLessThan(184 * (3 / 20) + 0.1);
   });
 
   test("R37: a small bucket is written in its own unit next to a large one, never as zero", async () => {
@@ -553,7 +554,7 @@ describe("Speed and cache", () => {
     const part = section(body, "cache-ratio");
     expect(table(part).get("2023-12-25")).toBe("~100.0% (estimate)");
     expect(part).toContain('data-label="Mon 25 Dec 2023: ~100.0% (estimate)"');
-    expect(part).toMatch(/<text [^>]*>100\.0%<\/text>/);
+    expect(part).toMatch(/<span>100\.0%<\/span>/);
     expect(body).toContain(ESTIMATE_NOTE);
     expect(body).not.toContain("120.0%");
     expect(table(part).get("2023-12-24")).not.toContain("~");
@@ -596,12 +597,12 @@ describe("Speed and cache", () => {
     for (const part of [bytes, ratio]) {
       expect(await elementCount(part, "svg")).toBe(1);
       expect(part).toMatch(
-        /<\/svg>\s*<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/,
+        /<\/svg>[\s\S]*?<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/,
       );
     }
     expect(
       vitals.match(
-        /<\/svg>\s*<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/g,
+        /<\/svg>[\s\S]*?<details>\s*<summary>Figures<\/summary>\s*<div class="scroll">\s*<table>/g,
       )?.length,
     ).toBe(4);
     const keys = days(FROM, TO);
