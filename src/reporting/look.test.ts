@@ -272,6 +272,42 @@ describe("the look", () => {
     }
   });
 
+  test("R176: the page icon and the header draw the tower-and-beams mark from the own origin", async () => {
+    const paths = [
+      "M9 22L10.3 11.2h3.4L15 22zM9.75 15.6h4.5l.26 2.2H9.49z",
+      "M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z",
+      "M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z",
+      "M6 22h12",
+    ];
+    const file = await get("/assets/mark.svg");
+    expect(file.response.status).toBe(200);
+    expect(file.body).toContain('viewBox="0 0 24 24"');
+    expect(file.body.match(/<path /g)?.length).toBe(4);
+    for (const d of paths) expect(file.body).toContain(` d="${d}"`);
+    expect(file.body).toContain(`fill="${LIGHT.accent}"`);
+    expect(file.body).toContain(
+      `stroke="${LIGHT.accent}" stroke-width="1.6" stroke-linecap="round"`,
+    );
+    expect(file.body).toContain('opacity="0.5"');
+    expect(file.body).toContain('fill-rule="evenodd"');
+    const { body } = await get("/");
+    // The icon link is a path on the dashboard's own origin.
+    const href = /<link rel="icon" href="([^"]*)"/.exec(body)?.[1] ?? "";
+    expect(href).toBe("/assets/mark.svg");
+    expect(href.startsWith("/") && !href.startsWith("//")).toBe(true);
+    const header = /<header>([\s\S]*?)<\/header>/.exec(body)?.[1] ?? "";
+    expect(header).toContain('viewBox="0 0 24 24"');
+    expect(header.match(/<path /g)?.length).toBe(4);
+    for (const d of paths) expect(header).toContain(` d="${d}"`);
+    expect(header).toContain('opacity="0.5"');
+    expect(header).toContain('stroke-width="1.6" stroke-linecap="round"');
+    // The inline mark takes the accent token through the style sheet and holds no colour of its own.
+    expect(header).toContain('fill="currentColor"');
+    expect(header).toContain('stroke="currentColor"');
+    expect(header).not.toContain(LIGHT.accent);
+    expect(CSS).toMatch(/^\.mark \{ color: var\(--accent\); \}$/m);
+  });
+
   test("R80: the look parameter changes nothing and the candidate style sheets answer 404", async () => {
     seedTraffic(fx.store, {
       sites: SITES,
