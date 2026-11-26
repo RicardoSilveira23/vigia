@@ -1,4 +1,4 @@
-// Plain functions: no I/O. R168: a row's trend as bars, one SVG path, on the row's own scale from zero.
+// Plain functions: no I/O. R168: a row's trend as bars, two SVG paths (the last bar apart), on the row's own scale from zero.
 import { html, type SafeHtml } from "./escape";
 import type { Point } from "./series";
 
