@@ -214,12 +214,13 @@ function renderStep(
   earliest: Date | null,
 ): SafeHtml {
   const label = direction === "earlier" ? "Earlier period" : "Later period";
+  const arrow = html`<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="${direction === "earlier" ? "M12 4 6 10l6 6" : "M8 4l6 6-6 6"}"/></svg><span class="visually-hidden">${label}</span>`;
   const target = stepRange(query, now, direction, earliest);
   if (target === null) {
-    return html`<a class="step ${direction}" aria-disabled="true">${label}</a>
+    return html`<a class="step ${direction}" aria-disabled="true">${arrow}</a>
 `;
   }
-  return html`<a class="step ${direction}" href="${tabHref(path, query, tab, query.measure, target)}">${label}</a>
+  return html`<a class="step ${direction}" href="${tabHref(path, query, tab, query.measure, target)}">${arrow}</a>
 `;
 }
 
