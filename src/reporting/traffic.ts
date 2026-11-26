@@ -16,6 +16,7 @@ import {
 } from "./chart";
 import { readFigures } from "./check-figures";
 import {
+  ALL_CLEAR,
   type Check,
   type Entry,
   lcpText,
@@ -23,11 +24,13 @@ import {
   type RangeFigures,
   rateChecks,
   SHOWN_ENTRIES,
+  STATE_WORD,
   serverErrorShare,
   siteStatus,
 } from "./checks";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
+import { marksIn, renderExplain } from "./explain";
 import {
   candidates,
   compareSite,
@@ -76,6 +79,7 @@ import {
 } from "./series";
 import { formatBytes } from "./speed";
 import { renderStateMark } from "./state-mark";
+import { periodHead, plain, type TermKey } from "./terms";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -86,20 +90,38 @@ const TILES: readonly {
   readonly name: MeasureName;
   readonly key: MeasureKey;
   readonly label: string;
+  /** The entry of the table of terms that names it. */
+  readonly term: TermKey;
   /** What one unit is called in the readout line; bytes carry their unit in the figure. */
   readonly noun: string;
 }[] = [
-  { name: "visits", key: "visits", label: "Visits", noun: "visits" },
-  { name: "views", key: "pageViews", label: "Page views", noun: "page views" },
-  { name: "requests", key: "requests", label: "Requests", noun: "requests" },
-  { name: "bytes", key: "bytes", label: "Bytes served", noun: "" },
+  { name: "visits", key: "visits", label: plain("visits"), term: "visits", noun: "visits" },
+  {
+    name: "views",
+    key: "pageViews",
+    label: plain("pageViews"),
+    term: "pageViews",
+    noun: "page views",
+  },
+  {
+    name: "requests",
+    key: "requests",
+    label: plain("requests"),
+    term: "requests",
+    noun: "requests",
+  },
+  { name: "bytes", key: "bytes", label: plain("bytes"), term: "bytes", noun: "" },
 ];
 
 const ZONE_MEASURES = [
-  { key: "requests", label: "Requests" },
-  { key: "pageViews", label: "Page views" },
-  { key: "uniques", label: "Uniques" },
-] as const;
+  { key: "requests", label: plain("requests"), term: "requests" },
+  { key: "pageViews", label: plain("pageViews"), term: "pageViews" },
+  { key: "uniques", label: plain("uniques"), term: "uniques" },
+] as const satisfies readonly {
+  readonly key: string;
+  readonly label: string;
+  readonly term: TermKey;
+}[];
 
 /** The named ranges of the range choice: "Last 30 days" ends now, "30 days" ends on an end day. */
 const RANGE_LINKS = [
@@ -117,9 +139,9 @@ export const NOUN: Readonly<Record<Resolution, string>> = {
   month: "month",
 };
 const PERIOD: Readonly<Record<Resolution, string>> = {
-  hour: "Hour (UTC)",
-  day: "Day (UTC)",
-  month: "Month (UTC)",
+  hour: periodHead("hour"),
+  day: periodHead("day"),
+  month: periodHead("month"),
 };
 
 export function sitePath(site: string): string {
@@ -246,6 +268,8 @@ function series(
   measure: string,
   resolution: Resolution,
   points: readonly Point[],
+  term: TermKey,
+  note: string,
 ): SafeHtml {
   return html`${renderChartCard({
     heading: html`<h3>${measure}</h3>
@@ -265,6 +289,7 @@ function series(
       measure,
       points,
     }),
+    explain: { terms: [term, "zoneSection", "utc"], notes: [note] },
   })}
 `;
 }
@@ -362,7 +387,7 @@ function zoneSection(
   const earliest = store.earliestZoneDay();
   if (earliest === null) {
     return html`<section id="zone">
-<h2>Whole zone, before per-site data</h2>
+<h2>${plain("zoneSection")}</h2>
 <p>No whole-zone data stored.</p>
 </section>`;
   }
@@ -390,11 +415,12 @@ function zoneSection(
       m.label,
       resolution,
       points,
+      m.term,
+      `These totals, one per ${NOUN[resolution]}, are for the whole zone, not for one site. They cover the days from ${from} up to, not including, ${stop}, before per-site figures begin.`,
     );
   });
   return html`<section id="zone">
-<h2>Whole zone, before per-site data</h2>
-<p>These totals, one per ${NOUN[resolution]}, are for the whole zone, not for one site. They cover the days from ${from} up to, not including, ${stop}, before per-site figures begin.</p>
+<h2>${plain("zoneSection")}</h2>
 ${charts}</section>`;
 }
 
@@ -428,8 +454,26 @@ function renderNeedsLook(entries: readonly Entry[], query: OkQuery): SafeHtml {
   }
   const shown = entries.slice(0, SHOWN_ENTRIES);
   const rest = entries.slice(SHOWN_ENTRIES);
+  // The terms the entries show: each state word, and a name from the table only where an entry's
+  // sentence spells it.
+  const named: readonly TermKey[] = [
+    "errors",
+    "blocked",
+    "speed",
+    "cache",
+    "cacheShare",
+    "collection",
+  ];
+  const terms: TermKey[] = [
+    "needsLook",
+    ...entries.flatMap((e) => [
+      e.state,
+      ...named.filter((k) => e.check.sentence.toLowerCase().includes(plain(k).toLowerCase())),
+    ]),
+  ];
   return html`<section id="needs-a-look">
-<h2>Needs a look</h2>
+<h2>${plain("needsLook")}</h2>
+${renderExplain(terms)}
 <ul class="looks">
 ${shown.map((e) => renderEntry(e, query))}</ul>
 ${
@@ -448,6 +492,8 @@ interface SiteRow {
   readonly site: string;
   readonly estimate: boolean;
   readonly checks: readonly Check[];
+  /** The terms the row shows: its state words and the marks of its figures. */
+  readonly terms: readonly TermKey[];
   readonly markup: SafeHtml;
 }
 
@@ -468,8 +514,7 @@ function labelled(label: string, text: string): SafeHtml {
 function statusCell(checks: readonly Check[]): SafeHtml {
   const status = siteStatus(checks);
   if (status.state === null) return html`${status.text}`;
-  const word = { good: "Good", warn: "Warning", bad: "Bad" }[status.state];
-  return html`${renderStateMark(status.state, status.text)}<span class="visually-hidden">, ${word}</span>`;
+  return html`${renderStateMark(status.state, status.text)}<span class="visually-hidden">, ${STATE_WORD[status.state]}</span>`;
 }
 
 /** R29, R60, R61: one site as one row, one link to its page with the range kept. */
@@ -512,7 +557,7 @@ function siteRow(
         );
   const count = finishedCount(points, range, t.overLimit);
   const spark = renderSparkline({
-    title: `Visits per ${NOUN[range.resolution]} for ${site}`,
+    title: `${plain("visits")} per ${NOUN[range.resolution]} for ${site}`,
     current: points.slice(0, count),
     previous: previousPoints.slice(0, count),
   });
@@ -526,16 +571,22 @@ function siteRow(
   const markup = html`<li><a class="site-row" href="${sitePath(site)}${rangeQuery(query)}">
 <span class="c-name">${site}</span>
 <span class="c-status">${statusCell(checks)}</span>
-<span class="c-visits">${labelled("Visits", total("visits"))}${none === null && earlier !== null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
-<span class="c-change ${changeClass(figure.text, none !== null)}">${labelled("Change", none ?? change)}</span>
+<span class="c-visits">${labelled(plain("visits"), total("visits"))}${none === null && earlier !== null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
+<span class="c-change ${changeClass(figure.text, none !== null)}">${labelled(plain("change"), none ?? change)}</span>
 <span class="c-series">${spark}</span>
-<span class="c-pv">${labelled("Page views", total("pageViews"))}</span>
-<span class="c-req">${labelled("Requests", total("requests"))}</span>
-<span class="c-err">${labelled("5xx share", errorShare ?? NO_DATA)}</span>
-<span class="c-lcp">${labelled("LCP", lcp)}</span>
+<span class="c-pv">${labelled(plain("pageViews"), total("pageViews"))}</span>
+<span class="c-req">${labelled(plain("requests"), total("requests"))}</span>
+<span class="c-err">${labelled(plain("errors"), errorShare ?? NO_DATA)}</span>
+<span class="c-lcp">${labelled(plain("speed"), lcp)}</span>
 </a></li>
 `;
-  return { site, estimate: estimate || t.previousEstimate, checks, markup };
+  const status = siteStatus(checks);
+  const terms: TermKey[] = [
+    status.state ?? "notMeasured",
+    ...(status.text === ALL_CLEAR ? (["allClear"] as const) : []),
+    ...marksIn(String(markup)),
+  ];
+  return { site, estimate: estimate || t.previousEstimate, checks, terms, markup };
 }
 
 /** One line: the dates of the range and of the one before it; hourly ranges also give the hour. */
@@ -574,7 +625,7 @@ function renderPathChanges(
   now: Date,
   query: OkQuery,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const heading = html`<h2>Largest changes in pages</h2>
+  const heading = html`<h2>${plain("largestChanges")}</h2>
 `;
   const line = (text: string) => ({
     markup: html`<section id="path-changes">
@@ -600,9 +651,9 @@ ${heading}<p>${text}</p>
     const views = formatValue(e.now, e.comparison.sampledNow, partialOf(e.comparison));
     const text = pathChangeText(e.now, e.before);
     const inner = html`<span class="c-path">${e.path}</span>
-<span class="c-site"><span class="visually-hidden">Site: </span>${e.site}</span>
-<span class="c-views"><span class="visually-hidden">Page views: </span>${views}</span>
-<span class="c-change ${changeClass(text, false)}"><span class="visually-hidden">Change: </span>${markedChange(e.comparison, e.now, e.before)}</span>
+<span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span>
+<span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${views}</span>
+<span class="c-change ${changeClass(text, false)}"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before)}</span>
 `;
     // A stored value no address can carry is shown as text, not linked (R52).
     return isPagePath(e.path)
@@ -616,7 +667,8 @@ ${inner}</div></li>
   return {
     estimate: shown.some((e) => estimateOf(e.comparison)),
     markup: html`<section id="path-changes">
-${heading}<ul class="changes">
+${heading}${renderExplain(["largestChanges", "path", "site", "pageViews", "change"], { scan: rows.join("") })}
+<ul class="changes">
 ${rows}</ul>
 </section>
 `,
@@ -640,7 +692,7 @@ export function renderOverview(
   const changes = rows.length === 0 ? null : renderPathChanges(store, sites, range, now, query);
   const estimate = rows.some((r) => r.estimate) || (changes?.estimate ?? false);
   const looks = needsLook(rows.map((r) => ({ site: r.site, checks: r.checks })));
-  const main = html`<h1>All sites</h1>
+  const main = html`<h1>${plain("allSites")}</h1>
 <p class="dates">${rangeDates(range)}</p>
 ${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true))}
 ${renderNeedsLook(looks, query)}
@@ -648,14 +700,27 @@ ${estimateNote(estimate)}${
   rows.length === 0
     ? null
     : html`<section id="sites">
-<h2>Sites</h2>
+<h2>${plain("sites")}</h2>
+${renderExplain([
+  "sites",
+  "site",
+  "status",
+  "visits",
+  "change",
+  "pageViews",
+  "requests",
+  "errors",
+  "speed",
+  ...rows.flatMap((r) => r.terms),
+])}
+
 <ul class="sites">
-<li class="site-head" aria-hidden="true"><span class="c-name">Site</span><span class="c-status">Status</span><span class="c-visits">Visits</span><span class="c-change">Change</span><span class="c-series">Visits per ${NOUN[range.resolution]}</span><span class="c-pv">Page views</span><span class="c-req">Requests</span><span class="c-err">5xx</span><span class="c-lcp">LCP</span></li>
+<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-status">${plain("status")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span><span class="c-series">${plain("visits")} per ${NOUN[range.resolution]}</span><span class="c-pv">${plain("pageViews")}</span><span class="c-req">${plain("requests")}</span><span class="c-err">${plain("errors")}</span><span class="c-lcp">${plain("speed")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
 </section>
 `
 }${changes?.markup ?? null}${zone}
-<p><a href="/status">Collection status</a></p>`;
+<p><a href="/status">${plain("dataCollection")}</a></p>`;
   return { main, script: true };
 }
 
@@ -723,7 +788,7 @@ function renderTile(
   return html`<li><a class="tile" href="${href}"${current ? html` aria-current="true"` : null}>
 <span class="t-label">${f.tile.label}</span>
 <span class="t-figure"><span class="t-num">${total.number}</span>${marksOf(total.marks)}</span>
-<span class="t-change ${changeClass(f.change.text, none)}"><span class="visually-hidden">Change: </span>${none ? "no preceding range" : change}</span>
+<span class="t-change ${changeClass(f.change.text, none)}"><span class="visually-hidden">${plain("change")}: </span>${none ? "no preceding range" : change}</span>
 ${!none && f.earlier !== null ? html`<span class="t-prev">vs <span class="t-num">${earlier.number}</span>${marksOf(earlier.marks)}</span>\n` : null}<span class="t-series">${spark}</span>
 </a></li>
 `;
@@ -796,10 +861,21 @@ export function renderTrafficTab(
   const bytes = chosen.tile.key === "bytes";
   const text = bytes ? formatBytes : formatNumber;
   const format = (p: Point) => formatPointWith(p, text);
+  const tiles = figures.map((f) =>
+    renderTile(
+      f,
+      t,
+      range,
+      site,
+      tabHref(path, query, query.tab, f.tile.name),
+      f.tile.name === query.measure,
+    ),
+  );
   const markup = html`<section id="traffic">
-<h2>Traffic</h2>
+<h2>${plain("traffic")}</h2>
 <ul class="tiles">
-${figures.map((f) => renderTile(f, t, range, site, tabHref(path, query, query.tab, f.tile.name), f.tile.name === query.measure))}</ul>
+${tiles}</ul>
+${renderExplain([...figures.map((f) => f.tile.term), "change"], { scan: String(tiles) })}
 ${renderChartCard({
   heading: html`<h3>${title}</h3>
 `,
@@ -822,6 +898,7 @@ ${renderChartCard({
     previous,
     format,
   }),
+  explain: { terms: [chosen.tile.term, "thisPeriod", "periodBefore", "change", "utc"] },
 })}
 </section>`;
   return { markup, estimate };

@@ -93,11 +93,11 @@ describe("Errors and broken links", () => {
     expect(response.status).toBe(200);
     expect(rows(section(body, "status"))[0]).toEqual([
       "Day (UTC)",
-      "2xx",
-      "3xx",
-      "4xx",
-      "5xx",
-      "other",
+      "OK (2xx)",
+      "Redirected (3xx)",
+      "Not found or refused (4xx)",
+      "Server error (5xx)",
+      "Other",
       "Total",
     ]);
     for (const [index, cls] of ([2, 3, 4, 5] as const).entries()) {
@@ -175,7 +175,7 @@ describe("Errors and broken links", () => {
     expect(statusRows(body).get("2024-01-06")?.[0]).not.toBe(NO_DATA);
     expect(section(body, "status")).toContain('class="gap"');
     const list = section(body, "paths-404");
-    expect(list).toContain(`covers ${DAYS - 1} of ${DAYS} days`);
+    expect(list).toContain(`covers ${DAYS - 1} of ${DAYS} whole days`);
     expect(rows(list)[1]).toEqual(["/a", `${formatNumber(2 * (DAYS - 1))} (partial)`]);
   });
 

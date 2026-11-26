@@ -258,7 +258,7 @@ describe("the change column of the Pages list", () => {
     );
     const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
     expect(pageRows(body)).toEqual([
-      ["Path", "Page views (edge)", "Change"],
+      ["Path", "Page views counted by Cloudflare", "Change"],
       ["/half", String(30 * DAYS), "-50.0%"],
       ["/triple", String(30 * DAYS), "+200.0%"],
       ["/flat", String(5 * DAYS), "0.0%"],

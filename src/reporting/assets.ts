@@ -112,13 +112,13 @@ nav[aria-label="Breadcrumb"] .crumb { display: inline-flex; align-items: center;
 nav[aria-label="Breadcrumb"] .sep { color: var(--muted); font-size: 13px; }
 nav[aria-label="Breadcrumb"] a { padding: 0 12px; font-size: 13px; text-decoration: none; }
 nav[aria-label="Breadcrumb"] a:hover { background: var(--hover); }
-/* R76: the status line is one box of fixed height whatever its text: three lines at 320 px, two to 699 px, one from 700 px. */
-.status-line { display: flex; align-items: center; min-height: 88px; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
-.status-line > a, .status-line > span { display: block; flex: 1; align-self: stretch; min-height: 0; padding: 8px 16px; text-decoration: none; }
+/* The status line is a box no taller than its text. */
+.status-line { display: flex; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
+.status-line > a, .status-line > span { display: block; box-sizing: border-box; flex: 1; align-self: stretch; padding: 10px 16px; text-decoration: none; }
+.status-line > a { min-height: 44px; }
+.status-line > span { min-height: 0; }
 .status-line > a:hover { background: var(--hover); border-radius: 11px; }
 .status-line .state { margin-right: 8px; vertical-align: -1px; }
-@media (min-width: 360px) { .status-line { min-height: 64px; } }
-@media (min-width: 700px) { .status-line { min-height: 46px; } }
 nav[aria-label="Tabs"] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); margin: 8px 0 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
 nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 8px; border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; }
 nav[aria-label="Tabs"] a:hover { background: var(--hover); }
@@ -131,7 +131,7 @@ section .check p { max-width: none; margin: 0; }
 .check .check-state { grid-area: 1 / 2; display: flex; align-items: center; gap: 8px; color: var(--text); }
 .check .check-figure { grid-area: 2 / 1; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.25; }
 .check-series { grid-area: 2 / 2; }
-.check .check-counts, .check .check-more { grid-column: 1 / -1; }
+.check .check-counts, .check .check-more, .check .explain { grid-column: 1 / -1; }
 .check .check-more a { min-height: 44px; }
 
 main > section { margin-top: 32px; }
@@ -176,6 +176,7 @@ main > section > .scroll thead th { background: var(--bg); }
 #needs-a-look details { margin-top: 8px; }
 #needs-a-look summary { display: flex; align-items: center; min-height: 44px; padding: 0 16px; cursor: pointer; }
 #needs-a-look summary:hover { background: var(--hover); }
+#needs-a-look .explain summary { padding: 0; }
 #needs-a-look .calm { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
 .sites { margin: 8px 0 0; padding: 0; list-style: none; }
 .sites li + li { margin-top: 8px; }
@@ -277,6 +278,16 @@ section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin
 .chart-card summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .chart-card details[open] summary::before { content: "\\25BE"; }
 .chart-card details .scroll { max-height: 352px; border-top: 1px solid var(--line); }
+/* R136: the "What is this?" disclosure of a card, drawn like the Figures disclosure. */
+.explain { margin: 4px 0; }
+.explain summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.explain summary:hover { background: var(--hover); }
+.explain summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
+.explain[open] summary::before { content: "\\25BE"; }
+.explain dl { gap: 4px 0; max-width: 704px; padding: 4px 0 8px; border-top: 1px solid var(--line); }
+.explain dt { margin-top: 8px; color: var(--text); font-weight: 600; }
+.explain dd { margin: 0; color: var(--muted); }
+.explain p { margin: 4px 0 8px; }
 .chart-card caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .line-chart path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .line-chart path.area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }

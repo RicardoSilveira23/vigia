@@ -11,6 +11,7 @@ import {
   renderLineChart,
 } from "./chart";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import { pathChangeText } from "./path-changes";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, ValueDay } from "./read-store";
@@ -25,13 +26,18 @@ import {
   NOT_LISTED,
   type Point,
 } from "./series";
+import { periodHead, plain, type TermKey } from "./terms";
 import { NOUN } from "./traffic";
 
 /** The two stored sources of a path, in the order of the Pages list's columns. */
 const SOURCES = [
-  { name: "path", label: "Page views (edge)" },
-  { name: "browser_path", label: "Page views (browser)" },
-] as const;
+  { name: "path", label: plain("viewsCloudflare"), term: "viewsCloudflare" },
+  { name: "browser_path", label: plain("viewsBrowser"), term: "viewsBrowser" },
+] as const satisfies readonly {
+  readonly name: string;
+  readonly label: string;
+  readonly term: TermKey;
+}[];
 
 export const NO_PATH_DATA = "This path has no data.";
 export const NO_PATH_LISTED =
@@ -179,7 +185,7 @@ function renderTile(
   return html`<li><div class="tile">
 <span class="t-label">${label}</span>
 <span class="t-figure"><span class="t-num">${figure.number}</span>${marks(figure.marks)}</span>
-<span class="t-change ${changeClass(change?.text ?? "", change === null)}"><span class="visually-hidden">Change: </span>${change === null ? "no preceding range" : change.text}</span>
+<span class="t-change ${changeClass(change?.text ?? "", change === null)}"><span class="visually-hidden">${plain("change")}: </span>${change === null ? "no preceding range" : change.text}</span>
 ${earlier === null || before === null || before.complete === 0 ? null : html`<span class="t-prev">vs <span class="t-num">${earlier.number}</span>${marks(earlier.marks)}</span>\n`}</div>
 </li>
 `;
@@ -219,7 +225,7 @@ export function renderPathView(
     return new Map(found.map((d) => [d.day, d]));
   }) as [Days, Days];
   const stored = [edge, browser];
-  const heading = html`<h2>Page ${path}</h2>`;
+  const heading = html`<h2>${plain("pageHeading")} ${path}</h2>`;
   // Nothing stored for the path in either range: the days exist, the path is in none of them.
   const listed = [edge, browser].some((days) => [...days.values()].some((d) => d.n !== null));
   const ranking = listed ? rankingOf(current, edge, browser) : null;
@@ -257,7 +263,7 @@ export function renderPathView(
       sum.complete < window.due,
       kept.length < window.due,
     );
-    return [{ sum, then, tile }];
+    return [{ sum, then, tile, term: source.term }];
   });
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
   const noun = NOUN[resolution];
@@ -273,7 +279,7 @@ export function renderPathView(
   const format = (p: Point) => formatPointWith(p, formatNumber);
   const summed =
     window.due === 0
-      ? "No whole UTC day is due yet in this range, so the figures below hold nothing."
+      ? "No whole UTC day of this range has ended yet, so the figures below hold nothing."
       : `The figures add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
   const estimate =
     tiles.some(
@@ -286,13 +292,14 @@ ${heading}
 <p>${summed}</p>
 ${range.resolution === "hour" ? html`<p>${DAILY_NOTE}</p>\n` : null}<ul class="tiles">
 ${tiles.map((t) => t.tile)}</ul>
+${renderExplain([...tiles.map((t) => t.term), "change"], { scan: tiles.map((t) => String(t.tile)).join("") })}
 ${renderChartCard({
   heading: html`<h3>${title}</h3>
 `,
   readout: peakLine(points),
   chart: renderLineChart({
     title: `${title} for ${path}`,
-    description: `Line chart of ${label.toLowerCase()} of ${path}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+    description: `Line chart of ${label.charAt(0).toLowerCase() + label.slice(1)} of ${path}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
     current: points,
     previous,
     format,
@@ -302,12 +309,13 @@ ${renderChartCard({
 `,
   table: renderComparisonTable({
     caption: `${title} for ${path}`,
-    period: noun === "month" ? "Month (UTC)" : "Day (UTC)",
+    period: periodHead(resolution),
     measure: label,
     current: points,
     previous,
     format,
   }),
+  explain: { terms: [SOURCES[ranking].term, "thisPeriod", "periodBefore", "change", "utc"] },
 })}
 </section>`;
   return { markup, estimate };

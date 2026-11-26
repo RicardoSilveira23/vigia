@@ -14,9 +14,11 @@ import {
 import { dueEnd } from "./due";
 import { emptyNote, NOT_DUE_NOTE, type Section } from "./errors";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore, VitalsDay } from "./read-store";
 import { buildPoints, formatPointWith, formatValue, type Point } from "./series";
+import { cacheStatusTerm, codeLabel, periodHead, plain, type TermKey, withTerm } from "./terms";
 
 export const NO_VITALS_NOTE =
   "No browser-measured data has been stored for this site (it may have no browser-analytics tag).";
@@ -25,7 +27,7 @@ export const UNIT_NOTE =
 export const NO_THRESHOLD_NOTE =
   "Page load time has no published threshold, so no line is drawn for it.";
 export const MONTH_NOTE =
-  "Each month shows the median of its daily 75th percentiles, not a percentile of the month.";
+  "Each month shows the middle value of its daily figures, not a figure measured over the whole month.";
 
 const BYTE_UNITS = [
   { name: "B", size: 1 },
@@ -69,7 +71,12 @@ export function median(values: readonly number[]): number | null {
 
 interface Metric {
   readonly id: string;
+  /** The entry of the table of terms that names the metric. */
+  readonly term: TermKey;
+  /** The heading: the plain name, with the technical term in brackets where there is one. */
   readonly label: string;
+  /** The plain name alone. */
+  readonly name: string;
   /** The metric's name in the collector's run-log notes. */
   readonly runLabel: string;
   readonly pick: (day: VitalsDay) => number | null;
@@ -86,35 +93,43 @@ const millis = (v: number) => `${Math.round(v)} ms`;
 export const METRICS: readonly Metric[] = [
   {
     id: "lcp",
+    term: "speed",
     runLabel: "LCP",
-    label: "Largest Contentful Paint (LCP)",
+    label: withTerm("speed"),
+    name: plain("speed"),
     pick: (d) => d.lcpUs,
     convert: (v) => v / 1_000_000,
     text: seconds,
-    threshold: { value: 2.5, label: "good: 2.5 s" },
+    threshold: { value: 2.5, label: `${plain("good")}: 2.5 s` },
   },
   {
     id: "inp",
+    term: "responsiveness",
     runLabel: "INP",
-    label: "Interaction to Next Paint (INP)",
+    label: withTerm("responsiveness"),
+    name: plain("responsiveness"),
     pick: (d) => d.inpUs,
     convert: (v) => v / 1_000,
     text: millis,
-    threshold: { value: 200, label: "good: 200 ms" },
+    threshold: { value: 200, label: `${plain("good")}: 200 ms` },
   },
   {
     id: "cls",
+    term: "visualStability",
     runLabel: "CLS",
-    label: "Cumulative Layout Shift (CLS)",
+    label: withTerm("visualStability"),
+    name: plain("visualStability"),
     pick: (d) => d.cls,
     convert: (v) => v,
     text: (v) => v.toFixed(3),
-    threshold: { value: 0.1, label: "good: 0.1" },
+    threshold: { value: 0.1, label: `${plain("good")}: 0.1` },
   },
   {
     id: "page-load",
+    term: "pageLoad",
     runLabel: "page load time",
-    label: "Page load time",
+    label: withTerm("pageLoad"),
+    name: plain("pageLoad"),
     pick: (d) => d.pageLoadUs,
     convert: (v) => v / 1_000_000,
     text: seconds,
@@ -134,7 +149,7 @@ function bucketSections(
 ): Section {
   const resolution = range.resolution === "month" ? "month" : "day";
   const noun = resolution;
-  const period = resolution === "month" ? "Month (UTC)" : "Day (UTC)";
+  const period = periodHead(resolution);
   const rows = store.cacheSeries(site, range.start, range.end, resolution === "month" ? 7 : 10);
   const dueHour = dueEnd(now, "hour");
   // R39: these charts are built from hours, so they are due as soon as one hour of the range is.
@@ -145,11 +160,11 @@ function bucketSections(
     return {
       estimate: false,
       markup: html`<section id="bytes">
-<h2>Bytes served</h2>
+<h2>${withTerm("bytes")}</h2>
 <p>${note}</p>
 </section>
 <section id="cache-ratio">
-<h2>Cache hit ratio</h2>
+<h2>${withTerm("cacheShare")}</h2>
 <p>${note}</p>
 </section>`,
     };
@@ -192,46 +207,56 @@ function bucketSections(
   return {
     estimate,
     markup: html`<section id="bytes">
-<h2>Bytes served</h2>
-<p>Bytes served to visitors, one bar per ${noun}, from stored hours summed per ${noun}. Decimal units: 1 kB is 1,000 bytes; the chart axis is drawn in ${BYTE_UNITS[unit]?.name ?? "B"}, and each figure in the table is written in its own unit.</p>
+<h2>${withTerm("bytes")}</h2>
 ${renderChartCard({
   readout: peakOf(bytes, bytesFormat),
   chart: renderChart({
-    title: `Bytes served, ${site}, per ${noun}`,
-    description: `Bar chart of bytes served for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+    title: `${plain("bytes")}, ${site}, per ${noun}`,
+    description: `Bar chart of data sent for ${site}, one bar per ${noun}. The same figures follow as a table.`,
     points: bytes,
     format: bytesFormat,
     axis: axisText,
   }),
   table: renderTable({
-    caption: `Bytes served per ${noun}`,
+    caption: `${plain("bytes")} per ${noun}`,
     period,
-    measure: "Bytes served",
+    measure: plain("bytes"),
     points: bytes,
     format: bytesFormat,
   }),
+  explain: {
+    terms: ["bytes", "utc"],
+    notes: [
+      `Decimal units: 1 kB is 1,000 bytes; the chart axis is drawn in ${BYTE_UNITS[unit]?.name ?? "B"}, and each figure in the table is written in its own unit.`,
+    ],
+  },
 })}
 </section>
 <section id="cache-ratio">
-<h2>Cache hit ratio</h2>
-<p>Cached requests over all requests, as a percentage, one bar per ${noun}. A ${noun} with no requests has no ratio and shows as a gap.</p>
+<h2>${withTerm("cacheShare")}</h2>
 ${renderChartCard({
   readout: peakOf(ratio, ratioFormat),
   chart: renderChart({
-    title: `Cache hit ratio, ${site}, per ${noun}`,
-    description: `Bar chart of the cache hit ratio for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+    title: `${plain("cacheShare")}, ${site}, per ${noun}`,
+    description: `Bar chart of the share served by Cloudflare for ${site}, one bar per ${noun}. The same figures follow as a table.`,
     points: ratio,
     format: ratioFormat,
     axis: percentage,
     axisMax: 100,
   }),
   table: renderTable({
-    caption: `Cache hit ratio per ${noun}`,
+    caption: `${plain("cacheShare")} per ${noun}`,
     period,
-    measure: "Cache hit ratio",
+    measure: plain("cacheShare"),
     points: ratio,
     format: ratioFormat,
   }),
+  explain: {
+    terms: ["cacheShare", "utc"],
+    ...(ratio.some((p) => p.value === null && !p.pending)
+      ? { notes: [`A ${noun} with no requests has no share and shows as no data.`] }
+      : {}),
+  },
 })}
 </section>`,
   };
@@ -249,7 +274,7 @@ function cacheStatusSection(store: ReportingStore, site: string, window: Window)
     return {
       estimate: false,
       markup: html`<section id="cache-status">
-<h2>Cache status</h2>
+<h2>${withTerm("cacheStatuses")}</h2>
 <p>${emptyNote(store, "daily_cache", site, window.due)}</p>
 </section>`,
     };
@@ -257,7 +282,10 @@ function cacheStatusSection(store: ReportingStore, site: string, window: Window)
   const partial = days < window.due;
   const estimate = result.edge.sampled;
   const listed = result.rows.map((r) => ({
-    label: r.value === "" ? { name: "(empty)", own: true } : { name: r.value, own: false },
+    label:
+      r.value === ""
+        ? { name: "(empty)", own: true }
+        : { name: codeLabel("cache-status", r.value), own: false },
     requests: r.edge ?? 0,
   }));
   if (result.other !== null) {
@@ -265,26 +293,42 @@ function cacheStatusSection(store: ReportingStore, site: string, window: Window)
   }
   const total = listed.reduce((sum, r) => sum + r.requests, 0);
   const cell = (n: number) => formatValue(n, estimate, partial);
+  const table = html`<div class="scroll">
+<table>
+<caption>Requests by how they were served for ${site}</caption>
+<thead><tr><th scope="col">${plain("cacheStatus")}</th><th scope="col">${plain("requests")}</th><th scope="col">${plain("share")}</th></tr></thead>
+<tbody>
+${listed.map(
+  (
+    r,
+  ) => html`<tr><th scope="row">${ownLabel(r.label)}</th><td>${cell(r.requests)}</td><td>${percent(r.requests, total, estimate, partial)}</td></tr>
+`,
+)}</tbody>
+</table>
+</div>
+`;
+  const statusTerms = result.rows.flatMap((r) => {
+    const key = cacheStatusTerm(r.value);
+    return key === undefined ? [] : [key];
+  });
+  const explain = renderExplain(
+    ["cacheStatuses", "cacheStatus", "requests", "share", ...statusTerms],
+    {
+      scan: String(table),
+    },
+  );
   return {
     estimate,
     markup: html`<section id="cache-status">
-<h2>Cache status</h2>
+<h2>${withTerm("cacheStatuses")}</h2>
 ${
   partial
-    ? html`<p>Partial: Cloudflare edge data covers ${days} of ${window.due} days of this range that are due.</p>\n`
+    ? html`<p>Partial: Cloudflare data covers ${days} of ${window.due} whole days of this range.</p>\n`
     : null
 }${
   listed.length === 0
     ? html`<p>${NO_DATA_NOTE}</p>\n`
-    : html`<div class="scroll">
-<table>
-<caption>Requests by cache status for ${site}</caption>
-<thead><tr><th scope="col">Cache status</th><th scope="col">Requests</th><th scope="col">Share</th></tr></thead>
-<tbody>
-${listed.map((r) => html`<tr><th scope="row">${ownLabel(r.label)}</th><td>${cell(r.requests)}</td><td>${percent(r.requests, total, estimate, partial)}</td></tr>\n`)}</tbody>
-</table>
-</div>
-`
+    : html`${explain === null ? null : html`${explain}\n`}${table}`
 }</section>`,
   };
 }
@@ -327,7 +371,7 @@ function vitalsSection(
       return {
         estimate: false,
         markup: html`<section id="vitals">
-<h2>Web vitals</h2>
+<h2>${withTerm("webVitals")}</h2>
 ${METRICS.map(
   (m) => html`<h3>${m.label}</h3>
 <p>${refused(m) ? UNAVAILABLE_NOTE : empty}</p>
@@ -339,13 +383,13 @@ ${METRICS.map(
     return {
       estimate: false,
       markup: html`<section id="vitals">
-<h2>Web vitals</h2>
+<h2>${withTerm("webVitals")}</h2>
 ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     };
   }
   const resolution = range.resolution === "month" ? "month" : "day";
   const length = resolution === "month" ? 7 : 10;
-  const period = resolution === "month" ? "Month (UTC)" : "Day (UTC)";
+  const period = periodHead(resolution);
   const span = {
     start: floorDay(range.start),
     end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
@@ -376,31 +420,50 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     const points = buildPoints(span, resolution, values, sampled, stored, dueDay);
     estimate ||= points.some((p) => p.estimate && p.value !== null);
     const format = (p: Point) => formatPointWith(p, m.text);
-    const title = `${m.label}, ${site}, 75th percentile per ${resolution}`;
+    const title = `${m.name}, ${site}, per ${resolution}`;
     const line =
       m.threshold === null
         ? ""
         : `, with the published good threshold of ${m.threshold.label.slice(6)} as a line`;
     return html`<h3>${m.label}</h3>
-${m.threshold === null ? html`<p>${NO_THRESHOLD_NOTE}</p>\n` : null}${renderChartCard({
+${renderChartCard({
   readout: peakOf(points, format),
   chart: renderChart({
     title,
-    description: `Bar chart of the 75th percentile of ${m.label} for ${site}, one bar per ${resolution}${line}. The same figures follow as a table.`,
+    description: `Bar chart of ${m.name.toLowerCase()} for ${site}, one bar per ${resolution}${line}. The same figures follow as a table.`,
     points,
     format,
     axis: m.text,
     ...(m.threshold === null ? {} : { threshold: m.threshold }),
   }),
-  table: renderTable({ caption: title, period, measure: "75th percentile", points, format }),
+  table: renderTable({
+    caption: title,
+    period,
+    measure: plain(m.id === "cls" ? "percentile75Stable" : "percentile75"),
+    points,
+    format,
+  }),
+  explain: {
+    terms: [
+      m.term,
+      "webVitals",
+      m.id === "cls" ? "percentile75Stable" : "percentile75",
+      "utc",
+      ...(m.threshold === null ? [] : (["good"] as const)),
+    ],
+    notes: [
+      ...(m.id === "cls" ? [] : [UNIT_NOTE]),
+      ...(m.threshold === null ? [NO_THRESHOLD_NOTE] : []),
+      ...(resolution === "month" ? [MONTH_NOTE] : []),
+    ],
+  },
 })}
 `;
   });
   return {
     estimate,
     markup: html`<section id="vitals">
-<h2>Web vitals</h2>
-<p>The 75th percentile of what visitors' browsers measured, one bar per ${resolution}. ${UNIT_NOTE}${resolution === "month" ? ` ${MONTH_NOTE}` : ""}</p>
+<h2>${withTerm("webVitals")}</h2>
 ${blocks}</section>`,
   };
 }
@@ -415,15 +478,15 @@ export function renderSpeed(
   const window = dayWindow(range, now);
   const summed =
     window.due === 0
-      ? "No whole UTC day is due yet in this range, so the cache statuses and web vitals below hold no figures. Bytes served and the cache hit ratio are built from hours and show those that are due."
-      : `The cache statuses and web vitals add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+      ? "No whole UTC day of this range has ended yet, so the figures on how requests were served and on speed in readers' browsers hold nothing. Data sent and the share served by Cloudflare are built from hours and show those that have ended."
+      : `The figures on how requests were served and on speed in readers' browsers add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
   const buckets = bucketSections(store, site, range, now);
   const status = cacheStatusSection(store, site, window);
   const vitals = vitalsSection(store, site, range, now, window);
   return {
     estimate: buckets.estimate || status.estimate || vitals.estimate,
     markup: html`<section id="speed">
-<h2>Speed and cache</h2>
+<h2>${plain("speedAndCache")}</h2>
 <p>${summed}</p>
 </section>
 ${buckets.markup}

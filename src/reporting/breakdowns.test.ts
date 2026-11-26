@@ -82,7 +82,12 @@ describe("Pages, referrers and countries", () => {
     const { response, body } = await get();
     expect(response.status).toBe(200);
     expect(rows(section(body, "pages"))).toEqual([
-      ["Path", "Page views (edge)", "Page views (browser)", "Change"],
+      [
+        "Path",
+        "Page views counted by Cloudflare",
+        "Page views counted in readers&#39; browsers",
+        "Change",
+      ],
       ["/b", total(30), total(5), NO_EARLIER],
       ["/a", total(10), total(2), NO_EARLIER],
     ]);
@@ -109,9 +114,13 @@ describe("Pages, referrers and countries", () => {
     seed("path", [{ value: "/a", perDay: 10 }]);
     seed("country", [{ value: "Portugal", perDay: 4 }]);
     const { body } = await get();
-    expect(rows(section(body, "pages"))[0]).toEqual(["Path", "Page views (edge)", "Change"]);
+    expect(rows(section(body, "pages"))[0]).toEqual([
+      "Path",
+      "Page views counted by Cloudflare",
+      "Change",
+    ]);
     expect(rows(section(body, "countries"))[0]).toEqual(["Country", "Requests"]);
-    expect(body).not.toContain("Page views (browser)");
+    expect(body).not.toContain("Page views counted in readers&#39; browsers");
   });
 
   test("R33: referrer hosts come from browser analytics, with internal and direct named", async () => {
@@ -127,7 +136,7 @@ describe("Pages, referrers and countries", () => {
     const { body } = await get();
     const referrers = section(body, "referrers");
     expect(rows(referrers)).toEqual([
-      ["Referrer host", "Page views (browser)"],
+      ["Referrer host", "Page views counted in readers&#39; browsers"],
       ["direct", total(20)],
       ["internal", total(8)],
       ["news.example.org", total(3)],
@@ -172,7 +181,7 @@ describe("Pages, referrers and countries", () => {
     ]);
     const { body } = await get();
     expect(rows(section(body, "countries"))).toEqual([
-      ["Country", "Requests", "Page views (browser)"],
+      ["Country", "Requests", "Page views counted in readers&#39; browsers"],
       ["Portugal", total(40), total(6)],
       ["Spain", total(9), total(1)],
       ["other", total(2), "0"],
@@ -187,7 +196,7 @@ describe("Pages, referrers and countries", () => {
     seed("browser_country", [{ value: "Portugal", perDay: 6 }]);
     const { body } = await get();
     expect(rows(section(body, "countries"))).toEqual([
-      ["Country", "Requests", "Page views (browser)"],
+      ["Country", "Requests", "Page views counted in readers&#39; browsers"],
       ["Portugal", total(40), total(6)],
       ["Spain", total(9), NOT_LISTED],
     ]);
@@ -294,7 +303,7 @@ describe("Pages, referrers and countries", () => {
       `${formatNumber(10 * (DAYS - 1))} (partial)`,
       NO_EARLIER,
     ]);
-    expect(pages).toContain(`covers ${DAYS - 1} of ${DAYS} days`);
+    expect(pages).toContain(`covers ${DAYS - 1} of ${DAYS} whole days`);
   });
 
   test("R42: an edge list whose latest run failed with a limits refusal says the plan lacks it", async () => {
@@ -319,7 +328,7 @@ describe("Pages, referrers and countries", () => {
 
   test("R40: a 24h range says that no whole day is due yet and a 7d range names the days summed", async () => {
     const day = await get(`/site/${SITE}?range=24h`);
-    expect(day.body).toContain("No whole UTC day is due yet");
+    expect(day.body).toContain("No whole UTC day of this range has ended yet");
     expect(day.body).not.toContain("whole UTC days,");
     const week = await get(`/site/${SITE}?range=7d`);
     expect(week.body).toContain("whole UTC days, 2024-01-08 up to, not including, 2024-01-14");
@@ -334,7 +343,7 @@ describe("Pages, referrers and countries", () => {
     const { body } = await get(`/site/${SITE}?range=7d`);
     const pages = section(body, "pages");
     expect(rows(pages)[1]).toEqual(["/a", "50 (partial)", NO_EARLIER]);
-    expect(pages).toContain("covers 5 of 6 days");
+    expect(pages).toContain("covers 5 of 6 whole days");
   });
 
   test("R32: browser data for only the last week of a long range does not rank the list", async () => {
@@ -367,7 +376,7 @@ describe("Pages, referrers and countries", () => {
     seed("browser_country", [{ value: "(none)", perDay: 2 }]);
     const { body } = await get();
     expect(rows(section(body, "countries"))).toEqual([
-      ["Country", "Requests", "Page views (browser)"],
+      ["Country", "Requests", "Page views counted in readers&#39; browsers"],
       ["unknown", total(5), total(2)],
       ["Portugal", total(1), NOT_LISTED],
     ]);

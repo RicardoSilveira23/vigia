@@ -24,7 +24,7 @@ const MEASURES: readonly { key: Measure; label: string; name: string }[] = [
   { key: "visits", label: "Visits", name: "visits" },
   { key: "pageViews", label: "Page views", name: "views" },
   { key: "requests", label: "Requests", name: "requests" },
-  { key: "bytes", label: "Bytes served", name: "bytes" },
+  { key: "bytes", label: "Data sent", name: "bytes" },
 ];
 
 let fx: Fixture;
@@ -990,7 +990,7 @@ describe("traffic tab chart", () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await getTraffic("/site/example.com?range=30d&measure=bytes");
-    expect(body).toContain("<h3>Bytes served per day</h3>");
+    expect(body).toContain("<h3>Data sent per day</h3>");
     const day = expectedBucket(options, "example.com", "bytes", "2024-01-05");
     expect(body).toContain(`<th scope="row">2024-01-05</th><td>${formatBytes(day ?? 0)}</td>`);
     const top = Math.max(

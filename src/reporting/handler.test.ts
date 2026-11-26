@@ -79,8 +79,12 @@ describe("status page", () => {
     fx.run({ dataset: "hourly_totals" });
     const { body } = await get("/status");
     expect(body).toContain("<h2>never_run</h2>\n<p>No run recorded yet.</p>");
-    for (const name of ["hourly_totals", "daily_paths", "zone_daily"]) {
-      expect(body).toContain(`<h2>${name}</h2>`);
+    for (const heading of [
+      "Hourly traffic totals (hourly_totals)",
+      "Pages counted by Cloudflare (daily_paths)",
+      "Daily totals for all your sites (zone_daily)",
+    ]) {
+      expect(body).toContain(`<h2>${heading}</h2>`);
     }
     expect(body).toContain("<dd>none</dd>");
   });

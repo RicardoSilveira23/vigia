@@ -6,6 +6,7 @@ import { DAY_MS } from "../collection/window";
 import { filterMark } from "./chart";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
+import { renderExplain } from "./explain";
 import {
   type Comparison,
   compareSite,
@@ -18,6 +19,7 @@ import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { isPagePath } from "./rules";
 import { changeClass, formatValue, NOT_LISTED } from "./series";
+import { plain, type TermKey } from "./terms";
 
 export { NOT_LISTED };
 
@@ -25,7 +27,7 @@ export { NOT_LISTED };
 export const TOP_LIMIT = 50;
 
 export const UNAVAILABLE_NOTE = "The plan does not provide this view for this site.";
-export const NO_REFERRERS_NOTE = "Cloudflare's edge data holds no referrers.";
+export const NO_REFERRERS_NOTE = "The figures counted by Cloudflare hold no referrers.";
 export const NO_DATA_NOTE = "No data is stored for this range.";
 
 export type BreakdownId = "pages" | "referrers" | "countries";
@@ -40,6 +42,8 @@ interface View {
   readonly browserDataset: string;
   readonly edgeLabel: string;
   readonly browserLabel: string;
+  /** The entries of the table of terms the list shows besides its figure heads: heading and row head. */
+  readonly terms: readonly TermKey[];
 }
 
 /** The stored lists the Pages list is built from, and the one that ranks it. */
@@ -55,33 +59,36 @@ export const NO_PRECEDING = "no preceding range";
 const VIEWS: readonly View[] = [
   {
     id: "pages",
-    title: "Pages",
-    label: "Path",
+    title: plain("pages"),
+    label: plain("path"),
     spec: PAGES_SPEC,
     edgeDataset: "daily_paths",
     browserDataset: "browser_paths",
-    edgeLabel: "Page views (edge)",
-    browserLabel: "Page views (browser)",
+    edgeLabel: plain("viewsCloudflare"),
+    browserLabel: plain("viewsBrowser"),
+    terms: ["pages", "path"],
   },
   {
     id: "referrers",
-    title: "Referrers",
-    label: "Referrer host",
+    title: plain("referrers"),
+    label: plain("referrerHost"),
     spec: { edge: null, browser: "browser_referrer", rank: "browser", limit: TOP_LIMIT },
     edgeDataset: null,
     browserDataset: "browser_referrers",
     edgeLabel: "",
-    browserLabel: "Page views (browser)",
+    browserLabel: plain("viewsBrowser"),
+    terms: ["referrers", "referrerHost"],
   },
   {
     id: "countries",
-    title: "Countries",
-    label: "Country",
+    title: plain("countries"),
+    label: plain("country"),
     spec: { edge: "country", browser: "browser_country", rank: "edge", limit: TOP_LIMIT },
     edgeDataset: "daily_countries",
     browserDataset: "browser_countries",
-    edgeLabel: "Requests",
-    browserLabel: "Page views (browser)",
+    edgeLabel: plain("requests"),
+    browserLabel: plain("viewsBrowser"),
+    terms: ["countries", "country"],
   },
 ];
 
@@ -243,21 +250,21 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     };
   }
   if (view.edgeDataset !== null && !hasEdge && unavailable(view.edgeDataset)) {
-    notes.push(`${UNAVAILABLE_NOTE} (Cloudflare edge figures)`);
+    notes.push(`${UNAVAILABLE_NOTE} (figures counted by Cloudflare)`);
   }
   if (!hasBrowser && unavailable(view.browserDataset)) {
-    notes.push(`${UNAVAILABLE_NOTE} (browser-measured figures)`);
+    notes.push(`${UNAVAILABLE_NOTE} (figures counted in readers' browsers)`);
   }
   const partialOf = (days: { complete: number }) => days.complete < window.due;
   const edgePartial = partialOf(result.edge);
   const browserPartial = partialOf(result.browser);
   for (const [days, name, partial] of [
-    [result.edge, "Cloudflare edge", edgePartial],
+    [result.edge, "Cloudflare", edgePartial],
     [result.browser, "browser", browserPartial],
   ] as const) {
     if (days.complete > 0 && partial) {
       notes.push(
-        `Partial: ${name} data covers ${days.complete} of ${window.due} days of this range that are due.`,
+        `Partial: ${name} data covers ${days.complete} of ${window.due} whole days of this range.`,
       );
     }
   }
@@ -274,7 +281,7 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
   ];
   // R32: only the Pages list has a change column.
   const changes = view.id === "pages" ? pageChanges(store, site, range, window, result) : null;
-  if (changes !== null) columns.push("Change");
+  if (changes !== null) columns.push(plain("change"));
   const rows = result.rows.map(
     (r, i) =>
       html`<tr><th scope="row">${labelOf(view, r.value, site, pathLink)}</th>${figures(r.edge, r.browser)}${changes?.cells[i] ?? null}</tr>\n`,
@@ -284,13 +291,7 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
       ? null
       : html`<tr><th scope="row">other</th>${figures(result.other.edge, result.other.browser)}${changes?.other ?? null}</tr>\n`;
   const listed = result.rows.length > 0 || other !== null;
-  return {
-    estimate: estimate || (listed && (changes?.estimate ?? false)),
-    markup: html`<section id="${view.id}">
-<h2>${view.title}</h2>
-${notes.map((n) => html`<p>${n}</p>\n`)}${
-  listed
-    ? html`<div class="scroll"${filterMark(view.title, rows.length + (other === null ? 0 : 1))}>
+  const table = html`<div class="scroll"${filterMark(view.title, rows.length + (other === null ? 0 : 1))}>
 <table>
 <caption>${view.title} for ${site}, up to ${TOP_LIMIT}</caption>
 <thead><tr><th scope="col">${view.label}</th>${columns.map((c) => html`<th scope="col">${c}</th>`)}</tr></thead>
@@ -298,7 +299,23 @@ ${notes.map((n) => html`<p>${n}</p>\n`)}${
 ${rows}${other}</tbody>
 </table>
 </div>
-`
+`;
+  const explain = renderExplain(
+    [
+      ...view.terms,
+      ...(hasEdge ? [view.id === "countries" ? "requests" : "viewsCloudflare"] : []),
+      ...(hasBrowser ? ["viewsBrowser"] : []),
+      ...(changes === null ? [] : ["change"]),
+    ] as TermKey[],
+    { scan: String(table) },
+  );
+  return {
+    estimate: estimate || (listed && (changes?.estimate ?? false)),
+    markup: html`<section id="${view.id}">
+<h2>${view.title}</h2>
+${notes.map((n) => html`<p>${n}</p>\n`)}${
+  listed
+    ? html`${explain === null ? null : html`${explain}\n`}${table}`
     : html`<p>${NO_DATA_NOTE}</p>\n`
 }</section>`,
   };
@@ -316,7 +333,7 @@ export function renderBreakdowns(
   const window = dayWindow(range, now);
   const summed =
     window.due === 0
-      ? "No whole UTC day is due yet in this range, so the lists below hold no figures."
+      ? "No whole UTC day of this range has ended yet, so the lists below hold no figures."
       : `The lists below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
   const built = VIEWS.filter((view) => ids.includes(view.id)).map((view) =>
     buildView(store, site, view, window, range, pathLink),
