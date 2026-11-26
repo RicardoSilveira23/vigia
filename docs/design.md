@@ -9,16 +9,17 @@ Vigia keeps a local copy of per-site traffic figures and shows them on a private
 has one user, the repository owner, who runs a few personal sites or small tools and may not
 know Cloudflare's or web performance's terms. They ask, in this order: is anyone reading, and is
 that more or less than before; what are they reading; where do they come from; is something
-broken; is it fast. A site page answers the first three without a change of tab, and every word
-on it means something to a reader who knows none of the terms. It is read on a phone first and on
-a desktop second, so every decision here is checked at 375 px and at 1280 px, in light and dark.
+broken; is it fast. A site has three tabs: Traffic answers the first three questions in one
+scroll, Pages lists every page, Health answers the last two. Every word on a page means something
+to a reader who knows none of the terms. It is read on a phone first and on a desktop second, so
+every decision here is checked at 375 px and at 1280 px, in light and in dark.
 
 ## What would make it a failure
 
 - Figures that are hard to compare: numbers that do not line up, charts of the same range on
   different time axes, a change shown without the figure it is measured against.
-- Layout that shifts between ranges or sections: a control, tile or chart that changes size or
-  place when the range changes.
+- Layout that shifts between ranges or sections, or a figure that wraps or overlaps its
+  neighbour when counts reach 9,999,999.
 - Decoration that competes with the data: colour, shape or motion that carries no figure.
 - A state that only colour tells apart, or missing data that reads as zero.
 
@@ -31,241 +32,268 @@ These hold whatever else changes, in this round and after it.
   in its place.
 - I2 No term stands on a page without a plain name and an explanation on that page.
 - I3 Every figure is text in the HTML and every chart is SVG in the response, with scripting
-  disabled.
-- I4 A state or a change is never told by colour alone, and a change is never green or red.
+  disabled. Every control that changes a figure (measure, per day or per hour, range, list order,
+  more rows) is a link or a form.
+- I4' A state or a change is never told by colour alone. A change always carries its arrow and its
+  sign; colour adds whether it is better or worse.
 - I5 The reporting side only reads, and nothing leaves the process.
 
-## What holds on every page
+## System
 
-- Every figure stays in the page as text and every chart as server-drawn SVG. The style sheet
-  only restyles that markup.
-- The style sheet, the mark and the one script come from the dashboard's own origin. Fonts are the
-  reader's system fonts: no font file is loaded.
-- Nothing moves. The only script shows text already in the page and nothing depends on it. It
-  reads a bucket of a chart into its readout line (a fixed height) and beside the bucket, with a
-  marker on each drawn series; it filters an opened list; it submits the range form when its
-  choice changes; and it maps the left and right arrow keys to the step links and the digits 1
-  to 6 to the six named ranges, unless a modifier key is held or the focus is in a field, a select
-  or a chart. It computes no figure and sends no request.
-- Every link and control is at least 44 px tall.
+### Tokens
 
-### Layout
+Every colour on a page comes from this table (R142), as a CSS custom property in one style sheet.
+The light values are the default; under `prefers-color-scheme: dark` every page takes the dark
+values (R143). There is no switch on the page. A colour mixed from two tokens counts as from the
+table; no other colour literal appears in the reporting code. Text keeps 4.5:1 on its ground and a
+mark 3:1. The accent is never a text colour.
 
-- Header: the mark and the name, one link to the overview. Footer, on every page: the link to the
-  status page and the note that every day is a UTC day. The status page is linked once.
-- Under the page title: a line with the dates of the range and, when there is one, of the
-  preceding range, and nothing else; it keeps its height on every range and no date breaks across
-  lines. Then the range control in one row at 375 px and at 1280 px: a compact "Earlier period"
-  control, a select of the six named ranges (with a "Show" button where script is off), and a
-  compact "Later period" control; the custom dates sit in a disclosure below it. The control keeps
-  its size and place on every range; a control that has nowhere to go stays in the same box,
-  dashed and muted, without an address. On a site page one status line and the four tabs as links
-  follow: Summary, Pages, Visitors, Health. At 393 x 852 px the top of the first chart card is
-  inside the first screen of a site page.
-- A heading never repeats the label of the selected tab directly above it.
-- The status line reads "All clear" when no check is rated warning or bad, and then gives how many
-  checks are rated and how many are not measured; otherwise it names the worst state. The
-  overview row of a site reads the same way.
-- Summary, the first tab, holds in this order: a headline sentence, three tiles (visits, page
-  views, requests; three across on a phone and on a desktop, all of one size), the chart card,
-  the top lists and the hours grid.
-  - The headline says in one sentence whether visits rose, fell or stayed within 2% against the
-    preceding range, by how much, and the busiest bucket with its figure; it adds "the busiest
-    day stored" when that day is the highest of all stored days. With no preceding range it gives
-    the total and the busiest bucket.
-  - A tile is a link that sets the measure: the label, the figure large with its estimate and
-    partial marks set smaller, the change with an arrow and sign, "vs" the preceding figure and a
-    small series against the preceding range that spans the width given to it. Picking a tile
-    moves only the amber underline of the picked tile.
-  - Under the chart: the five pages, five referrers and five countries with the largest figures,
-    as list rows, each list linking to its full list on Pages or Visitors; a page row links to
-    its path view.
-  - The hours grid shows for a range of 7 to 90 days only.
-  - If the site's stored data begins inside the range, the tab says "Data starts" with the date
-    and every change reads "no earlier data" in place of a percentage.
-- Pages holds the pages list, the not-found paths and the path view. With a path in the URL the
-  page title is the path, the Pages tab is marked as current, the status line is not shown and a
-  "Whole site" link drops the path. A tile whose figure is not listed says "not listed" once and
-  shows no change and no preceding figure.
-- Visitors holds, in this order: referrers, countries, device classes, browsers. Where a dataset
-  is unavailable the page says so, as it does elsewhere.
-- Health opens on the checks, then a list of links to its sections: Errors, Blocked requests and
-  bots, Speed and cache, Watched paths. Watched paths, the shares of who is asking and the most
-  frequent user agents sit here; bytes served is here as a figure with its change.
-- A tab whose lists cover fewer days than the range says so once, above the first list, as "Lists
-  cover complete days: A to B", both dates inclusive.
-- The overview shows, above the site rows, visits and page views summed over all sites, each with
-  its change. Below 700 px a site row shows page views, the share of server errors and loading
-  speed on a second line.
-- The status page names each kind of data in words, gives times as in "Words", and folds the
-  datasets with no failure, no gap and nothing unavailable into one line that gives their count,
-  with their detail behind a disclosure.
-- Every chart on every tab is one card: the title where the section has none, a readout line naming
-  the peak (fixed height), the chart, a legend of fixed minimum height, and the figures as a table
-  inside a disclosure. With the script, the readout line shows the bucket under the pointer: its
-  label and the figures of the series the chart draws, in legend order, then the total of a stack
-  (a column of the table); the full row stays in the table. A series name is cut to six
-  characters in the reading. The Blocked chart's reading names its eight drawn rules and the
-  total, not its "other rules" remainder.
+| Token    | Light     | Dark      | Used for                                            |
+| -------- | --------- | --------- | --------------------------------------------------- |
+| bg       | `#f5f6f8` | `#0e1116` | page ground                                         |
+| card     | `#ffffff` | `#151a21` | cards, header                                       |
+| line     | `#e1e4e9` | `#252c36` | card borders                                        |
+| row      | `#f0f1f4` | `#1e242d` | row dividers                                        |
+| line2    | `#c6ccd5` | `#3b4452` | axes, control borders, the "other" status class     |
+| grid     | `#eceef2` | `#1c222a` | chart quarter lines                                 |
+| text     | `#141920` | `#e8ebf0` | text                                                |
+| muted    | `#5b6473` | `#8f98a7` | labels, units, secondary figures, a change under 2% |
+| accent   | `#c26a00` | `#f2b33d` | the mark, the selection, the main series, last bar  |
+| soft     | `#f3eee6` | `#2b2417` | share bars, the area under the main series          |
+| bar      | `#cc7d22` | `#a8781f` | row-trend bars before the last                      |
+| pos      | `#157a4c` | `#4cc38a` | a better change                                     |
+| neg      | `#bf2f2a` | `#f26b63` | a worse change                                      |
+| good     | `#157a4c` | `#4cc38a` | state Good, with a circle                           |
+| warn     | `#a35a00` | `#f0a53e` | state Warning, with a triangle                      |
+| bad      | `#bf2f2a` | `#f26b63` | state Bad, with a square                            |
+| warnbg   | `#fdf4e7` | `#231c11` | banner ground                                       |
+| warnline | `#e8c48f` | `#5a4220` | banner border                                       |
+| seg      | `#e9ebef` | `#1e242d` | segmented control track                             |
+| segon    | `#ffffff` | `#2a313c` | the selected segment                                |
+| hover    | `#f7f8fa` | `#1a2029` | row and control hover                               |
+| previous | `#8c94a1` | `#6c7584` | the preceding range (dashed)                        |
+| share1   | `#c26a00` | `#f2b33d` | largest share of a split bar                        |
+| share2   | `#d9913a` | `#c48a2a` | second share                                        |
+| share3   | `#e8b878` | `#8f6826` | third share                                         |
+| share4   | `#f2d7b0` | `#5c4520` | fourth share                                        |
+| share5   | `#c6ccd5` | `#3b4452` | "Other"                                             |
+| hours1   | `#f0f1f4` | `#1e242d` | hours grid, lowest step                             |
+| hours2   | `#f5dcb5` | `#3d3020` | hours grid, step 2                                  |
+| hours3   | `#e9b46a` | `#6b5023` | hours grid, step 3                                  |
+| hours4   | `#d98d2a` | `#b07f2c` | hours grid, step 4                                  |
+| hours5   | `#c26a00` | `#f2b33d` | hours grid, top step                                |
+| c2xx     | `#157a4c` | `#4cc38a` | answers 200 to 299, with a circle                   |
+| c3xx     | `#8c94a1` | `#6c7584` | answers 300 to 399                                  |
+| c4xx     | `#a35a00` | `#f0a53e` | answers 400 to 499, with a triangle                 |
+| c5xx     | `#bf2f2a` | `#f26b63` | answers 500 to 599, with a square                   |
 
-### Charts
+The share and hours steps are the one exception to 3:1: they differ in lightness, not hue alone,
+and each share and cell is also given as text (a legend percentage, a cell reading), so a step is
+never the only key.
 
-- Vertical bars, one per hour, day or month, with a small gap. Series that add up are stacked.
-- Faint horizontal lines at each quarter, a baseline, no frame. Labels: on the value axis zero, the
-  middle and the top; on the bucket axis the first, middle and last bucket.
-- The value axis ends at a round number, 1, 2, 2.5 or 5 times a power of ten, at or above the
-  largest drawn value.
-- Labels have a fixed size of 11 to 13 px at 375 px and at 1280 px. They are text laid out around
-  the plot, outside the scaled drawing, so the plot scales with the card and the labels do not.
-- The legend names the series and only the marks that the chart really contains.
-- The Traffic chart is a line, because it compares two ranges on one scale: the range as a solid
-  amber line with a soft area under it, the preceding range as a dashed neutral line. Buckets are
-  paired by index; a preceding bucket past the last bucket of the range is not drawn. A run of
-  buckets with data is one stroke, a missing bucket ends it, a run of one is a dot. The last
-  bucket, while it is not over, is a hollow marker at its value with no segment into it, named
-  "so far" in the legend and the reading; it never draws as a fall to zero.
-- With the script, the bucket being read shows a marker on each drawn series and its reading
-  beside the bucket, inside the card; without the script the readout line is unchanged.
-- The hours grid shows visits by weekday and UTC hour: 7 rows by 24 columns of cells in five
-  steps of the accent, from the card's ground to the full accent. These are strengths of the
-  existing accent, not a new colour. Each cell has a reading, and the figures are a table behind a
-  disclosure, so the steps are never the only way to tell cells apart.
+### Type, shape, motion, targets
 
-### Lists
+- Text is set in the reader's system fonts with tabular figures; no font file is loaded. Sizes
+  are 12, 13, 14, 16, 20 and 24 px only, weights 400 and 600 only (R144):
+  24/600 a key figure; 20/600 the page title and a card's figure; 16/600 a card title and the
+  site name; 14/400 body and rows, 14/600 a row's figure; 13 meta, units, legends and, in 600,
+  a change; 12/400 axis labels and column heads, in capitals.
+- Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
+  10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
+  of a segmented control (R145).
+- A transition changes only background or opacity, within 120 ms; under
+  `prefers-reduced-motion: reduce` there is none (R146). Nothing else moves.
+- A link or control is at least 36 px tall from 700 px wide and at least 44 px below (R147). A row
+  is at least 44 px tall with a `row` divider.
 
-- A ranked list shows its first 10 rows. Further rows sit behind a disclosure that names their
-  count and opens without script. No list scrolls inside the page; the filter field belongs to the
-  opened list.
-- Each row carries a bar whose length is the row's figure as a share of the list's largest row,
-  and the row's share of the list total as text, so the largest rows stand out.
+## Parts
+
+Each part is one function in `src/reporting` that returns markup; a page is built from them.
+
+- Card: a titled box on `card`. A card that lists terms offers their explanations behind a
+  disclosure that opens without script.
+- Row: name, then (from 700 px) the row trend, then the figure and the change, right-aligned in
+  columns sized to their content; a long name ends in an ellipsis. Hover tints the row with
+  `hover`; figures keep their colour. A row that leads somewhere is one link.
+- Change: an arrow (↗, ↘ or →), a sign and a whole percentage, 13/600 (R148). Under 2%, on the
+  unrounded value, the arrow is → and the colour `muted`; 1.96% reads "→ +2%". A change of exactly
+  0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149). For loading speed,
+  responsiveness, layout shift, the not-found share and the server-error share a fall is better.
+  "no earlier data" and "not listed" stand in place of a change, in `muted`.
+- State: a word and a shape in the state colour: a circle for Good, a triangle for Warning, a
+  square for Bad (R150); "Not measured" has no shape and is `muted`. The words are only these.
+- Segmented control: options on a `seg` track; the selected option on `segon` with the one
+  shadow. Every option is a link.
+- Banner: one line on `warnbg` with a `warnline` border: the worst check's state shape (in `warn`
+  or `bad`), its plain name and its share in words (R137), linking to its section on Health
+  (R153). It shows only when a check is Warning or Bad; otherwise there is no banner and no space.
+- Share bar: a `soft` bar behind a row's name, its length the row's figure against the list's
+  largest row; the share of the list total is given as text.
+- Row trend: one bar per day of the range (per week past 90 days), 96 by 20 px, one SVG path, on
+  the row's own scale from zero; the last bar `accent`, the rest `bar` (R168). A day with no
+  figure or not listed leaves its gap. Below 700 px it is hidden by CSS and the row shows only its
+  name, figure and change (R169).
+- Chart card: title, a reading line of fixed height, the chart, a legend of fixed minimum height,
+  and the figures as a table inside a disclosure.
+- Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend
+  that names each share and gives its percentage (R163).
+
+Counts are written in full with a thousands separator, never in a short form (R170). With counts
+up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps its neighbour, at
+375 and at 1280 px (R171).
+
+## Pages
+
+### Header and footer
+
+- One header row on every page with a range: the mark (a link to the overview), the site
+  switcher (a select of every configured site, in a form whose button hides when script runs),
+  the range presets (24 hours, 7, 30 and 90 days, 12 months) as a segmented control, and the
+  earlier and later steps (R152). Custom dates sit in a disclosure under it. Below 700 px the
+  presets collapse into one select between the two steps. A step with nowhere to go keeps its
+  box, dashed and `muted`, without an address.
+- Under the header on a site: the dates of the range and of the preceding range on one line, then
+  the tab row: Traffic, Pages, Health, in that order (R151), with the CSV link at its end (R172).
+  When the worst check is not Good, the Health tab carries that check's shape. `?tab=visitors`
+  redirects to `?tab=traffic` with the other parameters kept.
+- Footer: the link to the status page and the note that every day is a UTC day.
+
+### Overview
+
+At 1280 px: the banners, one per site with a Warning or Bad check, at most three, the rest behind
+a disclosure naming their count; visits and page views summed over all sites, each with its change
+and preceding figure (R154); one row per site (state, name, row trend, visits, change), sorted by
+visits, largest first, each linking to the site's Traffic (R155); "Pages that changed most": 5
+pages across all sites with the largest absolute change in page views among pages with at least
+50 page views in the range or the one before, each with its page, site, page views and change,
+linking to its path view (R156). Below 700 px the totals sit two across and each row shows name,
+figure and change only.
+
+### Traffic
+
+At 1280 px, in one scroll: the banner (R153); "Data starts" with its date when the stored data
+begins inside the range (R120); four measures in a row: visits, page views, loading speed, the
+not-found share, each with its value, change and the value it is compared with, each a link, the
+selected one marked (R157); under them the chart card of the selected measure: the range as an
+`accent` line over a `soft` area, the preceding range as a dashed `previous` line (R158), with a
+per day / per hour control for counts in a range of 30 days or less (R159); the 8 pages with the
+most page views, each with its trend, page views and change, and "All N pages" to Pages (R161);
+referrers and countries side by side, 6 rows each with share bar, page views and share, each with
+its full list behind a disclosure (R162); device classes and browsers as split bars, or "not
+collected" (R163); for a range of 7 to 90 days, the hours grid with one sentence naming the
+busiest stretch (R164). Below 700 px the measures sit two by two and the side-by-side cards stack.
+
+### Pages
+
+A filter field and a segmented control, Most viewed or Most changed (`order=changed`), over the
+list of every page: rank, row trend, page views, share of the site, change (R165). It shows 10
+rows, then a control naming how many more there are, which opens without script. Each row links
+to its path view.
+
+Path view: the path as the title, Pages marked as the current tab, "All pages" back; page views
+with change and preceding value, share of the site and rank; the daily bars with "not listed"
+days marked (R121, R122).
+
+### Health
+
+One card per check: state, plain name, term in brackets, value and the count in a round base
+(R137), each a link to its section (R166); as many across as fit, one column below 700 px. Then,
+in this order (R167): answers per day by status class; paths not found; paths with server errors;
+speed (LCP, INP and CLS, each with the line where Good ends); blocked or challenged requests by
+rule, with the client-class shares as one line under the list; the most frequent user agents;
+data served with the cache share; watched paths.
+
+### Status
+
+A heading with the collection state as word and shape ("Collecting normally", or the worst
+problem) and the last and next run times; four facts: sites, stored since, store size, runs in
+the last 30 days with how many failed; one notice per site with data not available, in words;
+the datasets with no failure, no gap and nothing unavailable folded into one line with their
+count and their detail behind a disclosure (R130); recent failures, newest first. Its header has
+the mark and the switcher, no range.
+
+## Charts
+
+- Vertical bars, one per hour, day, week or month, with a small gap. Series that add up are
+  stacked. The Traffic chart is a line (R158).
+- `grid` lines at each quarter, a `line2` baseline, no frame. Labels at 12 px: on the value axis
+  zero, the middle and the top; on the bucket axis the first, middle and last bucket. Labels sit
+  outside the scaled drawing, so the plot scales with the card and the labels do not. The value
+  axis ends at 1, 2, 2.5 or 5 times a power of ten, at or above the largest drawn value.
+- On the line chart buckets are paired by index; a run of buckets with data is one stroke, a
+  missing bucket ends it, a run of one is a dot. The last bucket, while it is not over, is a
+  hollow "so far" marker with no segment into it; it never draws as a fall to zero.
+- The reading line names the peak. With script it shows the bucket under the pointer, its value
+  and the value of the same bucket before (R160), with a marker on each drawn series.
+- The hours grid shows visits by weekday and UTC hour, 7 by 24 cells in the five hours steps.
+- Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2`.
+  The legend names each class; good is a circle, warning a triangle, bad a square (R139).
+
+### Marks for missing and partial data
+
+| State             | Mark in a bar chart                                 | In text              |
+| ----------------- | --------------------------------------------------- | -------------------- |
+| No data           | full-height box, faint `previous` fill, dashed edge | "no data"            |
+| Not yet collected | full-height empty box, dotted edge                  | "not yet collected"  |
+| Not listed        | full-height box, fainter fill, solid edge           | "not listed"         |
+| Estimate          | lighter bar, dotted edge                            | `~` and "(estimate)" |
+| Partial           | lighter bar, dashed edge                            | "(partial)"          |
+| Zero              | a line on the baseline                              | `0`                  |
+
+On the line chart: an estimate is a hollow marker; a partial bucket's segment is dashed in
+`accent`; no data and not yet collected are the same boxes, and the line breaks. The preceding
+range is the only dashed line in `previous`, so it differs from a partial segment in colour.
+
+## Lists and words
+
+- No list scrolls inside the page; the filter field belongs to the opened list.
 - A country is shown by its English name, with the code where no name is known. A referrer is
   shown as a host, without scheme or path.
-- At 375 px no column head or figure breaks inside a word or a number.
+- A list that covers fewer days than the range says once "Lists cover complete days: A to B".
+- Every label comes from one table of terms: the plain name first, the technical term in
+  brackets in its own section's heading and its explanation: "Loading speed (LCP)".
+- A value Cloudflare reports as a code is shown as a plain word with the code in brackets.
+- A date reads "11 Nov 2026"; in a chart reading "Wed 11 Nov"; a time "18:22 UTC". Each sits in a
+  `time` element with the ISO form.
 
-### Words
+## Script
 
-- Every label of a figure, column, check, section, state and mark comes from one table of terms:
-  the plain name, the technical term where one exists, and one explanation of one sentence that
-  uses no other technical term.
-- The plain name comes first. The technical term follows in brackets, in the heading of its own
-  section and in the explanation: "Server errors (status 500 to 599)", "Loading speed (LCP)".
-- Each group of tiles, each check card, each chart card and each list offers the explanations of
-  the terms it shows behind a disclosure that opens without script. A chart or list that shows an
-  estimate, an unfinished bucket, no data, not yet collected or a value outside the day's stored
-  top list explains that mark there.
-- A state is written "Good", "Warning", "Bad" or "Not measured", and nowhere by another word.
-- A value Cloudflare reports as a code (status code, cache status, security action) is shown as a
-  plain word with the code in brackets; an unknown code stands as itself.
-- A share on a check card is also given as a count in a round base ("about 13 in every 1,000
-  requests").
-- A date in text reads "11 Nov 2026"; in a chart reading it carries the weekday, "Wed 11 Nov"; a
-  time reads "18:22 UTC". Each sits in a `time` element that carries the ISO form.
+One script from the dashboard's own origin; nothing depends on it and it sends no request. It
+fills the reading line, filters an opened list, submits the site switcher and the range select on
+change, and maps the left and right arrow keys to the steps and the digits 1 to 6 to the named
+ranges, unless a modifier key is held or the focus is in a field, a select or a chart.
 
-### States, never by colour alone
+## CSV
 
-| State             | Mark in the chart                                     | In text                     |
-| ----------------- | ----------------------------------------------------- | --------------------------- |
-| No data           | full-height grey box with a dashed outline            | "no data"                   |
-| Not yet collected | full-height empty box with a dotted outline           | "not yet collected"         |
-| Not listed        | full-height box with a faint fill and a solid outline | "not listed"                |
-| Estimate          | lighter bar with a dotted outline                     | `~` and "(estimate)"        |
-| Partial           | lighter bar with a dashed outline                     | "(partial)"                 |
-| Zero              | a line on the baseline                                | `0`                         |
-| Change            | arrow up-right, down-right or right, in three sizes   | the sign and the percentage |
+Traffic, Pages and Health each offer one UTF-8 CSV of what the page shows for the range: the
+chart's buckets, then each list, each block naming itself in its first row, blocks separated by
+an empty line; ISO 8601 dates; figures as stored (R172, R173). A cell beginning with "=", "+",
+"-", "@", a tab or a carriage return gets a leading single quote (R174). An unknown site or bad
+range gives the page's 404 or 400 with no figures (R175).
 
-Not listed is a day stored without the path in its list (the path view only). It is neither zero
-nor no data. Its box differs from no data by a lighter fill and a solid outline, and from not yet
-collected by that fill, so no two of the three boxes share both fill and outline. Its legend
-entry is a small box drawn the same way.
+## The mark
 
-On the line chart the same states read as follows. Estimate: a hollow marker on the line.
-Partial: the segment into the bucket is dashed; a partial bucket with no segment into it (it
-starts a run) has a hollow marker with a dashed outline. An unfinished bucket is not drawn as
-partial but as "so far": a hollow marker with no segment into it. No data: the same full-height
-grey box, and the line breaks. Not yet collected: the same full-height empty box. Zero: a vertex on the
-baseline. The preceding range is a dashed neutral line; it is the only dashed line in neutral, so
-it differs from a partial segment (amber, dotted) in colour and in dash, in light and in dark.
-
-A change is a direction, not a verdict: never green or red. It is drawn in one of three sizes by
-its absolute value: under 5% muted; from 5% to under 25% in the text colour; 25% and above in the
-text colour and a heavier weight. It keeps its arrow and sign.
-
-In the Pages list each change also carries a neutral bar from a centre line, to the right for a
-rise and to the left for a fall, its length the absolute change capped at 100%.
-
-Status classes take the role colours, in a fixed order from the baseline up: 2xx good, 3xx
-neutral, 4xx warning, 5xx bad, other grey. The legend of the status-class chart and the
-successful and failed chart of a watched path names each class; good is a circle, warning a
-triangle and bad a square, each followed by its word. The table in the card names each
-class in its column head.
-
-### The mark
-
-A lighthouse in profile: tower, lantern and roof, with one wide beam to the right, on a ground
-line. One filled shape on a 16 px grid, so it reads at 16 px. It is served as an SVG file with the
-light accent as its fill and used as the page icon, and drawn inline in the header link in the
-accent colour.
-
-## Open points
-
-- Rings for shares are not drawn: a ring is a new chart for the client-class and status shares.
+A lighthouse on a 24 px grid, four shapes in `accent` (R176): a tapered tower with one band cut
+out (`M9 22L10.3 11.2h3.4L15 22zM9.75 15.6h4.5l.26 2.2H9.49z`, even-odd); the lantern and pointed
+roof (`M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z`); a beam to each side at half opacity
+(`M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z`); a ground line (`M6 22h12`, 1.6 px, round caps).
+It is served from the dashboard's origin as an SVG page icon with the light accent, and drawn
+inline in the header in the `accent` token.
 
 ## Decided
 
 - 2026-11-21: Harbour, Logbook and Dusk are rejected: their colours, and a mark that read as a
-  tombstone. The page must do more than restyle one static sheet: what it shows first matters
-  as much as how it looks.
-- 2026-11-21: the look is Calm. Light-first neutral ground, white cards with hairline borders,
-  12 px card and 8 px control radius, no shadows, tabular figures, one accent: lamp amber.
-- 2026-11-21: the mark is a lighthouse in profile: tower, lantern and roof, with one wide beam to
-  the right, on a ground line, in the accent colour.
-- 2026-11-21: the layout is Ronda, which shows problems first:
-  - The overview opens on "Needs a look" across all sites, or "Nothing needs a look". Under it
-    each site is one row: its status, visits, change and a sparkline against the period before.
-    On a desktop the rows add page views, requests, 5xx and LCP columns.
-  - Then come the pages that changed most, each opening its site scoped to that page.
-  - A site page opens on one status line, then has tabs: Traffic (tiles with sparklines and the
-    line chart), Pages, Visitors and Health. Not-found paths and status classes sit under
-    Health.
-  - The range steps to the earlier or later period, beside the presets.
-  - Nothing moves except colour and background changes of up to 120 ms, and those stop for a
-    reader who asks for reduced motion. Script may add interaction (tabs, row selection, chart
-    readout), but every figure stays in the HTML.
-- This supersedes "What holds on every page" where they differ.
-- 2026-11-22: the dashboard answers a site owner's questions in the order they ask them, in plain
-  words:
-  - A site page opens on Summary (headline, three tiles, chart, top lists, hours grid), then
-    Pages, Visitors and Health. This replaces the Traffic tab and its four tiles above; bytes
-    served moves to Health.
-  - The range control is one row at 375 px.
-  - Chart labels have a fixed size outside the scaled drawing, the value axis ends at a round
-    number, and an unfinished bucket is a hollow "so far" marker.
-  - Lists show ten rows then a disclosure, each row with a bar and its share; no list scrolls.
-  - A change is drawn in three sizes and, in the Pages list, with a bar from a centre line.
-  - Words come from one table: plain name first, technical term in brackets, one explanation per
-    term behind a disclosure; dates read "11 Nov 2026".
-  - No colour is added to the closed list below.
-
-Colours, a closed list:
-
-| Token   | Light     | Dark      | Used for                        |
-| ------- | --------- | --------- | ------------------------------- |
-| bg      | `#f5f6f8` | `#0e1116` | page ground                     |
-| card    | `#ffffff` | `#151a21` | cards                           |
-| line    | `#e1e4e9` | `#252c36` | hairlines, grid                 |
-| line2   | `#c6ccd5` | `#3b4452` | axes, control borders           |
-| text    | `#141920` | `#e8ebf0` | text, change arrows             |
-| muted   | `#5b6473` | `#8f98a7` | labels, secondary figures       |
-| accent  | `#c26a00` | `#f2b33d` | mark, selection, main series    |
-| good    | `#157a4c` | `#4cc38a` | status good, with a circle      |
-| warn    | `#a35a00` | `#f0a53e` | status warning, with a triangle |
-| bad     | `#bf2f2a` | `#f26b63` | status bad, with a square       |
-| neutral | `#8c94a1` | `#6c7584` | other, previous period          |
-
-- 2026-11-21, the details (the requirements of #2 named):
-  - "Needs a look" shows at most three entries, the rest behind a disclosure that names their
-    count, so the rows under it move by three entries at most (R82).
-  - Warning keeps its amber beside the accent and always carries the triangle and a word (R74).
-  - Text is set in the reader's system fonts; no font file is loaded (R81).
-  - The accent is never a text colour: amber on white is about 3.9:1 (R75).
-  - The thresholds that rate a check are the Checks table of #2 (R58, R59).
+  tombstone. What a page shows first matters as much as how it looks.
+- 2026-11-21: the look is Calm: neutral ground, white cards with hairline borders, tabular
+  figures, one accent, lamp amber. The 12 px card and 8 px control radii and "no shadows" are
+  superseded on 2026-11-26.
+- 2026-11-21: the layout shows problems first; the overview opens on what needs a look, then one
+  row per site, then the pages that changed most. Partly superseded on 2026-11-22 and 2026-11-26.
+- 2026-11-22: Summary, Pages, Visitors and Health tabs; changes in three sizes, never green or
+  red; words from one table. Superseded on 2026-11-26 except the words, chart labels and lists.
+- 2026-11-26, v1.2 (#93): three tabs, Traffic, Pages and Health, replace Summary and Visitors.
+  The token table, light and dark, replaces the eleven colours (`neutral` becomes `previous`). A
+  change is coloured by better or worse and keeps its arrow and sign (I4' replaces I4). Row trends
+  are amber daily bars from 700 px, none below. Type 12 to 24 px at 400/600; 14 px cards, 10 px
+  controls, one shadow; fades up to 120 ms. Counts in full to 9,999,999; a CSV per tab. The mark
+  is a tower with a band, lantern, pointed roof and a beam to each side.
