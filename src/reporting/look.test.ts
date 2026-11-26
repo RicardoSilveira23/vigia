@@ -366,6 +366,8 @@ describe("the token style sheet", () => {
       expect(["400", "600"]).toContain(m[1] ?? "");
     }
     expect(CSS).not.toMatch(/\d(?:rem|em)\b/);
+    // A browser draws strong and b at 700 unless the sheet says otherwise.
+    expect(CSS).toMatch(/^strong, b \{ font-weight: 600; \}$/m);
   });
 
   test("R145: cards and controls use the two radii; one shadow", () => {
@@ -418,6 +420,10 @@ describe("the token style sheet", () => {
         /min-height: var\(--target\)|height: var\(--target\)/,
       );
     }
+    // The base rule for every link, anchored at the start of a line.
+    expect(CSS).toMatch(/^a \{[^}]*min-height: var\(--target\)/m);
+    // Nothing after the 700 px query sets the target again.
+    expect(CSS.match(/--target:/g)?.length).toBe(2);
   });
 });
 

@@ -63,6 +63,7 @@ a:hover { text-decoration-color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.25; }
+strong, b { font-weight: 600; }
 h1 { font-size: 20px; }
 h2 { font-size: 16px; }
 h3 { font-size: 16px; }
@@ -268,10 +269,10 @@ ${READ_RULES}
 .bar.seg.s1 { fill: var(--share2); }
 .bar.seg.s2 { fill: var(--share3); }
 .bar.seg.s3 { fill: var(--share4); }
-.bar.seg.s4 { fill: var(--share5); }
-.bar.seg.s5 { fill: var(--share5); }
-.bar.seg.s6 { fill: var(--share5); }
-.bar.seg.s7 { fill: var(--share5); }
+.bar.seg.s4 { fill: color-mix(in srgb, var(--share4) 60%, var(--card)); }
+.bar.seg.s5 { fill: color-mix(in srgb, var(--share4) 35%, var(--card)); }
+.bar.seg.s6 { fill: color-mix(in srgb, var(--share5) 60%, var(--card)); }
+.bar.seg.s7 { fill: color-mix(in srgb, var(--share5) 35%, var(--card)); }
 .bar.seg.s8 { fill: var(--share5); }
 .bar.seg.partial, .bar.seg.estimate { stroke: var(--text); }
 .bar.seg.partial { stroke-dasharray: 2 2; }
