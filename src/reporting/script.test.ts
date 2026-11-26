@@ -20,7 +20,7 @@ const NOW = new Date("2024-01-15T12:00:00Z");
 const FROM = new Date("2023-12-17T00:00:00Z");
 const TO = new Date("2024-01-14T00:00:00Z");
 const SITE = "example.com";
-const TABS = ["traffic", "pages", "visitors", "health"] as const;
+const TABS = ["traffic", "pages", "health"] as const;
 const WATCHED = [{ site: SITE, path: "/feed.xml", label: "Feed" }];
 
 let fx: Fixture;

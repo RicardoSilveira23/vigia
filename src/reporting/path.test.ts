@@ -71,7 +71,7 @@ function hrefs(markup: string): string[] {
 }
 
 describe("a site narrowed to one path", () => {
-  test("R68: with a path the site page shows that path's figures, change and daily series, and a breadcrumb", async () => {
+  test("R68: with a path the site page shows that path's figures, change and daily series, and no breadcrumb", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, DUE, [
       { value: "/a", perDay: 10 },
@@ -83,9 +83,7 @@ describe("a site narrowed to one path", () => {
     ]);
     const { response, body } = await get(`/site/${SITE}?page=/a`);
     expect(response.status).toBe(200);
-    expect(body).toContain(
-      `<nav aria-label="Breadcrumb"><a href="/">All sites</a><span class="sep" aria-hidden="true">/</span><a href="/site/${SITE}">${SITE}</a><span class="sep" aria-hidden="true">/</span><span class="crumb" aria-current="page">/a</span></nav>`,
-    );
+    expect(body).not.toContain("Breadcrumb");
     expect(body).toContain(`<title>${SITE}: /a - Vigia</title>`);
     const view = section(body);
     // 28 days at 10 against 28 days at 5; the browser source holds nothing before.
@@ -195,7 +193,6 @@ describe("a site narrowed to one path", () => {
     const { response, body } = await get(`/site/${SITE}?page=/nothing`);
     expect(response.status).toBe(200);
     expect(section(body)).toContain("This path has no data. It is not listed on any day");
-    expect(body).toContain('<span class="crumb" aria-current="page">/nothing</span>');
   });
 
   test("R68: with no complete day stored the view says no data and gives no cause about lists", async () => {
@@ -282,7 +279,6 @@ describe("a site narrowed to one path", () => {
       "page=/a&page=/b",
       "page=/a&tab=health",
       "page=/a&tab=pages",
-      "page=/a&tab=visitors",
       "page=/a&measure=views",
       "page=/a&measure=visits",
       `page=/${"a".repeat(1024)}`,
@@ -318,7 +314,6 @@ describe("a site narrowed to one path", () => {
     const { response, body } = await get(`/site/${SITE}?page=${encodeURIComponent(SCRIPTY)}`);
     expect(response.status).toBe(200);
     const escaped = "/&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;";
-    expect(body).toContain(`<span class="crumb" aria-current="page">${escaped}</span>`);
     expect(body).toContain(`<title>${SITE}: ${escaped} - Vigia</title>`);
     expect(body).toContain(`<h2>Page ${escaped}</h2>`);
     expect(body).toContain(
@@ -337,15 +332,13 @@ describe("a site narrowed to one path", () => {
     );
     const links = hrefs(body);
     const page = "page=%2Fa%26b";
-    // Earlier and later periods, and the Traffic tab, keep range, end and path.
+    // Earlier and later periods keep range, end and path; the Traffic tab leaves the path.
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-10-02&${page}`);
     expect(links).toContain(`/site/${SITE}?range=90d&${page}`);
-    expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&${page}`);
-    // The site drops the path and keeps the range; the other tabs cannot carry it.
+    // The Traffic tab drops the path and keeps the range; the other tabs cannot carry it.
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31`);
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&tab=pages`);
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&tab=health`);
-    expect(links).toContain("/?range=90d&end=2023-12-31");
     // Both forms keep the path and drop the end day.
     expect(body.match(/<input type="hidden" name="page" value="\/a&amp;b">/g)?.length).toBe(2);
   });

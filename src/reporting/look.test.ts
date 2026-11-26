@@ -240,7 +240,7 @@ describe("the look", () => {
   });
 
   test("R78: links and controls take their minimum height from the target size", () => {
-    for (const selector of ["a", "input, button", "[.]status-line > a"]) {
+    for (const selector of ["a", "input, button"]) {
       expect(CSS).toMatch(new RegExp(`^${selector} \\{[^}]*min-height: var\\(--target\\)`, "m"));
     }
     expect(CSS).toContain("--target: 44px;");
@@ -260,10 +260,11 @@ describe("the look", () => {
     for (const path of ["/", "/site/example.com", "/status", "/nothing-here"]) {
       const { body } = await get(path);
       expect(body).toContain('<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">');
-      const header = /<header>([\s\S]*?)<\/header>/.exec(body)?.[1] ?? "";
-      expect(header).toMatch(/^\s*<a href="\/"><svg class="mark" [^>]*>.*<\/svg>Vigia<\/a>\s*$/s);
+      const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(body)?.[1] ?? "";
+      expect(header).toMatch(/^\s*<a href="\/"><svg class="mark" [^>]*>.*?<\/svg>Vigia<\/a>/s);
       expect(header).toContain('fill="currentColor"');
-      expect(header.match(/<a /g)?.length).toBe(1);
+      // The overview and the others hold the link alone; a site page adds its switcher and range (R152).
+      if (!path.startsWith("/site/")) expect(header.match(/<a /g)?.length).toBe(1);
       // The link to the status page and the UTC note sit in the footer of every page.
       const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
       expect(footer).toContain('<a href="/status">Status</a>');
@@ -449,7 +450,6 @@ describe("the token style sheet", () => {
       "a.step {",
       "input, button {",
       "select {",
-      ".status-line > a {",
       ".check .check-more a {",
     ]) {
       expect(blocks(CSS, head), head).toMatch(

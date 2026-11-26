@@ -157,11 +157,6 @@ describe("states", () => {
       );
       expect(checks.length).toBeGreaterThan(0);
       for (const word of checks) expect(words.has(word)).toBe(true);
-      const lines = preview.pages.flatMap((p) =>
-        [...p.matchAll(/<p class="status-line">([\s\S]*?)<\/p>/g)].map((m) => textOf(m[1] ?? "")),
-      );
-      expect(lines.length).toBeGreaterThan(0);
-      for (const line of lines) expect(/^(Good|Warning|Bad|Not measured)\b/.test(line)).toBe(true);
     } finally {
       await preview.stop();
     }
@@ -175,7 +170,7 @@ describe("an all-clear site", () => {
   });
   afterEach(() => fx.close());
 
-  test("R95: a site with nothing to check reads All clear on its row and its status line", async () => {
+  test("R95: a site with nothing to check reads All clear on its row", async () => {
     const site = "clean.example.com";
     seedTraffic(fx.store, {
       sites: [site],
@@ -185,11 +180,6 @@ describe("an all-clear site", () => {
     const handler = fx.handler({ sites: [site] });
     // Unit: with no check at all there is nothing to rate, so the status is "Not measured".
     expect(siteStatus([]).text).toBe(NOT_MEASURED);
-    const page = await handler(request(`/site/${site}`)).text();
-    const line = /<p class="status-line">[\s\S]*?<\/p>/.exec(page)?.[0] ?? "";
-    // Cache and collection are rated; the other three have nothing stored.
-    expect(textOf(line)).toBe(`Good, ${ALL_CLEAR}: 2 checks rated, 3 not measured`);
-    expect(line).not.toContain("<a ");
     const overview = await handler(request("/")).text();
     const row = /<a class="site-row"[\s\S]*?<\/a>/.exec(overview)?.[0] ?? "";
     expect(textOf(row)).toContain(ALL_CLEAR);
