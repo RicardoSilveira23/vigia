@@ -37,7 +37,7 @@ describe("small series", () => {
   test("R29: one point is a dot in the middle; all zeros lie on the baseline", () => {
     expect(line([5], "now")).toBe("M80 2h.01");
     const zeros = line([0, 0, 0], "now");
-    expect(zeros).toBe("M2 38 L80 38 L158 38");
+    expect(zeros).toBe("M0 38 L80 38 L160 38");
     expect(zeros).not.toContain("NaN");
   });
 
@@ -56,8 +56,8 @@ describe("small series", () => {
         previous: [point(5), point(5)],
       }),
     );
-    expect(markup).toContain('class="now" d="M2 2 L158 2"');
-    expect(markup).toContain('class="then" d="M2 20 L158 20"');
+    expect(markup).toContain('class="now" d="M0 2 L160 2"');
+    expect(markup).toContain('class="then" d="M0 20 L160 20"');
   });
 });
 

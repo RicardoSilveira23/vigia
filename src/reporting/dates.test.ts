@@ -139,7 +139,7 @@ describe("the formatter", () => {
         // drawings: each one sits in its element.
         const bare = page
           .replace(/<(script|style|svg)[\s\S]*?<\/\1>/g, " ")
-          .replace(/<time[^>]*>[^<]*<\/time>/g, " ")
+          .replace(/<time[^>]*>[\s\S]*?<\/time>/g, " ")
           .replace(/<[^>]*>/g, " ");
         const reader =
           /\b\d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b|\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}\b|\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) \d{1,2} (?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)|\d{2}:\d{2} UTC/;
@@ -173,7 +173,10 @@ describe("the formatter", () => {
     const span = { start: new Date("2025-12-28T00:00:00Z"), end: new Date("2026-01-04T00:00:00Z") };
     const points = buildPoints(span, "hour", new Map([["2026-01-01T12:00:00Z", 5]]), new Set());
     const svg = renderChart({ title: "Visits", description: "Bars.", points }).toString();
-    const ticks = [...svg.matchAll(/<text [^>]*>([^<]*)<\/text>/g)].map((m) => m[1] ?? "");
+    // A tick that carries a time is the date over the time: read them back as "date, time".
+    const ticks = [...svg.matchAll(/<time [^>]*>([\s\S]*?)<\/time>/g)].map((m) =>
+      (m[1] ?? "").replace(/<\/span><span[^>]*>/g, ", ").replace(/<[^>]*>/g, ""),
+    );
     expect(ticks.length).toBeGreaterThan(0);
     for (const tick of ticks) expect(tick).not.toMatch(/\b20\d{2}\b/);
     expect(ticks).toContain("Sun 28 Dec, 00:00");

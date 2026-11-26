@@ -12,6 +12,7 @@ import {
   renderLineChart,
   renderSparkline,
   renderTable,
+  soFarText,
   stateItems,
 } from "./chart";
 import { readFigures } from "./check-figures";
@@ -64,7 +65,7 @@ import {
 import {
   buildPoints,
   changeClass,
-  expectedHours,
+  finishedCount,
   formatNumber,
   formatPointWith,
   formatValue,
@@ -499,16 +500,6 @@ interface SiteRow {
   readonly markup: SafeHtml;
 }
 
-/** The buckets of a series that are over: the unfinished last one is left out of the small series. */
-function finishedCount(points: readonly Point[], range: ResolvedRange, limit: Date): number {
-  const open = points.findIndex(
-    (p) =>
-      expectedHours(p.key, range.resolution, range.start, range.end) >
-      expectedHours(p.key, range.resolution, range.start, limit),
-  );
-  return open < 0 ? points.length : open;
-}
-
 function labelled(label: string, text: string): SafeHtml {
   return html`<span class="visually-hidden">${label}: </span>${text}`;
 }
@@ -749,16 +740,23 @@ function figureOf(
 type Tile = (typeof TILES)[number];
 
 /** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */
-function peakLine(points: readonly Point[], tile: Tile): SafeHtml {
-  let best: Point | null = null;
-  for (const p of points) {
-    if (p.pending || p.value === null) continue;
-    if (best === null || p.value > (best.value ?? 0)) best = p;
+/** R84, R104: the peak names the unfinished bucket "so far" when it is the peak. */
+function peakLine(points: readonly Point[], tile: Tile, open: number): SafeHtml {
+  let peak: Point | null = null;
+  let at = -1;
+  for (let i = 0; i < points.length; i++) {
+    const p = points[i];
+    if (p === undefined || p.pending || p.value === null) continue;
+    if (peak === null || p.value > (peak.value ?? 0)) {
+      peak = p;
+      at = i;
+    }
   }
-  if (best === null) return html`No data in this range`;
-  const f = figureOf(tile.key, best.value, best.estimate, best.partial);
+  if (peak === null) return html`No data in this range`;
+  const f = figureOf(tile.key, peak.value, peak.estimate, peak.partial);
   const noun = tile.noun === "" ? "" : ` ${tile.noun}`;
-  return html`Peak: ${timeAs(best.key, best.label)}, ${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
+  const text = `${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
+  return html`Peak: ${timeAs(peak.key, peak.label)}, ${at >= open ? soFarText(text) : text}`;
 }
 
 interface TileFigures {
@@ -862,11 +860,9 @@ export function renderTrafficTab(
   const noun = NOUN[range.resolution];
   const title = `${chosen.tile.label} per ${noun}`;
   const previous = range.previous === null ? null : chosen.previousPoints;
-  // The unfinished last bucket is partial: its figure will still grow.
+  // The unfinished last bucket is kept apart from a stored partial mark: the chart names it "so far".
   const open = finishedCount(chosen.points, range, t.overLimit);
-  const shown = chosen.points.map((p, i) =>
-    i >= open && !p.pending && p.value !== null ? { ...p, partial: true } : p,
-  );
+  const shown = chosen.points;
   const bytes = chosen.tile.key === "bytes";
   const text = bytes ? formatBytes : formatNumber;
   const format = (p: Point) => formatPointWith(p, text);
@@ -887,7 +883,7 @@ ${renderExplain([...figures.map((f) => f.tile.term), "change"], { scan: String(t
 ${renderChartCard({
   heading: html`<h2>${title}</h2>
 `,
-  readout: peakLine(shown, chosen.tile),
+  readout: peakLine(shown, chosen.tile, open),
   chart: renderLineChart({
     title: `${title} for ${site}`,
     description: `Line chart of ${chosen.tile.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
@@ -895,8 +891,9 @@ ${renderChartCard({
     previous,
     format,
     axis: text,
+    open,
   }),
-  legend: html`${renderLegend(lineItems(shown, previous))}
+  legend: html`${renderLegend(lineItems(shown, previous, open))}
 `,
   table: renderComparisonTable({
     caption: `${title} for ${site}`,
@@ -905,6 +902,7 @@ ${renderChartCard({
     current: shown,
     previous,
     format,
+    open,
   }),
   explain: { terms: [chosen.tile.term, "thisPeriod", "periodBefore", "change", "utc"] },
 })}

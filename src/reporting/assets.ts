@@ -23,6 +23,20 @@ const SANS = `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Ar
  * default and dark when the browser asks for it; a tint is a mix of tokens. Sizes are px on the
  * grids of that document: type 12, 13, 15, 17, 22; space 4, 8, 12, 16, 24, 32, 48.
  */
+/** R105: where the reading goes, in steps of 2 percent of the plot's width: after the bucket in the left half (rounded up), before it in the right half (rounded down), so it never covers the bucket. */
+const READ_RULES = [
+  ...Array.from({ length: 26 }, (_, i) => i * 2).map(
+    (at) =>
+      `.after-${at} { left: ${at}%; margin-left: 12px; max-width: calc(100% - ${at}% - 12px); }`,
+  ),
+  ...Array.from({ length: 26 }, (_, i) => 50 + i * 2).map(
+    (at) =>
+      `.before-${at} { right: ${100 - at}%; margin-right: 12px; max-width: calc(${at}% - 12px); }`,
+  ),
+].join("\n");
+/** R102: the label of a threshold line sits at a whole percent of the plot's height, by class. */
+const AT_RULES = Array.from({ length: 101 }, (_, i) => `.at-${i} { top: ${i}%; }`).join("\n");
+
 export const CSS = `:root {
   color-scheme: light dark;
   --bg: #f5f6f8;
@@ -203,6 +217,8 @@ a.change-row:hover { background: var(--hover); }
 .change-row .c-views { grid-area: views; min-width: 0; font-size: 13px; }
 .change-row .c-change { grid-area: delta; min-width: 0; font-size: 13px; font-weight: 600; text-align: right; }
 svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: auto; }
+/* R106: a small series in a tile or a row spans the width its box gives it, at every width; a check card keeps its own size. */
+.tile svg.spark[role="img"], .site-row svg.spark[role="img"] { width: 100%; }
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--neutral); stroke-dasharray: 3 3; }
@@ -215,7 +231,28 @@ svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: a
 svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; overflow: visible; }
 .grid line { stroke: var(--line); }
 .axis line { stroke: var(--line2); }
-.axis text, text.threshold-label { fill: var(--muted); font-size: 12px; stroke: none; }
+/* R102: the labels are text around the plot at one fixed size, whatever the width of the card; the value labels sit on the grid lines of the plot. */
+.chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; padding-top: 8px; }
+.y-axis { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; justify-content: space-between; margin: -8px 0; text-align: right; }
+.plot { grid-column: 2; grid-row: 1; position: relative; min-width: 0; }
+.x-axis { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.y-axis span, .x-axis span, .threshold-label { color: var(--muted); font-size: 12px; line-height: 16px; }
+.y-axis span { white-space: nowrap; }
+.x-axis > span:nth-child(2) { text-align: center; }
+.x-axis .tick-date, .x-axis .tick-time { display: block; white-space: nowrap; }
+.x-axis > span:nth-child(3) { text-align: right; }
+.threshold-label { position: absolute; right: 0; transform: translateY(-100%); pointer-events: none; }
+${AT_RULES}
+${READ_RULES}
+/* R105: the reading beside the bucket read, placed by the script; it never takes a hit from the pointer. */
+.reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: 4px 8px; background: var(--card); border: 1px solid var(--line2); border-radius: 8px; color: var(--text); font-size: 13px; line-height: 18px; pointer-events: none; }
+.read { fill: var(--card); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
+.read.now { stroke: var(--accent); }
+.read.then { stroke: var(--neutral); }
+.read.c2xx { stroke: var(--good); }
+.read.c3xx { stroke: var(--neutral); }
+.read.c4xx { stroke: var(--warn); }
+.read.c5xx { stroke: var(--bad); }
 .bar { fill: var(--accent); rx: 2px; }
 .bar.estimate { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 1 2; }
 .bar.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 3 2; }
@@ -263,11 +300,11 @@ div.tile:hover { background: var(--card); }
 .t-series { grid-row: 5; align-self: end; }
 .chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 .chart-card h3 { margin: 0; }
-/* R83: the readout keeps one height while it is read; a reading longer than four lines scrolls inside it. */
-section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin: 4px 0 8px; line-height: 20px; }
-.chart-card > svg[role="img"] { max-width: none; }
+/* R83, R105: the readout line is the peak as served and keeps its own height; the reading of a bucket is beside the bucket. */
+section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+.plot > svg[role="img"] { max-width: none; }
 /* R83: a vertical swipe on a plot still scrolls the page; the guide line is shown by the script through its display attribute. */
-.chart-card > svg { touch-action: pan-y; }
+.plot > svg { touch-action: pan-y; }
 .guide { stroke: var(--text); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 /* R86: the field and the empty row are made by the script; the status is read aloud, not seen. */
 .filter { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; color: var(--muted); font-size: 13px; }
@@ -296,12 +333,12 @@ section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin
 .line-chart path.now.partial { stroke-dasharray: 2 4; }
 .line-chart path.then { stroke: var(--neutral); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .line-chart .marker { fill: var(--card); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.line-chart .marker.partial { stroke-dasharray: 2 2; }
+.line-chart .marker.partial, .line-chart .marker.so-far { stroke-dasharray: 2 2; }
 .dot.k-now, .dot.k-before, .dot.k-dash { width: 16px; height: 0; background: none; border-radius: 0; }
 .dot.k-now { border-top: 2px solid var(--accent); }
 .dot.k-before { border-top: 2px dashed var(--neutral); }
 .dot.k-dash { border-top: 2px dotted var(--accent); }
-.dot.k-lone { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
+.dot.k-lone, .dot.k-open { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
 .dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
 
 @media (max-width: 699px) {
@@ -310,10 +347,10 @@ section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin
   .range-control details button { flex: none; }
   .range-control form .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   main > section#needs-a-look, main > section#sites { margin-top: 24px; }
-  .axis text, text.threshold-label { font-size: 22px; }
+  /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
+  section .chart-readout { height: 40px; white-space: normal; }
 }
 @media (min-width: 700px) {
-  section .chart-readout { height: 40px; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   nav[aria-label="Range"] { justify-content: flex-start; }
   nav[aria-label="Range"] form { flex: none; }
@@ -334,6 +371,7 @@ section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin
   .c-visits, .c-pv, .c-req, .c-err, .c-lcp { text-align: right; }
   .site-row .prev { display: block; }
   svg.spark[role="img"] { width: 120px; }
+  .tile svg.spark[role="img"], .site-row svg.spark[role="img"] { width: 100%; }
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .chart-card .legend { min-height: 24px; }
 }
@@ -343,26 +381,31 @@ section .chart-readout { height: 80px; overflow-y: auto; max-width: none; margin
 `;
 
 /**
- * R83, R85, R86: the one script. It computes no figure and sends no request: what it shows is text
- * already in the page, a table row or the served readout line; it counts and compares only
- * positions, rows and typed text. Styling is by classes and the `hidden` and `display` attributes.
+ * R83, R85, R86, R105: the one script. It computes no figure and sends no request: what it shows is
+ * text already in the page (a table row) and heights the server wrote as data attributes; it counts
+ * and compares only positions, rows and typed text. Styling is by classes and the `hidden` and
+ * `display` attributes, and a class that names where the reading goes.
  */
 export const SCRIPT = `const text = (node) => node.textContent.trim();
 
 for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
   const card = svg.closest(".chart-card");
-  const readout = card && card.querySelector(".chart-readout");
+  const plot = svg.closest(".plot");
+  const reading = plot && plot.querySelector(".reading");
   const guide = svg.querySelector(".guide");
   const rows = card ? card.querySelectorAll("tbody tr") : [];
-  if (!readout || !guide || rows.length === 0) continue;
+  if (!guide || rows.length === 0) continue;
   const heads = Array.from(card.querySelectorAll("thead th"));
   /* Heads marked data-read are the columns the readout names, in table order; with none marked, all are read. */
   const marked = heads.some((head) => head.dataset.read !== undefined);
   const left = +svg.dataset.plotLeft;
   const width = +svg.dataset.plotWidth;
   const last = rows.length - 1;
+  /* R105: the circles the server drew, one per series, each with the height of its series at every bucket. */
+  const readout = card.querySelector(".chart-readout");
   /* The readout as served, kept as nodes and put back as nodes. */
-  const served = Array.from(readout.childNodes).map((node) => node.cloneNode(true));
+  const served = readout ? Array.from(readout.childNodes).map((node) => node.cloneNode(true)) : [];
+  const marks = Array.from(svg.querySelectorAll(".read")).map((mark) => ({ mark, ys: mark.dataset.y.split(" ") }));
   let at = -1;
   const read = (row) => {
     const cells = row.querySelectorAll("td");
@@ -380,16 +423,34 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
   };
   const show = (i) => {
     at = i;
-    readout.textContent = read(rows[i]);
     const x = left + ((i + 0.5) * width) / rows.length;
+    if (readout) readout.textContent = read(rows[i]);
     guide.setAttribute("x1", x);
     guide.setAttribute("x2", x);
     guide.setAttribute("display", "inline");
+    for (const { mark, ys } of marks) {
+      if (ys[i] === undefined || ys[i] === "-") {
+        mark.setAttribute("display", "none");
+        continue;
+      }
+      mark.setAttribute("cx", x);
+      mark.setAttribute("cy", ys[i]);
+      mark.setAttribute("display", "inline");
+    }
+    if (!reading) return;
+    /* The reading is the row's own text. The class names the bucket's place in the plot in steps of 2 percent: the style sheet puts the reading after the bucket in the left half and before it in the right half, inside the plot. */
+    reading.textContent = read(rows[i]);
+    /* Rounded up in the left half, down in the right: minus the floor of the minus rounds up. */
+    const half = ((i + 0.5) * 50) / rows.length;
+    reading.className = "reading " + (half < 25 ? "after-" + -Math.floor(-half) * 2 : "before-" + Math.floor(half) * 2);
+    reading.hidden = false;
   };
   const restore = () => {
     at = -1;
-    readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
+    if (readout) readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
     guide.setAttribute("display", "none");
+    for (const { mark } of marks) mark.setAttribute("display", "none");
+    if (reading) reading.hidden = true;
   };
   const point = (event) => {
     const box = svg.getBoundingClientRect();

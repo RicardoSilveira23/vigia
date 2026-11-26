@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { SCRIPT, SCRIPT_PATH } from "./assets";
+import { CSS, SCRIPT, SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
 import { TOP_LIMIT } from "./breakdowns";
 import { FILTER_ROWS, peakOf, peakOfSeries, READ_NAME } from "./chart";
@@ -114,7 +114,7 @@ describe("the readout, the filter and the range script", () => {
     const found = cards(await body());
     expect(found.length).toBeGreaterThan(8);
     for (const card of found) {
-      expect(card).toMatch(/<svg [^>]*data-plot-left="56" data-plot-width="576"/);
+      expect(card).toMatch(/<svg [^>]*data-plot-left="0" data-plot-width="640"/);
       expect(card).toMatch(/<line class="guide" display="none" /);
       expect(count(card, /<tbody>[\s\S]*?<\/tbody>/g)).toBe(1);
       expect(count(card, /<tbody>\n(?:<tr>[\s\S]*?<\/tr>\n)+<\/tbody>/g)).toBe(1);
@@ -133,9 +133,16 @@ describe("the readout, the filter and the range script", () => {
     );
   });
 
-  test("R83: the reading names the drawn series in legend order and the total, and fits its readout line at 393 px and 1280 px", async () => {
+  test("R83: the reading names the drawn series in legend order and the total, and stays short enough for its place at 393 px and 1280 px", async () => {
+    // The readout line is one fixed line cut with an ellipsis; the whole reading is in the element and beside the bucket.
+    const rule = /section .chart-readout {([^}]*)}/.exec(CSS)?.[1] ?? "";
+    expect(rule).toContain("height: 20px");
+    expect(rule).toMatch(/white-space: nowrap/);
+    expect(rule).toMatch(/text-overflow: ellipsis/);
+    expect(rule).toMatch(/overflow: hidden/);
+    expect(CSS).not.toContain("height: 80px");
     seedAll(4, LONG_RULES);
-    // Characters a line holds at 13 px in the card: 40 at 393 px (4 lines of the 80 px readout) and 140 at 1280 px (2 lines of 40 px).
+    // The reading beside the bucket wraps in half the plot; its length bounds its height: 40 characters a line at 393 px for 4 lines, 140 at 1280 px for 2.
     const budget = { phone: 4 * 40, desktop: 2 * 140 };
     let stacked = 0;
     let blocked = false;
@@ -356,5 +363,129 @@ describe("keys", () => {
     }
     expect(page.submitted).toHaveLength(6);
     expect(page.visited).toHaveLength(1);
+  });
+});
+
+describe("the reading beside a bucket", () => {
+  /** SCRIPT run against a stand-in for one chart: ten buckets, two series, the guide, the circles and the reading. */
+  function chart() {
+    const element = (extra: object = {}) => {
+      const attributes: Record<string, string> = {};
+      return {
+        attributes,
+        setAttribute: (name: string, value: string | number) => {
+          attributes[name] = String(value);
+        },
+        ...extra,
+      };
+    };
+    const guide = element();
+    // The second series has no figure in the last bucket.
+    const marks = [
+      element({ dataset: { y: "10 20 30 40 50 60 70 80 90 100" } }),
+      element({ dataset: { y: "5 5 5 5 5 5 5 5 5 -" } }),
+    ];
+    const reading = { hidden: true, textContent: "", className: "reading" };
+    // The readout line as served: one text node holding the peak.
+    const peak = { cloneNode: () => peak, textContent: "Peak: Day 10, 10 visits" };
+    const readout = {
+      textContent: "Peak: Day 10, 10 visits",
+      childNodes: [peak],
+      replaceChildren: (...nodes: { textContent: string }[]) => {
+        readout.textContent = nodes.map((node) => node.textContent).join("");
+      },
+    };
+    const cell = (value: string) => ({ textContent: value });
+    const rows = Array.from({ length: 10 }, (_, i) => ({
+      querySelectorAll: () => [cell(`${i + 1} visits`)],
+      querySelector: () => cell(`Day ${i + 1}`),
+    }));
+    const heads = [
+      { textContent: "Day", dataset: {} },
+      { textContent: "Visits", dataset: { read: "" } },
+    ];
+    const plot = {
+      querySelector: (selector: string) => (selector === ".reading" ? reading : null),
+    };
+    const card = {
+      querySelector: (selector: string) => (selector === ".chart-readout" ? readout : null),
+      querySelectorAll: (selector: string) => (selector === "tbody tr" ? rows : heads),
+    };
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const svg = {
+      dataset: { plotLeft: "0", plotWidth: "640" },
+      viewBox: { baseVal: { width: 640 } },
+      tabIndex: -1,
+      closest: (selector: string) =>
+        selector === ".chart-card" ? card : selector === ".plot" ? plot : null,
+      querySelector: (selector: string) => (selector === ".guide" ? guide : null),
+      querySelectorAll: (selector: string) => (selector === ".read" ? marks : []),
+      getBoundingClientRect: () => ({ left: 0, width: 640 }),
+      addEventListener: (name: string, listener: (event: unknown) => void) => {
+        listeners[name] = listener;
+      },
+    };
+    const document = {
+      querySelectorAll: (selector: string) => (selector === "svg[data-plot-left]" ? [svg] : []),
+      addEventListener: () => {},
+      activeElement: null,
+    };
+    new Function("document", SCRIPT)(document);
+    /** Point at the bucket whose middle is `bucket` of ten. */
+    const point = (bucket: number) =>
+      listeners.pointermove?.({ clientX: bucket * 64 + 32, pointerType: "mouse" });
+    const leave = () => listeners.pointerleave?.({ pointerType: "mouse" });
+    return { guide, marks, reading, readout, point, leave };
+  }
+
+  test("R105: the script marks the bucket read on each series and places its reading beside it", () => {
+    const { marks, reading, readout, point, leave } = chart();
+    const [first, second] = marks;
+    // Pointing at the fifth bucket: each series shows a circle at the height the server wrote for that bucket.
+    point(4);
+    expect(first?.attributes).toMatchObject({ cx: "288", cy: "50", display: "inline" });
+    expect(second?.attributes).toMatchObject({ cx: "288", cy: "5", display: "inline" });
+    // The reading is the row's own text, shown, and its place is a class: after the bucket in the left half.
+    expect(reading.textContent).toBe("Day 5: 5 visits");
+    // R83: the same reading is written into the readout line, which goes back to the peak on leaving.
+    expect(readout.textContent).toBe("Day 5: 5 visits");
+    expect(reading.hidden).toBe(false);
+    expect(reading.className).toBe("reading after-46");
+    // A series with no figure at the bucket shows no circle.
+    point(9);
+    expect(first?.attributes).toMatchObject({ cx: "608", cy: "100", display: "inline" });
+    expect(second?.attributes.display).toBe("none");
+    // The first and the last bucket keep the reading inside the plot: the style sheet puts it after the first and before the last.
+    expect(reading.className).toBe("reading before-94");
+    point(0);
+    expect(reading.className).toBe("reading after-6");
+    // Every place the script names is a rule of the style sheet that keeps the reading inside the plot.
+    const seen = new Set<string>();
+    for (let bucket = 0; bucket < 10; bucket++) {
+      point(bucket);
+      seen.add(reading.className.replace("reading ", ""));
+    }
+    for (const place of seen) {
+      // The box never starts left of the bucket in the left half, nor ends right of it in the right half.
+      const edge = Number(place.split("-")[1]);
+      for (let b = 0; b < 10; b++) {
+        point(b);
+        if (reading.className !== `reading ${place}`) continue;
+        const here = ((b + 0.5) / 10) * 100;
+        expect(place.startsWith("after-") ? edge >= here : edge <= here).toBe(true);
+      }
+      const at = Number(place.replace(/\D/g, ""));
+      expect(CSS).toContain(
+        place.startsWith("after-")
+          ? `.${place} { left: ${at}%; margin-left: 12px; max-width: calc(100% - ${at}% - 12px); }`
+          : `.${place} { right: ${100 - at}%; margin-right: 12px; max-width: calc(${at}% - 12px); }`,
+      );
+    }
+    // Leaving the chart hides the circles and the reading.
+    leave();
+    expect(reading.hidden).toBe(true);
+    expect(readout.textContent).toBe("Peak: Day 10, 10 visits");
+    expect(first?.attributes.display).toBe("none");
+    expect(second?.attributes.display).toBe("none");
   });
 });

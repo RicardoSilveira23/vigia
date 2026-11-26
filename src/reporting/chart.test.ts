@@ -1,5 +1,16 @@
 import { describe, expect, test } from "bun:test";
-import { lineItems, renderChart, renderLineChart, renderTable } from "./chart";
+import { CSS } from "./assets";
+import {
+  axisTop,
+  lineItems,
+  renderChart,
+  renderComparisonTable,
+  renderLineChart,
+  renderSeriesChart,
+  renderSparkline,
+  renderStackedChart,
+  renderTable,
+} from "./chart";
 import type { Point } from "./series";
 
 const point = (label: string, value: number | null, estimate = false): Point => ({
@@ -50,10 +61,17 @@ describe("chart", () => {
     );
   });
 
-  test("R43: the axis carries 0, the largest value and the first, middle and last labels", () => {
-    const axis = /<g class="axis">([\s\S]*?)<\/g>/.exec(chart())?.[1] ?? "";
-    for (const text of [">0<", ">20<", ">2024-01-01<", ">2024-01-03<", ">2024-01-04<"]) {
-      expect(axis).toContain(text);
+  test("R43: the axis carries 0, the top and the first, middle and last labels", () => {
+    const markup = chart();
+    const values = /<div class="y-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
+    expect([...values.matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1])).toEqual([
+      "20",
+      "10",
+      "0",
+    ]);
+    const buckets = /<div class="x-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
+    for (const text of [">2024-01-01<", ">2024-01-03<", ">2024-01-04<"]) {
+      expect(buckets).toContain(text);
     }
   });
 
@@ -104,8 +122,8 @@ describe("chart", () => {
 });
 
 describe("line chart", () => {
-  const BASE = 192;
-  const TOP = 8;
+  const BASE = 184;
+  const TOP = 0;
   const full = (label: string, value: number | null, extra: Partial<Point> = {}): Point => ({
     ...point(label, value),
     ...extra,
@@ -141,7 +159,7 @@ describe("line chart", () => {
     const then = vertices(pathOf(svg, "then"));
     // The largest figure of either line is the top of the axis.
     expect(then[0]?.[1]).toBe(TOP);
-    expect(svg).toContain(">20</text>");
+    expect(svg).toContain("<span>20</span>");
     expect(now[0]?.[1]).toBe(BASE - (10 / 20) * (BASE - TOP));
     expect(now[1]?.[1]).toBe(BASE - (5 / 20) * (BASE - TOP));
     expect(then[1]?.[1]).toBe(BASE);
@@ -152,7 +170,7 @@ describe("line chart", () => {
     const xs = [...vertices(pathOf(svg, "now")), ...vertices(pathOf(svg, "then"))].map((v) => v[0]);
     expect(Math.max(...xs)).toBeLessThanOrEqual(632);
     expect(vertices(pathOf(svg, "then"))).toHaveLength(2);
-    expect(svg).toContain(">10</text>");
+    expect(svg).toContain("<span>10</span>");
     expect(lineItems([full("a", 1)], [full("a", null), full("b", 3)]).map((i) => i.label)).toEqual([
       "This period",
     ]);
@@ -171,7 +189,7 @@ describe("line chart", () => {
     // A partial bucket inside a run is drawn by the dashed segment into it, with no marker.
     const inner = line([full("a", 5), full("b", 6, { partial: true })]);
     expect(inner).toContain('<path class="now partial"');
-    expect(inner).not.toContain("<circle");
+    expect(inner).not.toContain('<circle class="marker');
   });
 
   test("R39: the legend has a key for each form of the partial mark that is drawn", () => {
@@ -192,5 +210,216 @@ describe("line chart", () => {
     );
     const few = line([full("a", 5, { estimate: true }), full("b", 6)]);
     expect(few).toMatch(/<circle class="marker" [^>]*r="5" data-label="a: ~5 \(estimate\)"/);
+  });
+});
+describe("labels, axis and unfinished bucket", () => {
+  const full = (label: string, value: number | null, extra: Partial<Point> = {}): Point => ({
+    ...point(label, value),
+    ...extra,
+  });
+  const kinds = (): string[] => {
+    const points = [full("a", 5), full("b", 9), full("c", 7)];
+    const series = [{ name: "One", cls: "s0", points }];
+    return [
+      renderChart({ title: "t", description: "d", points }).toString(),
+      renderSeriesChart({ title: "t", description: "d", series }).toString(),
+      renderStackedChart({
+        title: "t",
+        description: "d",
+        points: { "2xx": points, "3xx": points, "4xx": points, "5xx": points, other: points },
+      }).toString(),
+      renderLineChart({
+        title: "t",
+        description: "d",
+        current: points,
+        previous: points,
+      }).toString(),
+    ];
+  };
+
+  test("R102: chart labels are text outside the scaled drawing", () => {
+    for (const markup of kinds()) {
+      const svg = /<svg[\s\S]*?<\/svg>/.exec(markup)?.[0] ?? "";
+      // The drawing is the plot alone: no text in it, and its box is the plot's.
+      expect(svg).not.toContain("<text");
+      expect(svg).toContain('viewBox="0 0 640 184"');
+      // The labels are text around it: three values at the side, three buckets below, no style attribute.
+      expect(markup).toMatch(
+        /<div class="y-axis"><span>[^<]*<\/span><span>[^<]*<\/span><span>0<\/span><\/div>/,
+      );
+      expect(markup).toMatch(
+        /<div class="x-axis"><span>.*?<\/span><span>.*?<\/span><span>.*?<\/span><\/div>/,
+      );
+      expect(markup.indexOf('<div class="y-axis">')).toBeLessThan(markup.indexOf("<svg"));
+      expect(markup.indexOf("</svg>")).toBeLessThan(markup.indexOf('<div class="x-axis">'));
+      expect(markup).not.toMatch(/style=/);
+    }
+    // The labels have one fixed size of 11 to 13 px, in no width query and with no unit that follows the screen.
+    const rule = /\.y-axis span, \.x-axis span[^{]*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
+    const size = /font-size: (\d+)px/.exec(rule);
+    expect(Number(size?.[1])).toBeGreaterThanOrEqual(11);
+    expect(Number(size?.[1])).toBeLessThanOrEqual(13);
+    // Neither width query that follows the style sheet's rules touches the labels.
+    const queries = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
+    expect(queries).not.toMatch(/y-axis|x-axis|threshold-label|reading/);
+    expect(rule).not.toMatch(/vw|vh|em|clamp|calc/);
+    expect(CSS).not.toMatch(/\.axis text|text\.threshold-label/);
+  });
+
+  test("R102: an hourly bucket label is its date over its time in one time element, so three fit at 375 px", () => {
+    const hour = (key: string, tick: string): Point => ({
+      ...point(key, 5),
+      key,
+      label: tick,
+      tick,
+    });
+    const markup = chart([
+      hour("2024-01-01T16:00:00Z", "Mon 1 Jan, 16:00"),
+      hour("2024-01-02T04:00:00Z", "Tue 2 Jan, 04:00"),
+      hour("2024-01-02T15:00:00Z", "Tue 2 Jan, 15:00"),
+    ]);
+    const labels = /<div class="x-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
+    expect(labels).toContain(
+      '<span><time datetime="2024-01-01T16:00Z"><span class="tick-date">Mon 1 Jan</span><span class="tick-time">16:00</span></time></span>',
+    );
+    expect(labels.match(/<time /g)).toHaveLength(3);
+    // The date and the time are blocks, each kept whole, so a label is two short lines (about 65 px at 12 px).
+    expect(CSS).toMatch(
+      /\.x-axis \.tick-date, \.x-axis \.tick-time \{[^}]*display: block[^}]*white-space: nowrap/,
+    );
+    // The labels sit in three equal columns of the plot, the first at its left edge and the last at its right edge.
+    expect(CSS).toMatch(/\.x-axis \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
+    expect(CSS).toContain(".x-axis > span:nth-child(3) { text-align: right; }");
+    expect(labels).not.toContain("style=");
+  });
+
+  test("R103: the value axis ends at 1, 2, 2.5 or 5 times a power of ten and labels zero, middle and top", () => {
+    expect(axisTop(349)).toBe(500);
+    expect(axisTop(23)).toBe(25);
+    expect(axisTop(5034)).toBe(10000);
+    for (const [largest, top] of [
+      [500, 500],
+      [1, 1],
+      [2, 2],
+      [2.2, 2.5],
+      [2.6, 5],
+      [10, 10],
+      [11, 20],
+      [0.3, 0.5],
+      [0.07, 0.1],
+      [0, 1],
+      [-4, 1],
+      [Number.NaN, 1],
+    ] as const) {
+      expect(axisTop(largest)).toBe(top);
+    }
+    const markup = chart([point("a", 349), point("b", 120)]);
+    const values = /<div class="y-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
+    expect([...values.matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1])).toEqual([
+      "500",
+      "250",
+      "0",
+    ]);
+    // Bars are drawn against that top, and the faint lines are at each quarter of the plot.
+    const heights = [...markup.matchAll(/<rect class="bar"[^>]*height="([\d.]+)"/g)].map((m) =>
+      Number(m[1]),
+    );
+    expect(heights).toEqual([128.43, 44.16]);
+    const lines = [
+      ...(/<g class="grid">([\s\S]*?)<\/g>/.exec(markup)?.[1] ?? "").matchAll(/y1="([\d.]+)"/g),
+    ];
+    expect(lines.map((m) => Number(m[1]))).toEqual([138, 92, 46, 0]);
+    // Nothing drawn still has an axis from zero; a half of 1 is not cut to 0.
+    expect(chart([point("a", 0)])).toContain("<span>1</span><span>0.5</span><span>0</span>");
+    expect(chart([point("a", 3)])).toContain("<span>5</span><span>2.5</span><span>0</span>");
+  });
+
+  test("R104: an unfinished bucket is a hollow marker with no segment into it, named so far", () => {
+    const points = [full("a", 5), full("b", 6), full("c", 8, { partial: true })];
+    const svg = renderLineChart({
+      title: "t",
+      description: "d",
+      current: points,
+      previous: null,
+      open: 2,
+    }).toString();
+    const d = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
+    // The line ends at the second bucket; the third is a marker at its value, dashed into by nothing.
+    expect(d.match(/[ML]/g)).toHaveLength(2);
+    expect(svg).not.toContain('class="now partial"');
+    expect(svg).toMatch(
+      /<circle class="marker so-far" cx="533\.33" cy="36\.8" [^>]*data-label="c: 8 \(partial, so far\)"/,
+    );
+    expect(svg.match(/<circle class="marker/g)).toHaveLength(1);
+    // The legend names it, and the figures table reads it the same way.
+    const items = lineItems(points, null, 2);
+    expect(items.find((i) => i.cls === "k-open")?.label).toBe("so far");
+    expect(items.map((i) => i.cls)).not.toContain("k-lone");
+    expect(items.map((i) => i.cls)).not.toContain("k-dash");
+    const table = renderComparisonTable({
+      caption: "c",
+      period: "Day",
+      measure: "Visits",
+      current: points.map((p) => (p.partial ? { ...p, key: "c" } : p)),
+      previous: null,
+      format: (p) => `${p.value}${p.partial ? " (partial)" : ""}`,
+      open: 2,
+    }).toString();
+    expect(table).toContain("<td>8 (partial, so far)</td>");
+    expect(table).not.toContain("(partial)");
+    // Without an open bucket nothing changes: the partial bucket is dashed into.
+    const before = renderLineChart({
+      title: "t",
+      description: "d",
+      current: points,
+      previous: null,
+    });
+    expect(before.toString()).toContain('<path class="now partial"');
+    // A bar chart keeps its lighter bar with a dashed outline.
+    expect(chart([full("a", 5, { partial: true })])).toContain('<rect class="bar partial"');
+    expect(CSS).toMatch(/\.bar\.partial \{[^}]*stroke-dasharray/);
+  });
+
+  test("R105: each chart serves a hidden circle per drawn series with its height at every bucket, and a hidden reading", () => {
+    const markup = chart([point("a", 10), point("b", 20), point("c", null)]);
+    expect(markup).toContain(
+      '<circle class="read bar" display="none" cx="0" cy="0" r="4" data-y="92 0 -" />',
+    );
+    expect(markup).toContain('<p class="reading" aria-hidden="true" hidden></p>');
+    const line = renderLineChart({
+      title: "t",
+      description: "d",
+      current: [point("a", 10), point("b", 20)],
+      previous: [point("a", 5), point("b", 20)],
+    }).toString();
+    expect(line.match(/<circle class="read /g)).toHaveLength(2);
+    expect(line).toContain('class="read then" display="none" cx="0" cy="0" r="4" data-y="138 0"');
+    expect(line).toContain('class="read now" display="none" cx="0" cy="0" r="4" data-y="92 0"');
+  });
+
+  test("R106: a small series spans its box", () => {
+    const spark = (n: number) =>
+      renderSparkline({
+        title: "t",
+        current: Array.from({ length: n }, (_, i) => point(`d${i}`, i + 1)),
+        previous: Array.from({ length: n }, (_, i) => point(`d${i}`, 2)),
+      }).toString();
+    for (const n of [2, 7, 30]) {
+      const xs = [...spark(n).matchAll(/[ML]([\d.]+) /g)].map((m) => Number(m[1]));
+      expect(Math.min(...xs)).toBe(0);
+      expect(Math.max(...xs)).toBe(160);
+    }
+    // The drawing fills the width the box gives it, in a tile and in a row, at every width.
+    const scoped =
+      CSS.match(
+        /\.tile svg\.spark\[role="img"\], \.site-row svg\.spark\[role="img"\] \{[^}]*\}/g,
+      ) ?? [];
+    // One rule outside every width query and one in the widest, after the fixed widths, so none of them wins.
+    expect(scoped).toHaveLength(2);
+    for (const rule of scoped) expect(rule).toContain("width: 100%");
+    expect(CSS.indexOf(scoped[0] ?? "")).toBeGreaterThan(CSS.indexOf("width: 128px"));
+    expect(CSS.lastIndexOf(scoped[1] ?? "")).toBeGreaterThan(CSS.indexOf("width: 120px"));
+    // A check card is neither a tile nor a row and keeps the size it had.
+    expect(CSS).toContain('svg.spark[role="img"] { display: block; width: 128px;');
   });
 });

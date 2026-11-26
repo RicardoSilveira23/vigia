@@ -144,6 +144,20 @@ export function buildPoints(
   });
 }
 
+/** The buckets of a series that are over: the index of the first one that is not, or the length. */
+export function finishedCount(
+  points: readonly Point[],
+  range: Span & { readonly resolution: Resolution },
+  limit: Date,
+): number {
+  const open = points.findIndex(
+    (p) =>
+      expectedHours(p.key, range.resolution, range.start, range.end) >
+      expectedHours(p.key, range.resolution, range.start, limit),
+  );
+  return open < 0 ? points.length : open;
+}
+
 /** Fixed grouping, whatever the locale. */
 export function formatNumber(value: number): string {
   return String(Math.trunc(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");

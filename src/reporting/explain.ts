@@ -51,7 +51,8 @@ export function marksIn(markup: string): TermKey[] {
   text = text.replace(/<[^>]*>/g, " ");
   const found: TermKey[] = [];
   if (/\(estimate\b/.test(text)) found.push("estimate");
-  if (/partial\)/.test(text)) found.push("partial");
+  if (/partial(?:, so far)?\)/.test(text)) found.push("partial");
+  if (/so far\)/.test(text)) found.push("soFar");
   if (/(?<![A-Za-z])no data(?![A-Za-z])/.test(text)) found.push("noData");
   if (/(?<![A-Za-z])not yet collected(?![A-Za-z])/.test(text)) found.push("notYetCollected");
   if (/(?<![A-Za-z])not listed(?![A-Za-z])/.test(text)) found.push("notListed");
