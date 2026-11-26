@@ -497,7 +497,7 @@ describe("without scripting", () => {
         /<\/svg>\n<p class="reading"[^>]*><\/p>\n<\/div>\n<div class="x-axis">[\s\S]*?<\/div>\n<\/div>\n<ul class="legend">/g,
       ),
     ).toBe(1);
-    expect(count(body, /<details>\n<summary>Figures<\/summary>\n<div class="scroll">/g)).toBe(1);
+    expect(count(body, /<details>\n<summary>Figures<\/summary>\n<div class="tablebox">/g)).toBe(1);
   });
 });
 
@@ -548,7 +548,7 @@ describe("assets", () => {
     const css = await get("/assets/vigia.css");
     expect(css.response.status).toBe(200);
     expect(css.response.headers.get("content-type")).toMatch(/^text\/css/);
-    expect(css.body).toContain(".scroll");
+    expect(css.body).toContain(".tablebox");
     expect(css.body).toContain(".gap");
     const js = await get("/assets/vigia.js");
     expect(js.response.status).toBe(200);

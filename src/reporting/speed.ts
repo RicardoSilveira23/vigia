@@ -293,7 +293,7 @@ function cacheStatusSection(store: ReportingStore, site: string, window: Window)
   }
   const total = listed.reduce((sum, r) => sum + r.requests, 0);
   const cell = (n: number) => formatValue(n, estimate, partial);
-  const table = html`<div class="scroll">
+  const table = html`<div class="tablebox">
 <table>
 <caption>Requests by how they were served for ${site}</caption>
 <thead><tr><th scope="col">${plain("cacheStatus")}</th><th scope="col">${plain("requests")}</th><th scope="col">${plain("share")}</th></tr></thead>

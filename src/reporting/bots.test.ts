@@ -58,12 +58,20 @@ function section(markup: string, id: string): string {
   return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
 
+/** The rows of a table. A list that opens to more rows repeats its heads (R107): the repeat is left out. */
 function rows(markup: string): string[][] {
-  return [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
-      (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
+  const all = [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
+    [...(m[1] ?? "").replace(/<svg.*?<\/svg>/g, "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(
+      (c) => (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
     ),
   );
+  const head = all[0]?.join("|");
+  return all.filter((r, i) => i === 0 || r.join("|") !== head);
+}
+
+/** The rows of a ranked list: its share column (R108) has its own tests. */
+function listRows(markup: string): string[][] {
+  return rows(markup).map((r) => r.slice(0, -1));
 }
 
 function dayRows(body: string): Map<string, string[]> {
@@ -94,6 +102,17 @@ async function elementCount(markup: string, selector: string): Promise<number> {
     .transform(new Response(markup))
     .text();
   return count;
+}
+
+/** R52: the elements inside the row heads of `scope` besides the bar (an svg.rank-bar and what it holds); `bars` counts the bars. */
+async function rowHeadElements(
+  markup: string,
+  scope: string,
+): Promise<{ extra: number; bars: number }> {
+  const all = await elementCount(markup, `${scope} th[scope=row] *`);
+  const bars = await elementCount(markup, `${scope} th[scope=row] svg.rank-bar`);
+  const inner = await elementCount(markup, `${scope} th[scope=row] svg.rank-bar *`);
+  return { extra: all - bars - inner, bars };
 }
 
 async function textOf(markup: string, selector: string): Promise<string> {
@@ -263,7 +282,7 @@ describe("Most blocked paths", () => {
     const { body } = await get();
     const list = section(body, "blocked-paths");
     expect(list).toContain("up to 50</caption>");
-    const table = rows(list).slice(1);
+    const table = listRows(list).slice(1);
     expect(table).toHaveLength(TOP_LIMIT);
     expect(table[0]).toEqual(["/p00", formatNumber(100 * DAYS)]);
     expect(table[TOP_LIMIT - 1]).toEqual(["/p49", formatNumber(51 * DAYS)]);
@@ -278,7 +297,7 @@ describe("Most blocked paths", () => {
     ]);
     const { body } = await get();
     expect(
-      rows(section(body, "blocked-paths"))
+      listRows(section(body, "blocked-paths"))
         .slice(1)
         .map((r) => r[0]),
     ).toEqual(["/c", "/a", "/b"]);
@@ -318,7 +337,7 @@ describe("Client classes", () => {
     const many = Array.from({ length: 25 }, (_, i) => ({ value: `curl/7.${i}`, perDay: 100 - i }));
     seedList("user_agent", [...many, { value: BOT_UA, perDay: 500 }, { value: "", perDay: 450 }]);
     const { body } = await get();
-    const table = rows(section(body, "user-agents")).slice(1);
+    const table = listRows(section(body, "user-agents")).slice(1);
     expect(table).toHaveLength(USER_AGENT_LIMIT);
     expect(table[0]).toEqual([BOT_UA, "Crawlers that name themselves", formatNumber(500 * DAYS)]);
     expect(table[1]).toEqual([own(NO_USER_AGENT), "Unidentified", formatNumber(450 * DAYS)]);
@@ -354,7 +373,7 @@ describe("Client classes", () => {
       { value: NO_USER_AGENT, perDay: 9 },
       { value: "", perDay: 4 },
     ]);
-    const table = rows(section((await get()).body, "user-agents")).slice(1);
+    const table = listRows(section((await get()).body, "user-agents")).slice(1);
     expect(table.map((r) => r[0])).toEqual([NO_USER_AGENT, own(NO_USER_AGENT)]);
   });
 
@@ -432,8 +451,9 @@ describe("Escaping", () => {
     const { body } = await get();
     expect(await elementCount(body, "script:not([src])")).toBe(0);
     expect(await elementCount(body, "#blocked th[scope=col] *")).toBe(0);
-    expect(await elementCount(body, "#blocked-paths th[scope=row] *")).toBe(0);
-    expect(await elementCount(body, "#user-agents th[scope=row] *")).toBe(0);
+    for (const id of ["#blocked-paths", "#user-agents"]) {
+      expect(await rowHeadElements(body, id)).toEqual({ extra: 0, bars: 1 });
+    }
     expect(await textOf(body, "#blocked th[scope=col]")).toContain(ESCAPED);
     expect(await textOf(body, "#blocked-paths th[scope=row]")).toContain(ESCAPED);
     expect(await textOf(body, "#user-agents th[scope=row]")).toContain(ESCAPED);

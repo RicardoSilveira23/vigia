@@ -249,12 +249,12 @@ export function renderTable(input: {
   readonly format?: Format;
 }): SafeHtml {
   const format = input.format ?? formatPoint;
-  return html`<div class="scroll">
+  return html`<div class="tablebox">
 <table>
 <caption>${input.caption}</caption>
 <thead><tr><th scope="col">${input.period}</th><th scope="col">${input.measure}</th></tr></thead>
 <tbody>
-${input.points.map((p) => html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${format(p)}</td></tr>\n`)}</tbody>
+${input.points.map((p) => html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td data-label="${input.measure}">${format(p)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }
@@ -371,12 +371,12 @@ export function renderSeriesTable(input: {
           : s.name;
     return html`<th scope="col" data-read="${cut}">${ownLabel(s)}</th>`;
   };
-  return html`<div class="scroll">
+  return html`<div class="tablebox">
 <table>
 <caption>${input.caption}</caption>
 <thead><tr><th scope="col">${input.period}</th>${input.series.map(head)}<th scope="col" data-read="total">${plain("total")}</th></tr></thead>
 <tbody>
-${first.map((p, i) => html`<tr><th scope="row">${timeAs(p.key, p.label)}</th>${input.series.map((s) => html`<td>${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td>${total(i)}</td></tr>\n`)}</tbody>
+${first.map((p, i) => html`<tr><th scope="row">${timeAs(p.key, p.label)}</th>${input.series.map((s) => html`<td data-label="${s.name}">${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td data-label="${plain("total")}">${total(i)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
 }
@@ -649,6 +649,7 @@ export function renderComparisonTable(input: {
   readonly open?: number;
 }): SafeHtml {
   const format = input.format ?? formatPoint;
+  const thisHead = `${input.measure}, ${plain("thisPeriod").toLowerCase()}`;
   const rows = input.current.map((p, i) => {
     const unfinished = i === input.open && !p.pending && p.value !== null;
     const say = (text: string): string => (unfinished ? soFarText(text) : text);
@@ -676,12 +677,12 @@ export function renderComparisonTable(input: {
           p.partial || before.partial,
         );
     }
-    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td>${say(format(p))}</td><td>${earlier}</td><td>${unfinished && /^~?[+-]?\d/.test(change) ? soFarText(change) : change}</td></tr>\n`;
+    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td data-label="${thisHead}">${say(format(p))}</td><td data-label="${plain("periodBefore")}">${earlier}</td><td data-label="${plain("change")}">${unfinished && /^~?[+-]?\d/.test(change) ? soFarText(change) : change}</td></tr>\n`;
   });
-  return html`<div class="scroll">
+  return html`<div class="tablebox">
 <table>
 <caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th><th scope="col" data-read="">${input.measure}, ${plain("thisPeriod").toLowerCase()}</th><th scope="col" data-read="before">${plain("periodBefore")}</th><th scope="col" data-read="change">${plain("change")}</th></tr></thead>
+<thead><tr><th scope="col">${input.period}</th><th scope="col" data-read="">${thisHead}</th><th scope="col" data-read="before">${plain("periodBefore")}</th><th scope="col" data-read="change">${plain("change")}</th></tr></thead>
 <tbody>
 ${rows}</tbody>
 </table>
@@ -765,12 +766,4 @@ ${input.legend ?? null}<details>
 ${input.table}
 </details>
 ${explain === null ? null : html`${explain}\n`}</div>`;
-}
-
-/** R86: a list longer than this many rows gets a filter field from the script. */
-export const FILTER_ROWS = 10;
-
-/** The attribute that marks a list for the filter: present only above `FILTER_ROWS` rows. */
-export function filterMark(name: string, rows: number): SafeHtml | null {
-  return rows > FILTER_ROWS ? html` data-filter="${name}"` : null;
 }

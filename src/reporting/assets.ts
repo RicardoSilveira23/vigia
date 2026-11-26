@@ -163,14 +163,26 @@ dt { margin-top: 12px; color: var(--muted); }
 dd { margin: 0; }
 ul { margin: 4px 0; padding-left: 24px; }
 
-.scroll { max-height: 352px; overflow: auto; }
+/* R107: no table scrolls inside the page; a wide table of figures stacks on a phone instead (R111). */
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 caption { padding: 4px 0; color: var(--muted); text-align: left; }
 th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); font-weight: 400; text-align: left; vertical-align: baseline; }
 td { text-align: right; }
 thead th + th { text-align: right; }
-thead th { position: sticky; top: 0; z-index: 1; background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
-main > section > .scroll thead th { background: var(--bg); }
+thead th { background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
+/* R111: a head or a figure breaks between words only, never inside one. */
+th, td { overflow-wrap: normal; word-break: keep-all; }
+/* R108: a ranked list is a table of fixed columns, so the shown rows and the disclosed ones line up. */
+.ranked table { table-layout: fixed; }
+.ranked col.fig { width: 6.5rem; }
+.ranked th[scope="row"] { overflow-wrap: anywhere; word-break: normal; }
+.ranked details { margin-top: 4px; }
+.ranked summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.ranked summary:hover { background: var(--hover); }
+.ranked summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
+.ranked details[open] summary::before { content: "\\25BE"; }
+.rank-bar { display: block; width: 100%; height: 4px; margin-top: 4px; }
+.rank-bar rect { fill: var(--neutral); }
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 24px; margin: 8px 0 4px; padding: 0; color: var(--muted); font-size: 13px; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 8px; }
@@ -315,7 +327,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .chart-card summary:hover { background: var(--hover); }
 .chart-card summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .chart-card details[open] summary::before { content: "\\25BE"; }
-.chart-card details .scroll { max-height: 352px; border-top: 1px solid var(--line); }
+.chart-card details .tablebox { border-top: 1px solid var(--line); }
 /* R136: the "What is this?" disclosure of a card, drawn like the Figures disclosure. */
 .explain { margin: 4px 0; }
 .explain summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
@@ -349,6 +361,16 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   main > section#needs-a-look, main > section#sites { margin-top: 24px; }
   /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
   section .chart-readout { height: 40px; white-space: normal; }
+  /* R111: a list or a figures table with more than two figure columns stacks the extra figures under its label. */
+  .ranked table.stack, .ranked .stack tbody, .tablebox table:has(td:nth-child(4)), .tablebox table:has(td:nth-child(4)) tbody { display: block; }
+  .ranked .stack caption, .tablebox table:has(td:nth-child(4)) caption { display: block; }
+  .ranked .stack colgroup { display: none; }
+  .ranked .stack tr[hidden], .tablebox table:has(td:nth-child(4)) tr[hidden] { display: none; }
+  .ranked .stack thead, .tablebox table:has(td:nth-child(4)) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .ranked .stack tr, .tablebox table:has(td:nth-child(4)) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .ranked .stack th[scope="row"], .ranked .stack td, .tablebox table:has(td:nth-child(4)) th[scope="row"], .tablebox table:has(td:nth-child(4)) td { padding: 2px 8px; border: 0; text-align: left; }
+  .ranked .stack th[scope="row"], .tablebox table:has(td:nth-child(4)) th[scope="row"] { grid-column: 1 / -1; }
+  .ranked .stack td::before, .tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
 }
 @media (min-width: 700px) {
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -474,9 +496,10 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
 }
 
 for (const box of document.querySelectorAll("[data-filter]")) {
-  const body = box.querySelector("tbody");
-  if (!body) continue;
-  const rows = Array.from(body.rows);
+  const details = box.querySelector("details");
+  const bodies = Array.from(box.querySelectorAll("tbody"));
+  if (!details || bodies.length === 0) continue;
+  const rows = bodies.flatMap((body) => Array.from(body.rows));
   const label = document.createElement("label");
   label.className = "filter";
   label.append("Filter " + box.dataset.filter);
@@ -487,7 +510,8 @@ for (const box of document.querySelectorAll("[data-filter]")) {
   const status = document.createElement("span");
   status.className = "filter-status";
   status.setAttribute("role", "status");
-  box.before(label, status);
+  details.querySelector("summary").after(label, status);
+  const body = bodies[bodies.length - 1];
   const none = body.insertRow();
   none.className = "no-match";
   none.hidden = true;
@@ -495,12 +519,18 @@ for (const box of document.querySelectorAll("[data-filter]")) {
   const cell = none.insertCell();
   cell.colSpan = rows[0].cells.length;
   cell.textContent = "No row matches";
-  input.addEventListener("input", () => {
+  const narrow = () => {
     const typed = input.value.toLowerCase();
     const found = rows.filter((row) => text(row.cells[0]).toLowerCase().includes(typed));
     for (const row of rows) row.hidden = !found.includes(row);
     none.hidden = found.length > 0;
     status.textContent = found.length > 0 ? "" : "No row matches";
+  };
+  input.addEventListener("input", narrow);
+  details.addEventListener("toggle", () => {
+    if (details.open) return;
+    input.value = "";
+    narrow();
   });
 }
 
