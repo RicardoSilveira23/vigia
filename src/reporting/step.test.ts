@@ -357,7 +357,7 @@ describe("the range control", () => {
       line.includes(`nav[aria-label="Range"]`),
     ))
       expect(rule).not.toMatch(/grid-template|flex-wrap|flex-direction: column/);
-    expect(CSS).toContain("width: 44px; height: 44px; padding: 0;");
+    expect(CSS).toContain("width: var(--target); height: var(--target); padding: 0;");
     expect(CSS).toContain('nav[aria-label="Range"] form { flex: 1 1 0; min-width: 0;');
     expect(CSS).toContain('nav[aria-label="Range"] select { flex: 1 1 0; min-width: 0;');
   });
