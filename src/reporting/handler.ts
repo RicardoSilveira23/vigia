@@ -104,7 +104,9 @@ function withParameter(url: URL, name: string, value: string | null): string {
 
 /** R151: the Visitors tab is gone; its address leads to Traffic with every other parameter kept. */
 function visitorsRedirect(url: URL): Page | null {
-  return url.searchParams.get("tab") === "visitors"
+  // Exactly one `tab` and it is `visitors`; a repeated `tab` stays a 400 (R54).
+  const tabs = url.searchParams.getAll("tab");
+  return tabs.length === 1 && tabs[0] === "visitors"
     ? redirect(withParameter(url, "tab", "traffic"))
     : null;
 }

@@ -85,14 +85,16 @@ body > header > a:first-child > svg { flex: none; }
 .site-header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
 .site-header .range-control { display: contents; }
 .site-header nav[aria-label="Range"] { order: 1; flex: 1 1 100%; margin: 0 0 8px; }
-.site-header .switcher { flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 360px; }
+.site-header .switcher { flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 160px; max-width: 360px; }
 .site-header .switcher select { flex: 1 1 0; min-width: 0; }
 .site-header .range-control details { order: 2; flex: 1 1 100%; }
 .site-header .range-control summary { margin: 0; }
 .presets { display: none; }
-.presets a { padding: 0 12px; text-decoration: none; white-space: nowrap; }
+/* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. No weight changes, so no option moves when another is chosen. */
+.presets { gap: 2px; padding: 2px; background: var(--seg); border-radius: 10px; }
+.presets a { padding: 0 12px; border-radius: 8px; text-decoration: none; white-space: nowrap; }
 .presets a:hover { background: var(--hover); }
-.presets a[aria-current] { background: var(--hover); font-weight: 600; }
+.presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); }
 .mark { color: var(--accent); }
 body > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; margin-top: auto; padding: 16px var(--edge); background: var(--card); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 body > footer p { margin: 0; }
@@ -380,7 +382,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .site-header nav[aria-label="Range"] form { display: none; }
   .site-header .range-control details { order: 0; flex: none; }
   .site-header .range-control details form { position: absolute; top: 100%; right: var(--edge); z-index: 1; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
-  .presets { display: flex; overflow: hidden; border: 1px solid var(--line2); border-radius: 10px; }
+  .presets { display: flex; }
   .range-control details label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
   .range-control details button { flex: none; }
   input { width: auto; }

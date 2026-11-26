@@ -418,8 +418,9 @@ describe("the token style sheet", () => {
       expect(blocks(CSS, head), head).toContain("border-radius: 10px");
     }
     expect(CSS).not.toMatch(/border-radius: 12px/);
-    // The segmented control that may carry the one shadow is not drawn yet: there is none.
-    expect(CSS.match(/box-shadow|drop-shadow|text-shadow/g) ?? []).toEqual([]);
+    // The one shadow is the selected segment of the presets.
+    expect(CSS.match(/box-shadow|drop-shadow|text-shadow/g) ?? []).toEqual(["box-shadow"]);
+    expect(blocks(CSS, ".presets a[aria-current] {")).toContain("box-shadow");
   });
 
   test("R146: transitions touch only background or opacity within 120 ms, none under reduced motion", () => {

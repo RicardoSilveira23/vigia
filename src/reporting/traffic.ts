@@ -249,7 +249,11 @@ export function renderSiteSwitcher(
   query: OkQuery,
   tab: TabName,
 ): SafeHtml {
-  const kept = [...rangeParams(query), ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`])];
+  const kept = [
+    ...rangeParams(query),
+    ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`]),
+    ...(query.measure === DEFAULT_MEASURE ? [] : [`measure=${query.measure}`]),
+  ];
   return html`<form class="switcher" method="get" action="${sitePath(site)}">
 ${kept.map((param) => {
   const [name = "", value = ""] = param.split("=");

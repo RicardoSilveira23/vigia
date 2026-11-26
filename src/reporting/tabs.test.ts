@@ -275,11 +275,18 @@ test("R72: tab links keep the range and range links keep the tab", async () => {
 });
 
 /** The title and the tab bar, with what changes from tab to tab taken out. */
-function skeleton(body: string): { frame: string; bar: string } {
+function skeleton(body: string): { frame: string; bar: string; header: string } {
   const plain = (s: string) => s.replace(/ href="[^"]*"/g, "").replace(/ aria-current="page"/g, "");
   return {
     frame: plain(/<main>[\s\S]*?<\/h1>/.exec(body)?.[0] ?? ""),
     bar: plain(tabBar(body)),
+    // R76, R152: the header keeps its structure; only targets, the chosen option and the hidden fields change.
+    header: plain(/<header[\s\S]*?<\/header>/.exec(body)?.[0] ?? "")
+      .replace(/ aria-current="true"/g, "")
+      .replace(/ aria-disabled="true"/g, "")
+      .replace(/ selected/g, "")
+      .replace(/<input type="hidden"[^>]*>\n/g, "")
+      .replace(/ value="\d{4}-\d{2}-\d{2}"/g, ' value=""'),
   };
 }
 
@@ -288,11 +295,13 @@ test("R76: the tab bar is the same markup on every tab and range but for the cur
   const first = skeleton(await get(A));
   expect(first.bar).not.toBe("");
   expect(first.frame).not.toBe("");
+  expect(first.header).toContain('class="switcher"');
   for (const tab of TABS) {
     for (const range of ["7d", "30d", "90d"]) {
       const next = skeleton(await get(A, `?range=${range}&tab=${tab}`));
       expect(next.bar).toBe(first.bar);
       expect(next.frame).toBe(first.frame);
+      expect(next.header).toBe(first.header);
     }
   }
 });
@@ -325,7 +334,9 @@ test("R152: the header holds mark, switcher, presets and steps; presets collapse
   expect(body.match(/<header/g)).toHaveLength(1);
   // In order: the mark linking to the overview, the switcher, then the range with its steps.
   const at = (needle: string) => header.indexOf(needle);
-  expect(header).toStartWith('<header class="site-header">\n<a href="/"><svg class="mark"');
+  expect(header).toStartWith(
+    '<header class="site-header">\n<a href="/?range=7d"><svg class="mark"',
+  );
   expect(at('class="switcher"')).toBeGreaterThan(at('<svg class="mark"'));
   expect(at('<nav aria-label="Range">')).toBeGreaterThan(at('class="switcher"'));
   // The switcher lists every configured site and marks the current one; a button serves pages without script.
@@ -367,11 +378,17 @@ test("R152: the header holds mark, switcher, presets and steps; presets collapse
   const moved = handler(request(`/site/${A}?site=${B}&range=7d&tab=pages`));
   expect(moved.status).toBe(302);
   expect(moved.headers.get("location")).toBe(`/site/${B}?range=7d&tab=pages`);
+  // The measure is kept too, and the mark keeps the range (R72).
+  const bytes = await get(A, "?range=7d&measure=bytes");
+  expect(bytes).toContain('<input type="hidden" name="measure" value="bytes">');
+  expect(bytes).toContain('<header class="site-header">\n<a href="/?range=7d&amp;measure=bytes">');
+  const sent = handler(request(`/site/${A}?site=${B}&range=7d&measure=bytes`));
+  expect(sent.headers.get("location")).toBe(`/site/${B}?range=7d&measure=bytes`);
   // A name that is no configured site changes nothing.
   expect(handler(request(`/site/${A}?site=nope.example.com`)).status).toBe(200);
 });
 
-test("Compatibility: tab=visitors — a visitors link redirects to traffic with its parameters", async () => {
+test("R151: tab=visitors — a visitors link redirects to traffic with its parameters", async () => {
   const handler = fx.handler({ sites: [A, B, CLEAN] });
   const moved = handler(request(`/site/${A}?tab=visitors&range=7d`));
   expect(moved.status).toBe(302);
@@ -386,6 +403,8 @@ test("Compatibility: tab=visitors — a visitors link redirects to traffic with 
   // The address it leads to answers, and an unknown site is still 404 before anything else.
   expect(handler(request(moved.headers.get("location") ?? "")).status).toBe(200);
   expect(handler(request("/site/unknown.example.com?tab=visitors")).status).toBe(404);
+  // A repeated tab stays a bad request (R54).
+  expect(handler(request(`/site/${A}?tab=visitors&tab=pages`)).status).toBe(400);
   expect(handler(request("/?tab=visitors&range=7d")).headers.get("location")).toBe(
     "/?tab=traffic&range=7d",
   );

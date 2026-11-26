@@ -7,7 +7,7 @@ import { type Check, type RangeFigures, rateChecks, STATE_WORD, siteStatus } fro
 import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { renderHealthCards } from "./health";
-import { BRAND } from "./layout";
+import { brand } from "./layout";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
@@ -19,6 +19,7 @@ import {
   earliestOf,
   estimateNote,
   rangeDates,
+  rangeQuery,
   renderRangeNav,
   renderSiteSwitcher,
   renderTrafficTab,
@@ -144,7 +145,7 @@ ${renderTabBar(checks, site, query, query.tab)}
 ${estimateNote(tab.estimate)}${tab.markup}`;
   // R152: one row, the mark, the switcher and the range; the custom dates sit in a disclosure under it.
   const header = html`<header class="site-header">
-${BRAND}
+${brand(`/${rangeQuery(query)}`)}
 ${renderSiteSwitcher(site, sites, query, query.tab)}
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), true)}
 </header>`;
