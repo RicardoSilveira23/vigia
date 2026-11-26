@@ -40,7 +40,9 @@ function section(markup: string): string {
 function rows(markup: string): string[][] {
   return [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
     [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
-      (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
+      (c[1] ?? "")
+        .replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1")
+        .replace(/<span class="chg [^"]*">(.*)<\/span>/, "$1"),
     ),
   );
 }
@@ -91,7 +93,7 @@ describe("a site narrowed to one path", () => {
       {
         label: "Page views counted by Cloudflare",
         figure: "280",
-        change: "+100.0%",
+        change: "↗ +100%",
         prev: "vs 140",
       },
       {
@@ -173,7 +175,7 @@ describe("a site narrowed to one path", () => {
     expect(tiles(view)[0]).toEqual({
       label: "Page views counted by Cloudflare",
       figure: "~112 (estimate)",
-      change: "~0.0% (estimate)",
+      change: "→ ~0% (estimate)",
       prev: "vs ~112 (estimate)",
     });
     expect(body).toContain("Estimates are marked ~ and (estimate).");
@@ -238,7 +240,7 @@ describe("a site narrowed to one path", () => {
     const view = section(body);
     expect(tiles(view)[0]?.figure).toBe("not listed");
     // The figure stays not listed; the change is down to zero from 140, as the Pages list and the overview read it.
-    expect(tiles(view)[0]?.change).toBe("-100.0%");
+    expect(tiles(view)[0]?.change).toBe("↘ -100%");
     expect(tiles(view)[0]?.prev).toBe("vs 140");
     expect(rows(view).find((r) => r[0] === "2024-01-05")?.[1]).toBe("not listed");
   });

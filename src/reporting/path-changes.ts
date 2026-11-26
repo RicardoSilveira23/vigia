@@ -5,6 +5,8 @@
 // database; only the candidates are read. Only reads.
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
+import { renderChange } from "./change-mark";
+import type { SafeHtml } from "./escape";
 import {
   type BreakdownSpec,
   compareBytes,
@@ -13,7 +15,7 @@ import {
   type SourceDays,
   type WindowPair,
 } from "./read-store";
-import { changeText, markChange } from "./series";
+import { type ChangeValue, changeText, changeValue } from "./series";
 
 /** Rows of the overview section. */
 export const SHOWN_CHANGES = 3;
@@ -58,15 +60,24 @@ export function partialOf(c: SiteComparison): boolean {
   return c.pairs < c.due;
 }
 
-/** The change of a path as text; a path with no earlier page views is "new", not a percentage. */
-export function pathChangeText(now: number, before: number): string {
+/** The change of a path; a path with no earlier page views is "new", not a percentage. */
+export function pathChangeValue(now: number, before: number): ChangeValue {
   if (before === 0) return now === 0 ? "n/a" : "new";
-  return changeText(now, before);
+  return changeValue(now, before);
 }
 
-/** The text with its R41 marks, when it is a percentage. */
-export function markedChange(c: SiteComparison, now: number, before: number): string {
-  return markChange(pathChangeText(now, before), estimateOf(c), partialOf(c));
+/** The change of a path as text. */
+export function pathChangeText(now: number, before: number): string {
+  const value = pathChangeValue(now, before);
+  return typeof value === "string" ? value : changeText(now, before);
+}
+
+/** The change of a path as the change part, with its R41 marks. */
+export function markedChange(c: SiteComparison, now: number, before: number): SafeHtml {
+  return renderChange(pathChangeValue(now, before), {
+    estimate: estimateOf(c),
+    partial: partialOf(c),
+  });
 }
 
 export type Comparison = SiteComparison | "no-preceding" | "no-earlier" | "no-data";

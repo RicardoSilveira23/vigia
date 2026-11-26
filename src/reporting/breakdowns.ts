@@ -3,23 +3,17 @@
 import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
+import { renderChange } from "./change-mark";
 import { daySpan } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
-import {
-  type Comparison,
-  compareSite,
-  estimateOf,
-  markedChange,
-  pathChangeText,
-  sumsOf,
-} from "./path-changes";
+import { type Comparison, compareSite, estimateOf, markedChange, sumsOf } from "./path-changes";
 import type { ResolvedRange } from "./range";
 import { type RankedCell, type RankedRow, renderRanked } from "./ranked";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { isPagePath } from "./rules";
-import { changeClass, formatValue, NOT_LISTED } from "./series";
+import { formatValue, NOT_LISTED } from "./series";
 import { plain, type TermKey } from "./terms";
 
 export { NOT_LISTED };
@@ -235,17 +229,14 @@ function pageChanges(
   readonly estimate: boolean;
 } | null {
   const empty: RankedCell = { text: "" };
-  const changeCell = (text: string, shown: string, nopre = false): RankedCell => ({
-    text: shown,
-    cls: `c-change ${changeClass(text, nopre)}`,
-  });
+  const changeCell = (shown: SafeHtml): RankedCell => ({ text: shown, cls: "c-change" });
   const comparison: Comparison = compareSite(store, site, range, PAGES_SPEC, window);
   if (comparison === "no-data") return null;
   if (typeof comparison === "string") {
     const nopre = comparison === "no-preceding";
     const words = nopre ? NO_PRECEDING : "no earlier data";
     return {
-      cells: result.rows.map(() => changeCell(words, words, nopre)),
+      cells: result.rows.map(() => changeCell(renderChange(words))),
       other: empty,
       estimate: false,
     };
@@ -267,8 +258,8 @@ function pageChanges(
       const [now, earlier] = [sum?.now ?? 0, sum?.before ?? 0];
       // A value the ranking list holds on no day of the range, and no earlier figure to compare
       // with, is not listed, as its cell says.
-      if (!listed && earlier === 0) return changeCell(NOT_LISTED, NOT_LISTED);
-      return changeCell(pathChangeText(now, earlier), markedChange(comparison, now, earlier));
+      if (!listed && earlier === 0) return changeCell(renderChange(NOT_LISTED));
+      return changeCell(markedChange(comparison, now, earlier));
     }),
   };
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { renderChange } from "./change-mark";
 import { axisTop } from "./chart";
 import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
@@ -13,7 +14,7 @@ import {
   seedTraffic,
   seedZoneFigures,
 } from "./seed";
-import { changeText, formatNumber } from "./series";
+import { changeText, changeValue, formatNumber } from "./series";
 import { formatBytes } from "./speed";
 import { type Fixture, fixture, HOSTILE, isoRowHeads, request, SITES } from "./test-support";
 import { ESTIMATE_NOTE } from "./traffic";
@@ -114,9 +115,16 @@ function lineChart(body: string): string {
   return /<svg class="line-chart"[\s\S]*?<\/svg>/.exec(body)?.[0] ?? "";
 }
 
+/** What the change part reads for two figures: arrow, sign and whole percentage, or the words. */
+function shown(current: number | null, previous: number | null): string {
+  return renderChange(changeValue(current, previous))
+    .toString()
+    .replace(/<[^>]*>/g, "");
+}
+
 /** What a tile reads for a figure, its change and the preceding figure, without marks. */
 function tileOf(m: { key: Measure; label: string }, now: number | null, prev: number | null) {
-  return `${m.label} ${fmtOf(m.key, now)} Change: ${changeText(now, prev)} vs ${fmtOf(m.key, prev)}`;
+  return `${m.label} ${fmtOf(m.key, now)} Change: ${shown(now, prev)} vs ${fmtOf(m.key, prev)}`;
 }
 
 describe("overview figures", () => {
@@ -145,7 +153,7 @@ describe("overview figures", () => {
       };
       const visits = figures("visits");
       expect(text).toContain(`Visits: ${fmt(visits.now)} was ${fmt(visits.prev)}`);
-      expect(text).toContain(`Change: ${changeText(visits.now, visits.prev)}`);
+      expect(text).toContain(`Change: ${shown(visits.now, visits.prev)}`);
       expect(text).toContain(`Page views: ${fmt(figures("pageViews").now)}`);
       expect(text).toContain(`Requests: ${fmt(figures("requests").now)}`);
       const row = rowHtml(body, site, "?range=7d");
@@ -413,7 +421,7 @@ describe("gaps, UTC and estimates", () => {
     for (const m of MEASURES) {
       expect(tileText(body, m.label)).toMatch(
         new RegExp(
-          `^${m.label} ~${NUM} \\(estimate\\) Change: ~[+-]?\\d+\\.\\d% \\(estimate\\) vs ${NUM}$`,
+          `^${m.label} ~${NUM} \\(estimate\\) Change: [→↗↘] ~[+-]?\\d+% \\(estimate\\) vs ${NUM}$`,
         ),
       );
     }
@@ -633,7 +641,7 @@ describe("bounds, partial data and like-for-like changes", () => {
     for (const m of MEASURES) {
       expect(tileText(body, m.label)).toMatch(
         new RegExp(
-          `^${m.label} ${NUM} Change: ~[+-]?\\d+\\.\\d% \\(estimate\\) vs ~${NUM} \\(estimate\\)$`,
+          `^${m.label} ${NUM} Change: [→↗↘] ~[+-]?\\d+% \\(estimate\\) vs ~${NUM} \\(estimate\\)$`,
         ),
       );
     }
@@ -670,9 +678,9 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(body).toContain('<li><span class="dot k-pending"></span>not yet collected</li>');
     // Today holds the hours that are due but is not over: so far, with its change marked.
     expect(body).toMatch(
-      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(so far\)<\/td><td>[\d,]+<\/td><td>[+-]?[\d.]+% \(so far\)<\/td>/,
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(so far\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+% \(so far\)<\/span><\/td>/,
     );
-    expect(count(body, /\(so far\)<\/td>/g)).toBe(2);
+    expect(count(body, /\(so far\)(?:<\/span>)?<\/td>/g)).toBe(2);
     expect(body).not.toContain('<rect class="gap"');
   });
 
@@ -716,7 +724,9 @@ describe("bounds, partial data and like-for-like changes", () => {
     };
     const figures = async () => {
       const { body } = await get("/site/example.com?range=7d");
-      const cells = /^Visits ([\d,]+) Change: (\S+) vs ([\d,]+)$/.exec(tileText(body, "Visits"));
+      const cells = /^Visits ([\d,]+) Change: (\S+ \S+) vs ([\d,]+)$/.exec(
+        tileText(body, "Visits"),
+      );
       if (cells === null) throw new Error("no Visits tile");
       return {
         now: Number((cells[1] ?? "").replaceAll(",", "")),
@@ -727,14 +737,14 @@ describe("bounds, partial data and like-for-like changes", () => {
     write(() => 10);
     const steady = await figures();
     expect(steady.now).toBe(steady.prev);
-    expect(steady.change).toBe("0.0%");
+    expect(steady.change).toBe("→ 0%");
     fx.close();
     fx = fixture();
     write((h) => 10 + h * 3);
     const growing = await figures();
     expect(growing.now).toBeGreaterThan(growing.prev);
-    expect(growing.change).toBe(changeText(growing.now, growing.prev));
-    expect(growing.change).toMatch(/^\+/);
+    expect(growing.change).toBe(shown(growing.now, growing.prev));
+    expect(growing.change).toMatch(/^↗ \+/);
   });
 
   test("R29: fewer than half of the due units paired gives no percentage", async () => {
@@ -823,7 +833,7 @@ describe("due hours, aligned changes and bounds", () => {
         new Date(before.getTime() + due.getTime() - start.getTime()),
       );
       expect(tileText(body, m.label)).toBe(
-        `${m.label} ${fmtOf(m.key, now)} (partial) Change: ${changeText(current, earlier)} (partial) vs ${fmtOf(m.key, prev)}`,
+        `${m.label} ${fmtOf(m.key, now)} (partial) Change: ${shown(current, earlier)} (partial) vs ${fmtOf(m.key, prev)}`,
       );
     }
   });
@@ -854,7 +864,7 @@ describe("due hours, aligned changes and bounds", () => {
       const total = fmtOf(m.key, expectedTotal(options, "example.com", m.key, start, due));
       expect(tileText(body, m.label)).toMatch(
         new RegExp(
-          `^${m.label} ${total.replace(".", "\\.")} Change: ${text.replace("+", "\\+")} \\(partial\\) vs ${NUM} \\(partial\\)$`,
+          `^${m.label} ${total.replace(".", "\\.")} Change: ${shown(current, earlier).replace("+", "\\+")} \\(partial\\) vs ${NUM} \\(partial\\)$`,
         ),
       );
     }
@@ -1057,7 +1067,7 @@ describe("traffic tab chart", () => {
     const day = await getTraffic("/site/example.com?range=30d");
     // Today is open and also stored partial: both are said, in the value and in its change.
     expect(day.body).toMatch(
-      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial, so far\)<\/td><td>[\d,]+<\/td><td>[+-][\d.]+% \(partial, so far\)<\/td>/,
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial, so far\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+% \(partial, so far\)<\/span><\/td>/,
     );
     expect(legendWords(day.body)).toEqual(["This period", "Period before", "so far"]);
     // Both marks are explained.
@@ -1192,10 +1202,10 @@ describe("traffic tab chart, edges", () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(body).toMatch(
-      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(so far\)<\/td><td>[\d,]+<\/td><td>[+-][\d.]+% \(so far\)<\/td>/,
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(so far\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+% \(so far\)<\/span><\/td>/,
     );
     expect(body).toMatch(
-      /<th scope="row">2024-01-14<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td>[+-][\d.]+%<\/td>/,
+      /<th scope="row">2024-01-14<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+%<\/span><\/td>/,
     );
     expect(count(lineChart(body), /<path class="now partial"/g)).toBe(0);
     expect(count(lineChart(body), /<circle class="marker so-far"/g)).toBe(1);
@@ -1236,7 +1246,7 @@ describe("traffic tab chart, edges", () => {
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(lineChart(body)).toMatch(/<circle class="marker" [^>]*data-label="Wed 10 Jan 2024: ~/);
     expect(body).toMatch(
-      /<th scope="row">2024-01-10<\/th><td>~[\d,]+ \(estimate\)<\/td><td>[\d,]+<\/td><td>~[+-][\d.]+% \(estimate\)<\/td>/,
+      /<th scope="row">2024-01-10<\/th><td>~[\d,]+ \(estimate\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] ~[+-]?\d+% \(estimate\)<\/span><\/td>/,
     );
     fx.close();
     fx = fixture();
@@ -1252,7 +1262,7 @@ describe("traffic tab chart, ended and preceding buckets", () => {
     seedTraffic(fx.store, base({ to: new Date("2024-01-16T00:00:00Z") }));
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(body).toMatch(
-      /<th scope="row">2024-01-15<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td>[+-][\d.]+%<\/td>/,
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+%<\/span><\/td>/,
     );
     expect(body).not.toContain("(partial)");
     expect(lineChart(body)).not.toContain('class="now partial"');
@@ -1263,10 +1273,10 @@ describe("traffic tab chart, ended and preceding buckets", () => {
     const { body } = await getTraffic("/site/example.com?range=30d");
     // 2023-12-10 is 30 days before 2024-01-09.
     expect(body).toMatch(
-      /<th scope="row">2024-01-09<\/th><td>[\d,]+<\/td><td>~[\d,]+ \(estimate\)<\/td><td>~[+-][\d.]+% \(estimate\)<\/td>/,
+      /<th scope="row">2024-01-09<\/th><td>[\d,]+<\/td><td>~[\d,]+ \(estimate\)<\/td><td><span class="chg [^"]*">[→↗↘] ~[+-]?\d+% \(estimate\)<\/span><\/td>/,
     );
     expect(body).toMatch(
-      /<th scope="row">2024-01-08<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td>[+-][\d.]+%<\/td>/,
+      /<th scope="row">2024-01-08<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+%<\/span><\/td>/,
     );
   });
 });
