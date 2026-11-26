@@ -54,6 +54,7 @@ import {
   stepRange,
 } from "./range";
 import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
+import { renderRowTrend, WEEKLY_AFTER } from "./row-trend";
 import {
   DEFAULT_MEASURE,
   DEFAULT_TAB,
@@ -532,29 +533,19 @@ function siteRow(
     estimate: estimate || t.previousEstimate,
     partial: figure.partial,
   });
-  const previousPoints =
-    range.previous === null
-      ? []
-      : buildPoints(
-          range.previous,
-          range.resolution,
-          new Map(
-            store
-              .hourlySeries(
-                site,
-                range.previous.start,
-                range.previous.end,
-                keyLength(range.resolution),
-              )
-              .map((r) => [r.key, r.visits]),
-          ),
-          new Set(),
-        );
-  const count = finishedCount(points, range, t.overLimit);
-  const spark = renderSparkline({
-    title: `${plain("visits")} per ${NOUN[range.resolution]} for ${site}`,
-    current: points.slice(0, count),
-    previous: previousPoints.slice(0, count),
+  // R168: the row's trend is daily whatever the chart's resolution, so it reads the days of the range.
+  const dayRows = store.hourlySeries(site, range.start, range.end, keyLength("day"));
+  const days = buildPoints(
+    range,
+    "day",
+    new Map(dayRows.map((r) => [r.key, r.visits])),
+    new Set(),
+    new Map(dayRows.map((r) => [r.key, r.hours])),
+    t.dueHour,
+  );
+  const trend = renderRowTrend({
+    title: `${plain("visits")} per day for ${site}`,
+    days: days.slice(0, finishedCount(days, { ...range, resolution: "day" }, t.overLimit)),
   });
   const total = (key: "visits" | "pageViews" | "requests") =>
     formatValue(t.current === null ? null : t.current[key], estimate, t.currentPartial);
@@ -568,7 +559,7 @@ function siteRow(
 <span class="c-status">${statusCell(checks)}</span>
 <span class="c-visits">${labelled(plain("visits"), total("visits"))}${none === null && earlier !== null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
 <span class="c-change">${labelled(plain("change"), change)}</span>
-<span class="c-series">${spark}</span>
+<span class="c-series">${trend}</span>
 <span class="c-pv">${labelled(plain("pageViews"), total("pageViews"))}</span>
 <span class="c-req">${labelled(plain("requests"), total("requests"))}</span>
 <span class="c-err">${labelled(plain("errors"), errorShare ?? NO_DATA)}</span>
@@ -716,7 +707,7 @@ ${renderExplain([
 ])}
 
 <ul class="sites">
-<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-status">${plain("status")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span><span class="c-series">${plain("visits")} per ${NOUN[range.resolution]}</span><span class="c-pv">${plain("pageViews")}</span><span class="c-req">${plain("requests")}</span><span class="c-err">${plain("errors")}</span><span class="c-lcp">${plain("speed")}</span></li>
+<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-status">${plain("status")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span><span class="c-series">${plain("visits")} per ${range.end.getTime() - range.start.getTime() > WEEKLY_AFTER * DAY_MS ? "week" : "day"}</span><span class="c-pv">${plain("pageViews")}</span><span class="c-req">${plain("requests")}</span><span class="c-err">${plain("errors")}</span><span class="c-lcp">${plain("speed")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
 </section>
 `

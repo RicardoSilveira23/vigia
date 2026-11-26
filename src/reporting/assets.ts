@@ -201,7 +201,7 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .sites { margin: 8px 0 0; padding: 0; list-style: none; }
 .sites li + li { margin-top: 8px; }
 .site-head { display: none; }
-.site-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 128px; grid-template-areas: "name name status" "visits change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
+.site-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 96px; grid-template-areas: "name name status" "visits change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
 .site-row:hover { background: var(--hover); }
 .site-row .c-name { grid-area: name; font-weight: 600; }
 .site-row .c-status { grid-area: status; display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -224,8 +224,12 @@ a.change-row:hover { background: var(--hover); }
 .change-row .c-views { grid-area: views; min-width: 0; font-size: 13px; }
 .change-row .c-change { grid-area: delta; min-width: 0; font-size: 13px; font-weight: 600; text-align: right; }
 svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: auto; }
-/* R106: a small series in a tile or a row spans the width its box gives it, at every width; a check card keeps its own size. */
-.tile svg.spark[role="img"], .site-row svg.spark[role="img"] { width: 100%; }
+/* R106: a small series in a tile spans the width its box gives it, at every width; a check card keeps its own size. */
+.tile svg.spark[role="img"] { width: 100%; }
+/* R168, R169: a row's trend is bars, shown from 700 px and hidden below it. */
+svg.row-trend { display: block; width: 96px; height: 20px; }
+.row-trend .bars { fill: var(--bar); }
+.row-trend .last { fill: var(--accent); }
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
@@ -347,6 +351,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
 
 @media (max-width: 699px) {
+  svg.row-trend { display: none; }
   .range-control details form { flex-wrap: nowrap; }
   .range-control details label { flex: 1 1 0; min-width: 0; }
   .range-control details button { flex: none; }
@@ -378,7 +383,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 @media (min-width: 1000px) {
   .change-row { grid-template-columns: minmax(0, 1fr) 160px 210px 250px; grid-template-areas: "path site views delta"; gap: 0 12px; }
   .change-row .c-views, .change-row .c-change { text-align: right; }
-  .site-row, .site-head { display: grid; grid-template-columns: minmax(0, 1fr) 116px 112px 76px 120px 80px 84px 64px 56px; grid-template-areas: none; align-items: center; gap: 0 12px; }
+  .site-row, .site-head { display: grid; grid-template-columns: minmax(0, 1fr) 116px 112px 76px 96px 80px 84px 64px 56px; grid-template-areas: none; align-items: center; gap: 0 12px; }
   .site-head { margin-bottom: 4px; padding: 0 17px; color: var(--muted); font-size: 13px; }
   .site-row .c-name, .site-row .c-status, .site-row .c-visits, .site-row .c-change, .site-row .c-series { grid-area: auto; grid-row: auto; }
   .site-row .c-pv, .site-row .c-req, .site-row .c-err, .site-row .c-lcp { display: block; }
@@ -386,7 +391,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .c-visits, .c-pv, .c-req, .c-err, .c-lcp { text-align: right; }
   .site-row .prev { display: block; }
   svg.spark[role="img"] { width: 120px; }
-  .tile svg.spark[role="img"], .site-row svg.spark[role="img"] { width: 100%; }
+  .tile svg.spark[role="img"] { width: 100%; }
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .chart-card .legend { min-height: 24px; }
 }

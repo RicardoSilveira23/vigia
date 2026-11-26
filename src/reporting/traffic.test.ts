@@ -157,9 +157,9 @@ describe("overview figures", () => {
       expect(text).toContain(`Page views: ${fmt(figures("pageViews").now)}`);
       expect(text).toContain(`Requests: ${fmt(figures("requests").now)}`);
       const row = rowHtml(body, site, "?range=7d");
-      expect(row).toContain('<svg class="spark" role="img"');
-      expect(row).toContain(`<title>Visits per hour for ${site}</title>`);
-      expect(count(row, /<path class="(?:now|then)"/g)).toBe(2);
+      expect(row).toContain('<svg class="row-trend" role="img"');
+      expect(row).toContain(`<title>Visits per day for ${site}</title>`);
+      expect(row).not.toContain('class="spark"');
     }
   });
 
@@ -180,15 +180,12 @@ describe("overview figures", () => {
     expect(body).not.toContain("compared with");
   });
 
-  test("R29: the small series leaves out the unfinished bucket and draws both ranges", async () => {
+  test("R29: the row's trend leaves out the unfinished day", async () => {
     seedTraffic(fx.store, base());
     const { body } = await get("/?range=30d");
     const row = rowHtml(body, "example.com", "");
-    const d = (cls: string) => new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(row)?.[1] ?? "";
-    const points = (path: string) => path.split(/[ML]/).filter((p) => p.trim() !== "");
     // 2023-12-17 to 2024-01-15 is 30 days; the last, 2024-01-15, is not over at 12:00.
-    expect(points(d("now"))).toHaveLength(29);
-    expect(points(d("then"))).toHaveLength(29);
+    expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(29);
   });
 
   test("R29: the whole-zone daily series is shown on the overview only for days before per-site data (R30)", async () => {
@@ -381,12 +378,11 @@ describe("gaps, UTC and estimates", () => {
     expect(body).toContain(`<th scope="row">2024-01-09</th><td>${fmt(day)}</td>`);
   });
 
-  test("R39: a missing day breaks the line of the row's series and the totals stay figures", async () => {
+  test("R39: a missing day leaves a gap in the row's trend and the totals stay figures", async () => {
     seedTraffic(fx.store, base({ missingDays: ["2024-01-10"] }));
     const { body } = await get("/?range=30d");
     const row = rowHtml(body, "example.com", "");
-    const now = /<path class="now" d="([^"]*)"/.exec(row)?.[1] ?? "";
-    expect(count(now, /M/g)).toBe(2);
+    expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(28);
     expect(rowText(body, "example.com", "")).not.toContain("Visits: 0 ");
   });
 
@@ -467,7 +463,8 @@ describe("without scripting", () => {
     }
 
     const overview = await get("/?range=30d");
-    expect(count(overview.body, /<svg class="spark" role="img"/g)).toBe(SITES.length);
+    expect(count(overview.body, /<svg class="row-trend" role="img"/g)).toBe(SITES.length);
+    expect(count(overview.body, /<svg class="spark"/g)).toBe(0);
     expect(count(overview.body, /<svg class="line-chart"/g)).toBe(0);
     // Every figure of a row is text: the series only draws what the row's text gives.
     for (const site of SITES) {
@@ -874,7 +871,6 @@ describe("due hours, aligned changes and bounds", () => {
     seedTraffic(fx.store, base());
     const { response, body } = await get("/?from=1990-01-01&to=2005-01-01");
     expect(response.status).toBe(200);
-    expect(body).toContain("<title>Visits per month for example.com</title>");
     expect(
       rowText(body, "example.com", "?range=custom&amp;from=1990-01-01&amp;to=2005-01-01"),
     ).toContain("Visits: no data");
