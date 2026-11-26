@@ -249,12 +249,12 @@ describe("links and forms", () => {
       undefined,
     );
     const overview = (await get("/?range=90d&end=2023-12-20&measure=bytes")).body;
-    const entries = /<section id="needs-a-look"[\s\S]*?<\/section>/.exec(overview)?.[0] ?? "";
+    const entries = /<section id="banners"[\s\S]*?<\/section>/.exec(overview)?.[0] ?? "";
     const entryLinks = hrefs(entries);
     expect(entryLinks.length).toBeGreaterThan(0);
     for (const href of entryLinks) {
       expect(href).toBe(
-        "/site/example.com?range=90d&amp;end=2023-12-20&amp;tab=health&amp;measure=bytes",
+        "/site/example.com?range=90d&amp;end=2023-12-20&amp;tab=health&amp;measure=bytes#check-errors",
       );
     }
     const rows = [...overview.matchAll(/<a class="site-row" href="([^"]*)"/g)].map((m) => m[1]);

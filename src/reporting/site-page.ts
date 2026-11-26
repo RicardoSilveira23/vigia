@@ -1,12 +1,22 @@
 // A site page: a one-row header (mark, site switcher, range presets and steps), the title and three
 // tabs, of which one is rendered per request (R64, R67, R72, R76, R151, R152). Only reads.
+
+import { bannerTerms, renderBanner } from "./banner";
 import { renderBlocked, renderClients } from "./bots";
 import { renderBreakdowns, renderCoverage } from "./breakdowns";
 import { readFigures } from "./check-figures";
-import { type Check, type RangeFigures, rateChecks, STATE_WORD, siteStatus } from "./checks";
+import {
+  type Check,
+  type RangeFigures,
+  rateChecks,
+  STATE_WORD,
+  siteStatus,
+  worstCheck,
+} from "./checks";
 import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
-import { renderHealthCards } from "./health";
+import { renderExplain } from "./explain";
+import { renderHealthCards, shareWords } from "./health";
 import { brand } from "./layout";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
@@ -66,6 +76,24 @@ function renderTabBar(
 ${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), { ...query, page: undefined }, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateMark(worst, `, ${STATE_WORD[worst]}, ${status.toCheck} to check`, false) : null}</a>\n`)}</nav>`;
 }
 
+/** R153: the banner of the Traffic tab: the worst check, only when one is rated warning or bad. */
+function renderSiteBanner(
+  site: string,
+  query: OkQuery,
+  figures: RangeFigures,
+  checks: readonly Check[],
+): Tab {
+  const worst = worstCheck(checks);
+  if (worst === null) return { markup: html``, estimate: false };
+  const href = tabHref(sitePath(site), { ...query, page: undefined }, "health");
+  const count = shareWords(worst.check, figures);
+  const banner = { ...worst, count, href };
+  return {
+    markup: html`${renderBanner(banner)}${renderExplain(bannerTerms(banner))}`,
+    estimate: false,
+  };
+}
+
 /** R64: the views of each tab, and only those. */
 function renderTab(
   store: ReportingStore,
@@ -83,6 +111,7 @@ function renderTab(
       if (query.page !== undefined) return renderPathView(store, site, query.page, range, now);
       // R151: until the lists move into Traffic, the former Visitors lists follow its figures.
       return joined([
+        renderSiteBanner(site, query, figures, checks),
         renderTrafficTab(store, site, range, now, query),
         coverage(range, now),
         renderBreakdowns(store, site, range, now, ["referrers", "countries"]),

@@ -1,6 +1,7 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
+import { bannerTerms, renderBanner } from "./banner";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
 import { renderChange } from "./change-mark";
 import {
@@ -19,10 +20,10 @@ import {
 import { readFigures } from "./check-figures";
 import {
   ALL_CLEAR,
+  bannerEntries,
   type Check,
   type Entry,
   lcpText,
-  needsLook,
   type RangeFigures,
   rateChecks,
   SHOWN_ENTRIES,
@@ -34,6 +35,7 @@ import { daySpan, momentSpan, timeAs } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { marksIn, renderExplain } from "./explain";
+import { shareWords } from "./health";
 import {
   candidates,
   compareSite,
@@ -487,58 +489,39 @@ export function earliestOf(
   return present.length === 0 ? null : new Date(Math.min(...present));
 }
 
-function renderEntry(entry: Entry, query: OkQuery): SafeHtml {
-  return html`<li><a href="${tabHref(sitePath(entry.site), query, "health")}">${renderStateMark(entry.state, entry.check.word)}<span class="look-site">${entry.site}</span><span class="look-text">${entry.check.sentenceMarkup}</span></a></li>
+/** R153: the banners of the overview: one per site with a warning or bad check, at most three, the rest behind a disclosure naming their count (R82); none when no check needs a look. */
+function renderBanners(
+  entries: readonly (Entry & { readonly count: string | null })[],
+  query: OkQuery,
+): SafeHtml | null {
+  if (entries.length === 0) return null;
+  const one = (e: Entry & { readonly count: string | null }) =>
+    html`<li>${renderBanner({ ...e, href: tabHref(sitePath(e.site), query, "health") })}</li>
 `;
-}
-
-/** R56, R57, R82: the checks rated warning or bad across all sites, or the line saying there are none. */
-function renderNeedsLook(entries: readonly Entry[], query: OkQuery): SafeHtml {
-  if (entries.length === 0) {
-    return html`<section id="needs-a-look" aria-label="Attention">
-<p class="calm">${renderStateMark("good", "Nothing needs a look")}</p>
-</section>`;
-  }
   const shown = entries.slice(0, SHOWN_ENTRIES);
   const rest = entries.slice(SHOWN_ENTRIES);
-  // The terms the entries show: each state word, and a name from the table only where an entry's
-  // sentence spells it.
-  const named: readonly TermKey[] = [
-    "errors",
-    "blocked",
-    "speed",
-    "cache",
-    "cacheShare",
-    "collection",
-  ];
-  const terms: TermKey[] = [
-    "needsLook",
-    ...entries.flatMap((e) => [
-      e.state,
-      ...named.filter((k) => e.check.sentence.toLowerCase().includes(plain(k).toLowerCase())),
-    ]),
-  ];
-  return html`<section id="needs-a-look">
-<h2>${plain("needsLook")}</h2>
-${renderExplain(terms)}
+  return html`<section id="banners" aria-label="Attention">
 <ul class="looks">
-${shown.map((e) => renderEntry(e, query))}</ul>
+${shown.map(one)}</ul>
 ${
   rest.length === 0
     ? null
     : html`<details>
 <summary>${rest.length} more</summary>
 <ul class="looks">
-${rest.map((e) => renderEntry(e, query))}</ul>
+${rest.map(one)}</ul>
 </details>
 `
-}</section>`;
+}${renderExplain(entries.flatMap(bannerTerms))}</section>
+`;
 }
 
 interface SiteRow {
   readonly site: string;
   readonly estimate: boolean;
   readonly checks: readonly Check[];
+  /** R137, R153: the share of the site's worst check in words, for its banner. */
+  readonly count: (check: Check) => string | null;
   /** The terms the row shows: its state words and the marks of its figures. */
   readonly terms: readonly TermKey[];
   readonly markup: SafeHtml;
@@ -627,7 +610,8 @@ function siteRow(
     ...(status.text === ALL_CLEAR ? (["allClear"] as const) : []),
     ...marksIn(String(markup)),
   ];
-  return { site, estimate: estimate || t.previousEstimate, checks, terms, markup };
+  const count = (check: Check) => shareWords(check, figures);
+  return { site, estimate: estimate || t.previousEstimate, checks, count, terms, markup };
 }
 
 /**
@@ -738,12 +722,14 @@ export function renderOverview(
   const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
   const changes = rows.length === 0 ? null : renderPathChanges(store, sites, range, now, query);
   const estimate = rows.some((r) => r.estimate) || (changes?.estimate ?? false);
-  const looks = needsLook(rows.map((r) => ({ site: r.site, checks: r.checks })));
+  const banners = bannerEntries(rows.map((r) => ({ site: r.site, checks: r.checks }))).map((e) => ({
+    ...e,
+    count: rows.find((r) => r.site === e.site)?.count(e.check) ?? null,
+  }));
   const main = html`<h1>${plain("allSites")}</h1>
 <p class="dates">${rangeDates(range)}</p>
 ${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true))}
-${renderNeedsLook(looks, query)}
-${estimateNote(estimate)}${
+${renderBanners(banners, query)}${estimateNote(estimate)}${
   rows.length === 0
     ? null
     : html`<section id="sites">
