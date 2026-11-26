@@ -23,12 +23,10 @@ import {
   bannerEntries,
   type Check,
   type Entry,
-  lcpText,
   type RangeFigures,
   rateChecks,
   SHOWN_ENTRIES,
   STATE_WORD,
-  serverErrorShare,
   siteStatus,
 } from "./checks";
 import { daySpan, momentSpan, timeAs } from "./dates";
@@ -55,7 +53,12 @@ import {
   resolveRange,
   stepRange,
 } from "./range";
-import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
+import {
+  compareBytes,
+  type ReportingStore,
+  type SeriesRow,
+  type TrafficFigures,
+} from "./read-store";
 import { renderRowTrend, trendUnit } from "./row-trend";
 import {
   DEFAULT_MEASURE,
@@ -68,6 +71,7 @@ import {
 import {
   buildPoints,
   type ChangeValue,
+  changeValue,
   finishedCount,
   formatNumber,
   formatPointWith,
@@ -525,6 +529,13 @@ interface SiteRow {
   /** The terms the row shows: its state words and the marks of its figures. */
   readonly terms: readonly TermKey[];
   readonly markup: SafeHtml;
+  /** R155: the figure the rows are sorted by; a site with no figure sorts as zero. */
+  readonly visits: number;
+  /** R154: what the totals above the rows add up. */
+  readonly totals: {
+    readonly t: Totals;
+    readonly estimate: boolean;
+  };
 }
 
 function labelled(label: string, text: string | SafeHtml): SafeHtml {
@@ -585,23 +596,13 @@ function siteRow(
       finishedCount(trendPoints, trendSpan, t.overLimit),
     ),
   });
-  const total = (key: "visits" | "pageViews" | "requests") =>
-    formatValue(t.current === null ? null : t.current[key], estimate, t.currentPartial);
-  const errorShare = serverErrorShare(figures.status);
-  const lcp =
-    figures.speed === null || figures.speed === "unavailable"
-      ? NO_DATA
-      : lcpText(figures.speed.median);
-  const markup = html`<li><a class="site-row" href="${sitePath(site)}${rangeQuery(query)}">
-<span class="c-name">${site}</span>
+  const visitsFigure = figureOf("visits", t.current?.visits ?? null, estimate, t.currentPartial);
+  const markup = html`<li><a class="site-row" href="${tabHref(sitePath(site), { ...query, page: undefined }, DEFAULT_TAB)}">
 <span class="c-status">${statusCell(checks)}</span>
-<span class="c-visits">${labelled(plain("visits"), total("visits"))}${none === null && earlier !== null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
-<span class="c-change">${labelled(plain("change"), change)}</span>
+<span class="c-name">${site}</span>
 <span class="c-series">${trend}</span>
-<span class="c-pv">${labelled(plain("pageViews"), total("pageViews"))}</span>
-<span class="c-req">${labelled(plain("requests"), total("requests"))}</span>
-<span class="c-err">${labelled(plain("errors"), errorShare ?? NO_DATA)}</span>
-<span class="c-lcp">${labelled(plain("speed"), lcp)}</span>
+<span class="c-visits">${labelled(plain("visits"), html`<span class="num">${visitsFigure.number}</span>${marksOf(visitsFigure.marks)}`)}</span>
+<span class="c-change">${labelled(plain("change"), change)}</span>
 </a></li>
 `;
   const status = siteStatus(checks);
@@ -611,7 +612,16 @@ function siteRow(
     ...marksIn(String(markup)),
   ];
   const count = (check: Check) => shareWords(check, figures);
-  return { site, estimate: estimate || t.previousEstimate, checks, count, terms, markup };
+  return {
+    site,
+    estimate: estimate || t.previousEstimate,
+    checks,
+    count,
+    terms,
+    markup,
+    visits: t.current?.visits ?? 0,
+    totals: { t, estimate },
+  };
 }
 
 /**
@@ -633,8 +643,11 @@ export function rangeDates(range: ResolvedRange): SafeHtml {
     : html`${span(range)}, compared with ${span(range.previous)}`;
 }
 
+/** R156: the fewest page views, in either range, for a path to be listed among the largest changes. */
+const MIN_VIEWS = 50;
 const NO_PRECEDING_LINE = "There is no preceding range to compare page views with.";
 const NO_PATH_DATA_LINE = "There is no path data to compare for this range and the one before it.";
+const NO_BIG_CHANGE_LINE = "No page reached 50 page views in either range.";
 const NO_CHANGE_LINE = "No path's page views changed between the two ranges.";
 
 interface Changed {
@@ -646,7 +659,7 @@ interface Changed {
 }
 
 /**
- * R62, R72: the three paths, over all sites, whose page views changed most against the preceding
+ * R156, R72: the five paths, over all sites, whose page views changed most against the preceding
  * range, each one link to its site narrowed to the path with the range kept; or one line saying why
  * there are none. A site with no path data is left out without a note.
  */
@@ -677,8 +690,14 @@ ${heading}<p>${text}</p>
     }
   }
   if (found.length === 0) return line(NO_PATH_DATA_LINE);
-  const shown = largestChanges(found, SHOWN_CHANGES);
-  if (shown.length === 0) return line(NO_CHANGE_LINE);
+  // R156: a path needs MIN_VIEWS page views in the range or in the one before to be listed.
+  const shown = largestChanges(
+    found.filter((e) => e.now >= MIN_VIEWS || e.before >= MIN_VIEWS),
+    SHOWN_CHANGES,
+  );
+  if (shown.length === 0) {
+    return line(found.some((e) => e.now !== e.before) ? NO_BIG_CHANGE_LINE : NO_CHANGE_LINE);
+  }
   const rows = shown.map((e) => {
     const views = formatValue(e.now, e.comparison.sampledNow, partialOf(e.comparison));
     const inner = html`<span class="c-path">${e.path}</span>
@@ -706,6 +725,79 @@ ${rows}</ul>
   };
 }
 
+/** R154: visits or page views summed over all sites, with the change of the sums and the preceding sum. */
+function renderTotals(
+  rows: readonly SiteRow[],
+  range: ResolvedRange,
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const none = range.previous === null;
+  let estimate = false;
+  const cell = (key: "visits" | "pageViews", term: "visits" | "pageViews") => {
+    // The figures and the change rest on one set: the sites whose own change is a figure. A site
+    // with data that is left out marks them partial.
+    const own = (r: SiteRow) =>
+      pairedChange(
+        r.totals.t.paired,
+        key,
+        r.totals.t.current !== null,
+        r.totals.t.previous !== null,
+      );
+    const usable = rows.filter((r) => typeof own(r).value === "number");
+    // With no change figure at all, the figures add up every site with data, and the change is
+    // the one reason they share.
+    const shownSet = usable.length === 0 ? rows.filter((r) => r.totals.t.current !== null) : usable;
+    const sum = (set: readonly SiteRow[], pick: (r: SiteRow["totals"]) => number | null) =>
+      set.length === 0 ? null : set.reduce((a, r) => a + (pick(r.totals) ?? 0), 0);
+    const now = sum(shownSet, (r) => r.t.current?.[key] ?? null);
+    const before = sum(usable, (r) => r.t.previous?.[key] ?? null);
+    const marked = shownSet.some((r) => r.totals.estimate);
+    const markedBefore = usable.some((r) => r.totals.t.previousEstimate);
+    const leftOut = rows.some((r) => !shownSet.includes(r) && r.totals.t.current !== null);
+    const partial = leftOut || shownSet.some((r) => r.totals.t.currentPartial);
+    const partialBefore = leftOut || usable.some((r) => r.totals.t.previousIncomplete);
+    // The change is like for like, as each site's own: the paired sums of the same sites.
+    const changePartial =
+      partialBefore || usable.some((r) => own(r).partial || r.totals.t.previousIncomplete);
+    const paired = (side: "current" | "previous") =>
+      usable.reduce((a, r) => a + r.totals.t.paired[side][key], 0);
+    const first = rows[0]?.totals.t;
+    const firstWord: ChangeValue =
+      first === undefined
+        ? "no earlier data"
+        : pairedChange(first.paired, key, first.current !== null, first.previous !== null).value;
+    const value: ChangeValue = none
+      ? "no preceding range"
+      : usable.length === 0
+        ? firstWord
+        : changeValue(paired("current"), paired("previous"));
+    estimate ||= marked || markedBefore;
+    const total = figureOf(key, now, marked, partial);
+    const earlier = figureOf(key, before, markedBefore, partialBefore);
+    return html`<li class="total">
+<span class="t-label">${plain(term)}</span>
+<span class="t-figure"><span class="num">${total.number}</span>${marksOf(total.marks)}</span>
+<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${renderChange(value, { estimate: marked || markedBefore, partial: changePartial })}</span>
+${
+  !none && before !== null
+    ? html`<span class="t-prev">vs <span class="num">${earlier.number}</span>${marksOf(earlier.marks)}</span>
+`
+    : null
+}</li>
+`;
+  };
+  const cells = [cell("visits", "visits"), cell("pageViews", "pageViews")];
+  return {
+    estimate,
+    markup: html`<section id="totals">
+<h2>${plain("allSitesTotal")}</h2>
+${renderExplain(["allSitesTotal", "visits", "pageViews", "change"], { scan: cells.join("") })}
+<ul class="totals">
+${cells}</ul>
+</section>
+`,
+  };
+}
+
 export function renderOverview(
   store: ReportingStore,
   sites: readonly string[],
@@ -718,37 +810,31 @@ export function renderOverview(
     query.range === "all" || query.range === "custom" ? earliestOf(store, sites, true) : null,
   );
   const firstSite = earliestOf(store, sites, false);
-  const rows = sites.map((site) => siteRow(store, site, range, now, query));
+  const built = sites.map((site) => siteRow(store, site, range, now, query));
+  const rows = [...built].sort((a, b) => b.visits - a.visits || compareBytes(a.site, b.site));
   const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
   const changes = rows.length === 0 ? null : renderPathChanges(store, sites, range, now, query);
-  const estimate = rows.some((r) => r.estimate) || (changes?.estimate ?? false);
-  const banners = bannerEntries(rows.map((r) => ({ site: r.site, checks: r.checks }))).map((e) => ({
-    ...e,
-    count: rows.find((r) => r.site === e.site)?.count(e.check) ?? null,
-  }));
+  const totals = rows.length === 0 ? null : renderTotals(rows, range);
+  const estimate =
+    rows.some((r) => r.estimate) || (changes?.estimate ?? false) || (totals?.estimate ?? false);
+  const banners = bannerEntries(built.map((r) => ({ site: r.site, checks: r.checks }))).map(
+    (e) => ({
+      ...e,
+      count: built.find((r) => r.site === e.site)?.count(e.check) ?? null,
+    }),
+  );
   const main = html`<h1>${plain("allSites")}</h1>
 <p class="dates">${rangeDates(range)}</p>
 ${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true))}
-${renderBanners(banners, query)}${estimateNote(estimate)}${
+${renderBanners(banners, query)}${estimateNote(estimate)}${totals?.markup ?? null}${
   rows.length === 0
     ? null
     : html`<section id="sites">
 <h2>${plain("sites")}</h2>
-${renderExplain([
-  "sites",
-  "site",
-  "status",
-  "visits",
-  "change",
-  "pageViews",
-  "requests",
-  "errors",
-  "speed",
-  ...rows.flatMap((r) => r.terms),
-])}
+${renderExplain(["sites", "site", "status", "visits", "change", ...rows.flatMap((r) => r.terms)])}
 
 <ul class="sites">
-<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-status">${plain("status")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span><span class="c-series">${plain("visits")} per ${trendUnit(range)}</span><span class="c-pv">${plain("pageViews")}</span><span class="c-req">${plain("requests")}</span><span class="c-err">${plain("errors")}</span><span class="c-lcp">${plain("speed")}</span></li>
+<li class="site-head" aria-hidden="true"><span class="c-status">${plain("status")}</span><span class="c-name">${plain("site")}</span><span class="c-series">${plain("visits")} per ${trendUnit(range)}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
 </section>
 `

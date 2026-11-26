@@ -405,14 +405,12 @@ test("R60: a site row shows the worst state with N to check or All clear", async
   expect(rowHtml(calm, B)).toContain('class="state good"');
 });
 
-test("R61: a site row shows the 5xx share and LCP, reads no data where none is stored, and links to the site with the range kept", async () => {
+test("R155: a site row leaves out the server-error and loading-speed columns and links to the site with the range kept", async () => {
   seed(A, { errors: 2, lcpSeconds: 3.2 });
   const body = await overview("/?range=90d");
   const query = "?range=90d";
-  expect(rowText(body, A, query)).toContain("Server errors: 2.0%");
-  expect(rowText(body, A, query)).toContain("Loading speed: 3.20 s");
-  expect(rowText(body, B, query)).toContain("Server errors: no data");
-  expect(rowText(body, B, query)).toContain("Loading speed: no data");
+  expect(rowText(body, A, query)).not.toContain("Server errors");
+  expect(rowText(body, A, query)).not.toContain("Loading speed");
   expect(body).toContain('<a class="site-row" href="/site/example.com?range=90d">');
   expect(body).toContain('<a class="site-row" href="/site/blog.example.com?range=90d">');
 });
