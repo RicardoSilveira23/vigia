@@ -188,6 +188,31 @@ describe("overview figures", () => {
     expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(29);
   });
 
+  test("R168: a row's trend has one bar per hour for 24 hours, and drops the part first day of 7 days", async () => {
+    seedTraffic(fx.store, base());
+    const bars = (row: string) => count(row, /M[\d.]+ [\d.]+h/g);
+    const day = await get("/?range=24h");
+    expect(rowHtml(day.body, "example.com", "?range=24h")).toContain(
+      "<title>Visits per hour for example.com</title>",
+    );
+    expect(bars(rowHtml(day.body, "example.com", "?range=24h"))).toBe(24);
+    // 7d runs from 2024-01-08 12:00 to 2024-01-15 12:00: the whole days are the 9th to the 14th.
+    const week = await get("/?range=7d");
+    const row = rowHtml(week.body, "example.com", "?range=7d");
+    expect(row).toContain("<title>Visits per day for example.com</title>");
+    expect(bars(row)).toBe(6);
+  });
+
+  test("R168: past 90 days a row's trend has weekly bars, named so in its title and header", async () => {
+    seedTraffic(fx.store, base());
+    const { body } = await get("/?range=12m");
+    const row = rowHtml(body, "example.com", "?range=12m");
+    expect(row).toContain("<title>Visits per week for example.com</title>");
+    expect(body).toContain("Visits per week</span>");
+    // 2023-06-01 to 2024-01-14 are whole days of a range that ends today: 228 days, 33 weeks.
+    expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(33);
+  });
+
   test("R29: the whole-zone daily series is shown on the overview only for days before per-site data (R30)", async () => {
     const options = base({
       from: new Date("2024-01-10T00:00:00Z"),

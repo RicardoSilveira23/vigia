@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
-import { renderRowTrend, TREND_H, WEEKLY_AFTER } from "./row-trend";
+import { renderRowTrend, TREND_H, type TrendUnit, trendUnit } from "./row-trend";
 import type { Point } from "./series";
 
 function day(i: number, value: number | null): Point {
@@ -9,8 +9,12 @@ function day(i: number, value: number | null): Point {
 }
 
 const days = (values: readonly (number | null)[]): Point[] => values.map((v, i) => day(i, v));
-const draw = (values: readonly (number | null)[]): string =>
-  renderRowTrend({ title: "Visits per day for example.com", days: days(values) }).toString();
+const draw = (values: readonly (number | null)[], unit: TrendUnit = "day"): string =>
+  renderRowTrend({
+    title: "Visits per day for example.com",
+    points: days(values),
+    unit,
+  }).toString();
 const path = (markup: string, cls: string): string =>
   new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(markup)?.[1] ?? "";
 /** The bars of a path: [x, y, height]. */
@@ -61,19 +65,45 @@ describe("row trend", () => {
     }
   });
 
-  test("R168: past 90 days a bar is a week", () => {
-    expect(all(draw(Array.from({ length: WEEKLY_AFTER }, () => 1)))).toHaveLength(WEEKLY_AFTER);
-    const long = Array.from({ length: 91 }, () => 1);
-    const markup = draw(long);
-    // 91 days make 13 weeks.
-    expect(all(markup)).toHaveLength(13);
-    expect(Math.max(...all(markup).map((b) => b[2]))).toBe(TREND_H);
-    // A week with no figure leaves its gap: 14 weeks, 13 bars.
-    const gap = draw([
-      ...Array.from({ length: 7 }, () => null),
-      ...Array.from({ length: 91 }, () => 2),
-    ]);
-    expect(all(gap)).toHaveLength(13);
+  test("R168: a weekly bar is the average per day of its days, the last the latest seven days", () => {
+    // 365 days at one figure: 53 bars, all as tall as the scale, the last included.
+    const year = all(
+      draw(
+        Array.from({ length: 365 }, () => 10),
+        "week",
+      ),
+    );
+    expect(year).toHaveLength(53);
+    expect(year.every(([, , h]) => h === TREND_H)).toBe(true);
+    // A week with two days missing is as tall as a full week at the same figure.
+    const values = Array.from({ length: 98 }, () => 10 as number | null);
+    values[50] = null;
+    values[51] = null;
+    const gap = all(draw(values, "week"));
+    expect(gap).toHaveLength(14);
+    expect(gap.every(([, , h]) => h === TREND_H)).toBe(true);
+    // A week with no figure at all is a gap.
+    const none = Array.from({ length: 98 }, (_, i) => (i >= 42 && i < 49 ? null : 10));
+    expect(all(draw(none, "week"))).toHaveLength(13);
+  });
+
+  test("R168: the unit is an hour for one day, a week past 90 days, else a day", () => {
+    const at = (days: number) => ({
+      start: new Date(0),
+      end: new Date(days * 86_400_000),
+    });
+    expect(trendUnit(at(1))).toBe("hour");
+    expect(trendUnit(at(7))).toBe("day");
+    expect(trendUnit(at(90))).toBe("day");
+    expect(trendUnit(at(91))).toBe("week");
+    expect(
+      all(
+        draw(
+          Array.from({ length: 24 }, (_, i) => i + 1),
+          "hour",
+        ),
+      ),
+    ).toHaveLength(24);
   });
 });
 
@@ -82,8 +112,7 @@ describe("row trend width", () => {
     const small = CSS.slice(CSS.indexOf("@media (max-width: 699px) {"));
     const block = small.slice(0, small.indexOf("\n}\n"));
     expect(block).toContain("svg.row-trend { display: none; }");
-    // The same markup at every width; from 700 px the base rule shows it.
-    expect(draw([1, 2])).toBe(draw([1, 2]));
+    // From 700 px the base rule shows it.
     expect(CSS.slice(0, CSS.indexOf("@media (max-width: 699px) {"))).not.toContain(
       "svg.row-trend { display: none",
     );

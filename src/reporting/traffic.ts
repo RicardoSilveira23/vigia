@@ -54,7 +54,7 @@ import {
   stepRange,
 } from "./range";
 import type { ReportingStore, SeriesRow, TrafficFigures } from "./read-store";
-import { renderRowTrend, WEEKLY_AFTER } from "./row-trend";
+import { renderRowTrend, trendUnit } from "./row-trend";
 import {
   DEFAULT_MEASURE,
   DEFAULT_TAB,
@@ -533,19 +533,30 @@ function siteRow(
     estimate: estimate || t.previousEstimate,
     partial: figure.partial,
   });
-  // R168: the row's trend is daily whatever the chart's resolution, so it reads the days of the range.
-  const dayRows = store.hourlySeries(site, range.start, range.end, keyLength("day"));
-  const days = buildPoints(
+  // R168: the row's trend has its own unit, read from the stored rows of that unit.
+  const unit = trendUnit(range);
+  const trendRows =
+    keyLength(range.resolution) === keyLength(unit === "hour" ? "hour" : "day")
+      ? t.rows
+      : store.hourlySeries(site, range.start, range.end, keyLength("day"));
+  const trendResolution = unit === "hour" ? "hour" : "day";
+  const trendSpan = { ...range, resolution: trendResolution } as const;
+  const trendPoints = buildPoints(
     range,
-    "day",
-    new Map(dayRows.map((r) => [r.key, r.visits])),
+    trendResolution,
+    new Map(trendRows.map((r) => [r.key, r.visits])),
     new Set(),
-    new Map(dayRows.map((r) => [r.key, r.hours])),
+    new Map(trendRows.map((r) => [r.key, r.hours])),
     t.dueHour,
   );
+  // The unfinished bucket is left out, and so is a first day that is not a whole UTC day of the range.
   const trend = renderRowTrend({
-    title: `${plain("visits")} per day for ${site}`,
-    days: days.slice(0, finishedCount(days, { ...range, resolution: "day" }, t.overLimit)),
+    title: `${plain("visits")} per ${unit} for ${site}`,
+    unit,
+    points: trendPoints.slice(
+      unit === "hour" || range.start.getTime() % DAY_MS === 0 ? 0 : 1,
+      finishedCount(trendPoints, trendSpan, t.overLimit),
+    ),
   });
   const total = (key: "visits" | "pageViews" | "requests") =>
     formatValue(t.current === null ? null : t.current[key], estimate, t.currentPartial);
@@ -707,7 +718,7 @@ ${renderExplain([
 ])}
 
 <ul class="sites">
-<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-status">${plain("status")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span><span class="c-series">${plain("visits")} per ${range.end.getTime() - range.start.getTime() > WEEKLY_AFTER * DAY_MS ? "week" : "day"}</span><span class="c-pv">${plain("pageViews")}</span><span class="c-req">${plain("requests")}</span><span class="c-err">${plain("errors")}</span><span class="c-lcp">${plain("speed")}</span></li>
+<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-status">${plain("status")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span><span class="c-series">${plain("visits")} per ${trendUnit(range)}</span><span class="c-pv">${plain("pageViews")}</span><span class="c-req">${plain("requests")}</span><span class="c-err">${plain("errors")}</span><span class="c-lcp">${plain("speed")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
 </section>
 `
