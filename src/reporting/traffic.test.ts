@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
 import { UTC_NOTE } from "./layout";
 import {
@@ -13,7 +14,7 @@ import {
 } from "./seed";
 import { changeText, formatNumber } from "./series";
 import { formatBytes } from "./speed";
-import { type Fixture, fixture, HOSTILE, request, SITES } from "./test-support";
+import { type Fixture, fixture, HOSTILE, isoRowHeads, request, SITES } from "./test-support";
 import { ESTIMATE_NOTE } from "./traffic";
 
 // The fake clock starts at 2024-01-15T12:00:00Z: the last whole hour is 12:00.
@@ -44,7 +45,7 @@ function base(extra: Partial<SeedOptions> = {}): SeedOptions {
 
 async function get(path: string, host = "localhost") {
   const response = fx.handler()(request(path, { host }));
-  return { response, body: await response.text() };
+  return { response, body: isoRowHeads(await response.text()) };
 }
 
 function count(markup: string, pattern: RegExp): number {
@@ -126,7 +127,7 @@ describe("overview figures", () => {
     const before = new Date(start.getTime() - 7 * DAY_MS);
     expect(body).toContain("<h1>All sites</h1>");
     expect(body).toContain(
-      "2024-01-08 12:00 to 2024-01-15 11:00 (UTC), against 2024-01-01 12:00 to 2024-01-08 11:00",
+      '<time datetime="2024-01-08T12:00Z">8 Jan, 12:00</time> to <time datetime="2024-01-15T11:00Z">15 Jan 2024, 11:00 UTC</time>, compared with <time datetime="2024-01-01T12:00Z">1 Jan, 12:00</time> to <time datetime="2024-01-08T11:00Z">8 Jan 2024, 11:00 UTC</time>',
     );
     expect(count(body, /<li><a class="site-row"/g)).toBe(SITES.length);
     // The charts and tables of each site stay on its own page.
@@ -166,7 +167,8 @@ describe("overview figures", () => {
     seedTraffic(fx.store, base());
     const { body } = await get("/?range=all");
     expect(rowText(body, "example.com", "?range=all")).toContain("Change: no preceding range");
-    expect(body).toContain("against no preceding range");
+    // R96: the range all names no preceding range.
+    expect(body).not.toContain("compared with");
   });
 
   test("R29: the small series leaves out the unfinished bucket and draws both ranges", async () => {
@@ -353,7 +355,7 @@ describe("gaps, UTC and estimates", () => {
     expect(
       count(
         body,
-        /<rect class="gap"[^>]*data-label="2024-01-10: no data"><title>no data<\/title>/g,
+        /<rect class="gap"[^>]*data-label="Wed 10 Jan 2024: no data"><title>no data<\/title>/g,
       ),
     ).toBe(1);
     // The line of the range is two strokes, one on each side of the gap, and no stroke reaches it.
@@ -951,7 +953,7 @@ describe("traffic tab chart", () => {
 
     // The chosen measure is the one drawn: its title, tile and figures.
     const requests = await getTraffic("/site/example.com?range=30d&measure=requests");
-    expect(requests.body).toContain("<h3>Requests per day</h3>");
+    expect(requests.body).toContain("<h2>Requests per day</h2>");
     expect(requests.body).toContain(
       '<a class="tile" href="/site/example.com?measure=requests" aria-current="true">',
     );
@@ -990,7 +992,7 @@ describe("traffic tab chart", () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await getTraffic("/site/example.com?range=30d&measure=bytes");
-    expect(body).toContain("<h3>Data sent per day</h3>");
+    expect(body).toContain("<h2>Data sent per day</h2>");
     const day = expectedBucket(options, "example.com", "bytes", "2024-01-05");
     expect(body).toContain(`<th scope="row">2024-01-05</th><td>${formatBytes(day ?? 0)}</td>`);
     const top = Math.max(
@@ -1013,12 +1015,12 @@ describe("traffic tab chart", () => {
     const visits = peak("visits");
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(body).toContain(
-      `<p class="chart-readout" aria-live="polite" data-served="Peak: ${visits.day}, ${formatNumber(visits.value)} visits">Peak: ${visits.day}, ${formatNumber(visits.value)} visits</p>`,
+      `<p class="chart-readout" aria-live="polite">Peak: <time datetime="${visits.day}">${formatWeekday(visits.day, true)}</time>, ${formatNumber(visits.value)} visits</p>`,
     );
     const bytes = peak("bytes");
     const sized = await getTraffic("/site/example.com?range=30d&measure=bytes");
     expect(sized.body).toContain(
-      `<p class="chart-readout" aria-live="polite" data-served="Peak: ${bytes.day}, ${formatBytes(bytes.value)}">Peak: ${bytes.day}, ${formatBytes(bytes.value)}</p>`,
+      `<p class="chart-readout" aria-live="polite">Peak: <time datetime="${bytes.day}">${formatWeekday(bytes.day, true)}</time>, ${formatBytes(bytes.value)}</p>`,
     );
     // The readout comes before the chart, and the table is in a disclosure that is closed as served.
     expect(body.indexOf('class="chart-readout"')).toBeLessThan(
@@ -1034,9 +1036,7 @@ describe("traffic tab chart", () => {
   test("R84: with nothing stored in the range the readout says so", async () => {
     seedTraffic(fx.store, base({ sites: ["blog.example.com"] }));
     const { body } = await getTraffic("/site/example.com?range=30d");
-    expect(body).toContain(
-      '<p class="chart-readout" aria-live="polite" data-served="No data in this range">No data in this range</p>',
-    );
+    expect(body).toContain('<p class="chart-readout" aria-live="polite">No data in this range</p>');
     expect(body).not.toContain("Peak:");
   });
 
@@ -1181,7 +1181,7 @@ describe("traffic tab chart, edges", () => {
   test("R41: an estimate bucket's marker carries its label, its change is marked, and dense markers are small", async () => {
     seedTraffic(fx.store, base({ sampledDays: [{ site: "example.com", day: "2024-01-10" }] }));
     const { body } = await getTraffic("/site/example.com?range=30d");
-    expect(lineChart(body)).toMatch(/<circle class="marker" [^>]*data-label="2024-01-10: ~/);
+    expect(lineChart(body)).toMatch(/<circle class="marker" [^>]*data-label="Wed 10 Jan 2024: ~/);
     expect(body).toMatch(
       /<th scope="row">2024-01-10<\/th><td>~[\d,]+ \(estimate\)<\/td><td>[\d,]+<\/td><td>~[+-][\d.]+% \(estimate\)<\/td>/,
     );

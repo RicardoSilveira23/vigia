@@ -1,7 +1,7 @@
 // A site page: the breadcrumb, the title, the range, one status line and four tabs, of which one
 // is rendered per request (R63, R64, R67, R72, R76). Only reads.
 import { renderBlocked, renderClients } from "./bots";
-import { renderBreakdowns } from "./breakdowns";
+import { renderBreakdowns, renderCoverage } from "./breakdowns";
 import { readFigures } from "./check-figures";
 import {
   ALL_CLEAR,
@@ -47,6 +47,11 @@ const TAB_LABELS: Readonly<Record<TabName, string>> = {
   visitors: plain("visitors"),
   health: plain("health"),
 };
+
+/** R97: the one line of a tab on which days its lists cover; nothing when they cover the range. */
+function coverage(range: ReturnType<typeof resolveRange>, now: Date): Tab {
+  return { markup: renderCoverage(range, now) ?? html``, estimate: false };
+}
 
 function joined(tabs: readonly Tab[]): Tab {
   return {
@@ -116,20 +121,30 @@ function renderTab(
         : renderPathView(store, site, query.page, range, now);
     case "pages":
       return joined([
-        renderBreakdowns(store, site, range, now, ["pages"], (path) =>
-          // R32, R72: the path view of the site with the range kept; a path goes with no measure.
-          tabHref(sitePath(site), query, "traffic", DEFAULT_MEASURE, query, path),
+        coverage(range, now),
+        renderBreakdowns(
+          store,
+          site,
+          range,
+          now,
+          ["pages"],
+          (path) =>
+            // R32, R72: the path view of the site with the range kept; a path goes with no measure.
+            tabHref(sitePath(site), query, "traffic", DEFAULT_MEASURE, query, path),
+          TAB_LABELS.pages,
         ),
         renderWatched(store, site, range, now, watchedPaths),
       ]);
     case "visitors":
       return joined([
+        coverage(range, now),
         renderBreakdowns(store, site, range, now, ["referrers", "countries"]),
         renderClients(store, site, range, now),
       ]);
     case "health":
       return joined([
         { markup: renderHealthCards(store, site, range, now, figures, checks), estimate: false },
+        coverage(range, now),
         renderErrors(store, site, range, now),
         renderBlocked(store, site, range, now),
         renderSpeed(store, site, range, now),
@@ -142,7 +157,6 @@ export function renderSitePage(
   site: string,
   query: OkQuery,
   now: Date,
-  rangeText: string,
   watchedPaths: readonly WatchedConfig[] = [],
 ): { readonly main: SafeHtml; readonly script: boolean; readonly title: string } {
   const range = resolveRange(
@@ -158,7 +172,6 @@ export function renderSitePage(
   const here = sitePath(site);
   const main = html`${renderBreadcrumb(site, query)}
 <h1>${site}</h1>
-<p>Range: ${rangeText}</p>
 <p class="dates">${rangeDates(range)}</p>
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false))}
 ${renderStatusLine(checks, tabHref(here, query, "health"))}

@@ -2,7 +2,7 @@
 // range and the daily series (R68, R69). Only reads.
 import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay, floorHour } from "../collection/window";
-import { dayWindow } from "./breakdowns";
+import { dayWindow, renderCoverage } from "./breakdowns";
 import {
   lineItems,
   renderChartCard,
@@ -10,6 +10,7 @@ import {
   renderLegend,
   renderLineChart,
 } from "./chart";
+import { timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import { pathChangeText } from "./path-changes";
@@ -21,10 +22,12 @@ import {
   expectedHours,
   formatNumber,
   formatPointWith,
+  labelOf,
   markChange,
   NO_DATA,
   NOT_LISTED,
   type Point,
+  spansYears,
 } from "./series";
 import { periodHead, plain, type TermKey } from "./terms";
 import { NOUN } from "./traffic";
@@ -124,6 +127,7 @@ function pathPoints(
 ): Point[] {
   const first = floorDay(span.start);
   const limit = new Date(Math.min(span.end.getTime(), floorHour(now).getTime()));
+  const withYear = spansYears({ start: first, end: span.end });
   return bucketKeys({ start: first, end: span.end }, resolution).map((key) => {
     const [from, end] =
       resolution === "day"
@@ -140,7 +144,13 @@ function pathPoints(
     )
       inside.push(dayIso(new Date(t)));
     const due = inside.filter((d) => d < dueDay);
-    const base = { key, label: key, estimate: false, partial: false } as const;
+    const base = {
+      key,
+      label: labelOf(key, resolution, withYear),
+      tick: labelOf(key, resolution),
+      estimate: false,
+      partial: false,
+    } as const;
     if (due.length === 0) return { ...base, value: null, pending: true };
     const sum = sumOf(days, due);
     if (sum.complete === 0) return { ...base, value: null, pending: false };
@@ -159,14 +169,14 @@ function pathPoints(
   });
 }
 
-function peakLine(points: readonly Point[]): string {
+function peakLine(points: readonly Point[]): SafeHtml {
   let best: Point | null = null;
   for (const p of points) {
     if (p.pending || p.value === null) continue;
     if (best === null || p.value > (best.value ?? 0)) best = p;
   }
-  if (best === null) return "No data in this range";
-  return `Peak: ${best.label}, ${formatPointWith(best, formatNumber)} page views`;
+  if (best === null) return html`No data in this range`;
+  return html`Peak: ${timeAs(best.key, best.label)}, ${formatPointWith(best, formatNumber)} page views`;
 }
 
 function renderTile(
@@ -280,7 +290,7 @@ export function renderPathView(
   const summed =
     window.due === 0
       ? "No whole UTC day of this range has ended yet, so the figures below hold nothing."
-      : `The figures add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+      : null;
   const estimate =
     tiles.some(
       (t) => t.sum.sampled || (t.then?.now.sampled ?? false) || (t.then?.before.sampled ?? false),
@@ -289,7 +299,12 @@ export function renderPathView(
     (previous?.some((p) => p.estimate) ?? false);
   const markup = html`<section id="traffic">
 ${heading}
-<p>${summed}</p>
+${
+  summed === null
+    ? renderCoverage(range, now, "coverFigures")
+    : html`<p>${summed}</p>
+`
+}
 ${range.resolution === "hour" ? html`<p>${DAILY_NOTE}</p>\n` : null}<ul class="tiles">
 ${tiles.map((t) => t.tile)}</ul>
 ${renderExplain([...tiles.map((t) => t.term), "change"], { scan: tiles.map((t) => String(t.tile)).join("") })}

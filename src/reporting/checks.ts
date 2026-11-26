@@ -1,6 +1,8 @@
 // Plain functions: no I/O. Rates one site on five checks over a range (R56 to R59, R82) and lists
 // the checks that need a look. The overview list, and later the site row, status line and Health
 // cards, all read this one result, so they cannot disagree.
+import { formatDay, formatMoment, timeDay, timeMoment } from "./dates";
+import { html, type SafeHtml } from "./escape";
 import type { State } from "./state-mark";
 import { plain } from "./terms";
 
@@ -42,6 +44,8 @@ export interface Check {
   readonly figure: string;
   /** One sentence a reader can act on. */
   readonly sentence: string;
+  /** The same sentence as markup: a date in it sits in a `time` element (R140). */
+  readonly sentenceMarkup: SafeHtml;
 }
 
 /** A figure that is not stored (`null`) or that the plan does not provide (`"unavailable"`). */
@@ -83,9 +87,15 @@ function atLeast(part: number, whole: number, percent: number): boolean {
 
 const pct = (part: number, whole: number) => `${((part / whole) * 100).toFixed(1)}%`;
 
-function make(id: CheckId, rating: State, figure: string, sentence: string): Check {
+function make(
+  id: CheckId,
+  rating: State,
+  figure: string,
+  sentence: string,
+  markup: SafeHtml = html`${sentence}`,
+): Check {
   const word = STATE_WORD[rating];
-  return { id, label: LABELS[id], rating, word, figure, sentence };
+  return { id, label: LABELS[id], rating, word, figure, sentence, sentenceMarkup: markup };
 }
 
 function notMeasured(id: CheckId, reason: string): Check {
@@ -96,6 +106,7 @@ function notMeasured(id: CheckId, reason: string): Check {
     word: NOT_MEASURED,
     figure: NOT_MEASURED,
     sentence: `${LABELS[id]}: not measured, ${reason}`,
+    sentenceMarkup: html`${LABELS[id]}: not measured, ${reason}`,
   };
 }
 
@@ -123,11 +134,11 @@ function peakDay(days: readonly { day: string; requests: number; serverErrors: n
   return peak;
 }
 
-/** The peak 5xx share as text, such as `6.1% on 2026-11-18`; `null` when there is none. */
-export function serverErrorPeak(source: RangeFigures["status"]): string | null {
+/** The peak 5xx share, such as `6.1% on 18 Nov 2026`; `null` when there is none. */
+export function serverErrorPeak(source: RangeFigures["status"]): SafeHtml | null {
   if (source === null || source === "unavailable") return null;
   const peak = peakDay(source.days);
-  return peak === null ? null : `${pct(peak.errors, peak.requests)} on ${peak.day}`;
+  return peak === null ? null : html`${pct(peak.errors, peak.requests)} on ${timeDay(peak.day)}`;
 }
 
 /** R59: why a check has no rating, as `notMeasured` words it; the empty string when it has one. */
@@ -146,26 +157,29 @@ function rateErrors(source: RangeFigures["status"]): Check {
   const t = THRESHOLDS.serverErrors;
   const peak = peakDay(source.days);
   const share = pct(errors, requests);
-  const peakText = peak === null ? "" : `${pct(peak.errors, peak.requests)} on ${peak.day}`;
+  const peakShare = peak === null ? "" : pct(peak.errors, peak.requests);
+  const peakText = peak === null ? "" : `${peakShare} on ${formatDay(peak.day)}`;
+  const peakMarkup = peak === null ? html`` : html`${peakShare} on ${timeDay(peak.day)}`;
   const figure = peak === null ? share : `${share} of requests, peak ${peakText}`;
+  const peaking = (lead: string): Check["sentence"] =>
+    `Server errors are ${share} of requests${peak === null ? "" : `, ${lead} ${peakText}`}`;
+  const peakingMarkup = (lead: string) =>
+    html`Server errors are ${share} of requests${peak === null ? null : html`, ${lead} ${peakMarkup}`}`;
   const dayHigh = peak !== null && atLeast(peak.errors, peak.requests, t.warnDay);
   if (atLeast(errors, requests, t.badShare)) {
-    return make(
-      "errors",
-      "bad",
-      figure,
-      `Server errors are ${share} of requests${peak === null ? "" : `, peaking at ${peakText}`}`,
-    );
+    return make("errors", "bad", figure, peaking("peaking at"), peakingMarkup("peaking at"));
   }
   if (atLeast(errors, requests, t.warnShare)) {
+    return make("errors", "warn", figure, peaking("peaking at"), peakingMarkup("peaking at"));
+  }
+  if (dayHigh)
     return make(
       "errors",
       "warn",
       figure,
-      `Server errors are ${share} of requests${peak === null ? "" : `, peaking at ${peakText}`}`,
+      `Server errors peaked at ${peakText}`,
+      html`Server errors peaked at ${peakMarkup}`,
     );
-  }
-  if (dayHigh) return make("errors", "warn", figure, `Server errors peaked at ${peakText}`);
   return make("errors", "good", figure, `Server errors are ${share} of requests`);
 }
 
@@ -225,12 +239,14 @@ function rateCache(source: RangeFigures["cache"]): Check {
 function rateCollection(source: RangeFigures["collection"]): Check {
   const hours = (n: number) => `${n} hour${n === 1 ? "" : "s"}`;
   if (source.missing >= THRESHOLDS.collection.warnHours) {
-    const from = source.first === null ? "" : `, from ${source.first}`;
+    const from = source.first === null ? "" : `, from ${formatMoment(source.first)}`;
+    const fromMarkup = source.first === null ? null : html`, from ${timeMoment(source.first)}`;
     return make(
       "collection",
       "warn",
       hours(source.missing),
       `No data for ${hours(source.missing)}${from}`,
+      html`No data for ${hours(source.missing)}${fromMarkup}`,
     );
   }
   return make("collection", "good", "none missing", "No collected hour is missing");

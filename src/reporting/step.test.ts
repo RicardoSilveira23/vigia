@@ -67,7 +67,9 @@ describe("range with an end day", () => {
 
     const { response, body } = await get("/site/example.com?range=30d&end=2024-01-10");
     expect(response.status).toBe(200);
-    expect(body).toContain("2023-12-12 to 2024-01-10 (UTC), against 2023-11-12 to 2023-12-11");
+    expect(body).toContain(
+      '<time datetime="2023-12-12">12 Dec 2023</time> to <time datetime="2024-01-10">10 Jan 2024</time>, compared with <time datetime="2023-11-12">12 Nov</time> to <time datetime="2023-12-11">11 Dec 2023</time>',
+    );
     // Every day of the range has ended: no unfinished bucket.
     expect(body).not.toContain("(partial)");
     expect((body.match(/<tr><th scope="row">/g) ?? []).length).toBe(30);

@@ -127,7 +127,9 @@ test("R56: the overview opens on the checks rated warning or bad, bad first, eac
   );
   expect(text[2]).toContain("Warning example.com Pages are slow to load: 3.20 s");
   expect(text[3]).toContain("Warning blog.example.com Share served by Cloudflare is low at 40.0%");
-  expect(text[4]).toContain("Warning blog.example.com No data for 2 hours, from 2024-01-02 04:00");
+  expect(text[4]).toContain(
+    "Warning blog.example.com No data for 2 hours, from 2 Jan 2024, 04:00 UTC",
+  );
   // Each entry is one link to its site, the range kept; the default range needs none, and the Health tab is the target.
   expect(entries.map((e) => e[1])).toEqual([
     "/site/example.com?tab=health",

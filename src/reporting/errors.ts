@@ -208,7 +208,7 @@ export function renderErrors(
   const summed =
     window.due === 0
       ? "No whole UTC day of this range has ended yet, so there is nothing to show below."
-      : `The figures below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+      : null;
   const built = [
     statusSection(store, site, range, now, window),
     pathSection(store, site, window, {
@@ -234,7 +234,12 @@ export function renderErrors(
     estimate: built.some((b) => b.estimate),
     markup: html`<section id="errors">
 <h2>${plain("errorsAndLinks")}</h2>
-<p>${summed}</p>
+${
+  summed === null
+    ? null
+    : html`<p>${summed}</p>
+`
+}
 </section>
 ${built.map((b) => html`${b.markup}\n`)}`,
   };

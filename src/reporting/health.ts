@@ -13,6 +13,7 @@ import {
   serverErrorShare,
   THRESHOLDS,
 } from "./checks";
+import { timeKey, timeMoment } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain, roundBase } from "./explain";
@@ -149,18 +150,20 @@ function secondary(
       return html`${plain("good")} up to ${THRESHOLDS.speed.warnSeconds} s, ${plain("bad")} above ${THRESHOLDS.speed.badSeconds} s`;
     case "cache": {
       const low = series.low;
-      return low === null ? null : html`Lowest ${noun}: ${low.value.toFixed(1)}% on ${low.key}`;
+      return low === null
+        ? null
+        : html`Lowest ${noun}: ${low.value.toFixed(1)}% on ${timeKey(low.key)}`;
     }
     case "collection": {
       if (figures.collection.missing > 0) {
         return figures.collection.first === null
           ? null
-          : html`First hour without data: ${figures.collection.first}`;
+          : html`First hour without data: ${timeMoment(figures.collection.first)}`;
       }
       const last = store.lastSuccessfulRun(hourlyTotals.name);
       return last === null
         ? html`No successful run yet`
-        : html`${plain("lastSuccess")}: ${last.slice(0, 10)} ${last.slice(11, 16)}`;
+        : html`${plain("lastSuccess")}: ${timeMoment(last)}`;
     }
   }
 }

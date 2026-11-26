@@ -91,11 +91,6 @@ function queryOf(url: URL, now: Date, page: (query: Extract<Query, { ok: true }>
   return query.ok ? page(query) : badParameter(query.parameter);
 }
 
-function rangeText(query: Extract<Query, { ok: true }>): string {
-  if (query.range === "custom") return `custom, ${query.from} to ${query.to}`;
-  return query.end === undefined ? query.range : `${query.range}, ending ${query.end}`;
-}
-
 function overview(deps: HandlerDeps, url: URL): Page {
   return queryOf(url, deps.clock.now(), (query) => {
     const view = renderOverview(deps.store, deps.sites, query, deps.clock.now());
@@ -108,14 +103,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   if (!deps.sites.includes(host))
     return generic(404, "Not found", "There is nothing at this address.");
   return queryOf(url, deps.clock.now(), (query) => {
-    const view = renderSitePage(
-      deps.store,
-      host,
-      query,
-      deps.clock.now(),
-      rangeText(query),
-      deps.watchedPaths ?? [],
-    );
+    const view = renderSitePage(deps.store, host, query, deps.clock.now(), deps.watchedPaths ?? []);
     return viewPage(view.title, view);
   });
 }

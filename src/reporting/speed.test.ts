@@ -50,7 +50,9 @@ function section(markup: string, id: string): string {
 
 function rows(markup: string): string[][] {
   return [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) => c[1] ?? ""),
+    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
+      (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
+    ),
   );
 }
 
@@ -539,7 +541,7 @@ describe("Speed and cache", () => {
     expect(bytes.get("2023-12-25")).toBe("3.6 kB");
     expect(bytes.get("2023-12-26")).toBe("48 GB");
     expect(bytes.get("2023-12-27")).toBe("24 B");
-    expect(section(body, "bytes")).toContain('data-label="2023-12-25: 3.6 kB"');
+    expect(section(body, "bytes")).toContain('data-label="Mon 25 Dec 2023: 3.6 kB"');
     expect(section(body, "bytes")).toContain("the chart axis is drawn in GB");
     expect(formatBytes(1)).toBe("1 B");
   });
@@ -550,7 +552,7 @@ describe("Speed and cache", () => {
     const { body } = await get();
     const part = section(body, "cache-ratio");
     expect(table(part).get("2023-12-25")).toBe("~100.0% (estimate)");
-    expect(part).toContain('data-label="2023-12-25: ~100.0% (estimate)"');
+    expect(part).toContain('data-label="Mon 25 Dec 2023: ~100.0% (estimate)"');
     expect(part).toMatch(/<text [^>]*>100\.0%<\/text>/);
     expect(body).toContain(ESTIMATE_NOTE);
     expect(body).not.toContain("120.0%");
@@ -577,7 +579,7 @@ describe("Speed and cache", () => {
     expect(table(metric(body, "Loading speed")).get("2024-01-09")).not.toContain("~");
     expect(body).toContain(ESTIMATE_NOTE);
     expect(section(body, "bytes")).toMatch(
-      /<rect class="bar estimate"[^>]*data-label="2024-01-10: ~/,
+      /<rect class="bar estimate"[^>]*data-label="Wed 10 Jan 2024: ~/,
     );
   });
 

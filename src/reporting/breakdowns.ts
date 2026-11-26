@@ -4,6 +4,7 @@ import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
 import { filterMark } from "./chart";
+import { daySpan } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
@@ -145,6 +146,25 @@ export function dayWindow(
   return { from, to: dayIso(new Date(Math.max(stop, Date.parse(`${from}T00:00:00Z`)))), due };
 }
 
+/**
+ * R97: said once per tab, above its first list, when the lists cover fewer days than the range:
+ * "Lists cover complete days: 24 Oct to 20 Nov 2026", both days included. Null when the lists cover
+ * the whole range, and when no day is complete (each section then says so itself).
+ */
+export function renderCoverage(
+  range: ResolvedRange,
+  now: Date,
+  kind: "coverLists" | "coverFigures" = "coverLists",
+): SafeHtml | null {
+  const window = dayWindow(range, now);
+  if (window.due === 0) return null;
+  const lastDay = dayIso(new Date(Date.parse(`${window.to}T00:00:00Z`) - DAY_MS));
+  const rangeLast = dayIso(new Date(range.end.getTime() - 1));
+  if (lastDay >= rangeLast) return null;
+  return html`<p class="coverage">${plain(kind)}: ${daySpan(window.from, lastDay)}</p>
+`;
+}
+
 interface Section {
   readonly markup: SafeHtml;
   readonly estimate: boolean;
@@ -220,12 +240,21 @@ function pageChanges(
   };
 }
 
+/** R98: a list whose title is the selected tab's label has no heading repeating it. */
+function headingOf(view: View, selected: string | undefined): SafeHtml | null {
+  return view.title === selected
+    ? null
+    : html`<h2>${view.title}</h2>
+`;
+}
+
 function buildView(
   store: ReportingStore,
   site: string,
   view: View,
   window: { from: string; to: string; due: number },
   range: ResolvedRange,
+  selected: string | undefined,
   pathLink?: (path: string) => string,
 ): Section {
   const result: BreakdownResult = store.breakdown(site, window.from, window.to, view.spec);
@@ -245,8 +274,7 @@ function buildView(
     return {
       estimate: false,
       markup: html`<section id="${view.id}">
-<h2>${view.title}</h2>
-${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
+${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     };
   }
   if (view.edgeDataset !== null && !hasEdge && unavailable(view.edgeDataset)) {
@@ -312,8 +340,7 @@ ${rows}${other}</tbody>
   return {
     estimate: estimate || (listed && (changes?.estimate ?? false)),
     markup: html`<section id="${view.id}">
-<h2>${view.title}</h2>
-${notes.map((n) => html`<p>${n}</p>\n`)}${
+${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}${
   listed
     ? html`${explain === null ? null : html`${explain}\n`}${table}`
     : html`<p>${NO_DATA_NOTE}</p>\n`
@@ -329,18 +356,24 @@ export function renderBreakdowns(
   now: Date,
   ids: readonly BreakdownId[],
   pathLink?: (path: string) => string,
+  selected?: string,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const window = dayWindow(range, now);
   const summed =
     window.due === 0
       ? "No whole UTC day of this range has ended yet, so the lists below hold no figures."
-      : `The lists below add up whole UTC days, ${window.from} up to, not including, ${window.to}.`;
+      : null;
   const built = VIEWS.filter((view) => ids.includes(view.id)).map((view) =>
-    buildView(store, site, view, window, range, pathLink),
+    buildView(store, site, view, window, range, selected, pathLink),
   );
   return {
     estimate: built.some((b) => b.estimate),
-    markup: html`<p>${summed}</p>
+    markup: html`${
+      summed === null
+        ? null
+        : html`<p>${summed}</p>
+`
+    }
 ${built.map((b) => html`${b.markup}\n`)}`,
   };
 }

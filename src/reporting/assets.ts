@@ -83,6 +83,8 @@ main > p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
 main > p.dates { min-height: 59px; }
 @media (min-width: 360px) { main > p.dates { min-height: 39px; } }
 @media (min-width: 700px) { main > p.dates { min-height: 20px; } }
+/* R96, R140: a date or a time never breaks across lines; the line wraps between dates. */
+time { white-space: nowrap; }
 main > section ~ p { margin-top: 24px; }
 main > section ~ p + p { margin-top: 4px; }
 
@@ -359,6 +361,8 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
   const left = +svg.dataset.plotLeft;
   const width = +svg.dataset.plotWidth;
   const last = rows.length - 1;
+  /* The readout as served, kept as nodes and put back as nodes. */
+  const served = Array.from(readout.childNodes).map((node) => node.cloneNode(true));
   let at = -1;
   const read = (row) => {
     const cells = row.querySelectorAll("td");
@@ -384,7 +388,7 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
   };
   const restore = () => {
     at = -1;
-    readout.textContent = readout.dataset.served;
+    readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
     guide.setAttribute("display", "none");
   };
   const point = (event) => {
