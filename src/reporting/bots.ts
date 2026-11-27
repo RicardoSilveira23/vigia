@@ -19,8 +19,6 @@ export const NO_BLOCKED_NOTE = "No requests stopped by security rules are stored
 export const NO_USER_AGENTS_NOTE = "No names given by visitors are stored for this range.";
 export const NO_USER_AGENT = "(empty)";
 
-const _byte = (x: string, y: string) => Buffer.compare(Buffer.from(x), Buffer.from(y));
-
 /** R41: a share carries the same marks as the counts it is made of. */
 export function percent(part: number, whole: number, estimate = false, partial = false): string {
   if (whole === 0) return "n/a";

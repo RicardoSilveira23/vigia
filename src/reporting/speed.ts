@@ -119,8 +119,6 @@ export const METRICS: readonly Metric[] = [
   },
 ];
 
-const _percentage = (v: number) => `${v.toFixed(1)}%`;
-
 /**
  * R42: whether the last successful vitals run recorded one metric as not provided: for every site
  * ("LCP unavailable: ..."), for this site ("<site>: LCP, INP, CLS unavailable (...)"), or the whole

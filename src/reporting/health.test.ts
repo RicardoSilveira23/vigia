@@ -1,12 +1,19 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { isPlanRefusal } from "../collection/limits";
 import { NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
-import { rateChecks } from "./checks";
+import { type CheckId, type RangeFigures, rateChecks } from "./checks";
 import { NOT_DUE_NOTE } from "./errors";
 import { healthCards } from "./health";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
-import { seedBreakdown, seedRules, seedStatuses, seedVitals, seedWatched } from "./seed";
+import {
+  seedBreakdown,
+  seedRules,
+  seedStatuses,
+  seedVitals,
+  seedWatched,
+  statusDays,
+} from "./seed";
 import { type Fixture, fixture, getTabs, refusedReason } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z; the days due of the default range are 2023-12-17
@@ -160,6 +167,104 @@ describe("the served Health tab", () => {
     expect(list(body, "Paths with server errors")).toContain(`/y${ESCAPED}`);
   });
 
+  test("R41: a sampled day and a sampled list are marked as estimates", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO, sampledDays: ["2024-01-05"] });
+    seedBreakdown(fx.store, {
+      site: SITE,
+      breakdown: "path_404",
+      from: FROM,
+      to: TO,
+      values: [{ value: "/a", perDay: 2 }],
+      sampled: true,
+    });
+    const body = await health();
+    const errors = section(body, "errors");
+    expect(errors.match(/class="bar seg c2xx estimate"/g)).toHaveLength(1);
+    expect(errors).toMatch(/data-label="[^"]*5 Jan[^"]*\(estimate\)/);
+    expect(rowTexts(list(body, "Paths not found"))[0]).toStartWith("/a ~");
+    expect(rowTexts(list(body, "Paths not found"))[0]).toEndWith("(estimate)");
+    expect(body).toContain("Estimates are marked");
+  });
+
+  test("R39: a missing day is a gap in the chart and a day that is not complete makes the list partial", async () => {
+    const seed = { site: SITE, from: FROM, to: TO, missingDays: ["2024-01-10"] };
+    seedStatuses(fx.store, seed);
+    seedBreakdown(fx.store, {
+      site: SITE,
+      breakdown: "path_404",
+      from: FROM,
+      to: TO,
+      values: [{ value: "/a", perDay: 2 }],
+      incompleteDays: ["2024-01-10"],
+    });
+    const body = await health();
+    expect(section(body, "errors").match(/class="bar seg c2xx"/g)).toHaveLength(
+      statusDays(seed).length,
+    );
+    expect(rowTexts(list(body, "Paths not found"))[0]).toEndWith("(partial)");
+  });
+
+  test("R31: a range of 180 days is one bar per day and one of 181 days is one bar per month", async () => {
+    seedStatuses(fx.store, { site: SITE, from: new Date("2023-06-01T00:00:00Z"), to: TO });
+    const bars = async (from: string) =>
+      section(
+        await health(`/site/${SITE}?range=custom&from=${from}&to=2024-01-13`),
+        "errors",
+      ).match(/class="bar seg c2xx[ "]/g)?.length;
+    expect(await bars("2023-07-18")).toBe(180);
+    expect(await bars("2023-07-17")).toBe(7);
+  });
+
+  test("R35: requests outside the four classes are drawn as other and named in the legend", async () => {
+    seedStatuses(fx.store, {
+      site: SITE,
+      from: FROM,
+      to: TO,
+      extraRows: [{ value: "101", requests: 8 }],
+    });
+    const errors = section(await health(), "errors");
+    expect(errors).toContain('class="bar seg cother"');
+    expect(errors).toContain('<li><span class="dot cother"></span>Other</li>');
+    seedStatuses(fx.store, { site: "blog.example.com", from: FROM, to: TO });
+    const plain = section(await health("/site/blog.example.com"), "errors");
+    expect(plain).not.toContain('class="dot cother"');
+  });
+
+  test("R42: a refused metric says so in its own block and the others keep their line", async () => {
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["inp"] });
+    fx.run({ dataset: "browser_vitals", reason: "INP unavailable: field not offered" });
+    const blocks = section(await health(), "speed")
+      .split('<div class="hl-vital">')
+      .slice(1);
+    expect(blocks.map((b) => b.includes(UNAVAILABLE_NOTE))).toEqual([false, true, false]);
+    expect(blocks.filter((b) => b.includes("<svg"))).toHaveLength(2);
+  });
+
+  test("R42: when every metric is refused the section says the plan does not provide them", async () => {
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["lcp", "inp", "cls"] });
+    fx.run({
+      dataset: "browser_vitals",
+      reason: `${SITE}: LCP, INP, CLS unavailable (no access)`,
+    });
+    const speed = section(await health(), "speed");
+    expect(speed).toContain(UNAVAILABLE_NOTE);
+    expect(speed).not.toContain("hl-vital");
+  });
+
+  test("R52: a hostile watched label and pattern are text in the served table", async () => {
+    seedWatched(fx.store, { site: SITE, pattern: "/feed", from: FROM, to: TO });
+    const hostile = `/x${SCRIPTY}`;
+    seedWatched(fx.store, { site: SITE, pattern: hostile, from: FROM, to: TO });
+    const body = await health(`/site/${SITE}`, [
+      { site: SITE, path: "/feed", label: `Feed ${SCRIPTY}` },
+      { site: SITE, path: hostile, label: "Hostile" },
+    ]);
+    const watched = section(body, "watched");
+    expect(watched).toContain(`Feed ${ESCAPED}`);
+    expect(watched).toContain(`title="/x${ESCAPED}"`);
+    expect(body).not.toMatch(/<script(?![^>]* src=)/);
+  });
+
   test("R36: nothing stored reads as no data in the blocked list", async () => {
     expect(section(await health(), "blocked")).toContain(NO_DATA_NOTE);
   });
@@ -218,6 +323,87 @@ describe("the figure of a card", () => {
         (c) => [c.id, c],
       ),
     );
+
+  const PER = 1_000_000;
+  const empty: RangeFigures = {
+    status: null,
+    blocked: null,
+    speed: null,
+    cache: null,
+    collection: { missing: 0, first: null },
+  };
+  /** The figures that give one check the value alone (a share in percent, or a median). */
+  const figuresFor = (id: CheckId, value: number): RangeFigures => {
+    const n = (value / 100) * PER;
+    switch (id) {
+      case "errors":
+        return {
+          ...empty,
+          status: { days: [{ day: "2000-01-01", requests: PER, serverErrors: n }] },
+        };
+      case "notFound":
+        return { ...empty, notFound: { requests: PER, notFoundCount: n } };
+      case "blocked":
+        return { ...empty, blocked: { requests: PER, blocked: n } };
+      case "cache":
+        return { ...empty, cache: { requests: PER, cached: n } };
+      case "speed":
+        return { ...empty, speed: { median: value } };
+      case "responsiveness":
+        return { ...empty, inp: { median: value } };
+      default:
+        return { ...empty, cls: { median: value } };
+    }
+  };
+  const cardOf = (id: CheckId, value: number) => {
+    const figures = figuresFor(id, value);
+    const checks = rateChecks(figures);
+    return {
+      card: healthCards({} as ReportingStore, SITE, range, new Date(), figures, checks).find(
+        (c) => c.id === id,
+      ),
+      own: checks.find((c) => c.id === id)?.rating,
+    };
+  };
+  const ratingOf = (id: CheckId, value: number) =>
+    rateChecks(figuresFor(id, value)).find((c) => c.id === id)?.rating;
+
+  test("R166: the value a card shows, rated again with the same thresholds, gives the card's own state", () => {
+    const limits: Record<string, number[]> = {
+      notFound: [2, 5],
+      errors: [0.4, 1],
+      blocked: [5],
+      cache: [45],
+      speed: [2.5, 4],
+      responsiveness: [200, 500],
+      visualStability: [0.1, 0.25],
+    };
+    const offsets = [-0.05, -0.02, -0.005, -0.001, -0.0001, 0, 0.0001, 0.001, 0.005, 0.02, 0.05];
+    let checked = 0;
+    for (const [id, edges] of Object.entries(limits)) {
+      for (const edge of edges) {
+        for (const r of offsets) {
+          const value = edge * (1 + r);
+          const { card, own } = cardOf(id as CheckId, value);
+          expect(card?.rating).toBe(own);
+          const shown = Number.parseFloat(card?.value ?? "");
+          expect(`${id} ${value} shows ${card?.value}: ${ratingOf(id as CheckId, shown)}`).toBe(
+            `${id} ${value} shows ${card?.value}: ${own}`,
+          );
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(12 * 11);
+  });
+
+  test("R166: the examples of the rounding", () => {
+    expect(cardOf("notFound", 1.96).card?.value).toBe("1.9%");
+    expect(cardOf("notFound", 4.96).card?.value).toBe("4.9%");
+    expect(cardOf("errors", 0.39).card?.value).toBe("0.3%");
+    expect(cardOf("errors", 0.96).card?.value).toBe("0.9%");
+    expect(cardOf("speed", 2.54).card?.value).toBe("2.6 s");
+  });
 
   test("R166: a Warning card never shows a value on the Good side of its limit", () => {
     const base = { status: null, blocked: null, collection: { missing: 0, first: null } };

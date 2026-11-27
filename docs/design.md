@@ -238,7 +238,7 @@ the mark and the switcher, no range.
 - The reading line names the peak. With script it shows the bucket under the pointer, its value
   and the value of the same bucket before (R160), with a marker on each drawn series.
 - The hours grid shows visits by weekday and UTC hour, 7 by 24 cells in the five hours steps.
-- Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2`.
+- Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2` (`muted` on Health, where `c3xx` takes the board's `line2` value).
   The legend names each class; good is a circle, warning a triangle, bad a square (R139).
 
 ### Marks for missing and partial data

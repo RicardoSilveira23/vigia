@@ -18,6 +18,7 @@ import {
   notMeasuredReason,
   type RangeFigures,
   type Rating,
+  rateChecks,
   THRESHOLDS,
 } from "./checks";
 import { daySpan, formatDayShort, timeAs } from "./dates";
@@ -156,16 +157,50 @@ function withEarlier(words: string, earlier: number | null): string {
   return `${words}, ${before > now ? "down" : "up"} from ${before.toLocaleString("en-US")}`;
 }
 
+/** The rating a figure of the check would get: the check's own rater, fed the figure alone. */
+function stateAt(id: CheckId, value: number): Rating {
+  const per = 1_000_000;
+  const empty: RangeFigures = {
+    status: null,
+    blocked: null,
+    speed: null,
+    cache: null,
+    collection: { missing: 0, first: null },
+  };
+  const figures: RangeFigures =
+    id === "errors"
+      ? {
+          ...empty,
+          status: {
+            days: [{ day: "2000-01-01", requests: per, serverErrors: (value / 100) * per }],
+          },
+        }
+      : id === "notFound"
+        ? { ...empty, notFound: { requests: per, notFoundCount: (value / 100) * per } }
+        : id === "blocked"
+          ? { ...empty, blocked: { requests: per, blocked: (value / 100) * per } }
+          : id === "cache"
+            ? { ...empty, cache: { requests: per, cached: (value / 100) * per } }
+            : id === "speed"
+              ? { ...empty, speed: { median: value } }
+              : id === "responsiveness"
+                ? { ...empty, inp: { median: value } }
+                : { ...empty, cls: { median: value } };
+  return rateChecks(figures).find((c) => c.id === id)?.rating ?? "none";
+}
+
 /**
- * A figure to `digits` decimals. A card that is not Good never shows a value on the Good side of its
- * limit: the figure is rounded away from Good (up where Good is low, down where Good is high).
+ * A figure to `digits` decimals, such that rated again with the same thresholds it gives the card's
+ * own state: the nearest rounding when that holds, else the one that stays inside the band.
  */
-export function displayed(value: number, digits: number, good: boolean, goodIsLow = true): number {
+export function displayed(id: CheckId, value: number, digits: number, rating: Rating): number {
   const scale = 10 ** digits;
-  if (good) return Math.round(value * scale) / scale;
-  return goodIsLow
-    ? Math.ceil(value * scale - 1e-9) / scale
-    : Math.floor(value * scale + 1e-9) / scale;
+  const candidates = [
+    Math.round(value * scale) / scale,
+    Math.floor(value * scale + 1e-9) / scale,
+    Math.ceil(value * scale - 1e-9) / scale,
+  ].sort((x, y) => Math.abs(x - value) - Math.abs(y - value));
+  return candidates.find((c) => stateAt(id, c) === rating) ?? candidates[0] ?? value;
 }
 
 function cardOf(
@@ -198,19 +233,20 @@ function cardOf(
   switch (spec.id) {
     case "notFound":
       return make(
-        `${displayed(share ?? 0, 1, good).toFixed(1)}%`,
+        `${displayed(spec.id, share ?? 0, 1, check.rating).toFixed(1)}%`,
         `${capital(withEarlier(words ?? "none", earlier.notFound))}.`,
       );
     case "errors":
       return make(
-        share === null ? check.figure : `${displayed(share, 1, good).toFixed(1)}%`,
+        share === null ? check.figure : `${displayed(spec.id, share, 1, check.rating).toFixed(1)}%`,
         `${capital(withEarlier(words ?? "none", earlier.errors))}.`,
       );
     case "speed": {
       const v = displayed(
+        spec.id,
         figures.speed === null || figures.speed === "unavailable" ? 0 : figures.speed.median,
         1,
-        good,
+        check.rating,
       );
       return make(
         `${v.toFixed(1)} s`,
@@ -219,21 +255,23 @@ function cardOf(
     }
     case "responsiveness": {
       const v = displayed(
+        spec.id,
         figures.inp === undefined || figures.inp === null || figures.inp === "unavailable"
           ? 0
           : figures.inp.median,
         0,
-        good,
+        check.rating,
       );
       return make(`${v} ms`, `Clicks and taps answer within ${v} ms for 3 in 4.`);
     }
     case "visualStability": {
       const v = displayed(
+        spec.id,
         figures.cls === undefined || figures.cls === null || figures.cls === "unavailable"
           ? 0
           : figures.cls.median,
         2,
-        good,
+        check.rating,
       );
       return make(
         v.toFixed(2),
@@ -244,12 +282,12 @@ function cardOf(
     }
     case "cache":
       return make(
-        `${displayed(share ?? 0, 0, good, false)}%`,
+        `${displayed(spec.id, share ?? 0, 0, check.rating)}%`,
         `Cloudflare answers ${words ?? "none"} itself.`,
       );
     case "blocked":
       return make(
-        `${displayed(share ?? 0, 1, good).toFixed(1)}%`,
+        `${displayed(spec.id, share ?? 0, 1, check.rating).toFixed(1)}%`,
         words === "none" ? "None were stopped." : `${capital(words ?? "none")} were stopped.`,
       );
     default:
