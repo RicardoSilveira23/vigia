@@ -8,7 +8,6 @@ import { renderChange } from "./change-mark";
 import {
   type ClassPoints,
   renderClassTable,
-  renderLegend,
   renderStackedChart,
   STATUS_CLASSES,
   statusLabel,
@@ -22,7 +21,7 @@ import {
   serverErrorShare,
   THRESHOLDS,
 } from "./checks";
-import { daySpan, timeAs } from "./dates";
+import { daySpan, formatDayShort, timeAs } from "./dates";
 import { dueEnd } from "./due";
 import { emptyNote, NOT_DUE_NOTE, type Section, statusPoints } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -301,6 +300,29 @@ function empty(note: string): SafeHtml {
 `;
 }
 
+/** The chart's markup with its drawing stretched to the height of its box (the board's 200 px); it is the chart's own escaped output, nothing new is trusted. */
+function stretched(chart: SafeHtml): SafeHtml {
+  const markup = String(chart).replace(
+    /(<svg role="img" [^>]*viewBox="[^"]*")/,
+    '$1 preserveAspectRatio="none"',
+  );
+  return html(Object.assign([markup], { raw: [markup] }) as unknown as TemplateStringsArray);
+}
+
+/** The legend of the chart as on the board: a circle, a short bar, a triangle and a square, each in its class colour. */
+function answersLegend(other: boolean): SafeHtml {
+  const item = (shape: SafeHtml, label: string) =>
+    html`<li><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">${shape}</svg>${label}</li>
+`;
+  return html`<ul class="legend">
+${item(html`<circle class="hl-k-c2xx" cx="5" cy="5" r="4"/>`, "Successful (2xx)")}${item(html`<rect class="hl-k-c3xx" x="1" y="3.5" width="8" height="3"/>`, "Redirected (3xx)")}${item(html`<path class="hl-k-c4xx" d="M5 1l4.2 8H.8z"/>`, "Not found and other client errors (4xx)")}${item(html`<rect class="hl-k-c5xx" x="1" y="1" width="8" height="8"/>`, "Server errors (5xx)")}${
+  other
+    ? html`<li><span class="dot cother"></span>${statusLabel("other")}</li>
+`
+    : null
+}</ul>`;
+}
+
 function answersPerDay(
   store: ReportingStore,
   site: string,
@@ -324,6 +346,12 @@ ${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
     };
   }
   const points: ClassPoints = statusPoints(rows, range, now);
+  // The date ticks under the axis read "27 Oct", without the weekday.
+  const ticked = (list: readonly Point[]) =>
+    resolution === "day" ? list.map((p) => ({ ...p, tick: formatDayShort(p.key) })) : list;
+  const tickedPoints = Object.fromEntries(
+    STATUS_CLASSES.map((c) => [c, ticked(points[c])]),
+  ) as unknown as ClassPoints;
   // The latest bucket with figures, as the reading until the pointer reads another.
   const heads = points["2xx"];
   let at = heads.length - 1;
@@ -335,12 +363,14 @@ ${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
     head === undefined || head.value === null
       ? html`No data in this range`
       : html`${timeAs(head.key, head.label)}: ${formatNumber(total)} requests, ${formatNumber(sum("4xx"))} client errors, ${formatNumber(sum("5xx"))} server errors`;
-  const classes = STATUS_CLASSES.filter((c) => c !== "other" || rows.some((r) => r.sOther > 0));
-  const chart = renderStackedChart({
-    title: `Requests by outcome, ${site}, per ${noun}`,
-    description: `Stacked bar chart of requests by outcome for ${site}, one bar per ${noun}. The same figures follow as a table.`,
-    points,
-  });
+  const other = rows.some((r) => r.sOther > 0);
+  const chart = stretched(
+    renderStackedChart({
+      title: `Requests by outcome, ${site}, per ${noun}`,
+      description: `Stacked bar chart of requests by outcome for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+      points: tickedPoints,
+    }),
+  );
   return {
     estimate: rows.some((r) => r.sampled),
     markup: card(
@@ -349,7 +379,7 @@ ${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
       html`<div class="chart-card hl-chart">
 <div class="hl-head">${heading}<p class="chart-readout" aria-live="polite">${readout}</p></div>
 ${chart}
-${renderLegend(classes.map((c) => ({ cls: `c${c}`, label: statusLabel(c) })))}
+${answersLegend(other)}
 <details class="visually-hidden">
 <summary>Figures</summary>
 ${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodHead(resolution), points })}

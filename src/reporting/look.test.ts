@@ -93,10 +93,10 @@ hours2 f5dcb5 3d3020
 hours3 e9b46a 6b5023
 hours4 d98d2a b07f2c
 hours5 c26a00 f2b33d
-c2xx 157a4c 4cc38a
-c3xx 8c94a1 6c7584
-c4xx a35a00 f0a53e
-c5xx bf2f2a f26b63`;
+c2xx 6fb894 3f9a6e
+c3xx c6ccd5 3b4452
+c4xx e0a24a c4862e
+c5xx bf2f2a e0544c`;
 const LIGHT = {} as Record<Token, string>;
 const DARK = {} as Record<Token, string>;
 for (const line of ROWS.trim().split("\n")) {
@@ -489,6 +489,18 @@ describe("states on served pages", () => {
       const markup = section.exec(body)?.[0] ?? "";
       const legend = /<ul class="legend">[\s\S]*?<\/ul>/.exec(markup)?.[0] ?? "";
       expect(legend).not.toBe("");
+      if (markup.includes('id="errors"')) {
+        // R74 (amended by I6): the Health chart's legend has the board's four shapes in the class colours, each with its word.
+        for (const [shape, cls, word] of [
+          ["circle", "hl-k-c2xx", "Successful \\(2xx\\)"],
+          ["rect", "hl-k-c3xx", "Redirected \\(3xx\\)"],
+          ["path", "hl-k-c4xx", "Not found and other client errors \\(4xx\\)"],
+          ["rect", "hl-k-c5xx", "Server errors \\(5xx\\)"],
+        ] as const) {
+          expect(legend).toMatch(new RegExp(`<${shape} class="${cls}"[^>]*/></svg>${word}</li>`));
+        }
+        continue;
+      }
       // Good, warning and bad each carry their shape and a visible word.
       expect(legend).toMatch(
         /<svg class="state good"[^>]*><circle[^>]*\/><\/svg>(OK \(2xx\)|successful)<\/li>/,

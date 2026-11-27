@@ -82,10 +82,10 @@ mark 3:1. The accent is never a text colour.
 | hours3   | `#e9b46a` | `#6b5023` | hours grid, step 3                                  |
 | hours4   | `#d98d2a` | `#b07f2c` | hours grid, step 4                                  |
 | hours5   | `#c26a00` | `#f2b33d` | hours grid, top step                                |
-| c2xx     | `#157a4c` | `#4cc38a` | answers 200 to 299, with a circle                   |
-| c3xx     | `#8c94a1` | `#6c7584` | answers 300 to 399                                  |
-| c4xx     | `#a35a00` | `#f0a53e` | answers 400 to 499, with a triangle                 |
-| c5xx     | `#bf2f2a` | `#f26b63` | answers 500 to 599, with a square                   |
+| c2xx     | `#6fb894` | `#3f9a6e` | answers 200 to 299, with a circle                   |
+| c3xx     | `#c6ccd5` | `#3b4452` | answers 300 to 399                                  |
+| c4xx     | `#e0a24a` | `#c4862e` | answers 400 to 499, with a triangle                 |
+| c5xx     | `#bf2f2a` | `#e0544c` | answers 500 to 599, with a square                   |
 
 The share and hours steps are the one exception to 3:1: they differ in lightness, not hue alone,
 and each share and cell is also given as text (a legend percentage, a cell reading), so a step is

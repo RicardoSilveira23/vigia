@@ -75,9 +75,9 @@ export const LIGHT: Record<TokenName, string> = {
   hours3: "#e9b46a",
   hours4: "#d98d2a",
   hours5: "#c26a00",
-  c2xx: "#157a4c",
-  c3xx: "#8c94a1",
-  c4xx: "#a35a00",
+  c2xx: "#6fb894",
+  c3xx: "#c6ccd5",
+  c4xx: "#e0a24a",
   c5xx: "#bf2f2a",
 };
 
@@ -114,10 +114,10 @@ export const DARK: Record<TokenName, string> = {
   hours3: "#6b5023",
   hours4: "#b07f2c",
   hours5: "#f2b33d",
-  c2xx: "#4cc38a",
-  c3xx: "#6c7584",
-  c4xx: "#f0a53e",
-  c5xx: "#f26b63",
+  c2xx: "#3f9a6e",
+  c3xx: "#3b4452",
+  c4xx: "#c4862e",
+  c5xx: "#e0544c",
 };
 
 /** The declarations of one scheme, one per line, at the given indent. */

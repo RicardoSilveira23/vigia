@@ -371,7 +371,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-unit { color: var(--muted); font-size: 13px; font-weight: 400; }
 .hl-bold { font-weight: 600; }
 .hl-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
-.hl .hl-check { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; transition: background-color 120ms; }
+.hl .hl-check { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; transition: background-color 120ms; }
 .hl .hl-check:hover { background: var(--hover); }
 .hl .hl-check.hl-warn { border-color: var(--warnline); }
 .hl .hl-check.hl-bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
@@ -390,7 +390,14 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
 .hl .hl-chart { margin: 0; padding: 0; background: none; border: 0; }
 .hl .hl-chart .chart-readout { height: auto; margin: 0; overflow: visible; color: var(--text); font-size: 14px; line-height: 1.45; white-space: normal; }
-.hl .hl-chart .y-axis { display: none; }
+.hl .hl-chart .y-axis, .hl .hl-chart .grid, .hl .hl-chart .read { display: none; }
+.hl .hl-chart .plot > svg { width: 100%; height: 200px; }
+.hl .hl-chart .axis line { stroke: var(--line2); vector-effect: non-scaling-stroke; }
+.hl .hl-chart .x-axis { color: var(--muted); font-size: 12px; }
+.hl-k-c2xx { fill: var(--c2xx); }
+.hl-k-c3xx { fill: var(--c3xx); }
+.hl-k-c4xx { fill: var(--c4xx); }
+.hl-k-c5xx { fill: var(--c5xx); }
 .hl .hl-chart .chart { grid-template-columns: minmax(0, 1fr); }
 .hl .hl-chart .plot, .hl .hl-chart .x-axis { grid-column: 1; }
 .hl .hl-chart .legend { min-height: 0; margin: 8px 0 0; }
