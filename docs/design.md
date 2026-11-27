@@ -197,11 +197,22 @@ days marked (R121, R122).
 ### Health
 
 One card per check: state, plain name, term in brackets, value and the count in a round base
-(R137), each a link to its section (R166); as many across as fit, one column below 700 px. Then,
-in this order (R167): answers per day by status class; paths not found; paths with server errors;
-speed (LCP, INP and CLS, each with the line where Good ends); blocked or challenged requests by
-rule, with the client-class shares as one line under the list; the most frequent user agents;
-data served with the cache share; watched paths.
+(R137), each a link to its section (R166); as many across as fit, one column below 700 px. The
+cards, in order: pages not found, server errors, loading speed (LCP), responsiveness (INP), layout
+shift (CLS), served from cache, blocked or challenged, watched paths. Data collection stays a
+rated check for the banner, the tab mark and the status page, with no card here.
+
+Thresholds added in v1.2, beside those of the checks table:
+
+- Pages not found, share of requests with status 404: Warning from 2%, Bad from 5%.
+- Responsiveness (INP): Good up to 200 ms, Warning to 500 ms, Bad above.
+- Layout shift (CLS): Good up to 0.1, Warning to 0.25, Bad above.
+- Watched paths: each path's server-error share is rated with the server-error thresholds; the
+  card takes the worst path.
+
+Then, in this order (R167): answers per day by status class; paths not found; paths with server
+errors; speed (LCP, INP and CLS, each with the line where Good ends); blocked or challenged
+requests by rule; the most frequent user agents; data served with the cache share; watched paths.
 
 ### Status
 
