@@ -66,10 +66,17 @@ and `none`, and `hit` counts as cached. Per-site hourly data goes back 31 days; 
 | Cache status           | `cacheStatus`                                             | `http-cache-status`    |
 | User agent             | `userAgent` (full string)                                 | `http-user-agents`     |
 
-Also available, not required: `userAgentBrowser`, `userAgentOS`, `clientDeviceType`,
-`verifiedBotCategory`, `edgeResponseContentTypeName` (`http-content-types`). Referrer hosts come
-only from browser analytics (R8). `clientIP` and `clientRequestQuery` exist and are never
-requested (R18).
+**R131 device classes and browser families.** Same dataset, host filter and page-view filter as
+the path breakdown, under the same cap and "other" row: `clientDeviceType` stored as
+`device_type` (`http-device-types`) and `userAgentBrowser` stored as `browser_family`
+(`http-browser-families`). Both fields are in the zone's field list; the two queries were not
+probed, and their fixtures are made up, not recordings. Values are stored as Cloudflare reports
+them. If Cloudflare rejects either field, that dataset fails visibly in the run log and nothing
+else is affected (R132).
+
+Also available, not required: `userAgentOS`, `verifiedBotCategory`, `edgeResponseContentTypeName`
+(`http-content-types`). Referrer hosts come only from browser analytics (R8). `clientIP` and
+`clientRequestQuery` exist and are never requested (R18).
 
 **R5 cap.** No API support needed: `limit: 200` with `orderBy: [count_DESC]`, and "other" is the
 day's total from R3 minus the sum of the 200 rows.

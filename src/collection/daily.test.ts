@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DAILY_DATASETS, SPECS } from "./daily";
+import { DAILY_DATASETS, queriesOf, SPECS } from "./daily";
 import { DATASETS, type Dataset, runDatasets } from "./datasets";
 import { FakeClock } from "./fakes";
 import { openStore, STORE_FILE, type Store, type StoredDailyRow } from "./store";
@@ -84,10 +84,12 @@ const BREAKDOWNS: readonly (readonly [string, string, string])[] = [
   ["daily_user_agents", "user_agent", "DailyUserAgents"],
   ["daily_paths_404", "path_404", "DailyPaths404"],
   ["daily_paths_5xx", "path_5xx", "DailyPaths5xx"],
+  ["daily_device_types", "device_type", "DailyDeviceTypes"],
+  ["daily_browser_families", "browser_family", "DailyBrowserFamilies"],
 ];
 
 describe("registration", () => {
-  test("R4: the seven daily datasets are registered with the run, after the hourly one and before the security and browser ones, the watched paths and the zone series last", () => {
+  test("R4: the nine daily datasets are registered with the run, after the hourly one and before the security and browser ones, the watched paths and the zone series last", () => {
     expect(DATASETS.map((d) => d.name)).toEqual([
       "hourly_totals",
       ...BREAKDOWNS.map(([name]) => name),
@@ -317,7 +319,11 @@ describe("unavailable fields and malformed answers", () => {
     const outcomes = await setup({
       missingFields: ["dimensions_edgeResponseContentTypeName"],
     }).run();
-    expect(outcomes.filter((o) => !o.result.ok).map((o) => o.dataset)).toEqual(["daily_paths"]);
+    expect(outcomes.filter((o) => !o.result.ok).map((o) => o.dataset)).toEqual([
+      "daily_paths",
+      "daily_device_types",
+      "daily_browser_families",
+    ]);
   });
 
   test("R16: a negative count discards the whole answer, so no row of the dataset is written", async () => {
@@ -507,4 +513,118 @@ describe("catch-up and re-fetch", () => {
     await run([dataset("daily_countries")]);
     expect(store.readDaily()).toEqual(after);
   });
+});
+
+describe("device classes and browser families", () => {
+  const FIXTURES = join(import.meta.dir, "../../tests/fixtures/cloudflare");
+  const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+  const NEW: readonly (readonly [string, string, string, string])[] = [
+    ["daily_device_types", "device_type", "DailyDeviceTypes", "http-device-types"],
+    ["daily_browser_families", "browser_family", "DailyBrowserFamilies", "http-browser-families"],
+  ];
+  const specOf = (name: string) => {
+    const found = SPECS.find((s) => s.dataset === name);
+    if (found === undefined) throw new Error(`no spec ${name}`);
+    return found;
+  };
+
+  test("R131: page views by device class and by browser family are stored per site and day under the daily breakdown's rules", async () => {
+    // Values as the fake holds them, for every site and day, with the day's total on the marker.
+    const plain = setup();
+    await plain.run(NEW.map(([name]) => dataset(name)));
+    for (const [, breakdown, operation] of NEW) {
+      for (const site of SITES) {
+        for (const start of [YESTERDAY, TODAY]) {
+          const day = new Date(start).toISOString().slice(0, 10);
+          const rows = stored(breakdown, site, day);
+          const expected = held(operation, site, start);
+          expect(expected.length).toBeGreaterThan(0);
+          expect(rows.some((r) => r.other)).toBe(false);
+          expect(rows.map((r) => [r.value, r.requests]).sort()).toEqual([...expected].sort());
+          const marker = store
+            .readDaily()
+            .days.find((d) => d.site === site && d.day === day && d.breakdown === breakdown);
+          expect(marker?.total).toBe(sum(rows));
+        }
+      }
+      const days = store.readDaily().days.filter((d) => d.breakdown === breakdown);
+      expect(days).toHaveLength(ALL_DAYS * SITES.length);
+    }
+    // Page views only, per host, with the same filter on the totals query.
+    for (const [, , operation] of NEW) {
+      const calls = plain.calls.filter((c) => c.operation.startsWith(operation));
+      expect(calls.some((c) => c.operation === `${operation}Totals`)).toBe(true);
+      for (const call of calls) {
+        expect(call.query).toContain('edgeResponseContentTypeName: "html"');
+        expect(call.query).toContain("edgeResponseStatus_geq: 200");
+        expect(call.query).toContain("edgeResponseStatus_lt: 300");
+      }
+    }
+  });
+
+  test("R131: the cap keeps 200 values and an other row, and a sampled answer is marked", async () => {
+    const options: CloudflareOptions = { daily: { distinct: 250, sampleInterval: 2 } };
+    await setup(options).run(NEW.map(([name]) => dataset(name)));
+    for (const [, breakdown, operation] of NEW) {
+      for (const site of SITES) {
+        const rows = stored(breakdown, site, "2024-01-14");
+        const total = sum(
+          dailyGroups(operation, site, YESTERDAY, TODAY, options.daily).map((s) => ({
+            requests: s.count,
+          })),
+        );
+        expect(rows.filter((r) => !r.other)).toHaveLength(200);
+        expect(rows.filter((r) => r.other)).toHaveLength(1);
+        expect(sum(rows)).toBe(total);
+        expect(rows.every((r) => r.sampled)).toBe(true);
+      }
+    }
+  });
+
+  test("R131: the queries are the ones in the fixtures, and the fixtures parse", () => {
+    for (const [name, , operation, fixture] of NEW) {
+      const [breakdown] = queriesOf(specOf(name));
+      expect(squash(breakdown ?? "")).toBe(
+        squash(readFileSync(join(FIXTURES, `${fixture}.graphql`), "utf8")),
+      );
+      expect(breakdown).toContain(`query ${operation}(`);
+      const body = JSON.parse(readFileSync(join(FIXTURES, `${fixture}.json`), "utf8"));
+      const groups = body.data.viewer.zones[0].t as { dimensions: Record<string, unknown> }[];
+      expect(groups.length).toBeGreaterThan(0);
+      for (const g of groups) expect(Object.keys(g.dimensions)).toEqual([specOf(name).dimension]);
+    }
+  });
+
+  test("R18: neither query asks for an address, a query string or the full user agent", () => {
+    for (const [name] of NEW) {
+      for (const query of queriesOf(specOf(name))) {
+        const words = query.split(/\W+/);
+        expect(words).not.toContain("userAgent");
+        expect(query).not.toMatch(/clientIP|clientRequestQuery|referer|referrer/i);
+      }
+    }
+  });
+
+  for (const [rejected, failed, lost] of [
+    ["clientDeviceType", "daily_device_types", "device_type"],
+    ["userAgentBrowser", "daily_browser_families", "browser_family"],
+  ] as const) {
+    test(`R132: a rejected device or browser query fails alone and is named (${rejected})`, async () => {
+      const { run } = setup({ daily: { rejectFields: [rejected] } });
+      const outcomes = await run(DATASETS);
+      expect(outcomes.filter((o) => !o.result.ok).map((o) => o.dataset)).toEqual([failed]);
+      const log = store.readRunLog();
+      expect(log).toHaveLength(DATASETS.length);
+      const entry = log.find((e) => e.dataset === failed);
+      expect(entry?.outcome).toBe("failed");
+      expect(entry?.reason).toContain("rejected");
+      expect(log.filter((e) => e.outcome === "failed")).toHaveLength(1);
+      const { rows, days } = store.readDaily();
+      expect(rows.some((r) => r.breakdown === lost)).toBe(false);
+      expect(days.some((d) => d.breakdown === lost)).toBe(false);
+      for (const [name, breakdown] of BREAKDOWNS) {
+        if (name !== failed) expect(rows.some((r) => r.breakdown === breakdown)).toBe(true);
+      }
+    });
+  }
 });

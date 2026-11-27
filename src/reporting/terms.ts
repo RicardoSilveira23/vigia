@@ -372,6 +372,16 @@ export const TERMS = {
     term: "daily_paths_5xx",
     explanation: "The addresses your site most often failed to answer, for each day.",
   },
+  daily_device_types: {
+    name: "Page views by device",
+    term: "daily_device_types",
+    explanation: "How many pages were opened on phones, tablets and computers, for each day.",
+  },
+  daily_browser_families: {
+    name: "Page views by browser",
+    term: "daily_browser_families",
+    explanation: "How many pages were opened in each make of browser, for each day.",
+  },
   security_rules: {
     name: "Security rules that stopped requests",
     term: "security_rules",

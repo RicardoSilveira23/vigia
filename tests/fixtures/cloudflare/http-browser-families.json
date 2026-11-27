@@ -1,0 +1,40 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 25,
+              "dimensions": {
+                "userAgentBrowser": "Chrome"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 2
+              },
+              "count": 11,
+              "dimensions": {
+                "userAgentBrowser": "Safari"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 6,
+              "dimensions": {
+                "userAgentBrowser": "Firefox"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

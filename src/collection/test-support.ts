@@ -253,6 +253,8 @@ export interface DailyOptions {
   overLimit?: boolean;
   /** No traffic at all on this date (YYYY-MM-DD). */
   silentDay?: string;
+  /** Answers every daily query that names one of these fields with an unknown-field error. */
+  rejectFields?: readonly string[];
 }
 
 interface Slice {
@@ -324,6 +326,30 @@ export function dailyGroups(
       : many("/p/", daily.distinct)),
     ...extras(),
   ];
+  // Device classes and browser families count page views; with `distinct` they hold that many.
+  const pageViewSlices = (prefix: string, parts: readonly (readonly [string, number])[]) =>
+    daily.distinct === undefined
+      ? split(
+          sum((t) => t.pageViews),
+          parts,
+        )
+      : many(prefix, daily.distinct);
+  const devices = () =>
+    pageViewSlices("device", [
+      ["desktop", 0.6],
+      ["mobile", 0.3],
+      ["tablet", 0],
+    ]);
+  const browsers = () =>
+    pageViewSlices("browser", [
+      ["Chrome", 0.5],
+      ["Safari", 0.3],
+      ["Firefox", 0],
+    ]);
+  const total = (slices: readonly Slice[]) => {
+    const count = slices.reduce((n, s) => n + s.count, 0);
+    return count > 0 ? [{ value: site, count }] : [];
+  };
   switch (operation) {
     case "DailyTotals":
       return [{ value: site, count: requests }].filter((s) => s.count > 0);
@@ -333,6 +359,14 @@ export function dailyGroups(
     }
     case "DailyPaths":
       return paths();
+    case "DailyDeviceTypesTotals":
+      return total(devices());
+    case "DailyDeviceTypes":
+      return devices();
+    case "DailyBrowserFamiliesTotals":
+      return total(browsers());
+    case "DailyBrowserFamilies":
+      return browsers();
     case "DailyCountries":
       return split(requests, [
         ["PT", 0.6],
@@ -387,6 +421,10 @@ const DAILY_DIMENSIONS: Record<string, string> = {
   DailyUserAgents: "userAgent",
   DailyPaths404: "clientRequestPath",
   DailyPaths5xx: "clientRequestPath",
+  DailyDeviceTypesTotals: "clientRequestHTTPHost",
+  DailyDeviceTypes: "clientDeviceType",
+  DailyBrowserFamiliesTotals: "clientRequestHTTPHost",
+  DailyBrowserFamilies: "userAgentBrowser",
 };
 
 function dailyAnswer(
@@ -755,7 +793,13 @@ export function fakeCloudflare(options: CloudflareOptions = {}) {
       return Promise.resolve(json(200, wrap(answer)));
     }
     if (operation.startsWith("Daily")) {
-      const answer = dailyAnswer(operation, body.query, body.variables, options.daily ?? {});
+      const daily = options.daily ?? {};
+      if (daily.rejectFields?.some((field) => body.query.split(/\W+/).includes(field))) {
+        // What Cloudflare answers for a field its schema does not know.
+        const errors = [{ message: "unknown field", path: null, extensions: {} }];
+        return Promise.resolve(json(200, { data: null, errors }));
+      }
+      const answer = dailyAnswer(operation, body.query, body.variables, daily);
       return Promise.resolve(json(200, wrap(answer)));
     }
 

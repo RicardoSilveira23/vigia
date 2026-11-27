@@ -1,0 +1,40 @@
+{
+  "data": {
+    "viewer": {
+      "zones": [
+        {
+          "t": [
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 25,
+              "dimensions": {
+                "clientDeviceType": "desktop"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 2
+              },
+              "count": 11,
+              "dimensions": {
+                "clientDeviceType": "mobile"
+              }
+            },
+            {
+              "avg": {
+                "sampleInterval": 1
+              },
+              "count": 6,
+              "dimensions": {
+                "clientDeviceType": "tablet"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "errors": null
+}

@@ -212,6 +212,26 @@ export const SPECS: readonly Spec[] = [
     totals: undefined,
     clean: normalizePath,
   }),
+  // R131: page views by device class and by browser family. Neither asks for the full user agent;
+  // the values are stored as Cloudflare reports them.
+  spec({
+    dataset: "daily_device_types",
+    breakdown: "device_type",
+    operation: "DailyDeviceTypes",
+    dimension: "clientDeviceType",
+    filter: PAGE_VIEW_FILTER,
+    extraFields: PAGE_VIEW_FIELDS,
+    totals: { operation: "DailyDeviceTypesTotals", filter: PAGE_VIEW_FILTER },
+  }),
+  spec({
+    dataset: "daily_browser_families",
+    breakdown: "browser_family",
+    operation: "DailyBrowserFamilies",
+    dimension: "userAgentBrowser",
+    filter: PAGE_VIEW_FILTER,
+    extraFields: PAGE_VIEW_FIELDS,
+    totals: { operation: "DailyBrowserFamiliesTotals", filter: PAGE_VIEW_FILTER },
+  }),
 ];
 
 /** The queries of a spec, for the tests. */

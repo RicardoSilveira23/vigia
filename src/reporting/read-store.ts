@@ -654,6 +654,8 @@ export const GAP_SOURCES: Readonly<Record<string, GapSource>> = {
   daily_user_agents: { kind: "days", breakdown: "user_agent" },
   daily_paths_404: { kind: "days", breakdown: "path_404" },
   daily_paths_5xx: { kind: "days", breakdown: "path_5xx" },
+  daily_device_types: { kind: "days", breakdown: "device_type" },
+  daily_browser_families: { kind: "days", breakdown: "browser_family" },
   security_rules: { kind: "days", breakdown: "security_rule" },
   security_paths: { kind: "days", breakdown: "security_path" },
   browser_totals: { kind: "days", breakdown: "browser_totals" },

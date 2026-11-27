@@ -154,6 +154,8 @@ describe("the preview seed", () => {
         status: hourly(d.site, d.day, "requests"),
         cache: hourly(d.site, d.day, "requests"),
         user_agent: hourly(d.site, d.day, "requests"),
+        device_type: hourly(d.site, d.day, "pageViews"),
+        browser_family: hourly(d.site, d.day, "pageViews"),
         path_404: statuses(d.site, d.day, (c) => c === 404),
         path_5xx: statuses(d.site, d.day, (c) => c >= 500 && c < 600),
         security_path: blocked(d.site, d.day),
@@ -165,7 +167,15 @@ describe("the preview seed", () => {
       };
       if (d.breakdown in expected) expect(d.total).toBe(expected[d.breakdown] as number);
     }
-    for (const name of Object.keys({ path: 0, country: 0, status: 0, cache: 0, user_agent: 0 })) {
+    for (const name of [
+      "path",
+      "country",
+      "status",
+      "cache",
+      "user_agent",
+      "device_type",
+      "browser_family",
+    ]) {
       expect(seen.has(name)).toBe(true);
     }
     // Error paths are the site's own labels; the sites with 120 days spread them over more than one
