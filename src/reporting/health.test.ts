@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { isPlanRefusal } from "../collection/limits";
+import { NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
 import { rateChecks } from "./checks";
+import { NOT_DUE_NOTE } from "./errors";
 import { healthCards } from "./health";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
@@ -156,6 +158,36 @@ describe("the served Health tab", () => {
     expect(list(body, "Who is asking")).toContain(`Agent ${ESCAPED}`);
     expect(list(body, "Paths not found")).toContain(`/x${ESCAPED}`);
     expect(list(body, "Paths with server errors")).toContain(`/y${ESCAPED}`);
+  });
+
+  test("R36: nothing stored reads as no data in the blocked list", async () => {
+    expect(section(await health(), "blocked")).toContain(NO_DATA_NOTE);
+  });
+
+  test("R40: a range with no whole day due says so in the blocked list", async () => {
+    const blocked = section(await health(`/site/${SITE}?range=24h`), "blocked");
+    expect(blocked).toContain(NOT_DUE_NOTE);
+    expect(blocked).not.toContain(NO_DATA_NOTE);
+  });
+
+  test("R42: a blocked list whose latest run was refused says the plan lacks it; another failure does not", async () => {
+    const now = fx.clock.now();
+    fx.run({
+      dataset: "security_rules",
+      outcome: "failed",
+      reason: refusedReason("disabled", now),
+    });
+    fx.run({
+      dataset: "daily_user_agents",
+      outcome: "failed",
+      reason: refusedReason("field-unavailable", now),
+    });
+    fx.run({ dataset: "daily_paths_404", outcome: "failed", reason: "limits discovery: timeout" });
+    const body = await health();
+    expect(section(body, "blocked")).toContain(UNAVAILABLE_NOTE);
+    expect(list(body, "Who is asking")).toContain(UNAVAILABLE_NOTE);
+    expect(list(body, "Paths not found")).toContain(NO_DATA_NOTE);
+    expect(list(body, "Paths not found")).not.toContain(UNAVAILABLE_NOTE);
   });
 
   test("R42: the reasons collection writes for a refused dataset are the ones reporting detects", () => {

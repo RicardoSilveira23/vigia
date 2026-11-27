@@ -115,9 +115,10 @@ describe("the readout, the filter and the range script", () => {
     expect(shown(peakOfSeries([{ points: [point("a", null)] }]))).toBe("No data in this range");
   });
 
-  test("R83: each chart carries the plot bounds, a guide that is not displayed and one table row per bucket for the readout", async () => {
+  test("R83 (amended by I6): each chart carries the plot bounds, a guide that is not displayed and one table row per bucket for the readout", async () => {
     seedAll();
     const found = cards(await body());
+    // R83 (amended by I6): Health's chart moved to the board's stacked bars, so fewer chart cards are served.
     expect(found.length).toBeGreaterThan(1);
     for (const card of found) {
       expect(card).toMatch(/<svg [^>]*data-plot-left="0" data-plot-width="640"/);
@@ -139,7 +140,7 @@ describe("the readout, the filter and the range script", () => {
     );
   });
 
-  test("R83: the reading names the drawn series in legend order and the total, and stays short enough for its place at 393 px and 1280 px", async () => {
+  test("R83 (amended by I6): the reading names the drawn series in legend order and the total, and stays short enough for its place at 393 px and 1280 px", async () => {
     // The readout line is one fixed line cut with an ellipsis; the whole reading is in the element and beside the bucket.
     const rule = /section .chart-readout {([^}]*)}/.exec(CSS)?.[1] ?? "";
     expect(rule).toContain("height: 20px");
@@ -197,6 +198,7 @@ describe("the readout, the filter and the range script", () => {
         }
       }
     }
+    // R83 (amended by I6): Health's chart moved to the board's stacked bars, so fewer stacked cards are served.
     expect(stacked).toBeGreaterThanOrEqual(1);
   });
 
