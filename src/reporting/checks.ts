@@ -334,9 +334,9 @@ function rateCls(source: RangeFigures["cls"]): Check {
   return make("visualStability", "good", value, `Pages hold still while loading: ${value}`);
 }
 
-/** The rating of one watched path by its 5xx share, as the server-error check rates it; too few requests is fine. */
-export function rateWatchedPath(requests: number, serverErrors: number): State {
-  if (requests < THRESHOLDS.minRequests) return "good";
+/** The rating of one watched path by its 5xx share, as the server-error check rates it; a path under the minimum of requests is not rated. */
+export function rateWatchedPath(requests: number, serverErrors: number): State | null {
+  if (requests < THRESHOLDS.minRequests) return null;
   const t = THRESHOLDS.serverErrors;
   if (atLeast(serverErrors, requests, t.badShare)) return "bad";
   if (atLeast(serverErrors, requests, t.warnShare)) return "warn";
@@ -348,10 +348,12 @@ function rateWatched(source: RangeFigures["watched"]): Check {
     return missing("watched", source === "unavailable" ? source : null);
   }
   if (source.paths.length === 0) return missing("watched", null);
-  const rated = source.paths.map((p) => ({
-    p,
-    rating: rateWatchedPath(p.requests, p.serverErrors),
-  }));
+  const rated = source.paths.flatMap((p) => {
+    const rating = rateWatchedPath(p.requests, p.serverErrors);
+    return rating === null ? [] : [{ p, rating }];
+  });
+  // Paths under the minimum of requests are not rated; with none rated there is nothing to say.
+  if (rated.length === 0) return missing("watched", null, true);
   const fine = rated.filter((r) => r.rating === "good").length;
   const figure = `${fine} of ${rated.length} fine`;
   const worst = rated.find((r) => r.rating === "bad") ?? rated.find((r) => r.rating === "warn");

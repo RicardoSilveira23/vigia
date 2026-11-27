@@ -207,6 +207,10 @@ test("R166: the Health tab has one card per check, each with its state, name, te
   for (const tab of TABS) {
     const bad = label(await get(A, `?tab=${tab}`));
     expect(bad).toContain('class="state bad"');
+    expect(text(bad)).toBe("Health , Bad, 3 to check");
+    const warn = label(await get(B, `?tab=${tab}`));
+    expect(warn).toContain('class="state warn"');
+    expect(text(warn)).toBe("Health , Warning, 2 to check");
     expect(label(await get(CLEAN, `?tab=${tab}`))).not.toContain("<svg");
   }
 });

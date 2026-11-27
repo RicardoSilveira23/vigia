@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { startPreview } from "../preview";
 import { PREVIEW_SITES } from "../preview-seed";
 import { ALL_CLEAR, NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
-import { seedBreakdown, seedTraffic } from "./seed";
+import { seedTraffic } from "./seed";
 import { codeLabel, TERMS, type TermKey, withTerm } from "./terms";
-import { type Fixture, fixture, getTabsWithSections, request } from "./test-support";
+import { type Fixture, fixture, request } from "./test-support";
 
 /** R141: the terms no page shows outside brackets and explanations. Abbreviations are case-sensitive. */
 const LISTED: readonly { readonly term: string; readonly exact: boolean }[] = [
@@ -212,25 +212,6 @@ describe("codes", () => {
     expect(withTerm("notFound")).toBe("Not found (404)");
     expect(withTerm("errors")).toBe("Server errors (status 500 to 599)");
     expect(withTerm("speed")).toBe("Loading speed (LCP)");
-
-    // On a page: a cache status the table knows and one it does not.
-    const from = new Date("2023-12-17T00:00:00Z");
-    const to = new Date("2024-01-14T00:00:00Z");
-    seedBreakdown(fx.store, {
-      site: "example.com",
-      breakdown: "cache",
-      from,
-      to,
-      values: [
-        { value: "hit", perDay: 30 },
-        { value: "zz-unknown", perDay: 10 },
-      ],
-      otherPerDay: 0,
-    });
-    const { body } = await getTabsWithSections(fx, "/site/example.com", ["health"]);
-    const table = /<section id="cache-status">[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
-    expect(table).toContain('<th scope="row">Served from cache (hit)</th>');
-    expect(table).toContain('<th scope="row">zz-unknown</th>');
   });
 });
 

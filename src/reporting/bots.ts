@@ -1,25 +1,13 @@
-// The Bots and blocked requests sections of a site page: requests stopped by security rules, the
-// most blocked paths and the share of each client class (R36, R39 to R43, R52).
-import { floorDay } from "../collection/window";
-import { dayWindow, NO_DATA_NOTE, TOP_LIMIT } from "./breakdowns";
-import {
-  type NamedSeries,
-  ownLabel,
-  peakOfSeries,
-  renderChartCard,
-  renderSeriesChart,
-  renderSeriesTable,
-} from "./chart";
+import { dayWindow, NO_DATA_NOTE } from "./breakdowns";
 import { CLASS_LABELS, CLIENT_CLASSES, type ClientClass, classifyUserAgent } from "./client-class";
-import { dueEnd } from "./due";
-import { emptyNote, pathSection, type Section } from "./errors";
+import { emptyNote } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import type { ResolvedRange } from "./range";
 import { renderRanked } from "./ranked";
 import type { ReportingStore } from "./read-store";
-import { buildPoints, formatValue, type Point } from "./series";
-import { periodHead, plain, type TermKey, withTerm } from "./terms";
+import { formatValue } from "./series";
+import { plain, type TermKey, withTerm } from "./terms";
 
 /** The rules drawn as their own segment; the rest of the rules share one "other rules" segment. */
 export const CHART_RULES = 8;
@@ -31,144 +19,7 @@ export const NO_BLOCKED_NOTE = "No requests stopped by security rules are stored
 export const NO_USER_AGENTS_NOTE = "No names given by visitors are stored for this range.";
 export const NO_USER_AGENT = "(empty)";
 
-type Window = { from: string; to: string; due: number };
-
-const byte = (x: string, y: string) => Buffer.compare(Buffer.from(x), Buffer.from(y));
-
-function ruleSection(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  now: Date,
-  window: Window,
-): Section {
-  const resolution = range.resolution === "month" ? "month" : "day";
-  const noun = resolution === "month" ? "month" : "day";
-  const found = store.securityRuleSeries(
-    site,
-    window.from,
-    window.to,
-    resolution === "month" ? 7 : 10,
-  );
-  if (found.buckets.length === 0) {
-    const note = emptyNote(store, "security_rules", site, window.due);
-    return {
-      estimate: false,
-      markup: html`<section id="blocked">
-<h2>${withTerm("blocked")}</h2>
-<p>${note}</p>
-</section>`,
-    };
-  }
-  // Per rule: its count in each bucket and in the whole range.
-  const perRule = new Map<string, Map<string, number>>();
-  const totals = new Map<string, number>();
-  const perBucket = new Map<string, number>();
-  for (const c of found.counts) {
-    const buckets = perRule.get(c.rule) ?? new Map<string, number>();
-    buckets.set(c.key, (buckets.get(c.key) ?? 0) + c.requests);
-    perRule.set(c.rule, buckets);
-    totals.set(c.rule, (totals.get(c.rule) ?? 0) + c.requests);
-    perBucket.set(c.key, (perBucket.get(c.key) ?? 0) + c.requests);
-  }
-  const ranked = [...totals].sort((a, b) => b[1] - a[1] || byte(a[0], b[0])).map(([rule]) => rule);
-  // The span is whole days, so that daily buckets line up whatever the range start is.
-  const span = {
-    start: floorDay(range.start),
-    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
-  };
-  const stored = new Map(found.buckets.map((b) => [b.key, b.days * 24]));
-  const sampled = new Set(found.buckets.filter((b) => b.sampled).map((b) => b.key));
-  const dueDay = dueEnd(now, "day");
-  // A bucket with stored days and no row for a rule blocked none of it: zero, not a gap.
-  const pointsOf = (figure: (key: string) => number): Point[] =>
-    buildPoints(
-      span,
-      resolution,
-      new Map(found.buckets.map((b) => [b.key, figure(b.key)])),
-      sampled,
-      stored,
-      dueDay,
-    );
-  // The app's own labels are marked `own`, so that a stored rule with the same text stays distinct;
-  // the grouped rest never shares a key with a stored rule, as it has none.
-  const ruleName = (rule: string) =>
-    rule === "" ? { name: NO_RULE_NAME, own: true } : { name: rule, own: false };
-  const rulePoints = (rule: string) => pointsOf((key) => perRule.get(rule)?.get(key) ?? 0);
-  const rest = (listed: readonly string[], key: string) =>
-    (perBucket.get(key) ?? 0) -
-    listed.reduce((sum, rule) => sum + (perRule.get(rule)?.get(key) ?? 0), 0);
-
-  const drawn = ranked.slice(0, CHART_RULES);
-  const chartSeries: NamedSeries[] = drawn.map((rule, i) => ({
-    ...ruleName(rule),
-    cls: `s${i}`,
-    points: rulePoints(rule),
-  }));
-  if (ranked.length > drawn.length) {
-    chartSeries.push({
-      name: OTHER_RULES,
-      own: true,
-      cls: `s${CHART_RULES}`,
-      points: pointsOf((key) => rest(drawn, key)),
-    });
-  }
-  const listed = ranked.slice(0, TOP_LIMIT);
-  const tableSeries = listed.map((rule, i) => ({
-    ...ruleName(rule),
-    // The chart draws the first CHART_RULES of these; the readout names those and the total.
-    read: i < CHART_RULES,
-    points: rulePoints(rule),
-  }));
-  if (ranked.length > listed.length) {
-    tableSeries.push({
-      name: OTHER_RULES,
-      own: true,
-      read: false,
-      points: pointsOf((key) => rest(listed, key)),
-    });
-  }
-  const estimate = found.buckets.some((b) => b.sampled);
-  const legend = html`<p>Chart segments, bottom to top: ${chartSeries.map((s, i) => html`${i === 0 ? "" : ", "}${ownLabel(s)}`)}.</p>`;
-  const none = ranked.length === 0;
-  const period = periodHead(resolution);
-  const emptyTable = renderSeriesTable({
-    caption: `Requests stopped by security rules per ${noun} by rule`,
-    period,
-    series: [{ name: plain("requests"), own: true, points: pointsOf(() => 0) }],
-  });
-  return {
-    estimate,
-    markup: html`<section id="blocked">
-<h2>${withTerm("blocked")}</h2>
-${none ? html`<p>${NO_BLOCKED_NOTE}</p>\n` : null}${
-  none
-    ? html`${renderExplain(["blocked", "requests", "total", "utc"], { scan: String(emptyTable) })}
-${emptyTable}`
-    : renderChartCard({
-        readout: peakOfSeries(chartSeries),
-        chart: renderSeriesChart({
-          title: `Requests stopped by security rules, ${site}, per ${noun}`,
-          description: `Stacked bar chart of requests stopped by security rules for ${site}, one bar per ${noun}, by rule. The same figures follow as a table.`,
-          series: chartSeries,
-        }),
-        legend: html`${legend}\n`,
-        table: renderSeriesTable({
-          caption: `Requests stopped by security rules per ${noun} by rule`,
-          period,
-          series: tableSeries,
-        }),
-        explain: {
-          terms: ["blocked", "ruleNames", "total", "utc"],
-          notes: [
-            `The chart draws the ${CHART_RULES} rules with the most requests and groups the rest; the table lists up to ${TOP_LIMIT}.`,
-          ],
-        },
-      })
-}
-</section>`,
-  };
-}
+const _byte = (x: string, y: string) => Buffer.compare(Buffer.from(x), Buffer.from(y));
 
 /** R41: a share carries the same marks as the counts it is made of. */
 export function percent(part: number, whole: number, estimate = false, partial = false): string {
@@ -296,43 +147,5 @@ ${notes}${shares}</section>
 <h2>${withTerm("userAgents")}</h2>
 <p>Total of ${cell(total)} requests over ${days} days.</p>
 ${notes}${list}</section>`,
-  };
-}
-
-/** R36: blocked requests by rule and the most blocked paths, over whole due UTC days. */
-export function renderBlocked(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  now: Date,
-): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const window = dayWindow(range, now);
-  const summed =
-    window.due === 0
-      ? "No whole UTC day of this range has ended yet, so there is nothing to show below."
-      : null;
-  const rules = ruleSection(store, site, range, now, window);
-  const blockedPaths = pathSection(store, site, window, {
-    id: "blocked-paths",
-    title: plain("blockedPaths"),
-    term: "blockedPaths",
-    name: "security_path",
-    dataset: "security_paths",
-    empty: NO_BLOCKED_NOTE,
-    note: "Each day keeps only its 100 most stopped addresses, so counts for less often stopped addresses can be missing.",
-  });
-  return {
-    estimate: rules.estimate || blockedPaths.estimate,
-    markup: html`<section id="bots">
-<h2>${plain("botsAndBlocked")}</h2>
-${
-  summed === null
-    ? null
-    : html`<p>${summed}</p>
-`
-}
-</section>
-${rules.markup}
-${blockedPaths.markup}`,
   };
 }

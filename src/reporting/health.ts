@@ -18,7 +18,6 @@ import {
   notMeasuredReason,
   type RangeFigures,
   type Rating,
-  serverErrorShare,
   THRESHOLDS,
 } from "./checks";
 import { daySpan, formatDayShort, timeAs } from "./dates";
@@ -157,6 +156,18 @@ function withEarlier(words: string, earlier: number | null): string {
   return `${words}, ${before > now ? "down" : "up"} from ${before.toLocaleString("en-US")}`;
 }
 
+/**
+ * A figure to `digits` decimals. A card that is not Good never shows a value on the Good side of its
+ * limit: the figure is rounded away from Good (up where Good is low, down where Good is high).
+ */
+export function displayed(value: number, digits: number, good: boolean, goodIsLow = true): number {
+  const scale = 10 ** digits;
+  if (good) return Math.round(value * scale) / scale;
+  return goodIsLow
+    ? Math.ceil(value * scale - 1e-9) / scale
+    : Math.floor(value * scale + 1e-9) / scale;
+}
+
 function cardOf(
   spec: (typeof CARD_ORDER)[number],
   check: Check,
@@ -187,34 +198,43 @@ function cardOf(
   switch (spec.id) {
     case "notFound":
       return make(
-        `${(share ?? 0).toFixed(1)}%`,
+        `${displayed(share ?? 0, 1, good).toFixed(1)}%`,
         `${capital(withEarlier(words ?? "none", earlier.notFound))}.`,
       );
     case "errors":
       return make(
-        serverErrorShare(figures.status) ?? check.figure,
+        share === null ? check.figure : `${displayed(share, 1, good).toFixed(1)}%`,
         `${capital(withEarlier(words ?? "none", earlier.errors))}.`,
       );
     case "speed": {
-      const v =
-        figures.speed === null || figures.speed === "unavailable" ? 0 : figures.speed.median;
+      const v = displayed(
+        figures.speed === null || figures.speed === "unavailable" ? 0 : figures.speed.median,
+        1,
+        good,
+      );
       return make(
         `${v.toFixed(1)} s`,
         `The main content shows within ${v.toFixed(1)} s for 3 visits in 4.`,
       );
     }
     case "responsiveness": {
-      const v =
+      const v = displayed(
         figures.inp === undefined || figures.inp === null || figures.inp === "unavailable"
           ? 0
-          : Math.round(figures.inp.median);
+          : figures.inp.median,
+        0,
+        good,
+      );
       return make(`${v} ms`, `Clicks and taps answer within ${v} ms for 3 in 4.`);
     }
     case "visualStability": {
-      const v =
+      const v = displayed(
         figures.cls === undefined || figures.cls === null || figures.cls === "unavailable"
           ? 0
-          : figures.cls.median;
+          : figures.cls.median,
+        2,
+        good,
+      );
       return make(
         v.toFixed(2),
         good
@@ -223,10 +243,13 @@ function cardOf(
       );
     }
     case "cache":
-      return make(`${Math.round(share ?? 0)}%`, `Cloudflare answers ${words ?? "none"} itself.`);
+      return make(
+        `${displayed(share ?? 0, 0, good, false)}%`,
+        `Cloudflare answers ${words ?? "none"} itself.`,
+      );
     case "blocked":
       return make(
-        `${(share ?? 0).toFixed(1)}%`,
+        `${displayed(share ?? 0, 1, good).toFixed(1)}%`,
         words === "none" ? "None were stopped." : `${capital(words ?? "none")} were stopped.`,
       );
     default:
@@ -300,15 +323,6 @@ function empty(note: string): SafeHtml {
 `;
 }
 
-/** The chart's markup with its drawing stretched to the height of its box (the board's 200 px); it is the chart's own escaped output, nothing new is trusted. */
-function stretched(chart: SafeHtml): SafeHtml {
-  const markup = String(chart).replace(
-    /(<svg role="img" [^>]*viewBox="[^"]*")/,
-    '$1 preserveAspectRatio="none"',
-  );
-  return html(Object.assign([markup], { raw: [markup] }) as unknown as TemplateStringsArray);
-}
-
 /** The legend of the chart as on the board: a circle, a short bar, a triangle and a square, each in its class colour. */
 function answersLegend(other: boolean): SafeHtml {
   const item = (shape: SafeHtml, label: string) =>
@@ -364,13 +378,12 @@ ${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
       ? html`No data in this range`
       : html`${timeAs(head.key, head.label)}: ${formatNumber(total)} requests, ${formatNumber(sum("4xx"))} client errors, ${formatNumber(sum("5xx"))} server errors`;
   const other = rows.some((r) => r.sOther > 0);
-  const chart = stretched(
-    renderStackedChart({
-      title: `Requests by outcome, ${site}, per ${noun}`,
-      description: `Stacked bar chart of requests by outcome for ${site}, one bar per ${noun}. The same figures follow as a table.`,
-      points: tickedPoints,
-    }),
-  );
+  const chart = renderStackedChart({
+    title: `Requests by outcome, ${site}, per ${noun}`,
+    description: `Stacked bar chart of requests by outcome for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+    points: tickedPoints,
+    stretch: true,
+  });
   return {
     estimate: rows.some((r) => r.sampled),
     markup: card(

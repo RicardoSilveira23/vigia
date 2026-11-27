@@ -46,7 +46,8 @@ Every colour on a page comes from this table (R142), as a CSS custom property in
 The light values are the default; under `prefers-color-scheme: dark` every page takes the dark
 values (R143). There is no switch on the page. A colour mixed from two tokens counts as from the
 table; no other colour literal appears in the reporting code. Text keeps 4.5:1 on its ground and a
-mark 3:1. The accent is never a text colour.
+mark 3:1. The accent is never a text colour. The status-class marks (`c2xx` to `c5xx`) take the
+board's values, some of them below 3:1 against the card, as amended by I6.
 
 | Token    | Light     | Dark      | Used for                                            |
 | -------- | --------- | --------- | --------------------------------------------------- |

@@ -120,8 +120,17 @@ describe("rating", () => {
       "watched",
     );
     expect(watched.rating).toBe("bad");
-    expect(watched.figure).toBe("2 of 3 fine");
+    expect(watched.figure).toBe("1 of 2 fine");
     expect(rated({}, "watched").rating).toBe("none");
+    // A path under the minimum of requests is not rated: never Good, and with none rated nothing is measured.
+    const small = { pattern: "/s", requests: 150, serverErrors: 150 };
+    expect(rated({ watched: { paths: [small] } }, "watched").rating).toBe("none");
+    const mixed = rated(
+      { watched: { paths: [small, { pattern: "/b", requests: 1000, serverErrors: 12 }] } },
+      "watched",
+    );
+    expect(mixed.rating).toBe("bad");
+    expect(mixed.figure).toBe("0 of 1 fine");
   });
 
   test("R58: each check carries its word, figure and sentence", () => {

@@ -398,6 +398,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-k-c3xx { fill: var(--c3xx); }
 .hl-k-c4xx { fill: var(--c4xx); }
 .hl-k-c5xx { fill: var(--c5xx); }
+/* The other class would share the redirect colour; it takes the muted one here. */
+.hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
 .hl .hl-chart .chart { grid-template-columns: minmax(0, 1fr); }
 .hl .hl-chart .plot, .hl .hl-chart .x-axis { grid-column: 1; }
 .hl .hl-chart .legend { min-height: 0; margin: 8px 0 0; }
