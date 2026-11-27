@@ -479,7 +479,7 @@ describe("states on served pages", () => {
       (await handler(request("/site/example.com?range=30d&tab=health")).text()) +
       (await handler(request("/site/example.com?range=30d&tab=pages")).text());
     for (const section of [
-      /<section id="status">[\s\S]*?<\/section>/,
+      /<section id="errors"[^>]*>[\s\S]*?<\/section>/,
       /<section id="watched">[\s\S]*?<\/section>/,
     ]) {
       const markup = section.exec(body)?.[0] ?? "";

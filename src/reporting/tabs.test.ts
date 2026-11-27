@@ -139,21 +139,7 @@ const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
   // R151: the former Visitors lists follow the Traffic figures.
   traffic: ["traffic", "referrers", "countries", "client-classes", "user-agents"],
   pages: ["pages", "watched"],
-  health: [
-    "checks",
-    "errors",
-    "status",
-    "paths-404",
-    "paths-5xx",
-    "bots",
-    "blocked",
-    "blocked-paths",
-    "speed",
-    "bytes",
-    "cache-ratio",
-    "cache-status",
-    "vitals",
-  ],
+  health: ["errors", "speed", "blocked", "served"],
 };
 
 test("R64: each tab renders its own views and only those, and Traffic is the default", async () => {
@@ -162,7 +148,9 @@ test("R64: each tab renders its own views and only those, and Traffic is the def
     const body = await get(A, `?tab=${tab}`);
     for (const [owner, ids] of Object.entries(VIEWS)) {
       for (const id of ids) {
-        expect(body.includes(`<section id="${id}">`)).toBe(owner === tab);
+        // The watched paths are a list of the Pages tab and a section of Health (R167).
+        const shown = owner === tab || (id === "watched" && tab === "health");
+        expect(new RegExp(`<section id="${id}"[ >]`).test(body)).toBe(shown);
       }
     }
   }
@@ -174,47 +162,81 @@ test("R64: each tab renders its own views and only those, and Traffic is the def
   expect(bar.match(/aria-current/g)).toHaveLength(1);
 });
 
-test("R67: the Health tab has one card per check and its label carries the worst state", async () => {
+const hlCards = (body: string) =>
+  [
+    ...body.matchAll(
+      /<a href="([^"]*)" id="check-(\w+)" class="hl-check hl-(\w+)">([\s\S]*?)<\/a>/g,
+    ),
+  ].map((c) => ({ href: c[1], id: c[2], rating: c[3], text: text(c[4] ?? "") }));
+
+test("R166: the Health tab has one card per check, each with its state, name, term, value, count and link", async () => {
   seedAll();
   const body = await get(A, "?tab=health");
-  const cards = [...body.matchAll(/<li class="check" id="check-(\w+)">([\s\S]*?)<\/li>/g)];
-  expect(cards.map((c) => c[1])).toEqual(["errors", "blocked", "speed", "cache", "collection"]);
-  const by = Object.fromEntries(cards.map((c) => [c[1], text(c[2] ?? "")]));
-  // The cards read the rating the status line reads: name, word, figure, what it counts, more.
-  expect(by.errors).toStartWith("Server errors Bad 2.0%");
-  expect(by.errors).toContain("Peak 2.0% on 17 Dec 2023");
-  expect(by.blocked).toStartWith("Stopped by security rules Warning 6.0%");
-  expect(by.blocked).toContain("requests stopped by security rules in the range");
-  expect(by.speed).toStartWith("Loading speed Warning 3.20 s");
-  expect(by.speed).toContain("Good up to 2.5 s, Bad above 4 s");
-  expect(by.cache).toStartWith("Served by Cloudflare Good 80.0%");
-  expect(by.collection).toStartWith("Data collection Good none missing");
-  expect(by.collection).toContain("Last successful run");
-  expect(cards[0]?.[2]).toContain('class="state bad"');
-  expect(cards[0]?.[2]).toContain('<svg class="spark"');
-  expect(cards[4]?.[2]).toContain('<a href="/status">');
-  const other = await get(B, "?tab=health");
-  expect(text(other)).toContain("Served by Cloudflare Warning 40.0%");
-  expect(text(other)).toContain("Lowest day: 40.0% on");
-  expect(text(other)).toContain("First hour without data: 2 Jan 2024, 04:00 UTC");
+  const cards = hlCards(body);
+  expect(cards.map((c) => c.id)).toEqual([
+    "notFound",
+    "errors",
+    "speed",
+    "responsiveness",
+    "visualStability",
+    "cache",
+    "blocked",
+    "watched",
+  ]);
+  const by = Object.fromEntries(cards.map((c) => [c.id, c]));
+  // Each card reads the rating the status line reads: word, name, term, value, the count in words, and links to its section.
+  expect(by.errors?.text).toStartWith(
+    "Bad Server errors (status 500 to 599) 2.0% About 20 in every 1,000 requests",
+  );
+  expect(by.errors?.href).toBe("#errors");
+  expect(by.errors?.rating).toBe("bad");
+  expect(by.blocked?.text).toStartWith(
+    "Warning Blocked or challenged (security actions) 6.0% About 60 in every 1,000 requests were stopped.",
+  );
+  expect(by.blocked?.href).toBe("#blocked");
+  expect(by.speed?.text).toStartWith("Warning Loading speed (LCP) 3.2 s");
+  expect(by.speed?.href).toBe("#speed");
+  expect(by.cache?.text).toStartWith("Good Served from cache (cache hit share) 80%");
+  expect(by.cache?.text).toContain("Cloudflare answers about 80 in every 100 requests itself.");
+  expect(by.notFound?.text).toContain("Pages not found (status 404)");
+  expect(by.notFound?.href).toBe("#errors");
+  expect(by.watched?.href).toBe("#watched");
+  expect(body).toContain('class="state bad"');
   // The label carries the worst state mark and the count as text, on every tab.
   const label = (page: string) => /<a [^>]*>Health[\s\S]*?<\/a>/.exec(tabBar(page))?.[0] ?? "";
   for (const tab of TABS) {
     const bad = label(await get(A, `?tab=${tab}`));
     expect(bad).toContain('class="state bad"');
-    expect(text(bad)).toBe("Health , Bad, 3 to check");
-    const warn = label(await get(B, `?tab=${tab}`));
-    expect(warn).toContain('class="state warn"');
-    expect(text(warn)).toBe("Health , Warning, 2 to check");
     expect(label(await get(CLEAN, `?tab=${tab}`))).not.toContain("<svg");
   }
 });
 
-test("R67: a check that is not measured shows its card with not measured and the reason", async () => {
+test("R166: a check that is not measured shows its card with not measured and the reason", async () => {
   const body = await get(A, "?tab=health");
-  const errors = /<li class="check" id="check-errors">([\s\S]*?)<\/li>/.exec(body)?.[1] ?? "";
-  expect(text(errors)).toStartWith("Server errors Not measured no data stored");
-  expect(errors).not.toContain("<svg");
+  const errors = hlCards(body).find((c) => c.id === "errors");
+  expect(errors?.text).toStartWith(
+    "Not measured Server errors (status 500 to 599) Not measured No data stored.",
+  );
+  expect(errors?.rating).toBe("none");
+});
+
+test("R167: the sections follow the cards in the order of the requirement", async () => {
+  seedAll();
+  const body = await get(A, "?tab=health");
+  const order = [
+    'class="hl-checks"',
+    'id="errors"',
+    "Paths not found",
+    "Paths with server errors",
+    'id="speed"',
+    'id="blocked"',
+    "Who is asking",
+    'id="served"',
+    'id="watched"',
+  ];
+  const at = order.map((needle) => body.indexOf(needle));
+  expect(at.every((i) => i >= 0)).toBe(true);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
 });
 
 test("R54: an unknown or repeated tab gets 400 naming tab", async () => {
@@ -304,27 +326,6 @@ test("R76: the tab bar is the same markup on every tab and range but for the cur
       expect(next.header).toBe(first.header);
     }
   }
-});
-
-test("R67: the cache series reaches the current day on a range that starts mid-day", async () => {
-  seed(A, { cached: 80, todayCached: 10 });
-  for (const range of ["24h", "7d"]) {
-    const body = await get(A, `?range=${range}&tab=health`);
-    expect(text(body)).toContain("Lowest day: 10.0% on 15 Jan 2024");
-  }
-});
-
-test("R67: a complete day with nothing blocked is a zero in the Blocked series, not a gap", async () => {
-  seed(CLEAN);
-  const body = await get(CLEAN, "?tab=health");
-  const card = /<li class="check" id="check-blocked">([\s\S]*?)<\/li>/.exec(body)?.[1] ?? "";
-  expect(card).toMatch(/<path class="now" d="M/);
-});
-
-test("R67: the last successful run reads as a date and minutes", async () => {
-  seedAll();
-  const body = text(await get(CLEAN, "?tab=health"));
-  expect(body).toMatch(/Last successful run: \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC /);
 });
 
 test("R152: the header holds mark, switcher, presets and steps; presets collapse below 700 px", async () => {

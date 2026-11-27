@@ -69,6 +69,61 @@ describe("rating", () => {
     expect(rate({ collection: { missing: 5000, first: null } }, "collection").rating).toBe("warn");
   });
 
+  test("R166: the checks after the first five are not found, responsiveness, layout shift and watched paths", () => {
+    const base = {
+      status: null,
+      blocked: null,
+      speed: null,
+      cache: null,
+      collection: { missing: 0, first: null },
+    };
+    const rated = (figures: object, id: string) => {
+      const found = rateChecks({ ...base, ...figures }).find((c) => c.id === id);
+      if (found === undefined) throw new Error(`no check ${id}`);
+      return found;
+    };
+    expect(rateChecks(base).map((c) => c.id)).toEqual([
+      "errors",
+      "blocked",
+      "speed",
+      "cache",
+      "collection",
+      "notFound",
+      "responsiveness",
+      "visualStability",
+      "watched",
+    ]);
+    const nf = (n: number) => rated({ notFound: { requests: 1000, notFoundCount: n } }, "notFound");
+    expect([nf(19).rating, nf(20).rating, nf(49).rating, nf(50).rating]).toEqual([
+      "good",
+      "warn",
+      "warn",
+      "bad",
+    ]);
+    expect(rated({ notFound: { requests: 100, notFoundCount: 90 } }, "notFound").rating).toBe(
+      "none",
+    );
+    const inp = (v: number) => rated({ inp: { median: v } }, "responsiveness").rating;
+    expect([inp(200), inp(201), inp(500), inp(501)]).toEqual(["good", "warn", "warn", "bad"]);
+    const cls = (v: number) => rated({ cls: { median: v } }, "visualStability").rating;
+    expect([cls(0.1), cls(0.11), cls(0.25), cls(0.26)]).toEqual(["good", "warn", "warn", "bad"]);
+    const watched = rated(
+      {
+        watched: {
+          paths: [
+            { pattern: "/a", requests: 1000, serverErrors: 0 },
+            { pattern: "/b", requests: 1000, serverErrors: 12 },
+            { pattern: "/c", requests: 50, serverErrors: 50 },
+          ],
+        },
+      },
+      "watched",
+    );
+    expect(watched.rating).toBe("bad");
+    expect(watched.figure).toBe("2 of 3 fine");
+    expect(rated({}, "watched").rating).toBe("none");
+  });
+
   test("R58: each check carries its word, figure and sentence", () => {
     const worst = rateChecks({
       status: errorDays(61),
@@ -77,14 +132,14 @@ describe("rating", () => {
       cache: { requests: 1000, cached: 412 },
       collection: { missing: 26, first: "2026-11-03 04:00" },
     });
-    expect(worst.map((c) => c.sentence)).toEqual([
+    expect(worst.slice(0, 5).map((c) => c.sentence)).toEqual([
       "Server errors are 0.6% of requests, peaking at 6.1% on 4 Jan 2024",
       "Requests stopped by security rules are high at 5.3%",
       "Pages are slow to load: 3.20 s",
       "Share served by Cloudflare is low at 41.2%",
       "No data for 26 hours, from 3 Nov 2026, 04:00 UTC",
     ]);
-    expect(worst.map((c) => c.word)).toEqual([
+    expect(worst.slice(0, 5).map((c) => c.word)).toEqual([
       "Warning",
       "Warning",
       "Warning",

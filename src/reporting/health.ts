@@ -1,180 +1,61 @@
-// The Health cards: one card per check, from the rating the overview and the status line read too
-// (R58, R67). Only reads.
-import { hourlyTotals } from "../collection/hourly";
-import { DAY_MS } from "../collection/window";
-import { dayWindow } from "./breakdowns";
-import { renderSparkline } from "./chart";
+// The Health tab: one card per check, then the sections in a fixed order (R166, R167), from the
+// rating the overview and the status line read too (R58, R67). Only reads.
+import { truncate } from "../collection/daily-rules";
+import { WATCHED_DATASET } from "../collection/watched";
+import { floorDay } from "../collection/window";
+import {
+  datasetUnavailable,
+  dayWindow,
+  NO_DATA_NOTE,
+  renderCoverage,
+  UNAVAILABLE_NOTE,
+} from "./breakdowns";
+import { renderChange } from "./change-mark";
+import {
+  type ClassPoints,
+  renderClassTable,
+  renderLegend,
+  renderStackedChart,
+  STATUS_CLASSES,
+  statusLabel,
+} from "./chart";
 import {
   type Check,
   type CheckId,
   notMeasuredReason,
   type RangeFigures,
-  serverErrorPeak,
+  type Rating,
   serverErrorShare,
   THRESHOLDS,
 } from "./checks";
-import { timeKey, timeMoment } from "./dates";
+import { daySpan, timeAs } from "./dates";
 import { dueEnd } from "./due";
+import { emptyNote, NOT_DUE_NOTE, type Section, statusPoints } from "./errors";
 import { html, type SafeHtml } from "./escape";
-import { renderExplain, roundBase } from "./explain";
+import { roundBase } from "./explain";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
-import { buildPoints, formatNumber, type Point } from "./series";
-import { METRICS, median } from "./speed";
-import { renderState } from "./state-mark";
-import { plain, type TermKey } from "./terms";
+import {
+  buildPoints,
+  changeValue,
+  formatNumber,
+  formatValue,
+  NOT_LISTED,
+  type Point,
+} from "./series";
+import { formatBytes, METRICS, median, metricRefused, NO_VITALS_NOTE } from "./speed";
+import { renderState, renderStateMark, type State } from "./state-mark";
+import { periodHead } from "./terms";
+import { NO_LONGER_WATCHED, NO_WATCHED_NOTE, type WatchedConfig } from "./watched";
 
-/** A builder's caveat of each check: what its figure is taken over, for its disclosure. */
-const CAVEATS: Readonly<Record<CheckId, string>> = {
-  errors: "Counted over whole UTC days of the range, as a share of all requests on those days.",
-  blocked: "Counted over whole UTC days of the range, as a share of all requests on those days.",
-  speed: "The middle value of the daily figures over whole UTC days of the range.",
-  cache: "Counted over the hourly figures of the range that have ended.",
-  collection: "Counted over the hours of the range that have ended.",
-};
-
-const LCP = METRICS.find((m) => m.id === "lcp");
-
-interface Series {
-  readonly points: readonly Point[];
-  /** The bucket with the lowest value, for the cache card. */
-  readonly low: { readonly key: string; readonly value: number } | null;
-}
-
-function lowest(points: readonly Point[]): Series["low"] {
-  let low: { key: string; value: number } | null = null;
-  for (const p of points) {
-    if (p.value !== null && (low === null || p.value < low.value)) {
-      low = { key: p.key, value: p.value };
-    }
-  }
-  return low;
-}
-
-/** Sums by bucket: the rows' keys cut to the length of a day or a month bucket. */
-function sums(rows: readonly { key: string; value: number }[]): ReadonlyMap<string, number> {
-  const out = new Map<string, number>();
-  for (const r of rows) out.set(r.key, (out.get(r.key) ?? 0) + r.value);
-  return out;
-}
-
-/** The series behind each card, one point per day, or per month on a long range. */
-function seriesOf(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  now: Date,
-  figures: RangeFigures,
-  id: CheckId,
-): Series {
-  const resolution = range.resolution === "month" ? "month" : "day";
-  const length = resolution === "month" ? 7 : 10;
-  const window = dayWindow(range, now);
-  const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
-  // The span is whole days, so that daily buckets line up whatever the range start is.
-  const first = new Date(Math.floor(range.start.getTime() / DAY_MS) * DAY_MS);
-  const span = { start: first, end: new Date(Math.max(range.end.getTime(), first.getTime())) };
-  const build = (values: ReadonlyMap<string, number>) =>
-    buildPoints(span, resolution, values, new Set());
-  let values = new Map<string, number>();
-  if (id === "errors" && figures.status !== null && figures.status !== "unavailable") {
-    const requests = sums(
-      figures.status.days.map((d) => ({ key: d.day.slice(0, length), value: d.requests })),
-    );
-    const errors = sums(
-      figures.status.days.map((d) => ({ key: d.day.slice(0, length), value: d.serverErrors })),
-    );
-    for (const [key, n] of requests) {
-      if (n > 0) values.set(key, ((errors.get(key) ?? 0) / n) * 100);
-    }
-  } else if (id === "blocked" && window.due > 0) {
-    const found = store.securityRuleSeries(site, window.from, window.to, length);
-    // A bucket with stored days and no row blocked nothing: zero, not a gap.
-    values = new Map(found.buckets.map((b) => [b.key, 0]));
-    for (const [key, n] of sums(found.counts.map((c) => ({ key: c.key, value: c.requests })))) {
-      values.set(key, n);
-    }
-  } else if (id === "speed" && LCP !== undefined && window.due > 0) {
-    const days = new Map<string, number[]>();
-    for (const d of store.vitalsDays(site, window.from, window.to)) {
-      const stored = LCP.pick(d);
-      if (stored === null) continue;
-      const key = d.day.slice(0, length);
-      days.set(key, [...(days.get(key) ?? []), LCP.convert(stored)]);
-    }
-    for (const [key, list] of days) {
-      const middle = median(list);
-      if (middle !== null) values.set(key, middle);
-    }
-  } else if (id === "cache" && limit.getTime() > range.start.getTime()) {
-    for (const r of store.cacheSeries(site, range.start, limit, length)) {
-      if (r.requests > 0)
-        values.set(r.key, (Math.min(r.cachedRequests, r.requests) / r.requests) * 100);
-    }
-  } else if (id === "collection" && limit.getTime() > range.start.getTime()) {
-    values = new Map(
-      store.hourlySeries(site, range.start, limit, length).map((r) => [r.key, r.hours]),
-    );
-  }
-  const points = build(values);
-  return { points, low: id === "cache" ? lowest(points) : null };
-}
-
-const SERIES_LABEL: Readonly<Record<CheckId, string>> = {
-  errors: `${plain("errors")} share`,
-  blocked: plain("blocked"),
-  speed: `${plain("speed")}, median in seconds`,
-  cache: plain("cacheShare"),
-  collection: plain("storedHours"),
-};
-
-function secondary(
-  store: ReportingStore,
-  check: Check,
-  figures: RangeFigures,
-  series: Series,
-  noun: string,
-): SafeHtml | null {
-  if (check.rating === "none") return null;
-  switch (check.id) {
-    case "errors": {
-      const peak = serverErrorPeak(figures.status);
-      return peak === null ? null : html`Peak ${peak}`;
-    }
-    case "blocked": {
-      const blocked = figures.blocked;
-      if (blocked === null || blocked === "unavailable") return null;
-      return html`${formatNumber(blocked.blocked)} requests stopped by security rules in the range`;
-    }
-    case "speed":
-      return html`${plain("good")} up to ${THRESHOLDS.speed.warnSeconds} s, ${plain("bad")} above ${THRESHOLDS.speed.badSeconds} s`;
-    case "cache": {
-      const low = series.low;
-      return low === null
-        ? null
-        : html`Lowest ${noun}: ${low.value.toFixed(1)}% on ${timeKey(low.key)}`;
-    }
-    case "collection": {
-      if (figures.collection.missing > 0) {
-        return figures.collection.first === null
-          ? null
-          : html`First hour without data: ${timeMoment(figures.collection.first)}`;
-      }
-      const last = store.lastSuccessfulRun(hourlyTotals.name);
-      return last === null
-        ? html`No successful run yet`
-        : html`${plain("lastSuccess")}: ${timeMoment(last)}`;
-    }
-  }
-}
-
-function figureOf(check: Check, figures: RangeFigures): string {
-  // The card's secondary line carries the peak, so the figure is the share alone.
-  if (check.id === "errors" && check.rating !== "none") {
-    return serverErrorShare(figures.status) ?? check.figure;
-  }
-  return check.figure;
-}
+/** The most rows a Health list shows. */
+export const HEALTH_ROWS = 5;
+export const NO_BLOCKED_ROWS_NOTE =
+  "No requests stopped by security rules are stored for this range.";
+export const NO_404_ROWS_NOTE = "No addresses that were not found are stored for this range.";
+export const NO_5XX_ROWS_NOTE = "No server errors are stored for this range.";
+export const NO_AGENTS_NOTE = "No names given by visitors are stored for this range.";
+export const NO_AGENT_NAME = "(empty)";
 
 /** R137: the check's share in percent, clamped to 0 to 100 like its figure; null when it has none. */
 function shareOf(check: Check, figures: RangeFigures): number | null {
@@ -185,6 +66,13 @@ function shareOf(check: Check, figures: RangeFigures): number | null {
     const requests = source.days.reduce((n, d) => n + d.requests, 0);
     const errors = source.days.reduce((n, d) => n + d.serverErrors, 0);
     return requests <= 0 ? null : (Math.min(errors, requests) / requests) * 100;
+  }
+  if (check.id === "notFound") {
+    const source = figures.notFound;
+    if (source === undefined || source === null || source === "unavailable") return null;
+    return source.requests <= 0
+      ? null
+      : (Math.min(source.notFoundCount, source.requests) / source.requests) * 100;
   }
   if (check.id === "blocked") {
     const source = figures.blocked;
@@ -205,77 +93,679 @@ export function shareWords(check: Check, figures: RangeFigures): string | null {
   return share === null ? null : roundBase(share);
 }
 
-/** The terms a check card shows: its name, its state and whatever its lines name. */
-function termsOf(check: Check, figures: RangeFigures, store: ReportingStore): TermKey[] {
-  const state: Record<Check["rating"], TermKey> = {
-    good: "good",
-    warn: "warn",
-    bad: "bad",
-    none: "notMeasured",
-  };
-  const keys: TermKey[] = [check.id, state[check.rating]];
-  if (check.rating === "none") return keys;
-  // The sparkline's title and the lines of the card name these as well.
-  if (check.id === "errors") keys.push("requests", "utc");
-  if (check.id === "blocked") keys.push("requests", "utc");
-  if (check.id === "cache") keys.push("cacheShare", "requests");
-  if (check.id === "speed") keys.push("good", "bad", "utc");
-  if (check.id === "collection") keys.push("storedHours");
-  if (check.id === "collection") {
-    keys.push("dataCollection");
-    if (figures.collection.missing === 0 && store.lastSuccessfulRun(hourlyTotals.name) !== null)
-      keys.push("lastSuccess");
-  }
-  return keys;
+// ---------------------------------------------------------------------------------------------
+// The cards (R166)
+
+export interface HealthCard {
+  readonly id: CheckId;
+  readonly name: string;
+  /** The technical term in brackets; empty when there is none. */
+  readonly term: string;
+  /** The section the card links to. */
+  readonly href: string;
+  readonly rating: Rating;
+  readonly word: string;
+  readonly value: string;
+  readonly note: string;
 }
 
-function renderCard(
+/** The cards in the order of the board; each is made of one check of `rateChecks`. */
+const CARD_ORDER: readonly {
+  readonly id: CheckId;
+  readonly name: string;
+  readonly term: string;
+  readonly href: string;
+}[] = [
+  { id: "notFound", name: "Pages not found", term: "(status 404)", href: "#errors" },
+  { id: "errors", name: "Server errors", term: "(status 500 to 599)", href: "#errors" },
+  { id: "speed", name: "Loading speed", term: "(LCP)", href: "#speed" },
+  { id: "responsiveness", name: "Responsiveness", term: "(INP)", href: "#speed" },
+  { id: "visualStability", name: "Layout shift", term: "(CLS)", href: "#speed" },
+  { id: "cache", name: "Served from cache", term: "(cache hit share)", href: "#served" },
+  { id: "blocked", name: "Blocked or challenged", term: "(security actions)", href: "#blocked" },
+  { id: "watched", name: "Watched paths", term: "", href: "#watched" },
+];
+
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** The earlier range's shares of 404 and 5xx requests, in percent; null where it has none. */
+function previousShares(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
   now: Date,
-  figures: RangeFigures,
-  check: Check,
-): SafeHtml {
-  const noun = range.resolution === "month" ? "month" : "day";
-  const measured = check.rating !== "none";
-  const series = measured
-    ? seriesOf(store, site, range, now, figures, check.id)
-    : { points: [], low: null };
-  const state = renderState(check.rating, check.word);
-  const line = secondary(store, check, figures, series, noun);
-  const reason = notMeasuredReason(check);
-  const count = shareWords(check, figures);
-  return html`<li class="check" id="check-${check.id}">
-<h3>${check.label}</h3>
-<p class="check-state">${state}</p>
-<p class="check-figure">${measured ? figureOf(check, figures) : reason}</p>
-${
-  count === null
-    ? null
-    : html`<p class="check-counts">${count}</p>
-`
-}${line === null ? null : html`<p class="check-more">${line}</p>\n`}${check.id === "collection" ? html`<p class="check-more"><a href="/status">${plain("dataCollection")}</a></p>\n` : null}${
-  measured
-    ? html`<div class="check-series">${renderSparkline({ title: `${SERIES_LABEL[check.id]} per ${noun} for ${site}`, current: series.points, previous: [] })}</div>\n`
-    : null
-}${renderExplain(termsOf(check, figures, store), { notes: check.rating === "none" ? [] : [CAVEATS[check.id]] })}
-</li>
-`;
+): { readonly notFound: number | null; readonly errors: number | null } {
+  const none = { notFound: null, errors: null };
+  if (range.previous === null) return none;
+  const window = dayWindow({ ...range, ...range.previous, previous: null }, now);
+  if (window.due === 0) return none;
+  const found = store.checkFigures(site, window.from, window.to);
+  const requests = found.days.reduce((n, d) => n + d.requests, 0);
+  if (requests <= 0) return none;
+  const counts = new Map(
+    store.valueDays(site, "status", "404", window.from, window.to).map((d) => [d.day, d.n ?? 0]),
+  );
+  return {
+    notFound: (found.days.reduce((n, d) => n + (counts.get(d.day) ?? 0), 0) / requests) * 100,
+    errors: (found.days.reduce((n, d) => n + d.serverErrors, 0) / requests) * 100,
+  };
 }
 
-/** R67: one card per check, in the fixed order of the checks. */
-export function renderHealthCards(
+/** "about 23 in every 1,000 requests" with the earlier share in the same base: ", up from 16". */
+function withEarlier(words: string, earlier: number | null): string {
+  const base = /^about ([\d,]+) in every ([\d,]+) /.exec(words);
+  if (base === null || earlier === null) return words;
+  const [now, per] = [
+    Number((base[1] ?? "").replace(/,/g, "")),
+    Number((base[2] ?? "").replace(/,/g, "")),
+  ];
+  const before = Math.round((earlier / 100) * per);
+  if (before === now) return words;
+  return `${words}, ${before > now ? "down" : "up"} from ${before.toLocaleString("en-US")}`;
+}
+
+function cardOf(
+  spec: (typeof CARD_ORDER)[number],
+  check: Check,
+  figures: RangeFigures,
+  earlier: ReturnType<typeof previousShares>,
+): HealthCard {
+  const base = { id: spec.id, name: spec.name, term: spec.term, href: spec.href };
+  if (check.rating === "none") {
+    const reason = notMeasuredReason(check);
+    return {
+      ...base,
+      rating: "none",
+      word: check.word,
+      value: check.word,
+      note: reason === "" ? "Not measured." : `${capital(reason)}.`,
+    };
+  }
+  const words = shareWords(check, figures);
+  const share = shareOf(check, figures);
+  const good = check.rating === "good";
+  const make = (value: string, note: string): HealthCard => ({
+    ...base,
+    rating: check.rating,
+    word: check.word,
+    value,
+    note,
+  });
+  switch (spec.id) {
+    case "notFound":
+      return make(
+        `${(share ?? 0).toFixed(1)}%`,
+        `${capital(withEarlier(words ?? "none", earlier.notFound))}.`,
+      );
+    case "errors":
+      return make(
+        serverErrorShare(figures.status) ?? check.figure,
+        `${capital(withEarlier(words ?? "none", earlier.errors))}.`,
+      );
+    case "speed": {
+      const v =
+        figures.speed === null || figures.speed === "unavailable" ? 0 : figures.speed.median;
+      return make(
+        `${v.toFixed(1)} s`,
+        `The main content shows within ${v.toFixed(1)} s for 3 visits in 4.`,
+      );
+    }
+    case "responsiveness": {
+      const v =
+        figures.inp === undefined || figures.inp === null || figures.inp === "unavailable"
+          ? 0
+          : Math.round(figures.inp.median);
+      return make(`${v} ms`, `Clicks and taps answer within ${v} ms for 3 in 4.`);
+    }
+    case "visualStability": {
+      const v =
+        figures.cls === undefined || figures.cls === null || figures.cls === "unavailable"
+          ? 0
+          : figures.cls.median;
+      return make(
+        v.toFixed(2),
+        good
+          ? "The page barely moves while it loads."
+          : "The page moves noticeably while it loads.",
+      );
+    }
+    case "cache":
+      return make(`${Math.round(share ?? 0)}%`, `Cloudflare answers ${words ?? "none"} itself.`);
+    case "blocked":
+      return make(
+        `${(share ?? 0).toFixed(1)}%`,
+        words === "none" ? "None were stopped." : `${capital(words ?? "none")} were stopped.`,
+      );
+    default:
+      return make(
+        check.figure,
+        good
+          ? "Every watched path answered without many server errors."
+          : `${check.sentence.replace(/^A watched path answered with server errors: /, "")} answered with many server errors.`,
+      );
+  }
+}
+
+/** R166: the cards in the order of the board, each from its rated check. */
+export function healthCards(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
   now: Date,
   figures: RangeFigures,
   checks: readonly Check[],
-): SafeHtml {
-  return html`<section id="checks">
-<h2>${plain("checks")}</h2>
-<ul class="checks">
-${checks.map((c) => renderCard(store, site, range, now, figures, c))}</ul>
-</section>`;
+): HealthCard[] {
+  const earlier = previousShares(store, site, range, now);
+  const cards: HealthCard[] = [];
+  for (const spec of CARD_ORDER) {
+    const check = checks.find((c) => c.id === spec.id);
+    if (check !== undefined) cards.push(cardOf(spec, check, figures, earlier));
+  }
+  return cards;
+}
+
+function renderCard(card: HealthCard): SafeHtml {
+  return html`<a href="${card.href}" id="check-${card.id}" class="hl-check hl-${card.rating}">
+<span class="hl-state hl-s-${card.rating}">${renderState(card.rating, card.word)}</span>
+<span class="hl-name">${card.name}${card.term === "" ? null : html` <span class="hl-unit">${card.term}</span>`}</span>
+<span class="hl-value">${card.value}</span>
+<span class="hl-muted check-note">${card.note}</span>
+</a>
+`;
+}
+
+/** The worst state, with how many cards have it, and how many are good: "1 warning", "7 good". */
+function renderHeading(cards: readonly HealthCard[], range: ResolvedRange): SafeHtml {
+  const count = (state: State) => cards.filter((c) => c.rating === state).length;
+  const worst: State | null = count("bad") > 0 ? "bad" : count("warn") > 0 ? "warn" : null;
+  const text =
+    worst === "bad"
+      ? `${count("bad")} bad`
+      : `${count("warn")} warning${count("warn") === 1 ? "" : "s"}`;
+  const first = range.start.toISOString().slice(0, 10);
+  const last = new Date(range.end.getTime() - 1).toISOString().slice(0, 10);
+  return html`<div class="hl-title">
+${worst === null ? null : html`<span class="hl-state hl-s-${worst}">${renderStateMark(worst, text)}</span>\n`}<span class="hl-muted">${count("good")} good · ${daySpan(first, last)}</span>
+</div>
+`;
+}
+
+// ---------------------------------------------------------------------------------------------
+// The sections (R167)
+
+type Window = { from: string; to: string; due: number };
+
+function card(id: string | null, cls: string, body: SafeHtml): SafeHtml {
+  return html`<section${id === null ? null : html` id="${id}"`} class="hl-card ${cls}">
+${body}</section>
+`;
+}
+
+function empty(note: string): SafeHtml {
+  return html`<p class="hl-note">${note}</p>
+`;
+}
+
+function answersPerDay(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  window: Window,
+): Section {
+  const resolution = range.resolution === "month" ? "month" : "day";
+  const noun = resolution;
+  const heading = html`<h2>Answers per day <span class="hl-unit">requests by status class</span></h2>`;
+  const rows = store.statusSeries(site, window.from, window.to, resolution === "month" ? 7 : 10);
+  if (rows.length === 0) {
+    return {
+      estimate: false,
+      markup: card(
+        "errors",
+        "hl-flow",
+        html`<div class="hl-head">${heading}</div>
+${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
+      ),
+    };
+  }
+  const points: ClassPoints = statusPoints(rows, range, now);
+  // The latest bucket with figures, as the reading until the pointer reads another.
+  const heads = points["2xx"];
+  let at = heads.length - 1;
+  while (at > 0 && (heads[at]?.pending === true || heads[at]?.value === null)) at--;
+  const sum = (c: (typeof STATUS_CLASSES)[number]) => points[c][at]?.value ?? 0;
+  const head = heads[at];
+  const total = STATUS_CLASSES.reduce((n, c) => n + sum(c), 0);
+  const readout =
+    head === undefined || head.value === null
+      ? html`No data in this range`
+      : html`${timeAs(head.key, head.label)}: ${formatNumber(total)} requests, ${formatNumber(sum("4xx"))} client errors, ${formatNumber(sum("5xx"))} server errors`;
+  const classes = STATUS_CLASSES.filter((c) => c !== "other" || rows.some((r) => r.sOther > 0));
+  const chart = renderStackedChart({
+    title: `Requests by outcome, ${site}, per ${noun}`,
+    description: `Stacked bar chart of requests by outcome for ${site}, one bar per ${noun}. The same figures follow as a table.`,
+    points,
+  });
+  return {
+    estimate: rows.some((r) => r.sampled),
+    markup: card(
+      "errors",
+      "hl-flow",
+      html`<div class="chart-card hl-chart">
+<div class="hl-head">${heading}<p class="chart-readout" aria-live="polite">${readout}</p></div>
+${chart}
+${renderLegend(classes.map((c) => ({ cls: `c${c}`, label: statusLabel(c) })))}
+<details class="visually-hidden">
+<summary>Figures</summary>
+${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodHead(resolution), points })}
+</details>
+</div>
+`,
+    ),
+  };
+}
+
+const row = (head: SafeHtml | string, count: string, mono = false): SafeHtml =>
+  html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}">${head}</span><span class="hl-num">${count}</span></li>
+`;
+
+function pathCard(
+  store: ReportingStore,
+  site: string,
+  window: Window,
+  list: { title: string; name: string; dataset: string; empty: string },
+): Section {
+  const heading = html`<h2>${list.title} <span class="hl-unit">requests</span></h2>`;
+  const result = store.breakdown(site, window.from, window.to, {
+    edge: list.name,
+    browser: null,
+    rank: "edge",
+    limit: HEALTH_ROWS,
+  });
+  const days = result.edge.complete;
+  if (days === 0) {
+    return {
+      estimate: false,
+      markup: card(
+        null,
+        "hl-list",
+        html`${heading}${empty(emptyNote(store, list.dataset, site, window.due))}`,
+      ),
+    };
+  }
+  const partial = days < window.due;
+  const estimate = result.edge.sampled;
+  const body =
+    result.rows.length === 0
+      ? empty(list.empty)
+      : html`<ul class="hl-rows">
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, r.edge === null ? NOT_LISTED : formatValue(r.edge, estimate, partial)))}</ul>
+`;
+  return { estimate, markup: card(null, "hl-list", html`${heading}${body}`) };
+}
+
+/** The label, unit and good end of each vital in the Speed section. */
+const VITALS = [
+  {
+    id: "lcp",
+    name: "Loading speed",
+    term: "(LCP)",
+    good: THRESHOLDS.speed.warnSeconds,
+    goodText: `${THRESHOLDS.speed.warnSeconds} s`,
+    text: (v: number) => `${v.toFixed(1)} s`,
+  },
+  {
+    id: "inp",
+    name: "Responsiveness",
+    term: "(INP)",
+    good: THRESHOLDS.inp.warnMs,
+    goodText: `${THRESHOLDS.inp.warnMs} ms`,
+    text: (v: number) => `${Math.round(v)} ms`,
+  },
+  {
+    id: "cls",
+    name: "Layout shift",
+    term: "(CLS)",
+    good: THRESHOLDS.cls.warn,
+    goodText: `${THRESHOLDS.cls.warn}`,
+    text: (v: number) => v.toFixed(2),
+  },
+] as const;
+
+const SPARK_W = 300;
+const SPARK_H = 70;
+
+/** A line through the points, broken at every gap; a lone point is a dot (a zero-length stroke with round caps). */
+function linePath(points: readonly Point[], top: number): string {
+  const x = (i: number) => (points.length < 2 ? SPARK_W / 2 : (i / (points.length - 1)) * SPARK_W);
+  const y = (v: number) => SPARK_H - Math.min(v / top, 1) * SPARK_H;
+  let d = "";
+  let open = false;
+  points.forEach((p, i) => {
+    if (p.pending || p.value === null) {
+      open = false;
+      return;
+    }
+    d += `${open ? "L" : "M"}${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`;
+    open = true;
+    const next = points[i + 1];
+    if (next === undefined || next.pending || next.value === null) {
+      if (d.endsWith(`M${x(i).toFixed(1)} ${y(p.value).toFixed(1)}`)) d += "h0.01";
+    }
+  });
+  return d;
+}
+
+function speedCard(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  window: Window,
+): Section {
+  const heading = html`<h2>Speed <span class="hl-unit">measured in visitors' browsers, per day (75th percentile)</span></h2>`;
+  const days = window.due === 0 ? [] : store.vitalsDays(site, window.from, window.to);
+  const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
+  const metrics = VITALS.map((v) => ({ v, metric: METRICS.find((m) => m.id === v.id) }));
+  const refused = (id: string) => {
+    const label = METRICS.find((m) => m.id === id)?.runLabel;
+    return label !== undefined && metricRefused(runNotes, site, label);
+  };
+  const hasValue = metrics.some(
+    ({ metric }) => metric !== undefined && days.some((d) => metric.pick(d) !== null),
+  );
+  if (!hasValue) {
+    const note =
+      window.due === 0
+        ? NOT_DUE_NOTE
+        : datasetUnavailable(store, "browser_vitals", site, true) ||
+            metrics.every(({ v }) => refused(v.id))
+          ? UNAVAILABLE_NOTE
+          : store.hasBreakdown(site, "browser_vitals")
+            ? NO_DATA_NOTE
+            : NO_VITALS_NOTE;
+    return { estimate: false, markup: card("speed", "hl-flow", html`${heading}${empty(note)}`) };
+  }
+  const resolution = range.resolution === "month" ? "month" : "day";
+  const length = resolution === "month" ? 7 : 10;
+  const span = {
+    start: floorDay(range.start),
+    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
+  };
+  const earlierWindow =
+    range.previous === null
+      ? null
+      : dayWindow({ ...range, ...range.previous, previous: null }, now);
+  const earlierDays =
+    earlierWindow === null || earlierWindow.due === 0
+      ? []
+      : store.vitalsDays(site, earlierWindow.from, earlierWindow.to);
+  const middle = (
+    list: typeof days,
+    pick: (d: (typeof days)[number]) => number | null,
+    convert: (n: number) => number,
+  ) => {
+    const values: number[] = [];
+    for (const d of list) {
+      const stored = pick(d);
+      if (stored !== null) values.push(convert(stored));
+    }
+    return median(values);
+  };
+  const dueDay = dueEnd(now, "day");
+  const blocks = metrics.map(({ v, metric }) => {
+    const title = html`<span class="hl-bold">${v.name} <span class="hl-unit">${v.term}</span></span>`;
+    if (metric === undefined || !days.some((d) => metric.pick(d) !== null)) {
+      return html`<div class="hl-vital">${title}<span class="hl-muted">${refused(v.id) ? UNAVAILABLE_NOTE : NO_DATA_NOTE}</span></div>
+`;
+    }
+    const perBucket = new Map<string, number[]>();
+    for (const d of days) {
+      const stored = metric.pick(d);
+      if (stored === null) continue;
+      const key = d.day.slice(0, length);
+      perBucket.set(key, [...(perBucket.get(key) ?? []), metric.convert(stored)]);
+    }
+    const values = new Map([...perBucket].map(([key, list]) => [key, median(list) ?? 0]));
+    const points = buildPoints(span, resolution, values, new Set(), undefined, dueDay);
+    const now_ = middle(days, metric.pick, metric.convert);
+    const before = earlierWindow === null ? null : middle(earlierDays, metric.pick, metric.convert);
+    const top = Math.max(v.good * 1.6, Math.max(0, ...points.map((p) => p.value ?? 0)) * 1.1);
+    const limitY = (SPARK_H - (v.good / top) * SPARK_H).toFixed(1);
+    return html`<div class="hl-vital">
+${title}
+<span class="hl-figure"><span class="hl-value">${now_ === null ? "" : v.text(now_)}</span>${range.previous === null || now_ === null ? null : renderChange(changeValue(now_, before), { fallIsBetter: true })}</span>
+<svg class="hl-spark" viewBox="0 0 ${SPARK_W} ${SPARK_H}" preserveAspectRatio="none" aria-hidden="true"><path class="hl-limit" d="M0 ${limitY}H${SPARK_W}"/><path class="hl-line" d="${linePath(points, top)}"/></svg>
+<span class="hl-muted hl-small">Dashed: where Good ends, ${v.goodText}</span>
+</div>
+`;
+  });
+  return {
+    estimate: false,
+    markup: card(
+      "speed",
+      "hl-flow",
+      html`${heading}<div class="hl-vitals">
+${blocks}</div>
+`,
+    ),
+  };
+}
+
+const ACTIONS: Readonly<Record<string, string>> = {
+  block: "Blocked",
+  challenge: "Challenged",
+  managed_challenge: "Challenged",
+  js_challenge: "Challenged",
+  jschallenge: "Challenged",
+  legacy_captcha: "Challenged",
+};
+
+function blockedCard(store: ReportingStore, site: string, window: Window): Section {
+  const heading = html`<h2>Blocked or challenged <span class="hl-unit">requests</span></h2>`;
+  const found = store.securityRuleSeries(site, window.from, window.to, 10);
+  if (found.buckets.length === 0) {
+    return {
+      estimate: false,
+      markup: card(
+        "blocked",
+        "hl-list",
+        html`${heading}${empty(emptyNote(store, "security_rules", site, window.due))}`,
+      ),
+    };
+  }
+  const estimate = found.buckets.some((b) => b.sampled);
+  const partial = found.buckets.reduce((n, b) => n + b.days, 0) < window.due;
+  const totals = store.securityActionTotals(site, window.from, window.to).slice(0, HEALTH_ROWS);
+  const body =
+    totals.length === 0
+      ? empty(NO_BLOCKED_ROWS_NOTE)
+      : html`<ul class="hl-rows">
+${totals.map(
+  (
+    t,
+  ) => html`<li class="hl-row"><span class="hl-stack"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span><span class="hl-muted">${ACTIONS[t.action] ?? t.action}</span></span><span class="hl-num">${formatValue(t.requests, estimate, partial)}</span></li>
+`,
+)}</ul>
+`;
+  return { estimate, markup: card("blocked", "hl-list", html`${heading}${body}`) };
+}
+
+function agentsCard(store: ReportingStore, site: string, window: Window): Section {
+  const heading = html`<h2>Who is asking <span class="hl-unit">most frequent user agents</span></h2>`;
+  const result = store.breakdown(site, window.from, window.to, {
+    edge: "user_agent",
+    browser: null,
+    rank: "edge",
+    limit: HEALTH_ROWS,
+  });
+  const days = result.edge.complete;
+  if (days === 0) {
+    return {
+      estimate: false,
+      markup: card(
+        null,
+        "hl-list",
+        html`${heading}${empty(emptyNote(store, "daily_user_agents", site, window.due))}`,
+      ),
+    };
+  }
+  const partial = days < window.due;
+  const estimate = result.edge.sampled;
+  const body =
+    result.rows.length === 0
+      ? empty(NO_AGENTS_NOTE)
+      : html`<ul class="hl-rows">
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, formatValue(r.edge ?? 0, estimate, partial), true))}</ul>
+`;
+  return { estimate, markup: card(null, "hl-list", html`${heading}${body}`) };
+}
+
+function servedCard(
+  store: ReportingStore,
+  range: ResolvedRange,
+  now: Date,
+  site: string,
+  figures: RangeFigures,
+): Section {
+  const heading = html`<h2>Data served</h2>`;
+  const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
+  const bytesOf = (from: Date, to: Date): number | null => {
+    if (to.getTime() <= from.getTime()) return null;
+    const rows = store.cacheSeries(site, from, to, 7);
+    return rows.length === 0 ? null : rows.reduce((n, r) => n + r.bytes, 0);
+  };
+  const current = bytesOf(range.start, limit);
+  if (current === null) {
+    return {
+      estimate: false,
+      markup: card(
+        "served",
+        "hl-flow hl-tight",
+        html`${heading}${empty(limit.getTime() <= range.start.getTime() ? NOT_DUE_NOTE : NO_DATA_NOTE)}`,
+      ),
+    };
+  }
+  const before = range.previous === null ? null : bytesOf(range.previous.start, range.previous.end);
+  const cache = figures.cache;
+  const share =
+    cache === null || cache === "unavailable" || cache.requests <= 0
+      ? null
+      : Math.round((Math.min(cache.cached, cache.requests) / cache.requests) * 100);
+  const parts = [
+    ...(before === null ? [] : [`vs ${formatBytes(before)}`]),
+    ...(share === null ? [] : [`${share}% of requests answered from Cloudflare's cache`]),
+  ];
+  return {
+    estimate: false,
+    markup: card(
+      "served",
+      "hl-flow hl-tight",
+      html`${heading}
+<span class="hl-figure"><span class="hl-value">${formatBytes(current)}</span>${range.previous === null ? null : renderChange(changeValue(current, before))}</span>
+${parts.length === 0 ? null : html`<span class="hl-muted">${parts.join(" · ")}</span>\n`}`,
+    ),
+  };
+}
+
+function watchedCard(
+  store: ReportingStore,
+  site: string,
+  window: Window,
+  configured: readonly WatchedConfig[],
+): Section {
+  const heading = html`<h2>Watched paths <span class="hl-unit">requests</span></h2>`;
+  const own = configured
+    .filter((w) => w.site === site)
+    .map((w) => ({ ...w, path: truncate(w.path) }));
+  const stored = store.watchedTotals(site, window.from, window.to);
+  const known = new Set(own.map((w) => w.path));
+  const removed = store.watchedPatterns(site).filter((p) => !known.has(p));
+  if (own.length === 0 && removed.length === 0) {
+    return {
+      estimate: false,
+      markup: card("watched", "hl-list", html`${heading}${empty(NO_WATCHED_NOTE)}`),
+    };
+  }
+  if (stored.length === 0) {
+    return {
+      estimate: false,
+      markup: card(
+        "watched",
+        "hl-list",
+        html`${heading}${empty(emptyNote(store, WATCHED_DATASET, site, window.due))}`,
+      ),
+    };
+  }
+  const byPattern = new Map(stored.map((t) => [t.pattern, t]));
+  const seen = new Set<string>();
+  const lines = [
+    ...own
+      .filter((w) => !seen.has(w.path) && seen.add(w.path))
+      .map((w) => ({ head: html`${w.label}`, pattern: w.path })),
+    ...removed.map((p) => ({
+      head: html`${p} <span class="hl-unit">${NO_LONGER_WATCHED}</span>`,
+      pattern: p,
+    })),
+  ].filter((l) => byPattern.has(l.pattern));
+  const body = lines.map((l) => {
+    const t = byPattern.get(l.pattern);
+    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span><span>${formatNumber(t?.s2xx ?? 0)}</span><span>${formatNumber(t?.s3xx ?? 0)}</span><span>${formatNumber(t?.s4xx ?? 0)}</span><span${(t?.s5xx ?? 0) > 0 ? html` class="hl-bold"` : null}>${formatNumber(t?.s5xx ?? 0)}</span></li>
+`;
+  });
+  return {
+    estimate: false,
+    markup: card(
+      "watched",
+      "hl-list",
+      html`${heading}<ul class="hl-rows">
+<li class="hl-row hl-wrow hl-cap"><span>Path</span><span>Successful</span><span>Redirected</span><span>Failed</span><span>Server err.</span></li>
+${body}</ul>
+`,
+    ),
+  };
+}
+
+/** R166, R167: the cards, then the sections in their fixed order. */
+export function renderHealthTab(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  figures: RangeFigures,
+  checks: readonly Check[],
+  watchedPaths: readonly WatchedConfig[],
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const window = dayWindow(range, now);
+  const cards = healthCards(store, site, range, now, figures, checks);
+  const answers = answersPerDay(store, site, range, now, window);
+  const notFound = pathCard(store, site, window, {
+    title: "Paths not found",
+    name: "path_404",
+    dataset: "daily_paths_404",
+    empty: NO_404_ROWS_NOTE,
+  });
+  const failing = pathCard(store, site, window, {
+    title: "Paths with server errors",
+    name: "path_5xx",
+    dataset: "daily_paths_5xx",
+    empty: NO_5XX_ROWS_NOTE,
+  });
+  const speed = speedCard(store, site, range, now, window);
+  const blocked = blockedCard(store, site, window);
+  const agents = agentsCard(store, site, window);
+  const served = servedCard(store, range, now, site, figures);
+  const watched = watchedCard(store, site, window, watchedPaths);
+  const parts = [answers, notFound, failing, speed, blocked, agents, served, watched];
+  return {
+    estimate: parts.some((p) => p.estimate),
+    markup: html`<div class="hl">
+${renderHeading(cards, range)}<div class="hl-checks">
+${cards.map(renderCard)}</div>
+${renderCoverage(range, now)}${answers.markup}<div class="hl-pair">
+${notFound.markup}${failing.markup}</div>
+${speed.markup}<div class="hl-trio">
+${blocked.markup}${agents.markup}${served.markup}</div>
+${watched.markup}</div>`,
+  };
 }

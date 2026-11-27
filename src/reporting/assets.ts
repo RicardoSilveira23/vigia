@@ -355,6 +355,61 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .dot.k-lone, .dot.k-open { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
 .dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
 
+/* Health (R166, R167): check cards, then the sections; self-contained, every rule starts with .hl. */
+.hl { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.hl p, .hl ul { max-width: none; margin: 0; padding: 0; list-style: none; }
+.hl-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.hl-title h2 { font-size: 20px; }
+.hl-title .hl-muted { font-size: 14px; }
+.hl-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.hl-s-none { color: var(--muted); }
+.hl-muted { color: var(--muted); font-size: 13px; }
+.hl-small { font-size: 12px; }
+.hl-unit { color: var(--muted); font-size: 13px; font-weight: 400; }
+.hl-bold { font-weight: 600; }
+.hl-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
+.hl .hl-check { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; transition: background-color 120ms; }
+.hl .hl-check:hover { background: var(--hover); }
+.hl .hl-check.hl-warn { border-color: var(--warnline); }
+.hl .hl-check.hl-bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.hl-check .hl-state { font-size: 13px; }
+.hl-name { font-weight: 600; }
+.hl-value { font-size: 20px; font-weight: 600; }
+.hl-figure { display: flex; align-items: baseline; gap: 8px; }
+.hl .hl-card { display: block; padding: 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.hl .hl-card h2 { padding-bottom: 8px; }
+.hl .hl-flow { display: flex; flex-direction: column; gap: 10px; }
+.hl .hl-flow h2 { padding-bottom: 0; }
+.hl .hl-tight { gap: 4px; }
+.hl .hl-tight h2 { padding-bottom: 4px; }
+.hl .hl-list { padding-bottom: 4px; }
+.hl .hl-note { padding-bottom: 12px; color: var(--muted); font-size: 13px; }
+.hl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
+.hl .hl-chart { margin: 0; padding: 0; background: none; border: 0; }
+.hl .hl-chart .chart-readout { height: auto; margin: 0; overflow: visible; color: var(--text); font-size: 14px; line-height: 1.45; white-space: normal; }
+.hl .hl-chart .y-axis { display: none; }
+.hl .hl-chart .chart { grid-template-columns: minmax(0, 1fr); }
+.hl .hl-chart .plot, .hl .hl-chart .x-axis { grid-column: 1; }
+.hl .hl-chart .legend { min-height: 0; margin: 8px 0 0; }
+.hl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.hl-trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 16px; }
+.hl-vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.hl-vital { display: flex; flex-direction: column; gap: 4px; }
+.hl-spark { display: block; width: 100%; height: 70px; }
+.hl-limit { fill: none; stroke: var(--warn); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.hl-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hl-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); }
+.hl-row > .hl-num { font-weight: 600; text-align: right; }
+.hl-stack { display: flex; flex-direction: column; min-width: 0; }
+.hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
+.hl-wrow { grid-template-columns: minmax(0, 1fr) repeat(4, 88px); }
+.hl-wrow > span:not(:first-child) { text-align: right; }
+.hl-cap { min-height: 32px; border-top: 0; color: var(--muted); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+@media (width < 700px) {
+  .hl-wrow { grid-template-columns: minmax(0, 1fr) repeat(4, 56px); gap: 6px; font-size: 13px; }
+  .hl-cap { letter-spacing: 0; }
+}
 @media (max-width: 699px) {
   svg.row-trend { display: none; }
   .site-row .c-series, .site-row .c-status, .site-head { display: none; }

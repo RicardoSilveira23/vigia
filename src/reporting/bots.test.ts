@@ -19,7 +19,7 @@ import {
   seedRules,
 } from "./seed";
 import { formatNumber, NO_DATA, NOT_YET } from "./series";
-import { type Fixture, fixture, getTabs, refusedReason } from "./test-support";
+import { type Fixture, fixture, getTabsWithSections, refusedReason } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
 // 2023-12-17 up to 2024-01-15; the days due are those before 2024-01-14.
@@ -51,7 +51,7 @@ function seedList(
 }
 
 async function get(path = `/site/${SITE}`) {
-  return getTabs(fx.handler(), path, ["health", "visitors", "traffic"]);
+  return getTabsWithSections(fx, path, ["health", "visitors", "traffic"]);
 }
 
 function section(markup: string, id: string): string {

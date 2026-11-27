@@ -57,6 +57,30 @@ export function emptyNote(
   return datasetUnavailable(store, dataset, site, true) ? UNAVAILABLE_NOTE : NO_DATA_NOTE;
 }
 
+/** One series of points per status class over the span of the range, from the stored status rows. */
+export function statusPoints(
+  rows: readonly StatusRow[],
+  range: ResolvedRange,
+  now: Date,
+): ClassPoints {
+  const resolution = range.resolution === "month" ? "month" : "day";
+  // The span is whole days, so that daily buckets line up whatever the range start is.
+  const span = {
+    start: floorDay(range.start),
+    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
+  };
+  const stored = new Map(rows.map((r) => [r.key, r.days * 24]));
+  const sampled = new Set(rows.filter((r) => r.sampled).map((r) => r.key));
+  const dueDay = dueEnd(now, "day");
+  return Object.fromEntries(
+    STATUS_CLASSES.map((c) => {
+      // A bucket with stored days and no row of a class counted none of it: zero, not a gap.
+      const values = new Map(rows.map((r) => [r.key, r[ROW_KEY[c]]]));
+      return [c, buildPoints(span, resolution, values, sampled, stored, dueDay)];
+    }),
+  ) as unknown as ClassPoints;
+}
+
 function statusSection(
   store: ReportingStore,
   site: string,
@@ -78,21 +102,7 @@ function statusSection(
 </section>`,
     };
   }
-  // The span is whole days, so that daily buckets line up whatever the range start is.
-  const span = {
-    start: floorDay(range.start),
-    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
-  };
-  const stored = new Map(rows.map((r) => [r.key, r.days * 24]));
-  const sampled = new Set(rows.filter((r) => r.sampled).map((r) => r.key));
-  const dueDay = dueEnd(now, "day");
-  const points = Object.fromEntries(
-    STATUS_CLASSES.map((c) => {
-      // A bucket with stored days and no row of a class counted none of it: zero, not a gap.
-      const values = new Map(rows.map((r) => [r.key, r[ROW_KEY[c]]]));
-      return [c, buildPoints(span, resolution, values, sampled, stored, dueDay)];
-    }),
-  ) as unknown as ClassPoints;
+  const points = statusPoints(rows, range, now);
   const noun = resolution === "month" ? "month" : "day";
   const estimate = rows.some((r) => r.sampled);
   return {

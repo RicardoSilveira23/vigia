@@ -13,7 +13,7 @@ import {
   seedVitals,
   seedWatched,
 } from "./seed";
-import { type Fixture, fixture, getTabs, request } from "./test-support";
+import { type Fixture, fixture, getTabsWithSections, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z; the default range is 30 days.
 const NOW = new Date("2024-01-15T12:00:00Z");
@@ -54,11 +54,9 @@ function seedAll(
 }
 
 async function body(extra = ""): Promise<string> {
-  const { body: markup } = await getTabs(
-    fx.handler({ watchedPaths: WATCHED }),
-    `/site/${SITE}${extra}`,
-    TABS,
-  );
+  const { body: markup } = await getTabsWithSections(fx, `/site/${SITE}${extra}`, TABS, {
+    watchedPaths: WATCHED,
+  });
   return markup;
 }
 
@@ -235,7 +233,8 @@ describe("the readout, the filter and the range script", () => {
   test("R44: the page names one script file of this origin, and no inline script, style or handler", async () => {
     seedAll();
     const markup = await body();
-    expect(count(markup, /<script/g)).toBe(TABS.length);
+    // The Health sections come from their render functions, not from a page of their own, so they carry no script tag.
+    expect(count(markup, /<script/g)).toBe(TABS.length - 1);
     for (const tag of markup.match(/<script[^>]*>/g) ?? [])
       expect(tag).toBe(`<script src="${SCRIPT_PATH}" defer></script>`.replace("</script>", ""));
     expect(markup).not.toMatch(/\sstyle=|<style|\son[a-z]+=/i);

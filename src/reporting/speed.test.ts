@@ -23,7 +23,7 @@ import {
   NO_VITALS_NOTE,
   UNIT_NOTE,
 } from "./speed";
-import { type Fixture, fixture, getTabs } from "./test-support";
+import { type Fixture, fixture, getTabsWithSections } from "./test-support";
 import { ESTIMATE_NOTE } from "./traffic";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
@@ -41,7 +41,7 @@ beforeEach(() => {
 afterEach(() => fx.close());
 
 async function get(path = `/site/${SITE}`) {
-  return getTabs(fx.handler(), path, ["health", "traffic"]);
+  return getTabsWithSections(fx, path, ["health", "traffic"]);
 }
 
 function section(markup: string, id: string): string {

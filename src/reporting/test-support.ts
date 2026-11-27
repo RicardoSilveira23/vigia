@@ -12,8 +12,14 @@ import {
   type Store,
 } from "../collection/store";
 import { HOUR_MS } from "../collection/window";
+import { renderBlocked } from "./bots";
+import { renderErrors } from "./errors";
 import { createHandler, type HandlerDeps } from "./handler";
+import { resolveRange } from "./range";
 import { openReadStore, type ReportingStore } from "./read-store";
+import { parseQuery } from "./rules";
+import { renderSpeed } from "./speed";
+import { earliestOf, estimateNote } from "./traffic";
 
 export const SITES = ["example.com", "blog.example.com"] as const;
 export const ALLOWED = ["localhost", "127.0.0.1", "::1", "vigia.example.com"] as const;
@@ -152,4 +158,44 @@ export function isoRowHeads(body: string): string {
       (_, iso: string) =>
         `<th scope="row">${iso.replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z$/, "$1 $2")}</th>`,
     );
+}
+
+/**
+ * The sections the Health tab drew before it became cards and ordered sections (R166, R167):
+ * their render functions are still the code behind the requirements they test (R35 to R37, R39 to
+ * R43, R52), so these tests read them from here, one after another, followed by the named tabs.
+ */
+export async function getTabsWithSections(
+  fx: Fixture,
+  path: string,
+  tabs: readonly string[],
+  deps: Partial<HandlerDeps> = {},
+): Promise<{ response: Response; body: string }> {
+  const url = new URL(path, "http://localhost");
+  const query = parseQuery(url.searchParams, fx.clock.now());
+  const site = decodeURIComponent(url.pathname.split("/")[2] ?? "");
+  if (!query.ok) return getTabs(fx.handler(deps), path, tabs);
+  const now = fx.clock.now();
+  const range = resolveRange(
+    query,
+    now,
+    query.range === "all" || query.range === "custom"
+      ? earliestOf(fx.reading, [site], false)
+      : null,
+  );
+  const sections = [
+    renderErrors(fx.reading, site, range, now),
+    renderBlocked(fx.reading, site, range, now),
+    renderSpeed(fx.reading, site, range, now),
+  ];
+  const legacy =
+    String(estimateNote(sections.some((s) => s.estimate)) ?? "") +
+    sections.map((s) => String(s.markup)).join("");
+  // The sections stand where the Health tab stood among the named tabs.
+  const bodies: string[] = [];
+  for (const tab of tabs) {
+    bodies.push(tab === "health" ? legacy : (await getTabs(fx.handler(deps), path, [tab])).body);
+  }
+  const body = bodies.join("");
+  return { response: fx.handler(deps)(request(tabbed(path, "health"))), body };
 }

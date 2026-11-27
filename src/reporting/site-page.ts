@@ -2,7 +2,7 @@
 // tabs, of which one is rendered per request (R64, R67, R72, R76, R151, R152). Only reads.
 
 import { bannerTerms, renderBanner } from "./banner";
-import { renderBlocked, renderClients } from "./bots";
+import { renderClients } from "./bots";
 import { renderBreakdowns, renderCoverage } from "./breakdowns";
 import { readFigures } from "./check-figures";
 import {
@@ -13,16 +13,14 @@ import {
   siteStatus,
   worstCheck,
 } from "./checks";
-import { renderErrors } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
-import { renderHealthCards, shareWords } from "./health";
+import { renderHealthTab, shareWords } from "./health";
 import { brand } from "./layout";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { DEFAULT_MEASURE, type Query, TABS, type TabName } from "./rules";
-import { renderSpeed } from "./speed";
 import { renderStateMark } from "./state-mark";
 import { plain } from "./terms";
 import {
@@ -134,13 +132,7 @@ function renderTab(
         renderWatched(store, site, range, now, watchedPaths),
       ]);
     case "health":
-      return joined([
-        { markup: renderHealthCards(store, site, range, now, figures, checks), estimate: false },
-        coverage(range, now),
-        renderErrors(store, site, range, now),
-        renderBlocked(store, site, range, now),
-        renderSpeed(store, site, range, now),
-      ]);
+      return renderHealthTab(store, site, range, now, figures, checks, watchedPaths);
   }
 }
 
