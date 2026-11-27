@@ -14,15 +14,7 @@ import {
   vitalsFigure,
 } from "./seed";
 import { NO_DATA, NOT_YET, type Point } from "./series";
-import {
-  formatBytes,
-  MONTH_NOTE,
-  median,
-  metricRefused,
-  NO_THRESHOLD_NOTE,
-  NO_VITALS_NOTE,
-  UNIT_NOTE,
-} from "./speed";
+import { formatBytes, median, metricRefused, NO_VITALS_NOTE } from "./speed";
 import { type Fixture, fixture, getTabs } from "./test-support";
 import { ESTIMATE_NOTE } from "./traffic";
 
@@ -147,7 +139,6 @@ describe("Speed and cache", () => {
     }
     expect(shown.get("2024-01-14")).toBe(NO_DATA);
     expect(section(body, "bytes")).toContain("<svg");
-    expect(section(body, "bytes")).toContain("Decimal units");
     expect(section(body, "bytes")).toContain(" MB");
   });
 
@@ -251,8 +242,6 @@ describe("Speed and cache", () => {
       `${(f.pageLoadUs / 1e6).toFixed(2)} s`,
     );
     expect(table(metric(body, "Page load time")).get("2024-01-14")).toBe(NOT_YET);
-    expect(section(body, "vitals")).toContain(UNIT_NOTE);
-    expect(section(body, "vitals")).not.toContain(MONTH_NOTE);
   });
 
   test("R37: the good thresholds are drawn for LCP, INP and CLS and none for page load time", async () => {
@@ -267,7 +256,6 @@ describe("Speed and cache", () => {
     expect(metric(body, "Visual stability")).toContain("Good: 0.1");
     const load = metric(body, "Page load time");
     expect(load).not.toContain('class="threshold"');
-    expect(load).toContain(NO_THRESHOLD_NOTE);
     expect(load).toContain("<svg");
     expect(await elementCount(section(body, "vitals"), "line.threshold")).toBe(3);
   });
@@ -297,7 +285,6 @@ describe("Speed and cache", () => {
     expect(table(metric(body, "Page load time")).get(month)).toBe(
       `${(mid(perDay.map((f) => f.pageLoadUs)) / 1e6).toFixed(2)} s`,
     );
-    expect(section(body, "vitals")).toContain(MONTH_NOTE);
   });
 
   test("R37: a day Cloudflare reported nothing for is a gap in the vitals, not zero", async () => {
@@ -544,7 +531,6 @@ describe("Speed and cache", () => {
     expect(bytes.get("2023-12-26")).toBe("48 GB");
     expect(bytes.get("2023-12-27")).toBe("24 B");
     expect(section(body, "bytes")).toContain('data-label="Mon 25 Dec 2023: 3.6 kB"');
-    expect(section(body, "bytes")).toContain("the chart axis is drawn in GB");
     expect(formatBytes(1)).toBe("1 B");
   });
 

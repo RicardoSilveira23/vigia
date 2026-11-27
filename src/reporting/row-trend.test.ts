@@ -112,10 +112,11 @@ describe("row trend width", () => {
     const small = CSS.slice(CSS.indexOf("@media (max-width: 699px) {"));
     const block = small.slice(0, small.indexOf("\n}\n"));
     expect(block).toContain("svg.row-trend { display: none; }");
-    // The row then shows name, figure and change only: its state is hidden as well.
-    expect(block).toContain(".site-row .c-status");
+    // The row keeps its state shape, name, figure and change (R169, as amended): no rule hides them.
+    expect(block).not.toContain(".c-status");
+    expect(block).not.toMatch(/.state[^{]*{ display: none/);
     expect(CSS.slice(0, CSS.indexOf("@media (max-width: 699px) {"))).toContain(
-      '.site-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "visits change";',
+      ".site-row, .change-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px;",
     );
     // From 700 px the base rule shows it.
     expect(CSS.slice(0, CSS.indexOf("@media (max-width: 699px) {"))).not.toContain(

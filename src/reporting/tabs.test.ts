@@ -201,11 +201,11 @@ test("R67: the Health tab has one card per check and its label carries the worst
   const label = (page: string) => /<a [^>]*>Health[\s\S]*?<\/a>/.exec(tabBar(page))?.[0] ?? "";
   for (const tab of TABS) {
     const bad = label(await get(A, `?tab=${tab}`));
-    expect(bad).toContain('class="state bad"');
-    expect(text(bad)).toBe("Health , Bad, 3 to check");
+    expect(bad).toContain('class="state bad" role="img" aria-label="Bad"');
+    expect(text(bad)).toBe("Health");
     const warn = label(await get(B, `?tab=${tab}`));
-    expect(warn).toContain('class="state warn"');
-    expect(text(warn)).toBe("Health , Warning, 2 to check");
+    expect(warn).toContain('class="state warn" role="img" aria-label="Warning"');
+    expect(text(warn)).toBe("Health");
     expect(label(await get(CLEAN, `?tab=${tab}`))).not.toContain("<svg");
   }
 });
@@ -258,6 +258,13 @@ test("R72: tab links keep the range and range links keep the tab", async () => {
     "/site/example.com?tab=pages",
     "/site/example.com?range=90d&amp;tab=pages",
     "/site/example.com?range=12m&amp;tab=pages",
+    // The menu below 700 px holds the six named ranges.
+    "/site/example.com?range=24h&amp;tab=pages",
+    "/site/example.com?range=7d&amp;tab=pages",
+    "/site/example.com?tab=pages",
+    "/site/example.com?range=90d&amp;tab=pages",
+    "/site/example.com?range=12m&amp;tab=pages",
+    "/site/example.com?range=all&amp;tab=pages",
   ]);
   expect(week).toContain('<input type="hidden" name="tab" value="pages">');
   // The default range and the default tab add nothing; a custom range keeps its dates.
@@ -285,6 +292,7 @@ function skeleton(body: string): { frame: string; bar: string; header: string } 
       .replace(/ aria-current="true"/g, "")
       .replace(/ aria-disabled="true"/g, "")
       .replace(/ selected/g, "")
+      .replace(/<summary>[\s\S]*?<\/summary>/g, "<summary></summary>")
       .replace(/<input type="hidden"[^>]*>\n/g, "")
       .replace(/ value="\d{4}-\d{2}-\d{2}"/g, ' value=""'),
   };
@@ -327,18 +335,22 @@ test("R67: the last successful run reads as a date and minutes", async () => {
   expect(body).toMatch(/Last successful run: \d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC /);
 });
 
-test("R152: the header holds mark, switcher, presets and steps; presets collapse below 700 px", async () => {
+test("R152: the header holds mark, switcher, presets, steps, tabs and Share view; presets collapse below 700 px into one button", async () => {
   seedAll();
   const body = await get(A, "?range=7d&tab=pages");
   const header = /<header class="site-header">[\s\S]*?<\/header>/.exec(body)?.[0] ?? "";
   expect(body.match(/<header/g)).toHaveLength(1);
-  // In order: the mark linking to the overview, the switcher, then the range with its steps.
+  // In order: the mark linking to the overview, the switcher, the range with its steps, the tabs, Share view.
   const at = (needle: string) => header.indexOf(needle);
   expect(header).toStartWith(
-    '<header class="site-header">\n<a href="/?range=7d"><svg class="mark"',
+    '<header class="site-header">\n<a class="brand" href="/?range=7d"><svg class="mark"',
   );
   expect(at('class="switcher"')).toBeGreaterThan(at('<svg class="mark"'));
   expect(at('<nav aria-label="Range">')).toBeGreaterThan(at('class="switcher"'));
+  expect(at('<nav aria-label="Tabs">')).toBeGreaterThan(at('<nav aria-label="Range">'));
+  expect(at("data-share")).toBeGreaterThan(at('<nav aria-label="Tabs">'));
+  // The title is not above the tabs: the dates line opens the page.
+  expect(body).toMatch(/<main>\n<h1 class="visually-hidden">example.com<\/h1>\n<p class="dates">/);
   // The switcher lists every configured site and marks the current one; a button serves pages without script.
   const switcher = /<form class="switcher"[\s\S]*?<\/form>/.exec(header)?.[0] ?? "";
   expect(switcher).toContain('action="/site/example.com"');
@@ -354,24 +366,33 @@ test("R152: the header holds mark, switcher, presets and steps; presets collapse
   // The presets are five links, the chosen one marked; the steps flank them.
   const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(header)?.[0] ?? "";
   expect([...presets.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([
-    "24 hours",
-    "7 days",
-    "30 days",
-    "90 days",
-    "12 months",
+    "24h",
+    "7d",
+    "30d",
+    "90d",
+    "12m",
   ]);
   expect(presets.match(/aria-current/g)).toHaveLength(1);
   expect(presets).toContain(
-    '<a href="/site/example.com?range=7d&amp;tab=pages" aria-current="true">7 days</a>',
+    '<a href="/site/example.com?range=7d&amp;tab=pages" aria-label="7 days" aria-current="true">7d</a>',
   );
   const range = /<nav aria-label="Range">[\s\S]*?<\/nav>/.exec(header)?.[0] ?? "";
   expect(at('class="step earlier"')).toBeLessThan(at('<div class="presets"'));
-  expect(range.indexOf('class="step later"')).toBeGreaterThan(range.indexOf("</div>"));
-  // Below 700 px the presets give way to the one select between the steps; from 700 px they show and the select goes.
-  expect(range).toContain('<select name="range" aria-label="Range">');
+  expect(range.indexOf('class="step later"')).toBeGreaterThan(range.indexOf("</details>"));
+  // Below 700 px the presets give way to one button between the steps, with the dates under its name; from 700 px they show.
+  expect(range).toContain('<details class="range-menu">');
+  expect(range).toContain('<span class="range-name">Last 7 days');
+  expect(range).toContain('<span class="range-dates">');
   expect(CSS).toMatch(/^\.presets \{ display: none;/m);
   expect(CSS).toMatch(
-    /@media \(min-width: 700px\) \{[\s\S]*\.site-header nav\[aria-label="Range"\] form \{ display: none; \}[\s\S]*\.presets \{ display: flex;/,
+    /@media \(min-width: 700px\) \{[\s\S]*\.presets \{ display: flex;[\s\S]*\.range-menu \{ display: none; \}/,
+  );
+  // No custom-dates control.
+  expect(header).not.toContain("Custom");
+  expect(header).not.toContain('type="date"');
+  // Share view is a link to the page's own address; with script it copies the address instead.
+  expect(header).toContain(
+    '<a class="btn share" href="/site/example.com?range=7d&amp;tab=pages" data-share>',
   );
   // The switcher sends the site; the answer is the chosen site with the range and tab kept.
   const handler = fx.handler({ sites: [A, B, CLEAN] });
@@ -381,7 +402,9 @@ test("R152: the header holds mark, switcher, presets and steps; presets collapse
   // The measure is kept too, and the mark keeps the range (R72).
   const bytes = await get(A, "?range=7d&measure=bytes");
   expect(bytes).toContain('<input type="hidden" name="measure" value="bytes">');
-  expect(bytes).toContain('<header class="site-header">\n<a href="/?range=7d&amp;measure=bytes">');
+  expect(bytes).toContain(
+    '<header class="site-header">\n<a class="brand" href="/?range=7d&amp;measure=bytes">',
+  );
   const sent = handler(request(`/site/${A}?site=${B}&range=7d&measure=bytes`));
   expect(sent.headers.get("location")).toBe(`/site/${B}?range=7d&measure=bytes`);
   // A name that is no configured site changes nothing.
