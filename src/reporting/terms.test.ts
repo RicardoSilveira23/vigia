@@ -241,7 +241,11 @@ describe("served pages", () => {
       expect(preview.pages.length).toBeGreaterThan(40);
       const found: string[] = [];
       for (const [i, body] of preview.pages.entries()) {
-        const text = visibleText(body);
+        // R141 (amended by I6): the Speed heading of Health reads as on the board.
+        const text = visibleText(body).replace(
+          "measured in visitors' browsers, 75th percentile per day",
+          "",
+        );
         for (const { term, exact } of LISTED) {
           const hit = wholeWord(term, exact).exec(text);
           if (hit !== null) {

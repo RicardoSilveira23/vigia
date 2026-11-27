@@ -359,10 +359,13 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .hl p, .hl ul { max-width: none; margin: 0; padding: 0; list-style: none; }
 .hl-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
-.hl-title h2 { font-size: 20px; }
 .hl-title .hl-muted { font-size: 14px; }
 .hl-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.hl-s-good { color: var(--good); }
+.hl-s-warn { color: var(--warn); }
+.hl-s-bad { color: var(--bad); }
 .hl-s-none { color: var(--muted); }
+.hl-title h1 { font-size: 20px; }
 .hl-muted { color: var(--muted); font-size: 13px; }
 .hl-small { font-size: 12px; }
 .hl-unit { color: var(--muted); font-size: 13px; font-weight: 400; }

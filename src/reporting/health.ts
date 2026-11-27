@@ -3,13 +3,7 @@
 import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
-import {
-  datasetUnavailable,
-  dayWindow,
-  NO_DATA_NOTE,
-  renderCoverage,
-  UNAVAILABLE_NOTE,
-} from "./breakdowns";
+import { datasetUnavailable, dayWindow, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
 import { renderChange } from "./change-mark";
 import {
   type ClassPoints,
@@ -285,6 +279,7 @@ function renderHeading(cards: readonly HealthCard[], range: ResolvedRange): Safe
   const first = range.start.toISOString().slice(0, 10);
   const last = new Date(range.end.getTime() - 1).toISOString().slice(0, 10);
   return html`<div class="hl-title">
+<h1>Health</h1>
 ${worst === null ? null : html`<span class="hl-state hl-s-${worst}">${renderStateMark(worst, text)}</span>\n`}<span class="hl-muted">${count("good")} good · ${daySpan(first, last)}</span>
 </div>
 `;
@@ -463,7 +458,7 @@ function speedCard(
   now: Date,
   window: Window,
 ): Section {
-  const heading = html`<h2>Speed <span class="hl-unit">measured in visitors' browsers, per day (75th percentile)</span></h2>`;
+  const heading = html`<h2>Speed <span class="hl-unit">measured in visitors' browsers, 75th percentile per day</span></h2>`;
   const days = window.due === 0 ? [] : store.vitalsDays(site, window.from, window.to);
   const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
   const metrics = VITALS.map((v) => ({ v, metric: METRICS.find((m) => m.id === v.id) }));
@@ -761,8 +756,7 @@ export function renderHealthTab(
     estimate: parts.some((p) => p.estimate),
     markup: html`<div class="hl">
 ${renderHeading(cards, range)}<div class="hl-checks">
-${cards.map(renderCard)}</div>
-${renderCoverage(range, now)}${answers.markup}<div class="hl-pair">
+${cards.map(renderCard)}</div>${answers.markup}<div class="hl-pair">
 ${notFound.markup}${failing.markup}</div>
 ${speed.markup}<div class="hl-trio">
 ${blocked.markup}${agents.markup}${served.markup}</div>

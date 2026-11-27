@@ -208,7 +208,8 @@ describe("the look", () => {
       [declared(dark), DARK],
     ] as const) {
       expect(colours).toEqual(tokens);
-      for (const text of ["text", "muted", "pos", "neg"] as const) {
+      // R75 (amended by I6): the state colours are also text colours, for the state words of Health only.
+      for (const text of ["text", "muted", "pos", "neg", "good", "warn", "bad"] as const) {
         for (const ground of ["bg", "card"] as const) {
           expect(contrast(tokens[text], tokens[ground])).toBeGreaterThanOrEqual(4.5);
         }
@@ -218,6 +219,9 @@ describe("the look", () => {
     for (const rule of CSS.split("\n")) {
       for (const m of rule.matchAll(/(?<![-a-z])color: var\(--([a-z0-9]+)\)/g)) {
         if (m[1] === "accent") expect(rule.startsWith(".mark {")).toBe(true);
+        // R75 (amended by I6): the state word of a Health card and of its heading row take the state colour.
+        else if (rule.startsWith(".hl-s-"))
+          expect(["good", "warn", "bad", "muted"]).toContain(m[1] ?? "");
         else expect(["text", "muted", "pos", "neg"]).toContain(m[1] ?? "");
       }
     }
