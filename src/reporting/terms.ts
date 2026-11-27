@@ -549,6 +549,46 @@ export function dataKindHeading(stored: string): string {
   return key !== undefined && entry(key).term === stored ? withTerm(key) : stored;
 }
 
+/** R129: the words the status page uses for each kind of data; a stored name never shows. */
+const STATUS_WORDS: Readonly<Record<string, string>> = {
+  hourly_totals: "Visits, page views, requests, data served",
+  daily_paths: "Pages",
+  daily_countries: "Countries",
+  daily_statuses: "Status codes",
+  daily_cache: "Cache",
+  daily_user_agents: "User agents",
+  daily_paths_404: "Paths not found",
+  daily_paths_5xx: "Paths with server errors",
+  security_rules: "Blocked or challenged requests",
+  security_paths: "Paths of blocked or challenged requests",
+  browser_totals: "Page views in browsers",
+  browser_paths: "Pages in browsers",
+  browser_referrers: "Referrers",
+  browser_countries: "Countries in browsers",
+  browser_vitals: "Speed",
+  watched_paths: "Watched paths",
+  zone_daily: "Totals for the whole zone",
+};
+
+/** R129: a kind of data in words, as the status page names it. */
+export function statusWord(stored: string): string {
+  return Object.hasOwn(STATUS_WORDS, stored) ? (STATUS_WORDS[stored] ?? stored) : "Other data";
+}
+
+/** R129: the same in a sentence: for a kind that needs a different noun there, the sentence's own. */
+const SENTENCE_NOUNS: Readonly<Record<string, string>> = {
+  browser_totals: "browser page views",
+  browser_paths: "pages in browsers",
+  browser_countries: "countries in browsers",
+};
+
+/** The noun of a kind of data inside a sentence: lower case, "Speed" as "speed". */
+export function statusNoun(stored: string): string {
+  if (Object.hasOwn(SENTENCE_NOUNS, stored)) return SENTENCE_NOUNS[stored] ?? stored;
+  const word = statusWord(stored);
+  return word.charAt(0).toLowerCase() + word.slice(1);
+}
+
 const STATUS_CLASS_TERMS: Readonly<Record<string, TermKey>> = {
   "2xx": "statusOk",
   "3xx": "statusRedirected",

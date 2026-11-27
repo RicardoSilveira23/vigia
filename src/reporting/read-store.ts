@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { dayIso, hourIso, STORE_FILE } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
@@ -18,6 +19,15 @@ export interface FailureSummary {
 export interface RunSummary {
   readonly lastSuccess: SuccessSummary | null;
   readonly lastFailure: FailureSummary | null;
+}
+
+/** One line of the run log: one dataset, one run. */
+export interface RunEntry {
+  readonly dataset: string;
+  readonly startedAt: string;
+  readonly endedAt: string;
+  readonly outcome: string;
+  readonly reason: string | null;
 }
 
 /** A run of missing hours (`2024-01-15T03:00:00Z`) or days (`2024-01-15`), both ends included. */
@@ -45,6 +55,10 @@ export interface ReportingStore {
   /** When the latest successful run of the dataset ended, or null when there is none. */
   lastSuccessfulRun(dataset: string): string | null;
   runSummary(dataset: string): RunSummary;
+  /** The run log lines that ended at or after `since` (ISO), oldest first, the newest `MAX_RUN_ROWS` at most. */
+  runsSince(since: string): RunEntry[];
+  /** The size in bytes of the store file, or null when it cannot be read. */
+  storeSize(): number | null;
   /** Null when the dataset has no stored time series to check. */
   gaps(dataset: string, now: Date, configured?: readonly string[]): GapReport | null;
   /** One site's stored hours from `from` up to, not including, `to`, summed per bucket key (R29). */
@@ -717,6 +731,9 @@ export function openReadDatabase(dataDir: string): Database {
   return db;
 }
 
+/** The most run log lines one read returns: 30 days of hourly runs of every dataset fit many times over. */
+export const MAX_RUN_ROWS = 50_000;
+
 /** The queries the pages need, over `openReadDatabase`. */
 export function openReadStore(dataDir: string): ReportingStore {
   const db = openReadDatabase(dataDir);
@@ -744,6 +761,48 @@ export function openReadStore(dataDir: string): ReportingStore {
         lastSuccess: ok === null ? null : { endedAt: ok.ended_at, unavailable: ok.reason },
         lastFailure: failed === null ? null : { endedAt: failed.ended_at, reason: failed.reason },
       };
+    },
+
+    runsSince(since) {
+      const top = db.query("SELECT MAX(id) AS v FROM run_log").get() as { v: number | null };
+      if (top.v === null) return [];
+      // Ids grow with time: find the first line at or after `since` by halving, not by scanning.
+      const endedFrom = db.query("SELECT ended_at FROM run_log WHERE id >= ? ORDER BY id LIMIT 1");
+      let low = 1;
+      let high = top.v + 1;
+      while (low < high) {
+        const mid = Math.floor((low + high) / 2);
+        const row = endedFrom.get(mid) as { ended_at: string } | null;
+        if (row === null || row.ended_at >= since) high = mid;
+        else low = mid + 1;
+      }
+      const rows = db
+        .query(
+          "SELECT dataset, started_at, ended_at, outcome, reason FROM run_log WHERE id >= ? ORDER BY id DESC LIMIT ?",
+        )
+        .all(low, MAX_RUN_ROWS) as {
+        dataset: string;
+        started_at: string;
+        ended_at: string;
+        outcome: string;
+        reason: string | null;
+      }[];
+      // The newest lines are kept when there are too many; they are returned oldest first.
+      return rows.reverse().map((r) => ({
+        dataset: r.dataset,
+        startedAt: r.started_at,
+        endedAt: r.ended_at,
+        outcome: r.outcome,
+        reason: r.reason,
+      }));
+    },
+
+    storeSize() {
+      try {
+        return statSync(join(dataDir, STORE_FILE)).size;
+      } catch {
+        return null;
+      }
     },
 
     gaps(dataset, now, configured = []) {

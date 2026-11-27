@@ -6,6 +6,8 @@ import { HOUR_MS } from "../collection/window";
 import { escapeHtml } from "./escape";
 import { UTC_NOTE } from "./layout";
 import { GAP_SOURCES, type ReportingStore } from "./read-store";
+import { formatSize } from "./status";
+import { statusWord } from "./terms";
 import { ALLOWED, type Fixture, fixture, HOSTILE, hours, request, SITES } from "./test-support";
 
 let fx: Fixture;
@@ -57,88 +59,345 @@ async function elementCount(markup: string, selector: string): Promise<number> {
   return count;
 }
 
+const KINDS = ["hourly_totals", "daily_paths"] as const;
+const stamp = (iso: string, text: string) => `<time datetime="${iso}">${text}</time>`;
+
+/** The hourly rows of example.com that leave no gap at the fake clock's 12:00. */
+function storeWholeHours(): void {
+  fx.store.writeHourly(
+    hours("example.com", "2024-01-10T00:00:00Z", "2024-01-15T11:00:00Z"),
+    undefined,
+  );
+}
+
+/** The status page of a store with no site to hold rows for, over the given kinds of data. */
+async function status(datasets: readonly string[] = KINDS): Promise<string> {
+  return fx.handler({ sites: [], datasets })(request("/status")).text();
+}
+
+function runAll(
+  names: readonly string[],
+  overrides: { outcome?: "ok" | "failed"; reason?: string } = {},
+) {
+  for (const dataset of names) fx.run({ dataset, ...overrides });
+}
+
 describe("status page", () => {
-  test("R47: shows the last success, the last failure with its reason, and what is unavailable", async () => {
-    fx.run({ dataset: "hourly_totals" });
-    await fx.clock.sleep(HOUR_MS);
-    fx.run({
-      dataset: "hourly_totals",
-      outcome: "failed",
-      reason: "limits discovery: rate limited",
-    });
-    await fx.clock.sleep(HOUR_MS);
-    fx.run({ dataset: "daily_paths", reason: "LCP unavailable: the plan does not provide it" });
-    const { response, body } = await get("/status");
+  test("R47, R140: the heading names the state; the last and the next copy are times of day in UTC", async () => {
+    runAll(KINDS);
+    const response = fx.handler({ sites: [], datasets: KINDS })(request("/status"));
+    const body = await response.text();
     expect(response.status).toBe(200);
-    expect(body).toContain('<time datetime="2024-01-15T12:00Z">15 Jan 2024, 12:00 UTC</time>');
+    expect(body).toContain("Collecting normally</h1>");
     expect(body).toContain(
-      '<time datetime="2024-01-15T13:00Z">15 Jan 2024, 13:00 UTC</time>: limits discovery: rate limited',
+      `Last copy from Cloudflare at ${stamp("2024-01-15T12:00Z", "12:00 UTC")}, the next at ${stamp("2024-01-15T13:00Z", "13:00 UTC")}.`,
     );
-    expect(body).toContain("LCP unavailable: the plan does not provide it");
+    expect(body).toMatch(
+      /<header class="status-header">\s*<a href="\/">.*Vigia<\/a>\s*<span class="where">Collection status<\/span>/s,
+    );
   });
 
-  test("R47: a dataset that never ran is listed and says so; every dataset is listed", async () => {
-    fx.run({ dataset: "hourly_totals" });
-    const { body } = await get("/status");
-    expect(body).toContain("<h2>never_run</h2>\n<p>No run recorded yet.</p>");
-    for (const heading of [
-      "Hourly traffic totals (hourly_totals)",
-      "Pages counted by Cloudflare (daily_paths)",
-      "Daily totals for all your sites (zone_daily)",
+  test("R47: with no run at all the state is a problem in words, and no time is made up", async () => {
+    const body = await status();
+    expect(body).toContain("Nothing has been collected yet</h1>");
+    expect(body).toContain("No run has copied anything from Cloudflare yet.");
+    expect(body).not.toContain("the next");
+  });
+
+  test("R47: a last copy over two hours old says collection has stopped", async () => {
+    runAll(KINDS);
+    await fx.clock.sleep(3 * HOUR_MS);
+    const body = await status();
+    expect(body).toContain("Collection has stopped</h1>");
+    expect(body).toContain(
+      `Last copy from Cloudflare at ${stamp("2024-01-15T12:00Z", "12:00 UTC")}.`,
+    );
+  });
+
+  test("R47: four facts: sites, stored since, store size, and runs in 30 days with how many failed", async () => {
+    runAll(KINDS);
+    storeWholeHours();
+    const body = await fx.handler({ datasets: KINDS })(request("/status")).text();
+    expect(body).toContain('<dt>Sites</dt><dd class="big">2</dd>');
+    expect(body).toContain(
+      `<dt>Stored since</dt><dd class="big">${stamp("2024-01-10", "10 Jan 2024")}</dd>`,
+    );
+    expect(body).toMatch(/<dt>Store size<\/dt><dd class="big">\d+(\.\d)? (B|kB|MB|GB)<\/dd>/);
+    expect(body).toContain(
+      '<dt>Runs in 30 days</dt><dd class="big">1</dd><dd class="note">none failed</dd>',
+    );
+  });
+
+  test("R47: the store size is left out when the store file cannot be read", async () => {
+    runAll(KINDS);
+    const unreadable = new Proxy(fx.reading, {
+      get: (target, key) =>
+        key === "storeSize" ? () => null : (Reflect.get(target, key) as unknown),
+    }) as ReportingStore;
+    const response = fx.handler({ store: unreadable })(request("/status"));
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(body).not.toContain("Store size");
+    expect(body).toContain("<dt>Runs in 30 days</dt>");
+  });
+
+  test("R47: the store size reads in decimal units", () => {
+    expect(formatSize(212_000_000)).toBe("212 MB");
+    expect(formatSize(1_540_000)).toBe("1.5 MB");
+    expect(formatSize(999)).toBe("999 B");
+    expect(formatSize(3_200_000_000)).toBe("3.2 GB");
+  });
+
+  test("R129, R130: kinds with nothing wrong fold into one line with their count and a disclosure", async () => {
+    runAll(KINDS);
+    const body = await status();
+    expect(body).toContain("<details>");
+    expect(body).toContain("<b>2 kinds of data, all up to date, no gaps</b>");
+    expect(body).toContain('<span class="more">Show each</span>');
+    expect(body).toContain(
+      `<li><span class="name">Visits, page views, requests, data served</span><span class="grain quiet">Hourly</span><span class="when quiet">${stamp("2024-01-15T12:00Z", "12:00 UTC")}</span></li>`,
+    );
+    expect(body).toContain(
+      `<li><span class="name">Pages</span><span class="grain quiet">Daily</span><span class="when quiet">${stamp("2024-01-15", "15 Jan")}</span></li>`,
+    );
+  });
+
+  test("R129: a kind is named in words, never by its stored name", async () => {
+    const names = DATASETS.map((d) => d.name);
+    runAll(names);
+    fx.run({ dataset: "never_run", outcome: "failed", reason: "x" });
+    const handler = fx.handler({ sites: [], datasets: [...names, "never_run"] });
+    const body = await handler(request("/status")).text();
+    const main = /<main>([\s\S]*)<\/main>/.exec(body)?.[1] ?? "";
+    for (const name of names) expect(main).not.toContain(name);
+    expect(main).not.toContain("never_run");
+    for (const word of [
+      "Referrers",
+      "Speed",
+      "Blocked or challenged requests",
+      "Paths not found",
+      "Watched paths",
     ]) {
-      expect(body).toContain(`<h2>${heading}</h2>`);
+      expect(main).toContain(word);
     }
-    expect(body).toContain("<dd>none</dd>");
   });
 
-  test("R47: shows the missing hours as counted ranges, and no gap for a whole series", async () => {
+  test("R130: a kind that never ran or whose last run failed does not fold, and is named", async () => {
+    fx.run({ dataset: "hourly_totals" });
+    fx.run({ dataset: "zone_daily", outcome: "failed", reason: "limits discovery: rate limited" });
+    const body = await status(["hourly_totals", "daily_paths", "zone_daily"]);
+    expect(body).toContain("Pages: not collected yet and 1 more</h1>");
+    expect(body).toContain("<p>Pages: not collected yet.</p>");
+    expect(body).toContain("<p>Totals for the whole zone: the last run failed.</p>");
+    expect(body).toContain("<b>1 kind of data, all up to date, no gaps</b>");
+    expect(body).toContain('<span class="name">Visits, page views, requests, data served</span>');
+    expect(body).not.toMatch(/<span class="name">(Pages|Totals for the whole zone)<\/span>/);
+  });
+
+  test("R130: missing hours keep a kind out of the fold and are counted in words", async () => {
     const skipped = ["2024-01-12T05:00:00Z", "2024-01-12T06:00:00Z", "2024-01-13T00:00:00Z"];
-    // The last hour due at 12:00 is 10:00.
     fx.store.writeHourly(
       hours("example.com", "2024-01-10T00:00:00Z", "2024-01-15T11:00:00Z", skipped),
       undefined,
     );
-    const { body } = await get("/status");
-    expect(body).toContain("3 missing hours in 2 ranges");
-    expect(body).toContain(
-      'example.com: <time datetime="2024-01-12T05:00Z">12 Jan 2024, 05:00 UTC</time> to <time datetime="2024-01-12T06:00Z">12 Jan 2024, 06:00 UTC</time> (2)',
-    );
-    expect(body).toContain(
-      'example.com: <time datetime="2024-01-13T00:00Z">13 Jan 2024, 00:00 UTC</time> to <time datetime="2024-01-13T00:00Z">13 Jan 2024, 00:00 UTC</time> (1)',
-    );
-    expect(body).not.toContain("and 0 earlier");
+    fx.run({ dataset: "hourly_totals" });
+    const handler = fx.handler({ sites: ["example.com"], datasets: ["hourly_totals"] });
+    const body = await handler(request("/status")).text();
+    expect(body).toContain("<p>Visits, page views, requests, data served: 3 hours missing.</p>");
+    expect(body).not.toContain("<details>");
   });
 
-  test("R47: a series that stopped counts the hours since, and long lists are cut", async () => {
-    // Every other hour for 50 hours: 49 gaps, and the newest hour is 3 hours before the last due.
+  test("R130: the heading names the worst problem: a failed run before missing data before a late copy", async () => {
+    const skipped = ["2024-01-12T05:00:00Z"];
+    fx.store.writeHourly(
+      hours("example.com", "2024-01-10T00:00:00Z", "2024-01-15T11:00:00Z", skipped),
+      undefined,
+    );
+    fx.run({ dataset: "hourly_totals" });
+    const handler = (names: readonly string[]) =>
+      fx
+        .handler({ sites: ["example.com"], datasets: names })(request("/status"))
+        .text();
+    expect(await handler(["hourly_totals"])).toContain(
+      "Visits, page views, requests, data served: 1 hour missing</h1>",
+    );
+    fx.run({ dataset: "zone_daily", outcome: "failed", reason: "x" });
+    const both = await handler(["hourly_totals", "zone_daily"]);
+    expect(both).toContain("Totals for the whole zone: the last run failed and 1 more</h1>");
+    expect(both).toContain("<p>Visits, page views, requests, data served: 1 hour missing.</p>");
+  });
+
+  test("R130: a kind the plan refuses on every run is folded and is not a failure; its notice says so", async () => {
+    storeWholeHours();
+    for (let i = 0; i < 3; i++) {
+      fx.run({ dataset: "hourly_totals" });
+      fx.run({
+        dataset: "daily_paths",
+        outcome: "failed",
+        reason: "daily_paths cannot be queried: disabled",
+      });
+    }
+    const handler = fx.handler({
+      sites: ["example.com"],
+      datasets: ["hourly_totals", "daily_paths"],
+    });
+    const body = await handler(request("/status")).text();
+    expect(body).toContain("Collecting normally</h1>");
+    expect(body).toContain("<b>2 kinds of data, all up to date, no gaps</b>");
+    expect(body).toContain("Not available for example.com");
+    expect(body).toContain("The Cloudflare plan does not provide pages.");
+    expect(body).toContain('<dd class="big">3</dd><dd class="note">none failed</dd>');
+    expect(body).not.toContain("Recent failures");
+    expect(body).not.toContain("Not up to date");
+  });
+
+  test("R130: a browser kind the plan refuses on every run is folded, not a failure, and named in the notice", async () => {
+    storeWholeHours();
+    for (let i = 0; i < 3; i++) {
+      fx.run({ dataset: "hourly_totals" });
+      fx.run({
+        dataset: "browser_referrers",
+        outcome: "failed",
+        reason: "browser_referrers cannot be queried: disabled",
+      });
+    }
+    const handler = fx.handler({
+      sites: ["example.com"],
+      datasets: ["hourly_totals", "browser_referrers"],
+    });
+    const body = await handler(request("/status")).text();
+    expect(body).toContain("Collecting normally</h1>");
+    expect(body).toContain("<b>2 kinds of data, all up to date, no gaps</b>");
+    expect(body).toContain("Not available for example.com");
+    expect(body).toContain("Collecting referrers needs Cloudflare Web Analytics on this site.");
+    expect(body).toContain('<dd class="big">3</dd><dd class="note">none failed</dd>');
+    expect(body).not.toContain("Recent failures");
+  });
+
+  test("R129, R130: a zone with nothing stored is told in words, not by its internal key", async () => {
+    fx.run({ dataset: "zone_daily" });
+    const body = await status(["zone_daily"]);
+    expect(body).toContain("Totals for the whole zone: nothing stored yet");
+    expect(body).not.toContain("stored for zone");
+  });
+
+  test("R47: a run that began before the 30 day cut is not counted", async () => {
+    // The first pass has only its second kind inside the window.
+    fx.run({ dataset: "hourly_totals" });
+    await fx.clock.sleep(30 * 24 * HOUR_MS - 1000);
+    fx.run({ dataset: "daily_paths" });
+    await fx.clock.sleep(2000);
+    runAll(KINDS);
+    const body = await status();
+    expect(body).toContain('<dd class="big">1</dd>');
+  });
+
+  test("R130: a series that stopped counts the hours since, and a site with nothing stored is named", async () => {
     const rows = hours("example.com", "2024-01-10T00:00:00Z", "2024-01-12T02:00:00Z").filter(
       (_row, i) => i % 2 === 0,
     );
     fx.store.writeHourly(rows, undefined);
-    const gaps = fx.reading.gaps("hourly_totals", fx.clock.now());
-    expect(gaps?.shown.length).toBe(20);
-    const { body } = await get("/status");
-    expect(body).toMatch(/and \d+ earlier/);
-    expect(gaps?.ranges).toBeGreaterThan(20);
-    expect(gaps?.missing).toBeGreaterThan(gaps?.ranges ?? 0);
+    fx.run({ dataset: "hourly_totals" });
+    const handler = fx.handler({ datasets: ["hourly_totals"] });
+    const body = await handler(request("/status")).text();
+    expect(body).toMatch(/hours missing; nothing stored for blog\.example\.com\./);
   });
 
-  test("R47: every collected dataset has a place to look for its gaps", () => {
-    for (const dataset of DATASETS) expect(GAP_SOURCES).toHaveProperty(dataset.name);
+  test("R129, R130: a kind unavailable for a site gives that site a notice in words and still folds, as on the board", async () => {
+    storeWholeHours();
+    const note = "example.com: unavailable (the plan does not provide it)";
+    fx.run({ dataset: "hourly_totals" });
+    for (const dataset of ["browser_referrers", "browser_vitals", "browser_totals"]) {
+      fx.run({ dataset, reason: note });
+    }
+    const handler = fx.handler({
+      sites: ["example.com"],
+      datasets: ["hourly_totals", "browser_referrers", "browser_vitals", "browser_totals"],
+    });
+    const body = await handler(request("/status")).text();
+    expect(body).toContain("Not available for example.com");
+    expect(body).toContain(
+      "Referrers, speed and browser page views need Cloudflare Web Analytics on this site. Everything Cloudflare counts as requests arrive is still collected.",
+    );
+    expect(body).toContain("Collecting normally</h1>");
+    expect(body).toContain("<b>4 kinds of data, all up to date, no gaps</b>");
+    expect(body).toContain('<span class="name">Referrers</span>');
+  });
+
+  test("R129: no notice when nothing is unavailable", async () => {
+    runAll(KINDS);
+    const body = await status();
+    expect(body).not.toContain("Not available for");
+  });
+
+  test("R47, R140: failures come newest first with time, kind in words, what happened and the retry", async () => {
+    runAll(KINDS);
+    await fx.clock.sleep(HOUR_MS);
+    fx.run({ dataset: "hourly_totals" });
+    fx.run({
+      dataset: "daily_paths",
+      outcome: "failed",
+      reason: "Cloudflare did not answer in time",
+    });
+    await fx.clock.sleep(HOUR_MS);
+    runAll(KINDS);
+    await fx.clock.sleep(HOUR_MS);
+    runAll(KINDS, { outcome: "failed", reason: "the token was refused for one run" });
+    const body = await status();
+    const first = body.indexOf("All: the token was refused for one run");
+    const second = body.indexOf("Pages: Cloudflare did not answer in time");
+    expect(first).toBeGreaterThan(0);
+    expect(second).toBeGreaterThan(first);
+    expect(body).toContain(
+      `<li><span>${stamp("2024-01-15T15:00Z", "Mon 15 Jan, 15:00 UTC")}</span>`,
+    );
+    expect(body).toContain('<span class="retried">Not retried yet</span>');
+    expect(body).toContain(
+      `<span class="retried">Retried ${stamp("2024-01-15T14:00Z", "14:00")}</span>`,
+    );
+    expect(body).toContain('<dd class="note">2 failed, 1 not retried yet</dd>');
+    expect(body).toContain('<dd class="big">4</dd>');
+  });
+
+  test("R47: when every failure was retried the facts say so", async () => {
+    runAll(KINDS, { outcome: "failed", reason: "x" });
+    await fx.clock.sleep(HOUR_MS);
+    runAll(KINDS);
+    const body = await status();
+    expect(body).toContain('<dd class="note">1 failed, retried</dd>');
+  });
+
+  test("R47: the list of failures is cut, and says how many more there are", async () => {
+    for (let i = 0; i < 13; i++) {
+      runAll(KINDS, { outcome: "failed", reason: `failure ${i}` });
+      await fx.clock.sleep(HOUR_MS);
+    }
+    runAll(KINDS);
+    const body = await status();
+    expect((body.match(/<span class="retried">/g) ?? []).length).toBe(10);
+    expect(body).toContain("and 3 earlier in the last 30 days");
+    expect(body).toContain("failure 12");
+    expect(body).not.toContain("failure 2<");
+  });
+
+  test("R47: no failure card when nothing failed", async () => {
+    runAll(KINDS);
+    const body = await status();
+    expect(body).not.toContain("Recent failures");
   });
 
   test("R52: markup in a failure reason, an unavailable note and a site name is shown as text", async () => {
     fx.run({ dataset: "hourly_totals", outcome: "failed", reason: HOSTILE });
-    fx.run({ dataset: "daily_paths", reason: HOSTILE });
-    fx.store.writeHourly(hours(HOSTILE, "2024-01-10T00:00:00Z", "2024-01-10T02:00:00Z"), undefined);
-    const { body } = await get("/status");
+    fx.run({ dataset: "browser_referrers", reason: `${HOSTILE}: unavailable (x)` });
+    const handler = fx.handler({
+      sites: [HOSTILE],
+      datasets: ["hourly_totals", "browser_referrers"],
+    });
+    const body = await handler(request("/status")).text();
     const shown = escapeHtml(HOSTILE);
     expect(shown).toBe("&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;&lt;/title&gt;���");
-    expect(body).toContain(
-      `<time datetime="2024-01-15T12:00Z">15 Jan 2024, 12:00 UTC</time>: ${shown}`,
-    );
-    expect(body).toContain(`<dd>${shown}</dd>`);
-    expect(body).toContain(`<li>${shown}: `);
+    expect(body).toContain(`${shown}</span>`);
+    expect(body).toContain(`Not available for ${shown}`);
     expect(body).not.toContain("<script");
     expect(body).not.toContain(String.fromCodePoint(0x202e));
     expect(body).not.toContain("\u0000");
@@ -151,10 +410,29 @@ describe("status page", () => {
 
   test("R47: a long reason is cut for display", async () => {
     fx.run({ dataset: "hourly_totals", outcome: "failed", reason: `${"x".repeat(2000)}END` });
-    const { body } = await get("/status");
+    const body = await status();
     expect(body).toContain(`${"x".repeat(500)}...`);
     expect(body).not.toContain("x".repeat(501));
     expect(body).not.toContain("END");
+  });
+
+  test("R47: a failure older than 30 days is not counted or listed", async () => {
+    fx.run({ dataset: "hourly_totals", outcome: "failed", reason: "long ago" });
+    await fx.clock.sleep(31 * 24 * HOUR_MS);
+    runAll(KINDS);
+    const body = await status();
+    expect(body).not.toContain("long ago");
+    expect(body).toContain('<dd class="note">none failed</dd>');
+  });
+
+  test("R47: every collected dataset has a place to look for its gaps", () => {
+    for (const dataset of DATASETS) expect(GAP_SOURCES).toHaveProperty(dataset.name);
+  });
+
+  test("R129: every collected dataset has a status word of its own", () => {
+    const words = DATASETS.map((dataset) => statusWord(dataset.name));
+    expect(new Set(words).size).toBe(words.length);
+    expect(words).not.toContain("Other data");
   });
 
   test("R52: markup in a site name is shown as text on the overview and the site page", async () => {
