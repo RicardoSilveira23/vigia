@@ -84,6 +84,7 @@ describe("query rules", () => {
         end: undefined,
         tab,
         measure: "visits",
+        grain: "day",
         page: undefined,
       });
     }
@@ -95,25 +96,40 @@ describe("query rules", () => {
     expect(q("range=x&tab=x")).toEqual({ ok: false, parameter: "range" });
   });
 
-  test("R54: measure is one of four names, absent means visits, anything else or a repeat is named", () => {
-    for (const measure of ["visits", "views", "requests", "bytes"] as const) {
+  test("R157: measure is one of four names, absent or unknown means visits, a repeat is named", () => {
+    for (const measure of ["visits", "views", "speed", "notfound"] as const) {
       expect(q(`measure=${measure}`)).toMatchObject({ ok: true, tab: "traffic", measure });
     }
     expect(q("")).toMatchObject({ measure: "visits" });
+    // The measures that left Traffic, and anything else, read as visits.
     for (const query of [
       "measure=x",
       "measure=",
       "measure=Visits",
       "measure=pageViews",
-      "measure=visits&measure=views",
-      "measure=a&measure=a",
+      "measure=requests",
+      "measure=bytes",
+      `measure=${"a".repeat(5000)}`,
     ]) {
+      expect(q(query)).toMatchObject({ ok: true, measure: "visits" });
+    }
+    for (const query of ["measure=visits&measure=views", "measure=a&measure=a"]) {
       expect(q(query)).toEqual({ ok: false, parameter: "measure" });
     }
-    expect(q(`measure=${"a".repeat(5000)}`)).toEqual({ ok: false, parameter: "measure" });
     // An earlier parameter is named first.
     expect(q("range=x&measure=x")).toEqual({ ok: false, parameter: "range" });
     expect(q("tab=x&measure=x")).toEqual({ ok: false, parameter: "tab" });
+  });
+
+  test("R159: grain is day or hour, absent or unknown means day, a repeat is named", () => {
+    expect(q("grain=hour")).toMatchObject({ ok: true, grain: "hour" });
+    expect(q("grain=day")).toMatchObject({ ok: true, grain: "day" });
+    expect(q("")).toMatchObject({ grain: "day" });
+    for (const query of ["grain=x", "grain=", "grain=Hour", `grain=${"a".repeat(5000)}`]) {
+      expect(q(query)).toMatchObject({ ok: true, grain: "day" });
+    }
+    expect(q("grain=hour&grain=day")).toEqual({ ok: false, parameter: "grain" });
+    expect(q("range=x&grain=hour")).toEqual({ ok: false, parameter: "range" });
   });
 
   test("R54: page is a path of at most 1024 characters with no control character, on the Traffic tab and with no measure", () => {
@@ -147,6 +163,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      grain: "day",
       page: undefined,
     });
     for (const range of ["24h", "7d", "30d", "90d", "12m", "all"] as const) {
@@ -158,6 +175,7 @@ describe("query rules", () => {
         end: undefined,
         tab: "traffic",
         measure: "visits",
+        grain: "day",
         page: undefined,
       });
     }
@@ -169,6 +187,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      grain: "day",
       page: undefined,
     });
   });
@@ -182,6 +201,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      grain: "day",
       page: undefined,
     });
   });
@@ -213,6 +233,7 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
+      grain: "day",
       page: undefined,
     });
   });

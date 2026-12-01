@@ -3,9 +3,11 @@ import { CSS } from "./assets";
 import {
   axisTop,
   lineItems,
+  readingLines,
   renderChart,
   renderComparisonTable,
   renderLineChart,
+  renderMeasureChart,
   renderSeriesChart,
   renderSeriesTable,
   renderSparkline,
@@ -459,5 +461,132 @@ describe("labels, axis and unfinished bucket", () => {
     expect(CSS.lastIndexOf(scoped[1] ?? "")).toBeGreaterThan(CSS.indexOf("width: 120px"));
     // A check card is not a tile and keeps the size it had.
     expect(CSS).toContain('svg.spark[role="img"] { display: block; width: 128px;');
+  });
+});
+
+describe("the Traffic chart", () => {
+  const full = (label: string, value: number | null, extra: Partial<Point> = {}): Point => ({
+    key: label,
+    label,
+    value,
+    estimate: false,
+    partial: false,
+    pending: false,
+    ...extra,
+  });
+  const draw = (current: readonly Point[], previous: readonly Point[] | null, open = -1) =>
+    renderMeasureChart({
+      title: "t",
+      description: "d",
+      current,
+      previous,
+      format: (p) => String(p.value),
+      open,
+    }).toString();
+
+  test("R158: the range is a solid line over a soft area, the preceding range a dashed line, on one scale", () => {
+    const svg = draw(
+      [full("a", 10), full("b", 20), full("c", 40)],
+      [full("p", 40), full("q", 10), full("r", 20)],
+    );
+    expect(svg).toContain('<path class="then" d="M');
+    expect(svg).toContain('<path class="now" d="M');
+    expect(svg).toMatch(/<path class="soft" fill="url\(#measure-area\)" d="M[^"]*Z"/);
+    expect(svg).toContain('viewBox="0 0 1000 260" preserveAspectRatio="none"');
+    // One scale: the highest value of either range sits at the same height, 1.08 below the top.
+    const top = 260 - (40 / (40 * 1.08)) * 260;
+    const then = /<path class="then" d="([^"]*)"/.exec(svg)?.[1] ?? "";
+    const now = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
+    expect(then).toContain(` ${top.toFixed(2).replace(/0$/, "")}`);
+    expect(now).toContain(` ${top.toFixed(2).replace(/0$/, "")}`);
+    // Three grid lines, a baseline, no value labels and no reading box beside the bucket.
+    expect(svg).toContain('<path class="guides" d="M0 65H1000M0 130H1000M0 195H1000" />');
+    expect(svg).toContain('<path class="baseline"');
+    expect(svg).not.toContain("y-axis");
+    expect(svg).not.toContain('class="reading"');
+    // The pointer rule is hidden as served; no style attribute and no script.
+    expect(svg).toContain('<line class="guide" display="none"');
+    expect(svg).not.toMatch(/\sstyle=|<script/);
+  });
+
+  test("R158: without a preceding range there is no dashed line, and a gap keeps a full-height box", () => {
+    const svg = draw([full("a", 10), full("b", null), full("c", 7)], null);
+    expect(svg).not.toContain('class="then"');
+    expect(svg).toContain('<rect class="gap"');
+    expect(svg).toContain('height="260"');
+  });
+
+  test("R158: no marker is drawn, and the open bucket has no segment into it (amended by I6)", () => {
+    const svg = draw([full("a", 5, { estimate: true }), full("b", 6), full("c", 7)], null, 2);
+    expect(svg).not.toContain("marker");
+    const now = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
+    expect(now.match(/[ML]/g)).toHaveLength(2);
+  });
+
+  test("R160: a bucket reads as its figure with the noun before its marks, and the same bucket before", () => {
+    const show = (p: Point) =>
+      p.value === null ? "no data" : `${p.value}${p.estimate ? " (estimate)" : ""}`;
+    const words = { noun: "visits", same: "day" };
+    const now = full("a", 12, { estimate: true });
+    expect(readingLines(now, full("p", 9), true, show, words, false)).toEqual({
+      now: "12 visits (estimate)",
+      before: "9 the same day before",
+    });
+    expect(readingLines(now, full("p", 9), true, show, words, true).now).toBe(
+      "12 visits (estimate, so far)",
+    );
+    expect(readingLines(full("a", 3), full("p", null), true, show, words, false)).toEqual({
+      now: "3 visits",
+      before: "No data for the same day before",
+    });
+    expect(readingLines(full("a", 3), undefined, false, show, words, false).before).toBe(
+      "No preceding range",
+    );
+    // A figure that carries its own unit has no noun, and a gap says no more than "no data".
+    expect(
+      readingLines(full("a", 2), full("p", 1), true, show, { noun: "", same: "hour" }, false),
+    ).toEqual({ now: "2", before: "1 the same hour before" });
+    expect(readingLines(full("a", null), full("p", 1), true, show, words, false).now).toBe(
+      "no data",
+    );
+  });
+
+  test("R160: the figures table carries each row's reading for the script only when asked", () => {
+    const rows = [full("a", 3), full("b", 4)];
+    const before = [full("p", 1), full("q", null)];
+    const plain = renderComparisonTable({
+      caption: "c",
+      period: "Day",
+      measure: "Visits",
+      current: rows,
+      previous: before,
+    }).toString();
+    expect(plain).not.toContain("data-now");
+    const read = renderComparisonTable({
+      caption: "c",
+      period: "Day",
+      measure: "Visits",
+      current: rows,
+      previous: before,
+      reading: { noun: "visits", same: "day" },
+    }).toString();
+    expect(read).toContain('<tr data-now="3 visits" data-before="1 the same day before">');
+    expect(read).toContain(
+      '<tr data-now="4 visits" data-before="No data for the same day before">',
+    );
+  });
+
+  test("R157: a fall is the better change for loading speed and the not-found share", () => {
+    const table = (fallIsBetter: boolean) =>
+      renderComparisonTable({
+        caption: "c",
+        period: "Day",
+        measure: "Speed",
+        current: [full("a", 1)],
+        previous: [full("p", 2)],
+        fallIsBetter,
+      }).toString();
+    expect(table(true)).toContain('class="chg chg-pos"');
+    expect(table(false)).toContain('class="chg chg-neg"');
   });
 });

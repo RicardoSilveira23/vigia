@@ -145,7 +145,7 @@ export async function getTabs(
 export function isoRowHeads(body: string): string {
   // The figure cells of a bucket row lose their `data-label` too (R111; asserted on its own), so a test reads a row as cells only.
   return body
-    .replace(/<tr><th scope="row"><time [\s\S]*?<\/tr>/g, (row) =>
+    .replace(/<tr[^>]*><th scope="row"><time [\s\S]*?<\/tr>/g, (row) =>
       row.replace(/<td data-label="[^"]*">/g, "<td>"),
     )
     .replace(
