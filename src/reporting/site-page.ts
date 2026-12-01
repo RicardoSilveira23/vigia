@@ -12,11 +12,12 @@ import {
   siteStatus,
   worstCheck,
 } from "./checks";
+import { type CsvBlock, safeFileName } from "./csv";
 import { timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
-import { renderHealthTab, shareWords } from "./health";
+import { healthBlocks, renderHealthTab, shareWords } from "./health";
 import { brand, themeButton } from "./layout";
-import { PAGES_FOOT, renderPagesTab } from "./pages-list";
+import { PAGES_FOOT, pagesBlocks, renderPagesTab } from "./pages-list";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
@@ -33,8 +34,9 @@ import {
   renderTrafficTab,
   sitePath,
   tabHref,
+  trafficBlocks,
 } from "./traffic";
-import { dataStartsOn, renderTrafficLists } from "./traffic-lists";
+import { dataStartsOn, listBlocks, renderTrafficLists } from "./traffic-lists";
 import type { WatchedConfig } from "./watched";
 
 type OkQuery = Extract<Query, { ok: true }>;
@@ -75,6 +77,14 @@ const SHARE_ICON = html`<svg viewBox="0 0 14 14" width="14" height="14" aria-hid
 /** Share view: a link to the address of this page; with script it copies the address instead. */
 function renderShare(path: string, query: OkQuery): SafeHtml {
   return html`<a class="btn share" href="${tabHref(path, query, query.tab)}" data-share>${SHARE_ICON}<span aria-live="polite">Share view</span></a>`;
+}
+
+const CSV_ICON = html`<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 2v7M4 6.5L7 9.5l3-3M2.5 12h9" fill="none" stroke-width="1.3"/></svg>`;
+
+/** R172: the same address with `format=csv`; a plain link, so it needs no script. Not offered on a path view. */
+function renderCsv(path: string, query: OkQuery): SafeHtml {
+  const href = tabHref(path, query, query.tab);
+  return html`<a class="btn csv" href="${href}${href.includes("?") ? "&" : "?"}format=csv" download aria-label="Download CSV">${CSV_ICON}<span class="csv-text">CSV</span></a>`;
 }
 
 /** R153: the banner of the Traffic tab: the worst check, only when one is rated warning or bad. */
@@ -142,6 +152,53 @@ function startNote(day: string | null): SafeHtml | null {
     : html`<span class="starts"> · no earlier data before ${timeDayShort(day)}</span>`;
 }
 
+function readSite(store: ReportingStore, site: string, query: OkQuery, now: Date) {
+  const range = resolveRange(
+    query,
+    now,
+    query.range === "all" || query.range === "custom" ? earliestOf(store, [site], false) : null,
+  );
+  // One rating feeds the Health tab label and the Health cards, as it feeds the
+  // overview, so they cannot disagree (R58).
+  const figures = readFigures(store, site, range, now);
+  return { range, figures, checks: rateChecks(figures) };
+}
+
+/**
+ * R172, R173: the file of a tab, from the same range, figures and checks the page reads: the chart's
+ * buckets, then each list the tab shows. A path view has no file.
+ */
+export function renderSiteCsv(
+  store: ReportingStore,
+  site: string,
+  query: OkQuery,
+  now: Date,
+  watchedPaths: readonly WatchedConfig[] = [],
+): { readonly blocks: CsvBlock[]; readonly fileName: string } | null {
+  if (query.page !== undefined) return null;
+  const { range, figures, checks } = readSite(store, site, query, now);
+  const blocks = (() => {
+    switch (query.tab) {
+      case "traffic":
+        return [
+          ...trafficBlocks(store, site, range, now, query),
+          ...listBlocks(store, site, range, now),
+        ];
+      case "pages":
+        return pagesBlocks(store, site, range, now, query.order);
+      case "health":
+        return healthBlocks(store, site, range, now, figures, checks, watchedPaths);
+    }
+  })();
+  // The range's first and last UTC day, which an end day or a custom range sets.
+  const day = (at: Date) => at.toISOString().slice(0, 10);
+  const last = new Date(Math.max(range.start.getTime(), range.end.getTime() - 1));
+  return {
+    blocks,
+    fileName: safeFileName([site, query.tab, day(range.start), "to", day(last)], "csv"),
+  };
+}
+
 export function renderSitePage(
   store: ReportingStore,
   site: string,
@@ -157,15 +214,7 @@ export function renderSitePage(
   /** The note the Pages tab adds to the page footer. */
   readonly note?: string;
 } {
-  const range = resolveRange(
-    query,
-    now,
-    query.range === "all" || query.range === "custom" ? earliestOf(store, [site], false) : null,
-  );
-  // One rating feeds the Health tab label and the Health cards, as it feeds the
-  // overview, so they cannot disagree (R58).
-  const figures = readFigures(store, site, range, now);
-  const checks = rateChecks(figures);
+  const { range, figures, checks } = readSite(store, site, query, now);
   const tab = renderTab(store, site, query, range, now, figures, checks, watchedPaths);
   const here = sitePath(site);
   // The site's name is the first row of the header, so the page holds it as a heading no one sees twice.
@@ -179,7 +228,14 @@ ${brand(`/${rangeQuery(query)}`)}
 ${renderSiteSwitcher(site, sites, query, query.tab)}
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
 ${themeButton(tabHref(here, query, query.tab))}${renderTabBar(checks, site, query, query.page === undefined ? query.tab : "pages")}
+${
+  query.page === undefined
+    ? html`<div class="header-actions">
 ${renderShare(here, query)}
+${renderCsv(here, query)}
+</div>`
+    : renderShare(here, query)
+}
 </header>`;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;
   const onList = query.tab === "pages" && query.page === undefined;

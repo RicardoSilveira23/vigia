@@ -1,12 +1,13 @@
 import type { Clock } from "../collection/clock";
 import { hourlyTotals } from "../collection/hourly";
 import { CSS, MARK, SCRIPT } from "./assets";
+import { formatCsv } from "./csv";
 import { formatTime, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { ROOT_OPEN, renderPage, type Theme } from "./layout";
 import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
-import { renderSitePage } from "./site-page";
+import { renderSiteCsv, renderSitePage } from "./site-page";
 import { buildStatus, renderStatus } from "./status";
 import { isTheme, safeBack, themeCookie, themeOf } from "./theme";
 import { renderOverview, sitePath } from "./traffic";
@@ -34,7 +35,8 @@ export const HEALTH_MAX_AGE_MS = 3 * 3_600_000;
 interface Page {
   readonly status: number;
   readonly body: string;
-  readonly type: "html" | "text" | "css" | "js" | "svg";
+  readonly type: "html" | "text" | "css" | "js" | "svg" | "csv";
+  readonly disposition?: string;
   readonly allow?: string;
   readonly location?: string;
   readonly setCookie?: string;
@@ -55,12 +57,14 @@ const CONTENT_TYPES: Readonly<Record<Page["type"], string>> = {
   css: "text/css; charset=utf-8",
   js: "text/javascript; charset=utf-8",
   svg: "image/svg+xml; charset=utf-8",
+  csv: "text/csv; charset=utf-8",
 };
 
 function toResponse(page: Page, head: boolean): Response {
   const headers = new Headers(SECURITY_HEADERS);
   headers.set("Content-Type", CONTENT_TYPES[page.type]);
   headers.set("Content-Length", String(new TextEncoder().encode(page.body).length));
+  if (page.disposition !== undefined) headers.set("Content-Disposition", page.disposition);
   if (page.allow !== undefined) headers.set("Allow", page.allow);
   if (page.location !== undefined) headers.set("Location", page.location);
   if (page.setCookie !== undefined) headers.set("Set-Cookie", page.setCookie);
@@ -170,6 +174,21 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
     return redirect(`${sitePath(chosen)}${query === "" ? "" : `?${query}`}`);
   }
   return queryOf(url, deps.clock.now(), (query) => {
+    // R172, R175: `format=csv` asks for the file of the tab; the errors above are the page's own.
+    const formats = url.searchParams.getAll("format");
+    if (formats.length > 0) {
+      const file =
+        formats.length === 1 && formats[0] === "csv"
+          ? renderSiteCsv(deps.store, host, query, deps.clock.now(), deps.watchedPaths ?? [])
+          : null;
+      if (file === null) return generic(400, "Bad request", "The parameter format is not valid.");
+      return {
+        status: 200,
+        type: "csv",
+        body: formatCsv(file.blocks),
+        disposition: `attachment; filename="${file.fileName}"`,
+      };
+    }
     const view = renderSitePage(
       deps.store,
       host,

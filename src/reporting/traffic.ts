@@ -28,6 +28,7 @@ import {
   STATE_WORD,
   siteStatus,
 } from "./checks";
+import { type CsvBlock, round } from "./csv";
 import { daySpan, momentSpan, timeAs, timeDayShort } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
@@ -991,18 +992,24 @@ ${!none && f.earlier !== null ? html`<span class="m-vs">vs <span class="m-num">$
 `;
 }
 
-/**
- * R157 to R160: the Traffic tab: one card with four measures in a row, each a link that sets the
- * measure; under them the reading line, the per day / per hour control where hours are offered, the
- * chosen measure as a line over the range before, the marks it uses and its figures.
- */
-export function renderTrafficTab(
+/** What the Traffic chart and its four measures rest on: read once, drawn by the page and written by the CSV. */
+export interface TrafficChart {
+  readonly figures: readonly MeasureFigures[];
+  readonly chosen: MeasureFigures;
+  readonly resolution: Resolution;
+  /** The index of the bucket that is not over yet; the length when every bucket is. */
+  readonly open: number;
+  readonly totals: Totals;
+  readonly estimate: boolean;
+}
+
+export function readTrafficChart(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
   now: Date,
   query: OkQuery,
-): { readonly markup: SafeHtml; readonly estimate: boolean } {
+): TrafficChart {
   const t = readTotals(store, site, range, now);
   const chosenMeasure = MEASURE_LIST.find((m) => m.name === query.measure) ?? MEASURE_LIST[0];
   if (chosenMeasure === undefined) throw new Error("no measure");
@@ -1081,13 +1088,35 @@ export function renderTrafficTab(
   });
   const chosen = figures.find((f) => f.measure.name === chosenMeasure.name);
   if (chosen === undefined) throw new Error("no measure");
+  // The unfinished last bucket is kept apart from a stored partial mark: the chart names it "so far".
+  const open = finishedCount(chosen.points, { ...range, resolution }, t.overLimit);
+  return { figures, chosen, resolution, open, totals: t, estimate: estimate || chosen.estimate };
+}
+
+/**
+ * R157 to R160: the Traffic tab: one card with four measures in a row, each a link that sets the
+ * measure; under them the reading line, the per day / per hour control where hours are offered, the
+ * chosen measure as a line over the range before, the marks it uses and its figures.
+ */
+export function renderTrafficTab(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  query: OkQuery,
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const { figures, chosen, resolution, open, estimate } = readTrafficChart(
+    store,
+    site,
+    range,
+    now,
+    query,
+  );
   const path = sitePath(site);
   const none = range.previous === null;
   const noun = NOUN[resolution];
   const title = `${chosen.measure.label} per ${noun}`;
   const previous = range.previous === null ? null : chosen.previousPoints;
-  // The unfinished last bucket is kept apart from a stored partial mark: the chart names it "so far".
-  const open = finishedCount(chosen.points, { ...range, resolution }, t.overLimit);
   const text = chosen.measure.text;
   const format = (p: Point) => formatPointWith(p, text);
   const words = { noun: chosen.measure.noun, same: noun };
@@ -1132,5 +1161,86 @@ ${renderComparisonTable({
 </div>
 </div>
 </section>`;
-  return { markup, estimate: estimate || chosen.estimate };
+  return { markup, estimate };
+}
+
+/** The unit a measure is written in, and the decimals of the figures the page computes. */
+const CSV_UNITS: Readonly<
+  Record<MeasureName, { readonly unit: string; readonly decimals: number }>
+> = {
+  visits: { unit: "visits", decimals: 0 },
+  views: { unit: "page_views", decimals: 0 },
+  speed: { unit: "loading_speed_s", decimals: 3 },
+  notfound: { unit: "pages_not_found_pct", decimals: 2 },
+};
+
+const yes = (flag: boolean) => (flag ? 1 : null);
+
+/**
+ * R173: the figures of the Traffic chart as the CSV writes them: the four measures of the row with the
+ * figure of the range before, then the buckets of the chosen measure beside those of the range before.
+ */
+export function trafficBlocks(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  query: OkQuery,
+): CsvBlock[] {
+  const { figures, chosen, resolution, open } = readTrafficChart(store, site, range, now, query);
+  const before = range.previous === null ? [] : chosen.previousPoints;
+  const count = Math.max(chosen.points.length, before.length);
+  const digits = CSV_UNITS[chosen.measure.name].decimals;
+  const at = (list: readonly Point[], i: number) => {
+    const p = list[i];
+    return p === undefined ? [null, null] : [p.key, p.pending ? null : round(p.value, digits)];
+  };
+  return [
+    {
+      title: "Measures",
+      header: [
+        "measure",
+        "unit",
+        "value",
+        "earlier_value",
+        "estimate",
+        "partial",
+        "earlier_estimate",
+        "earlier_partial",
+      ],
+      rows: figures.map((f) => {
+        const u = CSV_UNITS[f.measure.name];
+        return [
+          f.measure.label,
+          u.unit,
+          round(f.total, u.decimals),
+          round(f.earlier, u.decimals),
+          yes(f.estimate),
+          yes(f.partial),
+          yes(f.earlierEstimate),
+          yes(f.earlierPartial),
+        ];
+      }),
+    },
+    {
+      title: `${chosen.measure.label} per ${NOUN[resolution]}`,
+      header: [
+        "bucket",
+        `${CSV_UNITS[chosen.measure.name].unit}`,
+        "estimate",
+        "partial",
+        "earlier_bucket",
+        "earlier_value",
+      ],
+      rows: Array.from({ length: count }, (_, i) => {
+        const p = chosen.points[i];
+        return [
+          ...at(chosen.points, i),
+          p === undefined ? null : yes(p.estimate),
+          p === undefined ? null : yes(p.partial || i === open),
+          ...at(before, i),
+        ];
+      }),
+    },
+  ];
 }

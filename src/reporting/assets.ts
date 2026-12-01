@@ -100,6 +100,7 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .site-header > .switcher { grid-area: 1 / 3; }
 .site-header > .range-control { grid-area: 1 / 4; justify-self: end; }
 .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; }
+.site-header > .header-actions { grid-area: 2 / 4 / 3 / 7; justify-self: end; display: flex; align-items: center; gap: 10px; }
 .site-header > .share { grid-area: 2 / 4 / 3 / 7; justify-self: end; }
 .site-header > .theme-sep { grid-area: 1 / 5; margin: 0 -2px; }
 .site-header > a.theme { grid-area: 1 / 6; }
@@ -119,6 +120,7 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
 .btn:hover { background: var(--hover); }
 .btn svg { flex: none; color: var(--muted); }
+.csv path { stroke: var(--muted); }
 /* R178: the theme button. Both links are served; the one that switches to the other theme is shown, by the class on the root or, with none, by the system. */
 a.theme { display: none; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; }
 a.theme svg { color: var(--text); }
@@ -603,13 +605,17 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .overview-header > a.theme { order: 1; margin-left: auto; }
   .overview-header > .range-control { order: 2; margin-left: 0; }
   .site-header > a.theme { grid-area: 1 / 3; }
+  /* R172: below 700 px the CSV link is an icon-only square after the theme button, at the far right of row one. */
+  .site-header > .header-actions { display: contents; }
+  .site-header > .header-actions > .csv { grid-area: 1 / 4; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; }
+  .csv-text { display: none; }
   .overview-header .step { display: none; }
   .overview-header .range-menu summary { min-height: 40px; }
-  .site-header { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .site-header { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   .site-header > .brand { min-width: 32px; }
   .site-header .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .site-header > .switcher { grid-area: 1 / 2; }
-  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: stretch; }
+  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 5; justify-self: stretch; }
   nav[aria-label="Tabs"] a { flex: 1; padding: 0; }
   .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: 14px; }
   .site-header + main > p.dates { display: none; }
