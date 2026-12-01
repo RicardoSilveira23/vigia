@@ -307,9 +307,9 @@ a.top-row:hover { background: var(--hover); }
 .share-name i { position: absolute; top: 4px; bottom: 4px; left: 0; background: var(--soft); border-radius: 6px; }
 .share-name .trunc { position: relative; display: block; padding: 6px 8px; }
 .c-share { color: var(--muted); font-size: 13px; text-align: right; }
-.all-list summary { position: absolute; top: 12px; right: 16px; min-height: 24px; color: var(--muted); font-size: 13px; list-style: none; cursor: pointer; }
-.all-list summary::-webkit-details-marker { display: none; }
-.all-list summary:hover { text-decoration: underline; }
+.all-list > summary { position: absolute; top: 12px; right: 16px; min-height: 24px; color: var(--muted); font-size: 13px; list-style: none; cursor: pointer; }
+.all-list > summary::-webkit-details-marker { display: none; }
+.all-list > summary:hover { text-decoration: underline; }
 .all-list[open] { padding-top: 4px; }
 .hours .card-head { flex-wrap: wrap; }
 .hours .card-head p.busiest { flex: 1 1 100%; margin: 0; color: var(--text); font-size: 14px; }
@@ -334,7 +334,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .top-row .c-series { display: block; }
   .share-row { grid-template-columns: minmax(0, 1fr) 64px 40px; gap: 12px; }
   .share-name .trunc { padding: 6px 10px; }
-  .all-list summary { top: 16px; right: 20px; }
+  .all-list > summary { top: 16px; right: 20px; }
   .hours .card-head p.busiest { flex: 0 1 auto; }
   .hours-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: center; }
   .hours-days { display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; height: 150px; color: var(--muted); font-size: 12px; }
@@ -567,6 +567,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 }
 @media (max-width: 699px) {
   svg.row-trend { display: none; }
+  /* The phone board lists 6 pages and 5 rows of each of the two lists, with no "All" on those lists. */
+  .traffic-lists #top-pages > :nth-child(n+8), .traffic-lists .list-card > .share-row:nth-child(n+7), .traffic-lists .list-card > .all-list { display: none; }
   /* R152, R169: the phone header is the mark and the name; a site page keeps the mark alone, the switcher and the tabs, and the range button sits under it, between the steps. */
   .where, .slash, .share, .presets { display: none; }
   /* R178: below 700 px the button is 44 px and comes before the range button. */

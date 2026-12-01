@@ -23,7 +23,7 @@ import { renderRanked } from "./ranked";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
-import { formatValue, NOT_LISTED, type Point } from "./series";
+import { formatNumber, formatValue, NOT_LISTED, type Point } from "./series";
 import { plain } from "./terms";
 import { sitePath, tabHref } from "./traffic";
 
@@ -52,8 +52,9 @@ export function dataStartsOn(
 ): string | null {
   const first = store.earliestHour(site);
   if (first === null) return null;
-  const day = first.slice(0, 10);
-  return day > dayIso(range.start) && Date.parse(first) < range.end.getTime() ? day : null;
+  // At the hour: a range that starts mid-day (24h, 7d) can hold the first stored hour late on its first day.
+  const at = Date.parse(first);
+  return at > range.start.getTime() && at < range.end.getTime() ? first.slice(0, 10) : null;
 }
 
 /** A figure, or "not listed" where the ranking list holds no row for the value. */
@@ -304,10 +305,10 @@ ${full}</details>
 /** R119: the visually hidden table of the figures behind the grid. */
 function hoursTable(grid: Grid): SafeHtml {
   return html`<div class="visually-hidden"><table>
-<caption>Visits by weekday and UTC hour</caption>
+<caption>Average visits per hour, by weekday and UTC hour</caption>
 <thead><tr><th scope="col">Weekday</th>${Array.from({ length: 24 }, (_, h) => html`<th scope="col">${String(h).padStart(2, "0")}:00</th>`)}</tr></thead>
 <tbody>
-${grid.map((day, d) => html`<tr><th scope="row">${WEEKDAYS[d] ?? ""}</th>${day.map((v) => html`<td>${String(v)}</td>`)}</tr>\n`)}</tbody>
+${grid.map((day, d) => html`<tr><th scope="row">${WEEKDAYS[d] ?? ""}</th>${day.map((v) => html`<td>${formatNumber(Math.round(v * 10) / 10)}</td>`)}</tr>\n`)}</tbody>
 </table></div>`;
 }
 

@@ -460,7 +460,7 @@ describe("Pages, referrers and countries", () => {
       const bars = await count(`${id} th[scope=row] svg.rank-bar`);
       const inner = await count(`${id} th[scope=row] svg.rank-bar *`);
       expect(all - bars - inner).toBe(0);
-      expect(bars).toBeGreaterThanOrEqual(1);
+      expect(bars).toBe(1);
     }
     // R162: a card's row names hold text only.
     expect(await count("#referrers .share-name .trunc *")).toBe(0);

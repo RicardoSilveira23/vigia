@@ -88,6 +88,12 @@ describe("referrers and countries", () => {
       ".list-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
     );
     expect(CSS).toContain(".pw100 { width: 100%; }");
+    // R162: only the card's own "All" is the card's summary, not the "Show all" inside the list.
+    expect(CSS).toContain(".all-list > summary { position: absolute");
+    expect(CSS).not.toContain(".all-list summary");
+    // The phone board: 6 pages, 5 rows of each list and no "All" on them.
+    expect(CSS).toContain(".traffic-lists #top-pages > :nth-child(n+8)");
+    expect(CSS).toContain(".share-row:nth-child(n+7)");
   });
 
   test("R162: a site with no browser country figures counts requests and says so", async () => {
@@ -134,6 +140,12 @@ describe("data that starts inside the range", () => {
     const changes = [...pages.matchAll(/<span class="chg ([^"]*)">([^<]*)<\/span>/g)];
     expect(changes).toHaveLength(8);
     for (const c of changes) expect(c[2]).toBe("no earlier data");
+  });
+
+  test("R120: a range that starts mid-day notices data that begins later on its first day", async () => {
+    // 7d at 12:00 starts on 2024-01-08T12:00; the data begins that day at 18:00.
+    seedTraffic(fx.store, { sites: [SITE], from: new Date("2024-01-08T18:00:00Z"), to: NOW });
+    expect(await get("?range=7d")).toContain("no earlier data before");
   });
 
   test("R120: data that begins before the range says nothing of it", async () => {

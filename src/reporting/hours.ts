@@ -19,17 +19,24 @@ export interface HourVisits {
   readonly visits: number;
 }
 
-/** R119: the visits of each stored hour added to its weekday and hour of day. */
+/**
+ * R119: each cell is the average visits of the stored hours that fall on its weekday and hour of
+ * day, so that a weekday the range holds five times weighs no more than one it holds four times.
+ */
 export function hoursGrid(rows: readonly HourVisits[]): Grid {
-  const grid = WEEKDAYS.map(() => Array.from({ length: 24 }, () => 0));
+  const sums = WEEKDAYS.map(() => Array.from({ length: 24 }, () => 0));
+  const counts = WEEKDAYS.map(() => Array.from({ length: 24 }, () => 0));
   for (const row of rows) {
     const at = Date.parse(`${row.key}:00:00Z`);
     const hour = Number(row.key.slice(11, 13));
     if (Number.isNaN(at) || !(hour >= 0 && hour < 24)) continue;
-    const cells = grid[(new Date(at).getUTCDay() + 6) % 7];
-    if (cells !== undefined) cells[hour] = (cells[hour] ?? 0) + row.visits;
+    const day = (new Date(at).getUTCDay() + 6) % 7;
+    (sums[day] as number[])[hour] = (sums[day]?.[hour] ?? 0) + row.visits;
+    (counts[day] as number[])[hour] = (counts[day]?.[hour] ?? 0) + 1;
   }
-  return grid;
+  return sums.map((day, d) =>
+    day.map((v, hr) => (counts[d]?.[hr] ? v / (counts[d]?.[hr] ?? 1) : 0)),
+  );
 }
 
 /** R119: the step of a cell, 0 (lowest, and every cell with no visits) to 4 (top), in fifths of the largest cell. */
@@ -53,44 +60,23 @@ export type Busiest =
   /** No such stretch: the one cell with the most visits. */
   | { readonly kind: "hour"; readonly day: number; readonly hour: number };
 
-/** The runs of true values in a list of 24, as [first, last] pairs. */
-function runs(marks: readonly boolean[]): [number, number][] {
-  const found: [number, number][] = [];
-  for (let at = 0; at < marks.length; at++) {
-    if (marks[at] !== true) continue;
-    let end = at;
-    while (marks[end + 1] === true) end++;
-    found.push([at, end]);
-    at = end;
-  }
-  return found;
-}
-
 /**
- * R164: the busiest stretch: the longest run of at least 3 adjacent hours that is in the top step on
- * at least 3 weekdays, with the weekdays on which every hour of the run is. Otherwise the single
+ * R164: the busiest stretch: the longest window of at least 3 adjacent hours that is in the top step on
+ * at least 3 weekdays, with the weekdays on which every hour of the window is. Otherwise the single
  * cell with the most visits (the earliest in the week on a tie). Null when no cell has a visit.
  */
 export function busiest(grid: Grid): Busiest | null {
   const largest = largestCell(grid);
   if (largest <= 0) return null;
   const top = grid.map((day) => day.map((v) => stepOf(v, largest) === STEPS - 1));
-  // An hour counts for a weekday when it lies in a run of top cells at least MIN_HOURS long.
-  const long = top.map((day) => {
-    const marks = day.map(() => false);
-    for (const [a, b] of runs(day)) {
-      if (b - a + 1 >= MIN_HOURS) for (let h = a; h <= b; h++) marks[h] = true;
-    }
-    return marks;
-  });
-  const wide = Array.from(
-    { length: 24 },
-    (_, h) => long.filter((d) => d[h] === true).length >= MIN_DAYS,
-  );
-  const stretches = runs(wide)
-    .filter(([a, b]) => b - a + 1 >= MIN_HOURS)
-    .sort((x, y) => y[1] - y[0] - (x[1] - x[0]) || x[0] - y[0]);
-  for (const [from, to] of stretches) {
+  // Every window of MIN_HOURS or more, the longest first and the earliest of equals: the first
+  // that the top step covers on MIN_DAYS or more weekdays.
+  const windows: [number, number][] = [];
+  for (let from = 0; from < 24; from++) {
+    for (let to = from + MIN_HOURS - 1; to < 24; to++) windows.push([from, to]);
+  }
+  windows.sort((x, y) => y[1] - y[0] - (x[1] - x[0]) || x[0] - y[0]);
+  for (const [from, to] of windows) {
     const days = top.flatMap((day, d) => (day.slice(from, to + 1).every(Boolean) ? [d] : []));
     if (days.length >= MIN_DAYS) return { kind: "stretch", days, from, to };
   }

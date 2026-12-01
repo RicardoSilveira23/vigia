@@ -9,15 +9,32 @@ function grid(cells: readonly [number, number, number][]): Grid {
 }
 
 describe("the hours grid", () => {
-  test("R119: each stored hour adds to its weekday (Monday first) and UTC hour", () => {
+  test("R119: each cell is the average of the stored hours on its weekday (Monday first) and UTC hour", () => {
     const g = hoursGrid([
       { key: "2024-01-15T09", visits: 4 }, // a Monday
       { key: "2024-01-22T09", visits: 6 }, // the next Monday
       { key: "2024-01-21T23", visits: 1 }, // a Sunday
     ]);
-    expect(g[0]?.[9]).toBe(10);
+    expect(g[0]?.[9]).toBe(5);
     expect(g[6]?.[23]).toBe(1);
-    expect(g.flat().reduce((a, b) => a + b, 0)).toBe(11);
+    expect(g.flat().reduce((a, b) => a + b, 0)).toBe(6);
+  });
+
+  test("R119: a weekday that occurs more often in the range does not weigh more", () => {
+    // Five Mondays and four Tuesdays of the same 10 visits at 09:00.
+    const rows = [
+      ...[1, 8, 15, 22, 29].map((d) => ({
+        key: `2024-01-${String(d).padStart(2, "0")}T09`,
+        visits: 10,
+      })),
+      ...[2, 9, 16, 23].map((d) => ({
+        key: `2024-01-${String(d).padStart(2, "0")}T09`,
+        visits: 10,
+      })),
+    ];
+    const g = hoursGrid(rows);
+    expect(g[0]?.[9]).toBe(10);
+    expect(g[1]?.[9]).toBe(10);
   });
 
   test("R119: five steps, the lowest for no visits and the top one from four fifths of the largest cell", () => {
@@ -76,6 +93,53 @@ describe("the busiest stretch", () => {
       [0, 1, 2].flatMap((d) => [8, 10, 12].map((h) => [d, h, 50] as [number, number, number])),
     );
     expect(busiest(split)?.kind).toBe("hour");
+  });
+
+  test("R164: the same pattern on every weekday names the weekdays, whatever the count of each in the range", () => {
+    // 30 days from a Monday: Monday and Tuesday occur five times, the others four.
+    const rows: { key: string; visits: number }[] = [];
+    for (let day = 0; day < 30; day++) {
+      const date = new Date(Date.UTC(2024, 0, 1 + day));
+      const weekend = [0, 6].includes(date.getUTCDay());
+      for (let hour = 0; hour < 24; hour++) {
+        const busy = !weekend && hour >= 9 && hour <= 16;
+        rows.push({
+          key: `${date.toISOString().slice(0, 10)}T${String(hour).padStart(2, "0")}`,
+          visits: busy ? 100 : 5,
+        });
+      }
+    }
+    const found = busiest(hoursGrid(rows));
+    expect(found && busiestText(found)).toBe("weekdays, 09:00 to 16:00");
+  });
+
+  test("R164: a window inside a longer run is found when the run itself is not covered on 3 weekdays", () => {
+    const span = (d: number, from: number, to: number) =>
+      Array.from(
+        { length: to - from + 1 },
+        (_, i) => [d, from + i, 50] as [number, number, number],
+      );
+    const g = grid([
+      ...span(0, 0, 5),
+      ...span(1, 0, 5),
+      ...span(2, 0, 8),
+      ...span(3, 3, 8),
+      ...span(4, 3, 8),
+    ]);
+    const found = busiest(g);
+    // The longest windows (6 hours) that 3 weekdays cover; the earliest is 00:00 to 05:00 on Mon to Wed.
+    expect(found).toEqual({ kind: "stretch", days: [0, 1, 2], from: 0, to: 5 });
+    // Without the longer ones, the stretch shared by all five weekdays is 03:00 to 05:00.
+    const short = busiest(
+      grid([
+        ...span(0, 3, 5),
+        ...span(1, 3, 5),
+        ...span(2, 3, 8),
+        ...span(3, 3, 5),
+        ...span(4, 3, 5),
+      ]),
+    );
+    expect(short).toEqual({ kind: "stretch", days: [0, 1, 2, 3, 4], from: 3, to: 5 });
   });
 
   test("R164: a grid with no visits names nothing", () => {
