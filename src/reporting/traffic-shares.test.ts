@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
+import { UNAVAILABLE_NOTE } from "./breakdowns";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, request } from "./test-support";
 
@@ -109,9 +110,20 @@ describe("devices and browsers", () => {
       reason: "x cannot be queried: disabled",
     });
     const body = await get();
-    expect(card(body, "devices")).toContain("Not collected.");
+    expect(card(body, "devices")).toContain(`Not collected. ${UNAVAILABLE_NOTE}`);
     expect(legend(card(body, "browsers"))).toEqual([["Chrome", 100]]);
     expect(body).toContain('id="countries"');
+  });
+
+  test("R163: a browser stored without a name joins Other", async () => {
+    seed("browser_family", [
+      { value: "Chrome", perDay: 30 },
+      { value: "", perDay: 10 },
+    ]);
+    expect(legend(card(await get(), "browsers"))).toEqual([
+      ["Chrome", 75],
+      ["Other", 25],
+    ]);
   });
 
   test("R52: markup in a browser name is shown as text", async () => {

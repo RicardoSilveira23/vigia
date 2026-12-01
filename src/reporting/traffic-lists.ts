@@ -328,7 +328,8 @@ const SHARE_CARDS: readonly {
     id: "browsers",
     dataset: "daily_browser_families",
     spec: { edge: "browser_family", browser: null, rank: "edge", limit: TOP_LIMIT },
-    label: (stored) => stored,
+    // An empty or missing family has no name to give its share, so it joins Other.
+    label: (stored) => (stored === "" || stored === "(none)" ? "Other" : stored),
   },
 ];
 
@@ -350,8 +351,10 @@ function renderShareCard(
   ]);
   if (result.edge.complete === 0 || shares.length === 0) {
     const note = datasetNote(store, card.dataset, site, window.due);
+    // R42: "not collected" only where a whole day has ended and none is stored.
+    const collected = window.due === 0 || result.edge.complete > 0;
     return html`<section id="${card.id}" class="card share-card">
-${head(title, unit, null)}<p class="note">Not collected. ${note}</p>
+${head(title, unit, null)}<p class="note">${collected ? "" : "Not collected. "}${note}</p>
 </section>`;
   }
   return html`<section id="${card.id}" class="card share-card">
