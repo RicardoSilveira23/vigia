@@ -21,7 +21,7 @@ import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { buildPoints, formatNumber, type Point } from "./series";
 import { METRICS, median } from "./speed";
-import { renderStateMark } from "./state-mark";
+import { renderState } from "./state-mark";
 import { plain, type TermKey } from "./terms";
 
 /** A builder's caveat of each check: what its figure is taken over, for its disclosure. */
@@ -236,9 +236,7 @@ function renderCard(
   const series = measured
     ? seriesOf(store, site, range, now, figures, check.id)
     : { points: [], low: null };
-  const state = measured
-    ? renderStateMark(check.rating as "good" | "warn" | "bad", check.word)
-    : html`${check.word}`;
+  const state = renderState(check.rating, check.word);
   const line = secondary(store, check, figures, series, noun);
   const reason = notMeasuredReason(check);
   const share = shareOf(check, figures);

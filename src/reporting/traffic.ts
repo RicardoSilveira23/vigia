@@ -2,6 +2,7 @@
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
+import { renderChange } from "./change-mark";
 import {
   lineItems,
   peakOf,
@@ -40,7 +41,6 @@ import {
   largestChanges,
   markedChange,
   partialOf,
-  pathChangeText,
   SHOWN_CHANGES,
   type SiteComparison,
 } from "./path-changes";
@@ -64,7 +64,7 @@ import {
 } from "./rules";
 import {
   buildPoints,
-  changeClass,
+  type ChangeValue,
   finishedCount,
   formatNumber,
   formatPointWith,
@@ -72,7 +72,6 @@ import {
   type HourFigures,
   keyLength,
   type MeasureKey,
-  markChange,
   NO_DATA,
   type Paired,
   type Point,
@@ -500,7 +499,7 @@ interface SiteRow {
   readonly markup: SafeHtml;
 }
 
-function labelled(label: string, text: string): SafeHtml {
+function labelled(label: string, text: string | SafeHtml): SafeHtml {
   return html`<span class="visually-hidden">${label}: </span>${text}`;
 }
 
@@ -529,7 +528,10 @@ function siteRow(
   const none = range.previous === null ? "no preceding range" : null;
   const earlier = t.previous === null ? null : t.previous.visits;
   const figure = pairedChange(t.paired, "visits", t.current !== null, earlier !== null);
-  const change = markChange(figure.text, estimate || t.previousEstimate, figure.partial);
+  const change = renderChange(none ?? figure.value, {
+    estimate: estimate || t.previousEstimate,
+    partial: figure.partial,
+  });
   const previousPoints =
     range.previous === null
       ? []
@@ -565,7 +567,7 @@ function siteRow(
 <span class="c-name">${site}</span>
 <span class="c-status">${statusCell(checks)}</span>
 <span class="c-visits">${labelled(plain("visits"), total("visits"))}${none === null && earlier !== null ? html` <span class="prev">was ${formatValue(earlier, t.previousEstimate, t.previousIncomplete)}</span>` : null}</span>
-<span class="c-change ${changeClass(figure.text, none !== null)}">${labelled(plain("change"), none ?? change)}</span>
+<span class="c-change">${labelled(plain("change"), change)}</span>
 <span class="c-series">${spark}</span>
 <span class="c-pv">${labelled(plain("pageViews"), total("pageViews"))}</span>
 <span class="c-req">${labelled(plain("requests"), total("requests"))}</span>
@@ -649,11 +651,10 @@ ${heading}<p>${text}</p>
   if (shown.length === 0) return line(NO_CHANGE_LINE);
   const rows = shown.map((e) => {
     const views = formatValue(e.now, e.comparison.sampledNow, partialOf(e.comparison));
-    const text = pathChangeText(e.now, e.before);
     const inner = html`<span class="c-path">${e.path}</span>
 <span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span>
 <span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${views}</span>
-<span class="c-change ${changeClass(text, false)}"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before)}</span>
+<span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before)}</span>
 `;
     // A stored value no address can carry is shown as text, not linked (R52).
     return isPagePath(e.path)
@@ -766,7 +767,11 @@ interface TileFigures {
   readonly estimate: boolean;
   readonly total: number | null;
   readonly earlier: number | null;
-  readonly change: { readonly text: string; readonly partial: boolean };
+  readonly change: {
+    readonly text: string;
+    readonly value: ChangeValue;
+    readonly partial: boolean;
+  };
 }
 
 function marksOf(marks: string): SafeHtml | null {
@@ -785,7 +790,10 @@ function renderTile(
   const none = range.previous === null;
   const total = figureOf(f.tile.key, f.total, f.estimate, t.currentPartial);
   const earlier = figureOf(f.tile.key, f.earlier, t.previousEstimate, t.previousIncomplete);
-  const change = markChange(f.change.text, f.estimate || t.previousEstimate, f.change.partial);
+  const change = renderChange(none ? "no preceding range" : f.change.value, {
+    estimate: f.estimate || t.previousEstimate,
+    partial: f.change.partial,
+  });
   const count = finishedCount(f.points, range, t.overLimit);
   const spark = renderSparkline({
     title: `${f.tile.label} per ${NOUN[range.resolution]} for ${site}`,
@@ -795,7 +803,7 @@ function renderTile(
   return html`<li><a class="tile" href="${href}"${current ? html` aria-current="true"` : null}>
 <span class="t-label">${f.tile.label}</span>
 <span class="t-figure"><span class="t-num">${total.number}</span>${marksOf(total.marks)}</span>
-<span class="t-change ${changeClass(f.change.text, none)}"><span class="visually-hidden">${plain("change")}: </span>${none ? "no preceding range" : change}</span>
+<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span>
 ${!none && f.earlier !== null ? html`<span class="t-prev">vs <span class="t-num">${earlier.number}</span>${marksOf(earlier.marks)}</span>\n` : null}<span class="t-series">${spark}</span>
 </a></li>
 `;

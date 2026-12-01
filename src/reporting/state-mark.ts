@@ -17,6 +17,13 @@ export function renderStateMark(state: State, word: string | SafeHtml, visible =
   }`;
 }
 
+/** R150: a rated check reads as its word and its shape; one with no rating has no shape and is muted. */
+export function renderState(rating: State | "none", word: string): SafeHtml {
+  return rating === "none"
+    ? html`<span class="state-none">${word}</span>`
+    : renderStateMark(rating, word);
+}
+
 /** The status classes of a chart that carry a state: their legend entry gets the mark in place of a dot. */
 const STATUS_CLASS_STATE: ReadonlyMap<string, State> = new Map<string, State>([
   ["c2xx", "good"],

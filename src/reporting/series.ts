@@ -240,14 +240,17 @@ export function pairedChange(
   measure: MeasureKey,
   hasCurrent: boolean,
   hasEarlier: boolean,
-): { readonly text: string; readonly partial: boolean } {
-  if (!hasEarlier) return { text: "no earlier data", partial: false };
-  if (!hasCurrent) return { text: NO_DATA, partial: false };
-  if (paired.pairs === 0 || paired.pairs * 2 < paired.dueUnits) {
-    return { text: "incomplete data", partial: false };
-  }
-  const text = changeText(paired.current[measure], paired.previous[measure]);
-  return { text, partial: paired.pairs < paired.dueUnits };
+): { readonly text: string; readonly value: ChangeValue; readonly partial: boolean } {
+  const words = (text: string) => ({ text, value: text, partial: false });
+  if (!hasEarlier) return words("no earlier data");
+  if (!hasCurrent) return words(NO_DATA);
+  if (paired.pairs === 0 || paired.pairs * 2 < paired.dueUnits) return words("incomplete data");
+  const [now, before] = [paired.current[measure], paired.previous[measure]];
+  return {
+    text: changeText(now, before),
+    value: changeValue(now, before),
+    partial: paired.pairs < paired.dueUnits,
+  };
 }
 
 /** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
@@ -257,25 +260,31 @@ export function markChange(text: string, estimate: boolean, partial: boolean): s
   return partial ? `${text} (${PARTIAL})` : text;
 }
 
+/** The change of a figure: a percentage, or the words that stand in place of one. */
+export type ChangeValue = number | string;
+
+/** R29: the change against the preceding range; a number is the unrounded percentage. */
+export function changeValue(
+  current: number | null,
+  previous: number | null,
+  incomplete = false,
+): ChangeValue {
+  if (previous === null) return "no earlier data";
+  if (incomplete) return "incomplete data";
+  if (previous === 0) return "n/a";
+  if (current === null) return NO_DATA;
+  return ((current - previous) / previous) * 100;
+}
+
 /** R29: the change against the preceding range, as text. */
 export function changeText(
   current: number | null,
   previous: number | null,
   incomplete = false,
 ): string {
-  if (previous === null) return "no earlier data";
-  if (incomplete) return "incomplete data";
-  if (previous === 0) return "n/a";
-  if (current === null) return NO_DATA;
-  const text = ((Math.abs(current - previous) / previous) * 100).toFixed(1);
+  const value = changeValue(current, previous, incomplete);
+  if (typeof value === "string") return value;
+  const text = Math.abs(value).toFixed(1);
   if (text === "0.0") return "0.0%";
-  return `${current > previous ? "+" : "-"}${text}%`;
-}
-
-/** The class of a change: its direction, or why it has none. */
-export function changeClass(text: string, noPreceding: boolean): string {
-  if (noPreceding) return "nopre";
-  if (text.startsWith("+")) return "up";
-  if (text.startsWith("-")) return "down";
-  return /^[0-9]/.test(text) ? "flat" : "none";
+  return `${value > 0 ? "+" : "-"}${text}%`;
 }

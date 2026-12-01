@@ -202,9 +202,11 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .site-row .c-change { grid-area: change; font-size: 13px; font-weight: 600; }
 .site-row .c-series { grid-area: series; }
 .prev { color: var(--muted); font-size: 13px; font-weight: 400; white-space: nowrap; }
-.c-change.up::before { content: "\\2197\\a0"; }
-.c-change.down::before { content: "\\2198\\a0"; }
-.c-change.flat::before { content: "\\2192\\a0"; }
+/* R148, R149: the one change part: arrow, sign and whole percentage; better is positive, worse negative, under 2% and words muted. */
+.chg { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.chg-pos { color: var(--pos); }
+.chg-neg { color: var(--neg); }
+.chg-flat, .chg-word { color: var(--muted); }
 .c-pv, .c-req, .c-err, .c-lcp { display: none; }
 .changes { margin: 8px 0 0; padding: 0; list-style: none; }
 .changes li + li { margin-top: 8px; }
@@ -221,6 +223,7 @@ svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: a
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
 .state { flex: none; width: 10px; height: 10px; }
+.state-none { color: var(--muted); }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
 .state.bad { fill: var(--bad); }
@@ -291,9 +294,6 @@ div.tile:hover { background: var(--card); }
 .t-figure { font-size: 24px; font-weight: 600; line-height: 1.25; }
 .t-marks { color: var(--muted); font-size: 12px; font-weight: 400; }
 .t-change { font-size: 13px; font-weight: 600; }
-.t-change.up::before { content: "\\2197\\a0"; }
-.t-change.down::before { content: "\\2198\\a0"; }
-.t-change.flat::before { content: "\\2192\\a0"; }
 .t-prev { color: var(--muted); font-size: 13px; }
 .t-series { grid-row: 5; align-self: end; }
 .chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }

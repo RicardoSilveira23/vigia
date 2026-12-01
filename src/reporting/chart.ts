@@ -1,13 +1,13 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
+import { renderChange } from "./change-mark";
 import { timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import {
-  changeText,
+  changeValue,
   formatNumber,
   formatPoint,
   formatValue,
-  markChange,
   NO_DATA,
   NOT_LISTED,
   NOT_YET,
@@ -655,9 +655,10 @@ export function renderComparisonTable(input: {
     const say = (text: string): string => (unfinished ? soFarText(text) : text);
     const before = input.previous === null ? undefined : input.previous[i];
     let earlier: string;
-    let change: string;
+    let change: SafeHtml;
     if (input.previous === null) {
-      earlier = change = "no preceding range";
+      earlier = "no preceding range";
+      change = renderChange("no preceding range");
     } else {
       earlier =
         before === undefined
@@ -667,17 +668,18 @@ export function renderComparisonTable(input: {
               ? NOT_LISTED
               : NO_DATA
             : format(before);
-      if (p.pending) change = NOT_YET;
-      else if (p.value === null) change = p.unlisted === true ? NOT_LISTED : NO_DATA;
-      else if (before === undefined || before.value === null) change = "no earlier data";
+      if (p.pending) change = renderChange(NOT_YET);
+      else if (p.value === null) change = renderChange(p.unlisted === true ? NOT_LISTED : NO_DATA);
+      else if (before === undefined || before.value === null)
+        change = renderChange("no earlier data");
       else
-        change = markChange(
-          changeText(p.value, before.value),
-          p.estimate || before.estimate,
-          p.partial || before.partial,
-        );
+        change = renderChange(changeValue(p.value, before.value), {
+          estimate: p.estimate || before.estimate,
+          partial: p.partial || before.partial,
+          ...(unfinished ? { decorate: soFarText } : {}),
+        });
     }
-    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td data-label="${thisHead}">${say(format(p))}</td><td data-label="${plain("periodBefore")}">${earlier}</td><td data-label="${plain("change")}">${unfinished && /^~?[+-]?\d/.test(change) ? soFarText(change) : change}</td></tr>\n`;
+    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td data-label="${thisHead}">${say(format(p))}</td><td data-label="${plain("periodBefore")}">${earlier}</td><td data-label="${plain("change")}">${change}</td></tr>\n`;
   });
   return html`<div class="tablebox">
 <table>

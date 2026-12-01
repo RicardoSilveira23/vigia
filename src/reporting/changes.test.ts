@@ -88,7 +88,11 @@ function pageRows(markup: string): string[][] {
   // The bar (R108) and the share column are left out: they have their own tests.
   return [...pages.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
     [...(m[1] ?? "").replace(/<svg.*?<\/svg>/g, "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)]
-      .map((c) => (c[1] ?? "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"))
+      .map((c) =>
+        (c[1] ?? "")
+          .replace(/^<a [^>]*>(.*)<\/a>$/, "$1")
+          .replace(/^<span class="chg [^"]*">(.*)<\/span>$/, "$1"),
+      )
       .slice(0, -1),
   );
 }
@@ -119,21 +123,21 @@ describe("the pages that changed most", () => {
         path: "/half",
         site: SITE,
         views: String(30 * DAYS),
-        change: "-50.0%",
+        change: "↘ -50%",
         href: `/site/${SITE}?page=%2Fhalf`,
       },
       {
         path: "/triple",
         site: SITE,
         views: String(30 * DAYS),
-        change: "+200.0%",
+        change: "↗ +200%",
         href: `/site/${SITE}?page=%2Ftriple`,
       },
       {
         path: "/x",
         site: OTHER,
         views: String(4 * DAYS),
-        change: "+33.3%",
+        change: "↗ +33%",
         href: `/site/${OTHER}?page=%2Fx`,
       },
     ]);
@@ -176,8 +180,8 @@ describe("the pages that changed most", () => {
     );
     const rows = changeRows(section((await overview()).body));
     expect(rows.map((r) => [r.path, r.views, r.change])).toEqual([
-      ["/gone", "0", "-100.0%"],
-      ["/deep", String(DAYS), "-99.8%"],
+      ["/gone", "0", "↘ -100%"],
+      ["/deep", String(DAYS), "↘ -100%"],
       ["/fresh", formatNumber(300 * DAYS), "new"],
     ]);
   });
@@ -234,9 +238,9 @@ describe("the pages that changed most", () => {
     const rows = changeRows(section(body));
     const byPath = new Map(rows.map((r) => [r.path, r]));
     expect(byPath.get("/a")?.views).toBe(String(20 * DAYS));
-    expect(byPath.get("/a")?.change).toBe("~+100.0% (estimate)");
+    expect(byPath.get("/a")?.change).toBe("↗ ~+100% (estimate)");
     expect(byPath.get("/b")?.views).toBe(`${formatNumber(40 * (DAYS - 1))} (partial)`);
-    expect(byPath.get("/b")?.change).toBe("+300.0% (partial)");
+    expect(byPath.get("/b")?.change).toBe("↗ +300% (partial)");
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
 });
@@ -260,9 +264,9 @@ describe("the change column of the Pages list", () => {
     const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
     expect(pageRows(body)).toEqual([
       ["Path", "Page views counted by Cloudflare", "Change"],
-      ["/half", String(30 * DAYS), "-50.0%"],
-      ["/triple", String(30 * DAYS), "+200.0%"],
-      ["/flat", String(5 * DAYS), "0.0%"],
+      ["/half", String(30 * DAYS), "↘ -50%"],
+      ["/triple", String(30 * DAYS), "↗ +200%"],
+      ["/flat", String(5 * DAYS), "→ 0%"],
       ["/fresh", String(DAYS), "new"],
     ]);
   });
@@ -271,7 +275,7 @@ describe("the change column of the Pages list", () => {
     seedBoth(SITE, [{ value: "/a", perDay: 100 }], [{ value: "/a", perDay: 1 }]);
     seedBoth(SITE, [{ value: "/a", perDay: 10 }], [{ value: "/a", perDay: 20 }], "browser_path");
     const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
-    expect(pageRows(body)[1]).toEqual(["/a", String(DAYS), String(20 * DAYS), "+100.0%"]);
+    expect(pageRows(body)[1]).toEqual(["/a", String(DAYS), String(20 * DAYS), "↗ +100%"]);
     // The range all starts at the oldest stored hour.
     fx.store.writeHourly(hours(SITE, "2023-11-17T00:00:00Z", "2023-11-17T01:00:00Z"), undefined);
     const all = await getTabs(fx.handler(), `/site/${SITE}?range=all`, ["pages"]);
@@ -288,7 +292,7 @@ describe("the change column of the Pages list", () => {
     expect(pageRows(body)[1]).toEqual([
       "/a",
       `${20 * (DAYS - 1)} (partial)`,
-      "~+100.0% (estimate, partial)",
+      "↗ ~+100% (estimate, partial)",
     ]);
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
@@ -324,12 +328,12 @@ describe("the days that are compared", () => {
     const [row] = changeRows(section((await overview()).body));
     // 12 paired days: 240 against 120, not 560 against 120.
     expect(row?.views).toBe("240 (partial)");
-    expect(row?.change).toBe("+100.0% (partial)");
-    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("+100.0% (partial)");
+    expect(row?.change).toBe("↗ +100% (partial)");
+    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("↗ +100% (partial)");
     const { body } = await getTabs(fx.handler(), `/site/${SITE}?page=%2Fa`, ["traffic"]);
     const tile =
-      /<span class="t-change[^"]*"><span class="visually-hidden">Change: <\/span>([^<]*)<\/span>/;
-    expect(tile.exec(body)?.[1]).toBe("+100.0% (partial)");
+      /<span class="t-change[^"]*"><span class="visually-hidden">Change: <\/span><span class="chg [^"]*">([^<]*)<\/span><\/span>/;
+    expect(tile.exec(body)?.[1]).toBe("↗ +100% (partial)");
   });
 
   test("R62: with no day complete in both ranges the path reads no earlier data and the site is left out", async () => {
@@ -345,9 +349,9 @@ describe("the days that are compared", () => {
     seed(SITE, "browser_path", BEFORE, START, [{ value: "/x", perDay: 40 }]);
     seed(SITE, "browser_path", START, DUE, [{ value: "/y", perDay: 5 }]);
     seed(SITE, "path", BEFORE, DUE, [{ value: "/x", perDay: 3 }]);
-    expect(await pagesChange("/x", `/site/${SITE}`)).toBe("-100.0%");
+    expect(await pagesChange("/x", `/site/${SITE}`)).toBe("↘ -100%");
     const rows = changeRows(section((await overview()).body));
-    expect(rows.find((r) => r.path === "/x")).toMatchObject({ views: "0", change: "-100.0%" });
+    expect(rows.find((r) => r.path === "/x")).toMatchObject({ views: "0", change: "↘ -100%" });
   });
 
   test("R62: the overview and the Pages list agree at 7 days, with an end day and on a custom range", async () => {
@@ -356,8 +360,8 @@ describe("the days that are compared", () => {
     ]);
     seed(SITE, "path", new Date("2024-01-05T00:00:00Z"), DUE, [{ value: "/a", perDay: 30 }]);
     // 7 days: the days 2024-01-08 up to 2024-01-14 are due, 6 of them; 2024-01-07 lies between the ranges.
-    expect(await overviewChange("range=7d")).toBe("+80.0%");
-    expect(await pagesChange("/a", `/site/${SITE}?range=7d`)).toBe("+80.0%");
+    expect(await overviewChange("range=7d")).toBe("↗ +80%");
+    expect(await pagesChange("/a", `/site/${SITE}?range=7d`)).toBe("↗ +80%");
     for (const query of [
       "range=30d&end=2024-01-10",
       "range=custom&from=2023-12-20&to=2024-01-05",
