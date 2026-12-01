@@ -578,6 +578,8 @@ const STATUS_WORDS: Readonly<Record<string, string>> = {
   browser_vitals: "Speed",
   watched_paths: "Watched paths",
   zone_daily: "Totals for the whole zone",
+  daily_device_types: "Devices",
+  daily_browser_families: "Browsers",
 };
 
 /** R129: a kind of data in words, as the status page names it. */
