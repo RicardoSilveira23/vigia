@@ -234,6 +234,27 @@ describe("the Pages list", () => {
     expect(links.filter((l) => l.includes("page=")).every((l) => !l.includes("order="))).toBe(true);
     // Most viewed is the one link that drops it on the Pages tab.
     expect(links).toContain(`/site/${SITE}?tab=pages`);
+    // The site switcher keeps it on the Pages list and not on the other tabs.
+    const form = /<form class="switcher"[\s\S]*?<\/form>/.exec(body)?.[0] ?? "";
+    expect(form).toContain('<input type="hidden" name="order" value="changed">');
+    const traffic = await getTabs(fx.handler(), `/site/${SITE}`, ["traffic"]);
+    expect(traffic.body).not.toContain('name="order"');
+  });
+
+  test("R165: the list holds at most 200 rows while the count, total and shares still count every page", async () => {
+    const values = Array.from({ length: 230 }, (_, i) => ({
+      value: `/p${String(i).padStart(3, "0")}`,
+      perDay: 300 - i,
+    }));
+    seed(START, DUE, values);
+    const body = await pages();
+    const rows = pageListRows(body);
+    expect(rows).toHaveLength(200);
+    expect(rows[199]?.path).toBe("/p199");
+    // The 30 pages beyond the limit are in the total, so the first share is of all 230.
+    const total = values.reduce((sum, v) => sum + v.perDay, 0) * DAYS;
+    expect(rows[0]?.share).toBe(`${((300 * DAYS * 100) / total).toFixed(1)}%`);
+    expect(body.replace(/<[^>]*>/g, "")).toContain(`${total.toLocaleString("en-US")} page views`);
   });
 
   test("R165: order accepts changed on the Pages tab only, and any other value or a repeat is a bad parameter", async () => {

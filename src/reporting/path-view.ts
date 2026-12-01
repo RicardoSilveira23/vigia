@@ -283,12 +283,15 @@ ${title}
   const marks = (m: string) => (m === "" ? null : html` <span class="marks">${m}</span>`);
   // The rank among the pages of the list this figure belongs to, and the page's share of its total.
   const at = listing.rows.findIndex((r) => r.path === path);
+  // R69: no complete day reads "no data", complete days without the path read "not listed".
   const share =
-    sum.listed === 0
-      ? NOT_LISTED
-      : listing.total === 0
-        ? "n/a"
-        : `${sum.sampled ? "~" : ""}${((sum.total / listing.total) * 100).toFixed(1)}%`;
+    sum.complete === 0
+      ? NO_DATA
+      : sum.listed === 0
+        ? NOT_LISTED
+        : listing.total === 0
+          ? "n/a"
+          : `${sum.sampled ? "~" : ""}${((sum.total / listing.total) * 100).toFixed(1)}%`;
   const pages = `${listing.rows.length} ${listing.rows.length === 1 ? "page" : "pages"}`;
 
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";

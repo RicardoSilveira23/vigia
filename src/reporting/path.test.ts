@@ -308,6 +308,16 @@ describe("a site narrowed to one path", () => {
     expect(slots(view).find((d) => d.day === "Fri 5 Jan")?.text).toBe(NOT_LISTED_TEXT);
   });
 
+  test("R69, R122: with no complete day in the range, as in every 24h path view, page views and share both read no data", async () => {
+    seed("path", BEFORE, DUE, [{ value: "/a", perDay: 3 }]);
+    const { body } = await get(`/site/${SITE}?range=24h&page=/a`);
+    expect(figures(section(body))).toMatchObject({
+      views: "no data",
+      share: "no data",
+      change: "",
+    });
+  });
+
   test("R32: each path in the Pages list links to the site narrowed to it, range kept", async () => {
     const paths = ["/a", "/a b&c?d#e%f", SCRIPTY, `/${"x".repeat(1100)}`, "/ü/日本"];
     seed(

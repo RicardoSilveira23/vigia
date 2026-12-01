@@ -279,6 +279,10 @@ export function renderSiteSwitcher(
     ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`]),
     ...(query.measure === DEFAULT_MEASURE ? [] : [`measure=${query.measure}`]),
     ...(query.grain === DEFAULT_GRAIN ? [] : [`grain=${query.grain}`]),
+    // R165: the order of the Pages list survives a change of site.
+    ...(tab === "pages" && query.page === undefined && query.order === "changed"
+      ? ["order=changed"]
+      : []),
   ];
   return html`<form class="switcher" method="get" action="${sitePath(site)}">
 ${kept.map((param) => {

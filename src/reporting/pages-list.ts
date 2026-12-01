@@ -292,7 +292,7 @@ ${body}</section>`;
     return {
       estimate: false,
       markup: wrap(
-        html`<p>No whole UTC day of this range has ended yet, so the lists below hold no figures.</p>
+        html`<p>No whole UTC day of this range has ended yet, so the list holds no figures.</p>
 `,
       ),
     };
