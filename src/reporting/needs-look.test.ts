@@ -127,16 +127,20 @@ test("R153: a Warning check shows one banner on Traffic and the overview; all Go
   seed("c.example.com");
   const body = await overview("/", [A, B, "c.example.com"]);
   const section = looks(body);
-  expect(body.indexOf('id="banners"')).toBeLessThan(body.indexOf('<section id="sites">'));
+  expect(body.indexOf('id="banners"')).toBeLessThan(
+    body.indexOf('<section id="sites" class="card">'),
+  );
   // One banner per site with a problem, bad first, each naming its worst check and its share in words.
   const entries = [
     ...section.matchAll(/<li><a class="banner ([a-z]+)" href="([^"]*)">([\s\S]*?)<\/a>\s*<\/li>/g),
   ];
   expect(entries.map((e) => e[1])).toEqual(["bad", "warn"]);
   expect(text(entries[0]?.[3] ?? "")).toBe(
-    "Bad example.com Server errors — about 20 in every 1,000 requests",
+    "Needs a look example.com server errors, about 20 in every 1,000 requests Open →",
   );
-  expect(text(entries[1]?.[3] ?? "")).toContain("Warning blog.example.com Served by Cloudflare");
+  expect(text(entries[1]?.[3] ?? "")).toContain(
+    "Needs a look blog.example.com served by Cloudflare",
+  );
   // Each links to the check's section on Health, the range kept (R72).
   expect(entries.map((e) => e[2])).toEqual([
     "/site/example.com?tab=health#check-errors",
@@ -153,7 +157,7 @@ test("R153: a Warning check shows one banner on Traffic and the overview; all Go
   const warned = await site(B);
   expect(warned.match(/<a class="banner /g)).toHaveLength(1);
   expect(warned).toContain('href="/site/blog.example.com?tab=health#check-cache"');
-  expect(banner(warned)).toContain("Warning Served by Cloudflare");
+  expect(banner(warned)).toContain("Warning served by Cloudflare");
   expect(warned.indexOf('class="banner')).toBeLessThan(warned.indexOf("<h2"));
 
   // With every check Good there is no banner on either page and no section left over.
@@ -171,13 +175,13 @@ test("R153: a Warning check shows one banner on Traffic and the overview; all Go
 test("R153: bad outranks warning, and a tie on worst picks the first check in Health order", async () => {
   // Errors are bad, blocked and speed warn: the banner names errors.
   seed(A, { errors: 2, blocked: 6, lcpSeconds: 3.2 });
-  expect(banner(await site(A))).toContain("Bad Server errors");
+  expect(banner(await site(A))).toContain("Bad server errors");
   // Blocked, speed and cache warn: the first in Health order is blocked.
   fx.close();
   fx = fixture();
   seed(A, { blocked: 6, lcpSeconds: 3.2, cached: 40 });
   const tied = await site(A);
-  expect(banner(tied)).toContain("Warning Stopped by security rules");
+  expect(banner(tied)).toContain("Warning stopped by security rules");
   expect(tied).toContain('href="/site/example.com?tab=health#check-blocked"');
 });
 
@@ -219,7 +223,9 @@ test("R59: an unavailable dataset or fewer than 200 requests reads not measured 
   const entries = [...section.matchAll(/<li>[\s\S]*?<\/li>/g)].map((m) => m[0]);
   expect(entries).toHaveLength(1);
   expect(entries[0]).toContain("blog.example.com");
-  expect(entries[0]).toContain("No data for");
+  expect(entries[0]).toContain("blog.example.com</span>no data for");
+  // R140: the date keeps its time element in the banner.
+  expect(entries[0]).toMatch(/no data for [^<]*, from <time datetime="/);
 });
 
 test("R82: at most three banners show and the rest sit behind a disclosure naming their count", async () => {
@@ -383,26 +389,27 @@ function rowText(body: string, site: string, query = ""): string {
     .trim();
 }
 
-test("R60: a site row shows the worst state with N to check or All clear", async () => {
+test("R60: a site row shows the worst state as a shape named by its word", async () => {
   seedProblems();
   const body = await overview();
   // The status counts every check rated warning or bad; the banner names the worst of them.
-  expect(banner(body)).toContain("Bad example.com Server errors");
-  expect(rowText(body, "example.com")).toContain("3 to check");
-  expect(rowText(body, "blog.example.com")).toContain("2 to check");
+  expect(banner(body)).toContain("Needs a look example.com server errors");
+  // The row says no count and no sentence: its shape carries the word (R150).
+  expect(rowText(body, "example.com")).not.toContain("to check");
   const html = /<a class="site-row" href="\/site\/example.com">([\s\S]*?)<\/a>/.exec(body)?.[1];
   // Worst state is bad for the first site, warning for the second.
-  expect(html).toContain('class="state bad"');
-  expect(rowHtml(body, "blog.example.com")).toContain('class="state warn"');
+  expect(html).toContain('class="state bad" role="img" aria-label="Bad"');
+  expect(rowHtml(body, "blog.example.com")).toContain(
+    'class="state warn" role="img" aria-label="Warning"',
+  );
 
   fx.close();
   fx = fixture();
   seed(A, { blocked: 6 });
   seed(B);
   const calm = await overview();
-  expect(rowText(calm, A)).toContain("1 to check");
-  expect(rowText(calm, B)).toContain("All clear");
-  expect(rowHtml(calm, B)).toContain('class="state good"');
+  expect(rowHtml(calm, A)).toContain('aria-label="Warning"');
+  expect(rowHtml(calm, B)).toContain('class="state good" role="img" aria-label="Good"');
 });
 
 test("R155: a site row leaves out the server-error and loading-speed columns and links to the site with the range kept", async () => {
@@ -415,21 +422,13 @@ test("R155: a site row leaves out the server-error and loading-speed columns and
   expect(body).toContain('<a class="site-row" href="/site/blog.example.com?range=90d">');
 });
 
-test("R153: the banner's terms are explained on the overview and on Traffic; a check without a share leads with its name", async () => {
+test("R153: a banner holds no explanation block; a check without a share leads with its name", async () => {
   seed(A, { blocked: 6 });
-  const explained = (body: string) =>
-    /<details class="explain">[\s\S]*?<\/details>/.exec(body)?.[0] ?? "";
-  const overviewBanner = looks(await overview());
-  expect(overviewBanner).toContain('<details class="explain">');
-  const traffic = await site(A);
-  for (const part of [explained(overviewBanner), explained(traffic)]) {
-    for (const term of ["Warning", "Stopped by security rules", "Requests"]) {
-      expect(part).toContain(`<dt>${term}`);
-    }
-  }
-  // A speed warning has no share: the plain name still comes first, then its figure.
+  expect(looks(await overview())).not.toContain("explain");
+  expect(await site(A)).not.toContain("What is this?");
+  // A speed warning has no share: the banner reads its own sentence, first letter in lower case.
   fx.close();
   fx = fixture();
   seed(A, { lcpSeconds: 3.2 });
-  expect(banner(await site(A))).toMatch(/^Warning Loading speed — Pages are slow to load: 3.20 s$/);
+  expect(banner(await site(A))).toMatch(/^Warning pages are slow to load: 3.20 s Open →$/);
 });

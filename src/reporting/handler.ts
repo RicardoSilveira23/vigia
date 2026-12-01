@@ -1,6 +1,7 @@
 import type { Clock } from "../collection/clock";
 import { hourlyTotals } from "../collection/hourly";
 import { CSS, MARK, SCRIPT } from "./assets";
+import { formatTime, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderPage } from "./layout";
 import type { ReportingStore } from "./read-store";
@@ -69,23 +70,25 @@ function htmlPage(
   main: SafeHtml,
   script = false,
   header?: SafeHtml,
+  updated?: SafeHtml | null,
 ): Page {
   return {
     status,
     type: "html",
-    body: renderPage(
-      title,
-      main,
-      header === undefined ? { script } : { script, header },
-    ).toString(),
+    body: renderPage(title, main, {
+      script,
+      ...(header === undefined ? {} : { header }),
+      ...(updated === undefined ? {} : { updated }),
+    }).toString(),
   };
 }
 
 function viewPage(
   title: string,
   view: { readonly main: SafeHtml; readonly script: boolean; readonly header?: SafeHtml },
+  updated?: SafeHtml | null,
 ): Page {
-  return htmlPage(200, title, view.main, view.script, view.header);
+  return htmlPage(200, title, view.main, view.script, view.header, updated);
 }
 
 /** A 302 to `location`, a path with a query; the body names nothing from the request. */
@@ -135,7 +138,9 @@ function overview(deps: HandlerDeps, url: URL): Page {
   if (moved !== null) return moved;
   return queryOf(url, deps.clock.now(), (query) => {
     const view = renderOverview(deps.store, deps.sites, query, deps.clock.now());
-    return viewPage("All sites", view);
+    // The footer says when the data was last updated: the end of the last successful hourly run.
+    const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
+    return viewPage("All sites", view, last === null ? null : timeAs(last, formatTime(last)));
   });
 }
 

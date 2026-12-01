@@ -66,6 +66,8 @@ export interface Check {
   readonly sentence: string;
   /** The same sentence as markup: a date in it sits in a `time` element (R140). */
   readonly sentenceMarkup: SafeHtml;
+  /** The sentence as a banner writes it, first letter lower-cased, its date still in a `time` element (R140, R153). */
+  readonly bannerMarkup?: SafeHtml;
 }
 
 /** A figure that is not stored (`null`) or that the plan does not provide (`"unavailable"`). */
@@ -127,9 +129,11 @@ function make(
   figure: string,
   sentence: string,
   markup: SafeHtml = html`${sentence}`,
+  bannerMarkup?: SafeHtml,
 ): Check {
   const word = STATE_WORD[rating];
-  return { id, label: LABELS[id], rating, word, figure, sentence, sentenceMarkup: markup };
+  const check = { id, label: LABELS[id], rating, word, figure, sentence, sentenceMarkup: markup };
+  return bannerMarkup === undefined ? check : { ...check, bannerMarkup };
 }
 
 function notMeasured(id: CheckId, reason: string): Check {
@@ -281,6 +285,7 @@ function rateCollection(source: RangeFigures["collection"]): Check {
       hours(source.missing),
       `No data for ${hours(source.missing)}${from}`,
       html`No data for ${hours(source.missing)}${fromMarkup}`,
+      html`no data for ${hours(source.missing)}${fromMarkup}`,
     );
   }
   return make("collection", "good", "none missing", "No collected hour is missing");

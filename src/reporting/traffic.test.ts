@@ -55,7 +55,11 @@ function count(markup: string, pattern: RegExp): number {
 }
 
 function section(markup: string, id: string): string {
-  return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
+  const pattern =
+    id === "totals"
+      ? /<ul class="totals"[\s\S]*?<\/ul>/
+      : new RegExp(`<section id="${id}">[\\s\\S]*?</section>`);
+  return pattern.exec(markup)?.[0] ?? "";
 }
 
 /** A site page's Traffic section only: the Speed section draws its own bars from the same hours. */
@@ -145,14 +149,15 @@ describe("overview figures", () => {
     ] as const) {
       const now = sum(key, start, DUE);
       const prev = sum(key, before, new Date(start.getTime() - HOUR_MS));
-      expect(text).toContain(`${label} ${fmt(now)} Change: ${shown(now, prev)} vs ${fmt(prev)}`);
+      expect(text).toContain(`${label} ${fmt(now)} Change: ${shown(now, prev)}`);
     }
     // The totals come before the site rows.
     expect(body.indexOf('<section id="totals">')).toBeLessThan(
-      body.indexOf('<section id="sites">'),
+      body.indexOf('<section id="sites" class="card">'),
     );
-    // Every term on the page is explained on it (I2).
-    expect(section(body, "totals")).toContain("<dt>All sites together");
+    // The totals carry no explanation block and no preceding figure.
+    expect(section(body, "totals")).not.toContain("<dt>");
+    expect(section(body, "totals")).not.toContain("t-prev");
   });
 
   test("R154: a site new within the range is left out of the figures and the change alike, and the figures say so", async () => {
@@ -172,9 +177,7 @@ describe("overview figures", () => {
     const text = section(body, "totals")
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ");
-    expect(text).toContain(
-      `Visits ${fmt(now)} (partial) Change: ${shown(now, prev)} (partial) vs ${fmt(prev)} (partial)`,
-    );
+    expect(text).toContain(`Visits ${fmt(now)} (partial) Change: ${shown(now, prev)} (partial)`);
   });
 
   test("R154: with hours missing from the earlier range the totals change is like for like, as each site's is", async () => {
@@ -257,7 +260,7 @@ describe("overview figures", () => {
     const before = new Date(start.getTime() - 7 * DAY_MS);
     expect(body).toContain("<h1>All sites</h1>");
     expect(body).toContain(
-      '<time datetime="2024-01-08T12:00Z">8 Jan, 12:00</time> to <time datetime="2024-01-15T11:00Z">15 Jan 2024, 11:00 UTC</time>, compared with <time datetime="2024-01-01T12:00Z">1 Jan, 12:00</time> to <time datetime="2024-01-08T11:00Z">8 Jan 2024, 11:00 UTC</time>',
+      '<time datetime="2024-01-08T12:00Z">8 Jan, 12:00</time> to <time datetime="2024-01-15T11:00Z">15 Jan 2024, 11:00 UTC</time><span class="against"> · against <time datetime="2024-01-01T12:00Z">1 Jan, 12:00</time> to <time datetime="2024-01-08T11:00Z">8 Jan 2024, 11:00 UTC</time>',
     );
     expect(count(body, /<li><a class="site-row"/g)).toBe(SITES.length);
     // The charts and tables of each site stay on its own page.
@@ -283,9 +286,9 @@ describe("overview figures", () => {
       expect(row).toContain('<svg class="row-trend" role="img"');
       expect(row).toContain(`<title>Visits per day for ${site}</title>`);
       expect(row).not.toContain('class="spark"');
-      // The state, as a shape and a word, comes first and the name next.
-      expect(row.indexOf('class="c-status"')).toBeLessThan(row.indexOf('class="c-name"'));
-      expect(row).toContain('<svg class="state good"');
+      // The state is a shape named by its word (R150), first in the name cell; the word is not shown.
+      expect(row).toContain('<span class="c-name"><svg class="state ');
+      expect(row).toContain('role="img" aria-label="');
     }
   });
 
@@ -369,7 +372,8 @@ describe("overview figures", () => {
     const { body } = await get("/?range=12m");
     const row = rowHtml(body, "example.com", "?range=12m");
     expect(row).toContain("<title>Visits per week for example.com</title>");
-    expect(body).toContain("Visits per week</span>");
+    // The head names the trend column after the range, as the board does.
+    expect(body).toContain('<span class="c-series">12 months</span>');
     // 2023-06-01 to 2024-01-14 are whole days of a range that ends today: 228 days, 33 weeks.
     expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(33);
   });
@@ -382,7 +386,6 @@ describe("overview figures", () => {
     });
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=30d");
-    expect(body).toContain("not for one site");
     const zone = section(body, "zone");
     // 30d is 2023-12-17 to 2024-01-15: the zone days from 12-17 up to 01-09.
     expect(zone).toContain('<th scope="row">2023-12-17</th>');
@@ -504,31 +507,29 @@ describe("ranges", () => {
     expect(await rows(span(7))).toBe(168);
   });
 
-  test("R31: the range is kept in the navigation, in the form and in the links to sites", async () => {
+  test("R31: the range is kept in the navigation and in the links to sites; there is no custom-dates control", async () => {
     seedTraffic(fx.store, base());
     const week = (await get("/?range=7d")).body;
-    expect(week).toContain('<option value="7d" selected>Last 7 days</option>');
-    expect(count(week, /aria-current/g)).toBe(0);
+    expect(week).toContain('aria-current="true">7 days</a>');
     for (const r of ["24h", "7d", "30d", "90d", "12m", "all"]) {
-      expect(week).toContain(`<option value="${r}"`);
+      expect(week).toContain(r === "30d" ? 'href="/" aria-label' : `href="/?range=${r}"`);
     }
     for (const site of SITES)
       expect(week).toContain(`<a class="site-row" href="/site/${site}?range=7d">`);
-    expect(week).toContain('<form method="get" action="/">');
-    expect(week).toContain('<input type="date" name="from"');
-    expect(week).toContain('<input type="date" name="to"');
+    expect(week).not.toContain('type="date"');
 
     const page = (await get("/site/example.com?range=90d")).body;
-    expect(page).toContain('<form method="get" action="/site/example.com">');
-    expect(page).toContain('<option value="90d" selected>Last 90 days</option>');
+    expect(page).toContain(
+      'aria-current="true">Last 90 days</a>'.replace("Last 90 days", "90 days"),
+    );
 
+    // A custom range keeps answering, and its dates stay in the links to sites.
     const custom = (await get("/?from=2024-01-01&to=2024-01-31")).body;
     expect(custom).toContain(
       '<a class="site-row" href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31">',
     );
-    expect(custom).toContain('name="from" value="2024-01-01"');
-    expect(count(custom, / selected>/g)).toBe(1);
-    expect(custom).toContain('<option value="" disabled hidden selected>Custom</option>');
+    expect(custom).not.toContain('name="from"');
+    expect(custom).toContain('<span class="range-name">Custom');
   });
 
   test("R31: the form can be submitted: the policy allows a form to this origin", async () => {
@@ -722,7 +723,7 @@ describe("references and escaping", () => {
     const overview = await handler(request("/")).text();
     const site = await handler(request(`/site/${encodeURIComponent(HOSTILE)}`)).text();
     expect(overview).toContain(`<title>Visits per day for ${shown}</title>`);
-    expect(overview).toContain(`<span class="c-name">${shown}</span>`);
+    expect(overview).toContain(`<span class="trunc">${shown}</span>`);
     expect(site).toContain(`<caption>Visits per day for ${shown}</caption>`);
     expect(site).toContain(`<title>Visits per day for ${shown}</title>`);
     for (const body of [overview, site]) {
@@ -1099,20 +1100,6 @@ describe("speed", () => {
 });
 
 describe("range form", () => {
-  test("R31: the submit button keeps an accessible name that says custom range, on every page", async () => {
-    seedTraffic(fx.store, base());
-    for (const path of ["/", "/?range=7d", "/site/example.com"]) {
-      const { body } = await get(path);
-      expect(body).toContain(
-        '<button type="submit">Show<span class="more"> custom range</span></button>',
-      );
-    }
-    const css = (await get("/assets/vigia.css")).body;
-    // Below 700 px the extra words are visually hidden, not removed from the name.
-    expect(css).toMatch(/\.range-control form \.more \{ position: absolute;/);
-    expect(css).not.toMatch(/\.more \{ display: none/);
-  });
-
   test("R76: the dates line under the title reserves a height on the overview and a site page", async () => {
     seedTraffic(fx.store, base());
     for (const path of ["/", "/?range=24h", "/?range=all"]) {
@@ -1120,7 +1107,7 @@ describe("range form", () => {
     }
     expect((await get("/site/example.com")).body).toContain('<p class="dates">');
     const css = (await get("/assets/vigia.css")).body;
-    expect(css).toMatch(/main > p\.dates \{ min-height: 59px; \}/);
+    expect(css).toMatch(/p\.dates \{ min-height: 59px; \}/);
     expect(css).not.toMatch(/h1 \+ p[^{]*\{[^}]*min-height/);
   });
 });
@@ -1253,11 +1240,8 @@ describe("traffic tab chart", () => {
       /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial, so far\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+% \(partial, so far\)<\/span><\/td>/,
     );
     expect(legendWords(day.body)).toEqual(["This period", "Period before", "so far"]);
-    // Both marks are explained.
-    const explained = /<dl data-explanation>[\s\S]*?<\/dl>/g;
-    const terms = (day.body.match(explained) ?? []).join("");
-    expect(terms).toContain("<dt>partial</dt>");
-    expect(terms).toContain("<dt>so far</dt>");
+    // The marks are written in the figures themselves; no block explains them.
+    expect(day.body).not.toContain("data-explanation");
     // The month of the year view is the same.
     const year = await getTraffic("/site/example.com?range=12m");
     expect(year.body).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial, so far\)<\/td>/);

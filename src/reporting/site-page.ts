@@ -1,7 +1,8 @@
-// A site page: a one-row header (mark, site switcher, range presets and steps), the title and three
-// tabs, of which one is rendered per request (R64, R67, R72, R76, R151, R152). Only reads.
+// A site page: a header of two rows (mark, site switcher, range presets and steps; the three tabs and
+// Share view), then the dates line and the one tab rendered per request (R64, R67, R72, R76, R151,
+// R152). Only reads.
 
-import { bannerTerms, renderBanner } from "./banner";
+import { renderBanner } from "./banner";
 import { renderClients } from "./bots";
 import { renderBreakdowns, renderCoverage } from "./breakdowns";
 import { readFigures } from "./check-figures";
@@ -14,14 +15,13 @@ import {
   worstCheck,
 } from "./checks";
 import { html, type SafeHtml } from "./escape";
-import { renderExplain } from "./explain";
 import { renderHealthTab, shareWords } from "./health";
 import { brand } from "./layout";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { DEFAULT_MEASURE, type Query, TABS, type TabName } from "./rules";
-import { renderStateMark } from "./state-mark";
+import { renderStateShape } from "./state-mark";
 import { plain } from "./terms";
 import {
   earliestOf,
@@ -71,7 +71,14 @@ function renderTabBar(
   const status = siteStatus(checks);
   const worst = status.toCheck > 0 ? status.state : null;
   return html`<nav aria-label="Tabs">
-${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), { ...query, page: undefined }, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateMark(worst, `, ${STATE_WORD[worst]}, ${status.toCheck} to check`, false) : null}</a>\n`)}</nav>`;
+${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), { ...query, page: undefined }, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateShape(worst, STATE_WORD[worst]) : null}</a>\n`)}</nav>`;
+}
+
+const SHARE_ICON = html`<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M5.5 7.5l3.5-3M5.5 6.5l3.5 3"/><circle cx="4" cy="7" r="1.8"/><circle cx="10.5" cy="3.8" r="1.8"/><circle cx="10.5" cy="10.2" r="1.8"/></g></svg>`;
+
+/** Share view: a link to the address of this page; with script it copies the address instead. */
+function renderShare(path: string, query: OkQuery): SafeHtml {
+  return html`<a class="btn share" href="${tabHref(path, query, query.tab)}" data-share>${SHARE_ICON}<span aria-live="polite">Share view</span></a>`;
 }
 
 /** R153: the banner of the Traffic tab: the worst check, only when one is rated warning or bad. */
@@ -87,7 +94,7 @@ function renderSiteBanner(
   const count = shareWords(worst.check, figures);
   const banner = { ...worst, count, href };
   return {
-    markup: html`${renderBanner(banner)}${renderExplain(bannerTerms(banner))}`,
+    markup: renderBanner(banner),
     estimate: false,
   };
 }
@@ -160,15 +167,18 @@ export function renderSitePage(
   const checks = rateChecks(figures);
   const tab = renderTab(store, site, query, range, now, figures, checks, watchedPaths);
   const here = sitePath(site);
-  const main = html`<h1>${site}</h1>
+  // The site's name is the first row of the header, so the page holds it as a heading no one sees twice.
+  const main = html`<h1 class="visually-hidden">${site}</h1>
 <p class="dates">${rangeDates(range)}</p>
-${renderTabBar(checks, site, query, query.tab)}
 ${estimateNote(tab.estimate)}${tab.markup}`;
-  // R152: one row, the mark, the switcher and the range; the custom dates sit in a disclosure under it.
+  // R152: row one holds the mark, the switcher and the range; row two the tabs and Share view.
   const header = html`<header class="site-header">
 ${brand(`/${rangeQuery(query)}`)}
+<svg class="slash" viewBox="0 0 8 16" aria-hidden="true" focusable="false"><path d="M7 1 1 15"/></svg>
 ${renderSiteSwitcher(site, sites, query, query.tab)}
-${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), true)}
+${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
+${renderTabBar(checks, site, query, query.tab)}
+${renderShare(here, query)}
 </header>`;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;
   return { main, header, script: true, title };

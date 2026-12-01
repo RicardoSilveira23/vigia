@@ -1,7 +1,7 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
-import { bannerTerms, renderBanner } from "./banner";
+import { renderBanner } from "./banner";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
 import { renderChange } from "./change-mark";
 import {
@@ -19,7 +19,6 @@ import {
 } from "./chart";
 import { readFigures } from "./check-figures";
 import {
-  ALL_CLEAR,
   bannerEntries,
   type Check,
   type Entry,
@@ -29,11 +28,11 @@ import {
   STATE_WORD,
   siteStatus,
 } from "./checks";
-import { daySpan, momentSpan, timeAs } from "./dates";
+import { daySpan, momentSpan, timeAs, timeDayShort } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
-import { marksIn, renderExplain } from "./explain";
 import { shareWords } from "./health";
+import { brand } from "./layout";
 import {
   candidates,
   compareSite,
@@ -59,7 +58,7 @@ import {
   type SeriesRow,
   type TrafficFigures,
 } from "./read-store";
-import { renderRowTrend, trendUnit } from "./row-trend";
+import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import {
   DEFAULT_MEASURE,
   DEFAULT_TAB,
@@ -86,7 +85,7 @@ import {
   pairHours,
 } from "./series";
 import { formatBytes } from "./speed";
-import { renderStateMark } from "./state-mark";
+import { renderStateShape } from "./state-mark";
 import { periodHead, plain, type TermKey } from "./terms";
 
 type OkQuery = Extract<Query, { ok: true }>;
@@ -192,25 +191,6 @@ export function tabHref(
   return params.length === 0 ? path : `${path}?${params.join("&")}`;
 }
 
-function hiddenFields(query: OkQuery, tab: TabName): SafeHtml {
-  return html`${
-    tab === DEFAULT_TAB
-      ? null
-      : html`<input type="hidden" name="tab" value="${tab}">
-`
-  }${
-    query.measure === DEFAULT_MEASURE
-      ? null
-      : html`<input type="hidden" name="measure" value="${query.measure}">
-`
-  }${
-    query.page === undefined || tab !== DEFAULT_TAB
-      ? null
-      : html`<input type="hidden" name="page" value="${query.page.toWellFormed()}">
-`
-  }`;
-}
-
 /** R70, R71: a link to the earlier or later period, or the same element without an address. */
 function renderStep(
   direction: Direction,
@@ -231,23 +211,33 @@ function renderStep(
 `;
 }
 
-/** R152: the presets of the header, without "All" (which the select below 700 px still offers). */
+/** R152: the presets of the header, without "All" (which the menu below 700 px still offers). */
 const PRESETS = RANGE_LINKS.filter((r) => r.range !== "all");
 
-/** R152: five links, the chosen one marked; the select below 700 px stands in for them. */
-function renderPresets(path: string, query: OkQuery, tab: TabName): SafeHtml {
-  return html`<div class="presets" role="group" aria-label="Presets">
-${PRESETS.map((r) => {
-  const target: RangeTarget = { range: r.range, from: undefined, to: undefined, end: undefined };
-  return html`<a href="${tabHref(path, query, tab, query.measure, target)}"${query.range === r.range ? html` aria-current="true"` : null}>${r.label}</a>
-`;
-})}</div>
-`;
+/** The short names the segmented control shows; the link's accessible name is the long one. */
+const SHORT: Readonly<Record<string, string>> = {
+  "24h": "24h",
+  "7d": "7d",
+  "30d": "30d",
+  "90d": "90d",
+  "12m": "12m",
+};
+
+const CARET = html`<svg class="caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M3 4.5l3 3 3-3"/></svg>`;
+
+function presetTarget(range: string): RangeTarget {
+  return { range: range as RangeTarget["range"], from: undefined, to: undefined, end: undefined };
+}
+
+/** R152: the dates of the range alone, without years ("27 Oct to 25 Nov"), for the phone's range button. */
+function rangeDatesShort(range: ResolvedRange): SafeHtml {
+  return html`${timeDayShort(dayOf(range.start))} to ${timeDayShort(dayOf(new Date(range.end.getTime() - 1)))}`;
 }
 
 /**
- * R152: the site switcher, a form that goes to the chosen site with the range and the tab kept. The
- * button is for pages without script; with script a change submits the form.
+ * R152: the site switcher, a form that goes to the chosen site with the range and the tab kept. It
+ * is a select with no box of its own; the button is for pages without script, and with script a
+ * change submits the form.
  */
 export function renderSiteSwitcher(
   site: string,
@@ -265,19 +255,21 @@ ${kept.map((param) => {
   const [name = "", value = ""] = param.split("=");
   return html`<input type="hidden" name="${name}" value="${value}">
 `;
-})}<select name="site" aria-label="Site">
+})}<span class="pick"><select name="site" aria-label="Site">
 ${sites.map(
   (s) => html`<option value="${s}"${s === site ? html` selected` : null}>${s}</option>
 `,
-)}</select>
+)}</select>${CARET}</span>
 <button type="submit">Show</button>
 </form>`;
 }
 
 /**
- * R31, R70, R72, R76: earlier and later links around a form that sets a named range, and a form
- * for custom dates in a disclosure. Both forms keep the tab and the measure and drop the end day.
- * `earliest` is the oldest stored hour or day the page can show.
+ * R31, R70, R72, R76, R152: the earlier and later links around the range. From 700 px the five
+ * presets are a segmented control between them; below it one button (a disclosure that works
+ * without script) names the range, with its dates under it on a site page, and opens the named
+ * ranges as links. The steps keep the tab and the measure and drop the end day. `earliest` is the
+ * oldest stored hour or day the page can show.
  */
 export function renderRangeNav(
   path: string,
@@ -285,33 +277,29 @@ export function renderRangeNav(
   tab: TabName,
   now: Date,
   earliest: Date | null,
-  presets = false,
+  range: ResolvedRange,
+  where: "overview" | "site",
 ): SafeHtml {
-  const hidden = hiddenFields(query, tab);
   const ending = query.end !== undefined;
-  const chosen = query.range === "custom";
-  return html`<div class="range-control">
+  const named = RANGE_LINKS.find((r) => r.range === query.range);
+  const name =
+    named === undefined ? "Custom" : where === "site" && !ending ? named.last : named.label;
+  const link = (r: (typeof RANGE_LINKS)[number], text: string | null) =>
+    html`<a href="${tabHref(path, query, tab, query.measure, presetTarget(r.range))}"${text === null ? null : html` aria-label="${r.label}"`}${query.range === r.range ? html` aria-current="true"` : null}>${text ?? r.label}</a>
+`;
+  return html`<div class="range-control ${where}">
 <nav aria-label="Range">
-${renderStep("earlier", path, query, tab, now, earliest)}${presets ? renderPresets(path, query, tab) : null}<form method="get" action="${path}">
-${hidden}<select name="range" aria-label="Range">
-<option value="" disabled hidden${chosen ? html` selected` : null}>Custom</option>
+${renderStep("earlier", path, query, tab, now, earliest)}<div class="presets" role="group" aria-label="Presets">
+${PRESETS.map((r) => link(r, SHORT[r.range] ?? r.label))}</div>
+<details class="range-menu">
+<summary><span class="range-name">${name}${CARET}</span>${where === "site" ? html`<span class="range-dates">${rangeDatesShort(range)}</span>` : null}</summary>
+<ul>
 ${RANGE_LINKS.map(
-  (
-    r,
-  ) => html`<option value="${r.range}"${query.range === r.range ? html` selected` : null}>${ending ? r.label : r.last}</option>
+  (r) => html`<li>${link(r, null)}</li>
 `,
-)}</select>
-<button type="submit">Show</button>
-</form>
-${renderStep("later", path, query, tab, now, earliest)}</nav>
-<details>
-<summary>Custom dates</summary>
-<form method="get" action="${path}">
-${hidden}<label>From <input type="date" name="from" value="${query.from ?? ""}" required></label>
-<label>To <input type="date" name="to" value="${query.to ?? ""}" required></label>
-<button type="submit">Show<span class="more"> custom range</span></button>
-</form>
+)}</ul>
 </details>
+${renderStep("later", path, query, tab, now, earliest)}</nav>
 </div>`;
 }
 
@@ -493,6 +481,8 @@ export function earliestOf(
   return present.length === 0 ? null : new Date(Math.min(...present));
 }
 
+const NEEDS_A_LOOK = "Needs a look";
+
 /** R153: the banners of the overview: one per site with a warning or bad check, at most three, the rest behind a disclosure naming their count (R82); none when no check needs a look. */
 function renderBanners(
   entries: readonly (Entry & { readonly count: string | null })[],
@@ -500,7 +490,7 @@ function renderBanners(
 ): SafeHtml | null {
   if (entries.length === 0) return null;
   const one = (e: Entry & { readonly count: string | null }) =>
-    html`<li>${renderBanner({ ...e, href: tabHref(sitePath(e.site), query, "health") })}</li>
+    html`<li>${renderBanner({ ...e, title: NEEDS_A_LOOK, href: tabHref(sitePath(e.site), query, "health") })}</li>
 `;
   const shown = entries.slice(0, SHOWN_ENTRIES);
   const rest = entries.slice(SHOWN_ENTRIES);
@@ -516,7 +506,7 @@ ${
 ${rest.map(one)}</ul>
 </details>
 `
-}${renderExplain(entries.flatMap(bannerTerms))}</section>
+}</section>
 `;
 }
 
@@ -526,8 +516,6 @@ interface SiteRow {
   readonly checks: readonly Check[];
   /** R137, R153: the share of the site's worst check in words, for its banner. */
   readonly count: (check: Check) => string | null;
-  /** The terms the row shows: its state words and the marks of its figures. */
-  readonly terms: readonly TermKey[];
   readonly markup: SafeHtml;
   /** R155: the figure the rows are sorted by; a site with no figure sorts as zero. */
   readonly visits: number;
@@ -542,10 +530,10 @@ function labelled(label: string, text: string | SafeHtml): SafeHtml {
   return html`<span class="visually-hidden">${label}: </span>${text}`;
 }
 
-function statusCell(checks: readonly Check[]): SafeHtml {
+/** R150: the state as a shape whose accessible name is its word; a site with no rating has no shape. */
+function statusShape(checks: readonly Check[]): SafeHtml | null {
   const status = siteStatus(checks);
-  if (status.state === null) return html`${status.text}`;
-  return html`${renderStateMark(status.state, status.text)}<span class="visually-hidden">, ${STATE_WORD[status.state]}</span>`;
+  return status.state === null ? null : renderStateShape(status.state, STATE_WORD[status.state]);
 }
 
 /** R29, R60, R61: one site as one row, one link to its page with the range kept. */
@@ -598,26 +586,18 @@ function siteRow(
   });
   const visitsFigure = figureOf("visits", t.current?.visits ?? null, estimate, t.currentPartial);
   const markup = html`<li><a class="site-row" href="${tabHref(sitePath(site), { ...query, page: undefined }, DEFAULT_TAB)}">
-<span class="c-status">${statusCell(checks)}</span>
-<span class="c-name">${site}</span>
+<span class="c-name">${statusShape(checks)}<span class="trunc">${site}</span></span>
 <span class="c-series">${trend}</span>
 <span class="c-visits">${labelled(plain("visits"), html`<span class="num">${visitsFigure.number}</span>${marksOf(visitsFigure.marks)}`)}</span>
 <span class="c-change">${labelled(plain("change"), change)}</span>
 </a></li>
 `;
-  const status = siteStatus(checks);
-  const terms: TermKey[] = [
-    status.state ?? "notMeasured",
-    ...(status.text === ALL_CLEAR ? (["allClear"] as const) : []),
-    ...marksIn(String(markup)),
-  ];
   const count = (check: Check) => shareWords(check, figures);
   return {
     site,
     estimate: estimate || t.previousEstimate,
     checks,
     count,
-    terms,
     markup,
     visits: t.current?.visits ?? 0,
     totals: { t, estimate },
@@ -626,7 +606,7 @@ function siteRow(
 
 /**
  * R96: one line: the dates of the range and, when there is one, of the one before it, and nothing
- * else ("24 Oct to 22 Nov 2026, compared with 24 Sep to 23 Oct 2026"). Hourly ranges give the hour
+ * else ("24 Oct to 22 Nov 2026 · against 24 Sep to 23 Oct 2026"). Hourly ranges give the hour
  * too. Each date is one `time` element that does not break across lines.
  */
 export function rangeDates(range: ResolvedRange): SafeHtml {
@@ -638,9 +618,17 @@ export function rangeDates(range: ResolvedRange): SafeHtml {
       ? momentSpan(hourIso(r.start), hourIso(new Date(r.end.getTime() - HOUR_MS)))
       : daySpan(dayOf(r.start), dayOf(new Date(r.end.getTime() - 1)));
   };
-  return range.previous === null
-    ? span(range)
-    : html`${span(range)}, compared with ${span(range.previous)}`;
+  if (range.previous === null) return span(range);
+  // The earlier range leaves its year out when it lies wholly in the year the range ends in ("· against 27 Sep to 26 Oct").
+  const last = (r: { end: Date }) => dayOf(new Date(r.end.getTime() - 1));
+  const before =
+    !(hourly && range.previous.start.getTime() % DAY_MS !== 0) &&
+    dayOf(range.previous.start).slice(0, 4) === last(range).slice(0, 4) &&
+    last(range.previous).slice(0, 4) === last(range).slice(0, 4) &&
+    dayOf(range.previous.start) !== last(range.previous)
+      ? html`${timeDayShort(dayOf(range.previous.start))} to ${timeDayShort(last(range.previous))}`
+      : span(range.previous);
+  return html`${span(range)}<span class="against"> · against ${before}</span>`;
 }
 
 /** R156: the fewest page views, in either range, for a path to be listed among the largest changes. */
@@ -658,6 +646,38 @@ interface Changed {
   readonly comparison: SiteComparison;
 }
 
+/** R168: the trend of a listed path, from its stored days of the list the change rests on; an hourly range draws its one day. */
+function pathTrend(
+  store: ReportingStore,
+  e: Changed,
+  range: ResolvedRange,
+  window: { readonly from: string; readonly to: string },
+): SafeHtml {
+  const unit: TrendUnit = trendUnit(range) === "hour" ? "day" : trendUnit(range);
+  const days = new Map(
+    store
+      .valueDays(e.site, e.comparison.source, e.path, window.from, window.to)
+      .map((d) => [d.day, d.n]),
+  );
+  const points: Point[] = [];
+  for (
+    let at = Date.parse(`${window.from}T00:00:00Z`);
+    at < Date.parse(`${window.to}T00:00:00Z`);
+    at += DAY_MS
+  ) {
+    const key = dayOf(new Date(at));
+    points.push({
+      key,
+      label: key,
+      value: days.get(key) ?? null,
+      estimate: false,
+      partial: false,
+      pending: false,
+    });
+  }
+  return renderRowTrend({ title: `${plain("pageViews")} per ${unit} for ${e.path}`, unit, points });
+}
+
 /**
  * R156, R72: the five paths, over all sites, whose page views changed most against the preceding
  * range, each one link to its site narrowed to the path with the range kept; or one line saying why
@@ -670,10 +690,10 @@ function renderPathChanges(
   now: Date,
   query: OkQuery,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const heading = html`<h2>${plain("largestChanges")}</h2>
+  const heading = html`<div class="card-head"><h2>${plain("largestChanges")}</h2><p>Page views, against the period before</p></div>
 `;
   const line = (text: string) => ({
-    markup: html`<section id="path-changes">
+    markup: html`<section id="path-changes" class="card">
 ${heading}<p>${text}</p>
 </section>
 `,
@@ -700,8 +720,9 @@ ${heading}<p>${text}</p>
   }
   const rows = shown.map((e) => {
     const views = formatValue(e.now, e.comparison.sampledNow, partialOf(e.comparison));
-    const inner = html`<span class="c-path">${e.path}</span>
-<span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span>
+    const inner = html`<span class="c-path"><span class="trunc">${e.path}</span>
+<span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span></span>
+<span class="c-series">${pathTrend(store, e, range, window)}</span>
 <span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${views}</span>
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before)}</span>
 `;
@@ -716,9 +737,8 @@ ${inner}</div></li>
   });
   return {
     estimate: shown.some((e) => estimateOf(e.comparison)),
-    markup: html`<section id="path-changes">
-${heading}${renderExplain(["largestChanges", "path", "site", "pageViews", "change"], { scan: rows.join("") })}
-<ul class="changes">
+    markup: html`<section id="path-changes" class="card">
+${heading}<ul class="changes">
 ${rows}</ul>
 </section>
 `,
@@ -749,7 +769,6 @@ function renderTotals(
     const sum = (set: readonly SiteRow[], pick: (r: SiteRow["totals"]) => number | null) =>
       set.length === 0 ? null : set.reduce((a, r) => a + (pick(r.totals) ?? 0), 0);
     const now = sum(shownSet, (r) => r.t.current?.[key] ?? null);
-    const before = sum(usable, (r) => r.t.previous?.[key] ?? null);
     const marked = shownSet.some((r) => r.totals.estimate);
     const markedBefore = usable.some((r) => r.totals.t.previousEstimate);
     const leftOut = rows.some((r) => !shownSet.includes(r) && r.totals.t.current !== null);
@@ -772,28 +791,18 @@ function renderTotals(
         : changeValue(paired("current"), paired("previous"));
     estimate ||= marked || markedBefore;
     const total = figureOf(key, now, marked, partial);
-    const earlier = figureOf(key, before, markedBefore, partialBefore);
     return html`<li class="total">
 <span class="t-label">${plain(term)}</span>
-<span class="t-figure"><span class="num">${total.number}</span>${marksOf(total.marks)}</span>
-<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${renderChange(value, { estimate: marked || markedBefore, partial: changePartial })}</span>
-${
-  !none && before !== null
-    ? html`<span class="t-prev">vs <span class="num">${earlier.number}</span>${marksOf(earlier.marks)}</span>
-`
-    : null
-}</li>
+<span class="t-line"><span class="t-figure"><span class="num">${total.number}</span>${marksOf(total.marks)}</span>
+<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${renderChange(value, { estimate: marked || markedBefore, partial: changePartial })}</span></span>
+</li>
 `;
   };
   const cells = [cell("visits", "visits"), cell("pageViews", "pageViews")];
   return {
     estimate,
-    markup: html`<section id="totals">
-<h2>${plain("allSitesTotal")}</h2>
-${renderExplain(["allSitesTotal", "visits", "pageViews", "change"], { scan: cells.join("") })}
-<ul class="totals">
+    markup: html`<ul class="totals" aria-label="${plain("allSitesTotal")}">
 ${cells}</ul>
-</section>
 `,
   };
 }
@@ -803,7 +812,7 @@ export function renderOverview(
   sites: readonly string[],
   query: OkQuery,
   now: Date,
-): { readonly main: SafeHtml; readonly script: boolean } {
+): { readonly main: SafeHtml; readonly header: SafeHtml; readonly script: boolean } {
   const range = resolveRange(
     query,
     now,
@@ -823,24 +832,29 @@ export function renderOverview(
       count: built.find((r) => r.site === e.site)?.count(e.check) ?? null,
     }),
   );
-  const main = html`<h1>${plain("allSites")}</h1>
-<p class="dates">${rangeDates(range)}</p>
-${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true))}
-${renderBanners(banners, query)}${estimateNote(estimate)}${totals?.markup ?? null}${
+  const trendName = RANGE_LINKS.find((r) => r.range === query.range && query.end === undefined);
+  const main = html`<div class="title-row">
+<div class="title"><h1>${plain("allSites")}</h1>
+<p class="dates">${rangeDates(range)}</p></div>
+${totals?.markup ?? null}</div>
+${renderBanners(banners, query)}${estimateNote(estimate)}${
   rows.length === 0
     ? null
-    : html`<section id="sites">
-<h2>${plain("sites")}</h2>
-${renderExplain(["sites", "site", "status", "visits", "change", ...rows.flatMap((r) => r.terms)])}
-
+    : html`<section id="sites" class="card">
+<h2 class="visually-hidden">${plain("sites")}</h2>
 <ul class="sites">
-<li class="site-head" aria-hidden="true"><span class="c-status">${plain("status")}</span><span class="c-name">${plain("site")}</span><span class="c-series">${plain("visits")} per ${trendUnit(range)}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
+<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-series">${trendName?.label ?? "Trend"}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
 </section>
 `
-}${changes?.markup ?? null}${zone}
-<p><a href="/status">${plain("dataCollection")}</a></p>`;
-  return { main, script: true };
+}${changes?.markup ?? null}${zone}`;
+  // R152: the mark, the page's name and the range: presets between the steps, one button below 700 px.
+  const header = html`<header class="overview-header">
+${brand()}
+<span class="where">${plain("allSites")}</span>
+${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true), range, "overview")}
+</header>`;
+  return { main, header, script: true };
 }
 
 /** The figure of a total or a bucket and its marks apart, so a tile can set the marks smaller. */
@@ -1005,7 +1019,6 @@ export function renderTrafficTab(
   const markup = html`<section id="traffic">
 <ul class="tiles">
 ${tiles}</ul>
-${renderExplain([...figures.map((f) => f.tile.term), "change"], { scan: String(tiles) })}
 ${renderChartCard({
   heading: html`<h2>${title}</h2>
 `,

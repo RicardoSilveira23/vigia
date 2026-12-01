@@ -45,7 +45,7 @@ function step(search: string, direction: "earlier" | "later", earliest: Date | n
 }
 
 const control = (body: string) =>
-  /<div class="range-control">[\s\S]*?<\/details>\n<\/div>/.exec(body)?.[0] ?? "";
+  /<div class="range-control[^"]*">[\s\S]*?<\/nav>\n<\/div>/.exec(body)?.[0] ?? "";
 /** The markup of an inert step: no address, an arrow drawn inline and a hidden name. */
 const inert = (direction: "earlier" | "later") =>
   `<a class="step ${direction}" aria-disabled="true"><svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="${direction === "earlier" ? "M12 4 6 10l6 6" : "M8 4l6 6-6 6"}"/></svg><span class="visually-hidden">${direction === "earlier" ? "Earlier" : "Later"} period</span></a>`;
@@ -72,7 +72,7 @@ describe("range with an end day", () => {
     const { response, body } = await get("/site/example.com?range=30d&end=2024-01-10");
     expect(response.status).toBe(200);
     expect(body).toContain(
-      '<time datetime="2023-12-12">12 Dec 2023</time> to <time datetime="2024-01-10">10 Jan 2024</time>, compared with <time datetime="2023-11-12">12 Nov</time> to <time datetime="2023-12-11">11 Dec 2023</time>',
+      '<time datetime="2023-12-12">12 Dec 2023</time> to <time datetime="2024-01-10">10 Jan 2024</time><span class="against"> · against <time datetime="2023-11-12">12 Nov</time> to <time datetime="2023-12-11">11 Dec 2023</time>',
     );
     // Every day of the range has ended: no unfinished bucket.
     expect(body).not.toContain("(partial)");
@@ -205,6 +205,13 @@ describe("links and forms", () => {
       "/site/example.com?tab=pages&amp;measure=bytes",
       "/site/example.com?range=90d&amp;tab=pages&amp;measure=bytes",
       "/site/example.com?range=12m&amp;tab=pages&amp;measure=bytes",
+      // The menu below 700 px holds the six named ranges.
+      "/site/example.com?range=24h&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?range=7d&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?tab=pages&amp;measure=bytes",
+      "/site/example.com?range=90d&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?range=12m&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?range=all&amp;tab=pages&amp;measure=bytes",
       "/site/example.com?tab=pages&amp;measure=bytes",
     ]);
     // The tabs keep the range with its end day.
@@ -214,13 +221,14 @@ describe("links and forms", () => {
       `${kept}&amp;tab=pages&amp;measure=bytes`,
       `${kept}&amp;tab=health&amp;measure=bytes`,
     ]);
-    // Both forms keep the tab and the measure and never the end day: choosing sets the whole range.
-    const forms = [...nav.matchAll(/<form [\s\S]*?<\/form>/g)].map((m) => m[0]);
-    expect(forms).toHaveLength(2);
+    // The one form, the site switcher, keeps the range with its end day, the tab and the measure.
+    expect(nav).not.toContain("<form");
+    const forms = [...page.matchAll(/<form [\s\S]*?<\/form>/g)].map((m) => m[0]);
+    expect(forms).toHaveLength(1);
     for (const form of forms) {
       expect(form).toContain('<input type="hidden" name="tab" value="pages">');
       expect(form).toContain('<input type="hidden" name="measure" value="bytes">');
-      expect(form).not.toContain('name="end"');
+      expect(form).toContain('<input type="hidden" name="end" value="2023-12-20">');
       expect(form).toContain('action="/site/example.com"');
     }
 
@@ -294,10 +302,8 @@ describe("the range control", () => {
     markup
       .replace(/ href="[^"]*"/g, "")
       .replace(/ aria-disabled="true"/g, "")
-      .replace(/ selected/g, "")
       .replace(/ aria-current="true"/g, "")
-      .replace(/(<option[^>]*>)[^<]*/g, "$1")
-      .replace(/ value="\d{4}-\d{2}-\d{2}"/g, ' value=""');
+      .replace(/<summary>[\s\S]*?<\/summary>/g, "<summary></summary>");
 
   test("R76: the range control is the same markup on every range but for values and link targets", async () => {
     for (const page of PAGES) {
@@ -315,55 +321,81 @@ describe("the range control", () => {
     }
   });
 
-  test("R87: range, earlier and later work as links and GET forms", async () => {
+  test("R87: range, earlier and later work as links, with no form and no script", async () => {
     const page = (await get("/site/example.com?tab=pages")).body;
     const nav = control(page);
     expect(nav).toMatch(
       /<a class="step earlier" href="[^"]+"><svg[^>]*>.*?<\/svg><span class="visually-hidden">Earlier period<\/span><\/a>/,
     );
-    expect(nav).toContain('<form method="get" action="/site/example.com">');
-    expect(nav).toContain('<select name="range" aria-label="Range">');
-    expect(nav).toContain('<button type="submit">Show</button>');
-    expect(nav).toContain("<details>\n<summary>Custom dates</summary>");
-    expect(nav).toContain('<input type="date" name="from"');
-    expect(nav).toContain('<input type="date" name="to"');
-    expect(nav).toContain(
-      '<button type="submit">Show<span class="more"> custom range</span></button>',
-    );
-    // The six named ranges are the options; nothing needs a script or an event handler.
-    const options = [...nav.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]);
-    expect(options).toEqual(["", "24h", "7d", "30d", "90d", "12m", "all"]);
+    expect(nav).not.toMatch(/<form|<select|<option|<input|<button/);
+    // The five presets are links, named in full; the menu below 700 px holds the six named ranges.
+    const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(nav)?.[0] ?? "";
+    expect([...presets.matchAll(/<a [^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      "24 hours",
+      "7 days",
+      "30 days",
+      "90 days",
+      "12 months",
+    ]);
+    expect([...presets.matchAll(/>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual([
+      "24h",
+      "7d",
+      "30d",
+      "90d",
+      "12m",
+    ]);
+    const menu = /<details class="range-menu">[\s\S]*?<\/details>/.exec(nav)?.[0] ?? "";
+    expect([...menu.matchAll(/<li><a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual([
+      "24 hours",
+      "7 days",
+      "30 days",
+      "90 days",
+      "12 months",
+      "All",
+    ]);
     expect(nav).not.toMatch(/ on[a-z]+=|<script|style=/);
-    expect(nav).toContain('<option value="30d" selected>Last 30 days</option>');
+    // The chosen range is marked in both.
+    expect(presets).toContain('aria-label="30 days" aria-current="true">30d</a>');
+    expect(menu).toContain('aria-current="true">30 days</a>');
+    // The button names the range and, on a site page, its dates under it (R152).
+    expect(menu).toContain('<span class="range-name">Last 30 days');
+    expect(menu).toMatch(
+      /<span class="range-dates"><time [^>]*>\d+ \w+<\/time> to <time [^>]*>\d+ \w+<\/time><\/span>/,
+    );
     const ending = control((await get("/?range=30d&end=2023-12-20")).body);
-    expect(ending).toContain('<option value="30d" selected>30 days</option>');
-    expect(ending).toContain('<option value="24h">24 hours</option>');
+    expect(ending).toContain('<span class="range-name">30 days');
+    expect(ending).not.toContain("range-dates");
   });
 
-  test("R99: the range control is one row with the custom dates in a disclosure below", async () => {
+  test("R152: below 700 px one button names the range, between the two steps; no custom dates", async () => {
     const nav = control((await get("/site/example.com")).body);
     const at = (needle: string) => nav.indexOf(needle);
     expect(at('<nav aria-label="Range">')).toBeGreaterThan(-1);
     expect(at('class="step earlier"')).toBeGreaterThan(at('<nav aria-label="Range">'));
-    expect(at('<form method="get"')).toBeGreaterThan(at('class="step earlier"'));
-    expect(at('class="step later"')).toBeGreaterThan(at('<select name="range"'));
+    expect(at('<details class="range-menu">')).toBeGreaterThan(at('class="step earlier"'));
+    expect(at('class="step later"')).toBeGreaterThan(at('<details class="range-menu">'));
     expect(at("</nav>")).toBeGreaterThan(at('class="step later"'));
-    expect(at("<details>")).toBeGreaterThan(at("</nav>"));
-    // Earlier, the presets (site pages), the form and later are the direct children of the nav, and the nav holds nothing else.
+    // Earlier, the presets, the button and later are the direct children of the nav, and nothing else.
     const row = nav.slice(at("<nav"), at("</nav>"));
-    expect(row.match(/<form/g)).toHaveLength(1);
-    // On a site page the five presets sit between the steps (R152).
-    expect(row.match(/<a /g)).toHaveLength(7);
-    expect(row).not.toContain("<details");
-    // The row is a flex row at every width; no breakpoint puts a step or the form on a second row.
+    expect(row).not.toContain("Custom");
+    expect(row).not.toContain('type="date"');
+    // The presets and the steps' icon sit between the steps; the menu holds its own six links.
+    expect(row.match(/<a /g)).toHaveLength(2 + 5 + 6);
+    // The row is a flex row at every width; no breakpoint puts a step or the button on a second row.
     expect(CSS).toContain('nav[aria-label="Range"] { display: flex; align-items: center;');
     for (const rule of CSS.split(String.fromCharCode(10)).filter((line) =>
       line.includes(`nav[aria-label="Range"]`),
     ))
       expect(rule).not.toMatch(/grid-template|flex-wrap|flex-direction: column/);
     expect(CSS).toContain("width: var(--target); height: var(--target); padding: 0;");
-    expect(CSS).toContain('nav[aria-label="Range"] form { flex: 1 1 0; min-width: 0;');
-    expect(CSS).toContain('nav[aria-label="Range"] select { flex: 1 1 0; min-width: 0;');
+    // Below 700 px the presets give way to the button; from 700 px the button gives way to them.
+    const small = CSS.slice(CSS.indexOf("@media (max-width: 699px) {"));
+    expect(small.slice(0, small.indexOf("\n}\n"))).toMatch(/\.presets[^{]*\{ display: none; \}/);
+    const hidden = CSS.indexOf(".range-menu { display: none; }");
+    expect(hidden).toBeGreaterThan(-1);
+    expect(CSS.lastIndexOf("@media", hidden)).toBe(
+      CSS.lastIndexOf("@media (min-width: 700px) {", hidden),
+    );
   });
 
   test("R100: the step controls are named Earlier period and Later period and are inert as R71 says", async () => {
@@ -386,7 +418,7 @@ describe("the range control", () => {
     const all = control((await get("/?range=all")).body);
     expect(all).toContain(inert("earlier"));
     expect(all).toContain(inert("later"));
-    expect(CSS).toContain("a.step:not([href]) { color: var(--muted); border-style: dashed;");
+    expect(CSS).toContain("a.step:not([href]) svg { stroke: var(--line2); }");
     expect(CSS).toContain("a.step[href]:hover");
   });
 });
