@@ -77,12 +77,17 @@ export const TABS = ["traffic", "pages", "health"] as const;
 export type TabName = (typeof TABS)[number];
 export const DEFAULT_TAB: TabName = "traffic";
 
-/** R54: the measure of the Traffic chart, as the address writes it. */
-export const MEASURES = ["visits", "views", "requests", "bytes"] as const;
+/** R54, R157: the measure of the Traffic chart, as the address writes it. */
+export const MEASURES = ["visits", "views", "speed", "notfound"] as const;
 export type MeasureName = (typeof MEASURES)[number];
 export const DEFAULT_MEASURE: MeasureName = "visits";
 
-export type QueryParameter = "range" | "from" | "to" | "end" | "tab" | "measure" | "page";
+/** R159: the buckets of the Traffic chart for counts, as the address writes them. */
+export const GRAINS = ["day", "hour"] as const;
+export type GrainName = (typeof GRAINS)[number];
+export const DEFAULT_GRAIN: GrainName = "day";
+
+export type QueryParameter = "range" | "from" | "to" | "end" | "tab" | "measure" | "grain" | "page";
 
 /** R54: a path is at most this long. */
 export const MAX_PAGE_LENGTH = 1024;
@@ -98,8 +103,10 @@ export type Query =
       readonly end: string | undefined;
       /** The tab of a site page; `traffic` when the address names none. */
       readonly tab: TabName;
-      /** The measure of the Traffic chart; `visits` when the address names none. */
+      /** The measure of the Traffic chart; `visits` when the address names none or an unknown one. */
       readonly measure: MeasureName;
+      /** R159: the buckets of the Traffic chart; `day` when the address names none or an unknown one. */
+      readonly grain: GrainName;
       /** R68: the path a site page is narrowed to; Traffic tab only, and not with a measure. */
       readonly page: string | undefined;
     }
@@ -138,17 +145,22 @@ function isMeasure(value: string): value is MeasureName {
   return (MEASURES as readonly string[]).includes(value);
 }
 
+function isGrain(value: string): value is GrainName {
+  return (GRAINS as readonly string[]).includes(value);
+}
+
 function isRange(value: string): value is RangeName {
   return (RANGES as readonly string[]).includes(value);
 }
 
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
- * duplicates, then `range`, `from`, `to`, `end`, `tab`, `measure`, `page`. Other parameters are ignored.
+ * duplicates, then `range`, `from`, `to`, `end`, `tab`, `page`. Other parameters are ignored. An unknown
+ * `measure` or `grain` is not an error: it reads as the default, visits and per day.
  * `end` must be before the current UTC day, which `now` says; without `now` only its form is checked.
  */
 export function parseQuery(params: URLSearchParams, now?: Date): Query {
-  for (const name of ["range", "from", "to", "end", "tab", "measure", "page"] as const) {
+  for (const name of ["range", "from", "to", "end", "tab", "measure", "grain", "page"] as const) {
     if (params.getAll(name).length > 1) return { ok: false, parameter: name };
   }
   const dates = parseRange(params);
@@ -166,20 +178,20 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
   }
   const tab = params.get("tab") ?? DEFAULT_TAB;
   if (tab.length > MAX_VALUE_LENGTH || !isTab(tab)) return { ok: false, parameter: "tab" };
-  const measure = params.get("measure") ?? DEFAULT_MEASURE;
-  if (measure.length > MAX_VALUE_LENGTH || !isMeasure(measure)) {
-    return { ok: false, parameter: "measure" };
-  }
+  const named = params.get("measure") ?? DEFAULT_MEASURE;
+  const measure = named.length <= MAX_VALUE_LENGTH && isMeasure(named) ? named : DEFAULT_MEASURE;
+  const grained = params.get("grain") ?? DEFAULT_GRAIN;
+  const grain = grained.length <= MAX_VALUE_LENGTH && isGrain(grained) ? grained : DEFAULT_GRAIN;
   const page = params.get("page") ?? undefined;
   // R54: a path narrows the Traffic tab; another tab, or a measure, is not allowed with it.
   if (page !== undefined && (!isPagePath(page) || tab !== DEFAULT_TAB || params.has("measure"))) {
     return { ok: false, parameter: "page" };
   }
-  return { ...dates, end, tab, measure, page };
+  return { ...dates, end, tab, measure, grain, page };
 }
 
 type RangeQuery =
-  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure" | "page">
+  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure" | "grain" | "page">
   | { readonly ok: false; readonly parameter: QueryParameter };
 
 function parseRange(params: URLSearchParams): RangeQuery {

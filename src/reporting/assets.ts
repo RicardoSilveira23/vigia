@@ -115,7 +115,7 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .presets { gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
 .presets a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .presets a:hover { background: var(--hover); }
-.presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
+.grains a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
 .btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
 .btn:hover { background: var(--hover); }
 .btn svg { flex: none; color: var(--muted); }
@@ -364,6 +364,50 @@ div.tile:hover { background: var(--card); }
 .t-change { font-size: 13px; font-weight: 600; }
 .t-prev { color: var(--muted); font-size: 13px; }
 .t-series { grid-row: 5; align-self: end; }
+/* R157 to R160: the Traffic card: four measures in a row over one chart; the picked measure is full strength with a bar under it. */
+.chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
+.measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
+.measures li { display: grid; }
+a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px 11px; background: var(--card); border-bottom: 3px solid transparent; opacity: 0.6; text-decoration: none; transition: opacity 120ms; }
+a.measure[aria-current="true"] { border-bottom-color: var(--accent); opacity: 1; }
+.m-label { color: var(--muted); font-size: 13px; }
+.m-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.m-value { font-size: 24px; font-weight: 600; letter-spacing: -0.24px; }
+.m-change { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.m-vs { color: var(--muted); font-size: 12px; }
+.measure-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 16px; }
+.measure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 36px; }
+.measure-card .chart-readout { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; height: auto; margin: 0; overflow: visible; line-height: 1.5; white-space: normal; }
+.r-day, .r-cur, .r-prev { display: inline-flex; align-items: center; gap: 6px; }
+.r-tag, .r-prev { color: var(--muted); }
+.r-name { color: var(--text); font-weight: 600; }
+.r-prev { font-size: 14px; }
+.r-sw { flex: none; }
+.sw-now { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.sw-then { fill: none; stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.grains { display: flex; gap: 2px; margin-left: auto; padding: 3px; background: var(--seg); border-radius: 10px; }
+.grains a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.grains a:hover { background: var(--hover); }
+.measure-card .chart { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
+.measure-card .plot, .measure-card .x-axis { grid-column: 1; }
+.measure-card .plot > svg { width: 100%; height: 260px; }
+.measure-card .guides, .measure-card .baseline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.measure-card .guides { stroke: var(--grid); }
+.measure-card .baseline { stroke: var(--line2); }
+.measure-chart path.then, .measure-chart path.now { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.measure-chart path.soft { stroke: none; }
+.area-top { stop-color: var(--accent); stop-opacity: 0.2; }
+.area-bottom { stop-color: var(--accent); stop-opacity: 0; }
+.measure-chart path.then { stroke: var(--previous); stroke-width: 1.4; stroke-dasharray: 5 5; }
+.measure-chart path.now { stroke: var(--accent); stroke-width: 2.5; }
+.measure-card.per-hour .measure-chart path.now { stroke-width: 1.5; }
+.measure-chart path.now.partial { stroke-dasharray: 2 4; }
+.measure-card .guide { stroke-dasharray: none; stroke-opacity: 0.3; }
+.measure-card .x-axis span { font-size: 12px; }
+@media (width < 700px) {
+  .measure-card .x-axis { display: flex; justify-content: space-between; }
+  .measure-card .x-axis > span:nth-child(2) { display: none; }
+}
 .chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .chart-card h3 { margin: 0; }
 /* R83, R105: the readout line is the peak as served and keeps its own height; the reading of a bucket is beside the bucket. */
@@ -490,6 +534,23 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   body > footer { flex-direction: column; gap: 6px; }
   body > footer a { min-height: 32px; }
   body > footer .last { display: none; }
+  /* R157: below 700 px the four measures form two rows of two, the change under the figure, and the chart is lower. */
+  .measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  a.measure { padding: 12px 16px 9px; }
+  .measures li:nth-child(odd) a.measure { border-right: 1px solid var(--row); }
+  .measures li:nth-child(n+3) a.measure { border-top: 1px solid var(--row); }
+  .m-line { flex-direction: column; align-items: flex-start; }
+  .m-value { font-size: 20px; }
+  .measure-body { gap: 8px; padding: 12px 16px 14px; }
+  .measure-head { min-height: 18px; }
+  .measure-card .chart-readout { gap: 0 6px; font-size: 13px; }
+  .r-sw, .grains { display: none; }
+  .m-vs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .measure-card .chart-readout { display: block; }
+  .r-day, .r-cur, .r-prev { display: inline; }
+  .r-cur::before, .r-prev::before { content: "\\00B7"; margin: 0 6px; }
+  .r-prev { font-size: 13px; }
+  .measure-card .plot > svg { height: 180px; }
   /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
   section .chart-readout { height: 40px; white-space: normal; }
   /* R111: a list or a figures table with more than two figure columns stacks the extra figures under its label. */
@@ -629,7 +690,19 @@ for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
   const show = (i) => {
     at = i;
     const x = left + ((i + 0.5) * width) / rows.length;
-    if (readout) readout.textContent = read(rows[i]);
+    if (readout) {
+      /* R160: a card whose readout has the three parts (bucket, figure, figure before) is written part by part, from the row's own text. */
+      const name = readout.querySelector(".r-name");
+      const now = readout.querySelector(".r-cur .r-val");
+      const before = readout.querySelector(".r-prev .r-val");
+      if (name && now && before && rows[i].dataset.now !== undefined) {
+        const tag = readout.querySelector(".r-tag");
+        if (tag) tag.hidden = true;
+        name.textContent = text(rows[i].querySelector("th"));
+        now.textContent = rows[i].dataset.now;
+        before.textContent = rows[i].dataset.before;
+      } else readout.textContent = read(rows[i]);
+    }
     guide.setAttribute("x1", x);
     guide.setAttribute("x2", x);
     guide.setAttribute("display", "inline");

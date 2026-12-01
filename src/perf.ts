@@ -32,7 +32,7 @@ const REQUESTS = 50;
 /** The tabs of a site page timed besides the default one (R64). */
 const TABS = ["pages", "health"] as const;
 // The Traffic tab reads the chosen measure; `visits` is the page without a measure.
-const MEASURES = ["views", "requests", "bytes"] as const;
+const MEASURES = ["views", "speed", "notfound"] as const;
 /** A path every seeded day of the browser list holds, for the path view (R68). */
 const PATH = "/page/0";
 /** The watched paths seeded for every site, as the configuration would list them. */
@@ -173,6 +173,16 @@ function plan(): { route: string; range: string; path: string }[] {
         const route = `/site/${site}?tab=${tab}`;
         pages.push({ route, range, path: `/site/${site}?range=${range}&tab=${tab}` });
       }
+    }
+  }
+  // R159: per hour, offered for visits at 7 and 30 days.
+  for (const range of ["7d", "30d"]) {
+    for (const site of SITES) {
+      pages.push({
+        route: `/site/${site}?grain=hour`,
+        range,
+        path: `/site/${site}?range=${range}&grain=hour`,
+      });
     }
   }
   // R70: a range that ends on an earlier day reads differently from one that ends now; the budget

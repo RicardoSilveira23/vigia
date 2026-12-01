@@ -76,7 +76,7 @@ describe("range with an end day", () => {
     );
     // Every day of the range has ended: no unfinished bucket.
     expect(body).not.toContain("(partial)");
-    expect((body.match(/<tr><th scope="row">/g) ?? []).length).toBe(30);
+    expect((body.match(/<tr[^>]*><th scope="row">/g) ?? []).length).toBe(30);
   });
 });
 
@@ -193,33 +193,33 @@ describe("end in the address", () => {
 
 describe("links and forms", () => {
   test("R72: every link and form keeps the parameters it does not change", async () => {
-    const page = (await get("/site/example.com?range=30d&end=2023-12-20&tab=pages&measure=bytes"))
+    const page = (await get("/site/example.com?range=30d&end=2023-12-20&tab=pages&measure=speed"))
       .body;
     const kept = "/site/example.com?range=30d&amp;end=2023-12-20";
     const nav = control(page);
     // Earlier, the five presets (each sets the whole range) and later.
     expect(hrefs(nav)).toEqual([
-      "/site/example.com?range=30d&amp;end=2023-11-20&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?range=24h&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?range=7d&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?tab=pages&amp;measure=bytes",
-      "/site/example.com?range=90d&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?range=12m&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?range=30d&amp;end=2023-11-20&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?range=24h&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?range=7d&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?tab=pages&amp;measure=speed",
+      "/site/example.com?range=90d&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?range=12m&amp;tab=pages&amp;measure=speed",
       // The menu below 700 px holds the six named ranges.
-      "/site/example.com?range=24h&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?range=7d&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?tab=pages&amp;measure=bytes",
-      "/site/example.com?range=90d&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?range=12m&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?range=all&amp;tab=pages&amp;measure=bytes",
-      "/site/example.com?tab=pages&amp;measure=bytes",
+      "/site/example.com?range=24h&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?range=7d&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?tab=pages&amp;measure=speed",
+      "/site/example.com?range=90d&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?range=12m&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?range=all&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?tab=pages&amp;measure=speed",
     ]);
     // The tabs keep the range with its end day.
     const tabs = /<nav aria-label="Tabs">[\s\S]*?<\/nav>/.exec(page)?.[0] ?? "";
     expect(hrefs(tabs)).toEqual([
-      `${kept}&amp;measure=bytes`,
-      `${kept}&amp;tab=pages&amp;measure=bytes`,
-      `${kept}&amp;tab=health&amp;measure=bytes`,
+      `${kept}&amp;measure=speed`,
+      `${kept}&amp;tab=pages&amp;measure=speed`,
+      `${kept}&amp;tab=health&amp;measure=speed`,
     ]);
     // The one form, the site switcher, keeps the range with its end day, the tab and the measure.
     expect(nav).not.toContain("<form");
@@ -227,14 +227,14 @@ describe("links and forms", () => {
     expect(forms).toHaveLength(1);
     for (const form of forms) {
       expect(form).toContain('<input type="hidden" name="tab" value="pages">');
-      expect(form).toContain('<input type="hidden" name="measure" value="bytes">');
+      expect(form).toContain('<input type="hidden" name="measure" value="speed">');
       expect(form).toContain('<input type="hidden" name="end" value="2023-12-20">');
       expect(form).toContain('action="/site/example.com"');
     }
 
     // The Traffic tab's tiles, and the overview's rows and entries, keep it too.
     const traffic = (await get("/site/example.com?range=7d&end=2023-12-20&measure=views")).body;
-    const tiles = [...traffic.matchAll(/<a class="tile" href="([^"]*)"/g)].map((m) => m[1]);
+    const tiles = [...traffic.matchAll(/<a class="measure" href="([^"]*)"/g)].map((m) => m[1]);
     expect(tiles).toHaveLength(4);
     for (const href of tiles) expect(href).toContain("range=7d&amp;end=2023-12-20");
     // A site with half its requests answered 5xx has a check to look at on the overview.
@@ -256,22 +256,22 @@ describe("links and forms", () => {
       })),
       undefined,
     );
-    const overview = (await get("/?range=90d&end=2023-12-20&measure=bytes")).body;
+    const overview = (await get("/?range=90d&end=2023-12-20&measure=speed")).body;
     const entries = /<section id="banners"[\s\S]*?<\/section>/.exec(overview)?.[0] ?? "";
     const entryLinks = hrefs(entries);
     expect(entryLinks.length).toBeGreaterThan(0);
     for (const href of entryLinks) {
       expect(href).toBe(
-        "/site/example.com?range=90d&amp;end=2023-12-20&amp;tab=health&amp;measure=bytes#check-errors",
+        "/site/example.com?range=90d&amp;end=2023-12-20&amp;tab=health&amp;measure=speed#check-errors",
       );
     }
     const rows = [...overview.matchAll(/<a class="site-row" href="([^"]*)"/g)].map((m) => m[1]);
     expect(rows).toHaveLength(SITES.length);
     for (const href of rows)
-      expect(href).toContain("range=90d&amp;end=2023-12-20&amp;measure=bytes");
+      expect(href).toContain("range=90d&amp;end=2023-12-20&amp;measure=speed");
     for (const href of hrefs(overview).filter((h) => h.startsWith("/site/"))) {
       expect(href).toContain("range=90d&amp;end=2023-12-20");
-      expect(href).toContain("measure=bytes");
+      expect(href).toContain("measure=speed");
     }
     // A custom range keeps its dates in every link, and its steps shift both.
     const custom = (await get("/site/example.com?from=2023-12-01&to=2023-12-10&tab=health")).body;
@@ -284,7 +284,7 @@ describe("links and forms", () => {
 });
 
 describe("the range control", () => {
-  const PAGES = ["/", "/site/example.com", "/site/example.com?tab=health&measure=bytes"];
+  const PAGES = ["/", "/site/example.com", "/site/example.com?tab=health&measure=speed"];
   const SEARCHES = [
     "",
     "range=24h",
