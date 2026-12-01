@@ -154,3 +154,40 @@ export function isoRowHeads(body: string): string {
         `<th scope="row">${iso.replace(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})Z$/, "$1 $2")}</th>`,
     );
 }
+
+export interface PageListRow {
+  readonly rank: string;
+  readonly path: string;
+  readonly views: string;
+  readonly share: string;
+  readonly change: string;
+  /** The row's link, unescaped; null for a row that is not a link. */
+  readonly href: string | null;
+}
+
+/** R165: the rows of the Pages list in a served page, as the text each cell says. */
+export function pageListRows(markup: string): PageListRow[] {
+  const pages = /<section id="pages">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+  return [...pages.matchAll(/<li><(a|div) class="page-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g)].map(
+    (m) => {
+      const text = (cls: string) =>
+        (new RegExp(`<span class="${cls}[^"]*">([\\s\\S]*?)</span>\\n`).exec(m[3] ?? "")?.[1] ?? "")
+          .replace(/<span class="visually-hidden">[^<]*<\/span>/g, "")
+          .replace(/<svg[\s\S]*?<\/svg>/g, "")
+          .replace(/<[^>]*>/g, "")
+          .trim();
+      return {
+        rank: text("c-rank"),
+        path: text("c-path"),
+        views: text("c-views"),
+        share: text("c-share"),
+        change: text("c-change"),
+        href:
+          /href="([^"]*)"/
+            .exec(m[2] ?? "")?.[1]
+            ?.replaceAll("&amp;", "&")
+            .replaceAll("&#39;", "'") ?? null,
+      };
+    },
+  );
+}

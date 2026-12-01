@@ -87,7 +87,19 @@ export const GRAINS = ["day", "hour"] as const;
 export type GrainName = (typeof GRAINS)[number];
 export const DEFAULT_GRAIN: GrainName = "day";
 
-export type QueryParameter = "range" | "from" | "to" | "end" | "tab" | "measure" | "grain" | "page";
+export type QueryParameter =
+  | "range"
+  | "from"
+  | "to"
+  | "end"
+  | "tab"
+  | "measure"
+  | "grain"
+  | "page"
+  | "order";
+
+/** R165: the Pages list is ordered by page views unless the address says `order=changed`. */
+export type PageOrder = "changed";
 
 /** R54: a path is at most this long. */
 export const MAX_PAGE_LENGTH = 1024;
@@ -109,6 +121,8 @@ export type Query =
       readonly grain: GrainName;
       /** R68: the path a site page is narrowed to; Traffic tab only, and not with a measure. */
       readonly page: string | undefined;
+      /** R165: the order of the Pages list; undefined is most viewed first. */
+      readonly order?: PageOrder | undefined;
     }
   | { readonly ok: false; readonly parameter: QueryParameter };
 
@@ -155,12 +169,22 @@ function isRange(value: string): value is RangeName {
 
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
- * duplicates, then `range`, `from`, `to`, `end`, `tab`, `page`. Other parameters are ignored. An unknown
+ * duplicates, then `range`, `from`, `to`, `end`, `tab`, `page`, `order`. Other parameters are ignored. An unknown
  * `measure` or `grain` is not an error: it reads as the default, visits and per day.
  * `end` must be before the current UTC day, which `now` says; without `now` only its form is checked.
  */
 export function parseQuery(params: URLSearchParams, now?: Date): Query {
-  for (const name of ["range", "from", "to", "end", "tab", "measure", "grain", "page"] as const) {
+  for (const name of [
+    "range",
+    "from",
+    "to",
+    "end",
+    "tab",
+    "measure",
+    "grain",
+    "page",
+    "order",
+  ] as const) {
     if (params.getAll(name).length > 1) return { ok: false, parameter: name };
   }
   const dates = parseRange(params);
@@ -187,11 +211,16 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
   if (page !== undefined && (!isPagePath(page) || tab !== DEFAULT_TAB || params.has("measure"))) {
     return { ok: false, parameter: "page" };
   }
-  return { ...dates, end, tab, measure, grain, page };
+  // R165: only the value that changes the order is written; it belongs to the Pages tab.
+  const order = params.get("order") ?? undefined;
+  if (order !== undefined && (order !== "changed" || tab !== "pages")) {
+    return { ok: false, parameter: "order" };
+  }
+  return { ...dates, end, tab, measure, grain, page, order };
 }
 
 type RangeQuery =
-  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure" | "grain" | "page">
+  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure" | "grain" | "page" | "order">
   | { readonly ok: false; readonly parameter: QueryParameter };
 
 function parseRange(params: URLSearchParams): RangeQuery {

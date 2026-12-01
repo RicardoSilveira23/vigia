@@ -62,6 +62,8 @@ export function renderPage(
     readonly back?: string;
     /** The end of the last successful hourly run as a `time` element; the footer says when the data was last updated. */
     readonly updated?: SafeHtml | null;
+    /** A note a page adds to the one footer, before the UTC sentence. */
+    readonly note?: string;
   } = {},
 ): SafeHtml {
   return html`<!doctype html>
@@ -89,7 +91,12 @@ ${themeButton(options.back ?? "/", false)}</header>`
 ${main}
 </main>
 <footer>
-<p>${UTC_NOTE}${options.updated == null ? null : html`<span class="updated"> Updated hourly<span class="last">, last at ${options.updated}</span>.</span>`}</p>
+${
+  options.note === undefined
+    ? null
+    : html`<p>${options.note}</p>
+`
+}<p>${UTC_NOTE}${options.updated == null ? null : html`<span class="updated"> Updated hourly<span class="last">, last at ${options.updated}</span>.</span>`}</p>
 <a href="/status">Collection status</a>
 </footer>
 </body>

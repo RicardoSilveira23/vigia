@@ -285,7 +285,7 @@ range is the only dashed line in `previous`, so it differs from a partial segmen
 - No list scrolls inside the page; the filter field belongs to the opened list.
 - A country is shown by its English name, with the code where no name is known. A referrer is
   shown as a host, without scheme or path.
-- A list that covers fewer days than the range says once "Lists cover complete days: A to B".
+- The Pages list states its days under its heading: "A to B · lists cover complete days".
 - Every label comes from one table of terms: the plain name first, the technical term in
   brackets in its own section's heading and its explanation: "Loading speed (LCP)".
 - A value Cloudflare reports as a code is shown as a plain word with the code in brackets.

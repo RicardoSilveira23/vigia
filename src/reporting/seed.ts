@@ -443,21 +443,6 @@ export function watchedFigure(pattern: string, day: string, cls: 2 | 3 | 4 | 5):
   return (((index + pattern.length + cls) % 5) + 1) * cls;
 }
 
-/** What a page must show for a watched path over the seeded complete days in `[from, to)`. */
-export function expectedWatched(seed: WatchedSeed, from: string, to: string) {
-  const sums = { succeeded: 0, failed: 0, days: 0 };
-  for (let t = seed.from.getTime(); t < seed.to.getTime(); t += DAY_MS) {
-    const day = dayIso(new Date(t));
-    if (day < from || day >= to) continue;
-    if (seed.missingDays?.includes(day) === true || seed.incompleteDays?.includes(day) === true)
-      continue;
-    sums.days++;
-    sums.succeeded += watchedFigure(seed.pattern, day, 2) + watchedFigure(seed.pattern, day, 3);
-    sums.failed += watchedFigure(seed.pattern, day, 4) + watchedFigure(seed.pattern, day, 5);
-  }
-  return sums;
-}
-
 export function seedWatched(store: Store, seed: WatchedSeed): void {
   const rows = [];
   const replace = [];

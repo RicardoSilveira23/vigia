@@ -214,6 +214,9 @@ export function tabHref(
   if (page !== undefined && tab === DEFAULT_TAB && measure === DEFAULT_MEASURE) {
     params.push(`page=${encodeURIComponent(page.toWellFormed())}`);
   }
+  // R165: the order of the Pages list is kept by every link that stays on that tab.
+  if (tab === "pages" && page === undefined && query.order === "changed")
+    params.push("order=changed");
   return params.length === 0 ? path : `${path}?${params.join("&")}`;
 }
 
@@ -276,6 +279,10 @@ export function renderSiteSwitcher(
     ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`]),
     ...(query.measure === DEFAULT_MEASURE ? [] : [`measure=${query.measure}`]),
     ...(query.grain === DEFAULT_GRAIN ? [] : [`grain=${query.grain}`]),
+    // R165: the order of the Pages list survives a change of site.
+    ...(tab === "pages" && query.page === undefined && query.order === "changed"
+      ? ["order=changed"]
+      : []),
   ];
   return html`<form class="switcher" method="get" action="${sitePath(site)}">
 ${kept.map((param) => {

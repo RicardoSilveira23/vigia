@@ -3,7 +3,6 @@
 // R152). Only reads.
 
 import { renderBanner } from "./banner";
-import { renderBreakdowns, renderCoverage } from "./breakdowns";
 import { readFigures } from "./check-figures";
 import {
   type Check,
@@ -17,10 +16,11 @@ import { timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderHealthTab, shareWords } from "./health";
 import { brand, themeButton } from "./layout";
+import { PAGES_FOOT, renderPagesTab } from "./pages-list";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
-import { DEFAULT_MEASURE, type Query, TABS, type TabName } from "./rules";
+import { DEFAULT_MEASURE, type PageOrder, type Query, TABS, type TabName } from "./rules";
 import { renderStateShape } from "./state-mark";
 import { plain } from "./terms";
 import {
@@ -35,7 +35,7 @@ import {
   tabHref,
 } from "./traffic";
 import { dataStartsOn, renderTrafficLists } from "./traffic-lists";
-import { renderWatched, type WatchedConfig } from "./watched";
+import type { WatchedConfig } from "./watched";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -49,11 +49,6 @@ const TAB_LABELS: Readonly<Record<TabName, string>> = {
   pages: plain("pages"),
   health: plain("health"),
 };
-
-/** R97: the one line of a tab on which days its lists cover; nothing when they cover the range. */
-function coverage(range: ReturnType<typeof resolveRange>, now: Date): Tab {
-  return { markup: renderCoverage(range, now) ?? html``, estimate: false };
-}
 
 function joined(tabs: readonly Tab[]): Tab {
   return {
@@ -114,29 +109,27 @@ function renderTab(
   switch (query.tab) {
     case "traffic":
       // R68: with a path the tab shows that path only.
-      if (query.page !== undefined) return renderPathView(store, site, query.page, range, now);
+      if (query.page !== undefined) {
+        const back = tabHref(sitePath(site), query, "pages");
+        return renderPathView(store, site, query.page, range, now, back);
+      }
       // R161, R162, R164: under the chart, the pages, referrers and countries, and the hours.
       return joined([
         renderSiteBanner(site, query, figures, checks),
         renderTrafficTab(store, site, range, now, query),
         renderTrafficLists(store, site, range, now, query),
       ]);
-    case "pages":
-      return joined([
-        coverage(range, now),
-        renderBreakdowns(
-          store,
-          site,
-          range,
-          now,
-          ["pages"],
-          (path) =>
-            // R32, R72: the path view of the site with the range kept; a path goes with no measure.
-            tabHref(sitePath(site), query, "traffic", DEFAULT_MEASURE, query, path),
-          TAB_LABELS.pages,
-        ),
-        renderWatched(store, site, range, now, watchedPaths),
-      ]);
+    case "pages": {
+      // R165: the links of the list keep the range; the order is the one parameter it adds.
+      const pagesHref = (order: PageOrder | undefined) => {
+        return tabHref(sitePath(site), { ...query, order }, "pages");
+      };
+      return renderPagesTab(store, site, range, now, query.order, {
+        // R32, R72: the path view of the site with the range kept; a path goes with no measure.
+        path: (path) => tabHref(sitePath(site), query, "traffic", DEFAULT_MEASURE, query, path),
+        order: pagesHref,
+      });
+    }
     case "health":
       return renderHealthTab(store, site, range, now, figures, checks, watchedPaths);
   }
@@ -161,6 +154,8 @@ export function renderSitePage(
   readonly header: SafeHtml;
   readonly script: boolean;
   readonly title: string;
+  /** The note the Pages tab adds to the page footer. */
+  readonly note?: string;
 } {
   const range = resolveRange(
     query,
@@ -183,9 +178,10 @@ ${brand(`/${rangeQuery(query)}`)}
 <svg class="slash" viewBox="0 0 8 16" aria-hidden="true" focusable="false"><path d="M7 1 1 15"/></svg>
 ${renderSiteSwitcher(site, sites, query, query.tab)}
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
-${themeButton(tabHref(here, query, query.tab))}${renderTabBar(checks, site, query, query.tab)}
+${themeButton(tabHref(here, query, query.tab))}${renderTabBar(checks, site, query, query.page === undefined ? query.tab : "pages")}
 ${renderShare(here, query)}
 </header>`;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;
-  return { main, header, script: true, title };
+  const onList = query.tab === "pages" && query.page === undefined;
+  return { main, header, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
 }

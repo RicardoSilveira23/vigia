@@ -74,6 +74,7 @@ function htmlPage(
   script = false,
   header?: SafeHtml,
   updated?: SafeHtml | null,
+  note?: string,
 ): Page {
   return {
     status,
@@ -82,16 +83,22 @@ function htmlPage(
       script,
       ...(header === undefined ? {} : { header }),
       ...(updated === undefined ? {} : { updated }),
+      ...(note === undefined ? {} : { note }),
     }).toString(),
   };
 }
 
 function viewPage(
   title: string,
-  view: { readonly main: SafeHtml; readonly script: boolean; readonly header?: SafeHtml },
+  view: {
+    readonly main: SafeHtml;
+    readonly script: boolean;
+    readonly header?: SafeHtml;
+    readonly note?: string;
+  },
   updated?: SafeHtml | null,
 ): Page {
-  return htmlPage(200, title, view.main, view.script, view.header, updated);
+  return htmlPage(200, title, view.main, view.script, view.header, updated, view.note);
 }
 
 /** A 302 to `location`, a path with a query; the body names nothing from the request. */

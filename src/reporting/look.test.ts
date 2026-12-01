@@ -505,8 +505,8 @@ describe("states on served pages", () => {
       (await handler(request("/site/example.com?range=30d&tab=health")).text()) +
       (await handler(request("/site/example.com?range=30d&tab=pages")).text());
     for (const section of [
+      // R74 (amended by I6, R165): the Pages tab no longer holds the watched-paths chart, so only the Health chart's legend is read.
       /<section id="errors"[^>]*>[\s\S]*?<\/section>/,
-      /<section id="watched">[\s\S]*?<\/section>/,
     ]) {
       const markup = section.exec(body)?.[0] ?? "";
       const legend = /<ul class="legend">[\s\S]*?<\/ul>/.exec(markup)?.[0] ?? "";

@@ -112,10 +112,10 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .switcher button { font-size: 13px; }
 /* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. */
 .presets { display: none; }
-.presets { gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
-.presets a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.presets a:hover { background: var(--hover); }
-.grains a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
+.presets, .segmented { gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
+.presets a, .segmented a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.presets a:hover, .segmented a:hover { background: var(--hover); }
+.grains a[aria-current], .segmented a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
 .btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
 .btn:hover { background: var(--hover); }
 .btn svg { flex: none; color: var(--muted); }
@@ -661,6 +661,69 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
   .chart-card .legend { min-height: 24px; }
 }
+/* R165: the Pages tab: a ranked list of links on a six-column grid; the trend and the share are left out below 700 px (R169). */
+.page-head, .path-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 16px; margin-bottom: 16px; }
+.page-title { display: flex; flex-direction: column; gap: 2px; }
+.page-title h2, h2.page-name { font-size: 20px; }
+.page-title .unit { margin-left: 4px; color: var(--muted); font-size: 14px; font-weight: 400; }
+.page-title .meta { margin: 0; color: var(--muted); font-size: 13px; }
+.page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.field { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.field svg { flex: none; color: var(--muted); }
+.field input { width: 180px; min-width: 0; min-height: 0; padding: 0; background: transparent; border: 0; border-radius: 0; outline: 0; }
+.field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.segmented { display: flex; }
+.card.pages { padding: 8px 16px 4px; }
+.page-rows { margin: 0; padding: 0; list-style: none; }
+.page-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 64px; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
+a.page-row:hover { background: var(--hover); }
+.page-row .c-series, .page-row .c-share { display: none; }
+.page-row .c-rank { color: var(--muted); font-size: 13px; }
+.page-rows .c-views { font-weight: 600; text-align: right; }
+.page-row .c-share { color: var(--muted); font-size: 13px; text-align: right; }
+.marks { display: block; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.page-cap { min-height: 36px; border-top: 0; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
+.page-cap .c-views, .page-cap .c-share, .page-cap .c-change { text-align: right; }
+.page-rest { display: none; }
+.more-toggle:checked ~ .page-rest { display: block; }
+.more-row { display: flex; align-items: center; width: 100%; min-height: 44px; border-top: 1px solid var(--row); color: var(--muted); cursor: pointer; }
+.more-row:hover { background: var(--hover); }
+.more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent); outline-offset: -2px; }
+.more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
+.more-toggle:checked ~ .more-row .when-open { display: inline; }
+.pages.filtering .more-row { display: none; }
+.no-match { margin: 0; padding: 12px 0; border-top: 1px solid var(--row); color: var(--muted); }
+.no-match[hidden] { display: none; }
+/* R121, R122: one page: its figures and 240 px daily bars; a bar is drawn larger than seen, its stroke in the card colour showing as the 4 px gap and the corners. */
+.back { min-height: 36px; color: var(--muted); font-size: 14px; text-decoration: none; }
+.path-head { margin: 4px 0 16px; }
+h2.page-name { overflow-wrap: anywhere; }
+.path-figures { display: flex; flex-wrap: wrap; gap: 28px; }
+.path-figure { display: flex; flex-direction: column; gap: 2px; }
+.figure-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.big { font-size: 24px; font-weight: 600; }
+.small { font-size: 12px; }
+.path-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; }
+.path-readout { display: flex; flex-wrap: wrap; gap: 0 16px; min-height: 22px; margin: 0; }
+.day-plot { border-bottom: 1px solid var(--line2); }
+svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
+.day-bars .pv-bar { fill: var(--bar); stroke: var(--card); stroke-width: 4px; }
+.day-bars .slot.on .pv-bar { fill: var(--accent); }
+.day-bars .pv-box { fill: var(--line2); stroke: var(--card); stroke-width: 4px; }
+.day-bars .pv-box-in { fill: color-mix(in srgb, var(--line2) 25%, var(--card)); stroke: var(--card); stroke-width: 6px; }
+.day-bars .hit { fill: none; pointer-events: all; }
+.path-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: 12px; }
+.path-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0; color: var(--muted); font-size: 13px; }
+.key { display: inline-flex; align-items: center; gap: 6px; }
+.swatch { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.swatch.pv-bar { background: var(--bar); }
+.swatch.pv-box { background: color-mix(in srgb, var(--line2) 25%, var(--card)); border: 1px solid var(--line2); border-radius: 2px; }
+.path-note { margin: 16px 0 0; }
+@media (min-width: 700px) {
+  .card.pages { padding: 8px 20px 4px; }
+  .page-row { grid-template-columns: 28px minmax(0, 1fr) 96px 80px 52px 64px; }
+  .page-row .c-series, .page-row .c-share { display: block; }
+}
 /* The collection status page: one column of cards, 880 px wide, each fact and row on the same grid as the board. */
 body > header.status-header { --edge: max(20px, calc((100% - 880px) / 2 + 20px)); display: flex; align-items: center; gap: 12px; }
 .status-header .where { color: var(--muted); }
@@ -847,6 +910,89 @@ for (const box of document.querySelectorAll("[data-filter]")) {
     if (details.open) return;
     input.value = "";
     narrow();
+  });
+}
+
+for (const card of document.querySelectorAll("[data-pages]")) {
+  const tools = card.closest("section").querySelector(".page-tools");
+  const more = card.querySelector(".more-toggle");
+  const none = card.querySelector(".no-match");
+  if (!tools) continue;
+  /* The field is made here: without the script the full list opens and no field is served. */
+  const field = document.createElement("label");
+  field.className = "field";
+  /* The drawing namespace is read from a trend the server drew, so no address is written here. */
+  const sample = card.querySelector("svg");
+  const svgNS = sample ? sample.namespaceURI : null;
+  const make = (tag, attributes) => {
+    const node = document.createElementNS(svgNS, tag);
+    for (const key in attributes) node.setAttribute(key, attributes[key]);
+    return node;
+  };
+  const icon = make("svg", { viewBox: "0 0 14 14", width: "14", height: "14", "aria-hidden": "true", focusable: "false" });
+  const drawing = make("g", { fill: "none", stroke: "currentColor", "stroke-width": "1.4" });
+  drawing.append(make("circle", { cx: "6", cy: "6", r: "4.2" }), make("path", { d: "M9.2 9.2 12.5 12.5" }));
+  icon.append(drawing);
+  if (svgNS) field.append(icon);
+  const name = document.createElement("span");
+  name.className = "visually-hidden";
+  name.textContent = "Filter pages";
+  const input = document.createElement("input");
+  input.type = "search";
+  input.placeholder = "Filter pages";
+  input.autocomplete = "off";
+  field.append(name, input);
+  tools.prepend(field);
+  const rows = Array.from(card.querySelectorAll("li")).filter((item) => item.querySelector(".c-path"));
+  let wasOpen = more ? more.checked : false;
+  input.addEventListener("input", () => {
+    const typed = input.value.trim().toLowerCase();
+    if (more && typed !== "" && !card.classList.contains("filtering")) wasOpen = more.checked;
+    card.classList.toggle("filtering", typed !== "");
+    if (more) more.checked = typed !== "" || wasOpen;
+    let shown = 0;
+    for (const item of rows) {
+      const match = typed === "" || text(item.querySelector(".c-path")).toLowerCase().includes(typed);
+      item.hidden = !match;
+      if (match) shown++;
+    }
+    if (none) none.hidden = shown > 0;
+  });
+}
+
+for (const card of document.querySelectorAll("[data-bars]")) {
+  const readout = card.querySelector(".path-readout");
+  const slots = Array.from(card.querySelectorAll(".slot"));
+  const svg = card.querySelector("svg.day-bars");
+  if (!readout || slots.length === 0 || !svg) continue;
+  const served = Array.from(readout.childNodes).map((node) => node.cloneNode(true));
+  const servedAt = slots.findIndex((slot) => slot.classList.contains("on"));
+  let at = servedAt;
+  const show = (i) => {
+    slots.forEach((slot, k) => slot.classList.toggle("on", k === i));
+    const day = document.createElement("strong");
+    day.textContent = slots[i].dataset.day;
+    const what = document.createElement("span");
+    what.textContent = slots[i].dataset.text;
+    readout.replaceChildren(day, " ", what);
+    at = i;
+  };
+  const restore = () => {
+    slots.forEach((slot, k) => slot.classList.toggle("on", k === servedAt));
+    readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
+    at = servedAt;
+  };
+  slots.forEach((slot, i) => slot.addEventListener("pointerenter", () => show(i)));
+  svg.addEventListener("pointerleave", (event) => {
+    if (event.pointerType === "mouse") restore();
+  });
+  svg.tabIndex = 0;
+  svg.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") restore();
+    else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, slots.length - 1));
+    else if (event.key === "ArrowLeft") show(at < 0 ? slots.length - 1 : Math.max(at - 1, 0));
+    else return;
+    event.preventDefault();
   });
 }
 

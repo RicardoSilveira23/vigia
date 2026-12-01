@@ -107,12 +107,6 @@ export interface ReportingStore {
    * including, `to`, summed over complete days only (R36). `keyLength` is 10 for days, 7 for months.
    */
   securityRuleSeries(site: string, from: string, to: string, keyLength: number): RuleSeries;
-  /**
-   * The requests of each watched path of a site per bucket over the days `from` up to, not
-   * including, `to` (`YYYY-MM-DD`), summed over complete days only (R38). `keyLength` is 10 for
-   * days, 7 for months. Ordered by pattern, then bucket.
-   */
-  watchedSeries(site: string, from: string, to: string, keyLength: number): WatchedRow[];
   /** Every pattern with a stored row for the site, on any date, in alphabetical order. */
   watchedPatterns(site: string): string[];
   /** The requests of each watched path over the complete days from `from` up to, not including, `to`, by status class. */
@@ -127,6 +121,18 @@ export interface ReportingStore {
    * when the day's stored list does not hold it (R68, R69).
    */
   valueDays(site: string, name: string, value: string, from: string, to: string): ValueDay[];
+  /**
+   * The counts of several values of a daily breakdown over the complete days from `from` up to, not
+   * including, `to`, in one pass: for each value that is listed on some day, its count of each day it
+   * is listed (R165). A day the list does not hold the value, or one not complete, has no entry.
+   */
+  valueDaysMany(
+    site: string,
+    name: string,
+    values: readonly string[],
+    from: string,
+    to: string,
+  ): Map<string, Map<string, number>>;
   /** What one source of a breakdown holds over the days `from` up to, not including, `to`. */
   sourceDays(site: string, name: string, from: string, to: string): SourceDays;
   /** The complete days of a breakdown in the days `from` up to, not including, `to`, oldest first. */
@@ -254,20 +260,6 @@ export interface CheckFigures {
   }[];
   /** Over the days complete in both breakdowns; null when there is none. */
   readonly blocked: { readonly requests: number; readonly blocked: number } | null;
-}
-
-/** One bucket of a watched path: the complete days behind it and its requests by outcome. */
-export interface WatchedRow {
-  readonly pattern: string;
-  /** `2024-01-15` or `2024-01`. */
-  readonly key: string;
-  readonly days: number;
-  /** R41: a complete day of the bucket was built from sampled rows. */
-  readonly sampled: boolean;
-  /** Status classes 2xx and 3xx. */
-  readonly succeeded: number;
-  /** Status classes 4xx and 5xx. */
-  readonly failed: number;
 }
 
 /** One watched path's requests over a range, by status class, over its complete days. */
@@ -623,14 +615,6 @@ JOIN daily_days r ON r.site = s.site AND r.day = s.day AND r.breakdown = 'securi
 WHERE s.site = ?1 AND s.breakdown = 'status' AND s.complete = 1 AND s.day >= ?2 AND s.day < ?3
 `;
 
-/** The complete days of each watched path per bucket: `?1` site, `?2` first day, `?3` day after the last, `?4` key length. */
-export const WATCHED_SERIES_SQL = `
-SELECT pattern, substr(day, 1, ?4) AS key, COUNT(*) AS days, MAX(sampled) AS sampled,
-  SUM(s2xx + s3xx) AS succeeded, SUM(s4xx + s5xx) AS failed
-FROM watched_counts WHERE site = ?1 AND day >= ?2 AND day < ?3 AND complete = 1
-GROUP BY pattern, key ORDER BY pattern, key
-`;
-
 /** The status classes of each watched path over complete days: `?1` site, `?2` first day, `?3` day after the last. */
 export const WATCHED_TOTALS_SQL = `
 SELECT pattern, SUM(s2xx) AS s2xx, SUM(s3xx) AS s3xx, SUM(s4xx) AS s4xx, SUM(s5xx) AS s5xx
@@ -678,6 +662,16 @@ export const VALUE_DAYS_SQL = `
 SELECT day, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
 WHERE site = ?1 AND breakdown = ?2 AND value = ?5 AND day >= ?3 AND day < ?4 AND other = 0
 GROUP BY day
+`;
+
+/** Several values' counts per complete day, from the index ordered by value: `?5` is a JSON list of values. */
+export const VALUES_DAYS_SQL = `
+SELECT b.value AS value, b.day AS day, SUM(b.requests) AS n
+FROM daily_breakdowns b INDEXED BY daily_breakdowns_by_value
+WHERE b.site = ?1 AND b.breakdown = ?2 AND b.day >= ?3 AND b.day < ?4 AND b.other = 0
+  AND b.value IN (SELECT value FROM json_each(?5))
+  AND b.day IN (SELECT day FROM daily_days WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND complete = 1)
+GROUP BY b.value, b.day
 `;
 
 /** Whether the site has any stored day of the breakdown, on any date. */
@@ -1214,18 +1208,6 @@ export function openReadStore(dataDir: string): ReportingStore {
       };
     },
 
-    watchedSeries(site, from, to, keyLength) {
-      const found = db.query(WATCHED_SERIES_SQL).all(site, from, to, keyLength) as {
-        pattern: string;
-        key: string;
-        days: number;
-        sampled: number;
-        succeeded: number;
-        failed: number;
-      }[];
-      return found.map((r) => ({ ...r, sampled: r.sampled === 1 }));
-    },
-
     watchedTotals(site, from, to) {
       return db.query(WATCHED_TOTALS_SQL).all(site, from, to) as WatchedTotal[];
     },
@@ -1260,6 +1242,22 @@ export function openReadStore(dataDir: string): ReportingStore {
         sampled: d.sampled === 1,
         n: counts.get(d.day) ?? null,
       }));
+    },
+
+    valueDaysMany(site, name, values, from, to) {
+      const found = new Map<string, Map<string, number>>();
+      if (values.length === 0) return found;
+      const rows = db.query(VALUES_DAYS_SQL).all(site, name, from, to, JSON.stringify(values)) as {
+        value: string;
+        day: string;
+        n: number;
+      }[];
+      for (const r of rows) {
+        const days = found.get(r.value);
+        if (days === undefined) found.set(r.value, new Map([[r.day, r.n]]));
+        else days.set(r.day, r.n);
+      }
+      return found;
     },
 
     sourceDays(site, name, from, to) {

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { CSS } from "./assets";
 import { openReadDatabase, VALUE_DAYS_SQL } from "./read-store";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, request } from "./test-support";
@@ -37,41 +38,67 @@ function section(markup: string): string {
   return /<section id="traffic">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
 }
 
-function rows(markup: string): string[][] {
-  return [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
-      (c[1] ?? "")
-        .replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1")
-        .replace(/<span class="chg [^"]*">(.*)<\/span>/, "$1"),
-    ),
-  );
+const decode = (value: string): string =>
+  value.replaceAll("&#39;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&");
+
+interface Slot {
+  readonly day: string;
+  readonly text: string;
+  readonly on: boolean;
+  /** What is drawn: a bar, the pale box of a day that is not listed, or nothing. */
+  readonly kind: "bar" | "box" | "none";
 }
 
-function tiles(markup: string): { label: string; figure: string; change: string; prev: string }[] {
-  return [...markup.matchAll(/<div class="tile">([\s\S]*?)<\/div>/g)].map((m) => {
-    const text = (cls: string) =>
-      (
-        new RegExp(`<span class="${cls}[^"]*">([\\s\\S]*?)</span>(?:</span>)?\\n`).exec(
-          m[1] ?? "",
-        )?.[1] ?? ""
-      )
-        .replace(/<[^>]*>/g, "")
-        .trim();
-    return {
-      label: text("t-label"),
-      figure: text("t-figure"),
-      change: text("t-change").replace(/^Change: /, ""),
-      prev: text("t-prev"),
-    };
-  });
+/** R121, R122: the slots of the daily bars, one per day or month, oldest first. */
+function slots(view: string): Slot[] {
+  return [
+    ...view.matchAll(
+      /<g class="slot( on)?" data-day="([^"]*)" data-text="([^"]*)">(.*?)<rect class="hit"/g,
+    ),
+  ].map((m) => ({
+    day: decode(m[2] ?? ""),
+    text: decode(m[3] ?? ""),
+    on: m[1] !== undefined,
+    kind: (m[4] ?? "").includes("pv-box")
+      ? "box"
+      : (m[4] ?? "").includes("pv-bar")
+        ? "bar"
+        : "none",
+  }));
+}
+
+const textOf = (markup: string): string => decode(markup.replace(/<[^>]*>/g, "")).trim();
+
+/** R121: the two figures of the path view and the line above the bars. */
+function figures(view: string) {
+  const blocks = [...view.matchAll(/<div class="path-figure">([\s\S]*?)<\/div>/g)].map(
+    (m) => m[1] ?? "",
+  );
+  const [first = "", second = ""] = blocks;
+  const part = (block: string, re: RegExp) => textOf(re.exec(block)?.[1] ?? "");
+  const big = part(first, /<span class="big">([\s\S]*?)<\/span>/);
+  const marks = part(
+    first,
+    /<span class="big">[\s\S]*?<\/span> <span class="marks">([\s\S]*?)<\/span>/,
+  );
+  return {
+    views: marks === "" ? big : `${big} ${marks}`,
+    change: part(first, /<span class="chg [^"]*">([\s\S]*?)<\/span>/),
+    prev: part(first, /<span class="meta small">(vs [\s\S]*?)<\/span><\/span>/),
+    share: part(second, /<span class="big">([\s\S]*?)<\/span>/),
+    rank: part(second, /<span class="meta small">([\s\S]*?)<\/span>/),
+    reading: textOf(/<p class="path-readout"[^>]*>([\s\S]*?)<\/p>/.exec(view)?.[1] ?? ""),
+  };
 }
 
 function hrefs(markup: string): string[] {
   return [...markup.matchAll(/href="([^"]*)"/g)].map((m) => (m[1] ?? "").replaceAll("&amp;", "&"));
 }
 
+const NOT_LISTED_TEXT = "Not listed: the page was outside the day's top 200";
+
 describe("a site narrowed to one path", () => {
-  test("R68: with a path the site page shows that path's figures, change and daily series, and no breadcrumb", async () => {
+  test("R68: with a path the site page shows that path's figures, change and daily bars, and no breadcrumb", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, DUE, [
       { value: "/a", perDay: 10 },
@@ -86,93 +113,119 @@ describe("a site narrowed to one path", () => {
     expect(body).not.toContain("Breadcrumb");
     expect(body).toContain(`<title>${SITE}: /a - Vigia</title>`);
     const view = section(body);
-    // 28 days at 10 against 28 days at 5; the browser source holds nothing before.
-    expect(tiles(view)).toEqual([
-      {
-        label: "Page views counted by Cloudflare",
-        figure: "280",
-        change: "↗ +100%",
-        prev: "vs 140",
-      },
-      {
-        label: "Page views counted in readers&#39; browsers",
-        figure: "56",
-        change: "no earlier data",
-        prev: "",
-      },
-    ]);
-    // The browser source ranks the list, so its days are the series.
-    expect(view).toContain("<h3>Page views counted in readers&#39; browsers per day</h3>");
-    const table = rows(view);
-    expect(table[0]).toEqual([
-      "Day (UTC)",
-      "Page views counted in readers&#39; browsers, this period",
-      "Period before",
-      "Change",
-    ]);
-    expect(table.find((r) => r[0] === "2024-01-05")).toEqual([
-      "2024-01-05",
-      "2",
-      "no data",
-      "no earlier data",
-    ]);
-    expect(table.find((r) => r[0] === "2024-01-14")?.[1]).toBe("not yet collected");
-    expect(table.length - 1).toBe(30);
+    // The browser source ranks the list, so its days are the figures and the bars; it holds nothing before.
+    expect(figures(view)).toMatchObject({ views: "56", change: "no earlier data", prev: "" });
+    const days = slots(view);
+    expect(days).toHaveLength(30);
+    expect(days.find((d) => d.day === "Fri 5 Jan")).toMatchObject({
+      text: "2 page views",
+      kind: "bar",
+    });
+    expect(days.find((d) => d.day === "Sun 14 Jan")).toMatchObject({
+      text: "not yet collected",
+      kind: "none",
+    });
     // Only this path: not the other one, and not the list.
     // Only the geometry of the drawings is removed (positions, sizes, heights of the marks); labels and figures stay.
-    const written = view.replace(/ (?:x|y|x1|x2|y1|y2|cx|cy|r|d|width|height|data-y)="[^"]*"/g, "");
+    const written = view.replace(
+      / (?:x|y|x1|x2|y1|y2|cx|cy|r|rx|d|width|height|data-y)="[^"]*"/g,
+      "",
+    );
     expect(written).not.toContain("/b");
     expect(written).not.toContain("99");
     expect(written).not.toContain("77");
     expect(body).not.toContain('<section id="pages">');
   });
 
-  test("R68: the figures stop at the last whole day that is due and the series says daily for 24 hours and 7 days", async () => {
+  test("R121: the path view has Pages as its current tab, a link back to the list, the path as its title and no tiles, peak line or table", async () => {
+    seed("path", BEFORE, DUE, [{ value: "/a", perDay: 3 }]);
+    const { body } = await get(`/site/${SITE}?range=90d&end=2023-12-31&page=/a`);
+    const bar = /<nav aria-label="Tabs">[\s\S]*?<\/nav>/.exec(body)?.[0] ?? "";
+    expect(bar).toContain(
+      `<a href="/site/${SITE}?range=90d&amp;end=2023-12-31&amp;tab=pages" aria-current="page">`,
+    );
+    expect(bar.match(/aria-current/g)).toHaveLength(1);
+    const view = section(body);
+    expect(view).toContain(
+      `<a class="back" href="/site/${SITE}?range=90d&amp;end=2023-12-31&amp;tab=pages">← All pages</a>`,
+    );
+    expect(view).toContain('<h2 class="page-name">/a</h2>');
+    for (const gone of ['class="tiles"', 'class="tile"', "Peak:", "<table", "daily points"]) {
+      expect(view).not.toContain(gone);
+    }
+    expect(view).toContain(
+      "Cloudflare counts referrers and countries for the whole site only, so they are not shown per page.",
+    );
+    expect(textOf(/<p class="path-legend">[\s\S]*?<\/p>/.exec(view)?.[0] ?? "")).toBe(
+      "Page views that dayNot listed: outside that day's top 200",
+    );
+  });
+
+  test("R121: the share of the site and the rank among its pages are of the list the figure belongs to", async () => {
+    seed("path", START, DUE, [
+      { value: "/a", perDay: 30 },
+      { value: "/b", perDay: 10 },
+      { value: "/c", perDay: 60 },
+    ]);
+    const first = figures(section((await get(`/site/${SITE}?page=/c`)).body));
+    expect(first).toMatchObject({ share: "60.0%", rank: "1st of 3 pages" });
+    const second = figures(section((await get(`/site/${SITE}?page=/a`)).body));
+    expect(second).toMatchObject({
+      share: "30.0%",
+      rank: "2nd of 3 pages",
+      views: String(30 * 28),
+    });
+    expect(figures(section((await get(`/site/${SITE}?page=/b`)).body)).rank).toBe("3rd of 3 pages");
+  });
+
+  test("R122: the reading is the last listed day without script, and every bucket has its reading as text in the page", async () => {
+    seed("path", START, DUE, [{ value: "/a", perDay: 7 }]);
+    const { body } = await get(`/site/${SITE}?page=/a`);
+    const view = section(body);
+    expect(figures(view).reading).toBe("Sat 13 Jan 7 page views");
+    const days = slots(view);
+    expect(days.filter((d) => d.on).map((d) => d.day)).toEqual(["Sat 13 Jan"]);
+    // R140, I3: each day is a time element in a list that only a screen reader reads.
+    const listed = /<ul class="visually-hidden">([\s\S]*?)<\/ul>/.exec(view)?.[1] ?? "";
+    expect(listed.match(/<li><time datetime="\d{4}-\d{2}-\d{2}">/g)).toHaveLength(30);
+    expect(textOf(listed)).toContain("Sat 13 Jan: 7 page views");
+  });
+
+  test("R68: the figures stop at the last whole day that is due and the bars are daily for 24 hours and 7 days", async () => {
     seed("path", BEFORE, DUE, [{ value: "/a", perDay: 3 }]);
     for (const range of ["24h", "7d"]) {
       const { response, body } = await get(`/site/${SITE}?range=${range}&page=/a`);
       expect(response.status).toBe(200);
-      expect(section(body)).toContain(
-        "Path data is stored per UTC day, so this view shows daily points.",
-      );
-      expect(section(body)).toContain("<h3>Page views counted by Cloudflare per day</h3>");
+      expect(section(body)).toContain('aria-label="Page views per day for /a"');
+      expect(slots(section(body)).length).toBeGreaterThan(0);
     }
     const week = await get(`/site/${SITE}?range=7d&page=/a`);
     // 2024-01-08 12:00 up to 2024-01-15 12:00 touches eight days; 08 to 13 are whole days due.
-    expect(tiles(section(week.body))[0]?.figure).toBe("18");
-    const month = await get(`/site/${SITE}?page=/a`);
-    expect(section(month.body)).not.toContain("daily points");
+    expect(figures(section(week.body)).views).toBe("18");
   });
 
-  test("R68: a range longer than 180 days shows monthly points, with the running month partial", async () => {
+  test("R68: a range longer than 180 days draws one bar per month, with the running month partial", async () => {
     seed("path", new Date("2023-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
     const view = section(body);
-    expect(view).toContain("<h3>Page views counted by Cloudflare per month</h3>");
-    const table = rows(view);
-    expect(table.find((r) => r[0] === "2023-06")?.[1]).toBe("30");
+    expect(view).toContain('aria-label="Page views per month for /a"');
+    const months = slots(view);
+    expect(months.find((m) => m.day === "Jun 2023")?.text).toBe("30 page views");
     // January 2024 is running and holds 13 due days.
-    expect(table.find((r) => r[0] === "2024-01")?.[1]).toBe("13 (partial, so far)");
-    // R104: the running month is a hollow marker named so far, with no segment into it.
-    expect(view).toContain('<circle class="marker so-far"');
+    expect(months.find((m) => m.day === "Jan 2024")?.text).toBe("13 page views (partial)");
   });
 
-  test("R104: the peak in the running month puts the noun before its marks", async () => {
+  test("R104: the reading of the running month puts the noun before its marks", async () => {
     seed("path", new Date("2024-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
-    const peak = /<p class="chart-readout"[^>]*>([\s\S]*?)<\/p>/.exec(section(body))?.[1] ?? "";
-    expect(peak.replace(/<[^>]*>/g, "")).toMatch(
-      /^Peak: .*, [\d,]+ page views \(partial, so far\)$/,
-    );
+    expect(figures(section(body)).reading).toMatch(/^Jan 2024 [\d,]+ page views \(partial\)$/);
   });
 
   test("R68: a sampled day makes the figures estimates on both ranges", async () => {
     seed("path", BEFORE, DUE, [{ value: "/a", perDay: 4 }], { sampled: true });
     const { body } = await get(`/site/${SITE}?page=/a`);
-    const view = section(body);
-    expect(tiles(view)[0]).toEqual({
-      label: "Page views counted by Cloudflare",
-      figure: "~112 (estimate)",
+    expect(figures(section(body))).toMatchObject({
+      views: "~112 (estimate)",
       change: "→ ~0% (estimate)",
       prev: "vs ~112 (estimate)",
     });
@@ -185,7 +238,7 @@ describe("a site narrowed to one path", () => {
     const view = section(body);
     expect(view).not.toContain("(partial)");
     expect(view).not.toContain("not yet collected");
-    expect(tiles(view)[0]?.figure).toBe("90");
+    expect(figures(view).views).toBe("90");
   });
 
   test("R68: a path with nothing stored renders the view and reads no data", async () => {
@@ -193,6 +246,7 @@ describe("a site narrowed to one path", () => {
     const { response, body } = await get(`/site/${SITE}?page=/nothing`);
     expect(response.status).toBe(200);
     expect(section(body)).toContain("This path has no data. It is not listed on any day");
+    expect(section(body)).toContain("← All pages");
   });
 
   test("R68: with no complete day stored the view says no data and gives no cause about lists", async () => {
@@ -201,7 +255,7 @@ describe("a site narrowed to one path", () => {
     expect(section(body)).toContain("<p>This path has no data.</p>");
   });
 
-  test("R69: a day without the path in the stored list reads not listed, not zero and not no data", async () => {
+  test("R122: a day without the path in the stored list is a pale box, not a zero and not no data", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, new Date("2023-12-25T00:00:00Z"), [{ value: "/a", perDay: 10 }]);
     seed("path", new Date("2023-12-25T00:00:00Z"), new Date("2023-12-26T00:00:00Z"), [
@@ -212,34 +266,56 @@ describe("a site narrowed to one path", () => {
     });
     const { body } = await get(`/site/${SITE}?page=/a`);
     const view = section(body);
-    const table = rows(view);
-    expect(table.find((r) => r[0] === "2023-12-25")).toEqual([
-      "2023-12-25",
-      "not listed",
-      "5",
-      "not listed",
-    ]);
+    const days = slots(view);
+    expect(days.find((d) => d.day === "Mon 25 Dec")).toMatchObject({
+      text: NOT_LISTED_TEXT,
+      kind: "box",
+    });
     // A day stored incomplete is no data, a different thing from a day without the path.
-    expect(table.find((r) => r[0] === "2023-12-30")?.[1]).toBe("no data");
-    expect(table.find((r) => r[0] === "2023-12-24")?.[1]).toBe("10");
-    expect(view).toContain('<rect class="unlisted"');
-    expect(view).toContain("<title>not listed</title>");
-    expect(view).toContain('<span class="dot k-unlisted"></span>not listed');
-    expect(view).toContain('<span class="dot k-gap"></span>no data');
+    expect(days.find((d) => d.day === "Sat 30 Dec")).toMatchObject({
+      text: "no data",
+      kind: "none",
+    });
+    expect(days.find((d) => d.day === "Sun 24 Dec")).toMatchObject({
+      text: "10 page views",
+      kind: "bar",
+    });
     // 27 complete days, 26 of them listed; the unlisted day adds nothing and is not a zero.
-    expect(tiles(view)[0]?.figure).toBe("260 (partial)");
+    expect(figures(view).views).toBe("260 (partial)");
+    expect(view).toContain("Not listed: outside that day's top 200");
+    expect(view).toContain("Page views that day");
+    // Hovered or last, one bar is the accent one.
+    expect(days.filter((d) => d.on)).toHaveLength(1);
   });
 
-  test("R69: a path the lists of the range do not hold reads not listed in its tile", async () => {
+  test("R122: the bars are 240 px tall with 4 px gaps and 4 px top corners, the pale box has a border and no bottom border", () => {
+    expect(CSS).toMatch(/svg\.day-bars\[role="img"\] \{[^}]*height: 240px/);
+    // A bar is drawn larger than seen: its 4 px stroke in the card colour is the gap and the corners.
+    expect(CSS).toMatch(/\.day-bars \.pv-bar \{[^}]*stroke: var\(--card\); stroke-width: 4px/);
+    expect(CSS).toMatch(/\.day-bars \.pv-box \{[^}]*fill: var\(--line2\)/);
+    expect(CSS).toMatch(/\.day-bars \.slot\.on \.pv-bar \{ fill: var\(--accent\)/);
+    expect(CSS).toMatch(/\.day-plot \{ border-bottom: 1px solid var\(--line2\)/);
+  });
+
+  test("R122: a path the lists of the range do not hold reads not listed, with no change, preceding figure, rank or share value", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, DUE, [{ value: "/b", perDay: 3 }]);
     const { body } = await get(`/site/${SITE}?page=/a`);
     const view = section(body);
-    expect(tiles(view)[0]?.figure).toBe("not listed");
-    // The figure stays not listed; the change is down to zero from 140, as the Pages list and the overview read it.
-    expect(tiles(view)[0]?.change).toBe("↘ -100%");
-    expect(tiles(view)[0]?.prev).toBe("vs 140");
-    expect(rows(view).find((r) => r[0] === "2024-01-05")?.[1]).toBe("not listed");
+    expect(figures(view).views).toBe("not listed");
+    expect(figures(view)).toMatchObject({ change: "", prev: "", share: "not listed", rank: "" });
+    expect(view).not.toContain('class="chg ');
+    expect(slots(view).find((d) => d.day === "Fri 5 Jan")?.text).toBe(NOT_LISTED_TEXT);
+  });
+
+  test("R69, R122: with no complete day in the range, as in every 24h path view, page views and share both read no data", async () => {
+    seed("path", BEFORE, DUE, [{ value: "/a", perDay: 3 }]);
+    const { body } = await get(`/site/${SITE}?range=24h&page=/a`);
+    expect(figures(section(body))).toMatchObject({
+      views: "no data",
+      share: "no data",
+      change: "",
+    });
   });
 
   test("R32: each path in the Pages list links to the site narrowed to it, range kept", async () => {
@@ -315,10 +391,8 @@ describe("a site narrowed to one path", () => {
     expect(response.status).toBe(200);
     const escaped = "/&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;";
     expect(body).toContain(`<title>${SITE}: ${escaped} - Vigia</title>`);
-    expect(body).toContain(`<h2>Page ${escaped}</h2>`);
-    expect(body).toContain(
-      `<title>Page views counted by Cloudflare per day for ${escaped}</title>`,
-    );
+    expect(body).toContain(`<h2 class="page-name">${escaped}</h2>`);
+    expect(body).toContain(`aria-label="Page views per day for ${escaped}"`);
     expect(body).not.toContain("<script>alert");
     expect(body.match(/<script[ >]/g)?.length).toBe(1);
   });
@@ -348,7 +422,7 @@ describe("a site narrowed to one path", () => {
       `/site/${SITE}?range=custom&from=2023-12-20&to=2023-12-29&page=/a`,
     );
     expect(response.status).toBe(200);
-    expect(tiles(section(body))[0]?.figure).toBe("30");
+    expect(figures(section(body)).views).toBe("30");
     expect(hrefs(body)).toContain(
       `/site/${SITE}?range=custom&from=2023-12-30&to=2024-01-08&page=%2Fa`,
     );
@@ -369,6 +443,38 @@ describe("a value's days", () => {
       { day: "2023-12-20", sampled: false, n: null },
     ]);
     expect(fx.reading.valueDays(SITE, "path", "/a", "2022-01-01", "2022-02-01")).toEqual([]);
+  });
+
+  test("R165: the days of several values come in one read, the same as each value's own, without a day that is not complete", () => {
+    seed(
+      "path",
+      START,
+      new Date("2023-12-20T00:00:00Z"),
+      [
+        { value: "/a", perDay: 2 },
+        { value: "/b", perDay: 3 },
+      ],
+      { incompleteDays: ["2023-12-18"] },
+    );
+    seed("path", new Date("2023-12-20T00:00:00Z"), new Date("2023-12-21T00:00:00Z"), [
+      { value: "/b", perDay: 5 },
+    ]);
+    const many = fx.reading.valueDaysMany(
+      SITE,
+      "path",
+      ["/a", "/b", "/none"],
+      "2023-12-17",
+      "2023-12-22",
+    );
+    for (const value of ["/a", "/b"]) {
+      const own = fx.reading
+        .valueDays(SITE, "path", value, "2023-12-17", "2023-12-22")
+        .flatMap((d): [string, number][] => (d.n === null ? [] : [[d.day, d.n]]));
+      expect([...(many.get(value) ?? new Map<string, number>())]).toEqual(own);
+    }
+    expect(many.has("/none")).toBe(false);
+    expect(many.get("/a")?.has("2023-12-18")).toBe(false);
+    expect(fx.reading.valueDaysMany(SITE, "path", [], "2023-12-17", "2023-12-22").size).toBe(0);
   });
 
   test("R46: the read of one value searches by key and never scans a table", () => {

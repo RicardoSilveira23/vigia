@@ -138,8 +138,8 @@ test("R151: a site has Traffic, Pages, Health; Health carries the worst check's 
 const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
   // R161, R162, R164: the lists under the Traffic chart.
   traffic: ["traffic", "top-pages", "referrers", "countries", "hours"],
-  pages: ["pages", "watched"],
-  health: ["errors", "speed", "blocked", "served"],
+  pages: ["pages"],
+  health: ["errors", "speed", "blocked", "served", "watched"],
 };
 
 test("R64: each tab renders its own views and only those, and Traffic is the default", async () => {
@@ -148,8 +148,8 @@ test("R64: each tab renders its own views and only those, and Traffic is the def
     const body = await get(A, `?tab=${tab}`);
     for (const [owner, ids] of Object.entries(VIEWS)) {
       for (const id of ids) {
-        // The watched paths are a list of the Pages tab and a section of Health (R167).
-        const shown = owner === tab || (id === "watched" && tab === "health");
+        // R165, R167: the watched paths are a section of Health only; the Pages tab is the ranked list.
+        const shown = owner === tab;
         expect(new RegExp(`<section id="${id}"[ >]`).test(body)).toBe(shown);
       }
     }

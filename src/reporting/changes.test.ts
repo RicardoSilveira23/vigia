@@ -3,7 +3,7 @@ import { DAY_MS } from "../collection/window";
 import { largestChanges, pathChangeText } from "./path-changes";
 import { seedBreakdown } from "./seed";
 import { formatNumber } from "./series";
-import { type Fixture, fixture, getTabs, hours, request } from "./test-support";
+import { type Fixture, fixture, getTabs, hours, pageListRows, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
 // 2024-01-15; the days due are those before 2024-01-14, so 28 days. The range before it starts on
@@ -84,18 +84,9 @@ function changeRows(markup: string): ChangeRow[] {
   );
 }
 
+/** The path, page views and change of each row of the Pages list. */
 function pageRows(markup: string): string[][] {
-  const pages = /<section id="pages">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
-  // The bar (R108) and the share column are left out: they have their own tests.
-  return [...pages.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    [...(m[1] ?? "").replace(/<svg.*?<\/svg>/g, "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)]
-      .map((c) =>
-        (c[1] ?? "")
-          .replace(/^<a [^>]*>(.*)<\/a>$/, "$1")
-          .replace(/^<span class="chg [^"]*">(.*)<\/span>$/, "$1"),
-      )
-      .slice(0, -1),
-  );
+  return pageListRows(markup).map((r) => [r.path, r.views, r.change]);
 }
 
 describe("the pages that changed most", () => {
@@ -309,7 +300,6 @@ describe("the change column of the Pages list", () => {
     );
     const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
     expect(pageRows(body)).toEqual([
-      ["Path", "Page views counted by Cloudflare", "Change"],
       ["/half", String(30 * DAYS), "↘ -50%"],
       ["/triple", String(30 * DAYS), "↗ +200%"],
       ["/flat", String(5 * DAYS), "→ 0%"],
@@ -321,11 +311,11 @@ describe("the change column of the Pages list", () => {
     seedBoth(SITE, [{ value: "/a", perDay: 100 }], [{ value: "/a", perDay: 1 }]);
     seedBoth(SITE, [{ value: "/a", perDay: 10 }], [{ value: "/a", perDay: 20 }], "browser_path");
     const { body } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
-    expect(pageRows(body)[1]).toEqual(["/a", String(DAYS), String(20 * DAYS), "↗ +100%"]);
+    expect(pageRows(body)[0]).toEqual(["/a", String(20 * DAYS), "↗ +100%"]);
     // The range all starts at the oldest stored hour.
     fx.store.writeHourly(hours(SITE, "2023-11-17T00:00:00Z", "2023-11-17T01:00:00Z"), undefined);
     const all = await getTabs(fx.handler(), `/site/${SITE}?range=all`, ["pages"]);
-    expect(pageRows(all.body)[1]?.at(-1)).toBe("no preceding range");
+    expect(pageRows(all.body)[0]?.at(-1)).toBe("no preceding range");
   });
 
   test("R41: the change of a path carries the mark of a sampled or partial sum, on either side", async () => {
@@ -335,7 +325,7 @@ describe("the change column of the Pages list", () => {
     });
     const { body, response } = await getTabs(fx.handler(), `/site/${SITE}`, ["pages"]);
     expect(response.status).toBe(200);
-    expect(pageRows(body)[1]).toEqual([
+    expect(pageRows(body)[0]).toEqual([
       "/a",
       `${20 * (DAYS - 1)} (partial)`,
       "↗ ~+100% (estimate, partial)",
@@ -377,8 +367,8 @@ describe("the days that are compared", () => {
     expect(row?.change).toBe("↗ +100% (partial)");
     expect(await pagesChange("/a", `/site/${SITE}`)).toBe("↗ +100% (partial)");
     const { body } = await getTabs(fx.handler(), `/site/${SITE}?page=%2Fa`, ["traffic"]);
-    const tile =
-      /<span class="t-change[^"]*"><span class="visually-hidden">Change: <\/span><span class="chg [^"]*">([^<]*)<\/span><\/span>/;
+    // R121 (amended by I6): the change sits beside the big figure of the path view, not in a tile.
+    const tile = /<span class="figure-line">[^\n]*?<span class="chg [^"]*">([^<]*)<\/span>/;
     expect(tile.exec(body)?.[1]).toBe("↗ +100% (partial)");
   });
 
@@ -391,11 +381,11 @@ describe("the days that are compared", () => {
     expect(part.match(/<p>/g)).toHaveLength(2);
   });
 
-  test("R32: a path the ranking list holds only before the range, listed from the other list, is down 100%, as on the overview", async () => {
+  test("R165: a path the ranking list holds only before the range is no row of the Pages list, and is down 100% on the overview", async () => {
     seed(SITE, "browser_path", BEFORE, START, [{ value: "/x", perDay: 40 }]);
     seed(SITE, "browser_path", START, DUE, [{ value: "/y", perDay: 5 }]);
     seed(SITE, "path", BEFORE, DUE, [{ value: "/x", perDay: 3 }]);
-    expect(await pagesChange("/x", `/site/${SITE}`)).toBe("↘ -100%");
+    expect(await pagesChange("/x", `/site/${SITE}`)).toBeUndefined();
     const rows = changeRows(section((await overview()).body));
     expect(rows.find((r) => r.path === "/x")).toMatchObject({ views: "0", change: "↘ -100%" });
   });

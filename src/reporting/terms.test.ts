@@ -271,7 +271,8 @@ describe("where a technical term shows", () => {
     const bracketed = new RegExp(`\\((${terms.map((t) => t.replace(/ /g, "\\s+")).join("|")})\\)`);
     const preview = await servePreview();
     try {
-      let headings = 0;
+      // R135 (amended by I6): no section heading carries a bracketed term since the watched-paths
+      // section left the Pages tab; the check is that none stands outside a heading.
       for (const [i, page] of preview.pages.entries()) {
         const heads = [...page.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1]);
         const captions = [...page.matchAll(/<caption>([\s\S]*?)<\/caption>/g)].map((m) => m[1]);
@@ -280,12 +281,7 @@ describe("where a technical term shows", () => {
           const text = textOf(raw ?? "");
           expect(`${preview.paths[i]}: ${text}`).not.toMatch(bracketed);
         }
-        headings += [...page.matchAll(/<h[23]>([^<]*)<\/h[23]>/g)].filter((m) =>
-          bracketed.test(decode(m[1] ?? "")),
-        ).length;
       }
-      // The terms do show where they belong: in the headings of their own sections.
-      expect(headings).toBeGreaterThan(0);
     } finally {
       await preview.stop();
     }
@@ -296,7 +292,8 @@ describe("where a technical term shows", () => {
     try {
       const names = new Set<string>();
       for (const page of preview.pages) {
-        for (const id of ["errors", "watched"]) {
+        // R83 (amended by I6, R165): the watched-paths chart left the Pages tab; Health's watched list has no readout names.
+        for (const id of ["errors"]) {
           const section = new RegExp(`<section id="${id}"[^>]*>[\\s\\S]*?</section>`).exec(
             page,
           )?.[0];
@@ -309,8 +306,6 @@ describe("where a technical term shows", () => {
       for (const whole of ["OK", "Redirected", "Not found or refused", "Server error", "Other"]) {
         expect(names.has(whole)).toBe(true);
       }
-      expect(names.has("successful")).toBe(true);
-      expect(names.has("failed")).toBe(true);
     } finally {
       await preview.stop();
     }

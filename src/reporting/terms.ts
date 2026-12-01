@@ -311,15 +311,6 @@ export const TERMS = {
     name: "Rule",
     explanation: "The description of the security rule that stopped a request, exactly as written.",
   },
-  coverLists: {
-    name: "Lists cover complete days",
-    explanation: "The lists on this tab add up only days that have ended, so today is left out.",
-  },
-  coverFigures: {
-    name: "Figures cover complete days",
-    explanation:
-      "The figures for this page add up only days that have ended, so today is left out.",
-  },
   utc: {
     name: "Universal time",
     term: "UTC",
