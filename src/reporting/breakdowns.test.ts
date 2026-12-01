@@ -450,13 +450,13 @@ describe("ranked lists", () => {
     seed("browser_path", values);
     const { body } = await get();
     const pages = section(body, "pages");
-    const [shown = "", rest = ""] = pages.split(/<details class="more">\n<summary>/);
+    const [shown = "", rest = ""] = pages.split('<ol class="page-rows page-rest">');
     expect(rest).not.toBe("");
     expect(pageListRows(`${shown}</section>`)).toHaveLength(10);
     expect(pageListRows(`<section id="pages">${rest}`)).toHaveLength(40);
     // The control names the count and opens the rest without script; it also says how to close it.
     expect(rest).toContain(
-      '<span class="when-closed">Show 40 more pages</span><span class="when-open">Show fewer</span></summary>',
+      '<label class="more-row" for="more-pages"><span class="when-closed">Show 40 more pages</span><span class="when-open">Show fewer</span></label>',
     );
     expect(pages).toContain('<div class="card pages" data-pages>');
     expect(pages).not.toMatch(/tablebox|scroll|<table/);
@@ -467,7 +467,7 @@ describe("ranked lists", () => {
     seed("path", values.slice(0, 10));
     seed("browser_path", values.slice(0, 10));
     const small = section((await get()).body, "pages");
-    expect(small).not.toContain("<details");
+    expect(small).not.toContain("more-toggle");
     expect(pageListRows(small)).toHaveLength(10);
     fx.close();
     fx = fixture();

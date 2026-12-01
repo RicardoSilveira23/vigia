@@ -563,12 +563,14 @@ a.page-row:hover { background: var(--hover); }
 .marks { display: block; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
 .page-cap { min-height: 36px; border-top: 0; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
 .page-cap .c-views, .page-cap .c-share, .page-cap .c-change { text-align: right; }
-.more summary { display: flex; align-items: center; min-height: 44px; border-top: 1px solid var(--row); color: var(--muted); cursor: pointer; list-style: none; }
-.more summary::-webkit-details-marker { display: none; }
-.more summary:hover { background: var(--hover); }
-.more .when-open, .more[open] .when-closed { display: none; }
-.more[open] .when-open { display: inline; }
-.pages.filtering .more summary { display: none; }
+.page-rest { display: none; }
+.more-toggle:checked ~ .page-rest { display: block; }
+.more-row { display: flex; align-items: center; width: 100%; min-height: 44px; border-top: 1px solid var(--row); color: var(--muted); cursor: pointer; }
+.more-row:hover { background: var(--hover); }
+.more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent); outline-offset: -2px; }
+.more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
+.more-toggle:checked ~ .more-row .when-open { display: inline; }
+.pages.filtering .more-row { display: none; }
 .no-match { margin: 0; padding: 12px 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
 .page-foot { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 0 0; color: var(--muted); font-size: 13px; }
@@ -782,7 +784,7 @@ for (const box of document.querySelectorAll("[data-filter]")) {
 
 for (const card of document.querySelectorAll("[data-pages]")) {
   const tools = card.closest("section").querySelector(".page-tools");
-  const details = card.querySelector("details");
+  const more = card.querySelector(".more-toggle");
   const none = card.querySelector(".no-match");
   if (!tools) continue;
   /* The field is made here: without the script the full list opens and no field is served. */
@@ -811,12 +813,12 @@ for (const card of document.querySelectorAll("[data-pages]")) {
   field.append(name, input);
   tools.prepend(field);
   const rows = Array.from(card.querySelectorAll("li")).filter((item) => item.querySelector(".c-path"));
-  let wasOpen = details ? details.open : false;
+  let wasOpen = more ? more.checked : false;
   input.addEventListener("input", () => {
     const typed = input.value.trim().toLowerCase();
-    if (details && typed !== "" && !card.classList.contains("filtering")) wasOpen = details.open;
+    if (more && typed !== "" && !card.classList.contains("filtering")) wasOpen = more.checked;
     card.classList.toggle("filtering", typed !== "");
-    if (details) details.open = typed !== "" || wasOpen;
+    if (more) more.checked = typed !== "" || wasOpen;
     let shown = 0;
     for (const item of rows) {
       const match = typed === "" || text(item.querySelector(".c-path")).toLowerCase().includes(typed);

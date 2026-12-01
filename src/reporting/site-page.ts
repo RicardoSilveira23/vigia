@@ -129,10 +129,7 @@ function renderTab(
     case "pages": {
       // R165: the links of the list keep the range; the order is the one parameter it adds.
       const pagesHref = (order: PageOrder | undefined) => {
-        const base = tabHref(sitePath(site), query, "pages");
-        return order === undefined
-          ? base
-          : `${base}${base.includes("?") ? "&" : "?"}order=${order}`;
+        return tabHref(sitePath(site), { ...query, order }, "pages");
       };
       return renderPagesTab(store, site, range, now, query.order, {
         // R32, R72: the path view of the site with the range kept; a path goes with no measure.

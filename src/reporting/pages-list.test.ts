@@ -123,22 +123,27 @@ describe("the Pages list", () => {
     expect(SHOWN_PAGES).toBe(10);
     expect(scripts(body)).toBe(1);
     expect(list(body)).not.toMatch(/<(?:input|button)[^>]* hidden/);
-    const [before = "", after = ""] = list(body).split('<details class="more">');
+    const [before = "", after = ""] = list(body).split('<ol class="page-rows page-rest">');
     expect(pageListRows(`${before}</section>`)).toHaveLength(10);
     expect(pageListRows(`<section id="pages">${after}`)).toHaveLength(15);
     expect(after).toContain(
-      '<summary><span class="when-closed">Show 15 more pages</span><span class="when-open">Show fewer</span></summary>',
+      '<label class="more-row" for="more-pages"><span class="when-closed">Show 15 more pages</span><span class="when-open">Show fewer</span></label>',
     );
-    // The control is the board's one full-width row: closed it names the rest, open it offers to close.
-    expect(CSS).toContain(".more[open] .when-open { display: inline; }");
-    expect(CSS).toContain(".more .when-open, .more[open] .when-closed { display: none; }");
+    // The control is the board's one full-width row at the bottom: closed it names the rest, checked it offers to close.
+    expect(CSS).toContain(".more-toggle:checked ~ .page-rest { display: block; }");
+    expect(CSS).toContain(".more-toggle:checked ~ .more-row .when-open { display: inline; }");
+    expect(after.indexOf('<label class="more-row"')).toBeGreaterThan(after.indexOf("</ol>"));
+    // Keyboard focus on the hidden checkbox rings the label row.
+    expect(CSS).toContain(
+      ".more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent);",
+    );
     // Every page is in the document, so the list is whole without script.
     expect(paths(body)).toHaveLength(25);
   });
 
   test("R165: ten pages or fewer have no control, and one page more says page, not pages", async () => {
     seedPages(Array.from({ length: 10 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
-    expect(list(await pages())).not.toContain("<details");
+    expect(list(await pages())).not.toContain("more-toggle");
     fx.close();
     fx = fixture();
     seedPages(Array.from({ length: 11 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
@@ -148,7 +153,7 @@ describe("the Pages list", () => {
   test("R165: the filter is made by the script; without it no field is served and the whole list opens", async () => {
     seedPages(Array.from({ length: 12 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
     const body = await pages();
-    expect(list(body)).not.toMatch(/<input|type="search"|Filter pages/);
+    expect(list(body)).not.toMatch(/type="search"|Filter pages/);
     // Each row names its path in a cell the script reads; a line for no match is served hidden.
     expect(body.match(/<span class="c-path trunc">/g)).toHaveLength(12);
     expect(body).toContain('<p class="no-match" role="status" hidden>No page matches</p>');
@@ -157,8 +162,8 @@ describe("the Pages list", () => {
     expect(SCRIPT).toContain('input.placeholder = "Filter pages"');
     expect(SCRIPT).toContain('.querySelector(".c-path")).toLowerCase().includes(typed)');
     // The filter opens the rest while it narrows, and the style sheet keeps a hidden row hidden.
-    expect(SCRIPT).toContain('details.open = typed !== "" || wasOpen');
-    expect(CSS).toContain(".pages.filtering .more summary { display: none; }");
+    expect(SCRIPT).toContain('more.checked = typed !== "" || wasOpen');
+    expect(CSS).toContain(".pages.filtering .more-row { display: none; }");
     expect(CSS).toContain(".no-match[hidden] { display: none; }");
   });
 
@@ -213,6 +218,22 @@ describe("the Pages list", () => {
     expect(marked.match(/aria-current/g)).toHaveLength(1);
     // A row link goes to the path view with the range and without the order.
     expect(pageListRows(changed)[0]?.href).toBe(`/site/${SITE}?range=90d&page=%2Fa`);
+  });
+
+  test("R165: the header's range links, steps and tabs keep order=changed on the Pages tab and drop it elsewhere", async () => {
+    seedPages([{ path: "/a", now: 5, before: 5 }]);
+    const body = await pages("?order=changed");
+    const links = [...body.matchAll(/href="([^"]*)"/g)].map((m) =>
+      (m[1] ?? "").replaceAll("&amp;", "&"),
+    );
+    expect(links).toContain(`/site/${SITE}?range=7d&tab=pages&order=changed`);
+    expect(links).toContain(`/site/${SITE}?tab=pages&order=changed`);
+    // The other tabs and a path view do not carry it.
+    expect(links).toContain(`/site/${SITE}`);
+    expect(links).toContain(`/site/${SITE}?tab=health`);
+    expect(links.filter((l) => l.includes("page=")).every((l) => !l.includes("order="))).toBe(true);
+    // Most viewed is the one link that drops it on the Pages tab.
+    expect(links).toContain(`/site/${SITE}?tab=pages`);
   });
 
   test("R165: order accepts changed on the Pages tab only, and any other value or a repeat is a bad parameter", async () => {

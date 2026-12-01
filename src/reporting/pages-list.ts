@@ -276,7 +276,7 @@ ${choices.map((c) => html`<a href="${links.order(c.value)}"${c.value === order ?
 
 /**
  * R165, R107: the Pages tab. The first ten rows are always shown; the others are behind a
- * `details` that names their count and opens without script. The filter field is served hidden and
+ * hidden checkbox and a label row that names their count and opens them without script. The filter field is served hidden and
  * shown by the script, which narrows the rows by the typed text.
  */
 export function renderPagesTab(
@@ -349,16 +349,14 @@ ${body}</section>`;
 ${orderControl(order, links)}</div>
 </div>
 ${notes.map((n) => html`<p>${n}</p>\n`)}<div class="card pages" data-pages>
-<div class="page-row page-cap" aria-hidden="true"><span>#</span><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-share">${plain("share")}</span><span class="c-change">${plain("change")}</span></div>
+${rest > 0 ? html`<input type="checkbox" id="more-pages" class="more-toggle visually-hidden">\n` : null}<div class="page-row page-cap" aria-hidden="true"><span>#</span><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-share">${plain("share")}</span><span class="c-change">${plain("change")}</span></div>
 <ol class="page-rows">
 ${draw(shown.slice(0, SHOWN_PAGES))}${
   rest > 0
     ? html`</ol>
-<details class="more">
-<summary><span class="when-closed">Show ${String(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span></summary>
-<ol class="page-rows">
+<ol class="page-rows page-rest">
 ${draw(shown.slice(SHOWN_PAGES))}</ol>
-</details>
+<label class="more-row" for="more-pages"><span class="when-closed">Show ${String(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span></label>
 `
     : html`</ol>
 `

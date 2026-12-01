@@ -209,16 +209,16 @@ describe("the readout, the filter and the range script", () => {
     seedAll(FILTER_ROWS + 1);
     const long = await body();
     expect(count(long, /<div class="card pages" data-pages>/g)).toBe(1);
-    expect(count(long, /<details class="more">/g)).toBe(1);
+    expect(count(long, /<input type="checkbox" id="more-pages"/g)).toBe(1);
     // The script makes the field, opens the disclosure while text is typed and puts it back when the text is cleared.
     expect(SCRIPT).toContain('document.querySelectorAll("[data-pages]")');
-    expect(SCRIPT).toContain('details.open = typed !== "" || wasOpen');
+    expect(SCRIPT).toContain('more.checked = typed !== "" || wasOpen');
     fx.close();
     fx = fixture();
     seedAll(FILTER_ROWS);
     const short = await body();
     expect(short).toContain("data-pages>");
-    expect(short).not.toContain('<details class="more">');
+    expect(short).not.toContain("more-toggle");
   });
 
   test("R87: without the script the site switcher has its button, no field is served and the served lines and tables are in the page", async () => {
