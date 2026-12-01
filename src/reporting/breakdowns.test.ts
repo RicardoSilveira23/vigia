@@ -455,6 +455,14 @@ describe("Pages, referrers and countries", () => {
   });
 });
 
+function barRows(markup: string): { label: string; bar: string | null; share: string }[] {
+  return [...markup.matchAll(/<tr><th scope="row">(.*?)<\/th>(.*?)<\/tr>/g)].map((m) => ({
+    label: (m[1] ?? "").replace(/<svg.*<\/svg>/, "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"),
+    bar: /<rect width="([^"]*)"/.exec(m[1] ?? "")?.[1] ?? null,
+    share: /<td[^>]*>([^<]*)<\/td>$/.exec(m[2] ?? "")?.[1] ?? "",
+  }));
+}
+
 describe("ranked lists", () => {
   test("R107: a ranked list shows ten rows and the rest behind a disclosure naming their count", async () => {
     const values = Array.from({ length: 50 }, (_, i) => ({
@@ -489,6 +497,24 @@ describe("ranked lists", () => {
     seed("path", values.slice(0, 11));
     seed("browser_path", values.slice(0, 11));
     expect(section((await get()).body, "pages")).toContain("Show 1 more page<");
+  });
+
+  test("R108: a row carries a bar as its share of the largest and its share of the total as text", async () => {
+    const values = [
+      { value: "https://a.example.org/", perDay: 30 },
+      { value: "https://b.example.org/", perDay: 15 },
+      { value: "https://c.example.org/", perDay: 5 },
+    ];
+    seed("browser_referrer", values, { otherPerDay: 5 });
+    const { body } = await get();
+    const list = barRows(card(body, "referrers"));
+    // The total is 55 a day including "other": 30, 15, 5 and 5 of it.
+    expect(list).toEqual([
+      { label: "a.example.org", bar: "100", share: "54.5%" },
+      { label: "b.example.org", bar: "50", share: "27.3%" },
+      { label: "c.example.org", bar: "16.7", share: "9.1%" },
+      { label: "other", bar: null, share: "9.1%" },
+    ]);
   });
 
   test("R109: a country shows by its English name, an unknown code as itself", async () => {
