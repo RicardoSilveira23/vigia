@@ -293,7 +293,7 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 .traffic-lists .card-head { flex-wrap: nowrap; padding-bottom: 6px; }
 .traffic-lists .unit { color: var(--muted); font-size: 13px; font-weight: 400; }
 .traffic-lists .note { margin: 0 0 8px; color: var(--muted); }
-.all-link { color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.all-link { color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; gap: 4px; }
 .all-link:hover { text-decoration: underline; }
 .all-long { display: none; }
 .top-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
@@ -329,6 +329,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .traffic-lists .card { padding: 16px 20px 8px; }
   .traffic-lists .card-head { padding-bottom: 8px; }
   .all-long { display: inline; }
+  .all-link { font-size: 14px; }
   .top-row { grid-template-columns: minmax(0, 1fr) 96px 80px 64px; }
   .top-row .c-series { display: block; }
   .share-row { grid-template-columns: minmax(0, 1fr) 64px 40px; gap: 12px; }
@@ -587,6 +588,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   #sites.card { padding-top: 4px; padding-bottom: 4px; }
   .change-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "path views" "site delta"; gap: 2px 12px; padding: 8px 0; }
   .card-head p, .against { display: none; }
+  .hours .card-head p.busiest { display: block; }
   body > footer { flex-direction: column; gap: 6px; }
   body > footer a { min-height: 32px; }
   body > footer .last { display: none; }
