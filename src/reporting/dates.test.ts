@@ -233,18 +233,24 @@ describe("the lines of a site page", () => {
 
   test("R97: a tab with shorter lists says once which complete days they cover", async () => {
     const line = "Lists cover complete days: 17 Dec 2023 to 13 Jan 2024";
-    for (const tab of ["pages", "visitors", "health"]) {
+    for (const tab of ["traffic", "pages", "health"]) {
       const body = await get(`/site/example.com?range=30d&tab=${tab}`);
       expect(count(textOf(body), /Lists cover complete days:/g)).toBe(1);
       expect(textOf(body)).toContain(line);
       expect(body).not.toContain("up to, not including");
       // Above the first list: the cards of the Health tab are figures, its first list is Errors.
-      const first = tab === "health" ? '<section id="errors"' : "<section";
+      // On Traffic the figures come first and the former Visitors lists follow the line.
+      const first =
+        tab === "health"
+          ? '<section id="errors"'
+          : tab === "traffic"
+            ? '<section id="referrers"'
+            : "<section";
       expect(body.indexOf("Lists cover complete days")).toBeLessThan(body.indexOf(first));
     }
-    // The Traffic tab holds no list.
-    const traffic = await get("/site/example.com?range=30d&tab=traffic");
-    expect(textOf(traffic)).not.toContain("Lists cover");
+    // A path view holds no list.
+    const path = await get("/site/example.com?range=30d&page=/a");
+    expect(textOf(path)).not.toContain("Lists cover");
     // Lists that cover the whole range say nothing: a range that ended before today.
     const past = await get("/site/example.com?range=30d&end=2024-01-10&tab=pages");
     expect(textOf(past)).not.toContain("Lists cover");
@@ -254,7 +260,6 @@ describe("the lines of a site page", () => {
     const labels: Record<string, string> = {
       traffic: "Traffic",
       pages: "Pages",
-      visitors: "Visitors",
       health: "Health",
     };
     for (const [tab, label] of Object.entries(labels)) {

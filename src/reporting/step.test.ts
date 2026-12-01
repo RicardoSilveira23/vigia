@@ -197,22 +197,23 @@ describe("links and forms", () => {
       .body;
     const kept = "/site/example.com?range=30d&amp;end=2023-12-20";
     const nav = control(page);
+    // Earlier, the five presets (each sets the whole range) and later.
     expect(hrefs(nav)).toEqual([
       "/site/example.com?range=30d&amp;end=2023-11-20&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?range=24h&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?range=7d&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?tab=pages&amp;measure=bytes",
+      "/site/example.com?range=90d&amp;tab=pages&amp;measure=bytes",
+      "/site/example.com?range=12m&amp;tab=pages&amp;measure=bytes",
       "/site/example.com?tab=pages&amp;measure=bytes",
     ]);
-    // The tabs, the breadcrumb and the status line keep the range with its end day.
+    // The tabs keep the range with its end day.
     const tabs = /<nav aria-label="Tabs">[\s\S]*?<\/nav>/.exec(page)?.[0] ?? "";
     expect(hrefs(tabs)).toEqual([
       `${kept}&amp;measure=bytes`,
       `${kept}&amp;tab=pages&amp;measure=bytes`,
-      `${kept}&amp;tab=visitors&amp;measure=bytes`,
       `${kept}&amp;tab=health&amp;measure=bytes`,
     ]);
-    const crumb = /<nav aria-label="Breadcrumb">[\s\S]*?<\/nav>/.exec(page)?.[0] ?? "";
-    expect(hrefs(crumb)).toEqual(["/?range=30d&amp;end=2023-12-20&amp;measure=bytes"]);
-    const status = /<p class="status-line">[\s\S]*?<\/p>/.exec(page)?.[0] ?? "";
-    for (const href of hrefs(status)) expect(href).toContain(`${kept}&amp;tab=health`);
     // Both forms keep the tab and the measure and never the end day: choosing sets the whole range.
     const forms = [...nav.matchAll(/<form [\s\S]*?<\/form>/g)].map((m) => m[0]);
     expect(forms).toHaveLength(2);
@@ -266,7 +267,8 @@ describe("links and forms", () => {
     }
     // A custom range keeps its dates in every link, and its steps shift both.
     const custom = (await get("/site/example.com?from=2023-12-01&to=2023-12-10&tab=health")).body;
-    expect(hrefs(control(custom))).toEqual([
+    const steps = hrefs(control(custom)).filter((href) => href.includes("custom"));
+    expect(steps).toEqual([
       "/site/example.com?range=custom&amp;from=2023-11-21&amp;to=2023-11-30&amp;tab=health",
       "/site/example.com?range=custom&amp;from=2023-12-11&amp;to=2023-12-20&amp;tab=health",
     ]);
@@ -293,6 +295,7 @@ describe("the range control", () => {
       .replace(/ href="[^"]*"/g, "")
       .replace(/ aria-disabled="true"/g, "")
       .replace(/ selected/g, "")
+      .replace(/ aria-current="true"/g, "")
       .replace(/(<option[^>]*>)[^<]*/g, "$1")
       .replace(/ value="\d{4}-\d{2}-\d{2}"/g, ' value=""');
 
@@ -346,10 +349,11 @@ describe("the range control", () => {
     expect(at('class="step later"')).toBeGreaterThan(at('<select name="range"'));
     expect(at("</nav>")).toBeGreaterThan(at('class="step later"'));
     expect(at("<details>")).toBeGreaterThan(at("</nav>"));
-    // Earlier, the form and later are the three direct children of the nav, and the nav holds nothing else.
+    // Earlier, the presets (site pages), the form and later are the direct children of the nav, and the nav holds nothing else.
     const row = nav.slice(at("<nav"), at("</nav>"));
     expect(row.match(/<form/g)).toHaveLength(1);
-    expect(row.match(/<a /g)).toHaveLength(2);
+    // On a site page the five presets sit between the steps (R152).
+    expect(row.match(/<a /g)).toHaveLength(7);
     expect(row).not.toContain("<details");
     // The row is a flex row at every width; no breakpoint puts a step or the form on a second row.
     expect(CSS).toContain('nav[aria-label="Range"] { display: flex; align-items: center;');

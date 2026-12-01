@@ -30,7 +30,7 @@ const YEARS = 5;
 const WARMUPS = 5;
 const REQUESTS = 50;
 /** The tabs of a site page timed besides the default one (R64). */
-const TABS = ["pages", "visitors", "health"] as const;
+const TABS = ["pages", "health"] as const;
 // The Traffic tab reads the chosen measure; `visits` is the page without a measure.
 const MEASURES = ["views", "requests", "bytes"] as const;
 /** A path every seeded day of the browser list holds, for the path view (R68). */

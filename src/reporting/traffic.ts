@@ -225,6 +225,49 @@ function renderStep(
 `;
 }
 
+/** R152: the presets of the header, without "All" (which the select below 700 px still offers). */
+const PRESETS = RANGE_LINKS.filter((r) => r.range !== "all");
+
+/** R152: five links, the chosen one marked; the select below 700 px stands in for them. */
+function renderPresets(path: string, query: OkQuery, tab: TabName): SafeHtml {
+  return html`<div class="presets" role="group" aria-label="Presets">
+${PRESETS.map((r) => {
+  const target: RangeTarget = { range: r.range, from: undefined, to: undefined, end: undefined };
+  return html`<a href="${tabHref(path, query, tab, query.measure, target)}"${query.range === r.range ? html` aria-current="true"` : null}>${r.label}</a>
+`;
+})}</div>
+`;
+}
+
+/**
+ * R152: the site switcher, a form that goes to the chosen site with the range and the tab kept. The
+ * button is for pages without script; with script a change submits the form.
+ */
+export function renderSiteSwitcher(
+  site: string,
+  sites: readonly string[],
+  query: OkQuery,
+  tab: TabName,
+): SafeHtml {
+  const kept = [
+    ...rangeParams(query),
+    ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`]),
+    ...(query.measure === DEFAULT_MEASURE ? [] : [`measure=${query.measure}`]),
+  ];
+  return html`<form class="switcher" method="get" action="${sitePath(site)}">
+${kept.map((param) => {
+  const [name = "", value = ""] = param.split("=");
+  return html`<input type="hidden" name="${name}" value="${value}">
+`;
+})}<select name="site" aria-label="Site">
+${sites.map(
+  (s) => html`<option value="${s}"${s === site ? html` selected` : null}>${s}</option>
+`,
+)}</select>
+<button type="submit">Show</button>
+</form>`;
+}
+
 /**
  * R31, R70, R72, R76: earlier and later links around a form that sets a named range, and a form
  * for custom dates in a disclosure. Both forms keep the tab and the measure and drop the end day.
@@ -236,13 +279,14 @@ export function renderRangeNav(
   tab: TabName,
   now: Date,
   earliest: Date | null,
+  presets = false,
 ): SafeHtml {
   const hidden = hiddenFields(query, tab);
   const ending = query.end !== undefined;
   const chosen = query.range === "custom";
   return html`<div class="range-control">
 <nav aria-label="Range">
-${renderStep("earlier", path, query, tab, now, earliest)}<form method="get" action="${path}">
+${renderStep("earlier", path, query, tab, now, earliest)}${presets ? renderPresets(path, query, tab) : null}<form method="get" action="${path}">
 ${hidden}<select name="range" aria-label="Range">
 <option value="" disabled hidden${chosen ? html` selected` : null}>Custom</option>
 ${RANGE_LINKS.map(

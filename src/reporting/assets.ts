@@ -79,8 +79,22 @@ em.own { font-style: italic; }
 body > header { background: var(--card); border-bottom: 1px solid var(--line); }
 body > header, body > footer { --edge: max(var(--gutter), calc((100% - 1120px) / 2 + var(--gutter))); }
 body > header { padding: 0 var(--edge); }
-body > header a { gap: 8px; font-size: 16px; font-weight: 600; text-decoration: none; }
-body > header a > svg { flex: none; }
+body > header > a:first-child { gap: 8px; font-size: 16px; font-weight: 600; text-decoration: none; }
+body > header > a:first-child > svg { flex: none; }
+/* R152: the site page's header is one row from 700 px: mark, switcher, range; below it the range takes a second row. */
+.site-header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
+.site-header .range-control { display: contents; }
+.site-header nav[aria-label="Range"] { order: 1; flex: 1 1 100%; margin: 0 0 8px; }
+.site-header .switcher { flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 160px; max-width: 360px; }
+.site-header .switcher select { flex: 1 1 0; min-width: 0; }
+.site-header .range-control details { order: 2; flex: 1 1 100%; }
+.site-header .range-control summary { margin: 0; }
+.presets { display: none; }
+/* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. No weight changes, so no option moves when another is chosen. */
+.presets { gap: 2px; padding: 2px; background: var(--seg); border-radius: 10px; }
+.presets a { padding: 0 12px; border-radius: 8px; text-decoration: none; white-space: nowrap; }
+.presets a:hover { background: var(--hover); }
+.presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); }
 .mark { color: var(--accent); }
 body > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; margin-top: auto; padding: 16px var(--edge); background: var(--card); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
 body > footer p { margin: 0; }
@@ -115,18 +129,6 @@ select { min-height: var(--target); padding: 0 12px; background: var(--card); co
 input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
 button:hover { background: var(--hover); }
-nav[aria-label="Breadcrumb"] { display: flex; flex-wrap: wrap; align-items: center; margin: 0 0 4px -12px; }
-nav[aria-label="Breadcrumb"] .crumb { display: inline-flex; align-items: center; min-width: 0; min-height: var(--target); padding: 0 12px; font-size: 13px; font-weight: 600; }
-nav[aria-label="Breadcrumb"] .sep { color: var(--muted); font-size: 13px; }
-nav[aria-label="Breadcrumb"] a { padding: 0 12px; font-size: 13px; text-decoration: none; }
-nav[aria-label="Breadcrumb"] a:hover { background: var(--hover); }
-/* The status line is a box no taller than its text. */
-.status-line { display: flex; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--text); font-size: 14px; }
-.status-line > a, .status-line > span { display: block; box-sizing: border-box; flex: 1; align-self: stretch; padding: 10px 16px; text-decoration: none; }
-.status-line > a { min-height: var(--target); }
-.status-line > span { min-height: 0; }
-.status-line > a:hover { background: var(--hover); border-radius: 13px; }
-.status-line .state { margin-right: 8px; vertical-align: -1px; }
 nav[aria-label="Tabs"] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); margin: 8px 0 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
 nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 8px; border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; }
 nav[aria-label="Tabs"] a:hover { background: var(--hover); }
@@ -375,6 +377,12 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   nav[aria-label="Range"] { justify-content: flex-start; }
   nav[aria-label="Range"] form { flex: none; }
   nav[aria-label="Range"] select { flex: none; width: 192px; }
+  .site-header { padding-top: 8px; padding-bottom: 8px; }
+  .site-header nav[aria-label="Range"] { order: 0; flex: none; margin: 0 0 0 auto; }
+  .site-header nav[aria-label="Range"] form { display: none; }
+  .site-header .range-control details { order: 0; flex: none; }
+  .site-header .range-control details form { position: absolute; top: 100%; right: var(--edge); z-index: 1; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  .presets { display: flex; }
   .range-control details label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
   .range-control details button { flex: none; }
   input { width: auto; }
@@ -532,7 +540,7 @@ for (const box of document.querySelectorAll("[data-filter]")) {
   });
 }
 
-for (const select of document.querySelectorAll('nav[aria-label="Range"] form select')) {
+for (const select of document.querySelectorAll('nav[aria-label="Range"] form select, form.switcher select')) {
   const form = select.form;
   if (typeof form.requestSubmit !== "function") continue;
   for (const button of form.querySelectorAll("button")) button.hidden = true;

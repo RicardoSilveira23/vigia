@@ -7,7 +7,7 @@ import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
 import { renderSitePage } from "./site-page";
 import { buildStatus, renderStatus } from "./status";
-import { renderOverview } from "./traffic";
+import { renderOverview, sitePath } from "./traffic";
 
 export interface HandlerDeps {
   readonly sites: readonly string[];
@@ -34,6 +34,7 @@ interface Page {
   readonly body: string;
   readonly type: "html" | "text" | "css" | "js" | "svg";
   readonly allow?: string;
+  readonly location?: string;
 }
 
 // R53: set in one place, on every response, whatever made it.
@@ -58,18 +59,56 @@ function toResponse(page: Page, head: boolean): Response {
   headers.set("Content-Type", CONTENT_TYPES[page.type]);
   headers.set("Content-Length", String(new TextEncoder().encode(page.body).length));
   if (page.allow !== undefined) headers.set("Allow", page.allow);
+  if (page.location !== undefined) headers.set("Location", page.location);
   return new Response(head ? null : page.body, { status: page.status, headers });
 }
 
-function htmlPage(status: number, title: string, main: SafeHtml, script = false): Page {
-  return { status, type: "html", body: renderPage(title, main, { script }).toString() };
+function htmlPage(
+  status: number,
+  title: string,
+  main: SafeHtml,
+  script = false,
+  header?: SafeHtml,
+): Page {
+  return {
+    status,
+    type: "html",
+    body: renderPage(
+      title,
+      main,
+      header === undefined ? { script } : { script, header },
+    ).toString(),
+  };
 }
 
 function viewPage(
   title: string,
-  view: { readonly main: SafeHtml; readonly script: boolean },
+  view: { readonly main: SafeHtml; readonly script: boolean; readonly header?: SafeHtml },
 ): Page {
-  return htmlPage(200, title, view.main, view.script);
+  return htmlPage(200, title, view.main, view.script, view.header);
+}
+
+/** A 302 to `location`, a path with a query; the body names nothing from the request. */
+function redirect(location: string): Page {
+  return { status: 302, type: "text", body: "Found", location };
+}
+
+/** The address with one parameter set (`value`) or removed (null); the other parameters keep their order. */
+function withParameter(url: URL, name: string, value: string | null): string {
+  const params = new URLSearchParams(url.searchParams);
+  if (value === null) params.delete(name);
+  else params.set(name, value);
+  const query = params.toString();
+  return `${url.pathname}${query === "" ? "" : `?${query}`}`;
+}
+
+/** R151: the Visitors tab is gone; its address leads to Traffic with every other parameter kept. */
+function visitorsRedirect(url: URL): Page | null {
+  // Exactly one `tab` and it is `visitors`; a repeated `tab` stays a 400 (R54).
+  const tabs = url.searchParams.getAll("tab");
+  return tabs.length === 1 && tabs[0] === "visitors"
+    ? redirect(withParameter(url, "tab", "traffic"))
+    : null;
 }
 
 function generic(status: number, title: string, message: string): Page {
@@ -92,6 +131,8 @@ function queryOf(url: URL, now: Date, page: (query: Extract<Query, { ok: true }>
 }
 
 function overview(deps: HandlerDeps, url: URL): Page {
+  const moved = visitorsRedirect(url);
+  if (moved !== null) return moved;
   return queryOf(url, deps.clock.now(), (query) => {
     const view = renderOverview(deps.store, deps.sites, query, deps.clock.now());
     return viewPage("All sites", view);
@@ -102,8 +143,26 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   // An unknown site is answered before the parameters are looked at (R54).
   if (!deps.sites.includes(host))
     return generic(404, "Not found", "There is nothing at this address.");
+  const moved = visitorsRedirect(url);
+  if (moved !== null) return moved;
+  // R152: the site switcher sends `site`; a configured site is followed, with the rest kept and no path.
+  const chosen = url.searchParams.get("site");
+  if (chosen !== null && deps.sites.includes(chosen)) {
+    const params = new URLSearchParams(url.searchParams);
+    params.delete("site");
+    params.delete("page");
+    const query = params.toString();
+    return redirect(`${sitePath(chosen)}${query === "" ? "" : `?${query}`}`);
+  }
   return queryOf(url, deps.clock.now(), (query) => {
-    const view = renderSitePage(deps.store, host, query, deps.clock.now(), deps.watchedPaths ?? []);
+    const view = renderSitePage(
+      deps.store,
+      host,
+      query,
+      deps.clock.now(),
+      deps.watchedPaths ?? [],
+      deps.sites,
+    );
     return viewPage(view.title, view);
   });
 }
