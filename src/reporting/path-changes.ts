@@ -18,7 +18,7 @@ import {
 import { type ChangeValue, changeText, changeValue } from "./series";
 
 /** Rows of the overview section. */
-export const SHOWN_CHANGES = 3;
+export const SHOWN_CHANGES = 5;
 
 export interface PathSum {
   readonly path: string;

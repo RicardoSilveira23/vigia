@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { DAY_MS } from "../collection/window";
 import { largestChanges, pathChangeText } from "./path-changes";
 import { seedBreakdown } from "./seed";
 import { formatNumber } from "./series";
@@ -98,54 +99,98 @@ function pageRows(markup: string): string[][] {
 }
 
 describe("the pages that changed most", () => {
-  test("R62: the overview lists the three paths whose page views changed most, with site, figure and change, linking to the path view", async () => {
+  test("R156: the overview lists the five paths whose page views changed most, with page, site, figure and change, linking to the path view", async () => {
     seedBoth(
       SITE,
       [
-        { value: "/triple", perDay: 10 },
-        { value: "/half", perDay: 60 },
+        { value: "/a", perDay: 10 },
+        { value: "/b", perDay: 60 },
+        { value: "/c", perDay: 5 },
+        { value: "/d", perDay: 4 },
+        { value: "/e", perDay: 2 },
+        { value: "/f", perDay: 1 },
         { value: "/flat", perDay: 5 },
-        { value: "/small", perDay: 1 },
       ],
       [
-        { value: "/triple", perDay: 30 },
-        { value: "/half", perDay: 30 },
+        { value: "/a", perDay: 30 },
+        { value: "/b", perDay: 30 },
+        { value: "/c", perDay: 10 },
+        { value: "/d", perDay: 6 },
+        { value: "/e", perDay: 3 },
+        { value: "/f", perDay: 2 },
         { value: "/flat", perDay: 5 },
-        { value: "/small", perDay: 2 },
       ],
     );
-    seedBoth(OTHER, [{ value: "/x", perDay: 3 }], [{ value: "/x", perDay: 4 }]);
     const { response, body } = await overview();
     expect(response.status).toBe(200);
-    // Largest absolute difference first; the two smallest tie, and the larger figure goes first.
-    expect(changeRows(section(body))).toEqual([
-      {
-        path: "/half",
-        site: SITE,
-        views: String(30 * DAYS),
-        change: "↘ -50%",
-        href: `/site/${SITE}?page=%2Fhalf`,
-      },
-      {
-        path: "/triple",
-        site: SITE,
-        views: String(30 * DAYS),
-        change: "↗ +200%",
-        href: `/site/${SITE}?page=%2Ftriple`,
-      },
-      {
-        path: "/x",
-        site: OTHER,
-        views: String(4 * DAYS),
-        change: "↗ +33%",
-        href: `/site/${OTHER}?page=%2Fx`,
-      },
-    ]);
-    expect(section(body)).toContain("<h2>Largest changes in pages</h2>");
+    // Largest absolute difference first. /e and /f both change by 28 page views a day apart from
+    // the figure: the tie goes to the larger page views, so /e is listed and /f is cut.
+    const rows = changeRows(section(body));
+    expect(rows.map((r) => r.path)).toEqual(["/b", "/a", "/c", "/d", "/e"]);
+    expect(rows[0]).toEqual({
+      path: "/b",
+      site: SITE,
+      views: formatNumber(30 * DAYS),
+      change: "↘ -50%",
+      href: `/site/${SITE}?page=%2Fb`,
+    });
+    expect(rows[1]?.change).toBe("↗ +200%");
+    expect(section(body)).toContain("<h2>Pages that changed most</h2>");
     // Under the site rows.
     expect(body.indexOf('<section id="sites">')).toBeLessThan(
       body.indexOf('<section id="path-changes">'),
     );
+  });
+
+  test("R156: a page with 49 page views in the range and the one before is left out, one with 50 is listed", async () => {
+    const week = (from: Date) => new Date(from.getTime() + 7 * DAY_MS);
+    // /edge49 has 49 page views in the range and 14 before; /edge50 has 50 and 20.
+    seed(OTHER, "path", BEFORE, week(BEFORE), [
+      { value: "/edge49", perDay: 2 },
+      { value: "/anchor", perDay: 1 },
+    ]);
+    seed(OTHER, "path", START, week(START), [
+      { value: "/edge49", perDay: 7 },
+      { value: "/anchor", perDay: 1 },
+    ]);
+    seed(SITE, "path", BEFORE, new Date(BEFORE.getTime() + 5 * DAY_MS), [
+      { value: "/edge50", perDay: 4 },
+    ]);
+    seed(SITE, "path", START, new Date(START.getTime() + 5 * DAY_MS), [
+      { value: "/edge50", perDay: 10 },
+    ]);
+    const rows = changeRows(section((await overview()).body));
+    expect(rows.map((r) => [r.path, r.site, r.views])).toEqual([["/edge50", SITE, "50 (partial)"]]);
+  });
+
+  test("R156: when pages changed but none reached 50 page views, the section says so", async () => {
+    const week = (from: Date) => new Date(from.getTime() + 7 * DAY_MS);
+    seed(SITE, "path", BEFORE, week(BEFORE), [{ value: "/small", perDay: 2 }]);
+    seed(SITE, "path", START, week(START), [{ value: "/small", perDay: 3 }]);
+    const text = section((await overview()).body);
+    expect(text).toContain("No page reached 50 page views in either range.");
+    expect(text).not.toContain("changed between the two ranges");
+    expect(text).not.toContain("<li>");
+  });
+
+  test("R156: a page with 50 page views before and fewer now is listed", async () => {
+    const end = (from: Date) => new Date(from.getTime() + 5 * DAY_MS);
+    seed(SITE, "path", BEFORE, end(BEFORE), [{ value: "/shrunk", perDay: 10 }]);
+    seed(SITE, "path", START, end(START), [{ value: "/shrunk", perDay: 1 }]);
+    const rows = changeRows(section((await overview()).body));
+    expect(rows.map((r) => [r.path, r.views, r.change])).toEqual([
+      ["/shrunk", "5 (partial)", "↘ -90% (partial)"],
+    ]);
+  });
+
+  test("R156: the list runs over all sites", async () => {
+    seedBoth(SITE, [{ value: "/one", perDay: 2 }], [{ value: "/one", perDay: 4 }]);
+    seedBoth(OTHER, [{ value: "/two", perDay: 3 }], [{ value: "/two", perDay: 9 }]);
+    const rows = changeRows(section((await overview()).body));
+    expect(rows.map((r) => [r.path, r.site, r.href])).toEqual([
+      ["/two", OTHER, `/site/${OTHER}?page=%2Ftwo`],
+      ["/one", SITE, `/site/${SITE}?page=%2Fone`],
+    ]);
   });
 
   test("R62: with no preceding range or no path data the section is one line", async () => {

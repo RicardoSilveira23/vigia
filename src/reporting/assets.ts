@@ -203,7 +203,11 @@ main > a.banner { margin-top: 16px; }
 .sites { margin: 8px 0 0; padding: 0; list-style: none; }
 .sites li + li { margin-top: 8px; }
 .site-head { display: none; }
-.site-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 96px; grid-template-areas: "name name status" "visits change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
+.num { white-space: nowrap; }
+.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.total { display: grid; align-content: start; gap: 4px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.total .t-figure { font-size: 20px; font-weight: 600; line-height: 1.25; }
+.site-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "visits change"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
 .site-row:hover { background: var(--hover); }
 .site-row .c-name { grid-area: name; font-weight: 600; }
 .site-row .c-status { grid-area: status; display: flex; align-items: center; gap: 8px; font-size: 13px; }
@@ -216,7 +220,6 @@ main > a.banner { margin-top: 16px; }
 .chg-pos { color: var(--pos); }
 .chg-neg { color: var(--neg); }
 .chg-flat, .chg-word { color: var(--muted); }
-.c-pv, .c-req, .c-err, .c-lcp { display: none; }
 .changes { margin: 8px 0 0; padding: 0; list-style: none; }
 .changes li + li { margin-top: 8px; }
 .change-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "path path" "site site" "views delta"; align-items: center; gap: 4px 12px; width: 100%; min-height: 44px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
@@ -354,6 +357,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 
 @media (max-width: 699px) {
   svg.row-trend { display: none; }
+  .site-row .c-series, .site-row .c-status, .site-head { display: none; }
   .range-control details form { flex-wrap: nowrap; }
   .range-control details label { flex: 1 1 0; min-width: 0; }
   .range-control details button { flex: none; }
@@ -373,6 +377,11 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .ranked .stack td::before, .tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
 }
 @media (min-width: 700px) {
+  .totals { gap: 12px; }
+  .site-row, .site-head { display: grid; grid-template-columns: 124px minmax(0, 1fr) 96px 128px 92px; grid-template-areas: none; align-items: center; gap: 0 12px; }
+  .site-head { margin-bottom: 4px; padding: 0 17px; color: var(--muted); font-size: 13px; }
+  .site-row .c-name, .site-row .c-status, .site-row .c-visits, .site-row .c-change, .site-row .c-series { grid-area: auto; grid-row: auto; }
+  .c-visits, .c-change { text-align: right; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   nav[aria-label="Range"] { justify-content: flex-start; }
   nav[aria-label="Range"] form { flex: none; }
@@ -391,13 +400,6 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 @media (min-width: 1000px) {
   .change-row { grid-template-columns: minmax(0, 1fr) 160px 210px 250px; grid-template-areas: "path site views delta"; gap: 0 12px; }
   .change-row .c-views, .change-row .c-change { text-align: right; }
-  .site-row, .site-head { display: grid; grid-template-columns: minmax(0, 1fr) 116px 112px 76px 96px 80px 84px 64px 56px; grid-template-areas: none; align-items: center; gap: 0 12px; }
-  .site-head { margin-bottom: 4px; padding: 0 17px; color: var(--muted); font-size: 13px; }
-  .site-row .c-name, .site-row .c-status, .site-row .c-visits, .site-row .c-change, .site-row .c-series { grid-area: auto; grid-row: auto; }
-  .site-row .c-pv, .site-row .c-req, .site-row .c-err, .site-row .c-lcp { display: block; }
-  .site-head .c-pv, .site-head .c-req, .site-head .c-err, .site-head .c-lcp { display: block; }
-  .c-visits, .c-pv, .c-req, .c-err, .c-lcp { text-align: right; }
-  .site-row .prev { display: block; }
   svg.spark[role="img"] { width: 120px; }
   .tile svg.spark[role="img"] { width: 100%; }
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }

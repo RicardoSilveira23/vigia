@@ -422,9 +422,13 @@ export const TERMS = {
 
   // Section headings and column heads.
   traffic: { name: "Traffic", explanation: "How many people read your site, and when." },
+  allSitesTotal: {
+    name: "All sites together",
+    explanation: "Visits and page views added up over every site Vigia watches.",
+  },
   sites: { name: "Sites", explanation: "Every site Vigia watches, one row each." },
   largestChanges: {
-    name: "Largest changes in pages",
+    name: "Pages that changed most",
     explanation: "The pages whose page views changed most against the period before.",
   },
   checks: {
