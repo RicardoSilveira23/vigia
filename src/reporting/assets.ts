@@ -300,7 +300,7 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 a.top-row:hover { background: var(--hover); }
 .top-row .c-series { display: none; }
 .top-row .c-views, .share-row .c-views { font-weight: 600; text-align: right; }
-.list-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .list-card { position: relative; }
 .share-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px 36px; align-items: center; gap: 8px; min-height: 40px; }
 .share-name { position: relative; display: block; min-width: 0; }
@@ -324,8 +324,24 @@ a.top-row:hover { background: var(--hover); }
 .hc.s5 { background: var(--hours5); }
 .hours-axis { display: flex; justify-content: space-between; padding: 8px 0; color: var(--muted); font-size: 12px; }
 .axis-wide { display: none; }
+.traffic-lists .card.share-card { display: flex; flex-direction: column; gap: 10px; padding-bottom: 12px; }
+.traffic-lists .share-card .card-head { padding-bottom: 0; }
+.share-bar { display: flex; gap: 2px; height: 10px; overflow: hidden; border-radius: 5px; }
+.share-bar > div { flex-basis: 0; min-width: 0; }
+.share-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; color: var(--text); font-size: 13px; list-style: none; }
+.share-legend li { display: flex; align-items: center; gap: 6px; }
+.sw { flex: none; width: 9px; height: 9px; border-radius: 2px; }
+.sh1 { background: var(--share1); }
+.sh2 { background: var(--share2); }
+.sh3 { background: var(--share3); }
+.sh4 { background: var(--share4); }
+.sh5 { background: var(--share5); }
+${Array.from({ length: 100 }, (_, i) => `.fg${i + 1} { flex-grow: ${i + 1}; }`).join("\n")}
 ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join("\n")}
 @media (min-width: 700px) {
+  .traffic-lists .card.share-card { gap: 12px; padding-bottom: 16px; }
+  .share-legend { gap: 6px 16px; }
+  .sw { width: 10px; height: 10px; border-radius: 3px; }
   .traffic-lists .card { padding: 16px 20px 8px; }
   .traffic-lists .card-head { padding-bottom: 8px; }
   .all-long { display: inline; }

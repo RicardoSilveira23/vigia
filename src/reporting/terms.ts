@@ -641,3 +641,18 @@ export function codeLabel(kind: "status-class" | "cache-status", code: string): 
   if (key === undefined) return code;
   return kind === "status-class" && code === "other" ? plain(key) : withTerm(key);
 }
+
+/** R163: a device class as the edge data stores it, in words; a value with no entry shows as stored. */
+const DEVICE_WORDS: Readonly<Record<string, string>> = {
+  desktop: "Desktop",
+  mobile: "Phone",
+  tablet: "Tablet",
+  other: "Other",
+  unknown: "Other",
+  "(none)": "Other",
+  "": "Other",
+};
+
+export function deviceWord(stored: string): string {
+  return Object.hasOwn(DEVICE_WORDS, stored) ? (DEVICE_WORDS[stored] ?? stored) : stored;
+}
