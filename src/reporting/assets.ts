@@ -251,16 +251,20 @@ main > a.banner, main > section#banners { margin-top: 16px; }
 #banners details { margin-top: 8px; }
 #banners summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; cursor: pointer; }
 #banners summary:hover { background: var(--hover); }
-.sites { margin: 0; padding: 0; list-style: none; }
-.site-head { display: none; }
+.sites, .changes { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; margin: 0; padding: 0; list-style: none; }
+/* R171: the rows of a list share its column tracks, so a figure that outgrows its floor moves the column in every row. */
+.sites > li, .changes > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.sites > .site-head { display: none; }
 .num { white-space: nowrap; }
+/* R170, R171: a count is never broken; the figure columns below are auto tracks with a floor, so a long number widens its column and the name column, which can shrink, takes the loss. */
+.c-visits, .c-views, .c-change, .c-share, .t-figure, .m-value, .big, .hl-num { white-space: nowrap; }
 /* R154: visits and page views summed over all sites; two small cards on a phone, a line beside the title from 700 px. */
 .totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; margin: 0; padding: 0; list-style: none; }
 .total { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .t-line { display: flex; flex-direction: column; align-items: flex-start; }
 .totals .t-figure { font-size: 20px; font-weight: 600; line-height: 1.25; }
 /* R155: one site, one row of its card: state shape, name, trend, visits, change. */
-.site-row, .change-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
+.site-row, .change-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
 a.site-row:hover, a.change-row:hover { background: var(--hover); }
 .site-row .c-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -273,7 +277,6 @@ a.site-row:hover, a.change-row:hover { background: var(--hover); }
 .chg-pos { color: var(--pos); }
 .chg-neg { color: var(--neg); }
 .chg-flat, .chg-word { color: var(--muted); }
-.changes { margin: 0; padding: 0; list-style: none; }
 .change-row { padding: 4px 0; }
 .change-row .c-path { display: contents; }
 .change-row .c-path .trunc { grid-area: path; }
@@ -296,13 +299,16 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 .all-link { color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; gap: 4px; }
 .all-link:hover { text-decoration: underline; }
 .all-long { display: none; }
-.top-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
+.top-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
 a.top-row:hover { background: var(--hover); }
 .top-row .c-series { display: none; }
 .top-row .c-views, .share-row .c-views { font-weight: 600; text-align: right; }
+.card:has(> .top-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; }
+.card:has(> .share-row) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(36px, auto); column-gap: 8px; }
+.card:has(> .top-row) > :not(.top-row), .card:has(> .share-row) > :not(.share-row) { grid-column: 1 / -1; }
 .list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
 .list-card { position: relative; }
-.share-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px 36px; align-items: center; gap: 8px; min-height: 40px; }
+.share-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 8px; min-height: 40px; }
 .share-name { position: relative; display: block; min-width: 0; }
 .share-name i { position: absolute; top: 4px; bottom: 4px; left: 0; background: var(--soft); border-radius: 6px; }
 .share-name .trunc { position: relative; display: block; padding: 6px 8px; }
@@ -346,9 +352,10 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .traffic-lists .card-head { padding-bottom: 8px; }
   .all-long { display: inline; }
   .all-link { font-size: 14px; }
-  .top-row { grid-template-columns: minmax(0, 1fr) 96px 80px 64px; }
+  .card:has(> .top-row) { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
   .top-row .c-series { display: block; }
-  .share-row { grid-template-columns: minmax(0, 1fr) 64px 40px; gap: 12px; }
+  .card:has(> .share-row) { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(40px, auto); column-gap: 12px; }
+  .share-row { gap: 12px; }
   .share-name .trunc { padding: 6px 10px; }
   .all-list > summary { top: 16px; right: 20px; }
   .hours .card-head p.busiest { flex: 0 1 auto; }
@@ -569,16 +576,21 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-spark { display: block; width: 100%; height: 70px; }
 .hl-limit { fill: none; stroke: var(--warn); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .hl-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.hl-row { display: grid; grid-template-columns: minmax(0, 1fr) 64px; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); }
+.hl-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, auto); column-gap: 12px; }
+.hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(88px, auto)); }
+.hl-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); }
 .hl-row > .hl-num { font-weight: 600; text-align: right; }
 .hl-stack { display: flex; flex-direction: column; min-width: 0; }
 .hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
-.hl-wrow { grid-template-columns: minmax(0, 1fr) repeat(4, 88px); }
-.hl-wrow > span:not(:first-child) { text-align: right; }
+.hl-wrow > span:not(:first-child) { text-align: right; white-space: nowrap; }
+.hl-cap > span { white-space: nowrap; }
+/* A header never widens a column: it is cut with an ellipsis when its figure column is the narrower. */
+.hl-cap > span:not(:first-child) { contain: inline-size; overflow: hidden; text-overflow: ellipsis; }
 .hl-cap { min-height: 32px; border-top: 0; color: var(--muted); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
 @media (width < 700px) {
-  .hl-wrow { grid-template-columns: minmax(0, 1fr) repeat(4, 56px); gap: 6px; font-size: 13px; }
+  .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(56px, auto)); column-gap: 6px; font-size: 13px; }
+  .hl-wrow { gap: 6px; }
   .hl-cap { letter-spacing: 0; }
 }
 @media (max-width: 699px) {
@@ -604,7 +616,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .site-header + main { padding-top: 70px; }
   .site-head + li > .site-row { border-top: 0; }
   #sites.card { padding-top: 4px; padding-bottom: 4px; }
-  .change-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "path views" "site delta"; gap: 2px 12px; padding: 8px 0; }
+  .changes { grid-template-columns: minmax(0, 1fr) auto; }
+  .change-row { grid-template-areas: "path views" "site delta"; gap: 2px 12px; padding: 8px 0; }
   .card-head p, .against { display: none; }
   .hours .card-head p.busiest { display: block; }
   body > footer { flex-direction: column; gap: 6px; }
@@ -659,8 +672,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .look-title { margin-right: 0; }
   #sites.card { padding: 8px 20px 4px; }
   #path-changes.card { padding: 16px 20px 4px; }
-  .site-row, .site-head, .change-row { grid-template-columns: minmax(0, 1fr) 96px 80px 64px; }
-  .site-head { display: grid; align-items: center; gap: 12px; min-height: 36px; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
+  .sites, .changes { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
+  .sites > .site-head { display: grid; align-items: center; gap: 12px; min-height: 36px; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
   .site-row .c-series, .change-row .c-series { display: block; }
   .change-row { grid-template-areas: none; gap: 12px; padding: 4px 0; }
   .change-row .c-path { display: flex; flex-direction: column; min-width: 0; }
@@ -690,18 +703,23 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .segmented { display: flex; }
 .card.pages { padding: 8px 16px 4px; }
-.page-rows { margin: 0; padding: 0; list-style: none; }
-.page-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 64px; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
+.card.pages { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; }
+.card.pages > :not(.page-cap):not(.page-rows) { grid-column: 1 / -1; }
+.page-rows { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
+.page-rows > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.page-rows > li[hidden], .sites > li[hidden], .changes > li[hidden] { display: none; }
+.page-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
 a.page-row:hover { background: var(--hover); }
 .page-row .c-series, .page-row .c-share { display: none; }
 .page-row .c-rank { color: var(--muted); font-size: 13px; }
 .page-rows .c-views { font-weight: 600; text-align: right; }
 .page-row .c-share { color: var(--muted); font-size: 13px; text-align: right; }
 .marks { display: block; color: var(--muted); font-size: 12px; font-weight: 400; white-space: nowrap; }
+.page-cap > span { white-space: nowrap; }
 .page-cap { min-height: 36px; border-top: 0; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
 .page-cap .c-views, .page-cap .c-share, .page-cap .c-change { text-align: right; }
 .page-rest { display: none; }
-.more-toggle:checked ~ .page-rest { display: block; }
+.more-toggle:checked ~ .page-rest { display: grid; }
 .more-row { display: flex; align-items: center; width: 100%; min-height: 44px; border-top: 1px solid var(--row); color: var(--muted); cursor: pointer; }
 .more-row:hover { background: var(--hover); }
 .more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -737,7 +755,7 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 .path-note { margin: 16px 0 0; }
 @media (min-width: 700px) {
   .card.pages { padding: 8px 20px 4px; }
-  .page-row { grid-template-columns: 28px minmax(0, 1fr) 96px 80px 52px 64px; }
+  .card.pages { grid-template-columns: 28px minmax(0, 1fr) 96px minmax(80px, auto) minmax(52px, auto) minmax(64px, auto); }
   .page-row .c-series, .page-row .c-share { display: block; }
 }
 /* The collection status page: one column of cards, 880 px wide, each fact and row on the same grid as the board. */

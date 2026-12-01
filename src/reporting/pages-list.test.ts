@@ -130,7 +130,7 @@ describe("the Pages list", () => {
       '<label class="more-row" for="more-pages"><span class="when-closed">Show 15 more pages</span><span class="when-open">Show fewer</span></label>',
     );
     // The control is the board's one full-width row at the bottom: closed it names the rest, checked it offers to close.
-    expect(CSS).toContain(".more-toggle:checked ~ .page-rest { display: block; }");
+    expect(CSS).toContain(".more-toggle:checked ~ .page-rest { display: grid; }");
     expect(CSS).toContain(".more-toggle:checked ~ .more-row .when-open { display: inline; }");
     expect(after.indexOf('<label class="more-row"')).toBeGreaterThan(after.indexOf("</ol>"));
     // Keyboard focus on the hidden checkbox rings the label row.
@@ -148,6 +148,12 @@ describe("the Pages list", () => {
     fx = fixture();
     seedPages(Array.from({ length: 11 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
     expect(list(await pages())).toContain("Show 1 more page<");
+  });
+
+  test("R165: a row the filter hides takes no space, though the rows are grids", () => {
+    // The script sets `hidden` on the list items; a display rule on them would otherwise beat it.
+    expect(CSS).toMatch(/\.page-rows > li \{ display: grid;/);
+    expect(CSS).toMatch(/\.page-rows > li\[hidden\][^{]*\{ display: none; \}/);
   });
 
   test("R165: the filter is made by the script; without it no field is served and the whole list opens", async () => {
