@@ -74,8 +74,8 @@ describe("routes", () => {
 });
 
 describe("query rules", () => {
-  test("R54: tab is one of four names, absent means traffic, anything else or a repeat is named", () => {
-    for (const tab of ["traffic", "pages", "visitors", "health"] as const) {
+  test("R54: tab is one of three names, absent means traffic, anything else or a repeat is named", () => {
+    for (const tab of ["traffic", "pages", "health"] as const) {
       expect(q(`tab=${tab}`)).toEqual({
         ok: true,
         range: "30d",

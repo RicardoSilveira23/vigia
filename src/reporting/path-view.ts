@@ -3,6 +3,7 @@
 import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay, floorHour } from "../collection/window";
 import { dayWindow, renderCoverage } from "./breakdowns";
+import { renderChange } from "./change-mark";
 import {
   lineItems,
   renderChartCard,
@@ -14,17 +15,15 @@ import {
 import { timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
-import { pathChangeText } from "./path-changes";
+import { pathChangeValue } from "./path-changes";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, ValueDay } from "./read-store";
 import {
   bucketKeys,
-  changeClass,
   finishedCount,
   formatNumber,
   formatPointWith,
   labelOf,
-  markChange,
   NO_DATA,
   NOT_LISTED,
   type Point,
@@ -99,18 +98,16 @@ function figureOf(sum: Sum, partial: boolean): { readonly number: string; readon
 }
 
 /** R68: the change of the path's sum against the preceding window of as many days. */
-function changeOf(
-  now: Sum,
-  before: Sum,
-  partial: boolean,
-): { readonly text: string; readonly mark: boolean } {
-  if (before.complete === 0) return { text: "no earlier data", mark: false };
-  if (now.complete === 0) return { text: NO_DATA, mark: false };
-  if (now.listed === 0 && before.listed === 0) return { text: NOT_LISTED, mark: false };
+function changeOf(now: Sum, before: Sum, partial: boolean): SafeHtml {
+  if (before.complete === 0) return renderChange("no earlier data");
+  if (now.complete === 0) return renderChange(NO_DATA);
+  if (now.listed === 0 && before.listed === 0) return renderChange(NOT_LISTED);
   // The same words as the Pages list and the overview: a path not listed before is new, one not
   // listed now has dropped to zero.
-  const text = pathChangeText(now.total, before.total);
-  return { text: markChange(text, now.sampled || before.sampled, partial), mark: true };
+  return renderChange(pathChangeValue(now.total, before.total), {
+    estimate: now.sampled || before.sampled,
+    partial,
+  });
 }
 
 /**
@@ -195,7 +192,7 @@ function renderTile(
   return html`<li><div class="tile">
 <span class="t-label">${label}</span>
 <span class="t-figure"><span class="t-num">${figure.number}</span>${marks(figure.marks)}</span>
-<span class="t-change ${changeClass(change?.text ?? "", change === null)}"><span class="visually-hidden">${plain("change")}: </span>${change === null ? "no preceding range" : change.text}</span>
+<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${change ?? renderChange("no preceding range")}</span>
 ${earlier === null || before === null || before.complete === 0 ? null : html`<span class="t-prev">vs <span class="t-num">${earlier.number}</span>${marks(earlier.marks)}</span>\n`}</div>
 </li>
 `;

@@ -1,6 +1,6 @@
-// Plain functions: no I/O. Rates one site on five checks over a range (R56 to R59, R82) and lists
-// the checks that need a look. The overview list, and later the site row, status line and Health
-// cards, all read this one result, so they cannot disagree.
+// Plain functions: no I/O. Rates one site on five checks over a range (R56 to R59, R82) and picks each
+// site's worst one for its banner (R153). The banners, the site row and the Health cards all read
+// this one result, so they cannot disagree.
 import { formatDay, formatMoment, timeDay, timeMoment } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import type { State } from "./state-mark";
@@ -46,6 +46,8 @@ export interface Check {
   readonly sentence: string;
   /** The same sentence as markup: a date in it sits in a `time` element (R140). */
   readonly sentenceMarkup: SafeHtml;
+  /** The sentence as a banner writes it, first letter lower-cased, its date still in a `time` element (R140, R153). */
+  readonly bannerMarkup?: SafeHtml;
 }
 
 /** A figure that is not stored (`null`) or that the plan does not provide (`"unavailable"`). */
@@ -93,9 +95,11 @@ function make(
   figure: string,
   sentence: string,
   markup: SafeHtml = html`${sentence}`,
+  bannerMarkup?: SafeHtml,
 ): Check {
   const word = STATE_WORD[rating];
-  return { id, label: LABELS[id], rating, word, figure, sentence, sentenceMarkup: markup };
+  const check = { id, label: LABELS[id], rating, word, figure, sentence, sentenceMarkup: markup };
+  return bannerMarkup === undefined ? check : { ...check, bannerMarkup };
 }
 
 function notMeasured(id: CheckId, reason: string): Check {
@@ -247,6 +251,7 @@ function rateCollection(source: RangeFigures["collection"]): Check {
       hours(source.missing),
       `No data for ${hours(source.missing)}${from}`,
       html`No data for ${hours(source.missing)}${fromMarkup}`,
+      html`no data for ${hours(source.missing)}${fromMarkup}`,
     );
   }
   return make("collection", "good", "none missing", "No collected hour is missing");
@@ -269,16 +274,24 @@ export interface Entry {
   readonly state: State;
 }
 
-/** R56: one entry per check rated warning or bad, bad first, then warning, each group in site order. */
-export function needsLook(
+/** R153: a site's worst check rated warning or bad, bad before warning, the first in the order of the checks on a tie; null when none. */
+export function worstCheck(checks: readonly Check[]): { check: Check; state: State } | null {
+  for (const wanted of ["bad", "warn"] as const) {
+    const check = checks.find((c) => c.rating === wanted);
+    if (check !== undefined) return { check, state: wanted };
+  }
+  return null;
+}
+
+/** R153: one entry per site with a check rated warning or bad, bad first, then warning, each group in site order. */
+export function bannerEntries(
   sites: readonly { readonly site: string; readonly checks: readonly Check[] }[],
 ): readonly Entry[] {
   const entries: Entry[] = [];
   for (const wanted of ["bad", "warn"] as const) {
     for (const { site, checks } of sites) {
-      for (const check of checks) {
-        if (check.rating === wanted) entries.push({ site, check, state: wanted });
-      }
+      const worst = worstCheck(checks);
+      if (worst?.state === wanted) entries.push({ site, ...worst });
     }
   }
   return entries;
@@ -293,7 +306,7 @@ export interface SiteStatus {
   readonly text: string;
 }
 
-/** R60: a site's status from the same checks that feed `needsLook`. */
+/** R60: a site's status from the same checks that feed the banners. */
 export function siteStatus(checks: readonly Check[]): SiteStatus {
   const toCheck = checks.filter((c) => c.rating === "warn" || c.rating === "bad").length;
   let state: State | null = null;

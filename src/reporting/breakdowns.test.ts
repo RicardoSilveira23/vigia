@@ -60,7 +60,10 @@ function rows(markup: string): string[][] {
   const all = [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
     // A path is a link to its view (R32): the cell's text is what the row says.
     [...(m[1] ?? "").replace(/<svg.*?<\/svg>/g, "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(
-      (c) => (c[1] ?? "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"),
+      (c) =>
+        (c[1] ?? "")
+          .replace(/^<a [^>]*>(.*)<\/a>$/, "$1")
+          .replace(/^<span class="chg [^"]*">(.*)<\/span>$/, "$1"),
     ),
   );
   const head = all[0]?.join("|");

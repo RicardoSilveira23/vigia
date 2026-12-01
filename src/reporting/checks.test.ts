@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type Check, needsLook, type RangeFigures, rateChecks, SHOWN_ENTRIES } from "./checks";
+import { bannerEntries, type Check, type RangeFigures, rateChecks, SHOWN_ENTRIES } from "./checks";
 
 const CLEAN: RangeFigures = {
   status: { days: [{ day: "2024-01-01", requests: 1000, serverErrors: 0 }] },
@@ -132,23 +132,28 @@ describe("rating", () => {
       cache: "unavailable",
       collection: { missing: 0, first: null },
     });
-    expect(needsLook([{ site: "example.com", checks }])).toEqual([]);
+    expect(bannerEntries([{ site: "example.com", checks }])).toEqual([]);
   });
 });
 
 describe("listing", () => {
-  test("R56: the entries are bad first, then warning, each group in site order", () => {
+  test("R153: a site yields one entry, its worst check; bad outranks warning, a tie picks the first in Health order", () => {
     const warn = (over: Partial<RangeFigures>) => rateChecks({ ...CLEAN, ...over });
+    // Errors warn, blocked warns: the tie goes to errors, first on Health.
     const a = warn({ blocked: { requests: 1000, blocked: 100 }, status: errorDays(30) });
+    // Blocked warns, errors are bad: bad outranks warning although blocked is not first.
     const b = warn({ status: { days: [{ day: "2024-01-01", requests: 1000, serverErrors: 50 }] } });
-    const entries = needsLook([
+    const c = warn({ blocked: { requests: 1000, blocked: 100 } });
+    const entries = bannerEntries([
       { site: "a.example.com", checks: a },
       { site: "b.example.com", checks: b },
+      { site: "c.example.com", checks: c },
+      { site: "d.example.com", checks: warn({}) },
     ]);
     expect(entries.map((e) => `${e.site} ${e.check.id} ${e.state}`)).toEqual([
       "b.example.com errors bad",
       "a.example.com errors warn",
-      "a.example.com blocked warn",
+      "c.example.com blocked warn",
     ]);
   });
 

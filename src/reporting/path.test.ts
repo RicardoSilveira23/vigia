@@ -40,7 +40,9 @@ function section(markup: string): string {
 function rows(markup: string): string[][] {
   return [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
     [...(m[1] ?? "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((c) =>
-      (c[1] ?? "").replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1"),
+      (c[1] ?? "")
+        .replace(/<time datetime="([^"]*)">[^<]*<\/time>/g, "$1")
+        .replace(/<span class="chg [^"]*">(.*)<\/span>/, "$1"),
     ),
   );
 }
@@ -69,7 +71,7 @@ function hrefs(markup: string): string[] {
 }
 
 describe("a site narrowed to one path", () => {
-  test("R68: with a path the site page shows that path's figures, change and daily series, and a breadcrumb", async () => {
+  test("R68: with a path the site page shows that path's figures, change and daily series, and no breadcrumb", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, DUE, [
       { value: "/a", perDay: 10 },
@@ -81,9 +83,7 @@ describe("a site narrowed to one path", () => {
     ]);
     const { response, body } = await get(`/site/${SITE}?page=/a`);
     expect(response.status).toBe(200);
-    expect(body).toContain(
-      `<nav aria-label="Breadcrumb"><a href="/">All sites</a><span class="sep" aria-hidden="true">/</span><a href="/site/${SITE}">${SITE}</a><span class="sep" aria-hidden="true">/</span><span class="crumb" aria-current="page">/a</span></nav>`,
-    );
+    expect(body).not.toContain("Breadcrumb");
     expect(body).toContain(`<title>${SITE}: /a - Vigia</title>`);
     const view = section(body);
     // 28 days at 10 against 28 days at 5; the browser source holds nothing before.
@@ -91,7 +91,7 @@ describe("a site narrowed to one path", () => {
       {
         label: "Page views counted by Cloudflare",
         figure: "280",
-        change: "+100.0%",
+        change: "↗ +100%",
         prev: "vs 140",
       },
       {
@@ -173,7 +173,7 @@ describe("a site narrowed to one path", () => {
     expect(tiles(view)[0]).toEqual({
       label: "Page views counted by Cloudflare",
       figure: "~112 (estimate)",
-      change: "~0.0% (estimate)",
+      change: "→ ~0% (estimate)",
       prev: "vs ~112 (estimate)",
     });
     expect(body).toContain("Estimates are marked ~ and (estimate).");
@@ -193,7 +193,6 @@ describe("a site narrowed to one path", () => {
     const { response, body } = await get(`/site/${SITE}?page=/nothing`);
     expect(response.status).toBe(200);
     expect(section(body)).toContain("This path has no data. It is not listed on any day");
-    expect(body).toContain('<span class="crumb" aria-current="page">/nothing</span>');
   });
 
   test("R68: with no complete day stored the view says no data and gives no cause about lists", async () => {
@@ -238,7 +237,7 @@ describe("a site narrowed to one path", () => {
     const view = section(body);
     expect(tiles(view)[0]?.figure).toBe("not listed");
     // The figure stays not listed; the change is down to zero from 140, as the Pages list and the overview read it.
-    expect(tiles(view)[0]?.change).toBe("-100.0%");
+    expect(tiles(view)[0]?.change).toBe("↘ -100%");
     expect(tiles(view)[0]?.prev).toBe("vs 140");
     expect(rows(view).find((r) => r[0] === "2024-01-05")?.[1]).toBe("not listed");
   });
@@ -280,7 +279,6 @@ describe("a site narrowed to one path", () => {
       "page=/a&page=/b",
       "page=/a&tab=health",
       "page=/a&tab=pages",
-      "page=/a&tab=visitors",
       "page=/a&measure=views",
       "page=/a&measure=visits",
       `page=/${"a".repeat(1024)}`,
@@ -316,13 +314,11 @@ describe("a site narrowed to one path", () => {
     const { response, body } = await get(`/site/${SITE}?page=${encodeURIComponent(SCRIPTY)}`);
     expect(response.status).toBe(200);
     const escaped = "/&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;";
-    expect(body).toContain(`<span class="crumb" aria-current="page">${escaped}</span>`);
     expect(body).toContain(`<title>${SITE}: ${escaped} - Vigia</title>`);
     expect(body).toContain(`<h2>Page ${escaped}</h2>`);
     expect(body).toContain(
       `<title>Page views counted by Cloudflare per day for ${escaped}</title>`,
     );
-    expect(body).toContain(`name="page" value="${escaped}"`);
     expect(body).not.toContain("<script>alert");
     expect(body.match(/<script[ >]/g)?.length).toBe(1);
   });
@@ -335,17 +331,15 @@ describe("a site narrowed to one path", () => {
     );
     const links = hrefs(body);
     const page = "page=%2Fa%26b";
-    // Earlier and later periods, and the Traffic tab, keep range, end and path.
+    // Earlier and later periods keep range, end and path; the Traffic tab leaves the path.
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-10-02&${page}`);
     expect(links).toContain(`/site/${SITE}?range=90d&${page}`);
-    expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&${page}`);
-    // The site drops the path and keeps the range; the other tabs cannot carry it.
+    // The Traffic tab drops the path and keeps the range; the other tabs cannot carry it.
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31`);
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&tab=pages`);
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&tab=health`);
-    expect(links).toContain("/?range=90d&end=2023-12-31");
-    // Both forms keep the path and drop the end day.
-    expect(body.match(/<input type="hidden" name="page" value="\/a&amp;b">/g)?.length).toBe(2);
+    // The presets keep the path and drop the end day; the site switcher drops the path.
+    expect(links).toContain(`/site/${SITE}?range=7d&${page}`);
   });
 
   test("R68: a path and a range with the range form answers and keeps the path for a custom range", async () => {

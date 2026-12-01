@@ -70,7 +70,8 @@ export const RANGES = ["24h", "7d", "30d", "90d", "12m", "all", "custom"] as con
 export type RangeName = (typeof RANGES)[number];
 export const DEFAULT_RANGE: RangeName = "30d";
 
-export const TABS = ["traffic", "pages", "visitors", "health"] as const;
+/** R151: a site has three tabs; an address that names `visitors` is redirected to Traffic by the handler. */
+export const TABS = ["traffic", "pages", "health"] as const;
 export type TabName = (typeof TABS)[number];
 export const DEFAULT_TAB: TabName = "traffic";
 

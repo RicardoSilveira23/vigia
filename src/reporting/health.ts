@@ -21,7 +21,7 @@ import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { buildPoints, formatNumber, type Point } from "./series";
 import { METRICS, median } from "./speed";
-import { renderStateMark } from "./state-mark";
+import { renderState } from "./state-mark";
 import { plain, type TermKey } from "./terms";
 
 /** A builder's caveat of each check: what its figure is taken over, for its disclosure. */
@@ -199,6 +199,12 @@ function shareOf(check: Check, figures: RangeFigures): number | null {
   return null;
 }
 
+/** R137, R153: the check's share as a count in words, or null when it has no share. */
+export function shareWords(check: Check, figures: RangeFigures): string | null {
+  const share = shareOf(check, figures);
+  return share === null ? null : roundBase(share);
+}
+
 /** The terms a check card shows: its name, its state and whatever its lines name. */
 function termsOf(check: Check, figures: RangeFigures, store: ReportingStore): TermKey[] {
   const state: Record<Check["rating"], TermKey> = {
@@ -236,13 +242,10 @@ function renderCard(
   const series = measured
     ? seriesOf(store, site, range, now, figures, check.id)
     : { points: [], low: null };
-  const state = measured
-    ? renderStateMark(check.rating as "good" | "warn" | "bad", check.word)
-    : html`${check.word}`;
+  const state = renderState(check.rating, check.word);
   const line = secondary(store, check, figures, series, noun);
   const reason = notMeasuredReason(check);
-  const share = shareOf(check, figures);
-  const count = share === null ? null : roundBase(share);
+  const count = shareWords(check, figures);
   return html`<li class="check" id="check-${check.id}">
 <h3>${check.label}</h3>
 <p class="check-state">${state}</p>
