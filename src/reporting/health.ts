@@ -199,6 +199,12 @@ function shareOf(check: Check, figures: RangeFigures): number | null {
   return null;
 }
 
+/** R137, R153: the check's share as a count in words, or null when it has no share. */
+export function shareWords(check: Check, figures: RangeFigures): string | null {
+  const share = shareOf(check, figures);
+  return share === null ? null : roundBase(share);
+}
+
 /** The terms a check card shows: its name, its state and whatever its lines name. */
 function termsOf(check: Check, figures: RangeFigures, store: ReportingStore): TermKey[] {
   const state: Record<Check["rating"], TermKey> = {
@@ -239,8 +245,7 @@ function renderCard(
   const state = renderState(check.rating, check.word);
   const line = secondary(store, check, figures, series, noun);
   const reason = notMeasuredReason(check);
-  const share = shareOf(check, figures);
-  const count = share === null ? null : roundBase(share);
+  const count = shareWords(check, figures);
   return html`<li class="check" id="check-${check.id}">
 <h3>${check.label}</h3>
 <p class="check-state">${state}</p>

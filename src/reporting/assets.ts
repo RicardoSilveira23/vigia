@@ -191,15 +191,15 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
 .looks { margin: 8px 0 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: 8px; }
-.looks a { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; padding: 8px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
-.looks a:hover { background: var(--hover); }
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: var(--target); padding: 8px 16px; background: var(--warnbg); border: 1px solid var(--warnline); border-radius: 14px; text-decoration: none; }
+.banner:hover { border-color: var(--warn); }
+main > a.banner { margin-top: 16px; }
 .look-site { font-weight: 600; }
 .look-text { flex: 1 1 240px; color: var(--muted); }
-#needs-a-look details { margin-top: 8px; }
-#needs-a-look summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; cursor: pointer; }
-#needs-a-look summary:hover { background: var(--hover); }
-#needs-a-look .explain summary { padding: 0; }
-#needs-a-look .calm { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--text); font-size: 14px; }
+#banners details { margin-top: 8px; }
+#banners summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; cursor: pointer; }
+#banners summary:hover { background: var(--hover); }
+#banners .explain summary { padding: 0; }
 .sites { margin: 8px 0 0; padding: 0; list-style: none; }
 .sites li + li { margin-top: 8px; }
 .site-head { display: none; }
@@ -358,7 +358,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .range-control details label { flex: 1 1 0; min-width: 0; }
   .range-control details button { flex: none; }
   .range-control form .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  main > section#needs-a-look, main > section#sites { margin-top: 24px; }
+  main > section#banners, main > section#sites { margin-top: 24px; }
   /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
   section .chart-readout { height: 40px; white-space: normal; }
   /* R111: a list or a figures table with more than two figure columns stacks the extra figures under its label. */
