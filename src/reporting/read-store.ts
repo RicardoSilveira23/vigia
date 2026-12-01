@@ -101,6 +101,10 @@ export interface ReportingStore {
   watchedSeries(site: string, from: string, to: string, keyLength: number): WatchedRow[];
   /** Every pattern with a stored row for the site, on any date, in alphabetical order. */
   watchedPatterns(site: string): string[];
+  /** The requests of each watched path over the complete days from `from` up to, not including, `to`, by status class. */
+  watchedTotals(site: string, from: string, to: string): WatchedTotal[];
+  /** The requests of each rule and action over the complete security days from `from` up to `to`, most first. */
+  securityActionTotals(site: string, from: string, to: string): RuleActionTotal[];
   /** Whether any day of the stored breakdown exists for the site, on any date. */
   hasBreakdown(site: string, name: string): boolean;
   /**
@@ -250,6 +254,22 @@ export interface WatchedRow {
   readonly succeeded: number;
   /** Status classes 4xx and 5xx. */
   readonly failed: number;
+}
+
+/** One watched path's requests over a range, by status class, over its complete days. */
+export interface WatchedTotal {
+  readonly pattern: string;
+  readonly s2xx: number;
+  readonly s3xx: number;
+  readonly s4xx: number;
+  readonly s5xx: number;
+}
+
+/** The requests one rule stopped or challenged over a range, by action. */
+export interface RuleActionTotal {
+  readonly rule: string;
+  readonly action: string;
+  readonly requests: number;
 }
 
 /** The complete security days per bucket, and the requests of every rule in each. */
@@ -595,6 +615,22 @@ SELECT pattern, substr(day, 1, ?4) AS key, COUNT(*) AS days, MAX(sampled) AS sam
   SUM(s2xx + s3xx) AS succeeded, SUM(s4xx + s5xx) AS failed
 FROM watched_counts WHERE site = ?1 AND day >= ?2 AND day < ?3 AND complete = 1
 GROUP BY pattern, key ORDER BY pattern, key
+`;
+
+/** The status classes of each watched path over complete days: `?1` site, `?2` first day, `?3` day after the last. */
+export const WATCHED_TOTALS_SQL = `
+SELECT pattern, SUM(s2xx) AS s2xx, SUM(s3xx) AS s3xx, SUM(s4xx) AS s4xx, SUM(s5xx) AS s5xx
+FROM watched_counts WHERE site = ?1 AND day >= ?2 AND day < ?3 AND complete = 1
+GROUP BY pattern ORDER BY pattern
+`;
+
+/** The requests of each rule and action over the complete security days: `?1` site, `?2` first day, `?3` day after the last. */
+export const SECURITY_ACTIONS_SQL = `
+SELECT r.rule AS rule, r.action AS action, SUM(r.requests) AS requests
+FROM daily_days d
+JOIN security_rules r ON r.site = d.site AND r.day = d.day
+WHERE d.site = ?1 AND d.breakdown = 'security_rule' AND d.day >= ?2 AND d.day < ?3 AND d.complete = 1
+GROUP BY r.rule, r.action ORDER BY requests DESC, r.rule, r.action
 `;
 
 export const WATCHED_PATTERNS_SQL =
@@ -1129,6 +1165,14 @@ export function openReadStore(dataDir: string): ReportingStore {
         failed: number;
       }[];
       return found.map((r) => ({ ...r, sampled: r.sampled === 1 }));
+    },
+
+    watchedTotals(site, from, to) {
+      return db.query(WATCHED_TOTALS_SQL).all(site, from, to) as WatchedTotal[];
+    },
+
+    securityActionTotals(site, from, to) {
+      return db.query(SECURITY_ACTIONS_SQL).all(site, from, to) as RuleActionTotal[];
     },
 
     watchedPatterns(site) {

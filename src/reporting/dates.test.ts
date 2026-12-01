@@ -232,21 +232,19 @@ describe("the lines of a site page", () => {
     expect(count(dates(site), /<time /g)).toBe(4);
   });
 
-  test("R97: a tab with shorter lists says once which complete days they cover", async () => {
+  test("R97 (amended by I6): a tab with shorter lists says once which complete days they cover; Health says nothing, its board has no such line", async () => {
     const line = "Lists cover complete days: 17 Dec 2023 to 13 Jan 2024";
-    for (const tab of ["traffic", "pages", "health"]) {
+    expect(textOf(await get("/site/example.com?range=30d&tab=health"))).not.toContain(
+      "Lists cover",
+    );
+    for (const tab of ["traffic", "pages"]) {
       const body = await get(`/site/example.com?range=30d&tab=${tab}`);
       expect(count(textOf(body), /Lists cover complete days:/g)).toBe(1);
       expect(textOf(body)).toContain(line);
       expect(body).not.toContain("up to, not including");
       // Above the first list: the cards of the Health tab are figures, its first list is Errors.
       // On Traffic the figures come first and the former Visitors lists follow the line.
-      const first =
-        tab === "health"
-          ? '<section id="errors"'
-          : tab === "traffic"
-            ? '<section id="referrers"'
-            : "<section";
+      const first = tab === "traffic" ? '<section id="referrers"' : "<section";
       expect(body.indexOf("Lists cover complete days")).toBeLessThan(body.indexOf(first));
     }
     // A path view holds no list.
@@ -257,7 +255,7 @@ describe("the lines of a site page", () => {
     expect(textOf(past)).not.toContain("Lists cover");
   });
 
-  test("R98: no heading repeats the selected tab's label above it", async () => {
+  test("R98 (amended by I6): no heading repeats the selected tab's label above it, but the Health tab has its own h1", async () => {
     const labels: Record<string, string> = {
       traffic: "Traffic",
       pages: "Pages",
@@ -271,6 +269,8 @@ describe("the lines of a site page", () => {
       expect(headings.length).toBeGreaterThan(0);
       expect(headings).not.toContain(label);
     }
+    const health = await get("/site/example.com?range=30d&tab=health");
+    expect(health).toContain("<h1>Health</h1>");
   });
 });
 

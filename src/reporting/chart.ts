@@ -282,6 +282,8 @@ export function renderSeriesChart(input: {
   readonly title: string;
   readonly description: string;
   readonly series: readonly NamedSeries[];
+  /** Stretch the drawing to the box it is given, in both directions. */
+  readonly stretch?: boolean;
 }): SafeHtml {
   const first = input.series[0]?.points ?? [];
   const sums = first.map((_, i) =>
@@ -312,7 +314,7 @@ export function renderSeriesChart(input: {
     }),
   );
   const marks = readMarks(input.series.map((s, k) => ({ cls: s.cls, ys: ys[k] ?? [] })));
-  const svg = html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  const svg = html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}"${input.stretch === true ? html` preserveAspectRatio="none"` : null}>
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
@@ -400,11 +402,13 @@ export function renderStackedChart(input: {
   readonly title: string;
   readonly description: string;
   readonly points: ClassPoints;
+  readonly stretch?: boolean;
 }): SafeHtml {
   return renderSeriesChart({
     title: input.title,
     description: input.description,
     series: statusSeries(input.points),
+    ...(input.stretch === true ? { stretch: true } : {}),
   });
 }
 

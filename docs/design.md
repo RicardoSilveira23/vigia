@@ -50,7 +50,8 @@ Every colour on a page comes from this table (R142), as a CSS custom property in
 The light values are the default; under `prefers-color-scheme: dark` every page takes the dark
 values (R143). There is no switch on the page. A colour mixed from two tokens counts as from the
 table; no other colour literal appears in the reporting code. Text keeps 4.5:1 on its ground and a
-mark 3:1. The accent is never a text colour.
+mark 3:1. The accent is never a text colour. The status-class marks (`c2xx` to `c5xx`) take the
+board's values, some of them below 3:1 against the card, as amended by I6.
 
 | Token    | Light     | Dark      | Used for                                            |
 | -------- | --------- | --------- | --------------------------------------------------- |
@@ -86,10 +87,10 @@ mark 3:1. The accent is never a text colour.
 | hours3   | `#e9b46a` | `#6b5023` | hours grid, step 3                                  |
 | hours4   | `#d98d2a` | `#b07f2c` | hours grid, step 4                                  |
 | hours5   | `#c26a00` | `#f2b33d` | hours grid, top step                                |
-| c2xx     | `#157a4c` | `#4cc38a` | answers 200 to 299, with a circle                   |
-| c3xx     | `#8c94a1` | `#6c7584` | answers 300 to 399                                  |
-| c4xx     | `#a35a00` | `#f0a53e` | answers 400 to 499, with a triangle                 |
-| c5xx     | `#bf2f2a` | `#f26b63` | answers 500 to 599, with a square                   |
+| c2xx     | `#6fb894` | `#3f9a6e` | answers 200 to 299, with a circle                   |
+| c3xx     | `#c6ccd5` | `#3b4452` | answers 300 to 399                                  |
+| c4xx     | `#e0a24a` | `#c4862e` | answers 400 to 499, with a triangle                 |
+| c5xx     | `#bf2f2a` | `#e0544c` | answers 500 to 599, with a square                   |
 
 The share and hours steps are the one exception to 3:1: they differ in lightness, not hue alone,
 and each share and cell is also given as text (a legend percentage, a cell reading), so a step is
@@ -220,11 +221,22 @@ days marked (R121, R122).
 ### Health
 
 One card per check: state, plain name, term in brackets, value and the count in a round base
-(R137), each a link to its section (R166); as many across as fit, one column below 700 px. Then,
-in this order (R167): answers per day by status class; paths not found; paths with server errors;
-speed (LCP, INP and CLS, each with the line where Good ends); blocked or challenged requests by
-rule, with the client-class shares as one line under the list; the most frequent user agents;
-data served with the cache share; watched paths.
+(R137), each a link to its section (R166); as many across as fit, one column below 700 px. The
+cards, in order: pages not found, server errors, loading speed (LCP), responsiveness (INP), layout
+shift (CLS), served from cache, blocked or challenged, watched paths. Data collection stays a
+rated check for the banner, the tab mark and the status page, with no card here.
+
+Thresholds added in v1.2, beside those of the checks table:
+
+- Pages not found, share of requests with status 404: Warning from 2%, Bad from 5%.
+- Responsiveness (INP): Good up to 200 ms, Warning to 500 ms, Bad above.
+- Layout shift (CLS): Good up to 0.1, Warning to 0.25, Bad above.
+- Watched paths: each path's server-error share is rated with the server-error thresholds; the
+  card takes the worst path.
+
+Then, in this order (R167): answers per day by status class; paths not found; paths with server
+errors; speed (LCP, INP and CLS, each with the line where Good ends); blocked or challenged
+requests by rule; the most frequent user agents; data served with the cache share; watched paths.
 
 ### Status
 
@@ -249,7 +261,7 @@ the mark and the switcher, no range.
 - The reading line names the peak. With script it shows the bucket under the pointer, its value
   and the value of the same bucket before (R160), with a marker on each drawn series.
 - The hours grid shows visits by weekday and UTC hour, 7 by 24 cells in the five hours steps.
-- Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2`.
+- Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2` (`muted` on Health, where `c3xx` takes the board's `line2` value).
   The legend names each class; good is a circle, warning a triangle, bad a square (R139).
 
 ### Marks for missing and partial data

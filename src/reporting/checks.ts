@@ -18,9 +18,25 @@ export const THRESHOLDS = {
   cache: { warnBelow: 45 },
   /** Due hours with no stored row; at least this many is a warning. */
   collection: { warnHours: 1 },
+  /** The 404 share of requests, in percent; the rating is for a share at or above. */
+  notFound: { warnShare: 2, badShare: 5 },
+  /** The median daily INP at the 75th percentile, in milliseconds; the rating is for a figure above. */
+  inp: { warnMs: 200, badMs: 500 },
+  /** The median daily CLS at the 75th percentile; the rating is for a figure above. */
+  cls: { warn: 0.1, bad: 0.25 },
 } as const;
 
-export const CHECK_IDS = ["errors", "blocked", "speed", "cache", "collection"] as const;
+export const CHECK_IDS = [
+  "errors",
+  "blocked",
+  "speed",
+  "cache",
+  "collection",
+  "notFound",
+  "responsiveness",
+  "visualStability",
+  "watched",
+] as const;
 export type CheckId = (typeof CHECK_IDS)[number];
 
 const LABELS: Readonly<Record<CheckId, string>> = {
@@ -29,6 +45,10 @@ const LABELS: Readonly<Record<CheckId, string>> = {
   speed: plain("speed"),
   cache: plain("cache"),
   collection: plain("collection"),
+  notFound: "Pages not found",
+  responsiveness: plain("responsiveness"),
+  visualStability: "Layout shift",
+  watched: "Watched paths",
 };
 
 /** A rated check is good, warning or bad; one with nothing to rate is not measured. */
@@ -70,6 +90,20 @@ export interface RangeFigures {
   readonly cache: Source<{ readonly requests: number; readonly cached: number }>;
   /** Due hours of the range with no stored row, and the first of them (`YYYY-MM-DD HH:00`). */
   readonly collection: { readonly missing: number; readonly first: string | null };
+  /** The requests and 404 requests of the complete days of the range. */
+  readonly notFound?: Source<{ readonly requests: number; readonly notFoundCount: number }>;
+  /** The median of the stored daily INP values, in milliseconds. */
+  readonly inp?: Source<{ readonly median: number }>;
+  /** The median of the stored daily CLS values. */
+  readonly cls?: Source<{ readonly median: number }>;
+  /** Each watched path with stored days in the range: its requests and its 5xx requests. */
+  readonly watched?: Source<{
+    readonly paths: readonly {
+      readonly pattern: string;
+      readonly requests: number;
+      readonly serverErrors: number;
+    }[];
+  }>;
 }
 
 /** R94: the word of each state, from the table of terms. */
@@ -257,7 +291,94 @@ function rateCollection(source: RangeFigures["collection"]): Check {
   return make("collection", "good", "none missing", "No collected hour is missing");
 }
 
-/** R58: the five checks of one site, in a fixed order. */
+function rateNotFound(source: RangeFigures["notFound"]): Check {
+  if (source === undefined || source === null || source === "unavailable") {
+    return missing("notFound", source === "unavailable" ? source : null);
+  }
+  if (source.requests < THRESHOLDS.minRequests) return missing("notFound", null, true);
+  const notFoundCount = Math.min(source.notFoundCount, source.requests);
+  const share = pct(notFoundCount, source.requests);
+  const t = THRESHOLDS.notFound;
+  if (atLeast(notFoundCount, source.requests, t.badShare)) {
+    return make(
+      "notFound",
+      "bad",
+      share,
+      `Requests for pages that do not exist are high at ${share}`,
+    );
+  }
+  if (atLeast(notFoundCount, source.requests, t.warnShare)) {
+    return make("notFound", "warn", share, `Requests for pages that do not exist are ${share}`);
+  }
+  return make("notFound", "good", share, `Requests for pages that do not exist are ${share}`);
+}
+
+function rateInp(source: RangeFigures["inp"]): Check {
+  if (source === undefined || source === null || source === "unavailable") {
+    return missing("responsiveness", source === "unavailable" ? source : null);
+  }
+  const ms = `${Math.round(source.median)} ms`;
+  const t = THRESHOLDS.inp;
+  if (source.median > t.badMs)
+    return make("responsiveness", "bad", ms, `Pages are slow to react: ${ms}`);
+  if (source.median > t.warnMs)
+    return make("responsiveness", "warn", ms, `Pages are slow to react: ${ms}`);
+  return make("responsiveness", "good", ms, `Pages react quickly: ${ms}`);
+}
+
+function rateCls(source: RangeFigures["cls"]): Check {
+  if (source === undefined || source === null || source === "unavailable") {
+    return missing("visualStability", source === "unavailable" ? source : null);
+  }
+  const value = source.median.toFixed(2);
+  const t = THRESHOLDS.cls;
+  if (source.median > t.bad)
+    return make("visualStability", "bad", value, `Pages jump around while loading: ${value}`);
+  if (source.median > t.warn)
+    return make("visualStability", "warn", value, `Pages jump around while loading: ${value}`);
+  return make("visualStability", "good", value, `Pages hold still while loading: ${value}`);
+}
+
+/** The rating of one watched path by its 5xx share, as the server-error check rates it; a path under the minimum of requests is not rated. */
+export function rateWatchedPath(requests: number, serverErrors: number): State | null {
+  if (requests < THRESHOLDS.minRequests) return null;
+  const t = THRESHOLDS.serverErrors;
+  if (atLeast(serverErrors, requests, t.badShare)) return "bad";
+  if (atLeast(serverErrors, requests, t.warnShare)) return "warn";
+  return "good";
+}
+
+function rateWatched(source: RangeFigures["watched"]): Check {
+  if (source === undefined || source === null || source === "unavailable") {
+    return missing("watched", source === "unavailable" ? source : null);
+  }
+  if (source.paths.length === 0) return missing("watched", null);
+  const rated = source.paths.flatMap((p) => {
+    const rating = rateWatchedPath(p.requests, p.serverErrors);
+    return rating === null ? [] : [{ p, rating }];
+  });
+  // Paths under the minimum of requests are not rated; with none rated there is nothing to say.
+  if (rated.length === 0) return missing("watched", null, true);
+  const fine = rated.filter((r) => r.rating === "good").length;
+  const figure = `${fine} of ${rated.length} fine`;
+  const worst = rated.find((r) => r.rating === "bad") ?? rated.find((r) => r.rating === "warn");
+  if (worst === undefined) {
+    return make(
+      "watched",
+      "good",
+      figure,
+      "Every watched path answered without many server errors",
+    );
+  }
+  return make(
+    "watched",
+    worst.rating,
+    figure,
+    `A watched path answered with server errors: ${worst.p.pattern}`,
+  );
+}
+
+/** R58: the checks of one site, in a fixed order; the first five are the original ones. */
 export function rateChecks(figures: RangeFigures): readonly Check[] {
   return [
     rateErrors(figures.status),
@@ -265,6 +386,10 @@ export function rateChecks(figures: RangeFigures): readonly Check[] {
     rateSpeed(figures.speed),
     rateCache(figures.cache),
     rateCollection(figures.collection),
+    rateNotFound(figures.notFound),
+    rateInp(figures.inp),
+    rateCls(figures.cls),
+    rateWatched(figures.watched),
   ];
 }
 
