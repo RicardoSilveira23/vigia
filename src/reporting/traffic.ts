@@ -32,7 +32,7 @@ import { daySpan, momentSpan, timeAs, timeDayShort } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { shareWords } from "./health";
-import { brand } from "./layout";
+import { brand, themeButton } from "./layout";
 import {
   candidates,
   compareSite,
@@ -853,7 +853,7 @@ ${rows.map((r) => r.markup)}</ul>
 ${brand()}
 <span class="where">${plain("allSites")}</span>
 ${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true), range, "overview")}
-</header>`;
+${themeButton(tabHref("/", query, DEFAULT_TAB))}</header>`;
   return { main, header, script: true };
 }
 

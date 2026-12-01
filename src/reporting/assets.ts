@@ -53,11 +53,17 @@ ${declarations(LIGHT, "  ")}
   --gutter: 16px;
   --target: 44px;
 }
+/* R177, R179: with no class on the root the system decides; a pick is a class the server wrote. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not(.light) {
 ${declarations(DARK, "    ")}
   }
 }
+:root.dark {
+  color-scheme: dark;
+${declarations(DARK, "  ")}
+}
+:root.light { color-scheme: light; }
 @media (min-width: 700px) {
   :root { --target: 36px; }
 }
@@ -88,13 +94,15 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .overview-header { display: flex; align-items: center; gap: 12px; padding-top: 6px; padding-bottom: 6px; }
 .overview-header .range-control { margin-left: auto; }
 /* R152: two rows. The first holds the mark, the switcher and the range, the second the tabs and Share view. */
-.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding-top: 4px; }
+.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; padding-top: 4px; }
 .site-header > .brand { grid-area: 1 / 1; }
 .site-header > .slash { grid-area: 1 / 2; }
 .site-header > .switcher { grid-area: 1 / 3; }
 .site-header > .range-control { grid-area: 1 / 4; justify-self: end; }
 .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; }
-.site-header > .share { grid-area: 2 / 4; justify-self: end; }
+.site-header > .share { grid-area: 2 / 4 / 3 / 7; justify-self: end; }
+.site-header > .theme-sep { grid-area: 1 / 5; margin: 0 -2px; }
+.site-header > a.theme { grid-area: 1 / 6; }
 /* The switcher is a select with no box of its own: the name of the site, a caret, and for pages without script a button. */
 .switcher { display: flex; align-items: center; gap: 8px; margin: 0; }
 .pick { position: relative; display: inline-flex; align-items: center; }
@@ -111,6 +119,18 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
 .btn:hover { background: var(--hover); }
 .btn svg { flex: none; color: var(--muted); }
+/* R178: the theme button. Both links are served; the one that switches to the other theme is shown, by the class on the root or, with none, by the system. */
+a.theme { display: none; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; }
+a.theme svg { color: var(--text); }
+a.theme.to-dark { display: inline-flex; }
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) a.theme.to-dark { display: none; }
+  :root:not(.light) a.theme.to-light { display: inline-flex; }
+}
+:root.dark a.theme.to-dark { display: none; }
+:root.dark a.theme.to-light { display: inline-flex; }
+.theme-sep { display: none; flex: none; width: 1px; height: 24px; margin: 0 -4px; background: var(--line); }
+.status-header a.theme { margin-left: auto; }
 body > footer { display: flex; flex-wrap: wrap; gap: 8px 20px; width: 100%; max-width: 1120px; margin: auto auto 0; padding: 0 var(--gutter) 40px; color: var(--muted); font-size: 13px; }
 body > footer p { margin: 0; }
 body > footer a { color: var(--muted); }
@@ -448,13 +468,17 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   svg.row-trend { display: none; }
   /* R152, R169: the phone header is the mark and the name; a site page keeps the mark alone, the switcher and the tabs, and the range button sits under it, between the steps. */
   .where, .slash, .share, .presets { display: none; }
+  /* R178: below 700 px the button is 44 px and comes before the range button. */
+  .overview-header > a.theme { order: 1; margin-left: auto; }
+  .overview-header > .range-control { order: 2; margin-left: 0; }
+  .site-header > a.theme { grid-area: 1 / 3; }
   .overview-header .step { display: none; }
   .overview-header .range-menu summary { min-height: 40px; }
-  .site-header { grid-template-columns: auto minmax(0, 1fr); }
+  .site-header { grid-template-columns: auto minmax(0, 1fr) auto; }
   .site-header > .brand { min-width: 32px; }
   .site-header .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .site-header > .switcher { grid-area: 1 / 2; }
-  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 3; justify-self: stretch; }
+  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: stretch; }
   nav[aria-label="Tabs"] a { flex: 1; padding: 0; }
   .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: 14px; }
   .site-header + main > p.dates { display: none; }
@@ -483,6 +507,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   :root { --gutter: 20px; }
   a.brand > svg { width: 22px; height: 22px; }
   .presets { display: flex; }
+  .theme-sep { display: block; }
   .range-menu { display: none; }
   .totals { display: flex; width: auto; gap: 28px; }
   .total { padding: 0; background: none; border: 0; border-radius: 0; }

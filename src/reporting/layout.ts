@@ -16,6 +16,34 @@ export function brand(href = "/"): SafeHtml {
 
 export const BRAND = brand();
 
+/** The theme a reader picked; with no pick the page follows the system (R177). */
+export type Theme = "light" | "dark";
+
+/** The opening tag of every page; the handler adds the picked theme as a class on it (R179). */
+export const ROOT_OPEN = '<html lang="en">';
+
+const MOON = html`<svg class="ti-moon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
+const SUN = html`<svg class="ti-sun" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></g></svg>`;
+
+/**
+ * R178, R180: the theme button, a link to `/theme` that sets the cookie and returns to `back`. The
+ * page holds both links (to dark with a moon, to light with a sun) and the style sheet shows the
+ * one that matches the page: by the class the server wrote on the root, or with none by the
+ * system's scheme, so the icon and the name are right in the first paint with or without script.
+ * `divider` sets it off from the range control by a thin line.
+ */
+export function themeButton(back: string, divider = true): SafeHtml {
+  const href = (to: Theme) => `/theme?to=${to}&back=${encodeURIComponent(back)}`;
+  return html`${
+    divider
+      ? html`<span class="theme-sep" aria-hidden="true"></span>
+`
+      : null
+  }<a class="btn theme to-dark" href="${href("dark")}" aria-label="Switch to dark">${MOON}</a>
+<a class="btn theme to-light" href="${href("light")}" aria-label="Switch to light">${SUN}</a>
+`;
+}
+
 /** R40: stated on every page. */
 export const UTC_NOTE = "Every day is a UTC day.";
 
@@ -30,6 +58,8 @@ export function renderPage(
   options: {
     readonly script?: boolean;
     readonly header?: SafeHtml;
+    /** The address the theme button of the default header returns to; the overview when none. */
+    readonly back?: string;
     /** The end of the last successful hourly run as a `time` element; the footer says when the data was last updated. */
     readonly updated?: SafeHtml | null;
   } = {},
@@ -51,9 +81,9 @@ ${
 <body>
 ${
   options.header ??
-  html`<header>
+  html`<header class="overview-header status-header">
 ${BRAND}
-</header>`
+${themeButton(options.back ?? "/", false)}</header>`
 }
 <main>
 ${main}
