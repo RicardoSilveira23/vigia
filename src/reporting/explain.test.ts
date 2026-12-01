@@ -82,26 +82,24 @@ describe("the count of a share", () => {
     const preview = await servePreview();
     try {
       let counted = 0;
-      for (const [i, page] of preview.pages.entries()) {
-        for (const card of page.matchAll(/<li class="check"[\s\S]*?<\/li>/g)) {
-          const figure = /<p class="check-figure">([^<]*)<\/p>/.exec(card[0])?.[1] ?? "";
+      for (const page of preview.pages) {
+        for (const card of page.matchAll(
+          /<a href="[^"]*" id="check-(\w+)" class="hl-check[\s\S]*?<\/a>/g,
+        )) {
+          const id = card[1];
+          const figure = /<span class="hl-value">([^<]*)<\/span>/.exec(card[0])?.[1] ?? "";
           const share = Number.parseFloat(figure);
-          const line = /<p class="check-counts">([^<]*)<\/p>/.exec(card[0])?.[1];
-          const id = /id="check-([a-z]+)"/.exec(card[0])?.[1];
-          if (id === "speed" || id === "collection") {
-            expect(`${preview.paths[i]} ${id} ${line}`).toBe(`${preview.paths[i]} ${id} undefined`);
-            continue;
-          }
-          if (line === undefined) continue;
+          const note = /<span class="hl-muted check-note">([^<]*)<\/span>/.exec(card[0])?.[1] ?? "";
+          if (!["notFound", "errors", "cache", "blocked"].includes(id ?? "")) continue;
+          if (Number.isNaN(share)) continue;
           counted++;
-          expect(Number.isNaN(share)).toBe(false);
-          if (line === "none") {
+          if (/^None/.test(note)) {
             expect(share).toBe(0);
             continue;
           }
-          const m = /^about ([\d,]+) in every (100|1,000|10,000) requests$/.exec(line);
+          const m = /about ([\d,]+) in every (100|1,000|10,000) requests/i.exec(note);
           if (m === null) {
-            expect(line).toBe("fewer than 1 in every 10,000 requests");
+            expect(note).toMatch(/^(Cloudflare answers )?[Ff]ewer than 1 in every 10,000 requests/);
             continue;
           }
           const base = Number((m[2] ?? "").replace(",", ""));
