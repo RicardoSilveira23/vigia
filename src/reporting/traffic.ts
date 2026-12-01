@@ -5,16 +5,16 @@ import { renderBanner } from "./banner";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
 import { renderChange } from "./change-mark";
 import {
-  lineItems,
+  NO_RANGE_DATA,
   peakOf,
+  type ReadingWords,
+  readingLines,
   renderChart,
   renderChartCard,
   renderComparisonTable,
   renderLegend,
-  renderLineChart,
-  renderSparkline,
+  renderMeasureChart,
   renderTable,
-  soFarText,
   stateItems,
 } from "./chart";
 import { readFigures } from "./check-figures";
@@ -33,6 +33,7 @@ import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { shareWords } from "./health";
 import { brand, themeButton } from "./layout";
+import { chartResolution, notFoundFigures, offersHour, speedFigures } from "./measures";
 import {
   candidates,
   compareSite,
@@ -50,6 +51,7 @@ import {
   type ResolvedRange,
   resolutionForDays,
   resolveRange,
+  type Span,
   stepRange,
 } from "./range";
 import {
@@ -60,8 +62,10 @@ import {
 } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import {
+  DEFAULT_GRAIN,
   DEFAULT_MEASURE,
   DEFAULT_TAB,
+  type GrainName,
   isPagePath,
   type MeasureName,
   type Query,
@@ -92,32 +96,51 @@ type OkQuery = Extract<Query, { ok: true }>;
 
 export const ESTIMATE_NOTE = "Estimates are marked ~ and (estimate).";
 
-/** R65: the four tiles, in order. `name` is the measure in the address, `key` the figure it reads. */
-const TILES: readonly {
+/** R157: the four measures, in order. `name` is the measure in the address. */
+interface Measure {
   readonly name: MeasureName;
-  readonly key: MeasureKey;
   readonly label: string;
-  /** The entry of the table of terms that names it. */
-  readonly term: TermKey;
-  /** What one unit is called in the readout line; bytes carry their unit in the figure. */
+  /** The figure a count reads; the other measures are read from stored days. */
+  readonly key?: MeasureKey;
+  /** What one unit is called in the reading line; a figure that carries its own unit has none. */
   readonly noun: string;
-}[] = [
-  { name: "visits", key: "visits", label: plain("visits"), term: "visits", noun: "visits" },
+  /** R157: for loading speed and the not-found share, a fall is the better change. */
+  readonly fallIsBetter: boolean;
+  /** One figure as text. */
+  readonly text: (value: number) => string;
+}
+
+const MEASURE_LIST: readonly Measure[] = [
+  {
+    name: "visits",
+    label: plain("visits"),
+    key: "visits",
+    noun: "visits",
+    fallIsBetter: false,
+    text: formatNumber,
+  },
   {
     name: "views",
-    key: "pageViews",
     label: plain("pageViews"),
-    term: "pageViews",
+    key: "pageViews",
     noun: "page views",
+    fallIsBetter: false,
+    text: formatNumber,
   },
   {
-    name: "requests",
-    key: "requests",
-    label: plain("requests"),
-    term: "requests",
-    noun: "requests",
+    name: "speed",
+    label: plain("speed"),
+    noun: "",
+    fallIsBetter: true,
+    text: (v) => `${v.toFixed(1)} s`,
   },
-  { name: "bytes", key: "bytes", label: plain("bytes"), term: "bytes", noun: "" },
+  {
+    name: "notfound",
+    label: "Pages not found",
+    noun: "",
+    fallIsBetter: true,
+    text: (v) => `${v.toFixed(1)}%`,
+  },
 ];
 
 const ZONE_MEASURES = [
@@ -166,6 +189,7 @@ function rangeParams(query: RangeTarget): string[] {
 export function rangeQuery(query: OkQuery): string {
   const params = rangeParams(query);
   if (query.measure !== DEFAULT_MEASURE) params.push(`measure=${query.measure}`);
+  if (query.grain !== DEFAULT_GRAIN) params.push(`grain=${query.grain}`);
   return params.length === 0 ? "" : `?${params.join("&")}`;
 }
 
@@ -181,10 +205,12 @@ export function tabHref(
   measure: MeasureName = query.measure,
   range: RangeTarget = query,
   page: string | undefined = query.page,
+  grain: GrainName = query.grain,
 ): string {
   const params = rangeParams(range);
   if (tab !== DEFAULT_TAB) params.push(`tab=${tab}`);
   if (measure !== DEFAULT_MEASURE) params.push(`measure=${measure}`);
+  if (grain !== DEFAULT_GRAIN) params.push(`grain=${grain}`);
   if (page !== undefined && tab === DEFAULT_TAB && measure === DEFAULT_MEASURE) {
     params.push(`page=${encodeURIComponent(page.toWellFormed())}`);
   }
@@ -249,6 +275,7 @@ export function renderSiteSwitcher(
     ...rangeParams(query),
     ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`]),
     ...(query.measure === DEFAULT_MEASURE ? [] : [`measure=${query.measure}`]),
+    ...(query.grain === DEFAULT_GRAIN ? [] : [`grain=${query.grain}`]),
   ];
   return html`<form class="switcher" method="get" action="${sitePath(site)}">
 ${kept.map((param) => {
@@ -870,80 +897,97 @@ function figureOf(
   return { number: estimate ? `~${text}` : text, marks: marks === "" ? "" : `(${marks})` };
 }
 
-type Tile = (typeof TILES)[number];
-
-/** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */
-/** R84, R104: the peak names the unfinished bucket "so far" when it is the peak. */
-function peakLine(points: readonly Point[], tile: Tile, open: number): SafeHtml {
-  let peak: Point | null = null;
-  let at = -1;
-  for (let i = 0; i < points.length; i++) {
-    const p = points[i];
-    if (p === undefined || p.pending || p.value === null) continue;
-    if (peak === null || p.value > (peak.value ?? 0)) {
-      peak = p;
-      at = i;
-    }
-  }
-  if (peak === null) return html`No data in this range`;
-  const f = figureOf(tile.key, peak.value, peak.estimate, peak.partial);
-  const noun = tile.noun === "" ? "" : ` ${tile.noun}`;
-  const text = `${f.number}${noun}${f.marks === "" ? "" : ` ${f.marks}`}`;
-  return html`Peak: ${timeAs(peak.key, peak.label)}, ${at >= open ? soFarText(text) : text}`;
-}
-
-interface TileFigures {
-  readonly tile: Tile;
-  readonly points: readonly Point[];
-  readonly previousPoints: readonly Point[];
-  readonly estimate: boolean;
-  readonly total: number | null;
-  readonly earlier: number | null;
-  readonly change: {
-    readonly text: string;
-    readonly value: ChangeValue;
-    readonly partial: boolean;
-  };
-}
-
 function marksOf(marks: string): SafeHtml | null {
   return marks === "" ? null : html`<span class="t-marks"> ${marks}</span>`;
 }
 
-/** R65, R72: one tile: label, figure, change, the preceding figure and a small series, as a link. */
-function renderTile(
-  f: TileFigures,
-  t: Totals,
-  range: ResolvedRange,
-  site: string,
-  href: string,
-  current: boolean,
+/** What one measure draws and shows over the range and the one before it. */
+interface MeasureFigures {
+  readonly measure: Measure;
+  readonly points: readonly Point[];
+  readonly previousPoints: readonly Point[];
+  readonly estimate: boolean;
+  readonly partial: boolean;
+  readonly earlierEstimate: boolean;
+  readonly earlierPartial: boolean;
+  readonly total: number | null;
+  readonly earlier: number | null;
+  readonly change: { readonly value: ChangeValue; readonly partial: boolean };
+}
+
+/** One figure of a measure as the number and its marks: a count carries its estimate and partial marks. */
+function shownFigure(
+  m: Measure,
+  value: number | null,
+  estimate: boolean,
+  partial: boolean,
+): { readonly number: string; readonly marks: string } {
+  if (m.key !== undefined) return figureOf(m.key, value, estimate, partial);
+  return { number: value === null ? NO_DATA : m.text(value), marks: "" };
+}
+
+const SWATCH_NOW = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-now" d="M0 2h16"/></svg>`;
+const SWATCH_THEN = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-then" d="M0 2h16"/></svg>`;
+
+/**
+ * R160: the reading line as served: the peak, as the bucket's name, its figure with the noun and the
+ * figure of the same bucket before. The script writes the bucket under the pointer into the three
+ * parts and puts the peak back. Only the bucket not over yet is told "so far".
+ */
+export function peakReading(
+  points: readonly Point[],
+  previous: readonly Point[] | null,
+  words: ReadingWords,
+  text: (value: number) => string,
+  open: number,
 ): SafeHtml {
-  const none = range.previous === null;
-  const total = figureOf(f.tile.key, f.total, f.estimate, t.currentPartial);
-  const earlier = figureOf(f.tile.key, f.earlier, t.previousEstimate, t.previousIncomplete);
+  let at = -1;
+  for (const [i, p] of points.entries()) {
+    if (p.pending || p.value === null) continue;
+    if (at < 0 || p.value > (points[at]?.value ?? 0)) at = i;
+  }
+  const peak = points[at];
+  if (peak === undefined) return html`<span class="r-day">${NO_RANGE_DATA}</span>`;
+  const lines = readingLines(
+    peak,
+    previous === null ? undefined : previous[at],
+    previous !== null,
+    (p) => formatPointWith(p, text),
+    words,
+    at === open,
+  );
+  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${SWATCH_NOW}<span class="r-val">${lines.now}</span></span><span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`;
+}
+
+/** R159: per day / per hour as two links that keep the other parameters; it is shown only where hours are offered. */
+function renderGrains(path: string, query: OkQuery, measure: MeasureName): SafeHtml {
+  const link = (grain: GrainName, label: string) =>
+    html`<a href="${tabHref(path, query, query.tab, measure, query, query.page, grain)}"${query.grain === grain ? html` aria-current="true"` : null}>${label}</a>
+`;
+  return html`<div class="seg" role="group" aria-label="Buckets">
+${link("day", "Per day")}${link("hour", "Per hour")}</div>`;
+}
+
+/** R157: one measure of the row: its name, figure, change and the figure it is compared with, as a link. */
+function renderMeasure(f: MeasureFigures, href: string, current: boolean, none: boolean): SafeHtml {
+  const total = shownFigure(f.measure, f.total, f.estimate, f.partial);
+  const earlier = shownFigure(f.measure, f.earlier, f.earlierEstimate, f.earlierPartial);
   const change = renderChange(none ? "no preceding range" : f.change.value, {
-    estimate: f.estimate || t.previousEstimate,
+    estimate: f.estimate || f.earlierEstimate,
     partial: f.change.partial,
+    fallIsBetter: f.measure.fallIsBetter,
   });
-  const count = finishedCount(f.points, range, t.overLimit);
-  const spark = renderSparkline({
-    title: `${f.tile.label} per ${NOUN[range.resolution]} for ${site}`,
-    current: f.points.slice(0, count),
-    previous: f.previousPoints.slice(0, count),
-  });
-  return html`<li><a class="tile" href="${href}"${current ? html` aria-current="true"` : null}>
-<span class="t-label">${f.tile.label}</span>
-<span class="t-figure"><span class="t-num">${total.number}</span>${marksOf(total.marks)}</span>
-<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span>
-${!none && f.earlier !== null ? html`<span class="t-prev">vs <span class="t-num">${earlier.number}</span>${marksOf(earlier.marks)}</span>\n` : null}<span class="t-series">${spark}</span>
-</a></li>
+  return html`<li><a class="measure" href="${href}"${current ? html` aria-current="true"` : null}>
+<span class="m-label">${f.measure.label}</span>
+<span class="m-line"><span class="m-value">${total.number}</span>${marksOf(total.marks)}<span class="m-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span></span>
+${!none && f.earlier !== null ? html`<span class="m-vs">vs <span class="m-num">${earlier.number}</span>${marksOf(earlier.marks)}</span>\n` : null}</a></li>
 `;
 }
 
 /**
- * R65, R66, R84: the Traffic tab: four tiles, each a link that sets the measure, and one card with
- * the chosen measure as a line over the range before, its readout line, legend and figures.
+ * R157 to R160: the Traffic tab: one card with four measures in a row, each a link that sets the
+ * measure; under them the reading line, the per day / per hour control where hours are offered, the
+ * chosen measure as a line over the range before, the marks it uses and its figures.
  */
 export function renderTrafficTab(
   store: ReportingStore,
@@ -953,98 +997,133 @@ export function renderTrafficTab(
   query: OkQuery,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const t = readTotals(store, site, range, now);
+  const chosenMeasure = MEASURE_LIST.find((m) => m.name === query.measure) ?? MEASURE_LIST[0];
+  if (chosenMeasure === undefined) throw new Error("no measure");
+  const resolution = chartResolution(range, chosenMeasure.name, query.grain);
+  const dayResolution = resolution === "hour" ? "day" : resolution;
+  const countRows = (span: Span) =>
+    store.hourlySeries(site, span.start, span.end, keyLength(resolution));
+  const rows = resolution === range.resolution ? t.rows : countRows(range);
   const previousRows: readonly SeriesRow[] =
-    range.previous === null
-      ? []
-      : store.hourlySeries(
-          site,
-          range.previous.start,
-          range.previous.end,
-          keyLength(range.resolution),
-        );
-  const hours = new Map(t.rows.map((r) => [r.key, r.hours]));
+    range.previous === null ? [] : countRows(range.previous);
+  const hours = new Map(rows.map((r) => [r.key, r.hours]));
   const previousEstimateDays =
     range.previous === null
       ? new Set<string>()
       : new Set(store.estimateDays(site, range.previous.start, range.previous.end));
+  const speed = speedFigures(store, site, range, dayResolution, now);
+  const missing = notFoundFigures(store, site, range, dayResolution, now);
   let estimate = t.previousEstimate;
-  const figures = TILES.map((tile): TileFigures => {
-    const values = new Map(t.rows.map((r) => [r.key, r[tile.key]]));
-    const points = buildPoints(range, range.resolution, values, t.estimateDays, hours, t.dueHour);
+  const figures = MEASURE_LIST.map((measure): MeasureFigures => {
+    const key = measure.key;
+    if (key === undefined) {
+      const read = measure.name === "speed" ? speed : missing;
+      return {
+        measure,
+        points: read.points,
+        previousPoints: read.previousPoints,
+        estimate: false,
+        partial: false,
+        earlierEstimate: false,
+        earlierPartial: false,
+        total: read.total,
+        earlier: read.earlier,
+        change: {
+          value: read.total === null ? NO_DATA : changeValue(read.total, read.earlier),
+          partial: false,
+        },
+      };
+    }
+    // Only a count the chart draws is bucketed; the other count is read for its figure alone.
+    const drawn = measure.name === chosenMeasure.name;
+    const points = drawn
+      ? buildPoints(
+          range,
+          resolution,
+          new Map(rows.map((r) => [r.key, r[key]])),
+          t.estimateDays,
+          hours,
+          t.dueHour,
+        )
+      : [];
     const previousPoints =
-      range.previous === null
+      range.previous === null || !drawn
         ? []
         : buildPoints(
             range.previous,
-            range.resolution,
-            new Map(previousRows.map((r) => [r.key, r[tile.key]])),
+            resolution,
+            new Map(previousRows.map((r) => [r.key, r[key]])),
             previousEstimateDays,
           );
-    const total = t.current === null ? null : t.current[tile.key];
-    const earlier = t.previous === null ? null : t.previous[tile.key];
-    const isEstimate = total !== null && points.some((p) => p.estimate && p.value !== null);
+    const total = t.current === null ? null : t.current[key];
+    const earlier = t.previous === null ? null : t.previous[key];
+    const isEstimate = total !== null && t.estimateDays.size > 0;
     estimate ||= isEstimate;
     return {
-      tile,
+      measure,
       points,
       previousPoints,
       estimate: isEstimate,
+      partial: t.currentPartial,
+      earlierEstimate: t.previousEstimate,
+      earlierPartial: t.previousIncomplete,
       total,
       earlier,
-      change: pairedChange(t.paired, tile.key, total !== null, earlier !== null),
+      change: pairedChange(t.paired, key, total !== null, earlier !== null),
     };
   });
+  const chosen = figures.find((f) => f.measure.name === chosenMeasure.name);
+  if (chosen === undefined) throw new Error("no measure");
   const path = sitePath(site);
-  const chosen = figures.find((f) => f.tile.name === query.measure) ?? figures[0];
-  if (chosen === undefined) throw new Error("no tile");
-  const noun = NOUN[range.resolution];
-  const title = `${chosen.tile.label} per ${noun}`;
+  const none = range.previous === null;
+  const noun = NOUN[resolution];
+  const title = `${chosen.measure.label} per ${noun}`;
   const previous = range.previous === null ? null : chosen.previousPoints;
   // The unfinished last bucket is kept apart from a stored partial mark: the chart names it "so far".
-  const open = finishedCount(chosen.points, range, t.overLimit);
-  const shown = chosen.points;
-  const bytes = chosen.tile.key === "bytes";
-  const text = bytes ? formatBytes : formatNumber;
+  const open = finishedCount(chosen.points, { ...range, resolution }, t.overLimit);
+  const text = chosen.measure.text;
   const format = (p: Point) => formatPointWith(p, text);
-  const tiles = figures.map((f) =>
-    renderTile(
+  const words = { noun: chosen.measure.noun, same: noun };
+  const measures = figures.map((f) =>
+    renderMeasure(
       f,
-      t,
-      range,
-      site,
-      tabHref(path, query, query.tab, f.tile.name),
-      f.tile.name === query.measure,
+      tabHref(path, query, query.tab, f.measure.name),
+      f.measure.name === chosen.measure.name,
+      none,
     ),
   );
   const markup = html`<section id="traffic">
-<ul class="tiles">
-${tiles}</ul>
-${renderChartCard({
-  heading: html`<h2>${title}</h2>
-`,
-  readout: peakLine(shown, chosen.tile, open),
-  chart: renderLineChart({
-    title: `${title} for ${site}`,
-    description: `Line chart of ${chosen.tile.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
-    current: shown,
-    previous,
-    format,
-    axis: text,
-    open,
-  }),
-  legend: html`${renderLegend(lineItems(shown, previous, open))}
-`,
-  table: renderComparisonTable({
-    caption: `${title} for ${site}`,
-    period: PERIOD[range.resolution],
-    measure: chosen.tile.label,
-    current: shown,
-    previous,
-    format,
-    open,
-  }),
-  explain: { terms: [chosen.tile.term, "thisPeriod", "periodBefore", "change", "utc"] },
+<div class="chart-card measure-card${resolution === "hour" ? " per-hour" : ""}">
+<h2 class="visually-hidden">${title}</h2>
+<ul class="measures">
+${measures}</ul>
+<div class="measure-body">
+<div class="measure-head">
+<p class="chart-readout" aria-live="polite">${peakReading(chosen.points, previous, words, text, open)}</p>
+${offersHour(range, chosen.measure.name) ? renderGrains(path, query, chosen.measure.name) : null}</div>
+${renderMeasureChart({
+  title: `${title} for ${site}`,
+  description: `Line chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+  current: chosen.points,
+  previous,
+  format,
+  open,
 })}
+<div class="visually-hidden">
+${renderComparisonTable({
+  caption: `${title} for ${site}`,
+  period: PERIOD[resolution],
+  measure: chosen.measure.label,
+  current: chosen.points,
+  previous,
+  format,
+  open,
+  reading: words,
+  fallIsBetter: chosen.measure.fallIsBetter,
+})}
+</div>
+</div>
+</div>
 </section>`;
-  return { markup, estimate };
+  return { markup, estimate: estimate || chosen.estimate };
 }

@@ -405,13 +405,13 @@ test("R152: the header holds mark, switcher, presets, steps, tabs and Share view
   expect(moved.status).toBe(302);
   expect(moved.headers.get("location")).toBe(`/site/${B}?range=7d&tab=pages`);
   // The measure is kept too, and the mark keeps the range (R72).
-  const bytes = await get(A, "?range=7d&measure=bytes");
-  expect(bytes).toContain('<input type="hidden" name="measure" value="bytes">');
-  expect(bytes).toContain(
-    '<header class="site-header">\n<a class="brand" href="/?range=7d&amp;measure=bytes">',
+  const speed = await get(A, "?range=7d&measure=speed");
+  expect(speed).toContain('<input type="hidden" name="measure" value="speed">');
+  expect(speed).toContain(
+    '<header class="site-header">\n<a class="brand" href="/?range=7d&amp;measure=speed">',
   );
-  const sent = handler(request(`/site/${A}?site=${B}&range=7d&measure=bytes`));
-  expect(sent.headers.get("location")).toBe(`/site/${B}?range=7d&measure=bytes`);
+  const sent = handler(request(`/site/${A}?site=${B}&range=7d&measure=speed`));
+  expect(sent.headers.get("location")).toBe(`/site/${B}?range=7d&measure=speed`);
   // A name that is no configured site changes nothing.
   expect(handler(request(`/site/${A}?site=nope.example.com`)).status).toBe(200);
 });
@@ -422,11 +422,11 @@ test("R151: tab=visitors — a visitors link redirects to traffic with its param
   expect(moved.status).toBe(302);
   expect(moved.headers.get("location")).toBe(`/site/${A}?tab=traffic&range=7d`);
   const kept = handler(
-    request(`/site/${A}?range=custom&from=2024-01-01&to=2024-01-10&tab=visitors&measure=bytes`),
+    request(`/site/${A}?range=custom&from=2024-01-01&to=2024-01-10&tab=visitors&measure=speed`),
   );
   expect(kept.status).toBe(302);
   expect(kept.headers.get("location")).toBe(
-    `/site/${A}?range=custom&from=2024-01-01&to=2024-01-10&tab=traffic&measure=bytes`,
+    `/site/${A}?range=custom&from=2024-01-01&to=2024-01-10&tab=traffic&measure=speed`,
   );
   // The address it leads to answers, and an unknown site is still 404 before anything else.
   expect(handler(request(moved.headers.get("location") ?? "")).status).toBe(200);

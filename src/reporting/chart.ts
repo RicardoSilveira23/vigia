@@ -1,6 +1,6 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
 import { renderChange } from "./change-mark";
-import { timeAs } from "./dates";
+import { formatDayShort, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import {
@@ -68,12 +68,17 @@ function frame(input: {
   readonly axis?: ((value: number) => string) | undefined;
   readonly points: readonly Point[];
   readonly extra?: SafeHtml | null;
+  /** The chart of the Traffic card: no value labels and no reading beside the bucket. */
+  readonly bare?: boolean;
 }): SafeHtml {
   const write = input.axis === undefined || input.axis === formatNumber ? countAxis : input.axis;
   // R140: a date is a time element with its ISO form, never bare text.
   // R102: a label that carries a time is the date over the time, each kept whole, in one time element.
   const tick = (p: Point | undefined): SafeHtml | null => {
     if (p === undefined) return null;
+    // I6: the Traffic chart's labels are the day and month alone, in every grain ("2 Nov").
+    if (input.bare === true && p.key.length >= 10)
+      return timeAs(p.key, formatDayShort(p.key.slice(0, 10)));
     const text = p.tick ?? p.label;
     const at = text.lastIndexOf(", ");
     return at < 0
@@ -87,11 +92,19 @@ function frame(input: {
   const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
   const last = points.length > 1 ? tick(points[points.length - 1]) : null;
   return html`<div class="chart">
-<div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
-<div class="plot">
+${
+  input.bare === true
+    ? null
+    : html`<div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
+`
+}<div class="plot">
 ${input.plot}
-${input.extra ?? null}<p class="reading" aria-hidden="true" hidden></p>
-</div>
+${input.extra ?? null}${
+  input.bare === true
+    ? null
+    : html`<p class="reading" aria-hidden="true" hidden></p>
+`
+}</div>
 <div class="x-axis"><span>${tick(points[0])}</span><span>${middle}</span><span>${last}</span></div>
 </div>`;
 }
@@ -520,6 +533,7 @@ function strokes(
   dashedInto: readonly boolean[],
   x: (i: number) => number,
   y: (value: number) => number,
+  base = BASE,
 ): Strokes {
   let solid = "";
   let dashed = "";
@@ -539,7 +553,7 @@ function strokes(
       continue;
     }
     let pen = -1;
-    let outline = `M${x(start)} ${BASE}L${at(start)}`;
+    let outline = `M${x(start)} ${base}L${at(start)}`;
     for (let k = start + 1; k <= end; k++) {
       outline += `L${at(k)}`;
       if (dashedInto[k]) {
@@ -549,7 +563,7 @@ function strokes(
       solid += `${pen === k - 1 ? "" : `M${at(k - 1)}`}L${at(k)} `;
       pen = k;
     }
-    area += `${outline}L${x(end)} ${BASE}Z `;
+    area += `${outline}L${x(end)} ${base}Z `;
   }
   return { solid: solid.trim(), dashed: dashed.trim(), area: area.trim() };
 }
@@ -641,6 +655,118 @@ ${boxes}${path("area", now.area)}${path("then", then.solid)}${path("now", now.so
   return frame({ plot: svg, max, axis: input.axis, points: current });
 }
 
+// R158: the Traffic chart is drawn in a box of 1000 by 260 units, stretched to its card; every
+// stroke keeps its width and a marker is a point with a round cap, so nothing is distorted.
+const M_W = 1000;
+const M_H = 260;
+
+/**
+ * R158, R39, R41, R104: the chart of the Traffic card: the range as a line over a soft area, the
+ * preceding range as a dashed line, on one scale. A missing bucket breaks the line and keeps its
+ * full-height box; the segment into a partial bucket is dashed, and the bucket not over yet has no
+ * segment into it. The board draws no marker: the marks are in the figures of the table. The pointer rule is hidden as served and
+ * moved by the script. No style attribute, no script.
+ */
+export function renderMeasureChart(input: {
+  readonly title: string;
+  readonly description: string;
+  readonly current: readonly Point[];
+  readonly previous: readonly Point[] | null;
+  readonly format: Format;
+  readonly open: number;
+}): SafeHtml {
+  const { current } = input;
+  const isOpen = (i: number) => {
+    const point = current[i];
+    return i === input.open && point !== undefined && !point.pending && point.value !== null;
+  };
+  const previous = (input.previous ?? []).slice(0, current.length);
+  const largest = Math.max(
+    0,
+    ...current.map((p) => p.value ?? 0),
+    ...previous.map((p) => p.value ?? 0),
+  );
+  const top = largest > 0 ? largest * 1.08 : 1;
+  const step = M_W / Math.max(current.length, 1);
+  const x = (i: number) => n((i + 0.5) * step);
+  const y = (value: number) => n(M_H - (value / top) * M_H);
+  const width = n(Math.max(step * 0.8, 0.5));
+  const boxes: SafeHtml[] = [];
+  for (const [i, point] of current.entries()) {
+    const label = `${point.label}: ${input.format(point)}`;
+    if (point.pending || point.value === null) {
+      const kind = point.pending ? "pending" : point.unlisted === true ? "unlisted" : "gap";
+      boxes.push(
+        html`<rect class="${kind}" fill="none" x="${n(i * step + (step - width) / 2)}" y="0" width="${width}" height="${M_H}" data-label="${label}"><title>${point.pending ? NOT_YET : point.unlisted === true ? NOT_LISTED : NO_DATA}</title></rect>
+`,
+      );
+    }
+  }
+  const now = strokes(
+    current.map((p, i) => (isOpen(i) ? null : p.value)),
+    current.map((p, i) => p.partial && !isOpen(i)),
+    x,
+    y,
+    M_H,
+  );
+  const then = strokes(
+    previous.map((p) => p.value),
+    [],
+    x,
+    y,
+    M_H,
+  );
+  const path = (cls: string, d: string) =>
+    d === ""
+      ? null
+      : html`<path class="${cls}" d="${d}" />
+`;
+  const svg = html`<svg class="measure-chart" role="img" data-plot-left="0" data-plot-width="${M_W}" viewBox="0 0 ${M_W} ${M_H}" preserveAspectRatio="none">
+<title>${input.title}</title>
+<desc>${input.description}</desc>
+<defs><linearGradient id="measure-area" x1="0" y1="0" x2="0" y2="1"><stop class="area-top" offset="0" /><stop class="area-bottom" offset="1" /></linearGradient></defs>
+<path class="guides" d="M0 ${M_H / 4}H${M_W}M0 ${M_H / 2}H${M_W}M0 ${(M_H * 3) / 4}H${M_W}" />
+<path class="baseline" d="M0 ${M_H - 0.5}H${M_W}" />
+${boxes}${path("then", then.solid)}${
+  now.area === ""
+    ? null
+    : html`<path class="soft" fill="url(#measure-area)" d="${now.area}" />
+`
+}${path("now", now.solid)}${path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
+</svg>`;
+  return frame({ plot: svg, max: top, points: current, bare: true });
+}
+
+/** R160: what the reading line says of a bucket: its figure with the noun, and the figure before it. */
+export interface ReadingWords {
+  /** What one unit is called ("visits"); empty for a figure that carries its own unit. */
+  readonly noun: string;
+  /** "day" or "hour": the reading says "the same day before". */
+  readonly same: string;
+}
+
+export function readingLines(
+  point: Point,
+  before: Point | undefined,
+  hasPrevious: boolean,
+  format: Format,
+  words: ReadingWords,
+  unfinished: boolean,
+): { readonly now: string; readonly before: string } {
+  const figure = format(point);
+  // The noun follows the number and comes before its marks: "172 visits (partial, so far)".
+  const marked = /^(.*?)( \((?:estimate|partial)[^)]*\))$/.exec(figure);
+  const noun = words.noun === "" || point.value === null || point.pending ? "" : ` ${words.noun}`;
+  const said = marked === null ? `${figure}${noun}` : `${marked[1]}${noun}${marked[2]}`;
+  const written = unfinished ? soFarText(said) : said;
+  const same = `the same ${words.same} before`;
+  let earlier: string;
+  if (!hasPrevious) earlier = "No preceding range";
+  else if (before === undefined || before.value === null) earlier = `No data for ${same}`;
+  else earlier = `${format(before)} ${same}`;
+  return { now: written, before: earlier };
+}
+
 /** The figures of the line chart as text: the bucket, this period, the period before and the change. */
 export function renderComparisonTable(input: {
   readonly caption: string;
@@ -651,6 +777,13 @@ export function renderComparisonTable(input: {
   readonly format?: Format;
   /** The index of the bucket that is not over yet: its figures read "so far". */
   readonly open?: number;
+  /**
+   * R160: what the reading line says of a bucket, kept on its row for the script to copy: the value
+   * with its noun, and the earlier value with "the same day before" (`same` is "day" or "hour").
+   */
+  readonly reading?: ReadingWords;
+  /** R157: for loading speed and the not-found share, a fall is the better change. */
+  readonly fallIsBetter?: boolean;
 }): SafeHtml {
   const format = input.format ?? formatPoint;
   const thisHead = `${input.measure}, ${plain("thisPeriod").toLowerCase()}`;
@@ -680,10 +813,17 @@ export function renderComparisonTable(input: {
         change = renderChange(changeValue(p.value, before.value), {
           estimate: p.estimate || before.estimate,
           partial: p.partial || before.partial,
+          ...(input.fallIsBetter === true ? { fallIsBetter: true } : {}),
           ...(unfinished ? { decorate: soFarText } : {}),
         });
     }
-    return html`<tr><th scope="row">${timeAs(p.key, p.label)}</th><td data-label="${thisHead}">${say(format(p))}</td><td data-label="${plain("periodBefore")}">${earlier}</td><td data-label="${plain("change")}">${change}</td></tr>\n`;
+    const lines =
+      input.reading === undefined
+        ? null
+        : readingLines(p, before, input.previous !== null, format, input.reading, unfinished);
+    const data =
+      lines === null ? null : html` data-now="${lines.now}" data-before="${lines.before}"`;
+    return html`<tr${data}><th scope="row">${timeAs(p.key, p.label)}</th><td data-label="${thisHead}">${say(format(p))}</td><td data-label="${plain("periodBefore")}">${earlier}</td><td data-label="${plain("change")}">${change}</td></tr>\n`;
   });
   return html`<div class="tablebox">
 <table>

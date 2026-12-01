@@ -63,7 +63,7 @@ async function body(extra = ""): Promise<string> {
 
 const cards = (markup: string): string[] =>
   markup.match(
-    /<div class="chart-card">[\s\S]*?<\/details>\n(?:<p class="note">[\s\S]*?<\/p>\n)*\n?<\/div>/g,
+    /<div class="chart-card">[\s\S]*?<\/details>\n(?:<p class="note">[\s\S]*?<\/p>\n)*\n?<\/div>|<div class="chart-card measure-card(?: per-hour)?">[\s\S]*?<\/table>\n<\/div>\n<\/div>\n<\/div>\n<\/div>/g,
   ) ?? [];
 const count = (markup: string, pattern: RegExp): number => markup.match(pattern)?.length ?? 0;
 
@@ -76,7 +76,7 @@ describe("the readout, the filter and the range script", () => {
     // R84 (amended by I6): the Health chart reads the latest day by default, not the peak; health.test.ts covers it.
     const charts = count(
       markup.replace(/<section id="errors"[\s\S]*?<\/section>/g, ""),
-      /<svg (?:class="line-chart" )?role="img"/g,
+      /<svg (?:class="(?:line|measure)-chart" )?role="img"/g,
     );
     expect(charts).toBeGreaterThan(1);
     expect(found.length).toBe(charts);
@@ -85,8 +85,11 @@ describe("the readout, the filter and the range script", () => {
       expect(line).not.toBeNull();
       expect(line?.[1]?.replace(/<[^>]*>/g, "")).toMatch(/^(Peak: .+|No data in this range)$/);
       expect(card.indexOf('<p class="chart-readout"')).toBeLessThan(card.indexOf("<svg"));
+      // I6: the Traffic card's figures are visually hidden, with no disclosure; the others keep theirs.
       expect(card).toMatch(
-        /<details>\n<summary>Figures<\/summary>\n<div class="tablebox">\n<table>/,
+        card.includes("measure-card")
+          ? /<div class="visually-hidden">\n<div class="tablebox">\n<table>/
+          : /<details>\n<summary>Figures<\/summary>\n<div class="tablebox">\n<table>/,
       );
       expect(card).not.toMatch(/<details[^>]* open/);
     }
@@ -123,22 +126,25 @@ describe("the readout, the filter and the range script", () => {
     // R83 (amended by I6): Health's chart moved to the board's stacked bars, so fewer chart cards are served.
     expect(found.length).toBeGreaterThan(1);
     for (const card of found) {
-      expect(card).toMatch(/<svg [^>]*data-plot-left="0" data-plot-width="640"/);
+      expect(card).toMatch(/<svg [^>]*data-plot-left="0" data-plot-width="(?:640|1000)"/);
       expect(card).toMatch(/<line class="guide" display="none" /);
       expect(count(card, /<tbody>[\s\S]*?<\/tbody>/g)).toBe(1);
-      expect(count(card, /<tbody>\n(?:<tr>[\s\S]*?<\/tr>\n)+<\/tbody>/g)).toBe(1);
+      expect(count(card, /<tbody>\n(?:<tr[^>]*>[\s\S]*?<\/tr>\n)+<\/tbody>/g)).toBe(1);
     }
     // The Traffic chart: 30 daily buckets, 30 rows; before and change are read from the row.
     const traffic = found[0] ?? "";
     expect(
-      count(traffic, /<tr><th scope="row"><time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time><\/th>/g),
+      count(
+        traffic,
+        /<tr[^>]*><th scope="row"><time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time><\/th>/g,
+      ),
     ).toBe(30);
     expect(traffic).toContain('<th scope="col" data-read="before">Period before</th>');
     expect(traffic).toContain('<th scope="col" data-read="change">Change</th>');
     // A bar chart: one bar per row.
     const bytes = found.find((c) => c.includes("Data sent, example.com")) ?? "";
     expect(count(bytes, /<rect class="(?:bar|gap|pending)/g)).toBe(
-      count(bytes, /<tr><th scope="row">/g),
+      count(bytes, /<tr[^>]*><th scope="row">/g),
     );
   });
 
@@ -159,7 +165,7 @@ describe("the readout, the filter and the range script", () => {
       const marks = heads.map((h) => h[2]);
       const rows = [
         ...card.matchAll(
-          /<tr><th scope="row">(?:<time[^>]*>)?([^<]*)(?:<\/time>)?<\/th>(.*?)<\/tr>/g,
+          /<tr[^>]*><th scope="row">(?:<time[^>]*>)?([^<]*)(?:<\/time>)?<\/th>(.*?)<\/tr>/g,
         ),
       ];
       expect(rows.length).toBeGreaterThan(0);
@@ -408,7 +414,7 @@ describe("share view", () => {
 
 describe("the reading beside a bucket", () => {
   /** SCRIPT run against a stand-in for one chart: ten buckets, two series, the guide, the circles and the reading. */
-  function chart() {
+  function chart(withParts = false) {
     const element = (extra: object = {}) => {
       const attributes: Record<string, string> = {};
       return {
@@ -428,8 +434,17 @@ describe("the reading beside a bucket", () => {
     const reading = { hidden: true, textContent: "", className: "reading" };
     // The readout line as served: one text node holding the peak.
     const peak = { cloneNode: () => peak, textContent: "Peak: Day 10, 10 visits" };
+    // R160: the three parts of a reading line that has them, and the tag that names the peak.
+    const part = (text: string) => ({ textContent: text, hidden: false });
+    const parts: Record<string, { textContent: string; hidden: boolean }> = {
+      ".r-tag": part("Peak: "),
+      ".r-name": part("Day 10"),
+      ".r-cur .r-val": part("10 visits"),
+      ".r-prev .r-val": part("9 the same day before"),
+    };
     const readout = {
       textContent: "Peak: Day 10, 10 visits",
+      querySelector: (selector: string) => (withParts ? (parts[selector] ?? null) : null),
       childNodes: [peak],
       replaceChildren: (...nodes: { textContent: string }[]) => {
         readout.textContent = nodes.map((node) => node.textContent).join("");
@@ -437,6 +452,9 @@ describe("the reading beside a bucket", () => {
     };
     const cell = (value: string) => ({ textContent: value });
     const rows = Array.from({ length: 10 }, (_, i) => ({
+      dataset: withParts
+        ? { now: `${i + 1} visits`, before: `${i} the same day before` }
+        : ({} as Record<string, string>),
       querySelectorAll: () => [cell(`${i + 1} visits`)],
       querySelector: () => cell(`Day ${i + 1}`),
     }));
@@ -475,8 +493,33 @@ describe("the reading beside a bucket", () => {
     const point = (bucket: number) =>
       listeners.pointermove?.({ clientX: bucket * 64 + 32, pointerType: "mouse" });
     const leave = () => listeners.pointerleave?.({ pointerType: "mouse" });
-    return { guide, marks, reading, readout, point, leave };
+    return { guide, marks, reading, readout, parts, point, leave };
   }
+
+  test("R160: with script the reading line follows the pointer part by part from the row's own text, and the peak comes back on leaving", () => {
+    const { parts, readout, point, leave } = chart(true);
+    point(2);
+    // The bucket's name, its figure and the figure before it are the row's own text; the "Peak" tag is hidden.
+    expect(parts[".r-name"]?.textContent).toBe("Day 3");
+    expect(parts[".r-cur .r-val"]?.textContent).toBe("3 visits");
+    expect(parts[".r-prev .r-val"]?.textContent).toBe("2 the same day before");
+    expect(parts[".r-tag"]?.hidden).toBe(true);
+    // Another bucket rewrites the parts, and nothing is computed: the next row's text is shown as it is.
+    point(7);
+    expect(parts[".r-name"]?.textContent).toBe("Day 8");
+    expect(parts[".r-cur .r-val"]?.textContent).toBe("8 visits");
+    expect(parts[".r-prev .r-val"]?.textContent).toBe("7 the same day before");
+    // Leaving puts the reading line back as served: the peak.
+    leave();
+    expect(readout.textContent).toBe("Peak: Day 10, 10 visits");
+  });
+
+  test("R160: the script asks the reading line for its parts and the row for what to say, and writes them with textContent", () => {
+    expect(SCRIPT).toContain('readout.querySelector(".r-name")');
+    expect(SCRIPT).toContain("rows[i].dataset.now");
+    expect(SCRIPT).toContain("rows[i].dataset.before");
+    expect(SCRIPT).not.toMatch(/\.r-name"\)\.innerHTML|innerHTML/);
+  });
 
   test("R105: the script marks the bucket read on each series and places its reading beside it", () => {
     const { marks, reading, readout, point, leave } = chart();
