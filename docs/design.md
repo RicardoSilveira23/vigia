@@ -129,10 +129,10 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   (R153). It shows only when a check is Warning or Bad; otherwise there is no banner and no space.
 - Share bar: a `soft` bar behind a row's name, its length the row's figure against the list's
   largest row; the share of the list total is given as text.
-- Row trend: one bar per day of the range (per week past 90 days), 96 by 20 px, one SVG path, on
-  the row's own scale from zero; the last bar `accent`, the rest `bar` (R168). A day with no
-  figure or not listed leaves its gap. Below 700 px it is hidden by CSS and the row shows only its
-  name, figure and change (R169).
+- Row trend: a bar per whole UTC day (per hour on 24 hours; past 90 days per week back from the
+  last day, as a daily average), 96 by 20 px, two paths, own scale from zero; last bar `accent`,
+  the rest `bar` (R168). A day with no figure or not listed leaves a gap. Below 700 px CSS hides
+  it and the row shows only its name, figure and change (R169).
 - Chart card: title, a reading line of fixed height, the chart, a legend of fixed minimum height,
   and the figures as a table inside a disclosure.
 - Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend

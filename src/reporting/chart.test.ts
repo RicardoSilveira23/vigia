@@ -450,17 +450,14 @@ describe("labels, axis and unfinished bucket", () => {
       expect(Math.min(...xs)).toBe(0);
       expect(Math.max(...xs)).toBe(160);
     }
-    // The drawing fills the width the box gives it, in a tile and in a row, at every width.
-    const scoped =
-      CSS.match(
-        /\.tile svg\.spark\[role="img"\], \.site-row svg\.spark\[role="img"\] \{[^}]*\}/g,
-      ) ?? [];
+    // The drawing fills the width the box gives it in a tile, at every width; a row draws a trend instead (R168).
+    const scoped = CSS.match(/\.tile svg\.spark\[role="img"\] \{[^}]*\}/g) ?? [];
     // One rule outside every width query and one in the widest, after the fixed widths, so none of them wins.
     expect(scoped).toHaveLength(2);
     for (const rule of scoped) expect(rule).toContain("width: 100%");
     expect(CSS.indexOf(scoped[0] ?? "")).toBeGreaterThan(CSS.indexOf("width: 128px"));
     expect(CSS.lastIndexOf(scoped[1] ?? "")).toBeGreaterThan(CSS.indexOf("width: 120px"));
-    // A check card is neither a tile nor a row and keeps the size it had.
+    // A check card is not a tile and keeps the size it had.
     expect(CSS).toContain('svg.spark[role="img"] { display: block; width: 128px;');
   });
 });
