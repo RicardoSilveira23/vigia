@@ -2,8 +2,7 @@
 // rated warning or bad. It links to the check's section on the Health tab.
 import type { Check } from "./checks";
 import { html, type SafeHtml } from "./escape";
-import { renderStateMark, type State } from "./state-mark";
-import { plain, type TermKey } from "./terms";
+import { renderStateShape, type State } from "./state-mark";
 
 export interface Banner {
   readonly check: Check;
@@ -14,33 +13,25 @@ export interface Banner {
   readonly href: string;
   /** The site's name, on the overview where banners of several sites meet. */
   readonly site?: string;
+  /** The first words of the banner; the check's state word when absent. */
+  readonly title?: string;
 }
 
-/** One line: the state shape and word, the check's name, and its share in words or its sentence. */
+/**
+ * R153: the shape, the title ("Needs a look" on the overview, the state's word on a site page), the
+ * site (on the overview) with the check and its share or sentence, and "Open". Below 700 px it is
+ * one line: the open mark goes and the title takes a colon.
+ */
 export function renderBanner(banner: Banner): SafeHtml {
-  const { check, state, count, href, site } = banner;
-  const said = html`${check.label} — ${count ?? check.sentenceMarkup}`;
-  return html`<a class="banner ${state}" href="${href}#check-${check.id}">${renderStateMark(state, check.word)}${site === undefined ? null : html`<span class="look-site">${site}</span>`}<span class="look-text">${said}</span></a>
+  const { check, state, count, href, site, title } = banner;
+  const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  // A check with a share reads "name, share"; one without reads as its own sentence.
+  // Its banner markup (a date kept in its time element), else the plain sentence, first letter lower-cased.
+  const said =
+    count !== null
+      ? html`${lower(check.label)}, ${count}`
+      : (check.bannerMarkup ?? html`${lower(check.sentence)}`);
+  const where = site === undefined ? null : html`<span class="look-site">${site}</span>`;
+  return html`<a class="banner ${state}" href="${href}#check-${check.id}">${renderStateShape(state, check.word)}<span class="look-body"><span class="look-title">${title ?? check.word}</span><span class="look-text">${where}${said}</span></span><span class="look-open">Open →</span></a>
 `;
-}
-
-const NAMED: readonly TermKey[] = [
-  "errors",
-  "blocked",
-  "speed",
-  "cache",
-  "cacheShare",
-  "collection",
-];
-
-/** I2: the terms a banner shows: its state word, its check, a name its sentence spells, and the requests of a share. */
-export function bannerTerms(banner: Pick<Banner, "check" | "state" | "count">): TermKey[] {
-  const { check, state, count } = banner;
-  const sentence = check.sentence.toLowerCase();
-  return [
-    state,
-    check.id,
-    ...NAMED.filter((k) => sentence.includes(plain(k).toLowerCase())),
-    ...(count === null ? [] : (["requests"] as const)),
-  ];
 }

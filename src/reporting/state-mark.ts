@@ -17,6 +17,11 @@ export function renderStateMark(state: State, word: string | SafeHtml, visible =
   }`;
 }
 
+/** R150: the shape alone, drawn in the state's colour; its accessible name is the state's word. */
+export function renderStateShape(state: State, word: string): SafeHtml {
+  return html`<svg class="state ${state}" role="img" aria-label="${word}" viewBox="0 0 10 10" width="10" height="10" focusable="false">${SHAPES[state]}</svg>`;
+}
+
 /** R150: a rated check reads as its word and its shape; one with no rating has no shape and is muted. */
 export function renderState(rating: State | "none", word: string): SafeHtml {
   return rating === "none"
