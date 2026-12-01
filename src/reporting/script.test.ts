@@ -78,7 +78,8 @@ describe("the readout, the filter and the range script", () => {
       markup.replace(/<section id="errors"[\s\S]*?<\/section>/g, ""),
       /<svg (?:class="line-chart" )?role="img"/g,
     );
-    expect(charts).toBeGreaterThan(1);
+    // R84 (amended by I6, R165): the Pages tab no longer serves the watched-paths chart.
+    expect(charts).toBeGreaterThanOrEqual(1);
     expect(found.length).toBe(charts);
     for (const card of found) {
       const line = /<p class="chart-readout" aria-live="polite">(.*?)<\/p>/.exec(card);
@@ -121,7 +122,7 @@ describe("the readout, the filter and the range script", () => {
     seedAll();
     const found = cards(await body());
     // R83 (amended by I6): Health's chart moved to the board's stacked bars, so fewer chart cards are served.
-    expect(found.length).toBeGreaterThan(1);
+    expect(found.length).toBeGreaterThanOrEqual(1);
     for (const card of found) {
       expect(card).toMatch(/<svg [^>]*data-plot-left="0" data-plot-width="640"/);
       expect(card).toMatch(/<line class="guide" display="none" /);
@@ -200,22 +201,24 @@ describe("the readout, the filter and the range script", () => {
         }
       }
     }
-    // R83 (amended by I6): Health's chart moved to the board's stacked bars, so fewer stacked cards are served.
-    expect(stacked).toBeGreaterThanOrEqual(1);
+    // R83 (amended by I6, R165): the only stacked chart was the Pages tab's watched-paths chart, which the board lacks.
+    expect(stacked).toBe(0);
   });
 
-  test("R86: a list of more than 10 rows is marked for the filter, which belongs to its opened disclosure, and a shorter one is not", async () => {
+  test("R86 (amended by R165): a list of more than 10 pages has its rest in a disclosure the filter opens, and a shorter one has none", async () => {
     seedAll(FILTER_ROWS + 1);
     const long = await body();
-    expect(count(long, /<div class="ranked" data-filter="Pages">/g)).toBe(1);
-    // The script puts the field in the disclosure, so it shows when the list is open; closing it clears the field.
-    expect(SCRIPT).toContain('details.querySelector("summary").after(label, status)');
-    expect(SCRIPT).toContain('details.addEventListener("toggle"');
+    expect(count(long, /<div class="card pages" data-pages>/g)).toBe(1);
+    expect(count(long, /<details class="more">/g)).toBe(1);
+    // The script makes the field, opens the disclosure while text is typed and puts it back when the text is cleared.
+    expect(SCRIPT).toContain('document.querySelectorAll("[data-pages]")');
+    expect(SCRIPT).toContain('details.open = typed !== "" || wasOpen');
     fx.close();
     fx = fixture();
     seedAll(FILTER_ROWS);
     const short = await body();
-    expect(short).not.toContain("data-filter");
+    expect(short).toContain("data-pages>");
+    expect(short).not.toContain('<details class="more">');
   });
 
   test("R87: without the script the site switcher has its button, no field is served and the served lines and tables are in the page", async () => {
@@ -224,7 +227,10 @@ describe("the readout, the filter and the range script", () => {
     expect(markup).toContain('<button type="submit">Show</button>');
     expect(markup).not.toMatch(/<input[^>]*type="search"|class="filter|No row matches/);
     expect(markup).not.toMatch(/<(?:tr|button|input)[^>]* hidden/);
-    expect(count(markup, /<table>/g)).toBeGreaterThan(count(markup, /class="chart-readout"/g));
+    // R165: the Pages tab is a list of links now, so each readout has its table and no more.
+    expect(count(markup, /<table>/g)).toBeGreaterThanOrEqual(
+      count(markup, /class="chart-readout"/g),
+    );
   });
 
   test("R44: the page names one script file of this origin, and no inline script, style or handler", async () => {

@@ -18,7 +18,7 @@ import {
   momentSpan,
   timeDay,
 } from "./dates";
-import { seedTraffic } from "./seed";
+import { seedBreakdown, seedTraffic } from "./seed";
 import { buildPoints } from "./series";
 import { type Fixture, fixture, request, SITES } from "./test-support";
 
@@ -207,6 +207,14 @@ describe("the lines of a site page", () => {
       from: new Date("2023-06-01T00:00:00Z"),
       to: new Date("2024-01-15T12:00:00Z"),
     });
+    // R165: the Pages tab says what it covers above its list, so it has a list.
+    seedBreakdown(fx.store, {
+      site: "example.com",
+      breakdown: "path",
+      from: new Date("2023-12-17T00:00:00Z"),
+      to: new Date("2024-01-14T00:00:00Z"),
+      values: [{ value: "/a", perDay: 10 }],
+    });
   });
   afterEach(() => fx.close());
 
@@ -244,16 +252,19 @@ describe("the lines of a site page", () => {
     expect(textOf(await get("/site/example.com?range=30d&tab=health"))).not.toContain(
       "Lists cover",
     );
-    for (const tab of ["traffic", "pages"]) {
-      const body = await get(`/site/example.com?range=30d&tab=${tab}`);
-      expect(count(textOf(body), /Lists cover complete days:/g)).toBe(1);
-      expect(textOf(body)).toContain(line);
-      expect(body).not.toContain("up to, not including");
-      // Above the first list: the cards of the Health tab are figures, its first list is Errors.
-      // On Traffic the figures come first and the former Visitors lists follow the line.
-      const first = tab === "traffic" ? '<section id="referrers"' : "<section";
-      expect(body.indexOf("Lists cover complete days")).toBeLessThan(body.indexOf(first));
-    }
+    const traffic = await get("/site/example.com?range=30d&tab=traffic");
+    expect(count(textOf(traffic), /Lists cover complete days:/g)).toBe(1);
+    expect(textOf(traffic)).toContain(line);
+    expect(traffic).not.toContain("up to, not including");
+    // On Traffic the figures come first and the former Visitors lists follow the line.
+    expect(traffic.indexOf("Lists cover complete days")).toBeLessThan(
+      traffic.indexOf('<section id="referrers"'),
+    );
+    // R97 (amended by R165): the Pages board puts it in the meta line under the page count.
+    const pages = await get("/site/example.com?range=30d&tab=pages");
+    expect(count(textOf(pages), /lists cover complete days/g)).toBe(1);
+    expect(textOf(pages)).toContain("17 Dec 2023 to 13 Jan 2024 · lists cover complete days");
+    expect(textOf(pages)).not.toContain("Lists cover complete days:");
     // A path view holds no list.
     const path = await get("/site/example.com?range=30d&page=/a");
     expect(textOf(path)).not.toContain("Lists cover");

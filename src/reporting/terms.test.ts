@@ -296,7 +296,8 @@ describe("where a technical term shows", () => {
     try {
       const names = new Set<string>();
       for (const page of preview.pages) {
-        for (const id of ["errors", "watched"]) {
+        // R83 (amended by I6, R165): the watched-paths chart left the Pages tab; Health's watched list has no readout names.
+        for (const id of ["errors"]) {
           const section = new RegExp(`<section id="${id}"[^>]*>[\\s\\S]*?</section>`).exec(
             page,
           )?.[0];
@@ -309,8 +310,6 @@ describe("where a technical term shows", () => {
       for (const whole of ["OK", "Redirected", "Not found or refused", "Server error", "Other"]) {
         expect(names.has(whole)).toBe(true);
       }
-      expect(names.has("successful")).toBe(true);
-      expect(names.has("failed")).toBe(true);
     } finally {
       await preview.stop();
     }

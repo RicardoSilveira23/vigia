@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
 import { NOT_DUE_NOTE } from "./errors";
+import { resolveRange } from "./range";
+import { parseQuery } from "./rules";
 import { expectedWatched, seedWatched, type WatchedSeed } from "./seed";
 import { formatNumber, NO_DATA, NOT_YET } from "./series";
-import { type Fixture, fixture, getTabs, refusedReason } from "./test-support";
-import { NO_LONGER_WATCHED, NO_WATCHED_NOTE } from "./watched";
+import { type Fixture, fixture, refusedReason } from "./test-support";
+import { earliestOf } from "./traffic";
+import { NO_LONGER_WATCHED, NO_WATCHED_NOTE, renderWatched } from "./watched";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
 // 2023-12-17 up to 2024-01-15; the days due are those before 2024-01-14.
@@ -32,8 +35,18 @@ function seed(pattern: string, extra: Partial<WatchedSeed> = {}): WatchedSeed {
   return s;
 }
 
+/** R165: the Pages tab no longer serves the section, so the tests read what `renderWatched` writes for the range the address names. */
 async function get(path = `/site/${SITE}`, watchedPaths = CONFIG) {
-  return getTabs(fx.handler({ watchedPaths }), path, ["pages"]);
+  const now = fx.clock.now();
+  const query = parseQuery(new URL(path, "http://localhost").searchParams, now);
+  if (!query.ok) throw new Error(`bad query: ${query.parameter}`);
+  const earliest =
+    query.range === "all" || query.range === "custom"
+      ? earliestOf(fx.reading, [SITE], false)
+      : null;
+  const range = resolveRange(query, now, earliest);
+  const { markup, estimate } = renderWatched(fx.reading, SITE, range, now, watchedPaths);
+  return { response: new Response(null, { status: 200 }), body: String(markup), estimate };
 }
 
 function section(markup: string): string {
@@ -197,12 +210,13 @@ describe("Watched paths", () => {
 
   test("R41: a sampled day is marked as an estimate in the series and the totals", async () => {
     seed(FEED, { sampledDays: ["2023-12-20"] });
-    const { body } = await get();
+    const { body, estimate } = await get();
     const [totals, daily] = tables(block(body, "Feed"));
     expect(daily?.find((r) => r[0] === "2023-12-20")?.[1]).toContain("(estimate)");
     expect(daily?.find((r) => r[0] === "2023-12-21")?.[1]).not.toContain("estimate");
     expect(totals?.[1]?.[1]).toMatch(/^~.*\(estimate\)$/);
-    expect(body).toContain("Estimates are marked ~");
+    // The page-level note ("Estimates are marked ~") follows from the section's estimate flag.
+    expect(estimate).toBe(true);
   });
 
   test("R39: a range with no whole day due says so for each path", async () => {

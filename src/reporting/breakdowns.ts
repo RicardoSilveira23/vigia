@@ -3,16 +3,13 @@
 import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
-import { renderChange } from "./change-mark";
 import { daySpan } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
-import { type Comparison, compareSite, estimateOf, markedChange, sumsOf } from "./path-changes";
 import type { ResolvedRange } from "./range";
 import { type RankedCell, type RankedRow, renderRanked } from "./ranked";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
-import { isPagePath } from "./rules";
 import { formatValue, NOT_LISTED } from "./series";
 import { plain, type TermKey } from "./terms";
 
@@ -25,7 +22,7 @@ export const UNAVAILABLE_NOTE = "The plan does not provide this view for this si
 export const NO_REFERRERS_NOTE = "The figures counted by Cloudflare hold no referrers.";
 export const NO_DATA_NOTE = "No data is stored for this range.";
 
-export type BreakdownId = "pages" | "referrers" | "countries";
+export type BreakdownId = "referrers" | "countries";
 
 interface View {
   readonly id: BreakdownId;
@@ -52,17 +49,6 @@ export const PAGES_SPEC: BreakdownSpec = {
 export const NO_PRECEDING = "no preceding range";
 
 const VIEWS: readonly View[] = [
-  {
-    id: "pages",
-    title: plain("pages"),
-    label: plain("path"),
-    spec: PAGES_SPEC,
-    edgeDataset: "daily_paths",
-    browserDataset: "browser_paths",
-    edgeLabel: plain("viewsCloudflare"),
-    browserLabel: plain("viewsBrowser"),
-    terms: ["pages", "path"],
-  },
   {
     id: "referrers",
     title: plain("referrers"),
@@ -199,71 +185,6 @@ function cell(value: number | null, estimate: boolean, partial: boolean): string
   return value === null ? NOT_LISTED : formatValue(value, estimate, partial);
 }
 
-/** R32: a path of the Pages list links to its view; a stored value no address can carry is plain text. */
-function labelOf(
-  view: View,
-  value: string,
-  site: string,
-  pathLink?: (path: string) => string,
-): SafeHtml | string {
-  const text = displayValue(view.id, value, site);
-  if (view.id !== "pages" || pathLink === undefined || !isPagePath(value)) return text;
-  return html`<a href="${pathLink(value)}">${text}</a>`;
-}
-
-/**
- * R32: the change column of the Pages list, one cell per row of it: the change of the figure that
- * ranks the list, with its R41 marks. The sums of the preceding range are made in the database,
- * for the listed paths only.
- */
-function pageChanges(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  window: { from: string; to: string; due: number },
-  result: BreakdownResult,
-): {
-  readonly cells: readonly RankedCell[];
-  readonly other: RankedCell;
-  /** R41: a change rests on a sampled day, on either side. */
-  readonly estimate: boolean;
-} | null {
-  const empty: RankedCell = { text: "" };
-  const changeCell = (shown: SafeHtml): RankedCell => ({ text: shown, cls: "c-change" });
-  const comparison: Comparison = compareSite(store, site, range, PAGES_SPEC, window);
-  if (comparison === "no-data") return null;
-  if (typeof comparison === "string") {
-    const nopre = comparison === "no-preceding";
-    const words = nopre ? NO_PRECEDING : "no earlier data";
-    return {
-      cells: result.rows.map(() => changeCell(renderChange(words))),
-      other: empty,
-      estimate: false,
-    };
-  }
-  // Both sums of a row cover the days that have a complete pair, whichever list the row came from.
-  const sums = sumsOf(
-    store,
-    site,
-    comparison,
-    result.rows.map((r) => r.value),
-  );
-  const edgeRanks = comparison.source === PAGES_SPEC.edge;
-  return {
-    other: empty,
-    estimate: estimateOf(comparison),
-    cells: result.rows.map((r) => {
-      const listed = (edgeRanks ? r.edge : r.browser) !== null;
-      const sum = sums.get(r.value);
-      const [now, earlier] = [sum?.now ?? 0, sum?.before ?? 0];
-      // A value the ranking list holds on no day of the range, and no earlier figure to compare
-      // with, is not listed, as its cell says.
-      if (!listed && earlier === 0) return changeCell(renderChange(NOT_LISTED));
-      return changeCell(markedChange(comparison, now, earlier));
-    }),
-  };
-}
-
 /** R98: a list whose title is the selected tab's label has no heading repeating it. */
 function headingOf(view: View, selected: string | undefined): SafeHtml | null {
   return view.title === selected
@@ -277,9 +198,7 @@ function buildView(
   site: string,
   view: View,
   window: { from: string; to: string; due: number },
-  range: ResolvedRange,
   selected: string | undefined,
-  pathLink?: (path: string) => string,
 ): Section {
   const result: BreakdownResult = store.breakdown(site, window.from, window.to, view.spec);
   const hasEdge = result.edge.complete > 0;
@@ -329,19 +248,13 @@ ${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     ...(hasEdge ? [{ text: cell(edge, result.edge.sampled, edgePartial) }] : []),
     ...(hasBrowser ? [{ text: cell(browser, result.browser.sampled, browserPartial) }] : []),
   ];
-  // R32: only the Pages list has a change column.
-  const changes = view.id === "pages" ? pageChanges(store, site, range, window, result) : null;
-  if (changes !== null) columns.push(plain("change"));
   // R108: the shares are of the figure that ranks the list; a source with no data does not rank.
   const byEdge = view.spec.rank === "edge" ? hasEdge : !hasBrowser;
   const ranking = byEdge ? result.edge : result.browser;
   const figureOf = (edge: number | null, browser: number | null) => (byEdge ? edge : browser);
-  const rankedRows: RankedRow[] = result.rows.map((r, i) => ({
-    head: labelOf(view, r.value, site, pathLink),
-    cells: [
-      ...figures(r.edge, r.browser),
-      ...(changes === null ? [] : [changes.cells[i] ?? { text: "" }]),
-    ],
+  const rankedRows: RankedRow[] = result.rows.map((r) => ({
+    head: displayValue(view.id, r.value, site),
+    cells: figures(r.edge, r.browser),
     figure: figureOf(r.edge, r.browser),
   }));
   const other: RankedRow | null =
@@ -349,10 +262,7 @@ ${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
       ? null
       : {
           head: "other",
-          cells: [
-            ...figures(result.other.edge, result.other.browser),
-            ...(changes === null ? [] : [changes.other]),
-          ],
+          cells: figures(result.other.edge, result.other.browser),
           figure: figureOf(result.other.edge, result.other.browser),
         };
   const listed = result.rows.length > 0 || other !== null;
@@ -377,12 +287,11 @@ ${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
       "share",
       ...(hasEdge ? [view.id === "countries" ? "requests" : "viewsCloudflare"] : []),
       ...(hasBrowser ? ["viewsBrowser"] : []),
-      ...(changes === null ? [] : ["change"]),
     ] as TermKey[],
     { scan: String(table) },
   );
   return {
-    estimate: estimate || (listed && (changes?.estimate ?? false)),
+    estimate,
     markup: html`<section id="${view.id}">
 ${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}${
   listed
@@ -399,7 +308,6 @@ export function renderBreakdowns(
   range: ResolvedRange,
   now: Date,
   ids: readonly BreakdownId[],
-  pathLink?: (path: string) => string,
   selected?: string,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const window = dayWindow(range, now);
@@ -408,7 +316,7 @@ export function renderBreakdowns(
       ? "No whole UTC day of this range has ended yet, so the lists below hold no figures."
       : null;
   const built = VIEWS.filter((view) => ids.includes(view.id)).map((view) =>
-    buildView(store, site, view, window, range, selected, pathLink),
+    buildView(store, site, view, window, selected),
   );
   return {
     estimate: built.some((b) => b.estimate),

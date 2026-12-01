@@ -7,13 +7,12 @@ import {
   NO_REFERRERS_NOTE,
   NOT_LISTED,
   referrerHost,
-  TOP_LIMIT,
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
 import { escapeHtml } from "./escape";
 import { type BreakdownSeed, seedBreakdown, seedTraffic } from "./seed";
 import { formatNumber } from "./series";
-import { type Fixture, fixture, getTabs, refusedReason } from "./test-support";
+import { type Fixture, fixture, getTabs, pageListRows, refusedReason } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
 // 2023-12-17 up to 2024-01-15; the days due are those before 2024-01-14, so 28 whole days.
@@ -52,6 +51,11 @@ function section(markup: string, id: string): string {
   return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
 
+/** The path, page views, share and change of each row of the Pages list. */
+function pageRows(markup: string): string[][] {
+  return pageListRows(markup).map((r) => [r.path, r.views, r.share, r.change]);
+}
+
 /**
  * The rows of the lists of a section. A list that opens to more rows repeats its heads (R107) and
  * every row ends in its share and holds a bar (R108): both are left out here and have their own tests.
@@ -87,7 +91,7 @@ function scriptElements(markup: string): number {
 }
 
 describe("Pages, referrers and countries", () => {
-  test("R32: pages list edge page views and browser page views per path, summed over the days, most first", async () => {
+  test("R32: the Pages list shows each path's page views from the list that ranks it, most first", async () => {
     seed("path", [
       { value: "/a", perDay: 10 },
       { value: "/b", perDay: 30 },
@@ -98,44 +102,35 @@ describe("Pages, referrers and countries", () => {
     ]);
     const { response, body } = await get();
     expect(response.status).toBe(200);
-    expect(rows(section(body, "pages"))).toEqual([
-      [
-        "Path",
-        "Page views counted by Cloudflare",
-        "Page views counted in readers&#39; browsers",
-        "Change",
-      ],
-      ["/b", total(30), total(5), NO_EARLIER],
-      ["/a", total(10), total(2), NO_EARLIER],
+    // The browser list ranks; its figures are the page views, and the share is of their total.
+    expect(pageRows(body)).toEqual([
+      ["/b", total(5), "71.4%", NO_EARLIER],
+      ["/a", total(2), "28.6%", NO_EARLIER],
     ]);
   });
 
-  test("R32: the top 50 come first and the rest, with the stored other row, is one other row last", async () => {
+  test("R165: every page is listed, the stored other row is no row, and the total and the shares count it", async () => {
     const values = Array.from({ length: 55 }, (_, i) => ({
       value: `/p${String(i).padStart(2, "0")}`,
       perDay: 100 - i,
     }));
     seed("path", values, { otherPerDay: 7 });
     const { body } = await get();
-    expect(section(body, "pages")).toContain("up to 50</caption>");
-    const table = rows(section(body, "pages")).slice(1);
-    expect(table).toHaveLength(TOP_LIMIT + 1);
-    expect(table[0]).toEqual(["/p00", total(100), NO_EARLIER]);
-    expect(table[TOP_LIMIT - 1]).toEqual(["/p49", total(51), NO_EARLIER]);
-    const beyond = values.slice(TOP_LIMIT).reduce((sum, v) => sum + v.perDay, 0) + 7;
-    expect(table[TOP_LIMIT]).toEqual(["other", total(beyond), ""]);
-    expect(body).not.toContain("/p50");
+    const list = pageListRows(body);
+    expect(list).toHaveLength(55);
+    expect(list.map((r) => r.rank)).toEqual(values.map((_, i) => String(i + 1)));
+    expect(list[0]).toMatchObject({ path: "/p00", views: total(100), share: "2.5%" });
+    expect(list[54]).toMatchObject({ path: "/p54", views: total(46) });
+    // 55 pages hold 4,015 a day and the stored "other" row 7: the total says both.
+    expect(textOf(section(body, "pages"))).toContain(`55 pages ${total(4022)} page views`);
+    expect(body).not.toContain(">other<");
   });
 
   test("R32: a site without browser-measured data shows the lists without those columns", async () => {
     seed("path", [{ value: "/a", perDay: 10 }]);
     seed("country", [{ value: "Portugal", perDay: 4 }]);
     const { body } = await get();
-    expect(rows(section(body, "pages"))[0]).toEqual([
-      "Path",
-      "Page views counted by Cloudflare",
-      "Change",
-    ]);
+    expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
     expect(rows(section(body, "countries"))[0]).toEqual(["Country", "Requests"]);
     expect(body).not.toContain("Page views counted in readers&#39; browsers");
   });
@@ -231,7 +226,7 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "referrers")).toContain(UNAVAILABLE_NOTE);
     expect(section(body, "countries")).toContain(UNAVAILABLE_NOTE);
     expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
-    expect(rows(section(body, "pages"))[1]).toEqual(["/a", total(10), NO_EARLIER]);
+    expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
     expect(section(body, "traffic")).toContain("<table>");
   });
 
@@ -283,11 +278,7 @@ describe("Pages, referrers and countries", () => {
     ]);
     seed("browser_path", []);
     const { body } = await get();
-    expect(
-      rows(section(body, "pages"))
-        .slice(1)
-        .map((r) => r[0]),
-    ).toEqual(["/b", "/a"]);
+    expect(pageListRows(body).map((r) => r.path)).toEqual(["/b", "/a"]);
   });
 
   test("R32: a partial browser result lists browser-ranked rows, then the top edge paths, without duplicates", async () => {
@@ -298,16 +289,16 @@ describe("Pages, referrers and countries", () => {
     ]);
     seed("browser_path", [{ value: "/a", perDay: 2 }]);
     const { body } = await get();
-    const table = rows(section(body, "pages")).slice(1);
-    expect(table.map((r) => r[0])).toEqual(["/a", "/b", "/c"]);
-    expect(table[0]).toEqual(["/a", total(10), total(2), NO_EARLIER]);
-    expect(table[1]).toEqual(["/b", total(30), NOT_LISTED, NO_EARLIER]);
+    const list = pageListRows(body);
+    expect(list.map((r) => r.path)).toEqual(["/a", "/b", "/c"]);
+    expect(list[0]).toMatchObject({ views: total(2), share: "100.0%" });
+    expect(list[1]).toMatchObject({ views: NOT_LISTED, share: NOT_LISTED });
   });
 
   test("R41: sampled rows mark their figures as estimates and the page says so", async () => {
     seed("path", [{ value: "/a", perDay: 10 }], { sampled: true });
     const { body } = await get();
-    expect(rows(section(body, "pages"))[1]).toEqual(["/a", `~${total(10)} (estimate)`, NO_EARLIER]);
+    expect(pageRows(body)).toEqual([["/a", `~${total(10)} (estimate)`, "~100.0%", NO_EARLIER]]);
     expect(body).toContain("Estimates are marked");
   });
 
@@ -315,10 +306,8 @@ describe("Pages, referrers and countries", () => {
     seed("path", [{ value: "/a", perDay: 10 }], { incompleteDays: ["2024-01-12"] });
     const { body } = await get();
     const pages = section(body, "pages");
-    expect(rows(pages)[1]).toEqual([
-      "/a",
-      `${formatNumber(10 * (DAYS - 1))} (partial)`,
-      NO_EARLIER,
+    expect(pageRows(body)).toEqual([
+      ["/a", `${formatNumber(10 * (DAYS - 1))} (partial)`, "100.0%", NO_EARLIER],
     ]);
     expect(pages).toContain(`covers ${DAYS - 1} of ${DAYS} whole days`);
   });
@@ -359,7 +348,7 @@ describe("Pages, referrers and countries", () => {
     });
     const { body } = await get(`/site/${SITE}?range=7d`);
     const pages = section(body, "pages");
-    expect(rows(pages)[1]).toEqual(["/a", "50 (partial)", NO_EARLIER]);
+    expect(pageRows(body)[0]).toEqual(["/a", "50 (partial)", "100.0%", NO_EARLIER]);
     expect(pages).toContain("covers 5 of 6 whole days");
   });
 
@@ -381,8 +370,7 @@ describe("Pages, referrers and countries", () => {
       { from: new Date("2024-01-06T00:00:00Z") },
     );
     const { body } = await get(`/site/${SITE}?range=12m`);
-    const table = rows(section(body, "pages")).slice(1);
-    expect(table.map((r) => r[0])).toEqual(["/e", "/f"]);
+    expect(pageListRows(body).map((r) => r.path)).toEqual(["/e", "/f"]);
   });
 
   test("R34: an edge country the visitor was not known for joins the browser's, shown as unknown", async () => {
@@ -412,7 +400,8 @@ describe("Pages, referrers and countries", () => {
     seed("country", [{ value: SCRIPTY, perDay: 10 }]);
     const { body } = await get();
     const shown = escapeHtml(SCRIPTY);
-    for (const id of ["pages", "referrers", "countries"]) {
+    expect(section(body, "pages")).toContain(`<span class="c-path trunc">${shown}</span>`);
+    for (const id of ["referrers", "countries"]) {
       expect(section(body, id)).toContain(`<th scope="row">${shown}`);
     }
     expect(body).not.toContain(SCRIPTY);
@@ -430,7 +419,9 @@ describe("Pages, referrers and countries", () => {
         .text();
       return n;
     };
-    for (const id of ["#pages", "#referrers", "#countries"]) {
+    // A path of the Pages list is text in its cell: it opened no element there either.
+    expect(await count("#pages .c-path *")).toBe(0);
+    for (const id of ["#referrers", "#countries"]) {
       const all = await count(`${id} th[scope=row] *`);
       const bars = await count(`${id} th[scope=row] svg.rank-bar`);
       const inner = await count(`${id} th[scope=row] svg.rank-bar *`);
@@ -459,45 +450,46 @@ describe("ranked lists", () => {
     seed("browser_path", values);
     const { body } = await get();
     const pages = section(body, "pages");
-    const [shown = "", rest = ""] = pages.split(/<details>\n<summary>Show all 50<\/summary>/);
+    const [shown = "", rest = ""] = pages.split(/<details class="more">\n<summary>/);
     expect(rest).not.toBe("");
-    expect(barRows(shown)).toHaveLength(10);
-    expect(barRows(rest)).toHaveLength(41);
-    // The disclosure is a plain details element; "other" is the last row of it, and no box scrolls.
-    expect(barRows(rest).at(-1)?.label).toBe("other");
-    // Both tables keep a caption, so the second one has a name too.
+    expect(pageListRows(`${shown}</section>`)).toHaveLength(10);
+    expect(pageListRows(`<section id="pages">${rest}`)).toHaveLength(40);
+    // The control names the count and opens the rest without script; it also says how to close it.
     expect(rest).toContain(
-      '<caption class="visually-hidden">Pages for example.com, up to 50, from row 11</caption>',
+      '<span class="when-closed">Show 40 more pages</span><span class="when-open">Show fewer</span></summary>',
     );
-    expect(pages).toContain('<div class="ranked" data-filter="Pages">');
-    expect(pages).not.toMatch(/tablebox|scroll/);
-    expect(CSS).not.toMatch(/max-height: 352px/);
+    expect(pages).toContain('<div class="card pages" data-pages>');
+    expect(pages).not.toMatch(/tablebox|scroll|<table/);
     expect(scriptElements(body)).toBe(0);
-    // A list of ten rows has no disclosure.
+    // A list of ten rows has no disclosure, and a list of eleven names its one page.
     fx.close();
     fx = fixture();
     seed("path", values.slice(0, 10));
     seed("browser_path", values.slice(0, 10));
     const small = section((await get()).body, "pages");
-    expect(small).not.toContain("<details>\n<summary>Show all");
-    expect(small).not.toContain("data-filter");
+    expect(small).not.toContain("<details");
+    expect(pageListRows(small)).toHaveLength(10);
+    fx.close();
+    fx = fixture();
+    seed("path", values.slice(0, 11));
+    seed("browser_path", values.slice(0, 11));
+    expect(section((await get()).body, "pages")).toContain("Show 1 more page<");
   });
 
   test("R108: a row carries a bar as its share of the largest and its share of the total as text", async () => {
     const values = [
-      { value: "/a", perDay: 30 },
-      { value: "/b", perDay: 15 },
-      { value: "/c", perDay: 5 },
+      { value: "https://a.example.org/", perDay: 30 },
+      { value: "https://b.example.org/", perDay: 15 },
+      { value: "https://c.example.org/", perDay: 5 },
     ];
-    seed("path", values);
-    seed("browser_path", values, { otherPerDay: 5 });
+    seed("browser_referrer", values, { otherPerDay: 5 });
     const { body } = await get();
-    const list = barRows(section(body, "pages"));
+    const list = barRows(section(body, "referrers"));
     // The total is 55 a day including "other": 30, 15, 5 and 5 of it.
     expect(list).toEqual([
-      { label: "/a", bar: "100", share: "54.5%" },
-      { label: "/b", bar: "50", share: "27.3%" },
-      { label: "/c", bar: "16.7", share: "9.1%" },
+      { label: "a.example.org", bar: "100", share: "54.5%" },
+      { label: "b.example.org", bar: "50", share: "27.3%" },
+      { label: "c.example.org", bar: "16.7", share: "9.1%" },
       { label: "other", bar: null, share: "9.1%" },
     ]);
   });
@@ -550,15 +542,15 @@ describe("ranked lists", () => {
   });
 
   test("R111: list heads and figures do not break inside a word or number", async () => {
-    const values = [{ value: "/a", perDay: 30 }];
-    seed("path", values);
-    seed("browser_path", values);
+    const values = [{ value: "PT", perDay: 30 }];
+    seed("country", values);
+    seed("browser_country", values);
     const { body } = await get();
-    const pages = section(body, "pages");
+    const list = section(body, "countries");
     // More than two figure columns: the extra figures stack under the label on a phone, each named.
-    expect(pages).toContain('<table class="stack">');
-    expect(pages).toMatch(/<td data-label="Page views counted by Cloudflare">/);
-    expect(pages).toMatch(/<td data-label="Share">/);
+    expect(list).toContain('<table class="stack">');
+    expect(list).toMatch(/<td data-label="Requests">/);
+    expect(list).toMatch(/<td data-label="Share">/);
     const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
     expect(phone).toContain(".ranked .stack tr, ");
     expect(phone).toContain("content: attr(data-label)");

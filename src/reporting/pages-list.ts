@@ -1,0 +1,370 @@
+// The Pages tab (R165, R107): every page ranked, 10 rows and a control for the rest, a filter and a
+// choice of order. Only reads.
+
+import { dayIso } from "../collection/store";
+import { DAY_MS } from "../collection/window";
+import {
+  datasetUnavailable,
+  dayWindow,
+  NO_DATA_NOTE,
+  NO_PRECEDING,
+  PAGES_SPEC,
+  UNAVAILABLE_NOTE,
+} from "./breakdowns";
+import { renderChange } from "./change-mark";
+import { daySpan } from "./dates";
+import { html, type SafeHtml } from "./escape";
+import {
+  type Comparison,
+  compareSite,
+  estimateOf,
+  markedChange,
+  type PathSum,
+  sumsOf,
+} from "./path-changes";
+import type { ResolvedRange } from "./range";
+import {
+  type BreakdownResult,
+  type BreakdownSpec,
+  type ReportingStore,
+  rankingSource,
+} from "./read-store";
+import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
+import { isPagePath, type PageOrder } from "./rules";
+import { formatNumber, NOT_LISTED, type Point } from "./series";
+import { plain } from "./terms";
+
+/** R107: the list shows this many rows before its control. */
+export const SHOWN_PAGES = 10;
+
+/**
+ * R165: the pages listed: the most viewed up to the size of one day's stored list, which is what a
+ * day can name; the rest, with the stored "other" rows, are in the total and the shares only.
+ */
+export const LIST_LIMIT = 200;
+
+export const LIST_SPEC: BreakdownSpec = { ...PAGES_SPEC, limit: LIST_LIMIT };
+
+export const NO_PAGE_MATCH = "No page matches";
+export const PAGES_FOOT =
+  "Page views of HTML pages answered successfully. A page outside a day's top 200 is not listed for that day.";
+
+/** The heading of the trend column: the length of the range in days ("30 days"). */
+function rangeLabel(range: ResolvedRange): string {
+  const days = Math.max(1, Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS));
+  return `${days} ${days === 1 ? "day" : "days"}`;
+}
+
+/** The ranking list of the site's pages over the days of a window. */
+export interface Listing {
+  readonly result: BreakdownResult;
+  /** The stored list that ranks it; null when neither source holds a complete day. */
+  readonly source: string | null;
+  /** The page views of each listed page, most first; null where the ranking list does not hold it. */
+  readonly rows: readonly { readonly path: string; readonly views: number | null }[];
+  /** Every page view of the ranking list, the stored "other" row included. */
+  readonly total: number;
+  /** R41, R39: the ranking list rests on a sampled day, or leaves a due day out. */
+  readonly estimate: boolean;
+  readonly partial: boolean;
+}
+
+/** The pages of the site over the days of the window, with the figure that ranks them. */
+export function readListing(
+  store: ReportingStore,
+  site: string,
+  window: { readonly from: string; readonly to: string; readonly due: number },
+): Listing {
+  const result = store.breakdown(site, window.from, window.to, LIST_SPEC);
+  const source = rankingSource(LIST_SPEC, result.edge, result.browser);
+  const byEdge = source !== null && source === LIST_SPEC.edge;
+  const days = byEdge ? result.edge : result.browser;
+  const pick = (edge: number | null, browser: number | null) => (byEdge ? edge : browser);
+  const rows = result.rows.map((r) => ({ path: r.value, views: pick(r.edge, r.browser) }));
+  const other = result.other === null ? 0 : (pick(result.other.edge, result.other.browser) ?? 0);
+  return {
+    result,
+    source,
+    rows,
+    total: rows.reduce((sum, r) => sum + (r.views ?? 0), other),
+    estimate: source !== null && days.sampled,
+    partial: source !== null && days.complete < window.due,
+  };
+}
+
+export interface PagesLinks {
+  /** The path view of a path, the range kept. */
+  readonly path: (path: string) => string;
+  /** The Pages tab in an order, the range kept. */
+  readonly order: (order: PageOrder | undefined) => string;
+  readonly status: string;
+}
+
+interface Row {
+  readonly rank: number;
+  readonly path: string;
+  readonly views: number | null;
+  readonly now: number;
+  readonly before: number;
+  readonly change: SafeHtml;
+  /** The size of the change for the "most changed" order; null when the page is in one range only. */
+  readonly size: number | null;
+  readonly trend: SafeHtml;
+}
+
+/** R168: the row's trend: one point per whole day of the window, from the ranking list's stored days. */
+function trendOf(
+  days: ReadonlyMap<string, number> | undefined,
+  path: string,
+  window: { readonly from: string; readonly to: string },
+  unit: TrendUnit,
+): SafeHtml {
+  const points: Point[] = [];
+  for (
+    let at = Date.parse(`${window.from}T00:00:00Z`);
+    at < Date.parse(`${window.to}T00:00:00Z`);
+    at += DAY_MS
+  ) {
+    const key = dayIso(new Date(at));
+    points.push({
+      key,
+      label: key,
+      value: days?.get(key) ?? null,
+      estimate: false,
+      partial: false,
+      pending: false,
+    });
+  }
+  return renderRowTrend({ title: `${plain("pageViews")} per ${unit} for ${path}`, unit, points });
+}
+
+/** The change cells of the rows, or the words that stand in for them. */
+function changesOf(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  window: { readonly from: string; readonly to: string; readonly due: number },
+  listing: Listing,
+): {
+  readonly comparison: Comparison;
+  readonly sums: ReadonlyMap<string, PathSum>;
+} {
+  const comparison = compareSite(store, site, range, PAGES_SPEC, window);
+  const sums =
+    typeof comparison === "string"
+      ? new Map<string, PathSum>()
+      : sumsOf(
+          store,
+          site,
+          comparison,
+          listing.rows.map((r) => r.path),
+        );
+  return { comparison, sums };
+}
+
+function rowsOf(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  window: { readonly from: string; readonly to: string; readonly due: number },
+  listing: Listing,
+): { readonly rows: Row[]; readonly comparison: Comparison } {
+  const { comparison, sums } = changesOf(store, site, range, window, listing);
+  // One read of the days of every listed page, whatever the number of pages.
+  const daysOf =
+    listing.source === null
+      ? new Map<string, Map<string, number>>()
+      : store.valueDaysMany(
+          site,
+          listing.source,
+          listing.rows.map((r) => r.path),
+          window.from,
+          window.to,
+        );
+  const unit: TrendUnit = trendUnit(range) === "hour" ? "day" : trendUnit(range);
+  const rows = listing.rows.map((r, i) => {
+    const trend = trendOf(daysOf.get(r.path), r.path, window, unit);
+    if (typeof comparison === "string") {
+      const words = comparison === "no-preceding" ? NO_PRECEDING : "no earlier data";
+      return {
+        rank: i + 1,
+        path: r.path,
+        views: r.views,
+        now: r.views ?? 0,
+        before: 0,
+        change: renderChange(words),
+        size: null,
+        trend,
+      };
+    }
+    const sum = sums.get(r.path);
+    const [now, before] = [sum?.now ?? 0, sum?.before ?? 0];
+    // A page the ranking list holds on no day of the range, and no earlier figure: not listed.
+    const change =
+      r.views === null && before === 0
+        ? renderChange(NOT_LISTED)
+        : markedChange(comparison, now, before);
+    const both = now > 0 && before > 0;
+    return {
+      rank: i + 1,
+      path: r.path,
+      views: r.views,
+      now,
+      before,
+      change,
+      size: both ? Math.abs(((now - before) / before) * 100) : null,
+      trend,
+    };
+  });
+  return { rows, comparison };
+}
+
+/** R165: "most changed": the largest absolute change first among pages in both ranges, the rest after in view order. */
+export function byChange<T extends { readonly rank: number; readonly size: number | null }>(
+  rows: readonly T[],
+): T[] {
+  return [...rows].sort((a, b) => {
+    if (a.size !== null && b.size !== null) return b.size - a.size || a.rank - b.rank;
+    if (a.size !== null) return -1;
+    if (b.size !== null) return 1;
+    return a.rank - b.rank;
+  });
+}
+
+/** The figure of a cell with its R41 marks set apart, so a narrow column keeps the number whole. */
+function viewsCell(views: number | null, listing: Listing): SafeHtml {
+  if (views === null) return html`<span class="num">${NOT_LISTED}</span>`;
+  const number = `${listing.estimate ? "~" : ""}${formatNumber(views)}`;
+  const marks = [listing.estimate ? "estimate" : null, listing.partial ? "partial" : null]
+    .filter((m) => m !== null)
+    .join(", ");
+  return html`<span class="num">${number}</span>${marks === "" ? null : html` <span class="marks">(${marks})</span>`}`;
+}
+
+function shareCell(views: number | null, listing: Listing): string {
+  if (views === null) return NOT_LISTED;
+  if (listing.total === 0) return "n/a";
+  return `${listing.estimate ? "~" : ""}${((views / listing.total) * 100).toFixed(1)}%`;
+}
+
+function renderRow(row: Row, listing: Listing, links: PagesLinks): SafeHtml {
+  const inner = html`<span class="c-rank">${String(row.rank)}</span>
+<span class="c-path trunc">${row.path}</span>
+<span class="c-series">${row.trend}</span>
+<span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${viewsCell(row.views, listing)}</span>
+<span class="c-share"><span class="visually-hidden">${plain("share")}: </span>${shareCell(row.views, listing)}</span>
+<span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${row.change}</span>
+`;
+  // R52: a stored value no address can carry is shown as text, not linked.
+  return isPagePath(row.path)
+    ? html`<li><a class="page-row" href="${links.path(row.path)}">
+${inner}</a></li>
+`
+    : html`<li><div class="page-row">
+${inner}</div></li>
+`;
+}
+
+function orderControl(order: PageOrder | undefined, links: PagesLinks): SafeHtml {
+  const choices = [
+    { label: "Most viewed", value: undefined },
+    { label: "Most changed", value: "changed" },
+  ] as const;
+  return html`<nav class="segmented" aria-label="Order of pages">
+${choices.map((c) => html`<a href="${links.order(c.value)}"${c.value === order ? html` aria-current="true"` : null}>${c.label}</a>\n`)}</nav>`;
+}
+
+/**
+ * R165, R107: the Pages tab. The first ten rows are always shown; the others are behind a
+ * `details` that names their count and opens without script. The filter field is served hidden and
+ * shown by the script, which narrows the rows by the typed text.
+ */
+export function renderPagesTab(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  order: PageOrder | undefined,
+  links: PagesLinks,
+): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const window = dayWindow(range, now);
+  const wrap = (body: SafeHtml | readonly SafeHtml[]) =>
+    html`<section id="pages">
+${body}</section>`;
+  if (window.due === 0) {
+    return {
+      estimate: false,
+      markup: wrap(
+        html`<p>No whole UTC day of this range has ended yet, so the lists below hold no figures.</p>
+`,
+      ),
+    };
+  }
+  const listing = readListing(store, site, window);
+  const { result } = listing;
+  const [hasEdge, hasBrowser] = [result.edge.complete > 0, result.browser.complete > 0];
+  const unavailable = (dataset: string) => datasetUnavailable(store, dataset, site, true);
+  const notes: string[] = [];
+  if (!hasEdge && !hasBrowser) {
+    notes.push(
+      unavailable("browser_paths") || unavailable("daily_paths") ? UNAVAILABLE_NOTE : NO_DATA_NOTE,
+    );
+    return { estimate: false, markup: wrap(notes.map((n) => html`<p>${n}</p>\n`)) };
+  }
+  if (!hasEdge && unavailable("daily_paths")) {
+    notes.push(`${UNAVAILABLE_NOTE} (figures counted by Cloudflare)`);
+  }
+  if (!hasBrowser && unavailable("browser_paths")) {
+    notes.push(`${UNAVAILABLE_NOTE} (figures counted in readers' browsers)`);
+  }
+  for (const [days, name] of [
+    [result.edge, "Cloudflare"],
+    [result.browser, "browser"],
+  ] as const) {
+    if (days.complete > 0 && days.complete < window.due) {
+      notes.push(
+        `Partial: ${name} data covers ${days.complete} of ${window.due} whole days of this range.`,
+      );
+    }
+  }
+  if (listing.rows.length === 0) {
+    return {
+      estimate: false,
+      markup: wrap([...notes, NO_DATA_NOTE].map((n) => html`<p>${n}</p>\n`)),
+    };
+  }
+  const { rows, comparison } = rowsOf(store, site, range, window, listing);
+  const estimate = listing.estimate || (typeof comparison !== "string" && estimateOf(comparison));
+  const shown = order === "changed" ? byChange(rows) : rows;
+  const rest = shown.length - SHOWN_PAGES;
+  const lastDay = dayIso(new Date(Date.parse(`${window.to}T00:00:00Z`) - DAY_MS));
+  const draw = (list: readonly Row[]) => list.map((r) => renderRow(r, listing, links));
+  const unit = html`<span class="unit">${listing.estimate ? "~" : ""}${formatNumber(listing.total)} page views</span>`;
+  const body = html`<div class="page-head">
+<div class="page-title">
+<h2>${String(rows.length)} ${rows.length === 1 ? "page" : "pages"} ${unit}</h2>
+<p class="meta">${daySpan(window.from, lastDay)} · lists cover complete days</p>
+</div>
+<div class="page-tools">
+${orderControl(order, links)}</div>
+</div>
+${notes.map((n) => html`<p>${n}</p>\n`)}<div class="card pages" data-pages>
+<div class="page-row page-cap" aria-hidden="true"><span>#</span><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-share">${plain("share")}</span><span class="c-change">${plain("change")}</span></div>
+<ol class="page-rows">
+${draw(shown.slice(0, SHOWN_PAGES))}${
+  rest > 0
+    ? html`</ol>
+<details class="more">
+<summary><span class="when-closed">Show ${String(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span></summary>
+<ol class="page-rows">
+${draw(shown.slice(SHOWN_PAGES))}</ol>
+</details>
+`
+    : html`</ol>
+`
+}<p class="no-match" role="status" hidden>${NO_PAGE_MATCH}</p>
+</div>
+<p class="page-foot">${PAGES_FOOT} <a href="${links.status}">Collection status</a></p>
+`;
+  return { estimate, markup: wrap(body) };
+}
