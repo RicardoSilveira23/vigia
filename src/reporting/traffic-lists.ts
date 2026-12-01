@@ -14,6 +14,7 @@ import {
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
 import { renderChange } from "./change-mark";
+import { type CsvBlock, round } from "./csv";
 import { dueEnd } from "./due";
 import { emptyNote as datasetNote } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -333,6 +334,14 @@ const SHARE_CARDS: readonly {
   },
 ];
 
+/** R163: the parts of a share card as the bar shows them: the largest named, the rest as Other, no 0%. */
+function sharesOf(result: BreakdownResult, card: (typeof SHARE_CARDS)[number]) {
+  return toShares([
+    ...result.rows.map((r) => ({ label: card.label(r.value), n: r.edge ?? 0 })),
+    ...(result.other === null ? [] : [{ label: "Other", n: result.other.edge ?? 0 }]),
+  ]);
+}
+
 /** R163: one card of page views split into shares: one bar, and a legend that names each share and gives its percentage. */
 function renderShareCard(
   store: ReportingStore,
@@ -345,10 +354,7 @@ function renderShareCard(
   const unit = plain("pageViews").toLowerCase();
   const window = dayWindow(range, now);
   const result = store.breakdown(site, window.from, window.to, card.spec);
-  const shares = toShares([
-    ...result.rows.map((r) => ({ label: card.label(r.value), n: r.edge ?? 0 })),
-    ...(result.other === null ? [] : [{ label: "Other", n: result.other.edge ?? 0 }]),
-  ]);
+  const shares = sharesOf(result, card);
   if (result.edge.complete === 0 || shares.length === 0) {
     const note = datasetNote(store, card.dataset, site, window.due);
     // R42: "not collected" only where a whole day has ended and none is stored.
@@ -438,4 +444,73 @@ ${SHARE_CARDS.map(
 )}</div>
 ${hours}</div>`,
   };
+}
+
+/**
+ * R173: the lists under the Traffic chart as the CSV writes them, from the same reads: the pages shown,
+ * the whole of each ranked list the page holds, the shares and the hours grid where the page shows it.
+ */
+export function listBlocks(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): CsvBlock[] {
+  const window = dayWindow(range, now);
+  const ranked = (
+    title: string,
+    label: string,
+    spec: BreakdownSpec,
+    view: string,
+    limit: number,
+  ) => {
+    const result = store.breakdown(site, window.from, window.to, spec);
+    const { byEdge, figureOf } = ranking(result, spec);
+    const unit = (byEdge ? plain("requests") : plain("pageViews"))
+      .toLowerCase()
+      .replaceAll(" ", "_");
+    return {
+      title,
+      header: [label.toLowerCase().replaceAll(" ", "_"), unit],
+      rows: [
+        ...result.rows
+          .slice(0, limit)
+          .map((r) => [displayValue(view, r.value, site), figureOf(r.edge, r.browser)]),
+        ...(limit === TOP_LIMIT && result.other !== null
+          ? [["other", figureOf(result.other.edge, result.other.browser)]]
+          : []),
+      ],
+    };
+  };
+  const blocks: CsvBlock[] = [
+    ranked(plain("pages"), "path", PAGES_SPEC, "pages", SHOWN_PAGES),
+    ...LISTS.map((l) => ranked(l.title, l.label, l.spec, l.id, TOP_LIMIT)),
+  ];
+  for (const card of SHARE_CARDS) {
+    const result = store.breakdown(site, window.from, window.to, card.spec);
+    blocks.push({
+      title: statusWord(card.dataset),
+      header: [card.id.slice(0, -1), "page_views", "share_pct"],
+      rows:
+        result.edge.complete === 0 ? [] : sharesOf(result, card).map((p) => [p.label, p.n, p.pct]),
+    });
+  }
+  const days = (range.end.getTime() - range.start.getTime()) / DAY_MS;
+  if (days >= HOURS_FROM_DAYS && days <= HOURS_TO_DAYS) {
+    const end = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
+    const rows = end > range.start ? store.hourlySeries(site, range.start, end, 13) : [];
+    const grid = hoursGrid(rows);
+    blocks.push({
+      title: "Average visits per hour, by weekday and UTC hour",
+      header: [
+        "weekday",
+        ...Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, "0")}:00`),
+      ],
+      rows:
+        busiest(grid) === null
+          ? []
+          : grid.map((day, d) => [WEEKDAYS[d] ?? "", ...day.map((v) => round(v, 2))]),
+    });
+  }
+  return blocks;
 }

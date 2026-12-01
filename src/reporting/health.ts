@@ -21,13 +21,14 @@ import {
   rateChecks,
   THRESHOLDS,
 } from "./checks";
+import { type CsvBlock, round } from "./csv";
 import { daySpan, formatDayShort, timeAs } from "./dates";
 import { dueEnd } from "./due";
 import { emptyNote, NOT_DUE_NOTE, type Section, statusPoints } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { roundBase } from "./explain";
-import type { ResolvedRange } from "./range";
-import type { ReportingStore } from "./read-store";
+import type { ResolvedRange, Span } from "./range";
+import type { ReportingStore, VitalsDay } from "./read-store";
 import {
   buildPoints,
   changeValue,
@@ -532,6 +533,26 @@ function linePath(points: readonly Point[], top: number): string {
   return d;
 }
 
+/** One vital as the Speed section draws it: the median of the days of each bucket, in the vital's unit. */
+function vitalPoints(
+  days: readonly VitalsDay[],
+  metric: (typeof METRICS)[number],
+  span: Span,
+  resolution: "day" | "month",
+  dueDay: Date,
+): Point[] {
+  const length = resolution === "month" ? 7 : 10;
+  const perBucket = new Map<string, number[]>();
+  for (const d of days) {
+    const stored = metric.pick(d);
+    if (stored === null) continue;
+    const key = d.day.slice(0, length);
+    perBucket.set(key, [...(perBucket.get(key) ?? []), metric.convert(stored)]);
+  }
+  const values = new Map([...perBucket].map(([key, list]) => [key, median(list) ?? 0]));
+  return buildPoints(span, resolution, values, new Set(), undefined, dueDay);
+}
+
 function speedCard(
   store: ReportingStore,
   site: string,
@@ -563,7 +584,6 @@ function speedCard(
     return { estimate: false, markup: card("speed", "hl-flow", html`${heading}${empty(note)}`) };
   }
   const resolution = range.resolution === "month" ? "month" : "day";
-  const length = resolution === "month" ? 7 : 10;
   const span = {
     start: floorDay(range.start),
     end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
@@ -595,15 +615,7 @@ function speedCard(
       return html`<div class="hl-vital">${title}<span class="hl-muted">${refused(v.id) ? UNAVAILABLE_NOTE : NO_DATA_NOTE}</span></div>
 `;
     }
-    const perBucket = new Map<string, number[]>();
-    for (const d of days) {
-      const stored = metric.pick(d);
-      if (stored === null) continue;
-      const key = d.day.slice(0, length);
-      perBucket.set(key, [...(perBucket.get(key) ?? []), metric.convert(stored)]);
-    }
-    const values = new Map([...perBucket].map(([key, list]) => [key, median(list) ?? 0]));
-    const points = buildPoints(span, resolution, values, new Set(), undefined, dueDay);
+    const points = vitalPoints(days, metric, span, resolution, dueDay);
     const now_ = middle(days, metric.pick, metric.convert);
     const before = earlierWindow === null ? null : middle(earlierDays, metric.pick, metric.convert);
     const top = Math.max(v.good * 1.6, Math.max(0, ...points.map((p) => p.value ?? 0)) * 1.1);
@@ -744,6 +756,21 @@ ${parts.length === 0 ? null : html`<span class="hl-muted">${parts.join(" · ")}<
   };
 }
 
+/** The watched paths the card lists: the configured ones, then those no longer watched, that hold figures. */
+function watchedLines(
+  own: readonly { readonly label: string; readonly path: string }[],
+  removed: readonly string[],
+  byPattern: ReadonlyMap<string, unknown>,
+): { readonly label: string; readonly pattern: string; readonly removed: boolean }[] {
+  const seen = new Set<string>();
+  return [
+    ...own
+      .filter((w) => !seen.has(w.path) && seen.add(w.path))
+      .map((w) => ({ label: w.label, pattern: w.path, removed: false })),
+    ...removed.map((p) => ({ label: p, pattern: p, removed: true })),
+  ].filter((l) => byPattern.has(l.pattern));
+}
+
 function watchedCard(
   store: ReportingStore,
   site: string,
@@ -774,16 +801,12 @@ function watchedCard(
     };
   }
   const byPattern = new Map(stored.map((t) => [t.pattern, t]));
-  const seen = new Set<string>();
-  const lines = [
-    ...own
-      .filter((w) => !seen.has(w.path) && seen.add(w.path))
-      .map((w) => ({ head: html`${w.label}`, pattern: w.path })),
-    ...removed.map((p) => ({
-      head: html`${p} <span class="hl-unit">${NO_LONGER_WATCHED}</span>`,
-      pattern: p,
-    })),
-  ].filter((l) => byPattern.has(l.pattern));
+  const lines = watchedLines(own, removed, byPattern).map((l) => ({
+    head: l.removed
+      ? html`${l.pattern} <span class="hl-unit">${NO_LONGER_WATCHED}</span>`
+      : html`${l.label}`,
+    pattern: l.pattern,
+  }));
   const body = lines.map((l) => {
     const t = byPattern.get(l.pattern);
     return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span><span>${formatNumber(t?.s2xx ?? 0)}</span><span>${formatNumber(t?.s3xx ?? 0)}</span><span>${formatNumber(t?.s4xx ?? 0)}</span><span${(t?.s5xx ?? 0) > 0 ? html` class="hl-bold"` : null}>${formatNumber(t?.s5xx ?? 0)}</span></li>
@@ -843,4 +866,159 @@ ${speed.markup}<div class="hl-trio">
 ${blocked.markup}${agents.markup}${served.markup}</div>
 ${watched.markup}</div>`,
   };
+}
+
+const UNITS: Readonly<Record<string, string>> = { "": "score", "%": "pct", s: "s", ms: "ms" };
+
+/**
+ * R173: the Health tab as the CSV writes it, from the same checks and reads as the cards and sections:
+ * the checks, the answers per day, the two path lists, the speed of each day, the blocked rules, the
+ * user agents, the data served and the watched paths.
+ */
+export function healthBlocks(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  figures: RangeFigures,
+  checks: readonly Check[],
+  watchedPaths: readonly WatchedConfig[],
+): CsvBlock[] {
+  const window = dayWindow(range, now);
+  const cards = healthCards(store, site, range, now, figures, checks);
+  const resolution = range.resolution === "month" ? "month" : "day";
+  const status = store.statusSeries(site, window.from, window.to, resolution === "month" ? 7 : 10);
+  const points = status.length === 0 ? null : statusPoints(status, range, now);
+  const paths = (title: string, name: string) => {
+    const result = store.breakdown(site, window.from, window.to, {
+      edge: name,
+      browser: null,
+      rank: "edge",
+      limit: HEALTH_ROWS,
+    });
+    return {
+      title,
+      header: ["path", "requests"],
+      rows: result.rows.slice(0, HEALTH_ROWS).map((r) => [r.value, r.edge]),
+    };
+  };
+  const vitals = window.due === 0 ? [] : store.vitalsDays(site, window.from, window.to);
+  const agents = store.breakdown(site, window.from, window.to, {
+    edge: "user_agent",
+    browser: null,
+    rank: "edge",
+    limit: HEALTH_ROWS,
+  });
+  const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
+  const bytesOf = (from: Date, to: Date): number | null => {
+    if (to.getTime() <= from.getTime()) return null;
+    const rows = store.cacheSeries(site, from, to, 7);
+    return rows.length === 0 ? null : rows.reduce((n, r) => n + r.bytes, 0);
+  };
+  const own = watchedPaths
+    .filter((w) => w.site === site)
+    .map((w) => ({ ...w, path: truncate(w.path) }));
+  const stored = store.watchedTotals(site, window.from, window.to);
+  const known = new Set(own.map((w) => w.path));
+  const removed = store.watchedPatterns(site).filter((p) => !known.has(p));
+  const byPattern = new Map(stored.map((t) => [t.pattern, t]));
+  const vspan = {
+    start: floorDay(range.start),
+    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
+  };
+  const dueDay = dueEnd(now, "day");
+  const series = (id: string): Point[] => {
+    const m = METRICS.find((x) => x.id === id);
+    return m === undefined || !vitals.some((d) => m.pick(d) !== null)
+      ? []
+      : vitalPoints(vitals, m, vspan, resolution, dueDay);
+  };
+  const [lcp, inp, cls] = [series("lcp"), series("inp"), series("cls")];
+  const speed = [lcp, inp, cls].reduce((a, b) => (b.length > a.length ? b : a), [] as Point[]);
+  return [
+    {
+      title: "Answers per day",
+      header: ["bucket", ...STATUS_CLASSES.map((c) => `requests_${c}`)],
+      rows:
+        points === null
+          ? []
+          : (points["2xx"] ?? []).map((p, i) => [
+              p.key,
+              ...STATUS_CLASSES.map((c) =>
+                points[c][i]?.pending ? null : (points[c][i]?.value ?? null),
+              ),
+            ]),
+    },
+    paths("Paths not found", "path_404"),
+    paths("Paths with server errors", "path_5xx"),
+    {
+      title: "Speed",
+      header: [resolution, "loading_speed_s", "responsiveness_ms", "layout_shift"],
+      rows: speed.map((p, i) => [
+        p.key,
+        round(lcp[i]?.value ?? null, 3),
+        round(inp[i]?.value ?? null, 1),
+        round(cls[i]?.value ?? null, 3),
+      ]),
+    },
+    {
+      title: "Blocked or challenged",
+      header: ["rule", "action", "requests"],
+      rows: store
+        .securityActionTotals(site, window.from, window.to)
+        .slice(0, HEALTH_ROWS)
+        .map((t) => [
+          t.rule === "" ? "(no description)" : t.rule,
+          ACTIONS[t.action] ?? t.action,
+          t.requests,
+        ]),
+    },
+    {
+      title: "Who is asking",
+      header: ["user_agent", "requests"],
+      rows: agents.rows
+        .slice(0, HEALTH_ROWS)
+        .map((r) => [r.value === "" ? NO_AGENT_NAME : r.value, r.edge ?? 0]),
+    },
+    {
+      title: "Data served",
+      header: ["bytes", "earlier_bytes"],
+      rows: (() => {
+        const current = bytesOf(range.start, limit);
+        if (current === null) return [];
+        const before =
+          range.previous === null ? null : bytesOf(range.previous.start, range.previous.end);
+        return [[current, before]];
+      })(),
+    },
+    {
+      title: "Watched paths",
+      header: ["path", "successful", "redirected", "failed", "server_errors"],
+      rows: watchedLines(own, removed, byPattern).map((l) => {
+        const t = byPattern.get(l.pattern);
+        return [
+          l.removed ? `${l.label} ${NO_LONGER_WATCHED}` : l.label,
+          t?.s2xx ?? 0,
+          t?.s3xx ?? 0,
+          t?.s4xx ?? 0,
+          t?.s5xx ?? 0,
+        ];
+      }),
+    },
+    {
+      title: "Checks",
+      header: ["check", "state", "value", "unit"],
+      rows: cards.map((c) => {
+        // The figure of the card as it reads; a card with no single number leaves it empty.
+        const m = /^(-?\d+(?:\.\d+)?)( ?%| s| ms)?$/.exec(c.value);
+        const unit = m === null ? null : (UNITS[(m[2] ?? "").trim()] ?? null);
+        return [
+          `${c.name}${c.term === "" ? "" : ` ${c.term}`}`,
+          c.word,
+          m === null ? null : Number(m[1]),
+          unit,
+        ];
+      }),
+    },
+  ];
 }

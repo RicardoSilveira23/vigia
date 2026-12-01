@@ -12,6 +12,7 @@ import {
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
 import { renderChange } from "./change-mark";
+import type { CsvBlock } from "./csv";
 import { daySpan } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import {
@@ -20,6 +21,7 @@ import {
   estimateOf,
   markedChange,
   type PathSum,
+  partialOf,
   sumsOf,
 } from "./path-changes";
 import type { ResolvedRange } from "./range";
@@ -361,4 +363,55 @@ ${draw(shown.slice(SHOWN_PAGES))}</ol>
 </div>
 `;
   return { estimate, markup: wrap(body) };
+}
+
+/**
+ * R173: the Pages tab as the CSV writes it, from the same listing and the same changes: every listed
+ * page in the order the tab shows, with the page views of the range and of the range before.
+ */
+export function pagesBlocks(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  order: PageOrder | undefined,
+): CsvBlock[] {
+  const window = dayWindow(range, now);
+  const block = (rows: CsvBlock["rows"]): CsvBlock[] => [
+    {
+      title: "Pages",
+      header: [
+        "rank",
+        "path",
+        "page_views",
+        "estimate",
+        "partial",
+        "paired_now",
+        "paired_before",
+        "change_estimate",
+        "change_partial",
+      ],
+      rows,
+    },
+  ];
+  if (window.due === 0) return block([]);
+  const listing = readListing(store, site, window);
+  if (listing.rows.length === 0) return block([]);
+  const { rows, comparison } = rowsOf(store, site, range, window, listing);
+  const shown = order === "changed" ? byChange(rows) : rows;
+  const paired = typeof comparison !== "string";
+  const yes = (flag: boolean) => (flag ? 1 : null);
+  return block(
+    shown.map((r) => [
+      r.rank,
+      r.path,
+      r.views,
+      yes(listing.estimate),
+      yes(listing.partial),
+      paired ? r.now : null,
+      paired ? r.before : null,
+      paired ? yes(estimateOf(comparison)) : null,
+      paired ? yes(partialOf(comparison)) : null,
+    ]),
+  );
 }
