@@ -93,7 +93,7 @@ describe("status page", () => {
       `Last copy from Cloudflare at ${stamp("2024-01-15T12:00Z", "12:00 UTC")}, the next at ${stamp("2024-01-15T13:00Z", "13:00 UTC")}.`,
     );
     expect(body).toMatch(
-      /<header class="status-header">\s*<a href="\/">.*Vigia<\/a>\s*<span class="where">Collection status<\/span>/s,
+      /<header class="status-header">\s*<a [^>]*href="\/"[^>]*>.*Vigia.*?<\/a>\s*<span class="where">Collection status<\/span>/s,
     );
   });
 
