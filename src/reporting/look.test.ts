@@ -93,10 +93,10 @@ hours2 f5dcb5 3d3020
 hours3 e9b46a 6b5023
 hours4 d98d2a b07f2c
 hours5 c26a00 f2b33d
-c2xx 157a4c 4cc38a
-c3xx 8c94a1 6c7584
-c4xx a35a00 f0a53e
-c5xx bf2f2a f26b63`;
+c2xx 6fb894 3f9a6e
+c3xx c6ccd5 3b4452
+c4xx e0a24a c4862e
+c5xx bf2f2a e0544c`;
 const LIGHT = {} as Record<Token, string>;
 const DARK = {} as Record<Token, string>;
 for (const line of ROWS.trim().split("\n")) {
@@ -208,7 +208,8 @@ describe("the look", () => {
       [declared(dark), DARK],
     ] as const) {
       expect(colours).toEqual(tokens);
-      for (const text of ["text", "muted", "pos", "neg"] as const) {
+      // R75 (amended by I6): the state colours are also text colours, for the state words of Health only.
+      for (const text of ["text", "muted", "pos", "neg", "good", "warn", "bad"] as const) {
         for (const ground of ["bg", "card"] as const) {
           expect(contrast(tokens[text], tokens[ground])).toBeGreaterThanOrEqual(4.5);
         }
@@ -218,6 +219,9 @@ describe("the look", () => {
     for (const rule of CSS.split("\n")) {
       for (const m of rule.matchAll(/(?<![-a-z])color: var\(--([a-z0-9]+)\)/g)) {
         if (m[1] === "accent") expect(rule.startsWith(".mark {")).toBe(true);
+        // R75 (amended by I6): the state word of a Health card and of its heading row take the state colour.
+        else if (rule.startsWith(".hl-s-"))
+          expect(["good", "warn", "bad", "muted"]).toContain(m[1] ?? "");
         else expect(["text", "muted", "pos", "neg"]).toContain(m[1] ?? "");
       }
     }
@@ -490,12 +494,24 @@ describe("states on served pages", () => {
       (await handler(request("/site/example.com?range=30d&tab=health")).text()) +
       (await handler(request("/site/example.com?range=30d&tab=pages")).text());
     for (const section of [
-      /<section id="status">[\s\S]*?<\/section>/,
+      /<section id="errors"[^>]*>[\s\S]*?<\/section>/,
       /<section id="watched">[\s\S]*?<\/section>/,
     ]) {
       const markup = section.exec(body)?.[0] ?? "";
       const legend = /<ul class="legend">[\s\S]*?<\/ul>/.exec(markup)?.[0] ?? "";
       expect(legend).not.toBe("");
+      if (markup.includes('id="errors"')) {
+        // R74 (amended by I6): the Health chart's legend has the board's four shapes in the class colours, each with its word.
+        for (const [shape, cls, word] of [
+          ["circle", "hl-k-c2xx", "Successful \\(2xx\\)"],
+          ["rect", "hl-k-c3xx", "Redirected \\(3xx\\)"],
+          ["path", "hl-k-c4xx", "Not found and other client errors \\(4xx\\)"],
+          ["rect", "hl-k-c5xx", "Server errors \\(5xx\\)"],
+        ] as const) {
+          expect(legend).toMatch(new RegExp(`<${shape} class="${cls}"[^>]*/></svg>${word}</li>`));
+        }
+        continue;
+      }
       // Good, warning and bad each carry their shape and a visible word.
       expect(legend).toMatch(
         /<svg class="state good"[^>]*><circle[^>]*\/><\/svg>(OK \(2xx\)|successful)<\/li>/,

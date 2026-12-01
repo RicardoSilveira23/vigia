@@ -56,21 +56,46 @@ export function readFigures(
     if (unavailable("security_rules")) blocked = "unavailable";
   }
 
-  let speed: RangeFigures["speed"] = null;
+  // Status 404 only, over the same complete days as the request total; a stored day with no 404 row counts none.
+  let notFound: RangeFigures["notFound"] = status === "unavailable" ? "unavailable" : null;
+  if (status !== null && status !== "unavailable") {
+    const counts = new Map(
+      store.valueDays(site, "status", "404", window.from, window.to).map((d) => [d.day, d.n ?? 0]),
+    );
+    notFound = {
+      requests: status.days.reduce((n, d) => n + d.requests, 0),
+      notFoundCount: status.days.reduce((n, d) => n + (counts.get(d.day) ?? 0), 0),
+    };
+  }
+
   const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
-  if (
-    unavailable("browser_vitals") ||
-    (LCP !== undefined && metricRefused(runNotes, site, LCP.runLabel))
-  ) {
-    speed = "unavailable";
-  } else if (window.due > 0 && LCP !== undefined) {
+  const days = window.due > 0 ? store.vitalsDays(site, window.from, window.to) : [];
+  const middleOf = (id: string): { median: number } | "unavailable" | null => {
+    const metric = METRICS.find((m) => m.id === id);
+    if (metric === undefined) return null;
+    if (unavailable("browser_vitals") || metricRefused(runNotes, site, metric.runLabel)) {
+      return "unavailable";
+    }
     const values: number[] = [];
-    for (const d of store.vitalsDays(site, window.from, window.to)) {
-      const stored = LCP.pick(d);
-      if (stored !== null) values.push(LCP.convert(stored));
+    for (const d of days) {
+      const stored = metric.pick(d);
+      if (stored !== null) values.push(metric.convert(stored));
     }
     const middle = median(values);
-    if (middle !== null) speed = { median: middle };
+    return middle === null ? null : { median: middle };
+  };
+  const speed = LCP === undefined ? null : middleOf(LCP.id);
+  const inp = middleOf("inp");
+  const cls = middleOf("cls");
+
+  let watched: RangeFigures["watched"] = null;
+  if (window.due > 0) {
+    const found = store.watchedTotals(site, window.from, window.to).map((w) => ({
+      pattern: w.pattern,
+      requests: w.s2xx + w.s3xx + w.s4xx + w.s5xx,
+      serverErrors: w.s5xx,
+    }));
+    if (found.length > 0) watched = { paths: found };
   }
 
   let cache: RangeFigures["cache"] = null;
@@ -87,7 +112,17 @@ export function readFigures(
     }
   }
 
-  return { status, blocked, speed, cache, collection: collection(store, site, range, now) };
+  return {
+    status,
+    blocked,
+    speed,
+    cache,
+    collection: collection(store, site, range, now),
+    notFound,
+    inp,
+    cls,
+    watched,
+  };
 }
 
 /** R58: the five rated checks of one site over the range. */

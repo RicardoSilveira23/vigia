@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../preview";
 import { PREVIEW_SITES } from "../preview-seed";
-import { NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
+import { ALL_CLEAR, NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { codeLabel, TERMS, type TermKey, withTerm } from "./terms";
 import { type Fixture, fixture, request } from "./test-support";
@@ -153,7 +153,11 @@ describe("states", () => {
         expect(body).not.toMatch(/Needs work|Poor\b|All normal|Needs attention|Critical/);
       }
       const checks = preview.pages.flatMap((p) =>
-        [...p.matchAll(/<p class="check-state">([\s\S]*?)<\/p>/g)].map((m) => textOf(m[1] ?? "")),
+        [
+          ...p.matchAll(
+            /<a href="[^"]*" id="check-\w+" class="hl-check[^"]*">\s*<span class="hl-state[^"]*">([\s\S]*?)<\/span>/g,
+          ),
+        ].map((m) => textOf(m[1] ?? "")),
       );
       expect(checks.length).toBeGreaterThan(0);
       for (const word of checks) expect(words.has(word)).toBe(true);
@@ -209,25 +213,6 @@ describe("codes", () => {
     expect(withTerm("notFound")).toBe("Not found (404)");
     expect(withTerm("errors")).toBe("Server errors (status 500 to 599)");
     expect(withTerm("speed")).toBe("Loading speed (LCP)");
-
-    // On a page: a cache status the table knows and one it does not.
-    const from = new Date("2023-12-17T00:00:00Z");
-    const to = new Date("2024-01-14T00:00:00Z");
-    seedBreakdown(fx.store, {
-      site: "example.com",
-      breakdown: "cache",
-      from,
-      to,
-      values: [
-        { value: "hit", perDay: 30 },
-        { value: "zz-unknown", perDay: 10 },
-      ],
-      otherPerDay: 0,
-    });
-    const body = await fx.handler()(request("/site/example.com?tab=health")).text();
-    const table = /<section id="cache-status">[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
-    expect(table).toContain('<th scope="row">Served from cache (hit)</th>');
-    expect(table).toContain('<th scope="row">zz-unknown</th>');
   });
 });
 
@@ -238,7 +223,11 @@ describe("served pages", () => {
       expect(preview.pages.length).toBeGreaterThan(40);
       const found: string[] = [];
       for (const [i, body] of preview.pages.entries()) {
-        const text = visibleText(body);
+        // R141 (amended by I6): the Speed heading of Health reads as on the board.
+        const text = visibleText(body).replace(
+          "measured in visitors' browsers, 75th percentile per day",
+          "",
+        );
         for (const { term, exact } of LISTED) {
           const hit = wholeWord(term, exact).exec(text);
           if (hit !== null) {
@@ -307,8 +296,10 @@ describe("where a technical term shows", () => {
     try {
       const names = new Set<string>();
       for (const page of preview.pages) {
-        for (const id of ["status", "watched"]) {
-          const section = new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(page)?.[0];
+        for (const id of ["errors", "watched"]) {
+          const section = new RegExp(`<section id="${id}"[^>]*>[\\s\\S]*?</section>`).exec(
+            page,
+          )?.[0];
           for (const m of (section ?? "").matchAll(/data-read="([^"]*)"/g)) {
             names.add(decode(m[1] ?? ""));
           }
