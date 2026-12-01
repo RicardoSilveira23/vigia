@@ -115,7 +115,7 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .presets { gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
 .presets a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .presets a:hover { background: var(--hover); }
-.seg a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
+.grains a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
 .btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
 .btn:hover { background: var(--hover); }
 .btn svg { flex: none; color: var(--muted); }
@@ -385,9 +385,9 @@ a.measure[aria-current="true"] { border-bottom-color: var(--accent); opacity: 1;
 .r-sw { flex: none; }
 .sw-now { fill: none; stroke: var(--accent); stroke-width: 2.5; }
 .sw-then { fill: none; stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.seg { display: flex; gap: 2px; margin-left: auto; padding: 3px; background: var(--seg); border-radius: 10px; }
-.seg a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.seg a:hover { background: var(--hover); }
+.grains { display: flex; gap: 2px; margin-left: auto; padding: 3px; background: var(--seg); border-radius: 10px; }
+.grains a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.grains a:hover { background: var(--hover); }
 .measure-card .chart { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
 .measure-card .plot, .measure-card .x-axis { grid-column: 1; }
 .measure-card .plot > svg { width: 100%; height: 260px; }
@@ -544,7 +544,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .measure-body { gap: 8px; padding: 12px 16px 14px; }
   .measure-head { min-height: 18px; }
   .measure-card .chart-readout { gap: 0 6px; font-size: 13px; }
-  .r-sw, .seg, .m-vs { display: none; }
+  .r-sw, .grains { display: none; }
+  .m-vs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .measure-card .chart-readout { display: block; }
   .r-day, .r-cur, .r-prev { display: inline; }
   .r-cur::before, .r-prev::before { content: "\\00B7"; margin: 0 6px; }

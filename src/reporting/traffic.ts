@@ -964,7 +964,7 @@ function renderGrains(path: string, query: OkQuery, measure: MeasureName): SafeH
   const link = (grain: GrainName, label: string) =>
     html`<a href="${tabHref(path, query, query.tab, measure, query, query.page, grain)}"${query.grain === grain ? html` aria-current="true"` : null}>${label}</a>
 `;
-  return html`<div class="seg" role="group" aria-label="Buckets">
+  return html`<div class="grains" role="group" aria-label="Buckets">
 ${link("day", "Per day")}${link("hour", "Per hour")}</div>`;
 }
 

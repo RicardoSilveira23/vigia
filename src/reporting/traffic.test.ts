@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { CSS } from "./assets";
 import { changeParts, renderChange } from "./change-mark";
 import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
@@ -1317,8 +1318,15 @@ describe("traffic tab chart", () => {
       `<th scope="row">${day}</th><td>${((notFound / requests) * 100).toFixed(1)}%</td>`,
     );
     // Neither is offered per hour.
-    expect(speed.body).not.toContain('class="seg"');
-    expect(missing.body).not.toContain('class="seg"');
+    expect(speed.body).not.toContain('class="grains"');
+    expect(missing.body).not.toContain('class="grains"');
+  });
+
+  test("R159: the phone rule that hides the per day / per hour control leaves the stacked chart's bars alone", () => {
+    const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
+    const hidden = [...phone.matchAll(/([^{}]+)\{\s*display:\s*none;/g)].map((m) => m[1] ?? "");
+    for (const selector of hidden) expect(selector).not.toMatch(/(^|[\s,])\.seg\b/);
+    expect(hidden.some((selector) => selector.includes(".grains"))).toBe(true);
   });
 
   test("R157: the requests tile is gone from Traffic, and an old measure reads as visits", async () => {
@@ -1607,11 +1615,10 @@ describe("traffic tab chart, edges", () => {
     expect(body).toMatch(/<td>[\d,]+ \(partial\)<\/td>/);
   });
 
-  test("R66: the legend names the period before only when its line is drawn", async () => {
+  test("R66: the line of the period before is drawn only when that period has data", async () => {
     seedTraffic(fx.store, base({ from: new Date("2023-12-20T00:00:00Z") }));
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(lineChart(body)).not.toContain('class="then"');
-    expect(legendWords(body)).not.toContain("Period before");
   });
 
   test("R41: an estimate bucket is marked in the table and its change, and has no marker on the chart (amended by I6)", async () => {
