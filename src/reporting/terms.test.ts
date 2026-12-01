@@ -271,7 +271,8 @@ describe("where a technical term shows", () => {
     const bracketed = new RegExp(`\\((${terms.map((t) => t.replace(/ /g, "\\s+")).join("|")})\\)`);
     const preview = await servePreview();
     try {
-      let headings = 0;
+      // R135 (amended by I6): no section heading carries a bracketed term since the watched-paths
+      // section left the Pages tab; the check is that none stands outside a heading.
       for (const [i, page] of preview.pages.entries()) {
         const heads = [...page.matchAll(/<th scope="col"[^>]*>([\s\S]*?)<\/th>/g)].map((m) => m[1]);
         const captions = [...page.matchAll(/<caption>([\s\S]*?)<\/caption>/g)].map((m) => m[1]);
@@ -280,12 +281,7 @@ describe("where a technical term shows", () => {
           const text = textOf(raw ?? "");
           expect(`${preview.paths[i]}: ${text}`).not.toMatch(bracketed);
         }
-        headings += [...page.matchAll(/<h[23]>([^<]*)<\/h[23]>/g)].filter((m) =>
-          bracketed.test(decode(m[1] ?? "")),
-        ).length;
       }
-      // R135 (amended by I6, R165): the only heading that carried a bracketed term was the Pages tab's watched-paths section, which the board lacks; any heading that has one must still name it in brackets only there.
-      expect(headings).toBeGreaterThanOrEqual(0);
     } finally {
       await preview.stop();
     }
