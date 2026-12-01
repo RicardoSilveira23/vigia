@@ -3,11 +3,12 @@ import { hourlyTotals } from "../collection/hourly";
 import { CSS, MARK, SCRIPT } from "./assets";
 import { formatTime, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
-import { renderPage } from "./layout";
+import { ROOT_OPEN, renderPage, type Theme } from "./layout";
 import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
 import { renderSitePage } from "./site-page";
 import { buildStatus, renderStatus } from "./status";
+import { isTheme, safeBack, themeCookie, themeOf } from "./theme";
 import { renderOverview, sitePath } from "./traffic";
 
 export interface HandlerDeps {
@@ -36,6 +37,7 @@ interface Page {
   readonly type: "html" | "text" | "css" | "js" | "svg";
   readonly allow?: string;
   readonly location?: string;
+  readonly setCookie?: string;
 }
 
 // R53: set in one place, on every response, whatever made it.
@@ -61,6 +63,7 @@ function toResponse(page: Page, head: boolean): Response {
   headers.set("Content-Length", String(new TextEncoder().encode(page.body).length));
   if (page.allow !== undefined) headers.set("Allow", page.allow);
   if (page.location !== undefined) headers.set("Location", page.location);
+  if (page.setCookie !== undefined) headers.set("Set-Cookie", page.setCookie);
   return new Response(head ? null : page.body, { status: page.status, headers });
 }
 
@@ -172,6 +175,22 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   });
 }
 
+/**
+ * R180, R181, R182: `GET /theme?to=dark&back=/path` sets the pick and returns to a path on this origin
+ * (the overview for any other address). A `to` other than light or dark sets nothing.
+ */
+function themeLink(url: URL): Page {
+  const to = url.searchParams.get("to");
+  const back = redirect(safeBack(url.searchParams.get("back")));
+  return isTheme(to) ? { ...back, setCookie: themeCookie(to) } : back;
+}
+
+/** R179: the picked theme is a class on the root element, so the page arrives in it with no flash. */
+function withTheme(page: Page, theme: Theme | null): Page {
+  if (theme === null || page.type !== "html") return page;
+  return { ...page, body: page.body.replace(ROOT_OPEN, `<html lang="en" class="${theme}">`) };
+}
+
 function health(deps: HandlerDeps): Page {
   const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
   const age = last === null ? Number.NaN : deps.clock.now().getTime() - Date.parse(last);
@@ -217,6 +236,8 @@ function route(deps: HandlerDeps, request: Request): Page {
       };
     case "health":
       return health(deps);
+    case "theme":
+      return themeLink(url);
     case "asset":
       if (found.name === "mark") return { status: 200, type: "svg", body: MARK };
       return found.name === "css"
@@ -232,7 +253,7 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Response
   return (request) => {
     let page: Page;
     try {
-      page = route(deps, request);
+      page = withTheme(route(deps, request), themeOf(request.headers.get("cookie")));
     } catch {
       page = generic(500, "Error", "Something went wrong.");
     }

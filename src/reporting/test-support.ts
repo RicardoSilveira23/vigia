@@ -75,11 +75,12 @@ export function hours(site: string, from: string, to: string, skip: readonly str
 
 export function request(
   path: string,
-  options: { method?: string; host?: string | null } = {},
+  options: { method?: string; host?: string | null; cookie?: string } = {},
 ): Request {
   const headers = new Headers();
   const host = options.host === undefined ? "localhost" : options.host;
   if (host !== null) headers.set("host", host);
+  if (options.cookie !== undefined) headers.set("cookie", options.cookie);
   return new Request(`http://localhost${path}`, { method: options.method ?? "GET", headers });
 }
 

@@ -16,7 +16,7 @@ import {
 } from "./checks";
 import { html, type SafeHtml } from "./escape";
 import { renderHealthTab, shareWords } from "./health";
-import { brand } from "./layout";
+import { brand, themeButton } from "./layout";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
@@ -177,7 +177,7 @@ ${brand(`/${rangeQuery(query)}`)}
 <svg class="slash" viewBox="0 0 8 16" aria-hidden="true" focusable="false"><path d="M7 1 1 15"/></svg>
 ${renderSiteSwitcher(site, sites, query, query.tab)}
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
-${renderTabBar(checks, site, query, query.tab)}
+${themeButton(tabHref(here, query, query.tab))}${renderTabBar(checks, site, query, query.tab)}
 ${renderShare(here, query)}
 </header>`;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;

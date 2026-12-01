@@ -107,10 +107,16 @@ for (const line of ROWS.trim().split("\n")) {
 const TOKENS = [...NAMES];
 
 /** The two token blocks: the light values at the top, the dark values in the colour-scheme query. */
-function tokenBlocks(css: string): { light: string; dark: string } {
+function tokenBlocks(css: string): { light: string; dark: string; picked: string } {
   const start = css.indexOf("@media (prefers-color-scheme: dark)");
   const rootEnd = css.indexOf("}", css.indexOf(":root"));
-  return { light: css.slice(0, rootEnd), dark: css.slice(start, css.indexOf("\n}\n", start)) };
+  const picked = css.indexOf(":root.dark {");
+  return {
+    light: css.slice(0, rootEnd),
+    dark: css.slice(start, css.indexOf("\n}\n", start)),
+    // R177: a picked dark theme is a class on the root holding the same dark values.
+    picked: css.slice(picked, css.indexOf("\n}\n", picked)),
+  };
 }
 
 function declared(block: string): Record<string, string> {
@@ -145,15 +151,17 @@ function contrast(a: string, b: string): number {
 /** The style sheet without its two token blocks: only rules are left. */
 function rulesOf(css: string): string {
   const start = css.indexOf("@media (prefers-color-scheme: dark)");
-  const darkEnd = css.indexOf("\n}\n", start) + 3;
+  const picked = css.indexOf(":root.dark {");
+  const darkEnd = css.indexOf("\n}\n", picked) + 3;
   return css.slice(css.indexOf("}", css.indexOf(":root")) + 1, start) + css.slice(darkEnd);
 }
 
 describe("the look", () => {
   test("R73: the style sheet uses only the colours of the token table, in light and dark", () => {
-    const { light, dark } = tokenBlocks(CSS);
+    const { light, dark, picked } = tokenBlocks(CSS);
     expect(declared(light)).toEqual(LIGHT);
     expect(declared(dark)).toEqual(DARK);
+    expect(declared(picked)).toEqual(DARK);
     // Outside the two token blocks no colour value is written.
     const rules = rulesOf(CSS);
     expect(rules).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(/);
@@ -270,8 +278,9 @@ describe("the look", () => {
       );
       expect(header).toContain('fill="currentColor"');
       // The status page and the rest hold the link alone; the overview and a site page add the range (R152).
+      // The theme button is two more links, only one of which is shown (R178).
       if (path !== "/" && !path.startsWith("/site/")) {
-        expect(header.match(/<a /g)?.length).toBe(1);
+        expect(header.match(/<a /g)?.length).toBe(3);
       }
       // The link to the status page and the UTC note sit in the footer of every page.
       const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
@@ -390,8 +399,9 @@ describe("the token style sheet", () => {
     expect(Object.keys(declared(dark)).sort()).toEqual([...TOKENS].sort());
     expect(declared(light)).toEqual(LIGHT);
     expect(declared(dark)).toEqual(DARK);
-    // Dark follows the system: one query, no switch.
-    expect(CSS.match(/prefers-color-scheme: dark/g)?.length).toBe(1);
+    // Dark follows the system until a pick (R177): the token query holds the values; the other query only chooses which theme button shows.
+    expect(dark).toContain(":root:not(.light) {");
+    expect(CSS.match(/prefers-color-scheme: dark/g)?.length).toBe(2);
   });
 
   test("R144: the style sheet uses only the six sizes and two weights", () => {
