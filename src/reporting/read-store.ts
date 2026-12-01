@@ -127,6 +127,18 @@ export interface ReportingStore {
    * when the day's stored list does not hold it (R68, R69).
    */
   valueDays(site: string, name: string, value: string, from: string, to: string): ValueDay[];
+  /**
+   * The counts of several values of a daily breakdown over the complete days from `from` up to, not
+   * including, `to`, in one pass: for each value that is listed on some day, its count of each day it
+   * is listed (R165). A day the list does not hold the value, or one not complete, has no entry.
+   */
+  valueDaysMany(
+    site: string,
+    name: string,
+    values: readonly string[],
+    from: string,
+    to: string,
+  ): Map<string, Map<string, number>>;
   /** What one source of a breakdown holds over the days `from` up to, not including, `to`. */
   sourceDays(site: string, name: string, from: string, to: string): SourceDays;
   /** The complete days of a breakdown in the days `from` up to, not including, `to`, oldest first. */
@@ -678,6 +690,16 @@ export const VALUE_DAYS_SQL = `
 SELECT day, SUM(requests) AS n FROM daily_breakdowns INDEXED BY daily_breakdowns_by_value
 WHERE site = ?1 AND breakdown = ?2 AND value = ?5 AND day >= ?3 AND day < ?4 AND other = 0
 GROUP BY day
+`;
+
+/** Several values' counts per complete day, from the index ordered by value: `?5` is a JSON list of values. */
+export const VALUES_DAYS_SQL = `
+SELECT b.value AS value, b.day AS day, SUM(b.requests) AS n
+FROM daily_breakdowns b INDEXED BY daily_breakdowns_by_value
+WHERE b.site = ?1 AND b.breakdown = ?2 AND b.day >= ?3 AND b.day < ?4 AND b.other = 0
+  AND b.value IN (SELECT value FROM json_each(?5))
+  AND b.day IN (SELECT day FROM daily_days WHERE site = ?1 AND breakdown = ?2 AND day >= ?3 AND day < ?4 AND complete = 1)
+GROUP BY b.value, b.day
 `;
 
 /** Whether the site has any stored day of the breakdown, on any date. */
@@ -1260,6 +1282,22 @@ export function openReadStore(dataDir: string): ReportingStore {
         sampled: d.sampled === 1,
         n: counts.get(d.day) ?? null,
       }));
+    },
+
+    valueDaysMany(site, name, values, from, to) {
+      const found = new Map<string, Map<string, number>>();
+      if (values.length === 0) return found;
+      const rows = db.query(VALUES_DAYS_SQL).all(site, name, from, to, JSON.stringify(values)) as {
+        value: string;
+        day: string;
+        n: number;
+      }[];
+      for (const r of rows) {
+        const days = found.get(r.value);
+        if (days === undefined) found.set(r.value, new Map([[r.day, r.n]]));
+        else days.set(r.day, r.n);
+      }
+      return found;
     },
 
     sourceDays(site, name, from, to) {
