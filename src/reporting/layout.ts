@@ -1,4 +1,12 @@
-import { CSS_PATH, MARK_PATH, MARK_SHAPE, SCRIPT_PATH } from "./assets";
+import {
+  CSS_PATH,
+  MARK_BEAMS,
+  MARK_GROUND,
+  MARK_LANTERN,
+  MARK_PATH,
+  MARK_TOWER,
+  SCRIPT_PATH,
+} from "./assets";
 import { html, type SafeHtml } from "./escape";
 
 /** R40: stated on every page. */
@@ -30,7 +38,7 @@ ${
 }</head>
 <body>
 <header>
-<a href="/"><svg class="mark" viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${MARK_SHAPE}"/></svg>Vigia</a>
+<a href="/"><svg class="mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${MARK_TOWER}"/><path fill="currentColor" d="${MARK_LANTERN}"/><path fill="currentColor" opacity="0.5" d="${MARK_BEAMS}"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="${MARK_GROUND}"/></svg>Vigia</a>
 </header>
 <main>
 ${main}

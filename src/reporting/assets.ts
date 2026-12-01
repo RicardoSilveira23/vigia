@@ -7,15 +7,22 @@ export const CSS_PATH = "/assets/vigia.css";
 export const SCRIPT_PATH = "/assets/vigia.js";
 export const MARK_PATH = "/assets/mark.svg";
 
-/** The lighthouse: tower, lantern and roof, one wide beam to the right, on a ground line. One shape on a 16 px grid. */
-export const MARK_SHAPE =
-  "M4.5 1 6.5 3H2.5zM2.75 3.5h3.5V6.5h-3.5zm1 .75V5.75h1.5V4.25zM2 7h5v1H2zm.6 1.5h3.8l.85 6H1.75zM.5 14.75h15v1H.5zM7 4.4 15.5 1.5v7L7 5.6z";
+/** The mark's four shapes on a 24 px grid (R176): tower with a band cut out, lantern and roof, two beams, ground line. */
+export const MARK_TOWER = "M9 22L10.3 11.2h3.4L15 22zM9.75 15.6h4.5l.26 2.2H9.49z";
+export const MARK_LANTERN = "M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z";
+export const MARK_BEAMS = "M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z";
+export const MARK_GROUND = "M6 22h12";
+
+/** The four shapes as markup; `paint` is the colour of the fill and of the ground line. */
+export function markShapes(paint: string): string {
+  return `<path fill="${paint}" fill-rule="evenodd" d="${MARK_TOWER}"/><path fill="${paint}" d="${MARK_LANTERN}"/><path fill="${paint}" opacity="0.5" d="${MARK_BEAMS}"/><path fill="none" stroke="${paint}" stroke-width="1.6" stroke-linecap="round" d="${MARK_GROUND}"/>`;
+}
 
 /**
  * The mark as a file, the page icon. A file cannot read the style sheet, so it carries the light
- * accent token as a fixed fill. The namespace is what makes the file an image; nothing is fetched from it.
+ * accent token as a fixed colour. The namespace is what makes the file an image; nothing is fetched from it.
  */
-export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><title>Vigia</title><path fill="${LIGHT.accent}" fill-rule="evenodd" d="${MARK_SHAPE}"/></svg>
+export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Vigia</title>${markShapes(LIGHT.accent)}</svg>
 `;
 
 const SANS = `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
