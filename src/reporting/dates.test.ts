@@ -244,15 +244,15 @@ describe("the lines of a site page", () => {
     expect(textOf(await get("/site/example.com?range=30d&tab=health"))).not.toContain(
       "Lists cover",
     );
-    for (const tab of ["traffic", "pages"]) {
+    // Traffic's lists carry their marks on the figures, with no line of their own.
+    expect(textOf(await get("/site/example.com?range=30d"))).not.toContain("Lists cover");
+    for (const tab of ["pages"]) {
       const body = await get(`/site/example.com?range=30d&tab=${tab}`);
       expect(count(textOf(body), /Lists cover complete days:/g)).toBe(1);
       expect(textOf(body)).toContain(line);
       expect(body).not.toContain("up to, not including");
       // Above the first list: the cards of the Health tab are figures, its first list is Errors.
-      // On Traffic the figures come first and the former Visitors lists follow the line.
-      const first = tab === "traffic" ? '<section id="referrers"' : "<section";
-      expect(body.indexOf("Lists cover complete days")).toBeLessThan(body.indexOf(first));
+      expect(body.indexOf("Lists cover complete days")).toBeLessThan(body.indexOf("<section"));
     }
     // A path view holds no list.
     const path = await get("/site/example.com?range=30d&page=/a");

@@ -287,6 +287,62 @@ svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: a
 svg.row-trend { display: block; width: 96px; height: 20px; }
 .row-trend .bars { fill: var(--bar); }
 .row-trend .last { fill: var(--accent); }
+/* R161, R162, R164: the lists under the Traffic chart, on the Final board. */
+.traffic-lists { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.traffic-lists .card { padding: 12px 16px 8px; }
+.traffic-lists .card-head { flex-wrap: nowrap; padding-bottom: 6px; }
+.traffic-lists .unit { color: var(--muted); font-size: 13px; font-weight: 400; }
+.traffic-lists .note { margin: 0 0 8px; color: var(--muted); }
+.all-link { color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.all-link:hover { text-decoration: underline; }
+.all-long { display: none; }
+.top-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
+a.top-row:hover { background: var(--hover); }
+.top-row .c-series { display: none; }
+.top-row .c-views, .share-row .c-views { font-weight: 600; text-align: right; }
+.list-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 16px; }
+.list-card { position: relative; }
+.share-row { display: grid; grid-template-columns: minmax(0, 1fr) 56px 36px; align-items: center; gap: 8px; min-height: 40px; }
+.share-name { position: relative; display: block; min-width: 0; }
+.share-name i { position: absolute; top: 4px; bottom: 4px; left: 0; background: var(--soft); border-radius: 6px; }
+.share-name .trunc { position: relative; display: block; padding: 6px 8px; }
+.c-share { color: var(--muted); font-size: 13px; text-align: right; }
+.all-list summary { position: absolute; top: 12px; right: 16px; min-height: 24px; color: var(--muted); font-size: 13px; list-style: none; cursor: pointer; }
+.all-list summary::-webkit-details-marker { display: none; }
+.all-list summary:hover { text-decoration: underline; }
+.all-list[open] { padding-top: 4px; }
+.hours .card-head { flex-wrap: wrap; }
+.hours .card-head p.busiest { flex: 1 1 100%; margin: 0; color: var(--text); font-size: 14px; }
+.hours-body { display: block; }
+.hours-days { display: none; }
+.hours-grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; margin-top: 8px; }
+.hc { aspect-ratio: 1; border-radius: 2px; }
+.hc.s1 { background: var(--hours1); }
+.hc.s2 { background: var(--hours2); }
+.hc.s3 { background: var(--hours3); }
+.hc.s4 { background: var(--hours4); }
+.hc.s5 { background: var(--hours5); }
+.hours-axis { display: flex; justify-content: space-between; padding: 8px 0; color: var(--muted); font-size: 12px; }
+.axis-wide { display: none; }
+${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join("\n")}
+@media (min-width: 700px) {
+  .traffic-lists .card { padding: 16px 20px 8px; }
+  .traffic-lists .card-head { padding-bottom: 8px; }
+  .all-long { display: inline; }
+  .top-row { grid-template-columns: minmax(0, 1fr) 96px 80px 64px; }
+  .top-row .c-series { display: block; }
+  .share-row { grid-template-columns: minmax(0, 1fr) 64px 40px; gap: 12px; }
+  .share-name .trunc { padding: 6px 10px; }
+  .all-list summary { top: 16px; right: 20px; }
+  .hours .card-head p.busiest { flex: 0 1 auto; }
+  .hours-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: center; }
+  .hours-days { display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; height: 150px; color: var(--muted); font-size: 12px; }
+  .hours-grid { grid-template-rows: repeat(7, 1fr); gap: 3px; height: 150px; margin-top: 0; }
+  .hc { aspect-ratio: auto; border-radius: 3px; }
+  .hours-axis { padding-left: 40px; }
+  .axis-wide { display: inline; }
+  .axis-phone { display: none; }
+}
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
