@@ -5,7 +5,7 @@ import { DAY_MS } from "../collection/window";
 import { datasetUnavailable } from "./breakdowns";
 import { formatTime, formatWeekday, timeAs, timeDay, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
-import { brand, renderPage } from "./layout";
+import { brand, renderPage, themeButton } from "./layout";
 import { GAP_SOURCES, type GapReport, type ReportingStore, type RunEntry } from "./read-store";
 import { formatNumber } from "./series";
 import { metricRefused } from "./speed";
@@ -471,7 +471,7 @@ ${leadView(model, reading)}${factsView(model)}${unavailableView(model)}${problem
       header: html`<header class="status-header">
 ${brand()}
 <span class="where">Collection status</span>
-</header>`,
+${themeButton("/status", false)}</header>`,
     },
   );
 }
