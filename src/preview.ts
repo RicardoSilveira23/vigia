@@ -28,6 +28,31 @@ export function previewPort(value: string | undefined): number {
   return port >= 1 && port <= 65535 ? port : DEFAULT_PORT;
 }
 
+/** The largest scale the preview takes: far past the counts the pages are built for. */
+export const MAX_PREVIEW_SCALE = 100_000;
+
+/** The setting does not hold a whole number from 1 to `MAX_PREVIEW_SCALE`. */
+export class PreviewScaleError extends Error {
+  constructor() {
+    super("VIGIA_PREVIEW_SCALE must be a whole number from 1 to 100000");
+  }
+}
+
+/** `VIGIA_PREVIEW_SCALE` multiplies every seeded count: unset gives 1, anything but a whole number in range throws. */
+export function previewScale(value: string | undefined): number {
+  if (value === undefined) return 1;
+  const scale = Number(value);
+  if (
+    !/^[0-9]+$/.test(value) ||
+    !Number.isSafeInteger(scale) ||
+    scale < 1 ||
+    scale > MAX_PREVIEW_SCALE
+  ) {
+    throw new PreviewScaleError();
+  }
+  return scale;
+}
+
 const PREFIX = "vigia-preview-";
 const PID_FILE = "preview.pid";
 const STALE_MS = 24 * 60 * 60 * 1000;
@@ -119,6 +144,8 @@ export class PreviewPortError extends Error {
 /** Seeds a store in a new temporary directory and serves it; `stop` removes the directory. */
 export async function startPreview(options: {
   readonly port: number;
+  /** What the seeded counts are multiplied by; 1 when left out. */
+  readonly scale?: number;
   /** Where the temporary directory goes and where leftovers are looked for; the system one. */
   readonly root?: string;
 }): Promise<Preview> {
@@ -143,7 +170,7 @@ export async function startPreview(options: {
     writeFileSync(join(dir, PID_FILE), String(process.pid));
     const store = openStore(dir);
     try {
-      seedPreview(store, new Date());
+      seedPreview(store, new Date(), options.scale ?? 1);
     } finally {
       store.close();
     }
@@ -183,10 +210,13 @@ async function main(): Promise<void> {
     process.once(signal, onSignal);
   }
   try {
-    preview = await startPreview({ port: previewPort(process.env.VIGIA_PREVIEW_PORT) });
+    preview = await startPreview({
+      port: previewPort(process.env.VIGIA_PREVIEW_PORT),
+      scale: previewScale(process.env.VIGIA_PREVIEW_SCALE),
+    });
   } catch (error) {
     console.error(
-      error instanceof PreviewPortError
+      error instanceof PreviewPortError || error instanceof PreviewScaleError
         ? error.message
         : `preview: could not start: ${error instanceof Error ? error.message : "unknown error"}`,
     );

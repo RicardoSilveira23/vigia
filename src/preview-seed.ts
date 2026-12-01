@@ -416,19 +416,20 @@ function dayFactor(p: Profile, dayStart: number, to: number): number {
   return factor;
 }
 
-function hourRow(p: Profile, hourMs: number, to: number): HourlyRow {
+function hourRow(p: Profile, hourMs: number, to: number, scale: number): HourlyRow {
   const date = new Date(hourMs);
   const hour = date.getUTCHours();
   // Quietest at 04:30 UTC, busiest twelve hours later.
   const shape = 0.15 + 0.85 * (0.5 - 0.5 * Math.cos((2 * Math.PI * (hour - 4.5)) / 24));
   const dayStart = Math.floor(hourMs / DAY_MS) * DAY_MS;
-  const level = p.visits * (p.weekday[date.getUTCDay()] ?? 1) * shape * dayFactor(p, dayStart, to);
+  const level =
+    scale * p.visits * (p.weekday[date.getUTCDay()] ?? 1) * shape * dayFactor(p, dayStart, to);
   const noise = (key: string) => 0.88 + 0.24 * unit(p.site, hourMs, key);
   const visits = Math.round(level * noise("visits"));
   const pageViews = Math.round(visits * p.pagesPerVisit * noise("pages"));
   const requests = Math.max(
     1,
-    Math.round(pageViews * p.requestsPerPage * noise("requests") + p.bots * noise("bots")),
+    Math.round(pageViews * p.requestsPerPage * noise("requests") + scale * p.bots * noise("bots")),
   );
   const cachedRequests = Math.min(requests, Math.round(requests * p.hit * noise("cache")));
   return {
@@ -535,14 +536,20 @@ interface DaySums {
   cachedRequests: number;
 }
 
-function seedSite(store: Store, p: Profile, to: number, hourlyTo: number): Map<string, DaySums> {
+function seedSite(
+  store: Store,
+  p: Profile,
+  to: number,
+  hourlyTo: number,
+  scale: number,
+): Map<string, DaySums> {
   const start = to - p.days * DAY_MS;
   const gapFrom = p.gap === null ? 0 : to - p.gap.hoursBeforeToday * HOUR_MS;
   const gapTo = p.gap === null ? 0 : gapFrom + p.gap.hours * HOUR_MS;
   const hourly: HourlyRow[] = [];
   for (let t = start; t < hourlyTo; t += HOUR_MS) {
     if (t >= gapFrom && t < gapTo) continue;
-    hourly.push(hourRow(p, t, to));
+    hourly.push(hourRow(p, t, to, scale));
   }
   store.writeHourly(hourly, undefined);
 
@@ -821,14 +828,15 @@ const FAILED_RUNS = new Map<number, { dataset: string | null; reason: string }>(
 /**
  * Seeds `store` as of `now`: hourly rows up to the last whole hour, whole days up to today, and a
  * run log of twelve hourly runs of every dataset. The result depends only on `now`'s hour: the
- * run log is stamped with the start of it.
+ * run log is stamped with the start of it. `scale` (a whole number) multiplies the counts and
+ * nothing else: the sites, the gaps and the late-starting site stay as they are.
  */
-export function seedPreview(store: Store, now: Date): void {
+export function seedPreview(store: Store, now: Date, scale = 1): void {
   const to = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
   const hourlyTo = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
   const perDay = new Map<string, DaySums>();
   for (const profile of PROFILES) {
-    for (const [day, sum] of seedSite(store, profile, to, hourlyTo)) {
+    for (const [day, sum] of seedSite(store, profile, to, hourlyTo, scale)) {
       const zone = perDay.get(day) ?? {
         requests: 0,
         pageViews: 0,
