@@ -1,0 +1,27 @@
+query DailyDeviceTypes($zoneTag: string, $start: Time, $end: Time, $host: string) {
+  viewer {
+    zones(filter: { zoneTag: $zoneTag }) {
+      t: httpRequestsAdaptiveGroups(
+        limit: 200
+        filter: {
+          datetime_geq: $start
+          datetime_lt: $end
+          requestSource: "eyeball"
+          clientRequestHTTPHost: $host
+          edgeResponseContentTypeName: "html"
+          edgeResponseStatus_geq: 200
+          edgeResponseStatus_lt: 300
+        }
+        orderBy: [count_DESC]
+      ) {
+        count
+        avg {
+          sampleInterval
+        }
+        dimensions {
+          clientDeviceType
+        }
+      }
+    }
+  }
+}

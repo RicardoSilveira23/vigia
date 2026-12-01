@@ -67,7 +67,17 @@ function mismatches(breakdowns: readonly string[]) {
 describe("day markers and their rows", () => {
   test("R5: each edge breakdown's day total is its values plus its other row, and every row has a marker", async () => {
     await collect(DAILY_DATASETS, { daily: { distinct: 250 } });
-    const breakdowns = ["path", "country", "status", "cache", "user_agent", "path_404", "path_5xx"];
+    const breakdowns = [
+      "path",
+      "country",
+      "status",
+      "cache",
+      "user_agent",
+      "path_404",
+      "path_5xx",
+      "device_type",
+      "browser_family",
+    ];
     const result = mismatches(breakdowns);
     expect(result.checked).toBeGreaterThan(0);
     expect(result.others).toBeGreaterThan(0);

@@ -326,6 +326,21 @@ const RULES: readonly { rule: string; action: string; weight: number }[] = [
   { rule: "Block old admin paths", action: "block", weight: 10 },
 ];
 
+/** Device classes and browser families of page views, as the edge data names them (R131). */
+const DEVICE_TYPES: readonly Item[] = [
+  { value: "desktop", weight: 58 },
+  { value: "mobile", weight: 38 },
+  { value: "tablet", weight: 4 },
+];
+const BROWSER_FAMILIES: readonly Item[] = [
+  { value: "Chrome", weight: 46 },
+  { value: "Safari", weight: 24 },
+  { value: "Firefox", weight: 12 },
+  { value: "Edge", weight: 9 },
+  { value: "Samsung Internet", weight: 4 },
+  { value: "Opera", weight: 2 },
+];
+
 /** Browser, crawler and script user agents; `script` marks the ones `Profile.scripts` scales. */
 const USER_AGENTS: readonly { value: string; weight: number; script?: true }[] = [
   {
@@ -579,6 +594,8 @@ function seedSite(store: Store, p: Profile, to: number, hourlyTo: number): Map<s
     const pathCounts = lists.add("path", day, sum.pageViews, edge.items, edge.tail);
     lists.add("country", day, r, countries.items, countries.tail);
     lists.add("user_agent", day, r, agents, p.agentTail);
+    lists.add("device_type", day, sum.pageViews, DEVICE_TYPES, 0);
+    lists.add("browser_family", day, sum.pageViews, BROWSER_FAMILIES, 3);
 
     // A small expected count rounds up or down by chance, so a rare event still happens now and then.
     const chance = (expected: number, key: string) =>

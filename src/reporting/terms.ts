@@ -372,6 +372,16 @@ export const TERMS = {
     term: "daily_paths_5xx",
     explanation: "The addresses your site most often failed to answer, for each day.",
   },
+  daily_device_types: {
+    name: "Page views by device",
+    term: "daily_device_types",
+    explanation: "How many pages were opened on phones, tablets and computers, for each day.",
+  },
+  daily_browser_families: {
+    name: "Page views by browser",
+    term: "daily_browser_families",
+    explanation: "How many pages were opened in each make of browser, for each day.",
+  },
   security_rules: {
     name: "Security rules that stopped requests",
     term: "security_rules",
@@ -568,6 +578,8 @@ const STATUS_WORDS: Readonly<Record<string, string>> = {
   browser_vitals: "Speed",
   watched_paths: "Watched paths",
   zone_daily: "Totals for the whole zone",
+  daily_device_types: "Devices",
+  daily_browser_families: "Browsers",
 };
 
 /** R129: a kind of data in words, as the status page names it. */
