@@ -172,7 +172,7 @@ describe("over a socket", () => {
     );
     expect(statusLine(head)).toBe("HTTP/1.1 200 OK");
     expect(head.split("\r\n\r\n")[1]).toBe("");
-    expect(get.split("\r\n\r\n")[1]).toContain("<h1>Status</h1>");
+    expect(get.split("\r\n\r\n")[1]).toContain("<title>Collection status - Vigia</title>");
     const headers = (text: string) =>
       (text.split("\r\n\r\n")[0] ?? "")
         .split("\r\n")

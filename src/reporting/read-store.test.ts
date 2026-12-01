@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOUR_MS } from "../collection/window";
@@ -191,5 +191,40 @@ describe("traffic reads", () => {
       new Date("2024-01-14T00:00:00Z"),
     );
     expect(days).toEqual(["2024-01-10"]);
+  });
+});
+
+describe("run history and store size", () => {
+  const log = (dataset: string, endedAt: string, outcome: "ok" | "failed" = "ok") =>
+    fx.store.logRun({ dataset, startedAt: endedAt, endedAt, outcome, reason: null });
+
+  test("R47: runs since a moment come oldest first and start at the first line ended at or after it", () => {
+    for (let i = 0; i < 40; i++) {
+      log(
+        i % 2 === 0 ? "a" : "b",
+        new Date(Date.parse("2024-01-01T00:00:00Z") + i * HOUR_MS).toISOString(),
+      );
+    }
+    const found = fx.reading.runsSince("2024-01-02T00:00:00.000Z");
+    expect(found.length).toBe(16);
+    expect(found[0]?.endedAt).toBe("2024-01-02T00:00:00.000Z");
+    expect(found.at(-1)?.endedAt).toBe("2024-01-02T15:00:00.000Z");
+    expect(fx.reading.runsSince("2024-02-01T00:00:00Z")).toEqual([]);
+    expect(fx.reading.runsSince("2020-01-01T00:00:00Z").length).toBe(40);
+  });
+
+  test("R47: an empty run log gives no runs", () => {
+    expect(fx.reading.runsSince("2020-01-01T00:00:00Z")).toEqual([]);
+  });
+
+  test("R51: reading the runs changes nothing in the run log", () => {
+    log("a", "2024-01-01T00:00:00.000Z");
+    fx.reading.runsSince("2020-01-01T00:00:00Z");
+    expect(fx.store.readRunLog().length).toBe(1);
+  });
+
+  test("R47: the store size is that of the store file", () => {
+    expect(fx.reading.storeSize()).toBe(statSync(join(fx.dir, "vigia.sqlite")).size);
+    expect(fx.reading.storeSize()).toBeGreaterThan(0);
   });
 });

@@ -160,8 +160,15 @@ describe("the formatter", () => {
     const preview = await servePreview();
     try {
       const status = preview.pages[preview.paths.indexOf("/status")] ?? "";
+      // The last and the next copy: the time of day with UTC; a failure: its weekday and date too.
       expect(status).toMatch(
-        /<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z">\d{1,2} [A-Z][a-z]{2} \d{4}, \d{2}:\d{2} UTC<\/time>/,
+        /<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z">\d{2}:\d{2} UTC<\/time>/,
+      );
+      expect(status).toMatch(
+        /<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z">[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2} UTC<\/time>/,
+      );
+      expect(status).toMatch(
+        /<time datetime="\d{4}-\d{2}-\d{2}">\d{1,2} [A-Z][a-z]{2} \d{4}<\/time>/,
       );
       expect(status).not.toMatch(/\.\d{3}Z/);
     } finally {

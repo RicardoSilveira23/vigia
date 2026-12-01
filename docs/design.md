@@ -243,9 +243,10 @@ requests by rule; the most frequent user agents; data served with the cache shar
 A heading with the collection state as word and shape ("Collecting normally", or the worst
 problem) and the last and next run times; four facts: sites, stored since, store size, runs in
 the last 30 days with how many failed; one notice per site with data not available, in words;
-the datasets with no failure, no gap and nothing unavailable folded into one line with their
-count and their detail behind a disclosure (R130); recent failures, newest first. Its header has
-the mark and the switcher, no range.
+one "Not up to date" notice listing each kind with a failure or a gap; the other kinds folded
+into one line with their count and their detail behind a disclosure (R130) - a kind that only
+some sites lack still folds, since the site's notice says so; recent failures, newest first.
+Its header has the mark and "Collection status", no switcher and no range.
 
 ## Charts
 
