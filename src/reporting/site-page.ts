@@ -17,7 +17,7 @@ import {
 import { html, type SafeHtml } from "./escape";
 import { renderHealthTab, shareWords } from "./health";
 import { brand, themeButton } from "./layout";
-import { renderPagesTab } from "./pages-list";
+import { PAGES_FOOT, renderPagesTab } from "./pages-list";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
@@ -135,7 +135,6 @@ function renderTab(
         // R32, R72: the path view of the site with the range kept; a path goes with no measure.
         path: (path) => tabHref(sitePath(site), query, "traffic", DEFAULT_MEASURE, query, path),
         order: pagesHref,
-        status: "/status",
       });
     }
     case "health":
@@ -155,6 +154,8 @@ export function renderSitePage(
   readonly header: SafeHtml;
   readonly script: boolean;
   readonly title: string;
+  /** The note the Pages tab adds to the page footer. */
+  readonly note?: string;
 } {
   const range = resolveRange(
     query,
@@ -181,5 +182,6 @@ ${themeButton(tabHref(here, query, query.tab))}${renderTabBar(checks, site, quer
 ${renderShare(here, query)}
 </header>`;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;
-  return { main, header, script: true, title };
+  const onList = query.tab === "pages" && query.page === undefined;
+  return { main, header, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
 }

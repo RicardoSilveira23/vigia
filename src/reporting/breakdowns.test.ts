@@ -271,17 +271,18 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
-  test("R32: an empty browser result still lists the top edge paths", async () => {
+  test("R165: an empty browser result lists no page, as no page has page views in the ranking list", async () => {
     seed("path", [
       { value: "/a", perDay: 10 },
       { value: "/b", perDay: 30 },
     ]);
     seed("browser_path", []);
     const { body } = await get();
-    expect(pageListRows(body).map((r) => r.path)).toEqual(["/b", "/a"]);
+    expect(pageListRows(body)).toEqual([]);
+    expect(section(body, "pages")).toContain(NO_DATA_NOTE);
   });
 
-  test("R32: a partial browser result lists browser-ranked rows, then the top edge paths, without duplicates", async () => {
+  test("R165: a partial browser result lists only the pages it holds; a page only the edge list holds is not a row", async () => {
     seed("path", [
       { value: "/a", perDay: 10 },
       { value: "/b", perDay: 30 },
@@ -290,9 +291,9 @@ describe("Pages, referrers and countries", () => {
     seed("browser_path", [{ value: "/a", perDay: 2 }]);
     const { body } = await get();
     const list = pageListRows(body);
-    expect(list.map((r) => r.path)).toEqual(["/a", "/b", "/c"]);
+    expect(list.map((r) => r.path)).toEqual(["/a"]);
     expect(list[0]).toMatchObject({ views: total(2), share: "100.0%" });
-    expect(list[1]).toMatchObject({ views: NOT_LISTED, share: NOT_LISTED });
+    expect(textOf(section(body, "pages"))).toContain("1 page ");
   });
 
   test("R41: sampled rows mark their figures as estimates and the page says so", async () => {

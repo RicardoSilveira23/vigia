@@ -256,12 +256,21 @@ describe("the Pages list", () => {
     expect(refused.body).not.toContain("secret");
   });
 
-  test("R165: under the list the page says what the figures are and links to the collection status", async () => {
+  test("R165: the one page footer says what the figures are, before the UTC sentence and the one status link, on the Pages tab only", async () => {
     seedPages([{ path: "/a", now: 5, before: 5 }]);
     const body = await pages();
-    expect(body).toContain(
-      `<p class="page-foot">Page views of HTML pages answered successfully. A page outside a day&#39;s top 200 is not listed for that day. <a href="/status">Collection status</a></p>`,
+    const footer = /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
+    expect(body.match(/<footer>/g)).toHaveLength(1);
+    expect(footer).toContain(
+      "<p>Page views of HTML pages answered successfully. A page outside a day&#39;s top 200 is not listed for that day.</p>",
     );
+    expect(footer.indexOf("answered successfully")).toBeLessThan(
+      footer.indexOf("Every day is a UTC day."),
+    );
+    expect(footer.match(/Collection status/g)).toHaveLength(1);
+    expect(body).not.toContain("page-foot");
+    const traffic = await getTabs(fx.handler(), `/site/${SITE}`, ["traffic"]);
+    expect(traffic.body).not.toContain("answered successfully");
   });
 
   test("R165: the Pages tab holds no coverage block, no watched paths and no table", async () => {

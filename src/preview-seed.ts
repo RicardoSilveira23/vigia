@@ -246,6 +246,9 @@ function edgePaths(site: Site): readonly string[] {
     : labels;
 }
 
+/** The page of example.com that is missing from the stored list on a few days (see `withoutDropped`). */
+const DROPPED_PATH = "/posts/reading-a-query-plan";
+
 const REFERRERS = [
   "(none)",
   "search.example",
@@ -570,6 +573,12 @@ function seedSite(store: Store, p: Profile, to: number, hourlyTo: number): Map<s
   const notFound = steep(ERROR_LABELS[p.site].notFound, 1.1, 0);
   const serverErrors = steep(ERROR_LABELS[p.site].server, 0.5, 0);
   const blockedPaths = steep(BLOCKED_PATHS, 1.0, 0);
+  // A mid-ranked page that falls out of the day's stored list on three early days of the last 30, so the path view has days that are not listed.
+  const droppedDays = new Set([29, 28, 27].map((n) => dayIso(new Date(to - n * DAY_MS))));
+  const withoutDropped = (day: string, items: readonly Item[]) =>
+    p.site === "example.com" && droppedDays.has(day)
+      ? items.filter((it) => it.value !== DROPPED_PATH)
+      : items;
   const agents = USER_AGENTS.map((a) => ({
     value: a.value,
     weight: a.weight * (a.script === true ? p.scripts : 1),
@@ -591,7 +600,13 @@ function seedSite(store: Store, p: Profile, to: number, hourlyTo: number): Map<s
     const r = sum.requests;
 
     // Edge lists: page views for the pages, requests for the rest.
-    const pathCounts = lists.add("path", day, sum.pageViews, edge.items, edge.tail);
+    const pathCounts = lists.add(
+      "path",
+      day,
+      sum.pageViews,
+      withoutDropped(day, edge.items),
+      edge.tail,
+    );
     lists.add("country", day, r, countries.items, countries.tail);
     lists.add("user_agent", day, r, agents, p.agentTail);
     lists.add("device_type", day, sum.pageViews, DEVICE_TYPES, 0);
@@ -702,7 +717,13 @@ function seedSite(store: Store, p: Profile, to: number, hourlyTo: number): Map<s
       const visits = Math.round(sum.visits * p.browser.share);
       totals.push({ site: p.site, day, pageViews: views, visits, sampled: false });
       totalDays.push({ site: p.site, day, total: views, sampled: false, complete: true });
-      lists.add("browser_path", day, views, browserPaths.items, browserPaths.tail);
+      lists.add(
+        "browser_path",
+        day,
+        views,
+        withoutDropped(day, browserPaths.items),
+        browserPaths.tail,
+      );
       lists.add("browser_referrer", day, views, referrers.items, referrers.tail);
       lists.add("browser_country", day, views, countries.items, countries.tail);
       const v = (key: "lcp" | "inp" | "cls" | "load") => {

@@ -80,7 +80,10 @@ export function readListing(
   const byEdge = source !== null && source === LIST_SPEC.edge;
   const days = byEdge ? result.edge : result.browser;
   const pick = (edge: number | null, browser: number | null) => (byEdge ? edge : browser);
-  const rows = result.rows.map((r) => ({ path: r.value, views: pick(r.edge, r.browser) }));
+  // Only a page with page views in the range is a row: one the ranking list does not hold is not listed.
+  const rows = result.rows
+    .map((r) => ({ path: r.value, views: pick(r.edge, r.browser) }))
+    .filter((r) => r.views !== null);
   const other = result.other === null ? 0 : (pick(result.other.edge, result.other.browser) ?? 0);
   return {
     result,
@@ -97,7 +100,6 @@ export interface PagesLinks {
   readonly path: (path: string) => string;
   /** The Pages tab in an order, the range kept. */
   readonly order: (order: PageOrder | undefined) => string;
-  readonly status: string;
 }
 
 interface Row {
@@ -362,7 +364,6 @@ ${draw(shown.slice(SHOWN_PAGES))}</ol>
 `
 }<p class="no-match" role="status" hidden>${NO_PAGE_MATCH}</p>
 </div>
-<p class="page-foot">${PAGES_FOOT} <a href="${links.status}">Collection status</a></p>
 `;
   return { estimate, markup: wrap(body) };
 }

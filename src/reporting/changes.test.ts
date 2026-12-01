@@ -381,11 +381,11 @@ describe("the days that are compared", () => {
     expect(part.match(/<p>/g)).toHaveLength(2);
   });
 
-  test("R32: a path the ranking list holds only before the range, listed from the other list, is down 100%, as on the overview", async () => {
+  test("R165: a path the ranking list holds only before the range is no row of the Pages list, and is down 100% on the overview", async () => {
     seed(SITE, "browser_path", BEFORE, START, [{ value: "/x", perDay: 40 }]);
     seed(SITE, "browser_path", START, DUE, [{ value: "/y", perDay: 5 }]);
     seed(SITE, "path", BEFORE, DUE, [{ value: "/x", perDay: 3 }]);
-    expect(await pagesChange("/x", `/site/${SITE}`)).toBe("↘ -100%");
+    expect(await pagesChange("/x", `/site/${SITE}`)).toBeUndefined();
     const rows = changeRows(section((await overview()).body));
     expect(rows.find((r) => r.path === "/x")).toMatchObject({ views: "0", change: "↘ -100%" });
   });

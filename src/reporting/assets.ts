@@ -573,8 +573,6 @@ a.page-row:hover { background: var(--hover); }
 .pages.filtering .more-row { display: none; }
 .no-match { margin: 0; padding: 12px 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
-.page-foot { display: flex; flex-wrap: wrap; gap: 4px 20px; margin: 16px 0 0; color: var(--muted); font-size: 13px; }
-.page-foot a { color: var(--muted); }
 /* R121, R122: one page: its figures and 240 px daily bars; a bar is drawn larger than seen, its stroke in the card colour showing as the 4 px gap and the corners. */
 .back { min-height: 36px; color: var(--muted); font-size: 14px; text-decoration: none; }
 .path-head { margin: 4px 0 16px; }
