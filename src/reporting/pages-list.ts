@@ -31,7 +31,7 @@ import {
 } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { isPagePath, type PageOrder } from "./rules";
-import { formatNumber, NOT_LISTED, type Point } from "./series";
+import { formatNumber, type Point } from "./series";
 import { plain } from "./terms";
 
 /** R107: the list shows this many rows before its control. */
@@ -61,7 +61,7 @@ export interface Listing {
   /** The stored list that ranks it; null when neither source holds a complete day. */
   readonly source: string | null;
   /** The page views of each listed page, most first; null where the ranking list does not hold it. */
-  readonly rows: readonly { readonly path: string; readonly views: number | null }[];
+  readonly rows: readonly { readonly path: string; readonly views: number }[];
   /** Every page view of the ranking list, the stored "other" row included. */
   readonly total: number;
   /** R41, R39: the ranking list rests on a sampled day, or leaves a due day out. */
@@ -81,15 +81,16 @@ export function readListing(
   const days = byEdge ? result.edge : result.browser;
   const pick = (edge: number | null, browser: number | null) => (byEdge ? edge : browser);
   // Only a page with page views in the range is a row: one the ranking list does not hold is not listed.
-  const rows = result.rows
-    .map((r) => ({ path: r.value, views: pick(r.edge, r.browser) }))
-    .filter((r) => r.views !== null);
+  const rows = result.rows.flatMap((r) => {
+    const views = pick(r.edge, r.browser);
+    return views === null ? [] : [{ path: r.value, views }];
+  });
   const other = result.other === null ? 0 : (pick(result.other.edge, result.other.browser) ?? 0);
   return {
     result,
     source,
     rows,
-    total: rows.reduce((sum, r) => sum + (r.views ?? 0), other),
+    total: rows.reduce((sum, r) => sum + r.views, other),
     estimate: source !== null && days.sampled,
     partial: source !== null && days.complete < window.due,
   };
@@ -105,7 +106,7 @@ export interface PagesLinks {
 interface Row {
   readonly rank: number;
   readonly path: string;
-  readonly views: number | null;
+  readonly views: number;
   readonly now: number;
   readonly before: number;
   readonly change: SafeHtml;
@@ -192,7 +193,7 @@ function rowsOf(
         rank: i + 1,
         path: r.path,
         views: r.views,
-        now: r.views ?? 0,
+        now: r.views,
         before: 0,
         change: renderChange(words),
         size: null,
@@ -201,11 +202,7 @@ function rowsOf(
     }
     const sum = sums.get(r.path);
     const [now, before] = [sum?.now ?? 0, sum?.before ?? 0];
-    // A page the ranking list holds on no day of the range, and no earlier figure: not listed.
-    const change =
-      r.views === null && before === 0
-        ? renderChange(NOT_LISTED)
-        : markedChange(comparison, now, before);
+    const change = markedChange(comparison, now, before);
     const both = now > 0 && before > 0;
     return {
       rank: i + 1,
@@ -234,8 +231,7 @@ export function byChange<T extends { readonly rank: number; readonly size: numbe
 }
 
 /** The figure of a cell with its R41 marks set apart, so a narrow column keeps the number whole. */
-function viewsCell(views: number | null, listing: Listing): SafeHtml {
-  if (views === null) return html`<span class="num">${NOT_LISTED}</span>`;
+function viewsCell(views: number, listing: Listing): SafeHtml {
   const number = `${listing.estimate ? "~" : ""}${formatNumber(views)}`;
   const marks = [listing.estimate ? "estimate" : null, listing.partial ? "partial" : null]
     .filter((m) => m !== null)
@@ -243,8 +239,7 @@ function viewsCell(views: number | null, listing: Listing): SafeHtml {
   return html`<span class="num">${number}</span>${marks === "" ? null : html` <span class="marks">(${marks})</span>`}`;
 }
 
-function shareCell(views: number | null, listing: Listing): string {
-  if (views === null) return NOT_LISTED;
+function shareCell(views: number, listing: Listing): string {
   if (listing.total === 0) return "n/a";
   return `${listing.estimate ? "~" : ""}${((views / listing.total) * 100).toFixed(1)}%`;
 }

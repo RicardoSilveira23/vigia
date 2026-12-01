@@ -297,16 +297,14 @@ describe("a site narrowed to one path", () => {
     expect(CSS).toMatch(/\.day-plot \{ border-bottom: 1px solid var\(--line2\)/);
   });
 
-  test("R69: a path the lists of the range do not hold reads not listed in its figure", async () => {
+  test("R122: a path the lists of the range do not hold reads not listed, with no change, preceding figure, rank or share value", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, DUE, [{ value: "/b", perDay: 3 }]);
     const { body } = await get(`/site/${SITE}?page=/a`);
     const view = section(body);
     expect(figures(view).views).toBe("not listed");
-    // The figure stays not listed; the change is down to zero from 140, as the Pages list and the overview read it.
-    expect(figures(view).change).toBe("↘ -100%");
-    expect(figures(view).prev).toBe("vs 140");
-    expect(figures(view).share).toBe("not listed");
+    expect(figures(view)).toMatchObject({ change: "", prev: "", share: "not listed", rank: "" });
+    expect(view).not.toContain('class="chg ');
     expect(slots(view).find((d) => d.day === "Fri 5 Jan")?.text).toBe(NOT_LISTED_TEXT);
   });
 

@@ -24,10 +24,7 @@ import {
 import { plain } from "./terms";
 
 /** The two stored sources of a path, in the order of the Pages list's columns. */
-const SOURCES = [
-  { name: "path", label: plain("viewsCloudflare") },
-  { name: "browser_path", label: plain("viewsBrowser") },
-] as const satisfies readonly { readonly name: string; readonly label: string }[];
+const SOURCES = [{ name: "path" }, { name: "browser_path" }] as const;
 
 export const NO_PATH_DATA = "This path has no data.";
 export const NO_PATH_LISTED =
@@ -272,16 +269,20 @@ ${title}
         };
   const pairsPartial = kept.length < window.due;
   const figure = figureOf(sum, sum.complete < window.due);
-  const change =
-    paired === null
+  // R122: a path not listed in the range has no change, no preceding figure and no rank to claim.
+  const unlisted = sum.listed === 0;
+  const change = unlisted
+    ? null
+    : paired === null
       ? renderChange("no preceding range")
       : changeOf(paired.now, paired.before, pairsPartial);
   const earlierFigure =
-    paired === null || paired.before.complete === 0 ? null : figureOf(paired.before, pairsPartial);
+    unlisted || paired === null || paired.before.complete === 0
+      ? null
+      : figureOf(paired.before, pairsPartial);
   const marks = (m: string) => (m === "" ? null : html` <span class="marks">${m}</span>`);
   // The rank among the pages of the list this figure belongs to, and the page's share of its total.
-  const ranked = listing.rows.filter((r) => r.views !== null);
-  const at = ranked.findIndex((r) => r.path === path);
+  const at = listing.rows.findIndex((r) => r.path === path);
   const share =
     sum.listed === 0
       ? NOT_LISTED
@@ -308,7 +309,7 @@ ${back}
 ${title}
 <div class="path-figures">
 <div class="path-figure"><span class="meta">${plain("pageViews")}</span><span class="figure-line"><span class="big">${figure.number}</span>${marks(figure.marks)}${change}</span>${earlierFigure === null ? null : html`<span class="meta small">vs <span class="num">${earlierFigure.number}</span>${marks(earlierFigure.marks)}</span>`}</div>
-<div class="path-figure"><span class="meta">Share of the site</span><span class="big">${share}</span><span class="meta small">${at < 0 ? `of ${pages}` : `${ordinal(at + 1)} of ${pages}`}</span></div>
+<div class="path-figure"><span class="meta">Share of the site</span><span class="big">${share}</span>${at < 0 ? null : html`<span class="meta small">${ordinal(at + 1)} of ${pages}</span>`}</div>
 </div>
 </div>
 <div class="card path-card" data-bars>

@@ -192,7 +192,7 @@ describe("the Pages list", () => {
     expect(list.at(-1)?.change).toBe("new");
   });
 
-  test("R165: a page that is in the range only, or the one before only, sorts after the pages in both", async () => {
+  test("R165: a page only in the preceding range is not listed, and a page only in the range sorts after the pages in both under most changed", async () => {
     seedPages([
       { path: "/both", now: 10, before: 9 },
       { path: "/fresh", now: 50, before: 0 },
