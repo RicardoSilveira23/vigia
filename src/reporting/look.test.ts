@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { CSS } from "./assets";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { CSS, MARK } from "./assets";
 import { renderLegend } from "./chart";
 import { UTC_NOTE } from "./layout";
 import { seedStatuses, seedTraffic, seedWatched } from "./seed";
@@ -17,47 +19,92 @@ async function get(path: string) {
   return { response, body: await response.text() };
 }
 
-type Token =
-  | "bg"
-  | "card"
-  | "line"
-  | "line2"
-  | "text"
-  | "muted"
-  | "accent"
-  | "good"
-  | "warn"
-  | "bad"
-  | "neutral";
+type Token = (typeof NAMES)[number];
 
-/** The closed list of docs/design.md. */
-const LIGHT: Record<Token, string> = {
-  bg: "#f5f6f8",
-  card: "#ffffff",
-  line: "#e1e4e9",
-  line2: "#c6ccd5",
-  text: "#141920",
-  muted: "#5b6473",
-  accent: "#c26a00",
-  good: "#157a4c",
-  warn: "#a35a00",
-  bad: "#bf2f2a",
-  neutral: "#8c94a1",
-};
-const DARK: Record<Token, string> = {
-  bg: "#0e1116",
-  card: "#151a21",
-  line: "#252c36",
-  line2: "#3b4452",
-  text: "#e8ebf0",
-  muted: "#8f98a7",
-  accent: "#f2b33d",
-  good: "#4cc38a",
-  warn: "#f0a53e",
-  bad: "#f26b63",
-  neutral: "#6c7584",
-};
-const TOKENS = Object.keys(LIGHT) as Token[];
+/** The token table of docs/design.md, written out here on its own so a slip in tokens.ts shows. */
+const NAMES = [
+  "bg",
+  "card",
+  "line",
+  "row",
+  "line2",
+  "grid",
+  "text",
+  "muted",
+  "accent",
+  "soft",
+  "bar",
+  "pos",
+  "neg",
+  "good",
+  "warn",
+  "bad",
+  "warnbg",
+  "warnline",
+  "seg",
+  "segon",
+  "hover",
+  "previous",
+  "share1",
+  "share2",
+  "share3",
+  "share4",
+  "share5",
+  "hours1",
+  "hours2",
+  "hours3",
+  "hours4",
+  "hours5",
+  "c2xx",
+  "c3xx",
+  "c4xx",
+  "c5xx",
+] as const;
+const ROWS = `
+bg f5f6f8 0e1116
+card ffffff 151a21
+line e1e4e9 252c36
+row f0f1f4 1e242d
+line2 c6ccd5 3b4452
+grid eceef2 1c222a
+text 141920 e8ebf0
+muted 5b6473 8f98a7
+accent c26a00 f2b33d
+soft f3eee6 2b2417
+bar cc7d22 a8781f
+pos 157a4c 4cc38a
+neg bf2f2a f26b63
+good 157a4c 4cc38a
+warn a35a00 f0a53e
+bad bf2f2a f26b63
+warnbg fdf4e7 231c11
+warnline e8c48f 5a4220
+seg e9ebef 1e242d
+segon ffffff 2a313c
+hover f7f8fa 1a2029
+previous 8c94a1 6c7584
+share1 c26a00 f2b33d
+share2 d9913a c48a2a
+share3 e8b878 8f6826
+share4 f2d7b0 5c4520
+share5 c6ccd5 3b4452
+hours1 f0f1f4 1e242d
+hours2 f5dcb5 3d3020
+hours3 e9b46a 6b5023
+hours4 d98d2a b07f2c
+hours5 c26a00 f2b33d
+c2xx 157a4c 4cc38a
+c3xx 8c94a1 6c7584
+c4xx a35a00 f0a53e
+c5xx bf2f2a f26b63`;
+const LIGHT = {} as Record<Token, string>;
+const DARK = {} as Record<Token, string>;
+for (const line of ROWS.trim().split("\n")) {
+  const [name, light, dark] = line.split(" ") as [Token, string, string];
+  LIGHT[name] = `#${light}`;
+  DARK[name] = `#${dark}`;
+}
+const TOKENS = [...NAMES];
 
 /** The two token blocks: the light values at the top, the dark values in the colour-scheme query. */
 function tokenBlocks(css: string): { light: string; dark: string } {
@@ -75,8 +122,7 @@ function declared(block: string): Record<string, string> {
       expect(value).toMatch(/^#[0-9a-f]{6}$/);
       found[name] = value;
     } else {
-      expect(["hover", "font", "gutter"]).toContain(name);
-      if (name === "hover") expect(value).toBe("color-mix(in srgb, var(--text) 6%, transparent)");
+      expect(["font", "gutter", "target"]).toContain(name);
     }
   }
   return found;
@@ -104,7 +150,7 @@ function rulesOf(css: string): string {
 }
 
 describe("the look", () => {
-  test("R73: the style sheet uses only the colours of the closed list, in light and dark", () => {
+  test("R73: the style sheet uses only the colours of the token table, in light and dark", () => {
     const { light, dark } = tokenBlocks(CSS);
     expect(declared(light)).toEqual(LIGHT);
     expect(declared(dark)).toEqual(DARK);
@@ -193,10 +239,11 @@ describe("the look", () => {
     );
   });
 
-  test("R78: links and controls have a minimum height of 44 px", () => {
+  test("R78: links and controls take their minimum height from the target size", () => {
     for (const selector of ["a", "input, button", "[.]status-line > a"]) {
-      expect(CSS).toMatch(new RegExp(`^${selector} \\{[^}]*min-height: 44px`, "m"));
+      expect(CSS).toMatch(new RegExp(`^${selector} \\{[^}]*min-height: var\\(--target\\)`, "m"));
     }
+    expect(CSS).toContain("--target: 44px;");
   });
 
   test("R79: the mark is served as SVG from this origin, linked as the icon and in the header link to the overview", async () => {
@@ -249,6 +296,134 @@ describe("the look", () => {
   test("R81: the style sheet references no font file", () => {
     expect(CSS).not.toMatch(/@font-face|url\(|@import|\.woff|\.ttf|\.otf/);
     expect(CSS).toContain("--font: system-ui");
+  });
+});
+
+/** The rule blocks of the style sheet whose text starts with `head`, up to their closing brace. */
+function blocks(css: string, head: string): string {
+  const found: string[] = [];
+  let at = css.indexOf(head);
+  while (at >= 0) {
+    found.push(css.slice(at, css.indexOf("}", at)));
+    at = css.indexOf(head, at + 1);
+  }
+  return found.join("\n");
+}
+
+describe("the token style sheet", () => {
+  const sources = [...new Bun.Glob("*.ts").scanSync(import.meta.dir)]
+    .filter((name) => !name.endsWith(".test.ts") && name !== "tokens.ts")
+    .sort();
+
+  test("R142: no colour literal outside the token table", () => {
+    expect(sources).toContain("assets.ts");
+    const named =
+      /\b(?:red|green|blue|black|white|gray|grey|orange|yellow|purple|pink|brown|silver|gold|navy|teal|aqua|maroon|olive|lime|fuchsia|cyan|magenta|crimson|coral|tomato|salmon)\b/i;
+    for (const name of sources) {
+      const code = readFileSync(join(import.meta.dir, name), "utf8");
+      expect(code, name).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(code, name).not.toMatch(/\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(/);
+      for (const m of code.matchAll(
+        /(?:color|background|fill|stroke|border[a-z-]*|outline)(?:=|:\s*)["']?([^;"'}]*)/g,
+      )) {
+        expect(m[1] ?? "", name).not.toMatch(named);
+      }
+    }
+    // The values are written in tokens.ts alone, once per scheme; the mark file reads the table.
+    const table = readFileSync(join(import.meta.dir, "tokens.ts"), "utf8");
+    expect(table.match(/#[0-9a-f]{6}/g)?.length).toBe(TOKENS.length * 2);
+    expect(MARK).toContain(`fill="${LIGHT.accent}"`);
+    // Every property the style sheet reads is a token or one of three layout values.
+    for (const m of CSS.matchAll(/var\(--([a-z0-9]+)\)/g)) {
+      expect([...TOKENS, "font", "gutter", "target", "edge"]).toContain(m[1] ?? "");
+    }
+  });
+
+  test("R143: the dark block holds a value for every token", () => {
+    const { light, dark } = tokenBlocks(CSS);
+    expect(Object.keys(declared(light)).sort()).toEqual([...TOKENS].sort());
+    expect(Object.keys(declared(dark)).sort()).toEqual([...TOKENS].sort());
+    expect(declared(light)).toEqual(LIGHT);
+    expect(declared(dark)).toEqual(DARK);
+    // Dark follows the system: one query, no switch.
+    expect(CSS.match(/prefers-color-scheme: dark/g)?.length).toBe(1);
+  });
+
+  test("R144: the style sheet uses only the six sizes and two weights", () => {
+    const sizes = [12, 13, 14, 16, 20, 24];
+    const found: number[] = [];
+    for (const m of CSS.matchAll(/font-size: ([^;}]+)/g)) {
+      expect(m[1]).toMatch(/^\d+px$/);
+      found.push(Number.parseInt(m[1] ?? "", 10));
+    }
+    for (const m of CSS.matchAll(/font: (\d+) (\d+)px\/[\d.]+/g)) {
+      expect(["400", "600"]).toContain(m[1] ?? "");
+      found.push(Number(m[2]));
+    }
+    for (const px of found) expect(sizes).toContain(px);
+    for (const px of sizes) expect(found).toContain(px);
+    for (const m of CSS.matchAll(/font-weight: ([^;}]+)/g)) {
+      expect(["400", "600"]).toContain(m[1] ?? "");
+    }
+    expect(CSS).not.toMatch(/\d(?:rem|em)\b/);
+    // A browser draws strong and b at 700 unless the sheet says otherwise.
+    expect(CSS).toMatch(/^strong, b \{ font-weight: 600; \}$/m);
+  });
+
+  test("R145: cards and controls use the two radii; one shadow", () => {
+    // 13px is a card's radius less its border, 2px a legend swatch, 50% a round dot.
+    const radii = ["14px", "13px", "10px", "8px", "2px", "50%", "0"];
+    for (const m of CSS.matchAll(/border-radius: ([^;}]+)/g)) expect(radii).toContain(m[1] ?? "");
+    for (const head of [".check {", ".chart-card {", ".tile {", ".site-row {", ".change-row {"]) {
+      expect(blocks(CSS, head), head).toContain("border-radius: 14px");
+    }
+    for (const head of ["a.step {", "input, button {", "select {", ".reading {"]) {
+      expect(blocks(CSS, head), head).toContain("border-radius: 10px");
+    }
+    expect(CSS).not.toMatch(/border-radius: 12px/);
+    // The segmented control that may carry the one shadow is not drawn yet: there is none.
+    expect(CSS.match(/box-shadow|drop-shadow|text-shadow/g) ?? []).toEqual([]);
+  });
+
+  test("R146: transitions touch only background or opacity within 120 ms, none under reduced motion", () => {
+    expect(CSS).not.toMatch(/animation|@keyframes|scroll-behavior|transition-property/);
+    const transitions = [...CSS.matchAll(/transition: ([^;]*);/g)]
+      .map((m) => m[1] ?? "")
+      .filter((value) => value !== "none !important");
+    expect(transitions.length).toBeGreaterThan(0);
+    for (const value of transitions) {
+      for (const part of value.split(",")) {
+        const [property, time] = part.trim().split(/\s+/);
+        expect(["background", "background-color", "opacity"]).toContain(property ?? "");
+        expect(time).toMatch(/^\d+ms$/);
+        expect(Number.parseInt(time ?? "", 10)).toBeLessThanOrEqual(120);
+      }
+    }
+    expect(CSS).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after { transition: none !important; }/,
+    );
+  });
+
+  test("R147: controls meet 36 px and 44 px below 700 px", () => {
+    // The target is 44 px by default and 36 px from 700 px wide.
+    expect(CSS).toContain("--target: 44px;");
+    expect(CSS).toMatch(/@media \(min-width: 700px\) \{\s*:root \{ --target: 36px; \}/);
+    for (const head of [
+      "a {",
+      "a.step {",
+      "input, button {",
+      "select {",
+      ".status-line > a {",
+      ".check .check-more a {",
+    ]) {
+      expect(blocks(CSS, head), head).toMatch(
+        /min-height: var\(--target\)|height: var\(--target\)/,
+      );
+    }
+    // The base rule for every link, anchored at the start of a line.
+    expect(CSS).toMatch(/^a \{[^}]*min-height: var\(--target\)/m);
+    // Nothing after the 700 px query sets the target again.
+    expect(CSS.match(/--target:/g)?.length).toBe(2);
   });
 });
 

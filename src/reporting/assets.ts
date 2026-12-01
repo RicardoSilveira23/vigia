@@ -1,3 +1,5 @@
+import { DARK, declarations, LIGHT } from "./tokens";
+
 // The static files, served from the same origin: the style sheet that holds the look, the mark
 // and the one script. The look is recorded in docs/design.md.
 
@@ -11,17 +13,17 @@ export const MARK_SHAPE =
 
 /**
  * The mark as a file, the page icon. A file cannot read the style sheet, so it carries the light
- * accent as a fixed fill. The namespace is what makes the file an image; nothing is fetched from it.
+ * accent token as a fixed fill. The namespace is what makes the file an image; nothing is fetched from it.
  */
-export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><title>Vigia</title><path fill="#c26a00" fill-rule="evenodd" d="${MARK_SHAPE}"/></svg>
+export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><title>Vigia</title><path fill="${LIGHT.accent}" fill-rule="evenodd" d="${MARK_SHAPE}"/></svg>
 `;
 
 const SANS = `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 
 /**
- * The look: Calm. Colours are the eleven tokens of the closed list in docs/design.md, light by
- * default and dark when the browser asks for it; a tint is a mix of tokens. Sizes are px on the
- * grids of that document: type 12, 13, 15, 17, 22; space 4, 8, 12, 16, 24, 32, 48.
+ * The look: Calm. Colours are the tokens of docs/design.md, written once in tokens.ts, light by
+ * default and dark when the browser asks for it; a tint is a mix of tokens. Type is 12, 13, 14, 16,
+ * 20 and 24 px in weights 400 and 600.
  */
 /** R105: where the reading goes, in steps of 2 percent of the plot's width: after the bucket in the left half (rounded up), before it in the right half (rounded down), so it never covers the bucket. */
 const READ_RULES = [
@@ -39,54 +41,38 @@ const AT_RULES = Array.from({ length: 101 }, (_, i) => `.at-${i} { top: ${i}%; }
 
 export const CSS = `:root {
   color-scheme: light dark;
-  --bg: #f5f6f8;
-  --card: #ffffff;
-  --line: #e1e4e9;
-  --line2: #c6ccd5;
-  --text: #141920;
-  --muted: #5b6473;
-  --accent: #c26a00;
-  --good: #157a4c;
-  --warn: #a35a00;
-  --bad: #bf2f2a;
-  --neutral: #8c94a1;
-  --hover: color-mix(in srgb, var(--text) 6%, transparent);
+${declarations(LIGHT, "  ")}
   --font: ${SANS};
   --gutter: 16px;
+  --target: 44px;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #0e1116;
-    --card: #151a21;
-    --line: #252c36;
-    --line2: #3b4452;
-    --text: #e8ebf0;
-    --muted: #8f98a7;
-    --accent: #f2b33d;
-    --good: #4cc38a;
-    --warn: #f0a53e;
-    --bad: #f26b63;
-    --neutral: #6c7584;
+${declarations(DARK, "    ")}
   }
+}
+@media (min-width: 700px) {
+  :root { --target: 36px; }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
-body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--bg); color: var(--text); font: 400 15px/1.5 var(--font); font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
-a { display: inline-flex; align-items: center; min-height: 44px; color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; transition: background-color 120ms, color 120ms, border-color 120ms; }
+body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--bg); color: var(--text); font: 400 14px/1.5 var(--font); font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
+a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; transition: background-color 120ms; }
 a:hover { text-decoration-color: var(--text); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.25; }
-h1 { font-size: 22px; }
-h2 { font-size: 17px; }
-h3 { font-size: 15px; }
+strong, b { font-weight: 600; }
+h1 { font-size: 20px; }
+h2 { font-size: 16px; }
+h3 { font-size: 16px; }
 em.own { font-style: italic; }
 
 body > header { background: var(--card); border-bottom: 1px solid var(--line); }
 body > header, body > footer { --edge: max(var(--gutter), calc((100% - 1120px) / 2 + var(--gutter))); }
 body > header { padding: 0 var(--edge); }
-body > header a { gap: 8px; font-size: 17px; font-weight: 600; text-decoration: none; }
+body > header a { gap: 8px; font-size: 16px; font-weight: 600; text-decoration: none; }
 body > header a > svg { flex: none; }
 .mark { color: var(--accent); }
 body > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; margin-top: auto; padding: 16px var(--edge); background: var(--card); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
@@ -108,31 +94,31 @@ nav[aria-label="Range"] { display: flex; align-items: center; gap: 8px; }
 nav[aria-label="Range"] form { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
 nav[aria-label="Range"] select { flex: 1 1 0; min-width: 0; }
 nav[aria-label="Range"] button { flex: none; }
-a.step { flex: none; justify-content: center; box-sizing: border-box; width: 44px; height: 44px; padding: 0; border: 1px solid var(--line2); border-radius: 8px; text-decoration: none; }
+a.step { flex: none; justify-content: center; box-sizing: border-box; width: var(--target); height: var(--target); padding: 0; border: 1px solid var(--line2); border-radius: 10px; text-decoration: none; }
 a.step svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 a.step[href]:hover { background: var(--hover); }
 a.step:not([href]) { color: var(--muted); border-style: dashed; cursor: default; }
-.range-control summary { display: flex; align-items: center; min-height: 44px; padding: 0 12px; margin: 0 -12px; color: var(--muted); font-size: 13px; cursor: pointer; }
+.range-control summary { display: flex; align-items: center; min-height: var(--target); padding: 0 12px; margin: 0 -12px; color: var(--muted); font-size: 13px; cursor: pointer; }
 .range-control summary:hover { background: var(--hover); }
 .range-control details form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 8px; color: var(--muted); font-size: 13px; }
 .range-control details label { display: flex; flex: 1 1 128px; flex-direction: column; gap: 4px; }
 .range-control details button { flex: 1 1 100%; }
-input, button { min-height: 44px; padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 8px; transition: background-color 120ms, color 120ms, border-color 120ms; }
-select { min-height: 44px; padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 8px; }
+input, button { min-height: var(--target); padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 10px; transition: background-color 120ms; }
+select { min-height: var(--target); padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 10px; }
 input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
 button:hover { background: var(--hover); }
 nav[aria-label="Breadcrumb"] { display: flex; flex-wrap: wrap; align-items: center; margin: 0 0 4px -12px; }
-nav[aria-label="Breadcrumb"] .crumb { display: inline-flex; align-items: center; min-width: 0; min-height: 44px; padding: 0 12px; font-size: 13px; font-weight: 600; }
+nav[aria-label="Breadcrumb"] .crumb { display: inline-flex; align-items: center; min-width: 0; min-height: var(--target); padding: 0 12px; font-size: 13px; font-weight: 600; }
 nav[aria-label="Breadcrumb"] .sep { color: var(--muted); font-size: 13px; }
 nav[aria-label="Breadcrumb"] a { padding: 0 12px; font-size: 13px; text-decoration: none; }
 nav[aria-label="Breadcrumb"] a:hover { background: var(--hover); }
 /* The status line is a box no taller than its text. */
-.status-line { display: flex; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
+.status-line { display: flex; margin: 8px 0 0; padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--text); font-size: 14px; }
 .status-line > a, .status-line > span { display: block; box-sizing: border-box; flex: 1; align-self: stretch; padding: 10px 16px; text-decoration: none; }
-.status-line > a { min-height: 44px; }
+.status-line > a { min-height: var(--target); }
 .status-line > span { min-height: 0; }
-.status-line > a:hover { background: var(--hover); border-radius: 11px; }
+.status-line > a:hover { background: var(--hover); border-radius: 13px; }
 .status-line .state { margin-right: 8px; vertical-align: -1px; }
 nav[aria-label="Tabs"] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); margin: 8px 0 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
 nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 8px; border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; }
@@ -140,14 +126,14 @@ nav[aria-label="Tabs"] a:hover { background: var(--hover); }
 nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); font-weight: 600; }
 nav[aria-label="Tabs"] ~ p { margin-top: 16px; }
 .checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
-.check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 4px 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 4px 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .check h3 { grid-area: 1 / 1; margin: 0; }
 section .check p { max-width: none; margin: 0; }
 .check .check-state { grid-area: 1 / 2; display: flex; align-items: center; gap: 8px; color: var(--text); }
-.check .check-figure { grid-area: 2 / 1; color: var(--text); font-size: 22px; font-weight: 600; line-height: 1.25; }
+.check .check-figure { grid-area: 2 / 1; color: var(--text); font-size: 20px; font-weight: 600; line-height: 1.25; }
 .check-series { grid-area: 2 / 2; }
 .check .check-counts, .check .check-more, .check .explain { grid-column: 1 / -1; }
-.check .check-more a { min-height: 44px; }
+.check .check-more a { min-height: var(--target); }
 
 main > section { margin-top: 32px; }
 main > section > h2:has(a) { margin-bottom: 4px; }
@@ -155,8 +141,8 @@ h2 a { color: inherit; text-decoration: none; }
 h2 a:hover { text-decoration: underline; }
 h3 { margin: 16px 0 4px; }
 section p { max-width: 704px; margin: 4px 0 8px; color: var(--muted); font-size: 13px; }
-section section { margin-top: 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
-section section h2 { margin-bottom: 4px; font-size: 15px; }
+section section { margin-top: 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+section section h2 { margin-bottom: 4px; font-size: 16px; }
 section section section { margin-top: 24px; padding: 0; border: 0; }
 dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; font-size: 13px; }
 dt { margin-top: 12px; color: var(--muted); }
@@ -166,7 +152,7 @@ ul { margin: 4px 0; padding-left: 24px; }
 /* R107: no table scrolls inside the page; a wide table of figures stacks on a phone instead (R111). */
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
 caption { padding: 4px 0; color: var(--muted); text-align: left; }
-th, td { padding: 4px 8px; border-bottom: 1px solid var(--line); font-weight: 400; text-align: left; vertical-align: baseline; }
+th, td { padding: 4px 8px; border-bottom: 1px solid var(--row); font-weight: 400; text-align: left; vertical-align: baseline; }
 td { text-align: right; }
 thead th + th { text-align: right; }
 thead th { background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
@@ -174,45 +160,45 @@ thead th { background: var(--card); border-bottom-color: var(--line2); color: va
 th, td { overflow-wrap: normal; word-break: keep-all; }
 /* R108: a ranked list is a table of fixed columns, so the shown rows and the disclosed ones line up. */
 .ranked table { table-layout: fixed; }
-.ranked col.fig { width: 6.5rem; }
+.ranked col.fig { width: 104px; }
 .ranked th[scope="row"] { overflow-wrap: anywhere; word-break: normal; }
 .ranked details { margin-top: 4px; }
-.ranked summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.ranked summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; }
 .ranked summary:hover { background: var(--hover); }
 .ranked summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .ranked details[open] summary::before { content: "\\25BE"; }
 .rank-bar { display: block; width: 100%; height: 4px; margin-top: 4px; }
-.rank-bar rect { fill: var(--neutral); }
+.rank-bar rect { fill: var(--bar); }
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 24px; margin: 8px 0 4px; padding: 0; color: var(--muted); font-size: 13px; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 8px; }
 .dot { flex: none; width: 10px; height: 10px; background: var(--accent); border-radius: 50%; }
-.dot.c3xx { background: var(--neutral); }
-.dot.cother { background: color-mix(in srgb, var(--neutral) 50%, transparent); }
-.dot.k-gap { background: color-mix(in srgb, var(--neutral) 20%, transparent); border: 1px dashed var(--muted); border-radius: 2px; }
-.dot.k-unlisted { background: color-mix(in srgb, var(--neutral) 8%, transparent); border: 1px solid var(--muted); border-radius: 2px; }
+.dot.c3xx { background: var(--c3xx); }
+.dot.cother { background: var(--line2); }
+.dot.k-gap { background: color-mix(in srgb, var(--previous) 20%, transparent); border: 1px dashed var(--muted); border-radius: 2px; }
+.dot.k-unlisted { background: color-mix(in srgb, var(--previous) 8%, transparent); border: 1px solid var(--muted); border-radius: 2px; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
 .looks { margin: 8px 0 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: 8px; }
-.looks a { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; padding: 8px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+.looks a { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; padding: 8px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
 .looks a:hover { background: var(--hover); }
 .look-site { font-weight: 600; }
 .look-text { flex: 1 1 240px; color: var(--muted); }
 #needs-a-look details { margin-top: 8px; }
-#needs-a-look summary { display: flex; align-items: center; min-height: 44px; padding: 0 16px; cursor: pointer; }
+#needs-a-look summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; cursor: pointer; }
 #needs-a-look summary:hover { background: var(--hover); }
 #needs-a-look .explain summary { padding: 0; }
-#needs-a-look .calm { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font-size: 15px; }
+#needs-a-look .calm { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 0; padding: 0 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--text); font-size: 14px; }
 .sites { margin: 8px 0 0; padding: 0; list-style: none; }
 .sites li + li { margin-top: 8px; }
 .site-head { display: none; }
-.site-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 128px; grid-template-areas: "name name status" "visits change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+.site-row { display: grid; grid-template-columns: auto minmax(0, 1fr) 128px; grid-template-areas: "name name status" "visits change series"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
 .site-row:hover { background: var(--hover); }
 .site-row .c-name { grid-area: name; font-weight: 600; }
 .site-row .c-status { grid-area: status; display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.site-row .c-visits { grid-area: visits; font-size: 17px; font-weight: 600; line-height: 1.25; }
+.site-row .c-visits { grid-area: visits; font-size: 16px; font-weight: 600; line-height: 1.25; }
 .site-row .c-change { grid-area: change; font-size: 13px; font-weight: 600; }
 .site-row .c-series { grid-area: series; }
 .prev { color: var(--muted); font-size: 13px; font-weight: 400; white-space: nowrap; }
@@ -222,7 +208,7 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .c-pv, .c-req, .c-err, .c-lcp { display: none; }
 .changes { margin: 8px 0 0; padding: 0; list-style: none; }
 .changes li + li { margin-top: 8px; }
-.change-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "path path" "site site" "views delta"; align-items: center; gap: 4px 12px; width: 100%; min-height: 44px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; text-decoration: none; }
+.change-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "path path" "site site" "views delta"; align-items: center; gap: 4px 12px; width: 100%; min-height: 44px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
 a.change-row:hover { background: var(--hover); }
 .change-row .c-path { grid-area: path; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .change-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
@@ -233,7 +219,7 @@ svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: a
 .tile svg.spark[role="img"], .site-row svg.spark[role="img"] { width: 100%; }
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
-.spark .then { stroke: var(--neutral); stroke-dasharray: 3 3; }
+.spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
 .state { flex: none; width: 10px; height: 10px; }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
@@ -241,7 +227,7 @@ svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: a
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; overflow: visible; }
-.grid line { stroke: var(--line); }
+.grid line { stroke: var(--grid); }
 .axis line { stroke: var(--line2); }
 /* R102: the labels are text around the plot at one fixed size, whatever the width of the card; the value labels sit on the grid lines of the plot. */
 .chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; padding-top: 8px; }
@@ -257,37 +243,37 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 ${AT_RULES}
 ${READ_RULES}
 /* R105: the reading beside the bucket read, placed by the script; it never takes a hit from the pointer. */
-.reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: 4px 8px; background: var(--card); border: 1px solid var(--line2); border-radius: 8px; color: var(--text); font-size: 13px; line-height: 18px; pointer-events: none; }
+.reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: 4px 8px; background: var(--card); border: 1px solid var(--line2); border-radius: 10px; color: var(--text); font-size: 13px; line-height: 18px; pointer-events: none; }
 .read { fill: var(--card); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .read.now { stroke: var(--accent); }
-.read.then { stroke: var(--neutral); }
-.read.c2xx { stroke: var(--good); }
-.read.c3xx { stroke: var(--neutral); }
-.read.c4xx { stroke: var(--warn); }
-.read.c5xx { stroke: var(--bad); }
+.read.then { stroke: var(--previous); }
+.read.c2xx { stroke: var(--c2xx); }
+.read.c3xx { stroke: var(--c3xx); }
+.read.c4xx { stroke: var(--c4xx); }
+.read.c5xx { stroke: var(--c5xx); }
 .bar { fill: var(--accent); rx: 2px; }
 .bar.estimate { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 1 2; }
 .bar.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 3 2; }
 .bar.zero { stroke: var(--muted); }
-.gap { fill: color-mix(in srgb, var(--neutral) 20%, transparent); stroke: var(--muted); stroke-dasharray: 2 2; }
-.unlisted { fill: color-mix(in srgb, var(--neutral) 8%, transparent); stroke: var(--muted); }
+.gap { fill: color-mix(in srgb, var(--previous) 20%, transparent); stroke: var(--muted); stroke-dasharray: 2 2; }
+.unlisted { fill: color-mix(in srgb, var(--previous) 8%, transparent); stroke: var(--muted); }
 .pending { fill: none; stroke: var(--muted); stroke-dasharray: 1 3; }
 .threshold { stroke: var(--muted); stroke-dasharray: 6 3; }
 .bar.seg { rx: 0; stroke: var(--card); }
-.bar.seg.c2xx { fill: var(--good); }
-.bar.seg.c3xx { fill: var(--neutral); }
-.bar.seg.c4xx { fill: var(--warn); }
-.bar.seg.c5xx { fill: var(--bad); }
-.bar.seg.cother { fill: color-mix(in srgb, var(--neutral) 50%, transparent); }
-.bar.seg.s0 { fill: var(--accent); }
-.bar.seg.s1 { fill: color-mix(in srgb, var(--accent) 82%, transparent); }
-.bar.seg.s2 { fill: color-mix(in srgb, var(--accent) 66%, transparent); }
-.bar.seg.s3 { fill: color-mix(in srgb, var(--accent) 52%, transparent); }
-.bar.seg.s4 { fill: color-mix(in srgb, var(--accent) 40%, transparent); }
-.bar.seg.s5 { fill: color-mix(in srgb, var(--accent) 30%, transparent); }
-.bar.seg.s6 { fill: color-mix(in srgb, var(--accent) 22%, transparent); }
-.bar.seg.s7 { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
-.bar.seg.s8 { fill: color-mix(in srgb, var(--accent) 10%, transparent); }
+.bar.seg.c2xx { fill: var(--c2xx); }
+.bar.seg.c3xx { fill: var(--c3xx); }
+.bar.seg.c4xx { fill: var(--c4xx); }
+.bar.seg.c5xx { fill: var(--c5xx); }
+.bar.seg.cother { fill: var(--line2); }
+.bar.seg.s0 { fill: var(--share1); }
+.bar.seg.s1 { fill: var(--share2); }
+.bar.seg.s2 { fill: var(--share3); }
+.bar.seg.s3 { fill: var(--share4); }
+.bar.seg.s4 { fill: color-mix(in srgb, var(--share4) 60%, var(--card)); }
+.bar.seg.s5 { fill: color-mix(in srgb, var(--share4) 35%, var(--card)); }
+.bar.seg.s6 { fill: color-mix(in srgb, var(--share5) 60%, var(--card)); }
+.bar.seg.s7 { fill: color-mix(in srgb, var(--share5) 35%, var(--card)); }
+.bar.seg.s8 { fill: var(--share5); }
 .bar.seg.partial, .bar.seg.estimate { stroke: var(--text); }
 .bar.seg.partial { stroke-dasharray: 2 2; }
 .bar.seg.estimate { stroke-dasharray: 1 2; }
@@ -296,13 +282,13 @@ ${READ_RULES}
 /* R65, R72, R76: four tiles of one size; picking one changes only the underline of the picked tile. */
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .tiles li { display: grid; }
-.tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: 4px; min-height: 176px; padding: 12px 12px 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: 12px; text-decoration: none; }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: 4px; min-height: 176px; padding: 12px 12px 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: 14px; text-decoration: none; }
 .tile:hover { background: var(--hover); }
 div.tile { min-height: 0; grid-template-rows: none; }
 div.tile:hover { background: var(--card); }
 .tile[aria-current="true"] { border-bottom-color: var(--accent); }
 .t-label { color: var(--muted); font-size: 13px; }
-.t-figure { font-size: 22px; font-weight: 600; line-height: 1.25; }
+.t-figure { font-size: 24px; font-weight: 600; line-height: 1.25; }
 .t-marks { color: var(--muted); font-size: 12px; font-weight: 400; }
 .t-change { font-size: 13px; font-weight: 600; }
 .t-change.up::before { content: "\\2197\\a0"; }
@@ -310,7 +296,7 @@ div.tile:hover { background: var(--card); }
 .t-change.flat::before { content: "\\2192\\a0"; }
 .t-prev { color: var(--muted); font-size: 13px; }
 .t-series { grid-row: 5; align-self: end; }
-.chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+.chart-card { margin-top: 12px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .chart-card h3 { margin: 0; }
 /* R83, R105: the readout line is the peak as served and keeps its own height; the reading of a bucket is beside the bucket. */
 section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
@@ -323,14 +309,14 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .filter-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .no-match td { color: var(--muted); text-align: left; }
 .chart-card .legend { min-height: 48px; }
-.chart-card summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.chart-card summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; }
 .chart-card summary:hover { background: var(--hover); }
 .chart-card summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .chart-card details[open] summary::before { content: "\\25BE"; }
 .chart-card details .tablebox { border-top: 1px solid var(--line); }
 /* R136: the "What is this?" disclosure of a card, drawn like the Figures disclosure. */
 .explain { margin: 4px 0; }
-.explain summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; }
+.explain summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; }
 .explain summary:hover { background: var(--hover); }
 .explain summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .explain[open] summary::before { content: "\\25BE"; }
@@ -340,15 +326,15 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .explain p { margin: 4px 0 8px; }
 .chart-card caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .line-chart path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.line-chart path.area { fill: color-mix(in srgb, var(--accent) 14%, transparent); stroke: none; }
+.line-chart path.area { fill: var(--soft); stroke: none; }
 .line-chart path.now { stroke: var(--accent); stroke-width: 2; }
 .line-chart path.now.partial { stroke-dasharray: 2 4; }
-.line-chart path.then { stroke: var(--neutral); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.line-chart path.then { stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 6 4; }
 .line-chart .marker { fill: var(--card); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .line-chart .marker.partial, .line-chart .marker.so-far { stroke-dasharray: 2 2; }
 .dot.k-now, .dot.k-before, .dot.k-dash { width: 16px; height: 0; background: none; border-radius: 0; }
 .dot.k-now { border-top: 2px solid var(--accent); }
-.dot.k-before { border-top: 2px dashed var(--neutral); }
+.dot.k-before { border-top: 2px dashed var(--previous); }
 .dot.k-dash { border-top: 2px dotted var(--accent); }
 .dot.k-lone, .dot.k-open { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
 .dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
@@ -367,7 +353,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .ranked .stack colgroup { display: none; }
   .ranked .stack tr[hidden], .tablebox table:has(td:nth-child(4)) tr[hidden] { display: none; }
   .ranked .stack thead, .tablebox table:has(td:nth-child(4)) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ranked .stack tr, .tablebox table:has(td:nth-child(4)) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .ranked .stack tr, .tablebox table:has(td:nth-child(4)) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 4px 0; border-bottom: 1px solid var(--row); }
   .ranked .stack th[scope="row"], .ranked .stack td, .tablebox table:has(td:nth-child(4)) th[scope="row"], .tablebox table:has(td:nth-child(4)) td { padding: 2px 8px; border: 0; text-align: left; }
   .ranked .stack th[scope="row"], .tablebox table:has(td:nth-child(4)) th[scope="row"] { grid-column: 1 / -1; }
   .ranked .stack td::before, .tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
