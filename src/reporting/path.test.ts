@@ -319,7 +319,6 @@ describe("a site narrowed to one path", () => {
     expect(body).toContain(
       `<title>Page views counted by Cloudflare per day for ${escaped}</title>`,
     );
-    expect(body).toContain(`name="page" value="${escaped}"`);
     expect(body).not.toContain("<script>alert");
     expect(body.match(/<script[ >]/g)?.length).toBe(1);
   });
@@ -339,8 +338,8 @@ describe("a site narrowed to one path", () => {
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31`);
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&tab=pages`);
     expect(links).toContain(`/site/${SITE}?range=90d&end=2023-12-31&tab=health`);
-    // Both forms keep the path and drop the end day.
-    expect(body.match(/<input type="hidden" name="page" value="\/a&amp;b">/g)?.length).toBe(2);
+    // The presets keep the path and drop the end day; the site switcher drops the path.
+    expect(links).toContain(`/site/${SITE}?range=7d&${page}`);
   });
 
   test("R68: a path and a range with the range form answers and keeps the path for a custom range", async () => {

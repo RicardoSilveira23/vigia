@@ -79,61 +79,85 @@ em.own { font-style: italic; }
 body > header { background: var(--card); border-bottom: 1px solid var(--line); }
 body > header, body > footer { --edge: max(var(--gutter), calc((100% - 1120px) / 2 + var(--gutter))); }
 body > header { padding: 0 var(--edge); }
-body > header > a:first-child { gap: 8px; font-size: 16px; font-weight: 600; text-decoration: none; }
-body > header > a:first-child > svg { flex: none; }
-/* R152: the site page's header is one row from 700 px: mark, switcher, range; below it the range takes a second row. */
-.site-header { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 0 16px; }
-.site-header .range-control { display: contents; }
-.site-header nav[aria-label="Range"] { order: 1; flex: 1 1 100%; margin: 0 0 8px; }
-.site-header .switcher { flex: 1 1 0; display: flex; align-items: center; gap: 8px; min-width: 160px; max-width: 360px; }
-.site-header .switcher select { flex: 1 1 0; min-width: 0; }
-.site-header .range-control details { order: 2; flex: 1 1 100%; }
-.site-header .range-control summary { margin: 0; }
-.presets { display: none; }
-/* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. No weight changes, so no option moves when another is chosen. */
-.presets { gap: 2px; padding: 2px; background: var(--seg); border-radius: 10px; }
-.presets a { padding: 0 12px; border-radius: 8px; text-decoration: none; white-space: nowrap; }
-.presets a:hover { background: var(--hover); }
-.presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); }
+/* The mark and the name: one link; the site header keeps the mark alone on a phone. */
+a.brand { gap: 8px; font-size: 16px; font-weight: 600; text-decoration: none; }
+a.brand > svg { flex: none; width: 20px; height: 20px; }
 .mark { color: var(--accent); }
-body > footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 24px; margin-top: auto; padding: 16px var(--edge); background: var(--card); border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+.slash { width: 8px; height: 16px; fill: none; stroke: var(--line2); stroke-width: 1.2; }
+.where { color: var(--muted); font-size: 14px; }
+.overview-header { display: flex; align-items: center; gap: 12px; padding-top: 6px; padding-bottom: 6px; }
+.overview-header .range-control { margin-left: auto; }
+/* R152: two rows. The first holds the mark, the switcher and the range, the second the tabs and Share view. */
+.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; column-gap: 10px; padding-top: 4px; }
+.site-header > .brand { grid-area: 1 / 1; }
+.site-header > .slash { grid-area: 1 / 2; }
+.site-header > .switcher { grid-area: 1 / 3; }
+.site-header > .range-control { grid-area: 1 / 4; justify-self: end; }
+.site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; }
+.site-header > .share { grid-area: 2 / 4; justify-self: end; }
+/* The switcher is a select with no box of its own: the name of the site, a caret, and for pages without script a button. */
+.switcher { display: flex; align-items: center; gap: 8px; margin: 0; }
+.pick { position: relative; display: inline-flex; align-items: center; }
+.switcher select { appearance: none; min-height: var(--target); padding: 0 22px 0 6px; background: transparent; border: 0; border-radius: 8px; font: 600 16px/1.25 var(--font); field-sizing: content; cursor: pointer; }
+.switcher select:hover { background: var(--hover); }
+.caret { position: absolute; right: 6px; width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; pointer-events: none; }
+.switcher button { font-size: 13px; }
+/* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. */
+.presets { display: none; }
+.presets { gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
+.presets a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.presets a:hover { background: var(--hover); }
+.presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
+.btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
+.btn:hover { background: var(--hover); }
+.btn svg { flex: none; color: var(--muted); }
+body > footer { display: flex; flex-wrap: wrap; gap: 8px 20px; width: 100%; max-width: 1120px; margin: auto auto 0; padding: 0 var(--gutter) 40px; color: var(--muted); font-size: 13px; }
 body > footer p { margin: 0; }
-main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 24px var(--gutter) 48px; }
-main > p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
-/* R76: the overview's dates line keeps one height whatever the range: three lines at 320 px, two to 699 px, one from 700 px. */
-main > p.dates { min-height: 59px; }
-@media (min-width: 360px) { main > p.dates { min-height: 39px; } }
-@media (min-width: 700px) { main > p.dates { min-height: 20px; } }
+body > footer a { color: var(--muted); }
+main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 20px var(--gutter) 24px; }
+/* The dates line: one line of the range and, when there is one, the range it is set against. */
+p.dates { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+main > p.dates { margin-top: 0; }
+/* R76: the dates line keeps one height whatever the range: three lines at 320 px, two to 699 px, one from 700 px. */
+p.dates { min-height: 59px; }
+@media (min-width: 360px) { p.dates { min-height: 39px; } }
+@media (min-width: 700px) { p.dates { min-height: 20px; } }
 /* R96, R140: a date or a time never breaks across lines; the line wraps between dates. */
 time { white-space: nowrap; }
 main > section ~ p { margin-top: 24px; }
 main > section ~ p + p { margin-top: 4px; }
+.title-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px; }
 
 /* R76: earlier, the range choice and later keep one box on every range; an inert step has the same box. */
-.range-control { margin: 16px 0 8px; }
-nav[aria-label="Range"] { display: flex; align-items: center; gap: 8px; }
-nav[aria-label="Range"] form { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; }
-nav[aria-label="Range"] select { flex: 1 1 0; min-width: 0; }
-nav[aria-label="Range"] button { flex: none; }
-a.step { flex: none; justify-content: center; box-sizing: border-box; width: var(--target); height: var(--target); padding: 0; border: 1px solid var(--line2); border-radius: 10px; text-decoration: none; }
-a.step svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+nav[aria-label="Range"] { display: flex; align-items: center; gap: 6px; }
+a.step { flex: none; justify-content: center; box-sizing: border-box; width: var(--target); height: var(--target); padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; text-decoration: none; }
+a.step svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 a.step[href]:hover { background: var(--hover); }
-a.step:not([href]) { color: var(--muted); border-style: dashed; cursor: default; }
-.range-control summary { display: flex; align-items: center; min-height: var(--target); padding: 0 12px; margin: 0 -12px; color: var(--muted); font-size: 13px; cursor: pointer; }
-.range-control summary:hover { background: var(--hover); }
-.range-control details form { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 8px; color: var(--muted); font-size: 13px; }
-.range-control details label { display: flex; flex: 1 1 128px; flex-direction: column; gap: 4px; }
-.range-control details button { flex: 1 1 100%; }
+a.step:not([href]) { cursor: default; }
+a.step:not([href]) svg { stroke: var(--line2); }
+/* R152: below 700 px one button names the range, with its dates under it; it opens the named ranges as links, with or without script. */
+.range-menu { position: relative; flex: 1 1 0; min-width: 0; }
+.range-menu summary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--target); padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; list-style: none; }
+.range-menu summary::-webkit-details-marker { display: none; }
+.range-menu summary:hover { background: var(--hover); }
+.range-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.range-name .caret { position: static; }
+.range-dates { color: var(--muted); font-size: 12px; line-height: 1.25; }
+.range-menu ul { position: absolute; top: 100%; right: 0; left: 0; z-index: 2; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+.range-menu li a { display: flex; padding: 0 12px; border-radius: 8px; text-decoration: none; }
+.range-menu li a:hover { background: var(--hover); }
+.range-menu li a[aria-current] { background: var(--seg); font-weight: 600; }
+.range-control.overview .range-menu { flex: none; }
+.range-control.overview .range-menu ul { left: auto; min-width: 160px; }
 input, button { min-height: var(--target); padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 10px; transition: background-color 120ms; }
 select { min-height: var(--target); padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 10px; }
 input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
 button:hover { background: var(--hover); }
-nav[aria-label="Tabs"] { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); margin: 8px 0 0; overflow-x: auto; border-bottom: 1px solid var(--line); }
-nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 8px; border-bottom: 2px solid transparent; text-decoration: none; white-space: nowrap; }
+nav[aria-label="Tabs"] { display: flex; gap: 2px; }
+nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 12px; border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; white-space: nowrap; }
 nav[aria-label="Tabs"] a:hover { background: var(--hover); }
-nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); font-weight: 600; }
-nav[aria-label="Tabs"] ~ p { margin-top: 16px; }
+nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
 .checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 4px 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .check h3 { grid-area: 1 / 1; margin: 0; }
@@ -189,45 +213,53 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
-.looks { margin: 8px 0 0; padding: 0; list-style: none; }
+.card { padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 8px; }
+section .card-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.looks { margin: 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: 8px; }
-.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; min-height: var(--target); padding: 8px 16px; background: var(--warnbg); border: 1px solid var(--warnline); border-radius: 14px; text-decoration: none; }
+.banner { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: var(--target); padding: 12px 16px; background: var(--warnbg); border: 1px solid var(--warnline); border-radius: 14px; text-decoration: none; }
 .banner:hover { border-color: var(--warn); }
-main > a.banner { margin-top: 16px; }
-.look-site { font-weight: 600; }
-.look-text { flex: 1 1 240px; color: var(--muted); }
+.banner .state { display: inline-block; flex: none; width: 11px; height: 11px; margin-top: 5px; }
+.look-body { flex: 1 1 0; min-width: 0; }
+.look-title { font-weight: 600; }
+.look-title::after { content: ":"; }
+.look-site::after { content: ", "; }
+.look-title { margin-right: 4px; }
+.look-open { display: none; }
+main > a.banner, main > section#banners { margin-top: 16px; }
 #banners details { margin-top: 8px; }
 #banners summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; cursor: pointer; }
 #banners summary:hover { background: var(--hover); }
-#banners .explain summary { padding: 0; }
-.sites { margin: 8px 0 0; padding: 0; list-style: none; }
-.sites li + li { margin-top: 8px; }
+.sites { margin: 0; padding: 0; list-style: none; }
 .site-head { display: none; }
 .num { white-space: nowrap; }
-.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
-.total { display: grid; align-content: start; gap: 4px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
-.total .t-figure { font-size: 20px; font-weight: 600; line-height: 1.25; }
-.site-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "visits change"; align-items: center; gap: 4px 12px; width: 100%; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
-.site-row:hover { background: var(--hover); }
-.site-row .c-name { grid-area: name; font-weight: 600; }
-.site-row .c-status { grid-area: status; display: flex; align-items: center; gap: 8px; font-size: 13px; }
-.site-row .c-visits { grid-area: visits; font-size: 16px; font-weight: 600; line-height: 1.25; }
-.site-row .c-change { grid-area: change; font-size: 13px; font-weight: 600; }
-.site-row .c-series { grid-area: series; }
+/* R154: visits and page views summed over all sites; two small cards on a phone, a line beside the title from 700 px. */
+.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; width: 100%; margin: 0; padding: 0; list-style: none; }
+.total { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.t-line { display: flex; flex-direction: column; align-items: flex-start; }
+.totals .t-figure { font-size: 20px; font-weight: 600; line-height: 1.25; }
+/* R155: one site, one row of its card: state shape, name, trend, visits, change. */
+.site-row, .change-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 64px; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms; }
+a.site-row:hover, a.change-row:hover { background: var(--hover); }
+.site-row .c-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.site-row .c-visits, .change-row .c-views { font-weight: 600; text-align: right; }
+.c-change { text-align: right; }
+.site-row .c-series, .change-row .c-series { display: none; }
 .prev { color: var(--muted); font-size: 13px; font-weight: 400; white-space: nowrap; }
 /* R148, R149: the one change part: arrow, sign and whole percentage; better is positive, worse negative, under 2% and words muted. */
 .chg { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .chg-pos { color: var(--pos); }
 .chg-neg { color: var(--neg); }
 .chg-flat, .chg-word { color: var(--muted); }
-.changes { margin: 8px 0 0; padding: 0; list-style: none; }
-.changes li + li { margin-top: 8px; }
-.change-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "path path" "site site" "views delta"; align-items: center; gap: 4px 12px; width: 100%; min-height: 44px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; }
-a.change-row:hover { background: var(--hover); }
-.change-row .c-path { grid-area: path; min-width: 0; overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.changes { margin: 0; padding: 0; list-style: none; }
+.change-row { padding: 4px 0; }
+.change-row .c-path { display: contents; }
+.change-row .c-path .trunc { grid-area: path; }
 .change-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
-.change-row .c-views { grid-area: views; min-width: 0; font-size: 13px; }
-.change-row .c-change { grid-area: delta; min-width: 0; font-size: 13px; font-weight: 600; text-align: right; }
+.change-row .c-views { grid-area: views; }
+.change-row .c-change { grid-area: delta; }
 svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: auto; }
 /* R106: a small series in a tile spans the width its box gives it, at every width; a check card keeps its own size. */
 .tile svg.spark[role="img"] { width: 100%; }
@@ -238,7 +270,7 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
-.state { flex: none; width: 10px; height: 10px; }
+.state, svg.state[role="img"] { display: inline-block; flex: none; width: 10px; height: 10px; max-width: none; }
 .state-none { color: var(--muted); }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
@@ -330,16 +362,6 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .chart-card summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .chart-card details[open] summary::before { content: "\\25BE"; }
 .chart-card details .tablebox { border-top: 1px solid var(--line); }
-/* R136: the "What is this?" disclosure of a card, drawn like the Figures disclosure. */
-.explain { margin: 4px 0; }
-.explain summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; }
-.explain summary:hover { background: var(--hover); }
-.explain summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
-.explain[open] summary::before { content: "\\25BE"; }
-.explain dl { gap: 4px 0; max-width: 704px; padding: 4px 0 8px; border-top: 1px solid var(--line); }
-.explain dt { margin-top: 8px; color: var(--text); font-weight: 600; }
-.explain dd { margin: 0; color: var(--muted); }
-.explain p { margin: 4px 0 8px; }
 .chart-card caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .line-chart path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .line-chart path.area { fill: var(--soft); stroke: none; }
@@ -357,12 +379,26 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 
 @media (max-width: 699px) {
   svg.row-trend { display: none; }
-  .site-row .c-series, .site-row .c-status, .site-head { display: none; }
-  .range-control details form { flex-wrap: nowrap; }
-  .range-control details label { flex: 1 1 0; min-width: 0; }
-  .range-control details button { flex: none; }
-  .range-control form .more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  main > section#banners, main > section#sites { margin-top: 24px; }
+  /* R152, R169: the phone header is the mark and the name; a site page keeps the mark alone, the switcher and the tabs, and the range button sits under it, between the steps. */
+  .where, .slash, .share, .presets { display: none; }
+  .overview-header .step { display: none; }
+  .overview-header .range-menu summary { min-height: 40px; }
+  .site-header { grid-template-columns: auto minmax(0, 1fr); }
+  .site-header > .brand { min-width: 32px; }
+  .site-header .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .site-header > .switcher { grid-area: 1 / 2; }
+  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 3; justify-self: stretch; }
+  nav[aria-label="Tabs"] a { flex: 1; padding: 0; }
+  .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: 14px; }
+  .site-header + main > p.dates { display: none; }
+  .site-header + main { padding-top: 70px; }
+  .site-head + li > .site-row { border-top: 0; }
+  #sites.card { padding-top: 4px; padding-bottom: 4px; }
+  .change-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "path views" "site delta"; gap: 2px 12px; padding: 8px 0; }
+  .card-head p, .against { display: none; }
+  body > footer { flex-direction: column; gap: 6px; }
+  body > footer a { min-height: 32px; }
+  body > footer .last { display: none; }
   /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
   section .chart-readout { height: 40px; white-space: normal; }
   /* R111: a list or a figures table with more than two figure columns stacks the extra figures under its label. */
@@ -377,29 +413,36 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .ranked .stack td::before, .tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
 }
 @media (min-width: 700px) {
-  .totals { gap: 12px; }
-  .site-row, .site-head { display: grid; grid-template-columns: 124px minmax(0, 1fr) 96px 128px 92px; grid-template-areas: none; align-items: center; gap: 0 12px; }
-  .site-head { margin-bottom: 4px; padding: 0 17px; color: var(--muted); font-size: 13px; }
-  .site-row .c-name, .site-row .c-status, .site-row .c-visits, .site-row .c-change, .site-row .c-series { grid-area: auto; grid-row: auto; }
-  .c-visits, .c-change { text-align: right; }
-  .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  nav[aria-label="Range"] { justify-content: flex-start; }
-  nav[aria-label="Range"] form { flex: none; }
-  nav[aria-label="Range"] select { flex: none; width: 192px; }
-  .site-header { padding-top: 8px; padding-bottom: 8px; }
-  .site-header nav[aria-label="Range"] { order: 0; flex: none; margin: 0 0 0 auto; }
-  .site-header nav[aria-label="Range"] form { display: none; }
-  .site-header .range-control details { order: 0; flex: none; }
-  .site-header .range-control details form { position: absolute; top: 100%; right: var(--edge); z-index: 1; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+  :root { --gutter: 20px; }
+  a.brand > svg { width: 22px; height: 22px; }
   .presets { display: flex; }
-  .range-control details label { flex: none; flex-direction: row; align-items: center; gap: 8px; }
-  .range-control details button { flex: none; }
+  .range-menu { display: none; }
+  .totals { display: flex; width: auto; gap: 28px; }
+  .total { padding: 0; background: none; border: 0; border-radius: 0; }
+  .t-line { flex-direction: row; align-items: baseline; gap: 8px; }
+  .totals .t-figure { font-size: 24px; }
+  .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .banner .state { width: 12px; height: 12px; margin-top: 0; }
+  .look-body { display: contents; }
+  .look-open { display: inline; margin-left: auto; color: var(--muted); font-size: 13px; }
+  .look-title::after { content: ""; }
+  .look-site::after { content: ": "; }
+  .look-title { margin-right: 0; }
+  #sites.card { padding: 8px 20px 4px; }
+  #path-changes.card { padding: 16px 20px 4px; }
+  .site-row, .site-head, .change-row { grid-template-columns: minmax(0, 1fr) 96px 80px 64px; }
+  .site-head { display: grid; align-items: center; gap: 12px; min-height: 36px; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
+  .site-row .c-series, .change-row .c-series { display: block; }
+  .change-row { grid-template-areas: none; gap: 12px; padding: 4px 0; }
+  .change-row .c-path { display: flex; flex-direction: column; min-width: 0; }
+  .change-row .c-path .trunc, .change-row .c-site, .change-row .c-views, .change-row .c-change { grid-area: auto; }
+  .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .site-header { padding-top: 8px; row-gap: 2px; }
+  .overview-header { padding-top: 8px; padding-bottom: 8px; }
   input { width: auto; }
   .filter { flex-direction: row; align-items: center; gap: 8px; }
 }
 @media (min-width: 1000px) {
-  .change-row { grid-template-columns: minmax(0, 1fr) 160px 210px 250px; grid-template-areas: "path site views delta"; gap: 0 12px; }
-  .change-row .c-views, .change-row .c-change { text-align: right; }
   svg.spark[role="img"] { width: 120px; }
   .tile svg.spark[role="img"] { width: 100%; }
   .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
@@ -582,7 +625,7 @@ for (const box of document.querySelectorAll("[data-filter]")) {
   });
 }
 
-for (const select of document.querySelectorAll('nav[aria-label="Range"] form select, form.switcher select')) {
+for (const select of document.querySelectorAll("form.switcher select")) {
   const form = select.form;
   if (typeof form.requestSubmit !== "function") continue;
   for (const button of form.querySelectorAll("button")) button.hidden = true;
@@ -602,13 +645,33 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   if (!/^[1-6]$/.test(event.key)) return;
-  const select = document.querySelector('nav[aria-label="Range"] form select');
-  if (!select || typeof select.form.requestSubmit !== "function") return;
-  const named = [...select.options].filter((option) => !option.disabled);
-  const option = named["123456".indexOf(event.key)];
-  if (!option) return;
+  const named = document.querySelectorAll('nav[aria-label="Range"] .range-menu a');
+  const link = named["123456".indexOf(event.key)];
+  const href = link && link.getAttribute("href");
+  if (!href) return;
   event.preventDefault();
-  select.value = option.value;
-  select.form.requestSubmit();
+  link.click();
 });
+
+/* Share view copies the address of the page; when the copy is refused it stays the link it is served as. */
+for (const share of document.querySelectorAll("a[data-share]")) {
+  const label = share.querySelector("span");
+  share.addEventListener("click", (event) => {
+    const field = document.createElement("input");
+    field.className = "visually-hidden";
+    field.readOnly = true;
+    field.value = new URL(share.getAttribute("href"), document.baseURI).href;
+    document.body.append(field);
+    field.select();
+    const copied = document.execCommand("copy");
+    field.remove();
+    if (!copied) return;
+    event.preventDefault();
+    share.focus();
+    if (!label) return;
+    const was = label.textContent;
+    label.textContent = "Address copied";
+    setTimeout(() => { label.textContent = was; }, 2000);
+  });
+}
 `;

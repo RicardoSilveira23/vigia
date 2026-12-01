@@ -446,7 +446,7 @@ describe("status page", () => {
     const page = handler(request(`/site/${encodeURIComponent(HOSTILE)}`));
     const body = await page.text();
     expect(page.status).toBe(200);
-    expect(body).toContain(`<h1>${shown}</h1>`);
+    expect(body).toContain(`<h1 class="visually-hidden">${shown}</h1>`);
     expect(body).toContain(`<title>${shown} - Vigia</title>`);
     expect(scriptElements(body)).toBe(0);
     expect(await elementCount(body, "head > title")).toBe(1);
@@ -698,20 +698,28 @@ describe("parameters", () => {
         const { response, body } = await get(`${path}?range=${range}`);
         expect(response.status).toBe(200);
         // R96: a range with a preceding range names it; the range all has none. The range took
-        // effect when its option is the selected one.
-        if (range !== "all") expect(body).toContain(", compared with ");
-        else expect(body).not.toContain(", compared with ");
-        expect(body).toContain(`<option value="${range}" selected>`);
+        // effect when its link in the range menu is the current one.
+        if (range !== "all") expect(body).toContain(" · against ");
+        else expect(body).not.toContain(" · against ");
+        const label = {
+          "24h": "24 hours",
+          "7d": "7 days",
+          "30d": "30 days",
+          "90d": "90 days",
+          "12m": "12 months",
+          all: "All",
+        }[range];
+        expect(body).toContain(`aria-current="true">${label}</a>`);
         if (path !== "/") expect(body).toContain('<p class="dates">');
       }
     }
     const custom = await get("/site/blog.example.com?range=custom&from=2024-01-01&to=2024-01-31");
     expect(custom.response.status).toBe(200);
     expect(custom.body).toContain(
-      '<time datetime="2024-01-01">1 Jan</time> to <time datetime="2024-01-31">31 Jan 2024</time>, compared with ',
+      '<time datetime="2024-01-01">1 Jan</time> to <time datetime="2024-01-31">31 Jan 2024</time><span class="against"> · against ',
     );
     expect((await get("/?from=2024-01-01&to=2024-01-31")).body).toContain(
-      '<time datetime="2024-01-01">1 Jan</time> to <time datetime="2024-01-31">31 Jan 2024</time>, compared with ',
+      '<time datetime="2024-01-01">1 Jan</time> to <time datetime="2024-01-31">31 Jan 2024</time><span class="against"> · against ',
     );
     expect((await get("/site/example.com")).body).not.toContain("Range: ");
   });

@@ -46,7 +46,7 @@ async function overview(path = "/") {
 }
 
 function section(markup: string): string {
-  return /<section id="path-changes">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+  return /<section id="path-changes"[^>]*>[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
 }
 
 interface ChangeRow {
@@ -137,8 +137,8 @@ describe("the pages that changed most", () => {
     expect(rows[1]?.change).toBe("↗ +200%");
     expect(section(body)).toContain("<h2>Pages that changed most</h2>");
     // Under the site rows.
-    expect(body.indexOf('<section id="sites">')).toBeLessThan(
-      body.indexOf('<section id="path-changes">'),
+    expect(body.indexOf('<section id="sites" class="card">')).toBeLessThan(
+      body.indexOf('<section id="path-changes" class="card">'),
     );
   });
 
@@ -198,7 +198,8 @@ describe("the pages that changed most", () => {
     const all = section((await overview("/?range=all")).body);
     expect(all).toContain("no preceding range");
     expect(changeRows(all)).toEqual([]);
-    expect(all.match(/<p>/g)).toHaveLength(1);
+    // The card's subtitle and the one line.
+    expect(all.match(/<p>/g)).toHaveLength(2);
     expect(all).not.toContain("<li>");
     // A site with no stored path list: the section says so, and the overview still renders.
     fx.close();
@@ -207,7 +208,7 @@ describe("the pages that changed most", () => {
     expect(none.response.status).toBe(200);
     const line = section(none.body);
     expect(line).toContain("no path data");
-    expect(line.match(/<p>/g)).toHaveLength(1);
+    expect(line.match(/<p>/g)).toHaveLength(2);
     expect(line).not.toContain("<li>");
   });
 
@@ -387,7 +388,7 @@ describe("the days that are compared", () => {
     expect(await pagesChange("/a", `/site/${SITE}`)).toBe("no earlier data");
     const part = section((await overview()).body);
     expect(changeRows(part)).toEqual([]);
-    expect(part.match(/<p>/g)).toHaveLength(1);
+    expect(part.match(/<p>/g)).toHaveLength(2);
   });
 
   test("R32: a path the ranking list holds only before the range, listed from the other list, is down 100%, as on the overview", async () => {

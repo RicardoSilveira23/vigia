@@ -1,7 +1,10 @@
 # Design
 
 How the dashboard looks and why. Read this before styling anything; a later page follows what
-is decided here.
+is decided here. The look itself is set by the approved Final frames
+(overview, traffic, pages, one page, health, status, phone overview, phone traffic, and their dark
+boards): where this file and a frame differ, the frame wins and this file is amended. Nothing is
+shown that a frame lacks.
 
 ## What it is for
 
@@ -30,7 +33,8 @@ These hold whatever else changes, in this round and after it.
 - I1 Every figure Vigia stores from Cloudflare stays reachable on the dashboard, exact, with its
   estimate and partial marks. A plain name or a summary sentence is added to a figure, never put
   in its place.
-- I2 No term stands on a page without a plain name and an explanation on that page.
+- I2 No term stands on a page without its plain name. There is no explanation block ("What is
+  this?") on any page.
 - I3 Every figure is text in the HTML and every chart is SVG in the response, with scripting
   disabled. Every control that changes a figure (measure, per day or per hour, range, list order,
   more rows) is a link or a form.
@@ -110,8 +114,9 @@ never the only key.
 
 Each part is one function in `src/reporting` that returns markup; a page is built from them.
 
-- Card: a titled box on `card`. A card that lists terms offers their explanations behind a
-  disclosure that opens without script.
+- Card: a box on `card` with a hairline border and a 14 px radius; a titled card has its title at
+  16/600 and, on the right, a 13 px `muted` subtitle (below 700 px the title alone). Rows inside a
+  card are separated by a `row` hairline; they are not cards themselves.
 - Row: name, then (from 700 px) the row trend, then the figure and the change, right-aligned in
   columns sized to their content; a long name ends in an ellipsis. Hover tints the row with
   `hover`; figures keep their colour. A row that leads somewhere is one link.
@@ -120,13 +125,18 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149). For loading speed,
   responsiveness, layout shift, the not-found share and the server-error share a fall is better.
   "no earlier data" and "not listed" stand in place of a change, in `muted`.
-- State: a word and a shape in the state colour: a circle for Good, a triangle for Warning, a
-  square for Bad (R150); "Not measured" has no shape and is `muted`. The words are only these.
-- Segmented control: options on a `seg` track; the selected option on `segon` with the one
-  shadow. Every option is a link.
-- Banner: one line on `warnbg` with a `warnline` border: the worst check's state shape (in `warn`
-  or `bad`), its plain name and its share in words (R137), linking to its section on Health
-  (R153). It shows only when a check is Warning or Bad; otherwise there is no banner and no space.
+- State: a shape in the state colour, a circle for Good, a triangle for Warning, a square for Bad
+  (R150), whose accessible name is its word; the word is written out only where a frame shows it
+  (the banner's title on a site page, a check card). "Not measured" has no shape. The words are
+  only these.
+- Segmented control: options on a `seg` track (3 px padding); the selected option on `segon` with
+  the one shadow, in 13/600. Every option is a link.
+- Banner: one line on `warnbg` with a `warnline` border: the state shape, a title ("Needs a look" on
+  the overview, the state's word on a site page), the site (overview) and the check's plain name
+  with its share in words (R137), and "Open →" at the right, linking to its section on Health
+  (R153). A check with a share reads "name, share"; one without reads as its own sentence, first letter in
+  lower case. Below 700 px the title takes a colon, the open mark goes and the text wraps beside
+  the shape. It shows only when a check is Warning or Bad; otherwise there is no banner and no space.
 - Share bar: a `soft` bar behind a row's name, its length the row's figure against the list's
   largest row; the share of the list total is given as text.
 - Row trend: a bar per whole UTC day (per hour on 24 hours; past 90 days per week back from the
@@ -146,28 +156,41 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
 
 ### Header and footer
 
-- One header row on every page with a range: the mark (a link to the overview), the site
-  switcher (a select of every configured site, in a form whose button hides when script runs),
-  the range presets (24 hours, 7, 30 and 90 days, 12 months) as a segmented control, and the
-  earlier and later steps (R152). Custom dates sit in a disclosure under it. Below 700 px the
-  presets collapse into one select between the two steps. A step with nowhere to go keeps its
-  box, dashed and `muted`, without an address.
-- Under the header on a site: the dates of the range and of the preceding range on one line, then
-  the tab row: Traffic, Pages, Health, in that order (R151), with the CSV link at its end (R172).
-  When the worst check is not Good, the Health tab carries that check's shape. `?tab=visitors`
-  redirects to `?tab=traffic` with the other parameters kept.
-- Footer: the link to the status page and the note that every day is a UTC day.
+- Overview header: the mark, "All sites", then at the right the earlier step, the five presets
+  (24h, 7d, 30d, 90d, 12m) as a segmented control and the later step. Below 700 px: the mark and
+  one button naming the range, on the right, with no steps.
+- Site header, two rows. Row one: the mark (a link to the overview), a slash, the site switcher
+  (the site's name at 16/600 with a caret and no box: a select in a form whose button hides when
+  script runs) and, at the right, the same earlier step, presets and later step (R152). Row two:
+  the tabs Traffic, Pages, Health (R151), then at the right Share view, which copies the page's
+  address with script and is a link to the same address without it; the CSV link joins it (R172).
+  There is no site title above the tabs; the dates line, the range and the one it is set against
+  ("27 Oct to 25 Nov 2026 · against 27 Sep to 26 Oct"), opens the page. When the worst check is
+  not Good, the Health tab carries that check's shape. `?tab=visitors` redirects to
+  `?tab=traffic` with the other parameters kept.
+- Below 700 px the site header is the mark alone, the switcher and the tabs spread across the
+  width; under it, between the two steps, one button names the range ("Last 30 days") with its
+  dates under it and opens the named ranges as links (a disclosure, so it needs no script); the
+  dates line and Share view are not shown. A step with nowhere to go keeps its box, its arrow in
+  `line2`, without an address.
+- There is no custom-dates control; an address with custom dates still answers.
+- Footer: "Every day is a UTC day.", on the overview "Updated hourly, last at HH:MM UTC." (below
+  700 px "Updated hourly.") and the link "Collection status".
 
 ### Overview
 
-At 1280 px: the banners, one per site with a Warning or Bad check, at most three, the rest behind
-a disclosure naming their count; visits and page views summed over all sites, each with its change
-and preceding figure (R154); one row per site (state, name, row trend, visits, change), sorted by
-visits, largest first, each linking to the site's Traffic (R155); "Pages that changed most": 5
-pages across all sites with the largest absolute change in page views among pages with at least
-50 page views in the range or the one before, each with its page, site, page views and change,
-linking to its path view (R156). Below 700 px the totals sit two across and each row shows name,
-figure and change only.
+At 1280 px: the title row, "All sites" with its dates line under it and, beside it, visits and
+page views summed over all sites at 24 px, each with its change and no preceding figure (R154);
+the banners, one per site with a Warning or Bad check, at most three, the rest behind a
+disclosure naming their count; one card of sites with a caps header row (site, the range's name
+over the trend, visits, change) and one row per site (state shape, name, row trend, visits,
+change), sorted by visits, largest first, each linking to the site's Traffic (R155); a card
+"Pages that changed most", subtitle "Page views, against the period before": 5 pages across all
+sites with the largest absolute change in page views among pages with at least 50 page views in
+the range or the one before, each with its path and the site under it, trend, page views and
+change, linking to its path view (R156). Below 700 px the totals are two small cards, and each row
+shows the state shape, name, figure and change, without a trend (R169); a page's row shows path
+and page views, then site and change.
 
 ### Traffic
 
@@ -260,9 +283,10 @@ range is the only dashed line in `previous`, so it differs from a partial segmen
 ## Script
 
 One script from the dashboard's own origin; nothing depends on it and it sends no request. It
-fills the reading line, filters an opened list, submits the site switcher and the range select on
-change, and maps the left and right arrow keys to the steps and the digits 1 to 6 to the named
-ranges, unless a modifier key is held or the focus is in a field, a select or a chart.
+fills the reading line, filters an opened list, submits the site switcher on change, copies the
+page's address for Share view, and maps the left and right arrow keys to the steps and the digits
+1 to 6 to the named ranges, unless a modifier key is held or the focus is in a field, a select or
+a chart.
 
 ## CSV
 

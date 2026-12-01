@@ -11,23 +11,28 @@ import { html, type SafeHtml } from "./escape";
 
 /** The mark and the name as one link to the overview (`href` keeps the range); every header starts with it. */
 export function brand(href = "/"): SafeHtml {
-  return html`<a href="${href}"><svg class="mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${MARK_TOWER}"/><path fill="currentColor" d="${MARK_LANTERN}"/><path fill="currentColor" opacity="0.5" d="${MARK_BEAMS}"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="${MARK_GROUND}"/></svg>Vigia</a>`;
+  return html`<a class="brand" href="${href}"><svg class="mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${MARK_TOWER}"/><path fill="currentColor" d="${MARK_LANTERN}"/><path fill="currentColor" opacity="0.5" d="${MARK_BEAMS}"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="${MARK_GROUND}"/></svg><span class="brand-name">Vigia</span></a>`;
 }
 
 export const BRAND = brand();
 
 /** R40: stated on every page. */
-export const UTC_NOTE = "Every day on this page is a UTC day.";
+export const UTC_NOTE = "Every day is a UTC day.";
 
 /**
  * One plain semantic page. Links are relative to this server; nothing is loaded from elsewhere.
- * The header is the mark and the name as one link to the overview; the footer holds the link to
- * the status page and the UTC note.
+ * The header is the mark and the name as one link to the overview; the footer holds the UTC note
+ * (with when the data was last updated, where the page knows) and the link to the status page.
  */
 export function renderPage(
   title: string,
   main: SafeHtml,
-  options: { readonly script?: boolean; readonly header?: SafeHtml } = {},
+  options: {
+    readonly script?: boolean;
+    readonly header?: SafeHtml;
+    /** The end of the last successful hourly run as a `time` element; the footer says when the data was last updated. */
+    readonly updated?: SafeHtml | null;
+  } = {},
 ): SafeHtml {
   return html`<!doctype html>
 <html lang="en">
@@ -54,8 +59,8 @@ ${BRAND}
 ${main}
 </main>
 <footer>
-<a href="/status">Status</a>
-<p>${UTC_NOTE}</p>
+<p>${UTC_NOTE}${options.updated == null ? null : html`<span class="updated"> Updated hourly<span class="last">, last at ${options.updated}</span>.</span>`}</p>
+<a href="/status">Collection status</a>
 </footer>
 </body>
 </html>

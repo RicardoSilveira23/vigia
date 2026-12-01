@@ -261,13 +261,17 @@ describe("the look", () => {
       const { body } = await get(path);
       expect(body).toContain('<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">');
       const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(body)?.[1] ?? "";
-      expect(header).toMatch(/^\s*<a href="\/"><svg class="mark" [^>]*>.*?<\/svg>Vigia<\/a>/s);
+      expect(header).toMatch(
+        /^\s*<a class="brand" href="\/"><svg class="mark" [^>]*>.*?<\/svg><span class="brand-name">Vigia<\/span><\/a>/s,
+      );
       expect(header).toContain('fill="currentColor"');
-      // The overview and the others hold the link alone; a site page adds its switcher and range (R152).
-      if (!path.startsWith("/site/")) expect(header.match(/<a /g)?.length).toBe(1);
+      // The status page and the rest hold the link alone; the overview and a site page add the range (R152).
+      if (path !== "/" && !path.startsWith("/site/")) {
+        expect(header.match(/<a /g)?.length).toBe(1);
+      }
       // The link to the status page and the UTC note sit in the footer of every page.
       const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
-      expect(footer).toContain('<a href="/status">Status</a>');
+      expect(footer).toContain('<a href="/status">Collection status</a>');
       expect(footer).toContain(UTC_NOTE);
       expect(body).not.toMatch(/ style=|<style/);
     }
@@ -296,7 +300,7 @@ describe("the look", () => {
     const href = /<link rel="icon" href="([^"]*)"/.exec(body)?.[1] ?? "";
     expect(href).toBe("/assets/mark.svg");
     expect(href.startsWith("/") && !href.startsWith("//")).toBe(true);
-    const header = /<header>([\s\S]*?)<\/header>/.exec(body)?.[1] ?? "";
+    const header = /<a class="brand"[^>]*>([\s\S]*?)<\/a>/.exec(body)?.[1] ?? "";
     expect(header).toContain('viewBox="0 0 24 24"');
     expect(header.match(/<path /g)?.length).toBe(4);
     for (const d of paths) expect(header).toContain(` d="${d}"`);
@@ -411,7 +415,14 @@ describe("the token style sheet", () => {
     // 13px is a card's radius less its border, 2px a legend swatch, 50% a round dot.
     const radii = ["14px", "13px", "10px", "8px", "2px", "50%", "0"];
     for (const m of CSS.matchAll(/border-radius: ([^;}]+)/g)) expect(radii).toContain(m[1] ?? "");
-    for (const head of [".check {", ".chart-card {", ".tile {", ".site-row {", ".change-row {"]) {
+    for (const head of [
+      ".check {",
+      ".chart-card {",
+      ".tile {",
+      ".card {",
+      ".total {",
+      ".banner {",
+    ]) {
       expect(blocks(CSS, head), head).toContain("border-radius: 14px");
     }
     for (const head of ["a.step {", "input, button {", "select {", ".reading {"]) {

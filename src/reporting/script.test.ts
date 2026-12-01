@@ -63,7 +63,9 @@ async function body(extra = ""): Promise<string> {
 }
 
 const cards = (markup: string): string[] =>
-  markup.match(/<div class="chart-card">[\s\S]*?<\/details>\n<\/div>/g) ?? [];
+  markup.match(
+    /<div class="chart-card">[\s\S]*?<\/details>\n(?:<p class="note">[\s\S]*?<\/p>\n)*\n?<\/div>/g,
+  ) ?? [];
 const count = (markup: string, pattern: RegExp): number => markup.match(pattern)?.length ?? 0;
 
 describe("the readout, the filter and the range script", () => {
@@ -223,7 +225,7 @@ describe("the readout, the filter and the range script", () => {
     expect(short).not.toContain("data-filter");
   });
 
-  test("R87: without the script the range form has its button, no field is served and the served lines and tables are in the page", async () => {
+  test("R87: without the script the site switcher has its button, no field is served and the served lines and tables are in the page", async () => {
     seedAll(FILTER_ROWS + 1);
     const markup = await body();
     expect(markup).toContain('<button type="submit">Show</button>');
@@ -260,30 +262,20 @@ describe("keys", () => {
   function run(hrefs: { earlier: string | null; later: string | null }) {
     const visited: string[] = [];
     const submitted: string[] = [];
-    const options = ["", "24h", "7d", "30d", "90d", "12m", "all"].map((value) => ({
-      value,
-      disabled: value === "",
+    // The six links of the range menu: a digit follows one, as a link is followed.
+    const menu = ["24h", "7d", "30d", "90d", "12m", "all"].map((range) => ({
+      getAttribute: () => `/?range=${range}`,
+      click: () => submitted.push(range),
     }));
-    const select = {
-      value: "30d",
-      options,
-      form: {
-        requestSubmit: () => submitted.push(select.value),
-        querySelectorAll: () => [],
-      },
-      addEventListener: () => {},
-    };
     const link = (href: string | null) => ({
       getAttribute: () => href,
       click: () => visited.push(href ?? ""),
     });
     const listeners: Record<string, (event: unknown) => void> = {};
     const document = {
-      querySelectorAll: (selector: string) => (selector.includes("form select") ? [select] : []),
+      querySelectorAll: (selector: string) => (selector.includes(".range-menu a") ? menu : []),
       querySelector: (selector: string) =>
-        selector.includes("form select")
-          ? select
-          : link(selector.includes(".earlier") ? hrefs.earlier : hrefs.later),
+        link(selector.includes(".earlier") ? hrefs.earlier : hrefs.later),
       addEventListener: (name: string, listener: (event: unknown) => void) => {
         listeners[name] = listener;
       },
@@ -313,7 +305,7 @@ describe("keys", () => {
       expect(markup).toContain('<nav aria-label="Range">');
       expect(markup).toContain('class="step earlier"');
       expect(markup).toContain('class="step later"');
-      expect(markup).toMatch(/<nav aria-label="Range">.*?<form[^>]*>.*?<select name="range"/s);
+      expect(markup).toMatch(/<nav aria-label="Range">.*?<details class="range-menu">.*?<li><a /s);
     }
     expect(site).toContain("data-plot-left");
 
@@ -327,7 +319,7 @@ describe("keys", () => {
     expect(later.press({ key: "ArrowLeft" })).toBe(false);
     expect(later.press({ key: "ArrowRight" })).toBe(true);
     expect(later.visited).toEqual(["/?range=7d"]);
-    // Digits 1 to 6 choose the named ranges in the select's order, skipping the hidden Custom option.
+    // Digits 1 to 6 follow the named ranges in the order of the range menu.
     for (const [digit, range] of [
       ["1", "24h"],
       ["2", "7d"],
@@ -369,6 +361,55 @@ describe("keys", () => {
     }
     expect(page.submitted).toHaveLength(6);
     expect(page.visited).toHaveLength(1);
+  });
+});
+
+describe("share view", () => {
+  /** SCRIPT run against a stand-in for the document with one Share view link and a copy command that works or not. */
+  function run(copyWorks: boolean) {
+    const copied: string[] = [];
+    const label = { textContent: "Share view" };
+    let click: (event: { preventDefault: () => void }) => void = () => {};
+    const share = {
+      getAttribute: () => "/site/example.com?range=7d",
+      focus: () => {},
+      querySelector: () => label,
+      addEventListener: (_name: string, listener: typeof click) => {
+        click = listener;
+      },
+    };
+    const field = { className: "", readOnly: false, value: "", select: () => {}, remove: () => {} };
+    const document = {
+      baseURI: "http://127.0.0.1:4173/site/example.com",
+      querySelectorAll: (selector: string) => (selector === "a[data-share]" ? [share] : []),
+      querySelector: () => null,
+      createElement: () => field,
+      body: { append: () => {} },
+      execCommand: () => {
+        if (copyWorks) copied.push(field.value);
+        return copyWorks;
+      },
+      addEventListener: () => {},
+      activeElement: null,
+    };
+    new Function("document", "setTimeout", SCRIPT)(document, () => 0);
+    let prevented = false;
+    click({
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
+    return { copied, prevented, label };
+  }
+
+  test("R152: Share view copies the address of the page with script and stays a link when the copy is refused", () => {
+    const done = run(true);
+    expect(done.copied).toEqual(["http://127.0.0.1:4173/site/example.com?range=7d"]);
+    expect(done.prevented).toBe(true);
+    expect(done.label.textContent).toBe("Address copied");
+    const refused = run(false);
+    expect(refused.prevented).toBe(false);
+    expect(refused.label.textContent).toBe("Share view");
   });
 });
 

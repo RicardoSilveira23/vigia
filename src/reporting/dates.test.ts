@@ -215,19 +215,20 @@ describe("the lines of a site page", () => {
 
   test("R96: the title line gives the range's dates and the preceding range's, and nothing else", async () => {
     const site = await get("/site/example.com?range=30d");
-    expect(textOf(dates(site))).toBe(
-      "17 Dec 2023 to 15 Jan 2024 , compared with 17 Nov to 16 Dec 2023",
-    );
+    expect(textOf(dates(site))).toBe("17 Dec 2023 to 15 Jan 2024 · against 17 Nov to 16 Dec 2023");
     expect(dates(site)).toContain('<time datetime="2023-12-17">17 Dec 2023</time>');
     expect(site).not.toContain("Range: ");
     // Two years: both dates carry theirs.
     const custom = await get("/site/example.com?range=custom&from=2023-12-28&to=2024-01-03");
-    expect(textOf(dates(custom))).toBe(
-      "28 Dec 2023 to 3 Jan 2024 , compared with 21 Dec to 27 Dec 2023",
+    expect(textOf(dates(custom))).toBe("28 Dec 2023 to 3 Jan 2024 · against 21 Dec to 27 Dec 2023");
+    // An earlier range that starts in the year before keeps both years.
+    const straddle = await get("/site/example.com?range=custom&from=2024-01-05&to=2024-01-14");
+    expect(textOf(dates(straddle))).toBe(
+      "5 Jan to 14 Jan 2024 · against 26 Dec 2023 to 4 Jan 2024",
     );
     // The overview writes the same line.
     expect(textOf(dates(await get("/?range=30d")))).toBe(
-      "17 Dec 2023 to 15 Jan 2024 , compared with 17 Nov to 16 Dec 2023",
+      "17 Dec 2023 to 15 Jan 2024 · against 17 Nov to 16 Dec 2023",
     );
     // The range all has no preceding range, and no clause for it.
     const all = dates(await get("/site/example.com?range=all"));
