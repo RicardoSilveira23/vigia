@@ -86,7 +86,7 @@ describe("referrers and countries", () => {
     expect(countries).toContain("page views");
     // Side by side from 700 px, stacked below.
     expect(CSS).toContain(
-      ".list-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
+      ".list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
     );
     expect(CSS).toContain(".pw100 { width: 100%; }");
     // R162: only the card's own "All" is the card's summary, not the "Show all" inside the list.

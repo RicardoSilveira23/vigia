@@ -97,6 +97,8 @@ export function seedAll(store: Store, from: Date, to: Date): void {
       ["browser_referrer", "https://ref.example.com/", 200],
       ["browser_country", "C", 100],
       ["country", "C", 100],
+      ["device_type", "D", 4],
+      ["browser_family", "B", 12],
       ["cache", "cache-", 100],
     ] as const) {
       seedBreakdown(store, {

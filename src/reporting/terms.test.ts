@@ -224,10 +224,10 @@ describe("served pages", () => {
       const found: string[] = [];
       for (const [i, body] of preview.pages.entries()) {
         // R141 (amended by I6): the Speed heading of Health reads as on the board.
-        const text = visibleText(body).replace(
-          "measured in visitors' browsers, 75th percentile per day",
-          "",
-        );
+        // R163: the browser called Edge is a name in a legend, "Edge 9%", not the term.
+        const text = visibleText(body)
+          .replace("measured in visitors' browsers, 75th percentile per day", "")
+          .replace(/Edge (?=[0-9]+%)/g, "");
         for (const { term, exact } of LISTED) {
           const hit = wholeWord(term, exact).exec(text);
           if (hit !== null) {

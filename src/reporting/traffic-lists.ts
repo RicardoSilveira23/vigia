@@ -15,6 +15,7 @@ import {
 } from "./breakdowns";
 import { renderChange } from "./change-mark";
 import { dueEnd } from "./due";
+import { emptyNote as datasetNote } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { busiest, busiestText, type Grid, hoursGrid, largestCell, stepOf, WEEKDAYS } from "./hours";
 import { compareSite, markedChange, sumsOf } from "./path-changes";
@@ -24,7 +25,8 @@ import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-stor
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
 import { formatValue, NOT_LISTED, type Point } from "./series";
-import { plain } from "./terms";
+import { toShares } from "./shares";
+import { deviceWord, plain, statusWord } from "./terms";
 import { sitePath, tabHref } from "./traffic";
 
 type OkQuery = Extract<Query, { ok: true }>;
@@ -310,6 +312,64 @@ export function formatAverage(value: number): string {
   return tenth === "0" ? grouped : `${grouped}.${tenth}`;
 }
 
+const SHARE_CARDS: readonly {
+  readonly id: "devices" | "browsers";
+  readonly dataset: string;
+  readonly spec: BreakdownSpec;
+  readonly label: (stored: string) => string;
+}[] = [
+  {
+    id: "devices",
+    dataset: "daily_device_types",
+    spec: { edge: "device_type", browser: null, rank: "edge", limit: TOP_LIMIT },
+    label: deviceWord,
+  },
+  {
+    id: "browsers",
+    dataset: "daily_browser_families",
+    spec: { edge: "browser_family", browser: null, rank: "edge", limit: TOP_LIMIT },
+    // An empty or missing family has no name to give its share, so it joins Other.
+    label: (stored) => (stored === "" || stored === "(none)" ? "Other" : stored),
+  },
+];
+
+/** R163: one card of page views split into shares: one bar, and a legend that names each share and gives its percentage. */
+function renderShareCard(
+  store: ReportingStore,
+  site: string,
+  card: (typeof SHARE_CARDS)[number],
+  range: ResolvedRange,
+  now: Date,
+): SafeHtml {
+  const title = statusWord(card.dataset);
+  const unit = plain("pageViews").toLowerCase();
+  const window = dayWindow(range, now);
+  const result = store.breakdown(site, window.from, window.to, card.spec);
+  const shares = toShares([
+    ...result.rows.map((r) => ({ label: card.label(r.value), n: r.edge ?? 0 })),
+    ...(result.other === null ? [] : [{ label: "Other", n: result.other.edge ?? 0 }]),
+  ]);
+  if (result.edge.complete === 0 || shares.length === 0) {
+    const note = datasetNote(store, card.dataset, site, window.due);
+    // R42: "not collected" only where a whole day has ended and none is stored.
+    const collected = window.due === 0 || result.edge.complete > 0;
+    return html`<section id="${card.id}" class="card share-card">
+${head(title, unit, null)}<p class="note">${collected ? "" : "Not collected. "}${note}</p>
+</section>`;
+  }
+  return html`<section id="${card.id}" class="card share-card">
+${head(title, unit, null)}<div class="share-bar" aria-hidden="true">${shares.map((p, i) => html`<div class="fg${String(p.pct)} sh${String(i + 1)}"></div>`)}</div>
+<ul class="share-legend">
+${shares.map(
+  (
+    p,
+    i,
+  ) => html`<li><span class="sw sh${String(i + 1)}"></span>${p.label} <strong>${String(p.pct)}%</strong></li>
+`,
+)}</ul>
+</section>`;
+}
+
 /** R119: the visually hidden table of the figures behind the grid. */
 function hoursTable(grid: Grid): SafeHtml {
   return html`<div class="visually-hidden"><table>
@@ -371,6 +431,11 @@ export function renderTrafficLists(
 ${pages.markup}
 <div class="list-pair">
 ${lists.map((l) => html`${l.markup}\n`)}</div>
+<div class="share-pair">
+${SHARE_CARDS.map(
+  (c) => html`${renderShareCard(store, site, c, range, now)}
+`,
+)}</div>
 ${hours}</div>`,
   };
 }
