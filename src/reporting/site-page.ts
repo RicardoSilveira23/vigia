@@ -3,7 +3,6 @@
 // R152). Only reads.
 
 import { renderBanner } from "./banner";
-import { renderClients } from "./bots";
 import { renderBreakdowns, renderCoverage } from "./breakdowns";
 import { readFigures } from "./check-figures";
 import {
@@ -14,6 +13,7 @@ import {
   siteStatus,
   worstCheck,
 } from "./checks";
+import { timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderHealthTab, shareWords } from "./health";
 import { brand, themeButton } from "./layout";
@@ -34,6 +34,7 @@ import {
   sitePath,
   tabHref,
 } from "./traffic";
+import { dataStartsOn, renderTrafficLists } from "./traffic-lists";
 import { renderWatched, type WatchedConfig } from "./watched";
 
 type OkQuery = Extract<Query, { ok: true }>;
@@ -114,13 +115,11 @@ function renderTab(
     case "traffic":
       // R68: with a path the tab shows that path only.
       if (query.page !== undefined) return renderPathView(store, site, query.page, range, now);
-      // R151: until the lists move into Traffic, the former Visitors lists follow its figures.
+      // R161, R162, R164: under the chart, the pages, referrers and countries, and the hours.
       return joined([
         renderSiteBanner(site, query, figures, checks),
         renderTrafficTab(store, site, range, now, query),
-        coverage(range, now),
-        renderBreakdowns(store, site, range, now, ["referrers", "countries"]),
-        renderClients(store, site, range, now),
+        renderTrafficLists(store, site, range, now, query),
       ]);
     case "pages":
       return joined([
@@ -141,6 +140,13 @@ function renderTab(
     case "health":
       return renderHealthTab(store, site, range, now, figures, checks, watchedPaths);
   }
+}
+
+/** R120: where the stored data begins, when that is inside the range, said on the dates line. */
+function startNote(day: string | null): SafeHtml | null {
+  return day === null
+    ? null
+    : html`<span class="starts"> · no earlier data before ${timeDayShort(day)}</span>`;
 }
 
 export function renderSitePage(
@@ -169,7 +175,7 @@ export function renderSitePage(
   const here = sitePath(site);
   // The site's name is the first row of the header, so the page holds it as a heading no one sees twice.
   const main = html`<h1 class="visually-hidden">${site}</h1>
-<p class="dates">${rangeDates(range)}</p>
+<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
 ${estimateNote(tab.estimate)}${tab.markup}`;
   // R152: row one holds the mark, the switcher and the range; row two the tabs and Share view.
   const header = html`<header class="site-header">

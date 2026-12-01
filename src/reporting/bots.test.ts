@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS } from "../collection/window";
-import { NO_USER_AGENT, USER_AGENT_LIMIT } from "./bots";
+import { NO_USER_AGENT, renderClients, USER_AGENT_LIMIT } from "./bots";
+import { resolveRange } from "./range";
+import { parseQuery } from "./rules";
 import { type BreakdownSeed, type RuleSeed, seedBreakdown, seedRules } from "./seed";
 import { formatNumber } from "./series";
-import { type Fixture, fixture, getTabs } from "./test-support";
+import { type Fixture, fixture } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
 // 2023-12-17 up to 2024-01-15; the days due are those before 2024-01-14.
@@ -34,8 +36,13 @@ function seedList(
   seedBreakdown(fx.store, { site: SITE, breakdown, from: FROM, to: TO, values, ...extra });
 }
 
-async function get(path = `/site/${SITE}`) {
-  return getTabs(fx.handler(), path, ["traffic"]);
+/** The client sections of the 30 day range, rendered as the part that Traffic does not show today. */ async function get() {
+  const now = fx.clock.now();
+  const query = parseQuery(new URLSearchParams(), now);
+  if (!query.ok) throw new Error("bad query in test");
+  return {
+    body: String(renderClients(fx.reading, SITE, resolveRange(query, now, null), now).markup),
+  };
 }
 
 function section(markup: string, id: string): string {

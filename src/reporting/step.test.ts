@@ -76,7 +76,9 @@ describe("range with an end day", () => {
     );
     // Every day of the range has ended: no unfinished bucket.
     expect(body).not.toContain("(partial)");
-    expect((body.match(/<tr[^>]*><th scope="row">/g) ?? []).length).toBe(30);
+    // The chart's table only: the lists under it have rows of their own.
+    const chart = body.slice(0, body.indexOf('<div class="traffic-lists">'));
+    expect((chart.match(/<tr[^>]*><th scope="row">/g) ?? []).length).toBe(30);
   });
 });
 

@@ -25,7 +25,7 @@ export const UNAVAILABLE_NOTE = "The plan does not provide this view for this si
 export const NO_REFERRERS_NOTE = "The figures counted by Cloudflare hold no referrers.";
 export const NO_DATA_NOTE = "No data is stored for this range.";
 
-export type BreakdownId = "pages" | "referrers" | "countries";
+export type BreakdownId = "pages";
 
 interface View {
   readonly id: BreakdownId;
@@ -62,28 +62,6 @@ const VIEWS: readonly View[] = [
     edgeLabel: plain("viewsCloudflare"),
     browserLabel: plain("viewsBrowser"),
     terms: ["pages", "path"],
-  },
-  {
-    id: "referrers",
-    title: plain("referrers"),
-    label: plain("referrerHost"),
-    spec: { edge: null, browser: "browser_referrer", rank: "browser", limit: TOP_LIMIT },
-    edgeDataset: null,
-    browserDataset: "browser_referrers",
-    edgeLabel: "",
-    browserLabel: plain("viewsBrowser"),
-    terms: ["referrers", "referrerHost"],
-  },
-  {
-    id: "countries",
-    title: plain("countries"),
-    label: plain("country"),
-    spec: { edge: "country", browser: "browser_country", rank: "edge", limit: TOP_LIMIT },
-    edgeDataset: "daily_countries",
-    browserDataset: "browser_countries",
-    edgeLabel: plain("requests"),
-    browserLabel: plain("viewsBrowser"),
-    terms: ["countries", "country"],
   },
 ];
 
@@ -291,10 +269,7 @@ function buildView(
   if (!hasEdge && !hasBrowser) {
     if (unavailable(view.browserDataset) || unavailable(view.edgeDataset))
       notes.push(UNAVAILABLE_NOTE);
-    // R33: for a site that never had browser referrers the edge data is no substitute.
-    if (view.id === "referrers" && !store.hasBreakdown(site, view.spec.browser ?? ""))
-      notes.push(NO_REFERRERS_NOTE);
-    else if (!notes.includes(UNAVAILABLE_NOTE)) notes.push(NO_DATA_NOTE);
+    if (!notes.includes(UNAVAILABLE_NOTE)) notes.push(NO_DATA_NOTE);
     return {
       estimate: false,
       markup: html`<section id="${view.id}">
@@ -375,7 +350,7 @@ ${headingOf(view, selected)}${notes.map((n) => html`<p>${n}</p>\n`)}</section>`,
     [
       ...view.terms,
       "share",
-      ...(hasEdge ? [view.id === "countries" ? "requests" : "viewsCloudflare"] : []),
+      ...(hasEdge ? ["viewsCloudflare"] : []),
       ...(hasBrowser ? ["viewsBrowser"] : []),
       ...(changes === null ? [] : ["change"]),
     ] as TermKey[],
