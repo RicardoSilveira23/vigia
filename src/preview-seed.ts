@@ -771,8 +771,18 @@ const NO_BROWSER = new Set(
 );
 
 /**
+ * Hours of run history the preview keeps (each run logs every dataset in its own transaction, so
+ * the seed stays short), and the runs in it that failed: one dataset, or all of them.
+ */
+const RUN_HISTORY_HOURS = 11;
+const FAILED_RUNS = new Map<number, { dataset: string | null; reason: string }>([
+  [9, { dataset: "daily_countries", reason: "Cloudflare did not answer in time" }],
+  [4, { dataset: null, reason: "the token was refused for one run" }],
+]);
+
+/**
  * Seeds `store` as of `now`: hourly rows up to the last whole hour, whole days up to today, and a
- * run log with one successful run of every dataset. The result depends only on `now`'s hour: the
+ * run log of twelve hourly runs of every dataset. The result depends only on `now`'s hour: the
  * run log is stamped with the start of it.
  */
 export function seedPreview(store: Store, now: Date): void {
@@ -809,15 +819,22 @@ export function seedPreview(store: Store, now: Date): void {
       complete: true,
     }));
   store.writeZoneDaily(zone, []);
-  const stamp = new Date(hourlyTo).toISOString();
   const note = `new.example.com: unavailable (the plan does not provide it)`;
-  for (const dataset of DATASETS) {
-    store.logRun({
-      dataset: dataset.name,
-      startedAt: stamp,
-      endedAt: stamp,
-      outcome: "ok",
-      reason: NO_BROWSER.has(dataset.name) ? note : null,
-    });
+  // Twelve hourly runs, oldest first, so the status page has a history: one dataset that
+  // failed once and one run that failed whole, each retried by the next run.
+  for (let back = RUN_HISTORY_HOURS; back >= 0; back--) {
+    const stamp = new Date(hourlyTo - back * HOUR_MS).toISOString();
+    for (const dataset of DATASETS) {
+      const failed = FAILED_RUNS.get(back);
+      const hit =
+        failed !== undefined && (failed.dataset === null || failed.dataset === dataset.name);
+      store.logRun({
+        dataset: dataset.name,
+        startedAt: stamp,
+        endedAt: stamp,
+        outcome: hit ? "failed" : "ok",
+        reason: hit ? failed.reason : NO_BROWSER.has(dataset.name) ? note : null,
+      });
+    }
   }
 }
