@@ -136,8 +136,8 @@ test("R151: a site has Traffic, Pages, Health; Health carries the worst check's 
 });
 
 const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
-  // R151: the former Visitors lists follow the Traffic figures.
-  traffic: ["traffic", "referrers", "countries", "client-classes", "user-agents"],
+  // R161, R162, R164: the lists under the Traffic chart.
+  traffic: ["traffic", "top-pages", "referrers", "countries", "hours"],
   pages: ["pages"],
   health: ["errors", "speed", "blocked", "served", "watched"],
 };

@@ -427,7 +427,8 @@ describe("the token style sheet", () => {
 
   test("R145: cards and controls use the two radii; one shadow", () => {
     // 13px is a card's radius less its border, 2px a legend swatch, 50% a round dot.
-    const radii = ["14px", "13px", "10px", "8px", "2px", "50%", "0"];
+    // 6px is the soft share bar behind a list row and 3px a cell of the hours grid, as on the Final board.
+    const radii = ["14px", "13px", "10px", "8px", "6px", "3px", "2px", "50%", "0"];
     for (const m of CSS.matchAll(/border-radius: ([^;}]+)/g)) expect(radii).toContain(m[1] ?? "");
     for (const head of [
       ".check {",

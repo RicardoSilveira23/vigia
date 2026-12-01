@@ -248,18 +248,11 @@ describe("the lines of a site page", () => {
   });
 
   test("R97 (amended by I6): a tab with shorter lists says once which complete days they cover; Health says nothing, its board has no such line", async () => {
-    const line = "Lists cover complete days: 17 Dec 2023 to 13 Jan 2024";
     expect(textOf(await get("/site/example.com?range=30d&tab=health"))).not.toContain(
       "Lists cover",
     );
-    const traffic = await get("/site/example.com?range=30d&tab=traffic");
-    expect(count(textOf(traffic), /Lists cover complete days:/g)).toBe(1);
-    expect(textOf(traffic)).toContain(line);
-    expect(traffic).not.toContain("up to, not including");
-    // On Traffic the figures come first and the former Visitors lists follow the line.
-    expect(traffic.indexOf("Lists cover complete days")).toBeLessThan(
-      traffic.indexOf('<section id="referrers"'),
-    );
+    // Traffic's lists carry their marks on the figures, with no line of their own.
+    expect(textOf(await get("/site/example.com?range=30d"))).not.toContain("Lists cover");
     // R97 (amended by R165): the Pages board puts it in the meta line under the page count.
     const pages = await get("/site/example.com?range=30d&tab=pages");
     expect(count(textOf(pages), /lists cover complete days/g)).toBe(1);

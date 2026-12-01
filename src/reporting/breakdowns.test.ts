@@ -47,6 +47,21 @@ function textOf(markup: string): string {
   return markup.replace(/<[^>]*>/g, "");
 }
 
+/** A list card of the Traffic tab (R162): its share rows are [name, figure, share]. */
+function card(markup: string, id: string): string {
+  return (
+    new RegExp(`<section id="${id}" class="card[^"]*">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? ""
+  );
+}
+
+function shareRows(markup: string): string[][] {
+  return [...markup.matchAll(/<div class="share-row">(.*?)<\/div>/g)].map((m) =>
+    [...(m[1] ?? "").matchAll(/<span class="(?:trunc|c-views|c-share)">(.*?)<\/span>/g)].map(
+      (c) => c[1] ?? "",
+    ),
+  );
+}
+
 function section(markup: string, id: string): string {
   return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
@@ -131,7 +146,7 @@ describe("Pages, referrers and countries", () => {
     seed("country", [{ value: "Portugal", perDay: 4 }]);
     const { body } = await get();
     expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
-    expect(rows(section(body, "countries"))[0]).toEqual(["Country", "Requests"]);
+    expect(rows(card(body, "countries"))[0]).toEqual(["Country", "Requests"]);
     expect(body).not.toContain("Page views counted in readers&#39; browsers");
   });
 
@@ -146,13 +161,19 @@ describe("Pages, referrers and countries", () => {
       { otherPerDay: 1 },
     );
     const { body } = await get();
-    const referrers = section(body, "referrers");
+    const referrers = card(body, "referrers");
     expect(rows(referrers)).toEqual([
-      ["Referrer host", "Page views counted in readers&#39; browsers"],
+      ["Referrer host", "Page views"],
       ["direct", total(20)],
       ["internal", total(8)],
       ["news.example.org", total(3)],
       ["other", total(1)],
+    ]);
+    // R162: the card's rows hold the three hosts with their shares of the list, other included.
+    expect(shareRows(referrers)).toEqual([
+      ["direct", total(20), "63%"],
+      ["internal", total(8), "25%"],
+      ["news.example.org", total(3), "9%"],
     ]);
     expect(referrers).not.toContain("(none)");
     expect(referrers).not.toContain(escapeHtml(NO_REFERRERS_NOTE));
@@ -162,7 +183,7 @@ describe("Pages, referrers and countries", () => {
     seed("path", [{ value: "/a", perDay: 10 }]);
     const { response, body } = await get();
     expect(response.status).toBe(200);
-    const referrers = section(body, "referrers");
+    const referrers = card(body, "referrers");
     expect(referrers).toContain(escapeHtml(NO_REFERRERS_NOTE));
     expect(referrers).not.toContain("<table>");
   });
@@ -173,7 +194,7 @@ describe("Pages, referrers and countries", () => {
       to: new Date("2020-01-10T00:00:00Z"),
     });
     const { body } = await get();
-    const referrers = section(body, "referrers");
+    const referrers = card(body, "referrers");
     expect(referrers).toContain(NO_DATA_NOTE);
     expect(referrers).not.toContain(escapeHtml(NO_REFERRERS_NOTE));
   });
@@ -192,12 +213,14 @@ describe("Pages, referrers and countries", () => {
       { value: "Spain", perDay: 1 },
     ]);
     const { body } = await get();
-    expect(rows(section(body, "countries"))).toEqual([
-      ["Country", "Requests", "Page views counted in readers&#39; browsers"],
-      ["Portugal", total(40), total(6)],
-      ["Spain", total(9), total(1)],
-      ["other", total(2), "0"],
+    // R162: countries count page views in readers' browsers, as the Visitors tab did.
+    expect(rows(card(body, "countries"))).toEqual([
+      ["Country", "Page views"],
+      ["Portugal", total(6)],
+      ["Spain", total(1)],
+      ["other", "0"],
     ]);
+    expect(shareRows(card(body, "countries"))[0]).toEqual(["Portugal", total(6), "86%"]);
   });
 
   test("R34: a value the browser source does not list is not shown as zero", async () => {
@@ -207,10 +230,10 @@ describe("Pages, referrers and countries", () => {
     ]);
     seed("browser_country", [{ value: "Portugal", perDay: 6 }]);
     const { body } = await get();
-    expect(rows(section(body, "countries"))).toEqual([
-      ["Country", "Requests", "Page views counted in readers&#39; browsers"],
-      ["Portugal", total(40), total(6)],
-      ["Spain", total(9), NOT_LISTED],
+    expect(rows(card(body, "countries"))).toEqual([
+      ["Country", "Page views"],
+      ["Portugal", total(6)],
+      ["Spain", NOT_LISTED],
     ]);
   });
 
@@ -223,8 +246,8 @@ describe("Pages, referrers and countries", () => {
     });
     const { response, body } = await get();
     expect(response.status).toBe(200);
-    expect(section(body, "referrers")).toContain(UNAVAILABLE_NOTE);
-    expect(section(body, "countries")).toContain(UNAVAILABLE_NOTE);
+    expect(card(body, "referrers")).toContain(UNAVAILABLE_NOTE);
+    expect(card(body, "countries")).toContain(UNAVAILABLE_NOTE);
     expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
     expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
     expect(section(body, "traffic")).toContain("<table>");
@@ -233,7 +256,7 @@ describe("Pages, referrers and countries", () => {
   test("R42: a site that the run log does not name is not shown as unavailable", async () => {
     fx.run({ dataset: "browser_referrers", reason: "blog.example.com: unavailable (no plan)" });
     const { body } = await get();
-    expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
+    expect(card(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
   test("R42: a plan refusal logged as a failed run shows the note on pages, referrers and countries", async () => {
@@ -246,9 +269,9 @@ describe("Pages, referrers and countries", () => {
     }
     const { response, body } = await get();
     expect(response.status).toBe(200);
-    for (const id of ["pages", "referrers", "countries"]) {
-      expect(section(body, id)).toContain(UNAVAILABLE_NOTE);
-      expect(section(body, id)).not.toContain(NO_DATA_NOTE);
+    for (const part of [section(body, "pages"), card(body, "referrers"), card(body, "countries")]) {
+      expect(part).toContain(UNAVAILABLE_NOTE);
+      expect(part).not.toContain(NO_DATA_NOTE);
     }
     expect(section(body, "traffic")).toContain("<table>");
   });
@@ -268,7 +291,7 @@ describe("Pages, referrers and countries", () => {
     });
     const { body } = await get();
     expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
-    expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
+    expect(card(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
   test("R165: an empty browser result lists no page, as no page has page views in the ranking list", async () => {
@@ -324,21 +347,17 @@ describe("Pages, referrers and countries", () => {
     const { response, body } = await get();
     expect(response.status).toBe(200);
     expect(section(body, "pages")).toContain(UNAVAILABLE_NOTE);
-    expect(section(body, "countries")).toContain(UNAVAILABLE_NOTE);
-    expect(section(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
+    expect(card(body, "countries")).toContain(UNAVAILABLE_NOTE);
+    expect(card(body, "referrers")).not.toContain(UNAVAILABLE_NOTE);
   });
 
-  test("R97: the lists say which complete days they cover", async () => {
-    const { body } = await get();
-    expect(textOf(body)).toContain("Lists cover complete days: 17 Dec 2023 to 13 Jan 2024");
-  });
-
-  test("R97: a 24h range says that no whole day is due yet and a 7d range names the complete days covered", async () => {
+  test("R97 (amended by R165): a 24h range says that no whole day is due yet and a 7d range names the complete days covered in the Pages head", async () => {
     const day = await get(`/site/${SITE}?range=24h`);
     expect(day.body).toContain("No whole UTC day of this range has ended yet");
-    expect(day.body).not.toContain("Lists cover complete days");
+    expect(textOf(day.body)).not.toContain("lists cover complete days");
+    seed("path", [{ value: "/a", perDay: 10 }], { from: new Date("2024-01-01T00:00:00Z") });
     const week = await get(`/site/${SITE}?range=7d`);
-    expect(textOf(week.body)).toContain("Lists cover complete days: 8 Jan to 13 Jan 2024");
+    expect(textOf(week.body)).toContain("8 Jan to 13 Jan 2024 · lists cover complete days");
   });
 
   test("R39: a missing day before yesterday is not hidden by a complete yesterday", async () => {
@@ -381,10 +400,10 @@ describe("Pages, referrers and countries", () => {
     ]);
     seed("browser_country", [{ value: "(none)", perDay: 2 }]);
     const { body } = await get();
-    expect(rows(section(body, "countries"))).toEqual([
-      ["Country", "Requests", "Page views counted in readers&#39; browsers"],
-      ["unknown", total(5), total(2)],
-      ["Portugal", total(1), NOT_LISTED],
+    expect(rows(card(body, "countries"))).toEqual([
+      ["Country", "Page views"],
+      ["unknown", total(2)],
+      ["Portugal", NOT_LISTED],
     ]);
   });
 
@@ -403,7 +422,8 @@ describe("Pages, referrers and countries", () => {
     const shown = escapeHtml(SCRIPTY);
     expect(section(body, "pages")).toContain(`<span class="c-path trunc">${shown}</span>`);
     for (const id of ["referrers", "countries"]) {
-      expect(section(body, id)).toContain(`<th scope="row">${shown}`);
+      expect(card(body, id)).toContain(`<span class="trunc">${shown}</span>`);
+      expect(card(body, id)).toContain(`<th scope="row">${shown}`);
     }
     expect(body).not.toContain(SCRIPTY);
     expect(scriptElements(body)).toBe(0);
@@ -429,17 +449,11 @@ describe("Pages, referrers and countries", () => {
       expect(all - bars - inner).toBe(0);
       expect(bars).toBe(1);
     }
+    // R162: a card's row names hold text only.
+    expect(await count("#referrers .share-name .trunc *")).toBe(0);
+    expect(await count("#countries .share-name .trunc *")).toBe(0);
   });
 });
-
-/** The rows of a list with the bar width of each: label, bar (null without one) and last cell. */
-function barRows(markup: string): { label: string; bar: string | null; share: string }[] {
-  return [...markup.matchAll(/<tr><th scope="row">(.*?)<\/th>(.*?)<\/tr>/g)].map((m) => ({
-    label: (m[1] ?? "").replace(/<svg.*<\/svg>/, "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"),
-    bar: /<rect width="([^"]*)"/.exec(m[1] ?? "")?.[1] ?? null,
-    share: /<td[^>]*>([^<]*)<\/td>$/.exec(m[2] ?? "")?.[1] ?? "",
-  }));
-}
 
 describe("ranked lists", () => {
   test("R107: a ranked list shows ten rows and the rest behind a disclosure naming their count", async () => {
@@ -477,24 +491,6 @@ describe("ranked lists", () => {
     expect(section((await get()).body, "pages")).toContain("Show 1 more page<");
   });
 
-  test("R108: a row carries a bar as its share of the largest and its share of the total as text", async () => {
-    const values = [
-      { value: "https://a.example.org/", perDay: 30 },
-      { value: "https://b.example.org/", perDay: 15 },
-      { value: "https://c.example.org/", perDay: 5 },
-    ];
-    seed("browser_referrer", values, { otherPerDay: 5 });
-    const { body } = await get();
-    const list = barRows(section(body, "referrers"));
-    // The total is 55 a day including "other": 30, 15, 5 and 5 of it.
-    expect(list).toEqual([
-      { label: "a.example.org", bar: "100", share: "54.5%" },
-      { label: "b.example.org", bar: "50", share: "27.3%" },
-      { label: "c.example.org", bar: "16.7", share: "9.1%" },
-      { label: "other", bar: null, share: "9.1%" },
-    ]);
-  });
-
   test("R109: a country shows by its English name, an unknown code as itself", async () => {
     seed("country", [
       { value: "PT", perDay: 9 },
@@ -503,7 +499,7 @@ describe("ranked lists", () => {
       { value: "Portugal", perDay: 6 },
     ]);
     const { body } = await get();
-    expect(barRows(section(body, "countries")).map((r) => r.label)).toEqual([
+    expect(shareRows(card(body, "countries")).map((r) => r[0])).toEqual([
       "Portugal",
       "QQ",
       "unknown",
@@ -523,7 +519,7 @@ describe("ranked lists", () => {
       { value: "not a host !", perDay: 4 },
     ]);
     const { body } = await get();
-    const labels = barRows(section(body, "referrers")).map((r) => r.label);
+    const labels = shareRows(card(body, "referrers")).map((r) => r[0]);
     expect(labels).toEqual([
       "news.example.org",
       "search.example.net",
@@ -543,15 +539,7 @@ describe("ranked lists", () => {
   });
 
   test("R111: list heads and figures do not break inside a word or number", async () => {
-    const values = [{ value: "PT", perDay: 30 }];
-    seed("country", values);
-    seed("browser_country", values);
-    const { body } = await get();
-    const list = section(body, "countries");
-    // More than two figure columns: the extra figures stack under the label on a phone, each named.
-    expect(list).toContain('<table class="stack">');
-    expect(list).toMatch(/<td data-label="Requests">/);
-    expect(list).toMatch(/<td data-label="Share">/);
+    // R165: the Pages tab is no longer a table; the user-agent list and the chart figures tables still stack.
     const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
     expect(phone).toContain(".ranked .stack tr, ");
     expect(phone).toContain("content: attr(data-label)");
