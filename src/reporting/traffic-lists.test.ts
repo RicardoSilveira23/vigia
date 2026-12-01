@@ -3,6 +3,7 @@ import { DAY_MS } from "../collection/window";
 import { CSS } from "./assets";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, request } from "./test-support";
+import { formatAverage } from "./traffic-lists";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
 // 2023-12-17 up to 2024-01-15; the days due are those before 2024-01-14.
@@ -127,6 +128,17 @@ describe("the hours grid", () => {
   });
 });
 
+test("R119: the hidden table gives each average to one decimal place", () => {
+  expect([0, 0.5, 1.94, 1.96, 12.04, 1234.5].map(formatAverage)).toEqual([
+    "0",
+    "0.5",
+    "1.9",
+    "2",
+    "12",
+    "1,234.5",
+  ]);
+});
+
 describe("data that starts inside the range", () => {
   test("R120: the dates line says where the data begins and every change reads no earlier data", async () => {
     const start = new Date("2024-01-03T00:00:00Z");
@@ -146,6 +158,14 @@ describe("data that starts inside the range", () => {
     // 7d at 12:00 starts on 2024-01-08T12:00; the data begins that day at 18:00.
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2024-01-08T18:00:00Z"), to: NOW });
     expect(await get("?range=7d")).toContain("no earlier data before");
+  });
+
+  test("R120: the whole stored history says nothing of where it begins, whatever its first hour", async () => {
+    seedTraffic(fx.store, { sites: [SITE], from: new Date("2024-01-03T05:00:00Z"), to: NOW });
+    seed("browser_path", PAGES, new Date("2024-01-03T00:00:00Z"));
+    const body = await get("?range=all");
+    expect(body).not.toContain("no earlier data before");
+    expect(card(body, "top-pages")).not.toContain(">no earlier data<");
   });
 
   test("R120: data that begins before the range says nothing of it", async () => {
