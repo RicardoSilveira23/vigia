@@ -11,7 +11,8 @@
     "start": "bun src/main.ts",
     "perf": "bun src/perf.ts",
     "preview": "bun src/preview.ts",
-    "snapshot": "bun src/demo/snapshot.ts"
+    "snapshot": "bun src/demo/snapshot.ts",
+    "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
