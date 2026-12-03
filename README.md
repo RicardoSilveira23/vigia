@@ -1,8 +1,35 @@
 # Vigia
 
-Vigia copies Cloudflare's per-site traffic data to a local SQLite store once an hour and serves a
-private, server-rendered dashboard from it. It is a single Bun process written in TypeScript with
-no runtime dependencies. It collects the data and serves a status page and a health endpoint; the traffic pages come later.
+Is anyone reading your sites, and is something broken? Vigia copies Cloudflare's per-site traffic
+data to a local SQLite store once an hour and serves a private dashboard from it. It is a single
+Bun process written in TypeScript with no runtime dependencies, and it needs a Cloudflare zone
+with a read-only API token.
+
+A public demo with made-up figures is linked from this repository's website field.
+
+## What it shows
+
+The dashboard is server-rendered: every figure is text in the page, every chart is SVG, and every
+control is a link or a form, so it works with scripting off. It is read on a phone first and on a
+desktop second, in light and in dark.
+
+- **Overview:** each configured site with its page views, their change against the range before,
+  and a small trend. A banner says when a check needs a look.
+- **Traffic:** one site's visits, page views, requests and data served over a range you choose
+  (24 hours to all time, or two dates), against the range before it. Below it, the busiest pages,
+  where visitors come from, their countries, and when they come, by weekday and hour.
+- **Pages:** every page of the site with its views and how they changed, in the order you pick.
+- **Health:** the checks behind the banner, each rated Good, Warning or Bad: speed, answers by
+  status class per day, pages not found, server errors, what was blocked or challenged and the
+  paths you watch.
+- **Status:** per dataset, the last successful run, the last failure and its reason, and the gaps
+  in the store.
+- **Theme and CSV:** the button in the header switches between light and dark, and `format=csv`
+  on a site page downloads the tab you are on as a file.
+
+Every day is a UTC day. Figures Cloudflare estimates or has not finished are marked, never shown
+as exact. [docs/data-sources.md](docs/data-sources.md) says what Cloudflare provides on the Free
+plan.
 
 ## Requirements
 
@@ -120,3 +147,20 @@ to `127.0.0.1:8787`; terminate TLS there; pass the public name as the Host and l
 bun install --frozen-lockfile
 bun run check
 ```
+
+Before a push, `bun run check:exposure` also runs: it keeps identifiers, local paths and personal
+addresses out of the tracked files. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Issues and security
+
+Vigia is a one-person project: bugs and ideas go in the repository's Issues, and pull requests
+are open to collaborators only. [CONTRIBUTING.md](CONTRIBUTING.md) says more. Report a security
+problem privately, as [SECURITY.md](SECURITY.md) says.
+
+## Licence
+
+Copyright 2026 Ricardo Silveira. Vigia is free software under the
+[GNU General Public License, version 3 or later](LICENSE): you may use it, change it and share it, and
+any copy you hand out, changed or not, stays under the same licence, with its source.
+
+Not affiliated with or endorsed by Cloudflare.
