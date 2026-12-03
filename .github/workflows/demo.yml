@@ -1,0 +1,107 @@
+name: Demo
+
+on:
+  push:
+    branches: [main]
+    paths:
+      [
+        "src/**",
+        "package.json",
+        "bun.lock",
+        ".bun-version",
+        "tsconfig.json",
+        ".github/workflows/demo.yml",
+      ]
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+
+      # Settings come from a variable and secrets only (R198). Values reach the steps through
+      # env, never through ${{ }} inside a script. The account id is a secret so the runner
+      # masks it in logs. The secrets are compared here, not exposed: only the deploy step
+      # receives them.
+      - name: Check settings
+        env:
+          DEMO_HOST: ${{ vars.DEMO_HOST }}
+          HAS_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID != '' }}
+          HAS_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN != '' }}
+        run: |
+          if [ -z "$DEMO_HOST" ]; then
+            echo "::error::Variable DEMO_HOST is not set"
+            exit 1
+          fi
+          if [ "$HAS_ACCOUNT" != "true" ]; then
+            echo "::error::Secret CLOUDFLARE_ACCOUNT_ID is not set"
+            exit 1
+          fi
+          if [ "$HAS_TOKEN" != "true" ]; then
+            echo "::error::Secret CLOUDFLARE_API_TOKEN is not set"
+            exit 1
+          fi
+
+      # A failing snapshot fails the job before anything is deployed (R199).
+      - name: Build snapshot
+        run: bun run snapshot "$RUNNER_TEMP/demo"
+
+      # The deploy config lives in the runner's temp folder, never in the repository.
+      # run_worker_first: the edge function picks the variant and sets the headers, so
+      # every request reaches it before the static files. html_handling and
+      # not_found_handling are off so the asset layer never rewrites a path or serves a
+      # fallback page; the function asks for exact keys.
+      - name: Write deploy config
+        env:
+          DEMO_HOST: ${{ vars.DEMO_HOST }}
+        run: |
+          bun -e '
+            const host = process.env.DEMO_HOST ?? "";
+            if (!/^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)+$/.test(host)) {
+              console.error("::error::Variable DEMO_HOST is not a bare host name");
+              process.exit(1);
+            }
+            const config = {
+              name: "vigia-demo",
+              main: `${process.env.GITHUB_WORKSPACE}/src/demo/worker.ts`,
+              compatibility_date: "2026-12-01",
+              workers_dev: false,
+              preview_urls: false,
+              assets: {
+                directory: `${process.env.RUNNER_TEMP}/demo`,
+                binding: "ASSETS",
+                run_worker_first: true,
+                html_handling: "none",
+                not_found_handling: "none",
+              },
+              routes: [{ pattern: host, custom_domain: true }],
+            };
+            await Bun.write(`${process.env.RUNNER_TEMP}/wrangler.json`, JSON.stringify(config, null, 2) + "\n");
+          '
+
+      - name: Deploy
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WRANGLER_SEND_METRICS: "false"
+          # Errors only: on an auth failure the tool otherwise prints the account's details.
+          WRANGLER_LOG: "error"
+        run: npx --yes wrangler@4.170.0 deploy --config "$RUNNER_TEMP/wrangler.json"
