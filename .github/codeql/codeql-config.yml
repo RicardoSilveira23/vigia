@@ -1,0 +1,6 @@
+name: Vigia CodeQL config
+
+# Tests and their helpers parse the program's own rendered markup; they never ship.
+paths-ignore:
+  - "**/*.test.ts"
+  - "**/test-support*.ts"
