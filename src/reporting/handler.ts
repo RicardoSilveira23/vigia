@@ -7,6 +7,7 @@ import { html, type SafeHtml } from "./escape";
 import { ROOT_OPEN, renderPage, type Theme } from "./layout";
 import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
+import { SECURITY_HEADERS } from "./security-headers";
 import { renderSiteCsv, renderSitePage } from "./site-page";
 import { buildStatus, renderStatus } from "./status";
 import { isTheme, safeBack, themeCookie, themeOf } from "./theme";
@@ -41,15 +42,6 @@ interface Page {
   readonly location?: string;
   readonly setCookie?: string;
 }
-
-// R53: set in one place, on every response, whatever made it.
-const SECURITY_HEADERS: Readonly<Record<string, string>> = {
-  "Content-Security-Policy":
-    "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "no-referrer",
-  "Cache-Control": "no-store",
-};
 
 const CONTENT_TYPES: Readonly<Record<Page["type"], string>> = {
   html: "text/html; charset=utf-8",
