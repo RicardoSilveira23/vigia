@@ -26,6 +26,8 @@ concurrency:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
+    # The demo environment only accepts deployments from main.
+    environment: demo
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
