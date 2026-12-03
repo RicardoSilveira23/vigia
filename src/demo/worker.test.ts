@@ -332,6 +332,7 @@ describe("the edge function against the preview", () => {
           "content-security-policy",
           "referrer-policy",
           "x-content-type-options",
+          "cache-control",
         ]) {
           expect(edge.headers.get(name)).toBe(expected.headers.get(name));
         }

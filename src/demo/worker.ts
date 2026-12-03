@@ -45,8 +45,9 @@ function loadManifest(env: Env, origin: string): Promise<Manifest> {
   return loading;
 }
 
-const empty = (status: number, headers?: Record<string, string>): Response =>
-  new Response(null, { status, ...(headers === undefined ? {} : { headers }) });
+/** R53: every answer carries the server's security headers, `Cache-Control: no-store` among them. */
+const empty = (status: number, extra: Record<string, string> = {}): Response =>
+  new Response(null, { status, headers: { ...SECURITY_HEADERS, ...extra } });
 
 /** R193: `/theme?to=dark&back=/path` as the server answers it: the cookie, then a 302 to a path on this origin. */
 function themeAnswer(url: URL, head: boolean): Response {
@@ -74,8 +75,9 @@ async function replay(env: Env, request: Request, url: URL, head: boolean): Prom
   if (entry === undefined) return empty(404);
   const status = found === undefined ? 404 : entry.status;
   const body = await readAsset(env, url.origin, fileOf(entry, request.headers.get("cookie")));
-  // R191: the headers are the recorded ones; nothing of the asset's own answer is passed on.
-  const headers = new Headers();
+  // R191: the headers are the recorded ones over the server's constant ones (R53), so a themed page
+  // is never cached; nothing of the asset's own answer is passed on.
+  const headers = new Headers(SECURITY_HEADERS);
   for (const [name, value] of Object.entries(entry.headers)) headers.set(name, value);
   return new Response(head ? null : body, { status, headers });
 }
