@@ -334,6 +334,8 @@ describe("the edge function against the preview", () => {
       }
       files.set("manifest.json", JSON.stringify({ version: 1, entries }));
       const { env } = binding(files);
+      // The asset is served, so the comparison below covers a stylesheet, not a second 404.
+      expect(live.get("/assets/vigia.css")?.status).toBe(200);
       for (const path of paths) {
         const expected = live.get(path) as Response;
         const edge = await worker.fetch(get(path), env);
@@ -345,6 +347,7 @@ describe("the edge function against the preview", () => {
           "referrer-policy",
           "x-content-type-options",
           "cache-control",
+          "content-length",
         ]) {
           expect(edge.headers.get(name)).toBe(expected.headers.get(name));
         }
