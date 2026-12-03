@@ -29,9 +29,10 @@ pages. [AGENTS.md](AGENTS.md) has the layout and the rules of the code.
 
 ## The exposure check
 
-Before a push, `bun run check:exposure` runs the check's own tests, then reads the tracked files.
+Run `bun run check:exposure` before a push; nothing runs it for you. It runs the check's own
+tests, then reads the tracked files at their working copy.
 It refuses 32-digit hexadecimal ids, GUIDs, email addresses, folders under a user's home or under
-a `Dev` folder on drive C, and words that name a PC, a tool's scratch folder or a hosting
-subdomain. Made-up placeholders are listed in the script, each with its reason.
+a `Dev` folder on drive C, the Windows app-data folder, folders written as one name with a double
+dash, and words that name a PC, a tool's scratch folder or a hosting subdomain. Made-up placeholders are listed in the script, each with its reason.
 `bun scripts/check-exposure.ts --commits <range>` refuses commits whose author or committer
 address is not a GitHub no-reply address.

@@ -18,12 +18,13 @@ desktop second, in light and in dark.
 - **Overview:** each configured site with its page views, their change against the range before,
   and a small trend. A banner says when a check needs a look.
 - **Traffic:** one site's visits, page views, requests and data served over a range you choose
-  (24 hours to 12 months), against the range before it. Below it, the busiest pages,
+  (24 hours to 12 months, all time, or two dates in the address), against the range before it. Below it, the busiest pages,
   where visitors come from, their countries, and when they come, by weekday and hour.
 - **Pages:** every page of the site with its views and how they changed, in the order you pick.
-- **Health:** the checks behind the banner, each rated Good, Warning or Bad: speed, answers by
-  status class per day, pages not found, server errors, what was blocked or challenged and the
-  paths you watch.
+- **Health:** the checks behind the banner, each rated Good, Warning, Bad or Not measured: server
+  errors, what was blocked or challenged, speed, the share served by Cloudflare's cache, collection,
+  pages not found, responsiveness, layout shift and the paths you watch. A chart shows the answers
+  by status class per day.
 - **Status:** per dataset, the last successful run, the last failure and its reason, and the gaps
   in the store.
 - **Theme and CSV:** the button in the header switches between light and dark, and `format=csv`
@@ -62,7 +63,7 @@ Two optional settings in the JSON file control who can reach it:
 
 A request whose Host header is missing or not listed gets `421` and no data. This includes health
 probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any other method gets
-`405`. Every response carries a content security policy, `X-Content-Type-Options: nosniff`,
+`405`. Every response the dashboard writes carries a content security policy, `X-Content-Type-Options: nosniff`,
 `Referrer-Policy: no-referrer` and `Cache-Control: no-store`. The server opens the store read-only. The reverse proxy should add the same security headers to every response it serves.
 
 ## Routes
@@ -150,8 +151,8 @@ bun install --frozen-lockfile
 bun run check
 ```
 
-Before a push, `bun run check:exposure` also runs: it keeps identifiers, local paths and personal
-addresses out of the tracked files. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Run `bun run check:exposure` before a push: it keeps identifiers, local paths and personal
+addresses out of the tracked files. Nothing runs it for you. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Issues and security
 

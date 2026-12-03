@@ -176,8 +176,9 @@ const PATTERNS: readonly { readonly kind: string; readonly re: RegExp }[] = [
     kind: "user-path",
     // Separators may be doubled (`C:\\Users\\x` in a string literal or JSON); case is ignored.
     // The name runs to the next separator or quote when one follows on the line (so it may hold
-    // spaces); otherwise it is one word. Also `/c/Users` (Git Bash) and `/mnt/c/Users` (WSL).
-    re: /(?:[A-Za-z]:[\\/]+Users[\\/]+|(?:\/mnt)?\/c\/Users\/|(?<![\w:])\/(?:Users|home)\/)(<name>|[\w.$%{}~-]+(?: [\w.$%{}~-]+)*(?=[\\/"'`])|[\w.$%{}~-]+)/gi,
+    // spaces); otherwise it is one word, in any script. Also `/<drive>/Users` (Git Bash) and
+    // `/mnt/<drive>/Users` (WSL).
+    re: /(?:[A-Za-z]:[\\/]+Users[\\/]+|(?:\/mnt)?\/[a-z]\/Users\/|(?<![\p{L}\p{N}_:])\/(?:Users|home)\/)(<name>|[\p{L}\p{N}_.$%{}~-]+(?: [\p{L}\p{N}_.$%{}~-]+)*(?=[\\/"'`])|[\p{L}\p{N}_.$%{}~-]+)/giu,
   },
   {
     kind: "dev-path",
@@ -199,7 +200,12 @@ const PATTERNS: readonly { readonly kind: string; readonly re: RegExp }[] = [
   },
   {
     kind: "pc-word",
-    re: /(?<![A-Za-z0-9_])(?:worktrees|scratchpad|Claude-Data)(?![A-Za-z0-9_])/gi,
+    re: /(?<![A-Za-z0-9_])(?:worktrees|scratchpad|Claude-Data|AppData)(?![A-Za-z0-9_])/gi,
+  },
+  {
+    kind: "pc-word",
+    // A local folder written as one name, as some tools store it: `C--Dev-x`, `C--Users-x`.
+    re: /(?<![A-Za-z0-9_])[A-Za-z]--(?:Dev|Users)-/gi,
   },
   {
     kind: "pc-word",

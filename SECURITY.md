@@ -24,7 +24,7 @@ Vigia holds a Cloudflare API token and serves traffic figures, so these matter m
 - The server listens on `127.0.0.1` unless the `listen` setting says otherwise.
 - A request whose `Host` header is missing or not in `allowedHosts` gets `421` and no data, and
   only `GET` and `HEAD` are served.
-- Every response carries a content security policy, `X-Content-Type-Options: nosniff`,
+- Every response the dashboard writes carries a content security policy, `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
 - There is no login. Whenever other machines can reach Vigia, it belongs behind a reverse proxy
   that signs people in; the README's section [No login](README.md#no-login) says how.

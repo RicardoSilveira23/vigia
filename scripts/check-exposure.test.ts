@@ -67,6 +67,9 @@ describe("R200: tracked files", () => {
       "c:\\users\\mel\\x",
       "/c/Users/mel/file",
       "/mnt/c/Users/mel/x",
+      "/d/Users/mel/x",
+      "C:\\Users\\Álvaro\\x",
+      "C:\\Users\\Ólafur\\x",
       "/Users/mel/file",
       "/home/mel/file",
     ]) {
@@ -106,6 +109,12 @@ describe("R200: tracked files", () => {
     }
     expect(one("a laptop and a desktop, desktop-first")).toEqual([]);
     expect(one("WM_DESKTOPSOMETHING and DESKTOP_X")).toEqual([]);
+  });
+
+  test("R200: an AppData folder and a local folder written as one name are hits", () => {
+    for (const text of ["AppData\\Local\\Temp", "projects/C--Dev-x", "C--Users-mel-x"]) {
+      expect(kinds(text), text).toEqual(["pc-word"]);
+    }
   });
 
   test("R200: a concrete workers.dev host is a hit, the bare word and placeholders are not", () => {
