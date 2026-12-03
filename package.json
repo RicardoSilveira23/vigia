@@ -10,7 +10,8 @@
     "check": "bun run typecheck && bun run lint && bun run test",
     "start": "bun src/main.ts",
     "perf": "bun src/perf.ts",
-    "preview": "bun src/preview.ts"
+    "preview": "bun src/preview.ts",
+    "snapshot": "bun src/demo/snapshot.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

@@ -1,0 +1,247 @@
+// The crawl of the snapshot (R183 to R189): from `/`, over same-origin links, with no I/O of its
+// own. The origin is a function from a request to a response, so tests run on a small fake one.
+
+import { THEME_COOKIE } from "../reporting/theme";
+import { NOT_FOUND_KEY, requestKey } from "./key";
+import { BODY_DIR, type Manifest, type ManifestEntry, type RecordedHeaders } from "./manifest";
+
+export interface Limits {
+  /** Files in the snapshot, the manifest included (R189). */
+  readonly maxFiles: number;
+  /** Bytes in any one file (R189). */
+  readonly maxFileBytes: number;
+}
+
+export const LIMITS: Limits = { maxFiles: 18_000, maxFileBytes: 20 * 1024 * 1024 };
+
+/** A run that must end with exit 1; the message names a path or a limit, never a setting's value. */
+export class SnapshotError extends Error {}
+
+export interface Crawled {
+  readonly manifest: Manifest;
+  /** Body files by path relative to the snapshot directory. */
+  readonly files: ReadonlyMap<string, Uint8Array>;
+}
+
+const BASE = "http://snapshot.invalid";
+const HEADERS = [
+  "Content-Type",
+  "Content-Security-Policy",
+  "Referrer-Policy",
+  "X-Content-Type-Options",
+  "Location",
+  "Content-Disposition",
+] as const;
+const NOT_FOUND_PROBE = "/snapshot-not-found-probe";
+
+function decode(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#[0-9]+|amp|lt|gt|quot|apos);/gi, (whole, name: string) => {
+    const lower = name.toLowerCase();
+    if (lower === "amp") return "&";
+    if (lower === "lt") return "<";
+    if (lower === "gt") return ">";
+    if (lower === "quot") return '"';
+    if (lower === "apos") return "'";
+    const code = lower.startsWith("#x")
+      ? Number.parseInt(lower.slice(2), 16)
+      : Number(lower.slice(1));
+    return Number.isInteger(code) && code > 0 && code <= 0x10ffff
+      ? String.fromCodePoint(code)
+      : whole;
+  });
+}
+
+function attributes(tag: string): Map<string, string> {
+  const found = new Map<string, string>();
+  for (const m of tag.matchAll(/([a-zA-Z_:][-\w:.]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/g)) {
+    const name = (m[1] ?? "").toLowerCase();
+    if (!found.has(name)) found.set(name, decode(m[2] ?? m[3] ?? m[4] ?? ""));
+  }
+  return found;
+}
+
+/** The URL of a same-origin address to follow, or null: other origins, `end`, `/theme`, no address. */
+function followable(address: string, from: URL): URL | null {
+  let url: URL;
+  try {
+    url = new URL(address, from);
+  } catch {
+    return null;
+  }
+  if (url.origin !== BASE) return null;
+  url.hash = "";
+  if (url.pathname === "/theme" || url.searchParams.has("end")) return null;
+  return url;
+}
+
+/** Every `href` and `src` of a page that is worth following. */
+export function linksOf(page: string, from: URL): URL[] {
+  const out: URL[] = [];
+  for (const tag of page.matchAll(/<[a-zA-Z][^>]*>/g)) {
+    const attrs = attributes(tag[0]);
+    for (const name of ["href", "src"]) {
+      const value = attrs.get(name);
+      const url = value === undefined ? null : followable(value, from);
+      if (url !== null) out.push(url);
+    }
+  }
+  return out;
+}
+
+/** The address of every option of every GET form that has a select, with the form's hidden fields. */
+export function formTargets(page: string, from: URL): URL[] {
+  const out: URL[] = [];
+  for (const form of page.matchAll(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi)) {
+    const attrs = attributes(form[1] ?? "");
+    if ((attrs.get("method") ?? "get").toLowerCase() !== "get") continue;
+    const inner = form[2] ?? "";
+    const hidden: [string, string][] = [];
+    for (const tag of inner.matchAll(/<input\b[^>]*>/gi)) {
+      const a = attributes(tag[0]);
+      const name = a.get("name");
+      if (a.get("type")?.toLowerCase() === "hidden" && name !== undefined) {
+        hidden.push([name, a.get("value") ?? ""]);
+      }
+    }
+    const select = /<select\b([^>]*)>([\s\S]*?)<\/select>/i.exec(inner);
+    const selectName = select === null ? undefined : attributes(select[1] ?? "").get("name");
+    if (select === null || selectName === undefined) continue;
+    for (const option of (select[2] ?? "").matchAll(/<option\b([^>]*)>/gi)) {
+      const value = attributes(option[1] ?? "").get("value");
+      if (value === undefined) continue;
+      let url: URL;
+      try {
+        url = new URL(attrs.get("action") ?? from.pathname, from);
+      } catch {
+        continue;
+      }
+      if (url.origin !== BASE) continue;
+      url.search = new URLSearchParams([...hidden, [selectName, value]]).toString();
+      url.hash = "";
+      out.push(url);
+    }
+  }
+  return out;
+}
+
+function extension(contentType: string): string {
+  const type = contentType.split(";")[0]?.trim().toLowerCase();
+  switch (type) {
+    case "text/html":
+      return "html";
+    case "text/csv":
+      return "csv";
+    case "text/css":
+      return "css";
+    case "text/javascript":
+      return "js";
+    case "image/svg+xml":
+      return "svg";
+    case "text/plain":
+      return "txt";
+    default:
+      return "bin";
+  }
+}
+
+function recorded(response: Response): RecordedHeaders {
+  const out: RecordedHeaders = {};
+  for (const name of HEADERS) {
+    const value = response.headers.get(name);
+    if (value !== null) out[name] = value;
+  }
+  return out;
+}
+
+/**
+ * Crawls `origin` from `/` and returns the manifest and the bodies. Throws `SnapshotError` for a
+ * status other than 200 or 302 (R188) and for a limit passed (R189). Bodies are kept byte for byte.
+ */
+export async function crawl(
+  origin: (request: Request) => Promise<Response>,
+  limits: Limits = LIMITS,
+): Promise<Crawled> {
+  const entries: Record<string, ManifestEntry> = {};
+  const files = new Map<string, Uint8Array>();
+  let counter = 0;
+  // The manifest is one of the files.
+  const store = (name: string, bytes: Uint8Array, label: string): string => {
+    if (bytes.byteLength > limits.maxFileBytes) {
+      throw new SnapshotError(`${label} is larger than the file limit`);
+    }
+    if (files.size + 2 > limits.maxFiles) {
+      throw new SnapshotError("the snapshot would hold more files than the limit");
+    }
+    files.set(name, bytes);
+    return name;
+  };
+  const get = (url: URL, theme?: "light" | "dark"): Promise<Response> =>
+    origin(
+      new Request(`${BASE}${url.pathname}${url.search}`, {
+        headers: theme === undefined ? {} : { cookie: `${THEME_COOKIE}=${theme}` },
+      }),
+    );
+
+  /** Fetches one key in its variants; returns the body of the plain one and its status. */
+  const take = async (
+    url: URL,
+    key: string,
+    expected: (status: number) => boolean,
+  ): Promise<{ response: Response; body: Uint8Array }> => {
+    const plain = await get(url);
+    const body = new Uint8Array(await plain.arrayBuffer());
+    if (!expected(plain.status)) {
+      throw new SnapshotError(`${url.pathname} answered ${plain.status}`);
+    }
+    const headers = recorded(plain);
+    const type = headers["Content-Type"] ?? "";
+    const base = `${BODY_DIR}/${counter++}`;
+    const ext = extension(type);
+    const names: { none: string; light?: string; dark?: string } = {
+      none: store(`${base}.${ext}`, body, url.pathname),
+    };
+    if (type.split(";")[0]?.trim().toLowerCase() === "text/html") {
+      for (const theme of ["light", "dark"] as const) {
+        const response = await get(url, theme);
+        const themed = new Uint8Array(await response.arrayBuffer());
+        if (response.status !== plain.status) {
+          throw new SnapshotError(`${url.pathname} answered ${response.status}`);
+        }
+        names[theme] = store(`${base}.${theme}.${ext}`, themed, url.pathname);
+      }
+    }
+    entries[key] = { status: plain.status, headers, files: names };
+    return { response: plain, body };
+  };
+
+  const seen = new Set<string>();
+  const queue: URL[] = [];
+  const enqueue = (url: URL | null): void => {
+    if (url === null) return;
+    const key = requestKey(url);
+    if (seen.has(key)) return;
+    seen.add(key);
+    queue.push(new URL(`${BASE}${key}`));
+  };
+
+  enqueue(new URL("/", BASE));
+  for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
+    const key = requestKey(next);
+    const { response, body } = await take(next, key, (s) => s === 200 || s === 302);
+    if (response.status === 302) {
+      const location = response.headers.get("location");
+      if (location !== null) enqueue(followable(location, next));
+      continue;
+    }
+    if (!(response.headers.get("content-type") ?? "").toLowerCase().startsWith("text/html"))
+      continue;
+    const page = new TextDecoder().decode(body);
+    for (const link of linksOf(page, next)) enqueue(link);
+    // A switcher option is a view of its own: its answer is stored, and a 302 is followed.
+    for (const target of formTargets(page, next)) enqueue(followable(target.href, next));
+  }
+
+  // R194's page: a path that cannot exist, under a key that cannot collide.
+  await take(new URL(NOT_FOUND_PROBE, BASE), NOT_FOUND_KEY, (s) => s === 404);
+  return { manifest: { version: 1, entries }, files };
+}
