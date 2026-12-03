@@ -1,0 +1,19 @@
+cff-version: 1.2.0
+message: "If you use Vigia in your work, you can cite it like this."
+title: Vigia
+type: software
+authors:
+  - given-names: Ricardo
+    family-names: Silveira
+abstract: "A private dashboard for Cloudflare's per-site traffic data: it copies the figures to a local SQLite store every hour and serves them from there."
+repository-code: "https://github.com/RicardoSilveira23/vigia"
+url: "https://demo-vigia.ricardosilveira.dev"
+license: GPL-3.0-or-later
+keywords:
+  - cloudflare
+  - analytics
+  - dashboard
+  - traffic
+  - sqlite
+  - bun
+  - typescript
