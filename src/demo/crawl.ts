@@ -1,5 +1,7 @@
 // The crawl of the snapshot (R183 to R189): from `/`, over same-origin links, with no I/O of its
 // own. The origin is a function from a request to a response, so tests run on a small fake one.
+
+import { THEME_COOKIE } from "../reporting/theme";
 import { NOT_FOUND_KEY, requestKey } from "./key";
 import type { Manifest, ManifestEntry, RecordedHeaders } from "./manifest";
 
@@ -22,13 +24,13 @@ export interface Crawled {
 }
 
 const BASE = "http://snapshot.invalid";
-const THEME_COOKIE = "vigia-theme";
 const HEADERS = [
   "Content-Type",
   "Content-Security-Policy",
   "Referrer-Policy",
   "X-Content-Type-Options",
   "Location",
+  "Content-Disposition",
 ] as const;
 const NOT_FOUND_PROBE = "/snapshot-not-found-probe";
 

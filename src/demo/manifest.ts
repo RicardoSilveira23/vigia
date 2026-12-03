@@ -4,14 +4,15 @@ export const MANIFEST_FILE = "manifest.json";
 /** The folder of body files under the snapshot directory. */
 export const BODY_DIR = "b";
 
-/** The headers R187 records, when the response carried them. */
+/** The headers R187 records, when the response carried them, and a CSV's file name. */
 export type RecordedHeaders = Partial<
   Record<
     | "Content-Type"
     | "Content-Security-Policy"
     | "Referrer-Policy"
     | "X-Content-Type-Options"
-    | "Location",
+    | "Location"
+    | "Content-Disposition",
     string
   >
 >;
