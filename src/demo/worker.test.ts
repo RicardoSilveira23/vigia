@@ -200,7 +200,19 @@ describe("the edge function", () => {
       expect(head.status).toBe(full.status);
       expect(await head.text()).toBe("");
       for (const [name, value] of full.headers) expect(head.headers.get(name)).toBe(value);
+      expect(head.headers.get("content-length")).toBe(
+        String(new TextEncoder().encode(await full.text()).byteLength),
+      );
     }
+  });
+
+  test("R191: a manifest of another version is not read", async () => {
+    const files = snapshot();
+    const manifest = JSON.parse(files.get("manifest.json") as string);
+    files.set("manifest.json", JSON.stringify({ ...manifest, version: 2 }));
+    const response = await worker.fetch(get("/"), binding(files).env);
+    expect(response.status).toBe(500);
+    expect(await response.text()).toBe("");
   });
 
   test("R196: no request leaves the binding, whatever the path", async () => {
@@ -298,7 +310,7 @@ describe("the edge function against the preview", () => {
     await withPreview(async (base) => {
       const files = new Map<string, string>();
       const entries: Manifest["entries"] = {};
-      const paths = ["/", "/status", "/health", "/assets/app.css", "/nope"];
+      const paths = ["/", "/status", "/health", "/assets/vigia.css", "/nope"];
       const live = new Map<string, Response>();
       for (const [n, path] of paths.entries()) {
         const response = await fetch(`${base}${path}`, { redirect: "manual" });

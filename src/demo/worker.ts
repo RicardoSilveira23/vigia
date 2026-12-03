@@ -34,9 +34,11 @@ async function readAsset(env: Env, origin: string, file: string): Promise<ArrayB
 function loadManifest(env: Env, origin: string): Promise<Manifest> {
   let loading = manifests.get(env);
   if (loading === undefined) {
-    loading = readAsset(env, origin, MANIFEST_FILE).then(
-      (bytes) => JSON.parse(new TextDecoder().decode(bytes)) as Manifest,
-    );
+    loading = readAsset(env, origin, MANIFEST_FILE).then((bytes) => {
+      const manifest = JSON.parse(new TextDecoder().decode(bytes)) as Manifest;
+      if (manifest.version !== 1) throw new Error("unknown manifest version");
+      return manifest;
+    });
     manifests.set(env, loading);
     loading.catch(() => {
       if (manifests.get(env) === loading) manifests.delete(env);
@@ -79,6 +81,8 @@ async function replay(env: Env, request: Request, url: URL, head: boolean): Prom
   // is never cached; nothing of the asset's own answer is passed on.
   const headers = new Headers(SECURITY_HEADERS);
   for (const [name, value] of Object.entries(entry.headers)) headers.set(name, value);
+  // As the server does, a HEAD answer names the length of the body it leaves out.
+  headers.set("Content-Length", String(body.byteLength));
   return new Response(head ? null : body, { status, headers });
 }
 
