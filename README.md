@@ -1,13 +1,45 @@
-# Vigia
+<p align="center">
+  <img src="docs/images/vigia-mark.svg" alt="The Vigia mark: a lighthouse in amber, a beam on each side" width="96" height="96">
+</p>
 
-[![Licence: GPL version 3 or later](https://img.shields.io/badge/licence-GPL%20v3%2B-blue)](LICENSE)
+<h1 align="center">Vigia</h1>
 
-Is anyone reading your sites, and is something broken? Vigia copies Cloudflare's per-site traffic
-data to a local SQLite store once an hour and serves a private dashboard from it. It is a single
-Bun process written in TypeScript with no runtime dependencies, and it needs a Cloudflare zone
-with a read-only API token.
+<p align="center">
+  Is anyone reading your sites, and is something broken?<br>
+  A private dashboard for websites behind Cloudflare. Self-hosted, one process, no runtime dependencies.
+</p>
 
-[See the demo](https://demo-vigia.ricardosilveira.dev): every page of the dashboard, with made-up sites and figures.
+<p align="center">
+  <a href="https://github.com/RicardoSilveira23/vigia/actions/workflows/ci.yml"><img src="https://github.com/RicardoSilveira23/vigia/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL%20v3%2B-c26a00" alt="Licence: GPL version 3 or later"></a>
+</p>
+
+<p align="center">
+  <a href="https://demo-vigia.ricardosilveira.dev"><b>See the demo</b></a> ·
+  <a href="#container">Run it</a> ·
+  <a href="#configuration">Configuration</a> ·
+  <a href="#security">Security</a> ·
+  <a href="#known-limits">Known limits</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/traffic-dark.png">
+    <img src="docs/images/traffic-light.png" width="800" alt="The Traffic page of example.com over 30 days: visits, page views, loading speed and pages not found, each with its change against the 30 days before; a chart of visits per day against the same days before; then the busiest pages, each with a small trend.">
+  </picture>
+</p>
+
+> [!NOTE]
+> Vigia has no login. Anyone who can reach it sees every figure, so keep it on `127.0.0.1` or put
+> it behind a reverse proxy that signs people in; [No login](#no-login) says how.
+
+## Why Vigia
+
+Cloudflare already counts every request to a site it serves, but its dashboards show far more than
+a personal site needs and keep detail for only a month. Vigia copies Cloudflare's per-site traffic
+data to a local SQLite store once an hour and serves one plain dashboard from it: visits and page
+views first, then the pages, where visitors come from, and whether anything is broken. It needs a
+Cloudflare zone with a read-only API token, and nothing on the sites themselves.
 
 ## What it shows
 
@@ -18,8 +50,9 @@ desktop second, in light and in dark.
 - **Overview:** each configured site with its page views, their change against the range before,
   and a small trend. A banner says when a check needs a look.
 - **Traffic:** one site's visits, page views, requests and data served over a range you choose
-  (24 hours to 12 months, all time, or two dates in the address), against the range before it. Below it, the busiest pages,
-  where visitors come from, their countries, and when they come, by weekday and hour.
+  (24 hours to 12 months, all time, or two dates in the address), against the range before it.
+  Below it, the busiest pages, where visitors come from, their countries, and when they come, by
+  weekday and hour.
 - **Pages:** every page of the site with its views and how they changed, in the order you pick.
 - **Health:** the checks behind the banner, each rated Good, Warning, Bad or Not measured: server
   errors, what was blocked or challenged, speed, the share served by Cloudflare's cache, collection,
@@ -30,9 +63,44 @@ desktop second, in light and in dark.
 - **Theme and CSV:** the button in the header switches between light and dark, and `format=csv`
   on a site page downloads the tab you are on as a file.
 
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-overview-dark.png">
+        <img src="docs/images/phone-overview-light.png" width="240" alt="The overview on a phone: visits and page views for all sites, a banner about a slow site, each site with its visits and change, and the pages that changed most.">
+      </picture>
+      <br><sub>Overview</sub>
+    </td>
+    <td align="center" width="33%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-traffic-dark.png">
+        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: the site's figures with their changes and the chart of visits per day.">
+      </picture>
+      <br><sub>Traffic</sub>
+    </td>
+    <td align="center" width="33%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-pages-dark.png">
+        <img src="docs/images/phone-pages-light.png" width="240" alt="Pages on a phone: every page with its page views and change.">
+      </picture>
+      <br><sub>Pages</sub>
+    </td>
+  </tr>
+</table>
+
 Every day is a UTC day. Figures Cloudflare estimates or has not finished are marked, never shown
-as exact. [docs/data-sources.md](docs/data-sources.md) says what Cloudflare provides on the Free
-plan.
+as exact.
+
+## Known limits
+
+- **Only what Cloudflare collects.** Visits are counted per site, not per page, and there are no
+  unique visitors or referrers per page; devices and browsers need Cloudflare's browser analytics
+  on the site.
+- **History starts with what Cloudflare still holds.** The first run copies about a year of daily
+  totals and a month of detail; from then on, Vigia keeps everything it copied.
+
+[docs/data-sources.md](docs/data-sources.md) lists every dataset and its limits on the Free plan.
 
 ## Requirements
 
@@ -165,5 +233,7 @@ problem privately, as [SECURITY.md](SECURITY.md) says.
 Copyright 2026 Ricardo Silveira. Vigia is free software under the
 [GNU General Public License, version 3 or later](LICENSE): you may use it, change it and share it, and
 any copy you hand out, changed or not, stays under the same licence, with its source.
+
+Vigia is Portuguese for a lookout, the one who keeps watch; hence the lighthouse.
 
 Not affiliated with or endorsed by Cloudflare.
