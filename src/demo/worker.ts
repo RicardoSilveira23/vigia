@@ -1,0 +1,103 @@
+// The demo's edge function (R191 to R196): turns a request into the stored file of a snapshot.
+// A Cloudflare Worker module over a static-assets binding that serves the snapshot directory at its
+// root. It imports only pure modules, so it bundles for the Workers runtime; it makes no request
+// but the ones to its own binding.
+
+import { SECURITY_HEADERS } from "../reporting/security-headers";
+import { isTheme, safeBack, themeCookie, themeOf } from "../reporting/theme";
+import { NOT_FOUND_KEY, requestKey } from "./key";
+import { MANIFEST_FILE, type Manifest, type ManifestEntry } from "./manifest";
+
+/** The part of the static-assets binding the function uses. */
+export interface Env {
+  readonly ASSETS: { fetch(request: Request): Promise<Response> };
+}
+
+const ALLOW = { Allow: "GET, HEAD" };
+
+/** Not on the stored pages' header list (R187): the answer of `/theme`, as the server writes it. */
+const THEME_BODY = "Found";
+const THEME_CONTENT_TYPE = "text/plain; charset=utf-8";
+
+const manifests = new WeakMap<Env, Promise<Manifest>>();
+
+/** An asset's bytes through the binding: a fresh GET with no headers, and only a 200 counts. */
+async function readAsset(env: Env, origin: string, file: string): Promise<ArrayBuffer> {
+  const response = await env.ASSETS.fetch(
+    new Request(new URL(`/${file}`, origin).href, { method: "GET" }),
+  );
+  if (response.status !== 200) throw new Error("asset not served");
+  return response.arrayBuffer();
+}
+
+/** The manifest, read once per isolate; a failed read is forgotten so the next request tries again. */
+function loadManifest(env: Env, origin: string): Promise<Manifest> {
+  let loading = manifests.get(env);
+  if (loading === undefined) {
+    loading = readAsset(env, origin, MANIFEST_FILE).then((bytes) => {
+      const manifest = JSON.parse(new TextDecoder().decode(bytes)) as Manifest;
+      if (manifest.version !== 1) throw new Error("unknown manifest version");
+      return manifest;
+    });
+    manifests.set(env, loading);
+    loading.catch(() => {
+      if (manifests.get(env) === loading) manifests.delete(env);
+    });
+  }
+  return loading;
+}
+
+/** R53: every answer carries the server's security headers, `Cache-Control: no-store` among them. */
+const empty = (status: number, extra: Record<string, string> = {}): Response =>
+  new Response(null, { status, headers: { ...SECURITY_HEADERS, ...extra } });
+
+/** R193: `/theme?to=dark&back=/path` as the server answers it: the cookie, then a 302 to a path on this origin. */
+function themeAnswer(url: URL, head: boolean): Response {
+  const to = url.searchParams.get("to");
+  const headers = new Headers(SECURITY_HEADERS);
+  headers.set("Content-Type", THEME_CONTENT_TYPE);
+  headers.set("Content-Length", String(THEME_BODY.length));
+  headers.set("Location", safeBack(url.searchParams.get("back")));
+  if (isTheme(to)) headers.set("Set-Cookie", themeCookie(to));
+  return new Response(head ? null : THEME_BODY, { status: 302, headers });
+}
+
+/** R192: the reader's variant, or the one without a pick. */
+function fileOf(entry: ManifestEntry, cookie: string | null): string {
+  const theme = themeOf(cookie);
+  return (theme === null ? undefined : entry.files[theme]) ?? entry.files.none;
+}
+
+async function replay(env: Env, request: Request, url: URL, head: boolean): Promise<Response> {
+  const manifest = await loadManifest(env, url.origin);
+  const key = requestKey(url);
+  const found = Object.hasOwn(manifest.entries, key) ? manifest.entries[key] : undefined;
+  // R194: a miss is the stored "Not found" page, whatever its status was recorded as.
+  const entry = found ?? manifest.entries[NOT_FOUND_KEY];
+  if (entry === undefined) return empty(404);
+  const status = found === undefined ? 404 : entry.status;
+  const body = await readAsset(env, url.origin, fileOf(entry, request.headers.get("cookie")));
+  // R191: the headers are the recorded ones over the server's constant ones (R53), so a themed page
+  // is never cached; nothing of the asset's own answer is passed on.
+  const headers = new Headers(SECURITY_HEADERS);
+  for (const [name, value] of Object.entries(entry.headers)) headers.set(name, value);
+  // As the server does, a HEAD answer names the length of the body it leaves out.
+  headers.set("Content-Length", String(body.byteLength));
+  return new Response(head ? null : body, { status, headers });
+}
+
+export default {
+  async fetch(request: Request, env: Env): Promise<Response> {
+    // R195
+    if (request.method !== "GET" && request.method !== "HEAD") return empty(405, ALLOW);
+    const head = request.method === "HEAD";
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === "/theme") return themeAnswer(url, head);
+      return await replay(env, request, url, head);
+    } catch {
+      // Nothing of the cause leaves the function.
+      return empty(500);
+    }
+  },
+};
