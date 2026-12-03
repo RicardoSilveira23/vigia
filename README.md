@@ -1,11 +1,13 @@
 # Vigia
 
+[![Licence: GPL version 3 or later](https://img.shields.io/badge/licence-GPL%20v3%2B-blue)](LICENSE)
+
 Is anyone reading your sites, and is something broken? Vigia copies Cloudflare's per-site traffic
 data to a local SQLite store once an hour and serves a private dashboard from it. It is a single
 Bun process written in TypeScript with no runtime dependencies, and it needs a Cloudflare zone
 with a read-only API token.
 
-A public demo with made-up figures is linked from this repository's website field.
+[See the demo](https://demo-vigia.ricardosilveira.dev): every page of the dashboard, with made-up sites and figures.
 
 ## What it shows
 
@@ -16,7 +18,7 @@ desktop second, in light and in dark.
 - **Overview:** each configured site with its page views, their change against the range before,
   and a small trend. A banner says when a check needs a look.
 - **Traffic:** one site's visits, page views, requests and data served over a range you choose
-  (24 hours to all time, or two dates), against the range before it. Below it, the busiest pages,
+  (24 hours to 12 months), against the range before it. Below it, the busiest pages,
   where visitors come from, their countries, and when they come, by weekday and hour.
 - **Pages:** every page of the site with its views and how they changed, in the order you pick.
 - **Health:** the checks behind the banner, each rated Good, Warning or Bad: speed, answers by

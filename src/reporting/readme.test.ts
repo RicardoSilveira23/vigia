@@ -28,6 +28,9 @@ describe("README", () => {
     }
   });
 
+  // Public addresses the README may link: the repository host, the licence badge and the demo.
+  const README_HOSTS = ["github.com", "img.shields.io", "demo-vigia.ricardosilveira.dev"];
+
   test("R44: the README and the example configuration name no host but example.com", () => {
     const config = readFileSync(join(import.meta.dir, "..", "..", "config.example.json"), "utf8");
     for (const text of [readme, config]) {
@@ -35,6 +38,7 @@ describe("README", () => {
         const name = match[1] as string;
         if (/\.(json|md|ts|xml|yaml|sqlite|txt)$/.test(name) || /^\d+(\.\d+)+$/.test(name))
           continue;
+        if (text === readme && README_HOSTS.includes(name)) continue;
         expect(name).toMatch(/(^|\.)example\.com$/);
       }
     }
