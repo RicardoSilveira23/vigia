@@ -85,6 +85,16 @@ describe("the snapshot crawl", () => {
     expect(seen.some((s) => s.includes("other.example.org"))).toBe(false);
   });
 
+  test("R184: a switcher option whose address has an end date or is the theme link is not followed", async () => {
+    const seen: string[] = [];
+    const forms = `<form method="get" action="/s"><input type="hidden" name="end" value="2026-01-01">
+<select name="site"><option value="b">b</option></select></form>
+<form method="get" action="/theme"><select name="to"><option value="dark">d</option></select></form>`;
+    await crawl(fake({ "/": () => respond(200, HTML, forms) }, seen));
+    expect(seen.some((s) => s.includes("end="))).toBe(false);
+    expect(seen.some((s) => s.startsWith("/theme"))).toBe(false);
+  });
+
   test("R184: the links of a page are read with their entities decoded and no fragment", () => {
     const from = new URL("http://snapshot.invalid/");
     expect(linksOf('<a href="/p?a=1&amp;b=2#f">', from).map((u) => u.pathname + u.search)).toEqual([

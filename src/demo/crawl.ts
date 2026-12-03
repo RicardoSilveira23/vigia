@@ -3,7 +3,7 @@
 
 import { THEME_COOKIE } from "../reporting/theme";
 import { NOT_FOUND_KEY, requestKey } from "./key";
-import type { Manifest, ManifestEntry, RecordedHeaders } from "./manifest";
+import { BODY_DIR, type Manifest, type ManifestEntry, type RecordedHeaders } from "./manifest";
 
 export interface Limits {
   /** Files in the snapshot, the manifest included (R189). */
@@ -195,7 +195,7 @@ export async function crawl(
     }
     const headers = recorded(plain);
     const type = headers["Content-Type"] ?? "";
-    const base = `b/${counter++}`;
+    const base = `${BODY_DIR}/${counter++}`;
     const ext = extension(type);
     const names: { none: string; light?: string; dark?: string } = {
       none: store(`${base}.${ext}`, body, url.pathname),
@@ -238,7 +238,7 @@ export async function crawl(
     const page = new TextDecoder().decode(body);
     for (const link of linksOf(page, next)) enqueue(link);
     // A switcher option is a view of its own: its answer is stored, and a 302 is followed.
-    for (const target of formTargets(page, next)) enqueue(target);
+    for (const target of formTargets(page, next)) enqueue(followable(target.href, next));
   }
 
   // R194's page: a path that cannot exist, under a key that cannot collide.

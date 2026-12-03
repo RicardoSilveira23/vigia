@@ -42,6 +42,11 @@ export async function runSnapshot(
       });
     }, options.limits ?? LIMITS);
     if (options.signal?.aborted) throw new SnapshotError("stopped");
+    const manifest = JSON.stringify(crawled.manifest);
+    // R189: the manifest is a file too.
+    if (Buffer.byteLength(manifest) > (options.limits ?? LIMITS).maxFileBytes) {
+      throw new SnapshotError("the manifest is larger than the file limit");
+    }
     rmSync(join(target, BODY_DIR), { recursive: true, force: true });
     mkdirSync(join(target, BODY_DIR), { recursive: true });
     let bytes = 0;
@@ -51,7 +56,6 @@ export async function runSnapshot(
       writeFileSync(file, body);
       bytes += body.byteLength;
     }
-    const manifest = JSON.stringify(crawled.manifest);
     writeFileSync(join(target, MANIFEST_FILE), manifest);
     return {
       files: crawled.files.size + 1,
