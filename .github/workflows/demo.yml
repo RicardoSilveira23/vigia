@@ -3,7 +3,15 @@ name: Demo
 on:
   push:
     branches: [main]
-    paths: ["src/**", "package.json", "bun.lock", ".bun-version", ".github/workflows/demo.yml"]
+    paths:
+      [
+        "src/**",
+        "package.json",
+        "bun.lock",
+        ".bun-version",
+        "tsconfig.json",
+        ".github/workflows/demo.yml",
+      ]
   schedule:
     - cron: "17 4 * * 1"
   workflow_dispatch:
@@ -18,8 +26,6 @@ concurrency:
 jobs:
   deploy:
     if: github.ref == 'refs/heads/main'
-    # Its secrets can be limited to the main branch in the environment's settings.
-    environment: demo
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -96,4 +102,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           WRANGLER_SEND_METRICS: "false"
+          # Errors only: on an auth failure the tool otherwise prints the account's details.
+          WRANGLER_LOG: "error"
         run: npx --yes wrangler@4.170.0 deploy --config "$RUNNER_TEMP/wrangler.json"
