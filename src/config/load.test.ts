@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { inspect } from "node:util";
+import { CATALOGUE } from "../errors/catalogue";
 import { type Env, loadConfig, type ReadTextFile } from "./load";
 
 const TOKEN = "test-token-marker-0000";
@@ -45,11 +46,22 @@ function setup(file: unknown, extraEnv: Env = {}) {
   return { env, read, reads };
 }
 
-function errorsOf(file: unknown, extraEnv: Env = {}): readonly string[] {
+const LINE = /^(V\d{3}) (.*)\. Why: .+\. Fix: .+\.$/s;
+
+function rawErrorsOf(file: unknown, extraEnv: Env = {}): readonly string[] {
   const { env, read } = setup(file, extraEnv);
   const result = loadConfig(env, read);
   if (result.ok) throw new Error("expected errors");
   return result.errors;
+}
+
+/** The `<what>` of each error line (R211): what the older tests compare. */
+function errorsOf(file: unknown, extraEnv: Env = {}): readonly string[] {
+  return rawErrorsOf(file, extraEnv).map((line) => LINE.exec(line)?.[2] ?? `not R211: ${line}`);
+}
+
+function codesOf(file: unknown, extraEnv: Env = {}): readonly string[] {
+  return rawErrorsOf(file, extraEnv).map((line) => LINE.exec(line)?.[1] ?? "none");
 }
 
 function changed(
@@ -102,6 +114,41 @@ describe("loadConfig", () => {
     expect(result.errors.join("\n")).toContain("VIGIA_CONFIG");
     expect(result.errors.join("\n")).toContain("VIGIA_CF_TOKEN");
     expect(result.errors.join("\n")).toContain("VIGIA_DATA");
+  });
+
+  test("R204: a settings error is one catalogued line, with one code per fix", () => {
+    const [line] = rawErrorsOf(validFile(), { VIGIA_DATA: " " });
+    expect(line).toBe(
+      `V002 VIGIA_DATA: must not be empty. Why: ${CATALOGUE.V002.cause}. Fix: ${CATALOGUE.V002.fix}.`,
+    );
+    const bad = { sites: [{ hostname: "A.example.com" }, { hostname: "b_.example.com" }] };
+    expect(codesOf(changed(bad))).toEqual(["V008", "V008"]);
+    expect(codesOf(validFile(), { VIGIA_CF_TOKEN_FILE: "/fake/token" })).toEqual(["V020"]);
+    expect(codesOf(validFile(), { VIGIA_CF_TOKEN: undefined })).toEqual(["V021"]);
+    expect(
+      codesOf(validFile(), { VIGIA_CF_TOKEN: undefined, VIGIA_CF_TOKEN_FILE: "/fake/nope" }),
+    ).toEqual(["V023"]);
+    expect(codesOf(validFile(), { VIGIA_CONFIG: "/fake/nope" })).toEqual(["V003"]);
+    expect(
+      codesOf(validFile(), { VIGIA_CF_TOKEN: undefined, VIGIA_CF_TOKEN_FILE: "/fake/empty" }),
+    ).toEqual(["V024"]);
+    expect(codesOf(validFile(), { VIGIA_CF_TOKEN: " " })).toEqual(["V002"]);
+    expect(codesOf("[]")).toEqual(["V004"]);
+    expect(codesOf(changed({}, ["zoneTag"]))).toEqual(["V006"]);
+  });
+
+  test("R212: an error line holds neither a token nor a setting value", () => {
+    const value = "VALUE-MARKER-xyz";
+    const lines = rawErrorsOf(
+      changed({
+        zoneTag: value,
+        listen: { address: value, port: value },
+        sites: [{ hostname: value }],
+      }),
+      { VIGIA_CF_TOKEN: `${TOKEN} x` },
+    ).join(" ");
+    expect(lines).not.toContain(value);
+    expect(lines).not.toContain(TOKEN);
   });
 
   test("R2: rejects empty settings and setting both token variables", () => {

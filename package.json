@@ -10,6 +10,7 @@
     "check": "bun run typecheck && bun run lint && bun run test",
     "start": "bun src/main.ts",
     "perf": "bun src/perf.ts",
+    "explain": "bun src/main.ts explain",
     "preview": "bun src/preview.ts",
     "snapshot": "bun src/demo/snapshot.ts",
     "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts"

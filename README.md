@@ -164,6 +164,16 @@ The copy is a normal SQLite file: open it with any SQLite tool, and pick it up w
 tool. To restore, stop the program, remove the store file's side files (`-journal`, and `-wal` and
 `-shm` if present), replace the store file with the copy and start the program again.
 
+## Error codes
+
+```
+bun run explain <text>... | -
+```
+
+A code (`V` and three digits) in a log line says what failed, why and what to do. `explain` finds the
+codes in its arguments, or in standard input for `-`, and prints each one's entry. It needs no
+settings, store or network: `docker compose logs vigia | bun src/main.ts explain -`.
+
 ## Container
 
 `Dockerfile` builds an image from the pinned Bun version. It runs as a non-root numeric user, keeps

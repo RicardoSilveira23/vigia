@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AppDeps, startApp } from "./app";
 import { FakeClock } from "./collection/fakes";
+import { errorLine } from "./errors/catalogue";
 
 let dir = "";
 let port = 0;
@@ -74,7 +75,10 @@ describe("web server in the process", () => {
     if (!first.ok) throw new Error(first.errors.join());
     try {
       const second = startApp(deps([], "data-three"));
-      expect(second).toEqual({ ok: false, errors: ["listen: the address cannot be bound"] });
+      expect(second).toEqual({
+        ok: false,
+        errors: [errorLine("V040", "listen: the address cannot be bound")],
+      });
     } finally {
       await first.stop();
     }
