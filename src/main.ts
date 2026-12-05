@@ -2,8 +2,9 @@ import { readFileSync } from "node:fs";
 import { startApp } from "./app";
 import { runCommand } from "./backup-command";
 import { systemClock } from "./collection";
+import { errorLine } from "./errors/catalogue";
 
-// Commands (the backup reads the store only: no collector, no server, no token).
+// Commands (the backup reads the store only; explain reads none; neither starts a collector, a server or needs a token).
 const code = runCommand(process.argv.slice(2), process.env, {
   out: (line) => console.log(line),
   err: (line) => process.stderr.write(`${line}\n`),
@@ -28,7 +29,7 @@ if (code !== undefined) {
       result.stop().then(
         () => process.exit(0),
         () => {
-          console.error("shutdown failed");
+          console.error(errorLine("V050", "shutdown failed"));
           process.exit(1);
         },
       );

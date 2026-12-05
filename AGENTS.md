@@ -11,6 +11,7 @@ hourly and serves a private server-rendered dashboard.
 - `bun run preview` - serves a seeded temporary store on `127.0.0.1:4173` (reporting side only, no token, no Cloudflare; `VIGIA_PREVIEW_PORT` picks the port) for checking pages by hand; the store is removed on exit, and the next start removes one a killed preview left (R88).
 - `bun run perf` - seeds five years for two sites in a large temporary store, serves it with the reporting side only and times every page (exits 1 when a page at 30 or 90 days, or a page without a range, is above 300 ms at p95); needs no token and removes the store afterwards.
 - `bun run snapshot <dir>` - crawls the seeded preview in-process and writes every view, in three theme variants, with a `manifest.json` written last; exits 1 on a bad status or past the file limits (R183 to R190).
+- `bun run explain <text>... | -` - looks up the error codes (`V` and three digits) in its arguments, or in standard input for `-`, in the catalogue (`src/errors/catalogue.ts`); needs no settings, store or network.
 - `bun run start` - run the program (needs `VIGIA_CONFIG`, `VIGIA_DATA` and a token variable).
 
 ## Rules

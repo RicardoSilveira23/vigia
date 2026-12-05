@@ -1,4 +1,6 @@
 import { isIP } from "node:net";
+import { type ErrorCode, errorLine } from "../errors/catalogue";
+import { MAX_LABEL_LENGTH, MAX_PATH_LENGTH, MAX_WATCHED_PATHS } from "./limits";
 import { Secret } from "./secret";
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -41,9 +43,6 @@ export const DEFAULT_LISTEN: Config["listen"] = { address: "127.0.0.1", port: 87
 /** The Host values accepted when `allowedHosts` is not set (R50). */
 export const DEFAULT_ALLOWED_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "::1"];
 
-const MAX_WATCHED_PATHS = 20;
-const MAX_PATH_LENGTH = 512;
-const MAX_LABEL_LENGTH = 100;
 const HEX32 = /^[0-9a-f]{32}$/;
 const DNS_LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 const TOKEN_CHARS = /^[!-~]+$/;
@@ -54,6 +53,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isHostname(value: string): boolean {
   return value.length <= 253 && value.split(".").every((label) => DNS_LABEL.test(label));
+}
+
+/** R211: pushes the catalogued line for `code`; `what` never holds a setting's value. */
+function fail(errors: string[], code: ErrorCode, what: string): void {
+  errors.push(errorLine(code, what));
 }
 
 function join(path: string, key: string): string {
@@ -67,17 +71,17 @@ function checkKeys(
   errors: string[],
 ): void {
   for (const key of Object.keys(obj)) {
-    if (!allowed.includes(key)) errors.push(`${join(path, key)}: unknown key`);
+    if (!allowed.includes(key)) fail(errors, "V005", `${join(path, key)}: unknown key`);
   }
 }
 
 function readTag(value: unknown, path: string, errors: string[]): string | undefined {
   if (value === undefined) {
-    errors.push(`${path}: is required`);
+    fail(errors, "V006", `${path}: is required`);
     return undefined;
   }
   if (typeof value !== "string" || !HEX32.test(value)) {
-    errors.push(`${path}: must be 32 lowercase hexadecimal characters`);
+    fail(errors, "V007", `${path}: must be 32 lowercase hexadecimal characters`);
     return undefined;
   }
   return value;
@@ -85,11 +89,11 @@ function readTag(value: unknown, path: string, errors: string[]): string | undef
 
 function readHostname(value: unknown, path: string, errors: string[]): string | undefined {
   if (value === undefined) {
-    errors.push(`${path}: is required`);
+    fail(errors, "V006", `${path}: is required`);
     return undefined;
   }
   if (typeof value !== "string" || !isHostname(value)) {
-    errors.push(`${path}: must be a lowercase DNS host name`);
+    fail(errors, "V008", `${path}: must be a lowercase DNS host name`);
     return undefined;
   }
   return value;
@@ -106,11 +110,11 @@ function hasForbiddenPathChar(value: string): boolean {
 
 function readSites(value: unknown, errors: string[]): SiteConfig[] | undefined {
   if (value === undefined) {
-    errors.push("sites: is required");
+    fail(errors, "V006", "sites: is required");
     return undefined;
   }
   if (!Array.isArray(value) || value.length === 0) {
-    errors.push("sites: must be a non-empty list");
+    fail(errors, "V009", "sites: must be a non-empty list");
     return undefined;
   }
   const before = errors.length;
@@ -119,13 +123,14 @@ function readSites(value: unknown, errors: string[]): SiteConfig[] | undefined {
   for (const [i, item] of (value as unknown[]).entries()) {
     const path = `sites[${i}]`;
     if (!isRecord(item)) {
-      errors.push(`${path}: must be an object`);
+      fail(errors, "V009", `${path}: must be an object`);
       continue;
     }
     checkKeys(item, ["hostname", "browserAnalyticsTag"], path, errors);
     const hostname = readHostname(item.hostname, `${path}.hostname`, errors);
     if (hostname !== undefined) {
-      if (seen.has(hostname)) errors.push(`${path}.hostname: duplicate of an earlier site`);
+      if (seen.has(hostname))
+        fail(errors, "V010", `${path}.hostname: duplicate of an earlier site`);
       seen.add(hostname);
     }
     const tag =
@@ -149,27 +154,29 @@ function readWatchedPath(
   checkKeys(item, ["site", "path", "label"], path, errors);
   const { site, path: urlPath, label } = item;
   if (site === undefined) {
-    errors.push(`${path}.site: is required`);
+    fail(errors, "V006", `${path}.site: is required`);
   } else if (typeof site !== "string") {
-    errors.push(`${path}.site: must be the host name of a configured site`);
+    fail(errors, "V011", `${path}.site: must be the host name of a configured site`);
   } else if (sites !== undefined && !sites.some((s) => s.hostname === site)) {
-    errors.push(`${path}.site: must be the host name of a configured site`);
+    fail(errors, "V011", `${path}.site: must be the host name of a configured site`);
   }
   if (urlPath === undefined) {
-    errors.push(`${path}.path: is required`);
+    fail(errors, "V006", `${path}.path: is required`);
   } else if (typeof urlPath !== "string" || !urlPath.startsWith("/")) {
-    errors.push(`${path}.path: must be a string starting with "/"`);
+    fail(errors, "V012", `${path}.path: must be a string starting with "/"`);
   } else if (urlPath.length > MAX_PATH_LENGTH) {
-    errors.push(`${path}.path: must be at most ${MAX_PATH_LENGTH} characters`);
+    fail(errors, "V012", `${path}.path: must be at most ${MAX_PATH_LENGTH} characters`);
   } else if (hasForbiddenPathChar(urlPath)) {
-    errors.push(`${path}.path: must not hold "?", "#" or control characters`);
+    fail(errors, "V012", `${path}.path: must not hold "?", "#" or control characters`);
   } else if (urlPath.slice(0, -1).includes("*")) {
-    errors.push(`${path}.path: "*" is allowed only as the last character`);
+    fail(errors, "V012", `${path}.path: "*" is allowed only as the last character`);
   }
   if (label === undefined) {
-    errors.push(`${path}.label: is required`);
+    fail(errors, "V006", `${path}.label: is required`);
   } else if (typeof label !== "string" || label.trim() === "" || label.length > MAX_LABEL_LENGTH) {
-    errors.push(
+    fail(
+      errors,
+      "V013",
       `${path}.label: must be a non-empty string of at most ${MAX_LABEL_LENGTH} characters`,
     );
   }
@@ -184,25 +191,25 @@ function readWatchedPaths(
 ): WatchedPath[] | undefined {
   if (value === undefined) return [];
   if (!Array.isArray(value)) {
-    errors.push("watchedPaths: must be a list");
+    fail(errors, "V009", "watchedPaths: must be a list");
     return undefined;
   }
   const before = errors.length;
   if (value.length > MAX_WATCHED_PATHS) {
-    errors.push(`watchedPaths: must have at most ${MAX_WATCHED_PATHS} entries`);
+    fail(errors, "V014", `watchedPaths: must have at most ${MAX_WATCHED_PATHS} entries`);
   }
   const seen = new Set<string>();
   const watched: WatchedPath[] = [];
   for (const [i, item] of (value as unknown[]).entries()) {
     const path = `watchedPaths[${i}]`;
     if (!isRecord(item)) {
-      errors.push(`${path}: must be an object`);
+      fail(errors, "V009", `${path}: must be an object`);
       continue;
     }
     const read = readWatchedPath(item, path, sites, errors);
     if (read === undefined) continue;
     const key = JSON.stringify([read.site, read.path]);
-    if (seen.has(key)) errors.push(`${path}: duplicate of an earlier entry`);
+    if (seen.has(key)) fail(errors, "V010", `${path}: duplicate of an earlier entry`);
     seen.add(key);
     watched.push(read);
   }
@@ -212,21 +219,21 @@ function readWatchedPaths(
 function readListen(value: unknown, errors: string[]): FileConfig["listen"] | undefined {
   if (value === undefined) return { ...DEFAULT_LISTEN };
   if (!isRecord(value)) {
-    errors.push("listen: must be an object");
+    fail(errors, "V009", "listen: must be an object");
     return undefined;
   }
   const before = errors.length;
   checkKeys(value, ["address", "port"], "listen", errors);
   const { address, port } = value;
   if (address === undefined) {
-    errors.push("listen.address: is required");
+    fail(errors, "V006", "listen.address: is required");
   } else if (typeof address !== "string" || isIP(address) === 0) {
-    errors.push("listen.address: must be an IP address");
+    fail(errors, "V015", "listen.address: must be an IP address");
   }
   if (port === undefined) {
-    errors.push("listen.port: is required");
+    fail(errors, "V006", "listen.port: is required");
   } else if (typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535) {
-    errors.push("listen.port: must be an integer from 1 to 65535");
+    fail(errors, "V016", "listen.port: must be an integer from 1 to 65535");
   }
   if (errors.length !== before || typeof address !== "string" || typeof port !== "number") {
     return undefined;
@@ -237,14 +244,18 @@ function readListen(value: unknown, errors: string[]): FileConfig["listen"] | un
 function readAllowedHosts(value: unknown, errors: string[]): string[] | undefined {
   if (value === undefined) return [...DEFAULT_ALLOWED_HOSTS];
   if (!Array.isArray(value) || value.length === 0) {
-    errors.push("allowedHosts: must be a non-empty list");
+    fail(errors, "V009", "allowedHosts: must be a non-empty list");
     return undefined;
   }
   const before = errors.length;
   const hosts: string[] = [];
   for (const [i, item] of (value as unknown[]).entries()) {
     if (typeof item !== "string" || !(isHostname(item) || isIP(item) !== 0)) {
-      errors.push(`allowedHosts[${i}]: must be a lowercase DNS host name or an IP address`);
+      fail(
+        errors,
+        "V017",
+        `allowedHosts[${i}]: must be a lowercase DNS host name or an IP address`,
+      );
     } else {
       hosts.push(item);
     }
@@ -254,7 +265,7 @@ function readAllowedHosts(value: unknown, errors: string[]): string[] | undefine
 
 function validateFile(raw: unknown, errors: string[]): FileConfig | undefined {
   if (!isRecord(raw)) {
-    errors.push("VIGIA_CONFIG: file content must be a JSON object");
+    fail(errors, "V004", "VIGIA_CONFIG: file content must be a JSON object");
     return undefined;
   }
   const before = errors.length;
@@ -291,38 +302,43 @@ function readConfigFile(
 ): FileConfig | undefined {
   const path = env.VIGIA_CONFIG;
   if (path === undefined) {
-    errors.push("VIGIA_CONFIG: is required");
+    fail(errors, "V001", "VIGIA_CONFIG: is required");
     return undefined;
   }
   if (path.trim() === "") {
-    errors.push("VIGIA_CONFIG: must not be empty");
+    fail(errors, "V002", "VIGIA_CONFIG: must not be empty");
     return undefined;
   }
   let text: string;
   try {
     text = readTextFile(path);
   } catch {
-    errors.push("VIGIA_CONFIG: file cannot be read");
+    fail(errors, "V003", "VIGIA_CONFIG: file cannot be read");
     return undefined;
   }
   let raw: unknown;
   try {
     raw = JSON.parse(text);
   } catch {
-    errors.push("VIGIA_CONFIG: file is not valid JSON");
+    fail(errors, "V004", "VIGIA_CONFIG: file is not valid JSON");
     return undefined;
   }
   return validateFile(raw, errors);
 }
 
-function checkToken(value: string, name: string, errors: string[]): Secret | undefined {
+function checkToken(
+  value: string,
+  name: string,
+  emptyCode: ErrorCode,
+  errors: string[],
+): Secret | undefined {
   const token = value.trim();
   if (token === "") {
-    errors.push(`${name}: must not be empty`);
+    fail(errors, emptyCode, `${name}: must not be empty`);
     return undefined;
   }
   if (!TOKEN_CHARS.test(token)) {
-    errors.push(`${name}: must be printable ASCII without whitespace`);
+    fail(errors, "V022", `${name}: must be printable ASCII without whitespace`);
     return undefined;
   }
   return new Secret(token);
@@ -332,36 +348,36 @@ function readToken(env: Env, readTextFile: ReadTextFile, errors: string[]): Secr
   const direct = env.VIGIA_CF_TOKEN;
   const filePath = env.VIGIA_CF_TOKEN_FILE;
   if (direct !== undefined && filePath !== undefined) {
-    errors.push("VIGIA_CF_TOKEN, VIGIA_CF_TOKEN_FILE: set only one of them");
+    fail(errors, "V020", "VIGIA_CF_TOKEN, VIGIA_CF_TOKEN_FILE: set only one of them");
     return undefined;
   }
-  if (direct !== undefined) return checkToken(direct, "VIGIA_CF_TOKEN", errors);
+  if (direct !== undefined) return checkToken(direct, "VIGIA_CF_TOKEN", "V002", errors);
   if (filePath === undefined) {
-    errors.push("VIGIA_CF_TOKEN, VIGIA_CF_TOKEN_FILE: one of them is required");
+    fail(errors, "V021", "VIGIA_CF_TOKEN, VIGIA_CF_TOKEN_FILE: one of them is required");
     return undefined;
   }
   if (filePath.trim() === "") {
-    errors.push("VIGIA_CF_TOKEN_FILE: must not be empty");
+    fail(errors, "V002", "VIGIA_CF_TOKEN_FILE: must not be empty");
     return undefined;
   }
   let text: string;
   try {
     text = readTextFile(filePath);
   } catch {
-    errors.push("VIGIA_CF_TOKEN_FILE: file cannot be read");
+    fail(errors, "V023", "VIGIA_CF_TOKEN_FILE: file cannot be read");
     return undefined;
   }
-  return checkToken(text, "VIGIA_CF_TOKEN_FILE", errors);
+  return checkToken(text, "VIGIA_CF_TOKEN_FILE", "V024", errors);
 }
 
 function readDataDir(env: Env, errors: string[]): string | undefined {
   const dir = env.VIGIA_DATA;
   if (dir === undefined) {
-    errors.push("VIGIA_DATA: is required");
+    fail(errors, "V001", "VIGIA_DATA: is required");
     return undefined;
   }
   if (dir.trim() === "") {
-    errors.push("VIGIA_DATA: must not be empty");
+    fail(errors, "V002", "VIGIA_DATA: must not be empty");
     return undefined;
   }
   return dir;

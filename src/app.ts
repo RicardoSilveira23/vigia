@@ -11,6 +11,7 @@ import {
   startScheduler,
 } from "./collection";
 import { type Env, loadConfig, type ReadTextFile } from "./config";
+import { errorLine } from "./errors/catalogue";
 import { createHandler, openReadStore, type ReportingStore, startServer } from "./reporting";
 
 export interface AppDeps {
@@ -72,7 +73,7 @@ export function startApp(deps: AppDeps): StartResult {
   } catch {
     reading.close();
     store.close();
-    return { ok: false, errors: ["listen: the address cannot be bound"] };
+    return { ok: false, errors: [errorLine("V040", "listen: the address cannot be bound")] };
   }
   const shown = server.hostname.includes(":") ? `[${server.hostname}]` : server.hostname;
   deps.log(`listening on ${shown}:${server.port}`);
@@ -91,7 +92,10 @@ export function startApp(deps: AppDeps): StartResult {
         deps.log(result.ok ? `${dataset}: ok` : `${dataset}: failed: ${result.reason}`);
       }
     },
-    onError: (error) => deps.log(`run failed (${error instanceof Error ? error.name : "unknown"})`),
+    onError: (error) =>
+      deps.log(
+        errorLine("V051", `run failed (${error instanceof Error ? error.name : "unknown"})`),
+      ),
   });
   return {
     ok: true,
