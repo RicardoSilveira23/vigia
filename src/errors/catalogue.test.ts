@@ -36,6 +36,9 @@ const RANGES: readonly [number, number][] = [
   [400, 499],
 ];
 
+/** R206: V001-V099 settings, V100-V199 store, V200-V299 collection, V300-V399 dashboard, V400-V499 commands. */
+const inRange = (n: number): boolean => RANGES.some(([low, high]) => n >= low && n <= high);
+
 const codes = Object.keys(CATALOGUE) as ErrorCode[];
 
 describe("error catalogue", () => {
@@ -58,19 +61,33 @@ describe("error catalogue", () => {
         expect(field.trim()).not.toBe("");
         expect(field).not.toEndWith(".");
       }
-      const n = Number(code.slice(1));
-      expect(RANGES.some(([low, high]) => n >= low && n <= high)).toBe(true);
+      expect(inRange(Number(code.slice(1)))).toBe(true);
     }
   });
 
-  test("R206: settings and startup codes are V001 to V099, commands V400 to V499", () => {
-    for (const code of codes) {
+  test("R206: the range check refuses V000 and V500 and up", () => {
+    for (const n of [0, 500, 999]) expect(inRange(n)).toBe(false);
+    for (const n of [1, 99, 100, 199, 200, 299, 300, 399, 400, 499]) expect(inRange(n)).toBe(true);
+  });
+
+  test("R206: a file of one area uses only codes of that area's range", () => {
+    // Files that span areas (app.ts, main.ts, backup-command.ts) are not listed.
+    const areas: readonly [(file: string) => boolean, number, number][] = [
+      [(f) => f.startsWith("config/"), 1, 99],
+      [(f) => f === "collection/backup.ts", 100, 199],
+      [(f) => f.startsWith("collection/") && f !== "collection/backup.ts", 200, 299],
+      [(f) => f.startsWith("reporting/"), 300, 399],
+      [(f) => f === "preview.ts" || f.startsWith("errors/"), 400, 499],
+    ];
+    const misplaced: string[] = [];
+    for (const [code, files] of usedCodes()) {
       const n = Number(code.slice(1));
-      if (n < 100) expect(CATALOGUE[code].title.length).toBeGreaterThan(0);
-      expect(n).toBeGreaterThanOrEqual(1);
-      expect(n).toBeLessThan(500);
+      for (const file of files.map((f) => f.replaceAll("\\", "/"))) {
+        const area = areas.find(([matches]) => matches(file));
+        if (area && (n < area[1] || n > area[2])) misplaced.push(`${code} in ${file}`);
+      }
     }
-    expect(codes).toContain("V400");
+    expect(misplaced).toEqual([]);
   });
 
   test("R205: a code is defined once", () => {

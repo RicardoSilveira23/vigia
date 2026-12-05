@@ -15,12 +15,12 @@ export const CATALOGUE = {
   V001: {
     title: "A required setting is missing",
     cause: "Vigia needs this environment variable to start and it is not set",
-    fix: "Set the variable, VIGIA_CONFIG to the configuration file or VIGIA_DATA to the data folder, then restart",
+    fix: "Set the variable, VIGIA_CONFIG to the configuration file or VIGIA_DATA to the data folder, then start Vigia or run the command again",
   },
   V002: {
     title: "An environment setting is empty",
     cause: "The variable is set but holds nothing, so there is nothing to read",
-    fix: "Give the variable its value, a path or for VIGIA_CF_TOKEN the token itself, then restart",
+    fix: "Give the variable its value, a path or for VIGIA_CF_TOKEN the token itself, then start Vigia or run the command again",
   },
   V003: {
     title: "The configuration file cannot be read",
@@ -140,10 +140,80 @@ export const CATALOGUE = {
     cause: "Something outside the datasets' own error handling stopped the run",
     fix: "Check the free space and the permissions of the VIGIA_DATA folder, then wait for the next hourly run; if it repeats, report it",
   },
+  V100: {
+    title: "The data store is not a SQLite database",
+    cause:
+      "The store file in the VIGIA_DATA folder has no SQLite header, so it is another file or is damaged",
+    fix: "Point VIGIA_DATA at the right folder, or move the file away to start a new store, or restore a backup (see Backup in the README)",
+  },
+  V101: {
+    title: "The data store is newer than this program",
+    cause: "A newer version of Vigia wrote the store, and this version cannot read its layout",
+    fix: "Run the newer version of Vigia, or restore a backup made by this version (see Backup in the README)",
+  },
+  V102: {
+    title: "The data store cannot be opened",
+    cause:
+      "The VIGIA_DATA folder cannot be created or written, or the store in it could not be prepared",
+    fix: "Check that nothing but a folder is in the way of the VIGIA_DATA path, that Vigia may write there and that the disk has free space, then restart",
+  },
+  V110: {
+    title: "The backup target is not usable",
+    cause: "The target is empty, is a folder, or sits in a folder that does not exist",
+    fix: "Give a path for a new file inside a folder that exists",
+  },
+  V111: {
+    title: "The backup target is the data store itself",
+    cause: "Writing the copy there would overwrite the live store or a file SQLite keeps beside it",
+    fix: "Give a path outside the VIGIA_DATA folder",
+  },
+  V112: {
+    title: "The backup target already exists",
+    cause: "Vigia does not overwrite a file unless it is told to",
+    fix: "Give a new path, or add --force to replace the file",
+  },
+  V113: {
+    title: "There is no data store to back up",
+    cause: "The VIGIA_DATA folder holds no store file, or VIGIA_DATA points at the wrong folder",
+    fix: "Point VIGIA_DATA at the folder Vigia stores its data in",
+  },
+  V114: {
+    title: "The data store could not be read for the backup",
+    cause:
+      "The store file cannot be read by Vigia (permissions), is locked for longer than the backup waits, or is damaged",
+    fix: "Check that Vigia may read the store file and run the backup again; if it keeps failing, stop Vigia and try once more, or restore an earlier backup (see Backup in the README)",
+  },
+  V115: {
+    title: "The backup could not be written",
+    cause: "The target folder is not writable or has no free space",
+    fix: "Check that the target folder is writable and has free space, then run the backup again",
+  },
   V400: {
-    title: "The explain command was given nothing to read",
-    cause: "explain looks for codes in its arguments, or in standard input for -",
-    fix: "Give it a code, a log line, or - to read a log from standard input",
+    title: "The command line is not used correctly",
+    cause:
+      "The command, an option or the number of arguments is not one Vigia takes, or an argument is missing",
+    fix: "Run the command as its usage line shows",
+  },
+  V401: {
+    title: "The preview port is not available",
+    cause: "Another program already listens on the port the preview asked for",
+    fix: "Set VIGIA_PREVIEW_PORT to another port, or stop the other program",
+  },
+  V402: {
+    title: "The preview scale is not valid",
+    cause: "VIGIA_PREVIEW_SCALE takes a whole number from 1 to 100000",
+    fix: "Set VIGIA_PREVIEW_SCALE to a whole number in that range, or unset it",
+  },
+  V403: {
+    title: "The preview store could not be removed",
+    cause: "A file in the temporary store is still held open, or the system refused the removal",
+    fix: "Remove the vigia-preview-* folder in the system temporary folder by hand; the next preview start also tries to",
+  },
+  V404: {
+    title: "The preview could not start",
+    cause:
+      "The temporary store could not be made or seeded, or the system refused the port (reserved, or below 1024 for a user that is not root)",
+    fix: "Try another VIGIA_PREVIEW_PORT and check that the system temporary folder is writable and has free space, then run the preview again",
   },
 } as const satisfies Record<string, ErrorEntry>;
 
