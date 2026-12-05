@@ -6,13 +6,13 @@ import { join } from "node:path";
 import { html } from "../reporting/escape";
 
 export const CARD_TITLE = "Vigia demo";
-export const CARD_LINE = "Is anyone reading your sites, and is something broken?";
-export const CARD_DESCRIPTION = `${CARD_LINE} A private dashboard for websites behind Cloudflare, shown with made-up data.`;
+export const CARD_LINE = "A private dashboard for websites behind Cloudflare";
+export const CARD_DESCRIPTION = `Is anyone reading your sites, and is something broken? ${CARD_LINE}, shown with made-up data.`;
 export const CARD_ALT =
-  "The Vigia mark and name above the Traffic page of example.com: four figures and a chart of visits per day.";
+  "The Vigia mark and name above its overview of three sites: visits and page views, a site that needs a look, and each site with its trend and change.";
 export const CARD_WIDTH = 1200;
 export const CARD_HEIGHT = 630;
-/** The picture, drawn by `scripts/social-card.ts`. */
+/** The picture, drawn from the seeded overview by `scripts/social-card.ts`. */
 export const CARD_FILE = join(import.meta.dir, "social-card.png");
 /** Where the demo serves it. */
 export const CARD_PATH = "/social-card.png";
