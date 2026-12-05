@@ -17,7 +17,9 @@ export type FailureKind =
   | "rate-limited"
   | "rejected"
   | "invalid-request"
-  | "malformed";
+  | "malformed"
+  /** The answer is well formed but holds nothing for the zone or account tag asked about. Set by limits discovery, never by the client. */
+  | "missing";
 
 /**
  * Why a call failed. `reason` is built from fixed words, HTTP statuses, error codes and response

@@ -1,3 +1,4 @@
+import { coded } from "../errors/reason";
 import type { DatasetContext, DatasetResult } from "./datasets";
 import { describeFailure, oldestHour, refusal, usable } from "./limits-access";
 import { array, count, object, type Shape, string } from "./shape";
@@ -141,12 +142,16 @@ async function ask<G>(
     },
     shape,
   });
-  if (!result.ok) return { ok: false, reason: describeFailure(label, result.failure) };
+  if (!result.ok) return { ok: false, reason: describeFailure(label, result.failure, "zone") };
   const groups = result.data.viewer.zones[0]?.t;
-  if (groups === undefined) return { ok: false, reason: `${label}: data.viewer.zones[0]: missing` };
+  if (groups === undefined)
+    return { ok: false, reason: coded("V209", `${label}: data.viewer.zones[0]: missing`) };
   // A full page may have been cut short: never treat it as data.
   if (groups.length >= QUERY_LIMIT) {
-    return { ok: false, reason: `${label}: the answer reached the limit of ${QUERY_LIMIT} groups` };
+    return {
+      ok: false,
+      reason: coded("V210", `${label}: the answer reached the limit of ${QUERY_LIMIT} groups`),
+    };
   }
   return { ok: true, groups };
 }
@@ -230,7 +235,7 @@ const QUERY_FIELDS: readonly (readonly string[])[] = [
 async function run(ctx: DatasetContext): Promise<DatasetResult> {
   const found = await ctx.zoneLimits();
   if (!found.ok) {
-    return { ok: false, reason: describeFailure("limits discovery", found.failure) };
+    return { ok: false, reason: describeFailure("limits discovery", found.failure, "zone") };
   }
   const limits = found.limits;
   for (const fields of QUERY_FIELDS) {
@@ -239,7 +244,7 @@ async function run(ctx: DatasetContext): Promise<DatasetResult> {
   }
   const oldest = oldestHour(limits, DATASET, ctx.now);
   if (oldest === undefined)
-    return { ok: false, reason: `${DATASET} cannot be queried: no history` };
+    return { ok: false, reason: coded("V214", `${DATASET} cannot be queried: no history`) };
   const sites = ctx.config.sites.map((s) => s.hostname);
   const end = floorHour(ctx.now);
   const plan = planWindow({
@@ -249,7 +254,10 @@ async function run(ctx: DatasetContext): Promise<DatasetResult> {
     existing: ctx.store.existingHourly(oldest, end),
   });
   if (plan.chunks.length === 0) {
-    return { ok: false, reason: "nothing to fetch: the reachable history holds no completed hour" };
+    return {
+      ok: false,
+      reason: coded("V213", "nothing to fetch: the reachable history holds no completed hour"),
+    };
   }
 
   for (const chunk of plan.chunks) {

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { isPlanRefusal } from "../collection/limits";
-import { NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
+import { isUnavailable, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
 import { type CheckId, type RangeFigures, rateChecks } from "./checks";
 import { NOT_DUE_NOTE } from "./errors";
 import { healthCards } from "./health";
@@ -307,6 +307,23 @@ describe("the served Health tab", () => {
     }
     expect(isPlanRefusal("limits discovery: timeout")).toBe(false);
     expect(isPlanRefusal(null)).toBe(false);
+  });
+
+  test("R217: plan refusals and unavailable notes are read with a leading code and without one", () => {
+    const now = fx.clock.now();
+    const withCode = refusedReason("disabled", now);
+    expect(withCode).toMatch(/^V214 /);
+    const legacy = withCode.replace(/^V\d{3} /, "");
+    expect(legacy).not.toMatch(/^V\d{3}/);
+    expect(isPlanRefusal(withCode)).toBe(true);
+    expect(isPlanRefusal(legacy)).toBe(true);
+    expect(isPlanRefusal("V200 limits discovery: no answer within 30 s")).toBe(false);
+    expect(isPlanRefusal("limits discovery: no answer within 30 s")).toBe(false);
+    const note = "example.com: unavailable (no plan)";
+    for (const reason of [note, `V205 ${note}`, `x; ${note}`, `V205 x; ${note}`]) {
+      expect(isUnavailable(reason, "example.com")).toBe(true);
+      expect(isUnavailable(reason, "blog.example.com")).toBe(false);
+    }
   });
 });
 

@@ -188,6 +188,109 @@ export const CATALOGUE = {
     cause: "The target folder is not writable or has no free space",
     fix: "Check that the target folder is writable and has free space, then run the backup again",
   },
+  V200: {
+    title: "Cloudflare did not answer in time",
+    cause:
+      "No answer arrived within the time Vigia waits for one, so the network or Cloudflare is slow",
+    fix: "Nothing to do if the next hourly run succeeds; if it repeats, check that this machine can reach api.cloudflare.com and look at Cloudflare's status page",
+  },
+  V201: {
+    title: "Cloudflare could not be reached",
+    cause:
+      "The request failed before an answer arrived: no network, a failed DNS lookup or a refused connection",
+    fix: "Check that this machine or container can reach api.cloudflare.com over HTTPS; the next hourly run tries again",
+  },
+  V202: {
+    title: "Cloudflare answered with a server error",
+    cause:
+      "Cloudflare's API failed on its side (an HTTP 5xx status) and kept failing after the retries",
+    fix: "Nothing to do on this side; look at Cloudflare's status page, the next hourly run tries again",
+  },
+  V203: {
+    title: "Cloudflare refused the token",
+    cause:
+      "Cloudflare answered HTTP 401 or 403: the token is not valid, has expired, was revoked or deleted, or may not make this request",
+    fix: "Check that the token is listed as active and has not expired on the API Tokens page of the Cloudflare dashboard (My Profile > API Tokens, or Manage Account > API Tokens); if not, roll it or create a new one with the permissions in the README, set VIGIA_CF_TOKEN or the file named by VIGIA_CF_TOKEN_FILE to the new token and restart Vigia",
+  },
+  V204: {
+    title: "Cloudflare reports missing access to a zone dataset",
+    cause:
+      "The token lacks the permission this dataset needs, or does not cover the site's zone, or the plan does not include the dataset",
+    fix: "Make sure the token has the permission Zone > Analytics > Read for the site's zone: create a token on the API Tokens page of the Cloudflare dashboard (My Profile > API Tokens, or Manage Account > API Tokens, then Create Token), set VIGIA_CF_TOKEN or the file named by VIGIA_CF_TOKEN_FILE to it and restart Vigia; if the token already has it, the plan may not include the dataset and the data cannot be collected",
+  },
+  V205: {
+    title: "Cloudflare reports missing access to a browser analytics dataset",
+    cause:
+      "The token lacks the permission this dataset needs, or does not cover the account, or the plan does not include the dataset",
+    fix: "Make sure the token has the permission Account > Account Analytics > Read for the account: create a token on the API Tokens page of the Cloudflare dashboard (My Profile > API Tokens, or Manage Account > API Tokens, then Create Token), set VIGIA_CF_TOKEN or the file named by VIGIA_CF_TOKEN_FILE to it and restart Vigia; if the token already has it, the plan may not include the dataset and the data cannot be collected",
+  },
+  V206: {
+    title: "Cloudflare limited the rate of queries",
+    cause: "Cloudflare answered HTTP 429 or said the query budget is spent",
+    fix: "Nothing to do; the next hourly run tries again, and a repeat means other programs use the same Cloudflare account's budget",
+  },
+  V207: {
+    title: "Cloudflare rejected the query",
+    cause:
+      "Cloudflare answered with an error for this query, or with an HTTP status Vigia does not expect",
+    fix: "Wait for the next hourly run; if it repeats, report it, as Cloudflare may have changed the dataset",
+  },
+  V208: {
+    title: "The query could not be built",
+    cause: "A value in the query cannot be written as JSON, which is a fault in Vigia",
+    fix: "Report it; the next hourly run tries again",
+  },
+  V209: {
+    title: "Cloudflare's answer does not have the expected shape",
+    cause:
+      "The answer is not JSON, or lacks a field Vigia needs, or a field holds a value of another kind",
+    fix: "Wait for the next hourly run; if it repeats, report it, as Cloudflare may have changed the dataset",
+  },
+  V210: {
+    title: "An answer reached the limit of groups",
+    cause:
+      "A query that returns at most a fixed number of groups got that many, so groups may be missing",
+    fix: "Nothing is stored from this answer; if it repeats, report it, as the query needs a smaller period",
+  },
+  V211: {
+    title: "An answer holds a group outside the days asked for",
+    cause: "A group is dated before the first day asked for or is not a valid date",
+    fix: "Nothing is stored from this answer; wait for the next hourly run, and if it repeats, report it",
+  },
+  V212: {
+    title: "An answer holds the same day twice",
+    cause: "Two groups carry the same date where there must be one per day",
+    fix: "Nothing is stored from this answer; wait for the next hourly run, and if it repeats, report it",
+  },
+  V213: {
+    title: "There is nothing to fetch yet",
+    cause: "Every day or hour Cloudflare still serves is already stored, or has not ended yet",
+    fix: "Nothing to do; the next run fetches what has become complete",
+  },
+  V214: {
+    title: "The plan does not provide the dataset",
+    cause:
+      "Cloudflare reports the dataset or a field of it as disabled, absent or without history for this plan",
+    fix: "Nothing to fix in Vigia; the dashboard shows the data as unavailable, and a plan that includes the dataset would make it appear",
+  },
+  V215: {
+    title: "The limits Cloudflare reports do not allow the query",
+    cause:
+      "The query would ask for too many fields, too old data or too long a period, or the limits answer could not be used",
+    fix: "Wait for the next hourly run, which reads the limits again; if it repeats, report it",
+  },
+  V216: {
+    title: "Cloudflare found no zone or account for the tag",
+    cause:
+      "The answer holds no zone or account for the tag, so it is wrong or the token cannot see it",
+    fix: "Check zoneTag and accountTag in the configuration file against the Cloudflare dashboard, and that the token covers that zone and account",
+  },
+  V217: {
+    title: "A dataset stopped unexpectedly",
+    cause:
+      "Something the dataset does not handle failed during its run, or a watched path has a star that configuration checks should have refused",
+    fix: "Wait for the next hourly run; if it repeats, report it",
+  },
   V400: {
     title: "The command line is not used correctly",
     cause:

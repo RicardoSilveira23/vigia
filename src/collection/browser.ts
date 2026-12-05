@@ -1,3 +1,5 @@
+import type { ErrorCode } from "../errors/catalogue";
+import { coded, splitCode, withoutCode } from "../errors/reason";
 import { interval } from "./daily";
 import {
   capBreakdown,
@@ -279,18 +281,22 @@ async function askAccount<G>(
     const unavailable = failure.status === undefined && failure.kind === "unauthorised";
     return {
       ok: false,
-      reason: describeFailure(label, failure),
+      reason: describeFailure(label, failure, "account"),
       kind: unavailable ? "unavailable" : "failed",
     };
   }
   const groups = result.data.viewer.accounts[0]?.t;
   if (groups === undefined) {
-    return { ok: false, reason: `${label}: data.viewer.accounts[0]: missing`, kind: "failed" };
+    return {
+      ok: false,
+      reason: coded("V209", `${label}: data.viewer.accounts[0]: missing`),
+      kind: "failed",
+    };
   }
   if (groups.length > limit || (fullIsTruncated && groups.length >= limit)) {
     return {
       ok: false,
-      reason: `${label}: the answer reached the limit of ${limit} groups`,
+      reason: coded("V210", `${label}: the answer reached the limit of ${limit} groups`),
       kind: "failed",
     };
   }
@@ -392,7 +398,7 @@ async function totalsFor(
       if (!inSpan(day, span)) {
         const failed: Failed = {
           ok: false,
-          reason: "browser totals: a group lies outside the days asked for",
+          reason: coded("V211", "browser totals: a group lies outside the days asked for"),
           kind: "failed",
         };
         cache.failure = failed;
@@ -544,7 +550,7 @@ async function breakdownOfSite(
         if (g.dimensions.date !== day) {
           return {
             ok: false,
-            reason: `${b.breakdown}: a group lies outside the days asked for`,
+            reason: coded("V211", `${b.breakdown}: a group lies outside the days asked for`),
             kind: "failed",
           };
         }
@@ -636,7 +642,7 @@ async function fetchPart(
     if (!inSpan(day, span)) {
       return {
         ok: false,
-        reason: "browser vitals: a group lies outside the days asked for",
+        reason: coded("V211", "browser vitals: a group lies outside the days asked for"),
         kind: "failed",
       };
     }
@@ -677,7 +683,7 @@ async function vitalsOfSite(
         if (answer.kind === "unavailable") {
           refused.add(part);
           const labels = part.metrics.map((m) => m.label).join(", ");
-          notes.push(`${site}: ${labels} unavailable (${answer.reason})`);
+          notes.push(`${site}: ${labels} unavailable (${withoutCode(answer.reason)})`);
           continue;
         }
         return answer as SiteResult<BrowserVitalsRow>;
@@ -685,7 +691,11 @@ async function vitalsOfSite(
       answers.push({ part, days: answer.days });
     }
     if (answers.length === 0) {
-      return { ok: false, reason: `browser vitals: ${notes.join("; ")}`, kind: "unavailable" };
+      return {
+        ok: false,
+        reason: coded("V205", `browser vitals: ${notes.join("; ")}`),
+        kind: "unavailable",
+      };
     }
     for (const chunk of batch) {
       const day = dayIso(chunk.start);
@@ -776,7 +786,7 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
 
     const found = await ctx.accountLimits();
     if (!found.ok) {
-      return { ok: false, reason: describeFailure("limits discovery", found.failure) };
+      return { ok: false, reason: describeFailure("limits discovery", found.failure, "account") };
     }
     const limits = found.limits;
     // R13: a dataset or field that is unavailable is skipped, with the reason in the run log.
@@ -789,7 +799,10 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
     for (const source of picked.sources) {
       const own = oldestHour(limits, source.dataset, ctx.now);
       if (own === undefined) {
-        return { ok: false, reason: `${source.dataset} cannot be queried: no history` };
+        return {
+          ok: false,
+          reason: coded("V214", `${source.dataset} cannot be queried: no history`),
+        };
       }
       if (oldest === undefined || own.getTime() > oldest.getTime()) oldest = own;
       const allowed = Math.floor(
@@ -797,8 +810,9 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
       );
       batchDays = Math.min(batchDays, allowed);
     }
-    if (oldest === undefined) return { ok: false, reason: "nothing can be queried" };
-    if (batchDays < 1) return { ok: false, reason: "no dataset allows a query of one whole day" };
+    if (oldest === undefined) return { ok: false, reason: coded("V215", "nothing can be queried") };
+    if (batchDays < 1)
+      return { ok: false, reason: coded("V215", "no dataset allows a query of one whole day") };
     const existing = ctx.store.existingDays(
       kind.marker,
       oldest,
@@ -815,7 +829,7 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
     if (jobs.every((job) => job.chunks.length === 0)) {
       return {
         ok: false,
-        reason: "nothing to fetch: the reachable history holds no completed day",
+        reason: coded("V213", "nothing to fetch: the reachable history holds no completed day"),
       };
     }
     for (const job of jobs) {
@@ -847,7 +861,7 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
       if (!fetched.ok) {
         if (fetched.kind !== "unavailable") return { ok: false, reason: fetched.reason };
         // R13: this site is skipped and the others still count.
-        notes.push(`${job.site}: unavailable (${fetched.reason})`);
+        notes.push(`${job.site}: unavailable (${withoutCode(fetched.reason)})`);
         continue;
       }
       rows.push(...fetched.rows);
@@ -921,6 +935,7 @@ function pickVitals(limits: Limits, now: Date): Picked {
   const fieldsOf = new Map<string, string[]>();
   const notes: string[] = [];
   const reasons: string[] = [];
+  let code: ErrorCode | undefined;
   for (const m of METRICS) {
     const sampling =
       m.source === VITALS_SOURCE ||
@@ -929,14 +944,17 @@ function pickVitals(limits: Limits, now: Date): Picked {
     const fields = [...base, `quantiles_${m.name}`];
     const unusable = usable(limits, m.source, fields, now);
     if (unusable !== undefined) {
-      reasons.push(`${m.label}: ${unusable}`);
-      notes.push(`${m.label} unavailable: ${unusable}`);
+      // A plan refusal outranks another reason, so the stored code agrees with `isPlanRefusal`.
+      const own = splitCode(unusable).code;
+      if (code !== "V214") code = own ?? code;
+      reasons.push(`${m.label}: ${withoutCode(unusable)}`);
+      notes.push(`${m.label} unavailable: ${withoutCode(unusable)}`);
       continue;
     }
     fieldsOf.set(m.source, [...new Set([...(fieldsOf.get(m.source) ?? []), ...fields])]);
   }
   const sources = [...fieldsOf].map(([dataset, fields]) => ({ dataset, fields }));
-  if (sources.length === 0) return { ok: false, reason: reasons.join("; ") };
+  if (sources.length === 0) return { ok: false, reason: coded(code ?? "V214", reasons.join("; ")) };
   return { ok: true, sources, notes };
 }
 

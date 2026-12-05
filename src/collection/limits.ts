@@ -169,7 +169,7 @@ export async function discoverLimits(
     settings === undefined
       ? {
           ok: false,
-          failure: { kind: "malformed", reason: "data.viewer: missing", attempts: 1 },
+          failure: { kind: "missing", reason: "data.viewer: missing", attempts: 1 },
         }
       : { ok: true, limits: toLimits(settings) };
   return {

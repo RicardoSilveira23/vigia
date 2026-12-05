@@ -342,6 +342,7 @@ describe("unavailable fields and malformed answers", () => {
     const outcomes = await run([dataset("daily_paths_404")]);
     expect(outcomes[0]?.result.ok).toBe(false);
     expect(store.readDaily().rows).toEqual([]);
+    expect(store.readRunLog()[0]?.reason).toStartWith("V210 ");
     expect(store.readRunLog()[0]?.reason).toContain("limit of 100");
   });
 

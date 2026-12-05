@@ -197,6 +197,7 @@ describe("hourly totals", () => {
     const outcomes = await run();
     expect(store.readHourly()).toEqual([]);
     expect(outcomes[0]?.result.ok).toBe(false);
+    expect(store.readRunLog()[0]?.reason).toStartWith("V210 ");
     expect(store.readRunLog()[0]?.reason).toContain("10000");
   });
 });
@@ -222,7 +223,7 @@ describe("run log", () => {
     ]);
     expect(log[0]?.reason).toBeNull();
     expect(log[1]?.reason).toBe("no good");
-    expect(log[2]?.reason).toBe("unexpected error (Error)");
+    expect(log[2]?.reason).toBe("V217 unexpected error (Error)");
     for (const entry of log) {
       expect(Number.isNaN(Date.parse(entry.startedAt))).toBe(false);
       expect(Date.parse(entry.endedAt)).toBeGreaterThanOrEqual(Date.parse(entry.startedAt));
@@ -283,7 +284,7 @@ describe("window and limits", () => {
     await run();
     const log = store.readRunLog();
     expect(log[0]?.outcome).toBe("failed");
-    expect(log[0]?.reason).toContain("nothing to fetch");
+    expect(log[0]?.reason).toStartWith("V213 nothing to fetch");
   });
 
   test("R21: stored rows of an older day are never changed, only missing hours are added", async () => {

@@ -1,4 +1,5 @@
 import type { Config } from "../config";
+import { coded } from "../errors/reason";
 import { BROWSER_DATASETS } from "./browser";
 import type { AnalyticsClient } from "./client";
 import type { Clock } from "./clock";
@@ -85,7 +86,7 @@ export async function runDatasets(
     } catch (error) {
       // Only the error's kind is kept: its message is not ours to pass on.
       const kind = error instanceof Error ? error.name : "unknown";
-      result = { ok: false, reason: `unexpected error (${kind})` };
+      result = { ok: false, reason: coded("V217", `unexpected error (${kind})`) };
     }
     const endedAt = deps.clock.now();
     deps.store.logRun({

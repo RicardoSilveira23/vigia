@@ -118,6 +118,21 @@ own values. Settings come from the environment:
 A missing or invalid setting stops the program with a non-zero exit code and a message that names
 the setting, never its value.
 
+### API token
+
+Vigia only reads, so the token needs two read permissions and no other:
+
+- **Zone > Analytics > Read**, on the zone of your sites: the traffic, security and path data.
+- **Account > Account Analytics > Read**, on the account: the browser analytics (referrers, page
+  speed). Without it those views are missing, and while `browserAnalyticsTag` is set on a site the
+  hourly limits discovery for the account fails every run with V205 or V203 on the status page. Leaving
+  `browserAnalyticsTag` unset avoids that.
+
+Create the token in the Cloudflare dashboard under My Profile > API Tokens, or Manage Account >
+API Tokens, with Create Token and a custom token. A dataset the plan does not include stays
+unavailable whatever the token allows. When the token is refused or lacks a permission, the log
+line carries a code: `bun run explain <code>` says what to do.
+
 ## Security
 
 The application has no login. It must sit behind an authenticating reverse proxy whenever other

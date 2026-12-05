@@ -3,6 +3,7 @@
 import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
+import { splitCode } from "../errors/reason";
 import { dueEnd } from "./due";
 import type { ResolvedRange } from "./range";
 import type { BreakdownSpec, ReportingStore } from "./read-store";
@@ -34,7 +35,8 @@ export const NO_PRECEDING = "no preceding range";
 export function isUnavailable(reason: string | null, site: string): boolean {
   if (reason === null) return false;
   const note = `${site}: unavailable (`;
-  return reason.startsWith(note) || reason.includes(`; ${note}`);
+  const text = splitCode(reason).text;
+  return text.startsWith(note) || text.includes(`; ${note}`);
 }
 
 /**

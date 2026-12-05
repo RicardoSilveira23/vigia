@@ -251,6 +251,49 @@ describe("status page", () => {
     expect(body).not.toContain("Not up to date");
   });
 
+  test("R217: the status page folds a plan refusal alike with a code and without one", async () => {
+    for (const reason of [
+      "V214 daily_paths cannot be queried: disabled",
+      "daily_paths cannot be queried: disabled",
+    ]) {
+      fx.close();
+      fx = fixture();
+      storeWholeHours();
+      for (let i = 0; i < 3; i++) {
+        fx.run({ dataset: "hourly_totals" });
+        fx.run({ dataset: "daily_paths", outcome: "failed", reason });
+      }
+      const handler = fx.handler({
+        sites: ["example.com"],
+        datasets: ["hourly_totals", "daily_paths"],
+      });
+      const body = await handler(request("/status")).text();
+      expect(body).toContain("Collecting normally</h1>");
+      expect(body).toContain("The Cloudflare plan does not provide pages.");
+      expect(body).not.toContain("Recent failures");
+    }
+  });
+
+  test("R217: a failure that is not a plan refusal is listed alike with a code and without one", async () => {
+    for (const reason of [
+      "V200 limits discovery: no answer within 30 s",
+      "limits discovery: no answer within 30 s",
+    ]) {
+      fx.close();
+      fx = fixture();
+      storeWholeHours();
+      fx.run({ dataset: "hourly_totals" });
+      fx.run({ dataset: "daily_paths", outcome: "failed", reason });
+      const handler = fx.handler({
+        sites: ["example.com"],
+        datasets: ["hourly_totals", "daily_paths"],
+      });
+      const body = await handler(request("/status")).text();
+      expect(body).toContain("Recent failures");
+      expect(body).toContain(reason);
+    }
+  });
+
   test("R130: a browser kind the plan refuses on every run is folded, not a failure, and named in the notice", async () => {
     storeWholeHours();
     for (let i = 0; i < 3; i++) {
