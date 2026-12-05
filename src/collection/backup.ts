@@ -10,6 +10,7 @@ import {
   unlinkSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import { errorLine } from "../errors/catalogue";
 import { STORE_FILE } from "./store";
 
 export type BackupResult = { readonly ok: true } | { readonly ok: false; readonly error: string };
@@ -72,14 +73,14 @@ export function backupStore(
   fs: BackupFs = SYSTEM_FS,
 ): BackupResult {
   if (target === "" || target.includes("\0")) {
-    return { ok: false, error: "target path: is empty or invalid" };
+    return { ok: false, error: errorLine("V110", "target path: is empty or invalid") };
   }
   const targetPath = resolve(target);
   const directory = dirname(targetPath);
   try {
     if (!statSync(directory).isDirectory()) throw new Error("not a directory");
   } catch {
-    return { ok: false, error: "target path: the directory does not exist" };
+    return { ok: false, error: errorLine("V110", "target path: the directory does not exist") };
   }
   const sourcePath = join(dataDir, STORE_FILE);
   const resolvedTarget = join(realpathSync(directory), basename(targetPath));
@@ -94,21 +95,21 @@ export function backupStore(
       samePath(resolvedTarget, `${resolvedSource}${suffix}`) ||
       samePath(targetPath, `${resolve(sourcePath)}${suffix}`)
     ) {
-      return { ok: false, error: "target path: is the data store itself" };
+      return { ok: false, error: errorLine("V111", "target path: is the data store itself") };
     }
   }
   try {
     if (statSync(targetPath).isDirectory()) {
-      return { ok: false, error: "target path: is a directory" };
+      return { ok: false, error: errorLine("V110", "target path: is a directory") };
     }
   } catch {
     // Does not exist: fine.
   }
   if (existsSync(targetPath) && !options.force) {
-    return { ok: false, error: "target path: the file exists (use --force to replace it)" };
+    return { ok: false, error: errorLine("V112", "target path: the file exists") };
   }
   if (!existsSync(sourcePath)) {
-    return { ok: false, error: "VIGIA_DATA: the data store does not exist" };
+    return { ok: false, error: errorLine("V113", "VIGIA_DATA: the data store does not exist") };
   }
 
   const temp = join(directory, `.${basename(targetPath)}.${crypto.randomUUID()}.tmp`);
@@ -126,7 +127,10 @@ export function backupStore(
       source.exec("PRAGMA busy_timeout = 5000");
       source.query("SELECT count(*) FROM sqlite_master").get();
     } catch {
-      return { ok: false, error: "VIGIA_DATA: the data store could not be read" };
+      return {
+        ok: false,
+        error: errorLine("V114", "VIGIA_DATA: the data store could not be read"),
+      };
     }
     try {
       source.query("VACUUM INTO ?").run(temp);
@@ -135,8 +139,8 @@ export function backupStore(
       return {
         ok: false,
         error: STORE_READ_CODES.has(code)
-          ? "VIGIA_DATA: the data store could not be read"
-          : "target path: the backup could not be written (is the directory writable?)",
+          ? errorLine("V114", "VIGIA_DATA: the data store could not be read")
+          : errorLine("V115", "target path: the backup could not be written"),
       };
     }
     source.close();
@@ -148,8 +152,8 @@ export function backupStore(
       return {
         ok: false,
         error: exists
-          ? "target path: the file exists (use --force to replace it)"
-          : "target path: the backup could not be written (is the directory writable?)",
+          ? errorLine("V112", "target path: the file exists")
+          : errorLine("V115", "target path: the backup could not be written"),
       };
     }
     return { ok: true };

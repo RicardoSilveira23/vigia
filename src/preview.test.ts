@@ -12,7 +12,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PreviewPortError, previewPort, startPreview } from "./preview";
+import { CATALOGUE } from "./errors/catalogue";
+import {
+  PreviewPortError,
+  PreviewScaleError,
+  previewPort,
+  previewScale,
+  startPreview,
+} from "./preview";
 
 const roots: string[] = [];
 function newRoot(): string {
@@ -141,5 +148,56 @@ describe("the preview command", () => {
     for (const bad of ["", "0", "65536", "-1", "80.5", "abc", "1e3", "0x50", " 80", "+80"]) {
       expect(previewPort(bad)).toBe(4173);
     }
+  });
+});
+
+describe("preview error lines", () => {
+  test("R204: the port and scale errors start with their code and read as R211", () => {
+    expect(new PreviewPortError().message).toBe(
+      `V401 VIGIA_PREVIEW_PORT: the preview port is not available. Why: ${CATALOGUE.V401.cause}. Fix: ${CATALOGUE.V401.fix}.`,
+    );
+    let scale: unknown;
+    try {
+      previewScale("0");
+    } catch (error) {
+      scale = error;
+    }
+    expect(scale).toBeInstanceOf(PreviewScaleError);
+    expect((scale as Error).message).toStartWith(
+      "V402 VIGIA_PREVIEW_SCALE: must be a whole number from 1 to 100000. Why: ",
+    );
+    expect((scale as Error).message).toContain(`Fix: ${CATALOGUE.V402.fix}.`);
+  });
+
+  test("R204: the V404 line names what is concerned and holds no value", async () => {
+    const proc = Bun.spawn([process.execPath, join(import.meta.dir, "preview.ts")], {
+      env: {
+        ...process.env,
+        VIGIA_PREVIEW_PORT: "47391",
+        TMPDIR: join(import.meta.dir, "no-such-folder"),
+        TEMP: join(import.meta.dir, "no-such-folder"),
+        TMP: join(import.meta.dir, "no-such-folder"),
+      },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    expect(code).toBe(1);
+    expect(stderr.trim()).toBe(
+      `V404 preview: could not start. Why: ${CATALOGUE.V404.cause}. Fix: ${CATALOGUE.V404.fix}.`,
+    );
+    expect(stderr).not.toContain("no-such-folder");
+  });
+
+  test("R211: the preview program prints a V4xx line for a bad scale and exits 1", async () => {
+    const proc = Bun.spawn([process.execPath, join(import.meta.dir, "preview.ts")], {
+      env: { ...process.env, VIGIA_PREVIEW_SCALE: "0" },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const [stderr, code] = await Promise.all([new Response(proc.stderr).text(), proc.exited]);
+    expect(code).toBe(1);
+    expect(stderr).toStartWith("V402 ");
+    expect(stderr).not.toContain("vigia-preview-");
   });
 });

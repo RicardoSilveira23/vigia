@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATASETS } from "./collection";
 import { openStore } from "./collection/store";
+import { errorLine } from "./errors/catalogue";
 import { PREVIEW_DAYS, PREVIEW_SITES, PREVIEW_WATCHED, seedPreview } from "./preview-seed";
 import { createHandler, openReadStore, startServer } from "./reporting";
 
@@ -34,7 +35,7 @@ export const MAX_PREVIEW_SCALE = 100_000;
 /** The setting does not hold a whole number from 1 to `MAX_PREVIEW_SCALE`. */
 export class PreviewScaleError extends Error {
   constructor() {
-    super("VIGIA_PREVIEW_SCALE must be a whole number from 1 to 100000");
+    super(errorLine("V402", "VIGIA_PREVIEW_SCALE: must be a whole number from 1 to 100000"));
   }
 }
 
@@ -137,7 +138,7 @@ export interface Preview {
 /** The port is already in use (EADDRINUSE). */
 export class PreviewPortError extends Error {
   constructor() {
-    super("the preview port is not available: set VIGIA_PREVIEW_PORT to another port");
+    super(errorLine("V401", "VIGIA_PREVIEW_PORT: the preview port is not available"));
   }
 }
 
@@ -161,7 +162,7 @@ export async function startPreview(options: {
         await server?.stop();
         reading?.close();
       } finally {
-        if (!remove(dir)) console.error(`preview: could not remove ${dir}; remove it by hand`);
+        if (!remove(dir)) console.error(errorLine("V403", "preview store: could not be removed"));
       }
     })();
     return stopped;
@@ -218,7 +219,7 @@ async function main(): Promise<void> {
     console.error(
       error instanceof PreviewPortError || error instanceof PreviewScaleError
         ? error.message
-        : `preview: could not start: ${error instanceof Error ? error.message : "unknown error"}`,
+        : errorLine("V404", "preview: could not start"),
     );
     process.exit(1);
   }

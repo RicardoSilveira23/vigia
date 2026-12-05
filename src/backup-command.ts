@@ -23,7 +23,7 @@ export function runCommand(args: readonly string[], env: Env, io: BackupIo): num
   if (command === undefined) return undefined;
   if (command === "explain") return runExplain(rest, io);
   if (command !== "backup") {
-    io.err(`unknown command\n${USAGE}\n${EXPLAIN_USAGE}`);
+    io.err(errorLine("V400", `unknown command (${USAGE}; ${EXPLAIN_USAGE})`));
     return 2;
   }
   return runBackup(rest, env, io);
@@ -37,21 +37,25 @@ export function runBackup(args: readonly string[], env: Env, io: BackupIo): numb
   const force = args.includes("--force");
   const rest = args.filter((a) => a !== "--force");
   if (rest.some((a) => a.startsWith("--"))) {
-    io.err(`unknown option\n${USAGE}`);
+    io.err(errorLine("V400", `unknown option (${USAGE})`));
     return 2;
   }
   if (rest.length > 1) {
-    io.err(`too many arguments\n${USAGE}`);
+    io.err(errorLine("V400", `too many arguments (${USAGE})`));
     return 2;
   }
   const target = rest[0];
   if (target === undefined) {
-    io.err(`target path: is required\n${USAGE}`);
+    io.err(errorLine("V400", `target path: is required (${USAGE})`));
     return 2;
   }
   const dataDir = env.VIGIA_DATA;
-  if (dataDir === undefined || dataDir.trim() === "") {
-    io.err("VIGIA_DATA: is required");
+  if (dataDir === undefined) {
+    io.err(errorLine("V001", "VIGIA_DATA: is required"));
+    return 1;
+  }
+  if (dataDir.trim() === "") {
+    io.err(errorLine("V002", "VIGIA_DATA: must not be empty"));
     return 1;
   }
   const result = backupStore(dataDir, target, { force });

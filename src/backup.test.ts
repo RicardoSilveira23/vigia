@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { runBackup, runCommand } from "./backup-command";
 import { backupStore, removeTempFiles } from "./collection/backup";
 import { openStore, STORE_FILE } from "./collection/store";
+import { CATALOGUE, type ErrorCode } from "./errors/catalogue";
 
 const MAIN = join(import.meta.dir, "main.ts");
 const WRITER = join(import.meta.dir, "collection", "backup-writer.fixture.ts");
@@ -293,6 +294,115 @@ describe("backup command", () => {
     expect(runCommand(["--force"], {}, io)).toBe(2);
     expect(messages[0]).toContain("usage:");
     expect(runCommand([], {}, io)).toBeUndefined();
+  });
+});
+
+describe("backup and command error lines", () => {
+  const line = (code: ErrorCode, what: string) =>
+    `${code} ${what}. Why: ${CATALOGUE[code].cause}. Fix: ${CATALOGUE[code].fix}.`;
+
+  test("R204: each backup failure starts with its code and reads as R211", () => {
+    seed(1);
+    const target = join(dir, "copy.sqlite");
+    const fail = (path: string, options = { force: false }, source = data) => {
+      const result = backupStore(source, path, options);
+      if (result.ok) throw new Error("expected a failure");
+      return result.error;
+    };
+    expect(fail("")).toBe(line("V110", "target path: is empty or invalid"));
+    expect(fail(join(dir, "nope", "x"))).toBe(
+      line("V110", "target path: the directory does not exist"),
+    );
+    mkdirSync(join(dir, "sub"));
+    expect(fail(join(dir, "sub"))).toBe(line("V110", "target path: is a directory"));
+    expect(fail(join(data, STORE_FILE))).toBe(
+      line("V111", "target path: is the data store itself"),
+    );
+    writeFileSync(target, "mine");
+    expect(fail(target)).toBe(line("V112", "target path: the file exists"));
+    expect(fail(join(dir, "x.sqlite"), { force: false }, join(dir, "empty"))).toBe(
+      line("V113", "VIGIA_DATA: the data store does not exist"),
+    );
+    const broken = join(dir, "broken");
+    mkdirSync(broken);
+    writeFileSync(join(broken, STORE_FILE), "this is not a database, just text padding".repeat(40));
+    expect(fail(join(dir, "y.sqlite"), { force: false }, broken)).toBe(
+      line("V114", "VIGIA_DATA: the data store could not be read"),
+    );
+  });
+
+  test("R204: a blank VIGIA_DATA is the empty-setting code, not the missing one", () => {
+    const messages: string[] = [];
+    const io = { out: () => {}, err: (m: string) => messages.push(m) };
+    expect(runBackup(["x"], { VIGIA_DATA: "  " }, io)).toBe(1);
+    expect(messages.pop()).toBe(line("V002", "VIGIA_DATA: must not be empty"));
+  });
+
+  test("R204: the link race gives V112 and a failed move gives V115", () => {
+    seed(1);
+    const raced = {
+      link: () => {
+        throw Object.assign(new Error("exists"), { code: "EEXIST" });
+      },
+    };
+    const first = backupStore(data, join(dir, "raced.sqlite"), { force: false }, raced);
+    expect(first).toEqual({ ok: false, error: line("V112", "target path: the file exists") });
+    // The folder vanishes under the move: no link, and the fallback cannot reserve the name.
+    const folder = join(dir, "vanishing");
+    mkdirSync(folder);
+    const vanishing = {
+      link: () => {
+        rmSync(folder, { recursive: true, force: true });
+        throw Object.assign(new Error("no links"), { code: "EPERM" });
+      },
+    };
+    const second = backupStore(data, join(folder, "x.sqlite"), { force: false }, vanishing);
+    expect(second).toEqual({
+      ok: false,
+      error: line("V115", "target path: the backup could not be written"),
+    });
+  });
+
+  test("R204: a store that cannot be copied gives V114", () => {
+    seed(200);
+    const file = join(data, STORE_FILE);
+    const bytes = readFileSync(file);
+    expect(bytes.length).toBeGreaterThan(8192);
+    // Page 1 stays valid, so the store opens; the pages after it are garbage.
+    writeFileSync(
+      file,
+      Buffer.concat([bytes.subarray(0, 4096), Buffer.alloc(bytes.length - 4096, 0x5a)]),
+    );
+    const result = backupStore(data, join(dir, "c.sqlite"), { force: false });
+    expect(result).toEqual({
+      ok: false,
+      error: line("V114", "VIGIA_DATA: the data store could not be read"),
+    });
+  });
+
+  test("R204: a missing VIGIA_DATA is the missing-setting code and a usage error is V400 with the usage", () => {
+    const messages: string[] = [];
+    const io = { out: () => {}, err: (m: string) => messages.push(m) };
+    expect(runBackup(["x"], {}, io)).toBe(1);
+    expect(messages.pop()).toBe(line("V001", "VIGIA_DATA: is required"));
+    const usage = "usage: vigia backup <path> [--force]";
+    expect(runBackup(["a", "b"], { VIGIA_DATA: data }, io)).toBe(2);
+    expect(messages.pop()).toBe(line("V400", `too many arguments (${usage})`));
+    expect(runBackup(["--x"], { VIGIA_DATA: data }, io)).toBe(2);
+    expect(messages.pop()).toBe(line("V400", `unknown option (${usage})`));
+    expect(runBackup([], { VIGIA_DATA: data }, io)).toBe(2);
+    expect(messages.pop()).toBe(line("V400", `target path: is required (${usage})`));
+    expect(runCommand(["nope"], {}, io)).toBe(2);
+    const unknown = messages.pop() ?? "";
+    expect(unknown).toStartWith("V400 unknown command (usage: vigia backup");
+    expect(unknown).toContain("vigia explain");
+    expect(unknown).toContain(`Fix: ${CATALOGUE.V400.fix}.`);
+  });
+
+  test("R212: the line of a backup failure holds no path", () => {
+    seed(1);
+    const result = backupStore(data, join(dir, "nope", "x"), { force: false });
+    expect(result.ok ? "" : result.error).not.toContain(dir);
   });
 });
 

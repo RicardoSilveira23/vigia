@@ -40,12 +40,21 @@ export function startApp(deps: AppDeps): StartResult {
     store = openStore(config.dataDir);
   } catch (error) {
     if (error instanceof StoreFormatError) {
-      return { ok: false, errors: ["VIGIA_DATA: the data store file is not a SQLite database"] };
+      return {
+        ok: false,
+        errors: [errorLine("V100", "VIGIA_DATA: the data store file is not a SQLite database")],
+      };
     }
     if (error instanceof SchemaTooNewError) {
-      return { ok: false, errors: ["VIGIA_DATA: the data store is newer than this program"] };
+      return {
+        ok: false,
+        errors: [errorLine("V101", "VIGIA_DATA: the data store is newer than this program")],
+      };
     }
-    return { ok: false, errors: ["VIGIA_DATA: the data store cannot be opened"] };
+    return {
+      ok: false,
+      errors: [errorLine("V102", "VIGIA_DATA: the data store cannot be opened")],
+    };
   }
 
   let reading: ReportingStore;
@@ -54,7 +63,10 @@ export function startApp(deps: AppDeps): StartResult {
     reading = openReadStore(config.dataDir);
   } catch {
     store.close();
-    return { ok: false, errors: ["VIGIA_DATA: the data store cannot be opened"] };
+    return {
+      ok: false,
+      errors: [errorLine("V102", "VIGIA_DATA: the data store cannot be opened")],
+    };
   }
   try {
     server = startServer({

@@ -1,10 +1,12 @@
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type AppDeps, startApp } from "./app";
 import { FakeClock } from "./collection/fakes";
+import { STORE_FILE } from "./collection/store";
 import { errorLine } from "./errors/catalogue";
 
 let dir = "";
@@ -82,5 +84,58 @@ describe("web server in the process", () => {
     } finally {
       await first.stop();
     }
+  });
+});
+
+const WHAT = {
+  V100: "the data store file is not a SQLite database",
+  V101: "the data store is newer than this program",
+  V102: "the data store cannot be opened",
+} as const;
+
+describe("store opening errors", () => {
+  test("R204: a file that is not SQLite, a newer store and an unopenable folder each get their code", () => {
+    const cases: [string, "V100" | "V101" | "V102", (folder: string) => void][] = [
+      ["junk", "V100", (f) => writeFileSync(join(f, STORE_FILE), "not a database".repeat(40))],
+      [
+        "newer",
+        "V101",
+        (f) => {
+          const db = new Database(join(f, STORE_FILE), { create: true });
+          db.exec("CREATE TABLE later (x INTEGER); PRAGMA user_version = 999;");
+          db.close();
+        },
+      ],
+      // A file where the data folder should be: the store cannot be created in it.
+      ["blocked", "V102", (f) => writeFileSync(join(f, "..", "blocked-file"), "x")],
+    ];
+    for (const [name, code, prepare] of cases) {
+      const folder = join(dir, `store-${name}`);
+      mkdirSync(folder, { recursive: true });
+      prepare(folder);
+      const data = name === "blocked" ? join("blocked-file", "data") : `store-${name}`;
+      const result = startApp(deps([], data));
+      expect(result.ok).toBe(false);
+      if (result.ok) continue;
+      expect(result.errors).toHaveLength(1);
+      // R211: the line starts with the code and has the catalogued cause and fix; R212: no path.
+      expect(result.errors[0]).toStartWith(`${code} VIGIA_DATA: `);
+      expect(result.errors[0]).toContain(". Why: ");
+      expect(result.errors[0]).toContain(". Fix: ");
+      expect(result.errors[0]).toBe(errorLine(code, `VIGIA_DATA: ${WHAT[code]}`));
+    }
+  });
+
+  test("R212: a store opening error holds no path", () => {
+    const folder = join(dir, "store-path");
+    mkdirSync(folder, { recursive: true });
+    writeFileSync(join(folder, STORE_FILE), "not a database".repeat(40));
+    const result = startApp(deps([], "store-path"));
+    expect(result.ok ? "" : result.errors.join()).not.toContain(dir);
+  });
+
+  test("R211: the newer-store line says to run the newer version or restore a backup", () => {
+    expect(errorLine("V101", "x")).toContain("Run the newer version");
+    expect(errorLine("V101", "x")).toContain("restore a backup");
   });
 });
