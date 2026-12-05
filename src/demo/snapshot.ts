@@ -1,10 +1,11 @@
 // `bun run snapshot <dir>`: copies every view of the seeded preview into <dir> (R183 to R190).
 // The preview runs in-process on a free loopback port and is fetched over HTTP; its temporary
 // store is removed on every exit, as the preview does (R88).
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { startPreview } from "../preview";
-import { crawl, LIMITS, type Limits, SnapshotError } from "./crawl";
+import { crawl, LIMITS, type Limits, type LinkPreview, SnapshotError } from "./crawl";
+import { CARD_FILE, demoOrigin } from "./link-preview";
 import { BODY_DIR, MANIFEST_FILE } from "./manifest";
 
 export interface SnapshotResult {
@@ -24,23 +25,36 @@ export async function runSnapshot(
     readonly root?: string;
     /** Aborting ends the run with an error, after the store is removed. */
     readonly signal?: AbortSignal;
+    /** The demo's host name; with it the pages get a link preview (R228 to R230). */
+    readonly host?: string;
   } = {},
 ): Promise<SnapshotResult> {
   const target = resolve(dir);
   rmSync(join(target, MANIFEST_FILE), { force: true });
+  let linkPreview: LinkPreview | undefined;
+  if (options.host !== undefined && options.host !== "") {
+    const origin = demoOrigin(options.host);
+    // R230
+    if (origin === null) throw new SnapshotError("VIGIA_DEMO_HOST is not a bare host name");
+    linkPreview = { origin, card: readFileSync(CARD_FILE) };
+  }
   const preview = await startPreview({
     port: 0,
     ...(options.root === undefined ? {} : { root: options.root }),
   });
   try {
-    const crawled = await crawl((request) => {
-      if (options.signal?.aborted) throw new SnapshotError("stopped");
-      const { pathname, search } = new URL(request.url);
-      return fetch(`${preview.url.slice(0, -1)}${pathname}${search}`, {
-        headers: request.headers,
-        redirect: "manual",
-      });
-    }, options.limits ?? LIMITS);
+    const crawled = await crawl(
+      (request) => {
+        if (options.signal?.aborted) throw new SnapshotError("stopped");
+        const { pathname, search } = new URL(request.url);
+        return fetch(`${preview.url.slice(0, -1)}${pathname}${search}`, {
+          headers: request.headers,
+          redirect: "manual",
+        });
+      },
+      options.limits ?? LIMITS,
+      linkPreview,
+    );
     if (options.signal?.aborted) throw new SnapshotError("stopped");
     const manifest = JSON.stringify(crawled.manifest);
     // R189: the manifest is a file too.
@@ -79,7 +93,11 @@ async function main(): Promise<void> {
     process.once(signal, () => stop.abort());
   }
   try {
-    const result = await runSnapshot(dir, { signal: stop.signal });
+    const host = process.env.VIGIA_DEMO_HOST;
+    const result = await runSnapshot(dir, {
+      signal: stop.signal,
+      ...(host === undefined ? {} : { host }),
+    });
     console.log(
       `snapshot: ${result.files} files, ${result.bytes} bytes, ${result.entries} entries in ${resolve(dir)}`,
     );

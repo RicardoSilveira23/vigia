@@ -3,6 +3,7 @@
 
 import { THEME_COOKIE } from "../reporting/theme";
 import { NOT_FOUND_KEY, requestKey } from "./key";
+import { CARD_PATH, withLinkPreview } from "./link-preview";
 import { BODY_DIR, type Manifest, type ManifestEntry, type RecordedHeaders } from "./manifest";
 
 export interface Limits {
@@ -16,6 +17,12 @@ export const LIMITS: Limits = { maxFiles: 18_000, maxFileBytes: 20 * 1024 * 1024
 
 /** A run that must end with exit 1; the message names a path or a limit, never a setting's value. */
 export class SnapshotError extends Error {}
+
+/** The demo's public origin and the picture a shared address of it shows (R228, R229). */
+export interface LinkPreview {
+  readonly origin: string;
+  readonly card: Uint8Array;
+}
 
 export interface Crawled {
   readonly manifest: Manifest;
@@ -155,11 +162,13 @@ function recorded(response: Response): RecordedHeaders {
 
 /**
  * Crawls `origin` from `/` and returns the manifest and the bodies. Throws `SnapshotError` for a
- * status other than 200 or 302 (R188) and for a limit passed (R189). Bodies are kept byte for byte.
+ * status other than 200 or 302 (R188) and for a limit passed (R189). Bodies are kept byte for byte,
+ * except that with `preview` the head of every HTML view answered 200 gains the link preview tags.
  */
 export async function crawl(
   origin: (request: Request) => Promise<Response>,
   limits: Limits = LIMITS,
+  preview?: LinkPreview,
 ): Promise<Crawled> {
   const entries: Record<string, ManifestEntry> = {};
   const files = new Map<string, Uint8Array>();
@@ -182,6 +191,14 @@ export async function crawl(
       }),
     );
 
+  /** The bytes to store for a view: an HTML page answered 200 gains the preview's tags (R228). */
+  const tagged = (bytes: Uint8Array, key: string, status: number, html: boolean): Uint8Array =>
+    preview === undefined || status !== 200 || !html
+      ? bytes
+      : new TextEncoder().encode(
+          withLinkPreview(new TextDecoder().decode(bytes), preview.origin, key),
+        );
+
   /** Fetches one key in its variants; returns the body of the plain one and its status. */
   const take = async (
     url: URL,
@@ -197,17 +214,20 @@ export async function crawl(
     const type = headers["Content-Type"] ?? "";
     const base = `${BODY_DIR}/${counter++}`;
     const ext = extension(type);
+    const isHtml = type.split(";")[0]?.trim().toLowerCase() === "text/html";
+    const keep = (name: string, bytes: Uint8Array): string =>
+      store(name, tagged(bytes, key, plain.status, isHtml), url.pathname);
     const names: { none: string; light?: string; dark?: string } = {
-      none: store(`${base}.${ext}`, body, url.pathname),
+      none: keep(`${base}.${ext}`, body),
     };
-    if (type.split(";")[0]?.trim().toLowerCase() === "text/html") {
+    if (isHtml) {
       for (const theme of ["light", "dark"] as const) {
         const response = await get(url, theme);
         const themed = new Uint8Array(await response.arrayBuffer());
         if (response.status !== plain.status) {
           throw new SnapshotError(`${url.pathname} answered ${response.status}`);
         }
-        names[theme] = store(`${base}.${theme}.${ext}`, themed, url.pathname);
+        names[theme] = keep(`${base}.${theme}.${ext}`, themed);
       }
     }
     entries[key] = { status: plain.status, headers, files: names };
@@ -243,5 +263,13 @@ export async function crawl(
 
   // R194's page: a path that cannot exist, under a key that cannot collide.
   await take(new URL(NOT_FOUND_PROBE, BASE), NOT_FOUND_KEY, (s) => s === 404);
+  if (preview !== undefined) {
+    // R229: no page links to the picture, so it is stored beside the crawled views.
+    entries[CARD_PATH] = {
+      status: 200,
+      headers: { "Content-Type": "image/png", "X-Content-Type-Options": "nosniff" },
+      files: { none: store(`${BODY_DIR}/${counter++}.png`, preview.card, CARD_PATH) },
+    };
+  }
   return { manifest: { version: 1, entries }, files };
 }

@@ -62,8 +62,11 @@ jobs:
             exit 1
           fi
 
-      # A failing snapshot fails the job before anything is deployed (R199).
+      # A failing snapshot fails the job before anything is deployed (R199). The host name makes
+      # the absolute addresses of the pages' link preview.
       - name: Build snapshot
+        env:
+          VIGIA_DEMO_HOST: ${{ vars.DEMO_HOST }}
         run: bun run snapshot "$RUNNER_TEMP/demo"
 
       # The deploy config lives in the runner's temp folder, never in the repository.
