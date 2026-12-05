@@ -1,3 +1,4 @@
+import { coded } from "../errors/reason";
 import { ask, interval } from "./daily";
 import { capBreakdown, type Entry, normalizePath, planDays, truncate } from "./daily-rules";
 import type { Dataset, DatasetContext, DatasetResult } from "./datasets";
@@ -181,7 +182,10 @@ async function fetchRules(
           if (day >= dayIso(first.start) && day <= dayIso(last.start)) continue;
           return {
             ok: false,
-            reason: `security rules ${action}: a group lies outside the days asked for`,
+            reason: coded(
+              "V211",
+              `security rules ${action}: a group lies outside the days asked for`,
+            ),
           };
         }
         const rule = truncate(g.dimensions.description);
@@ -290,7 +294,7 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
   async function run(ctx: DatasetContext): Promise<DatasetResult> {
     const found = await ctx.zoneLimits();
     if (!found.ok) {
-      return { ok: false, reason: describeFailure("limits discovery", found.failure) };
+      return { ok: false, reason: describeFailure("limits discovery", found.failure, "zone") };
     }
     const limits = found.limits;
     // R13: a dataset or field that is unavailable is skipped, with the reason in the run log.
@@ -298,7 +302,7 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
     if (unusable !== undefined) return { ok: false, reason: unusable };
     const oldest = oldestHour(limits, kind.source, ctx.now);
     if (oldest === undefined) {
-      return { ok: false, reason: `${kind.source} cannot be queried: no history` };
+      return { ok: false, reason: coded("V214", `${kind.source} cannot be queried: no history`) };
     }
     const sites = ctx.config.sites.map((site) => site.hostname);
     const existing = ctx.store.existingDays(
@@ -310,7 +314,7 @@ function datasetFor<R extends { site: string; day: string }>(kind: Kind<R>): Dat
     if (plan.chunks.length === 0) {
       return {
         ok: false,
-        reason: "nothing to fetch: the reachable history holds no completed day",
+        reason: coded("V213", "nothing to fetch: the reachable history holds no completed day"),
       };
     }
     for (const chunk of plan.chunks) {

@@ -1,3 +1,4 @@
+import { coded } from "../errors/reason";
 import type { Dataset, DatasetContext, DatasetResult } from "./datasets";
 import { groupsShape, integer } from "./hourly";
 import { describeFailure, oldestHour, refusal, usable } from "./limits-access";
@@ -65,13 +66,14 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 async function run(ctx: DatasetContext): Promise<DatasetResult> {
   const found = await ctx.zoneLimits();
-  if (!found.ok) return { ok: false, reason: describeFailure("limits discovery", found.failure) };
+  if (!found.ok)
+    return { ok: false, reason: describeFailure("limits discovery", found.failure, "zone") };
   const limits = found.limits;
   const unusable = usable(limits, DATASET, FIELDS, ctx.now);
   if (unusable !== undefined) return { ok: false, reason: unusable };
   const oldest = oldestHour(limits, DATASET, ctx.now);
   if (oldest === undefined)
-    return { ok: false, reason: `${DATASET} cannot be queried: no history` };
+    return { ok: false, reason: coded("V214", `${DATASET} cannot be queried: no history`) };
 
   const first = firstDay(oldest, ctx.now);
   const today = dayIso(ctx.now);
@@ -97,14 +99,15 @@ async function run(ctx: DatasetContext): Promise<DatasetResult> {
     variables: { zoneTag: ctx.config.zoneTag, startDate: start },
     shape: groupsShape(zoneDailyGroup),
   });
-  if (!result.ok) return { ok: false, reason: describeFailure(label, result.failure) };
+  if (!result.ok) return { ok: false, reason: describeFailure(label, result.failure, "zone") };
   const groups = result.data.viewer.zones[0]?.t;
-  if (groups === undefined) return { ok: false, reason: `${label}: data.viewer.zones[0]: missing` };
+  if (groups === undefined)
+    return { ok: false, reason: coded("V209", `${label}: data.viewer.zones[0]: missing`) };
   // A reply cut short at the limit is a failure: the newest days would be missing.
   if (groups.length >= ZONE_DAILY_LIMIT) {
     return {
       ok: false,
-      reason: `${label}: the answer reached the limit of ${ZONE_DAILY_LIMIT} groups`,
+      reason: coded("V210", `${label}: the answer reached the limit of ${ZONE_DAILY_LIMIT} groups`),
     };
   }
 
@@ -114,9 +117,13 @@ async function run(ctx: DatasetContext): Promise<DatasetResult> {
     // A day after today is one the run began before: it was not asked for, so it is left out.
     if (DATE.test(day) && day > today) continue;
     if (!DATE.test(day) || dayIso(new Date(`${day}T00:00:00.000Z`)) !== day || day < start) {
-      return { ok: false, reason: "zone daily: a group lies outside the days asked for" };
+      return {
+        ok: false,
+        reason: coded("V211", "zone daily: a group lies outside the days asked for"),
+      };
     }
-    if (returned.has(day)) return { ok: false, reason: "zone daily: a day appears twice" };
+    if (returned.has(day))
+      return { ok: false, reason: coded("V212", "zone daily: a day appears twice") };
     returned.set(day, {
       requests: g.sum.requests,
       pageViews: g.sum.pageViews,

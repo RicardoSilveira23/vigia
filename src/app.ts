@@ -12,6 +12,7 @@ import {
 } from "./collection";
 import { type Env, loadConfig, type ReadTextFile } from "./config";
 import { errorLine } from "./errors/catalogue";
+import { splitCode } from "./errors/reason";
 import { createHandler, openReadStore, type ReportingStore, startServer } from "./reporting";
 
 export interface AppDeps {
@@ -101,7 +102,13 @@ export function startApp(deps: AppDeps): StartResult {
     run: async () => {
       const outcomes = await runDatasets(DATASETS, { client, store, clock: deps.clock, config });
       for (const { dataset, result } of outcomes) {
-        deps.log(result.ok ? `${dataset}: ok` : `${dataset}: failed: ${result.reason}`);
+        if (result.ok) {
+          deps.log(`${dataset}: ok`);
+          continue;
+        }
+        // R211: the code leads the stored reason; an uncoded one is reported as unexpected.
+        const { code, text } = splitCode(result.reason);
+        deps.log(errorLine(code ?? "V217", `${dataset}: ${text}`));
       }
     },
     onError: (error) =>

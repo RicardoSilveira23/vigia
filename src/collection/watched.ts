@@ -1,3 +1,4 @@
+import { coded } from "../errors/reason";
 import { ask, interval } from "./daily";
 import { planDays, truncate } from "./daily-rules";
 import type { Dataset, DatasetContext, DatasetResult } from "./datasets";
@@ -120,7 +121,10 @@ async function fetchBlock(
   for (const g of answer.groups) {
     const day = g.dimensions.date;
     if (!DATE.test(day) || day < firstDay || day > lastDay) {
-      return { ok: false, reason: "watched paths: a group lies outside the days asked for" };
+      return {
+        ok: false,
+        reason: coded("V211", "watched paths: a group lies outside the days asked for"),
+      };
     }
     const list = perDay.get(day) ?? [];
     list.push({
@@ -148,20 +152,21 @@ async function run(ctx: DatasetContext): Promise<DatasetResult> {
   const configured = ctx.config.watchedPaths;
   if (configured.length === 0) return { ok: true };
   const found = await ctx.zoneLimits();
-  if (!found.ok) return { ok: false, reason: describeFailure("limits discovery", found.failure) };
+  if (!found.ok)
+    return { ok: false, reason: describeFailure("limits discovery", found.failure, "zone") };
   const limits = found.limits;
   const unusable = usable(limits, DATASET, FIELDS, ctx.now);
   if (unusable !== undefined) return { ok: false, reason: unusable };
   const oldest = oldestHour(limits, DATASET, ctx.now);
   if (oldest === undefined) {
-    return { ok: false, reason: `${DATASET} cannot be queried: no history` };
+    return { ok: false, reason: coded("V214", `${DATASET} cannot be queried: no history`) };
   }
 
   const all = new Map<string, Watched>();
   for (const w of configured) {
     const match = parsePattern(w.path);
     if (match === undefined) {
-      return { ok: false, reason: "watchedPaths: a path holds a misplaced star" };
+      return { ok: false, reason: coded("V217", "watchedPaths: a path holds a misplaced star") };
     }
     const pattern = truncate(w.path);
     const key = watchedKey(w.site, pattern);
@@ -172,7 +177,10 @@ async function run(ctx: DatasetContext): Promise<DatasetResult> {
   const existing = ctx.store.existingWatchedDays(oldest, new Date(ctx.now.getTime() + DAY_MS));
   const plan = planDays({ now: ctx.now, oldest, sites: watched.map((w) => w.key), existing });
   if (plan.chunks.length === 0) {
-    return { ok: false, reason: "nothing to fetch: the reachable history holds no completed day" };
+    return {
+      ok: false,
+      reason: coded("V213", "nothing to fetch: the reachable history holds no completed day"),
+    };
   }
   const longest = longestPeriodMs(limits, DATASET) ?? DAY_MS;
 

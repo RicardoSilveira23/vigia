@@ -230,6 +230,7 @@ describe("failures", () => {
     const before = await filled();
     const outcomes = await setup({ zone: { history: 30, overLimit: true } }).run();
     const result = outcomes[0]?.result;
+    expect(!result?.ok && result?.reason).toStartWith("V210 ");
     expect(!result?.ok && result?.reason).toContain("limit of 400 groups");
     expect(store.readZoneDaily()).toEqual(before);
   });
@@ -246,7 +247,7 @@ describe("failures", () => {
     const before = await filled();
     const outcomes = await setup({ zone: { history: 30, duplicateDay: YESTERDAY } }).run();
     const result = outcomes[0]?.result;
-    expect(!result?.ok && result?.reason).toContain("appears twice");
+    expect(!result?.ok && result?.reason).toBe("V212 zone daily: a day appears twice");
     expect(store.readZoneDaily()).toEqual(before);
     expect(store.readRunLog().at(-1)?.outcome).toBe("failed");
   });

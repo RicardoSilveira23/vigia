@@ -312,6 +312,21 @@ describe("vitals", () => {
     expect(calls.some((c) => c.operation === "BrowserVitals")).toBe(false);
   });
 
+  test("R204, R216: when no vitals metric can be read the dataset fails with the plan-refusal code", async () => {
+    const { run } = setup({
+      accountMissingFields: [
+        "quantiles_largestContentfulPaintP75",
+        "quantiles_interactionToNextPaintP75",
+        "quantiles_cumulativeLayoutShiftP75",
+        "quantiles_pageLoadTimeP75",
+      ],
+    });
+    const outcomes = await run([browserVitals]);
+    const result = outcomes[0]?.result;
+    expect(!result?.ok && result?.reason).toStartWith("V214 ");
+    expect(!result?.ok && result?.reason).toContain("field-unavailable");
+  });
+
   test("R8, R13: a missing page load field leaves only that field unavailable", async () => {
     const { run, calls } = setup({ accountMissingFields: ["quantiles_pageLoadTimeP75"] });
     await run([browserVitals]);
@@ -669,6 +684,11 @@ describe("failures and unavailable sites", () => {
       const { run } = setup({}, [TAG], { badDate });
       const outcomes = await run([browserTotals]);
       expect(outcomes[0]?.result.ok).toBe(false);
+      const result = outcomes[0]?.result;
+      // A date of the wrong shape fails the shape check; a valid one outside the span is V211.
+      expect(!result?.ok && result?.reason).toStartWith(
+        badDate === "2023-01-01" ? "V211 " : "V209 ",
+      );
       expect(store.readBrowserTotals()).toEqual([]);
       expect(store.readDaily().days).toEqual([]);
       store.close();
