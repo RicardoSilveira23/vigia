@@ -104,8 +104,13 @@ describe("the count of a share", () => {
           }
           const base = Number((m[2] ?? "").replace(",", ""));
           const count = Number((m[1] ?? "").replace(",", ""));
-          // The count agrees with the figure beside it, to the rounding of both.
-          expect(Math.abs((count / base) * 100 - share)).toBeLessThanOrEqual(50 / base + 0.05);
+          // The count agrees with the figure beside it, to the rounding of both. The figure may
+          // sit a whole step from the share, not half: `displayed` rounds toward the card's own
+          // state when the nearest rounding would cross a threshold.
+          const step = figure.includes(".")
+            ? 10 ** -(figure.split(".")[1]?.replace("%", "").length ?? 0)
+            : 1;
+          expect(Math.abs((count / base) * 100 - share)).toBeLessThanOrEqual(50 / base + step);
           // The base is the smallest in which the rounded count is at least 10.
           if (base > 100) expect((share / 100) * (base / 10)).toBeLessThan(10.5);
         }
