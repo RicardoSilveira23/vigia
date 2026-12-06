@@ -17,7 +17,10 @@ const ALLOW = { Allow: "GET, HEAD" };
 
 /** Not on the stored pages' header list (R187): the answer of `/theme`, as the server writes it. */
 const THEME_BODY = "Found";
-const THEME_CONTENT_TYPE = "text/plain; charset=utf-8";
+const PLAIN_TEXT = "text/plain; charset=utf-8";
+
+/** R229: the demo asks crawlers to stay off `/theme` and every address with a query. */
+const ROBOTS_BODY = "User-agent: *\nDisallow: /theme\nDisallow: /*?\n";
 
 const manifests = new WeakMap<Env, Promise<Manifest>>();
 
@@ -55,11 +58,19 @@ const empty = (status: number, extra: Record<string, string> = {}): Response =>
 function themeAnswer(url: URL, head: boolean): Response {
   const to = url.searchParams.get("to");
   const headers = new Headers(SECURITY_HEADERS);
-  headers.set("Content-Type", THEME_CONTENT_TYPE);
+  headers.set("Content-Type", PLAIN_TEXT);
   headers.set("Content-Length", String(THEME_BODY.length));
   headers.set("Location", safeBack(url.searchParams.get("back")));
   if (isTheme(to)) headers.set("Set-Cookie", themeCookie(to));
   return new Response(head ? null : THEME_BODY, { status: 302, headers });
+}
+
+/** R229: `/robots.txt` is answered here, not replayed from the snapshot. */
+function robotsAnswer(head: boolean): Response {
+  const headers = new Headers(SECURITY_HEADERS);
+  headers.set("Content-Type", PLAIN_TEXT);
+  headers.set("Content-Length", String(ROBOTS_BODY.length));
+  return new Response(head ? null : ROBOTS_BODY, { status: 200, headers });
 }
 
 /** R192: the reader's variant, or the one without a pick. */
@@ -93,6 +104,7 @@ export default {
     const head = request.method === "HEAD";
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/robots.txt") return robotsAnswer(head);
       if (url.pathname === "/theme") return themeAnswer(url, head);
       return await replay(env, request, url, head);
     } catch {

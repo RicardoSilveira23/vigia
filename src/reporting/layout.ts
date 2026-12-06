@@ -39,8 +39,8 @@ export function themeButton(back: string, divider = true): SafeHtml {
       ? html`<span class="theme-sep" aria-hidden="true"></span>
 `
       : null
-  }<a class="btn theme to-dark" href="${href("dark")}" aria-label="Switch to dark">${MOON}</a>
-<a class="btn theme to-light" href="${href("light")}" aria-label="Switch to light">${SUN}</a>
+  }<a class="btn theme to-dark" href="${href("dark")}" rel="nofollow" aria-label="Switch to dark">${MOON}</a>
+<a class="btn theme to-light" href="${href("light")}" rel="nofollow" aria-label="Switch to light">${SUN}</a>
 `;
 }
 

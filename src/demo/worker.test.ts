@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../preview";
+import { SECURITY_HEADERS } from "../reporting/security-headers";
 import { NOT_FOUND_KEY } from "./key";
 import type { Manifest } from "./manifest";
 import worker, { type Env } from "./worker";
@@ -226,6 +227,7 @@ describe("the edge function", () => {
         "/",
         "/nope",
         "/theme?to=dark&back=https://example.org/",
+        "/robots.txt",
         "//example.org/",
         "/https://example.org/",
         "/b/1.html",
@@ -295,6 +297,38 @@ describe("the edge function against the preview", () => {
         }
       }
     });
+  });
+
+  test("R229: GET /robots.txt answers 200 with the fixed body, type and security headers", async () => {
+    const { env, seen } = binding(snapshot());
+    const response = await worker.fetch(get("/robots.txt"), env);
+    const body = "User-agent: *\nDisallow: /theme\nDisallow: /*?\n";
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(body);
+    expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
+    expect(response.headers.get("content-length")).toBe(String(body.length));
+    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+      expect(response.headers.get(name)).toBe(value);
+    }
+    expect(seen).toEqual([]);
+  });
+
+  test("R229: HEAD /robots.txt gets the headers of GET and no body", async () => {
+    const { env, seen } = binding(snapshot());
+    const full = await worker.fetch(get("/robots.txt"), env);
+    const head = await worker.fetch(get("/robots.txt", { method: "HEAD" }), env);
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+    for (const [name, value] of full.headers) expect(head.headers.get(name)).toBe(value);
+    expect(seen).toEqual([]);
+  });
+
+  test("R229: another method on /robots.txt stays 405", async () => {
+    const { env, seen } = binding(snapshot());
+    const response = await worker.fetch(get("/robots.txt", { method: "POST" }), env);
+    expect(response.status).toBe(405);
+    expect(await response.text()).toBe("");
+    expect(seen).toEqual([]);
   });
 
   test("R193: back=https://example.org/ is not followed", async () => {
