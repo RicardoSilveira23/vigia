@@ -55,6 +55,15 @@ describe("the theme button", () => {
     );
   });
 
+  test("R228: both theme links carry rel=nofollow, so crawlers do not walk /theme", async () => {
+    for (const path of PAGES) {
+      const head = header((await get(path)).body);
+      const links = head.match(/<a class="btn theme [^>]*>/g) ?? [];
+      expect(links).toHaveLength(2);
+      for (const link of links) expect(link).toContain('rel="nofollow"');
+    }
+  });
+
   test("R179: a pick is a class on the root written by the server, from the cookie alone", async () => {
     for (const path of PAGES) {
       for (const theme of ["light", "dark"]) {
