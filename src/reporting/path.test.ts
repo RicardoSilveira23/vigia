@@ -371,7 +371,7 @@ describe("a site narrowed to one path", () => {
     for (const query of bad) {
       const { response, body } = await get(`/site/${SITE}?${query}`);
       expect(response.status, query).toBe(400);
-      expect(body, query).toContain("The parameter page is not valid.");
+      expect(body, query).toContain("The parameter page is not valid (V301).");
     }
     // The value is never echoed.
     const secret = await get(`/site/${SITE}?page=secret-path&tab=health`);

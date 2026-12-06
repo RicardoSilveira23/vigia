@@ -253,6 +253,7 @@ async function main(): Promise<number> {
     server = startServer({
       address: "127.0.0.1",
       port: 0,
+      log: () => {},
       handler: createHandler({
         sites: SITES,
         allowedHosts: [HOST],
@@ -265,6 +266,7 @@ async function main(): Promise<number> {
           sleep: () => Promise.resolve(),
           after: () => () => {},
         },
+        log: () => {},
       }),
     });
     const base = `http://127.0.0.1:${server.port}`;

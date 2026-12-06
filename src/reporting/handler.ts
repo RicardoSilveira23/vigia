@@ -1,5 +1,6 @@
 import type { Clock } from "../collection/clock";
 import { hourlyTotals } from "../collection/hourly";
+import { type ErrorCode, errorLine } from "../errors/catalogue";
 import { CSS, MARK, SCRIPT } from "./assets";
 import { formatCsv } from "./csv";
 import { formatTime, timeAs } from "./dates";
@@ -28,6 +29,8 @@ export interface HandlerDeps {
   }[];
   readonly store: ReportingStore;
   readonly clock: Clock;
+  /** R219: receives the one coded line of a 500; it names neither the request nor the exception. */
+  readonly log: (line: string) => void;
 }
 
 /** R48: the last successful hourly run must have ended less than this long ago. */
@@ -120,18 +123,29 @@ function visitorsRedirect(url: URL): Page | null {
     : null;
 }
 
-function generic(status: number, title: string, message: string): Page {
-  return htmlPage(status, title, html`<h1>${title}</h1>\n<p>${message}</p>`);
+/** R218: the code sits inside the sentence the page already shows, before its full stop. */
+function generic(status: number, title: string, sentence: string, code: ErrorCode): Page {
+  return htmlPage(
+    status,
+    title,
+    html`<h1>${title}</h1>
+<p>${sentence} (${code}).</p>`,
+  );
+}
+
+/** R219: the line logged for a 500; it carries nothing of the request or of the exception. */
+export function internalErrorLine(): string {
+  return errorLine("V306", "dashboard: a request could not be answered");
 }
 
 /** A response for a failure outside the handler (the server's own error hook). */
 export function genericResponse(status: 500): Response {
-  return toResponse(generic(status, "Error", "Something went wrong."), false);
+  return toResponse(generic(status, "Error", "Something went wrong", "V306"), false);
 }
 
 function badParameter(parameter: QueryParameter): Page {
   // Only the fixed name of the parameter is shown, never its value (R54).
-  return generic(400, "Bad request", `The parameter ${parameter} is not valid.`);
+  return generic(400, "Bad request", `The parameter ${parameter} is not valid`, "V301");
 }
 
 function queryOf(url: URL, now: Date, page: (query: Extract<Query, { ok: true }>) => Page): Page {
@@ -153,7 +167,7 @@ function overview(deps: HandlerDeps, url: URL): Page {
 function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   // An unknown site is answered before the parameters are looked at (R54).
   if (!deps.sites.includes(host))
-    return generic(404, "Not found", "There is nothing at this address.");
+    return generic(404, "Not found", "There is nothing at this address", "V303");
   const moved = visitorsRedirect(url);
   if (moved !== null) return moved;
   // R152: the site switcher sends `site`; a configured site is followed, with the rest kept and no path.
@@ -173,7 +187,8 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
         formats.length === 1 && formats[0] === "csv"
           ? renderSiteCsv(deps.store, host, query, deps.clock.now(), deps.watchedPaths ?? [])
           : null;
-      if (file === null) return generic(400, "Bad request", "The parameter format is not valid.");
+      if (file === null)
+        return generic(400, "Bad request", "The parameter format is not valid", "V301");
       return {
         status: 200,
         type: "csv",
@@ -220,12 +235,12 @@ function health(deps: HandlerDeps): Page {
 function route(deps: HandlerDeps, request: Request): Page {
   // R50 first, so that nothing else tells a stranger anything.
   if (!isAllowedHost(request.headers.get("host"), deps.allowedHosts)) {
-    return generic(421, "Misdirected request", "This host is not served here.");
+    return generic(421, "Misdirected request", "This host is not served here", "V305");
   }
   // R51
   if (request.method !== "GET" && request.method !== "HEAD") {
     return {
-      ...generic(405, "Method not allowed", "Only GET and HEAD are served."),
+      ...generic(405, "Method not allowed", "Only GET and HEAD are served", "V304"),
       allow: "GET, HEAD",
     };
   }
@@ -233,7 +248,7 @@ function route(deps: HandlerDeps, request: Request): Page {
   try {
     url = new URL(request.url);
   } catch {
-    return generic(400, "Bad request", "The request could not be read.");
+    return generic(400, "Bad request", "The request could not be read", "V300");
   }
   const found = matchRoute(url.pathname);
   switch (found.kind) {
@@ -262,19 +277,26 @@ function route(deps: HandlerDeps, request: Request): Page {
         ? { status: 200, type: "css", body: CSS }
         : { status: 200, type: "js", body: SCRIPT };
     case "notFound":
-      return generic(404, "Not found", "There is nothing at this address.");
+      return generic(404, "Not found", "There is nothing at this address", "V302");
   }
 }
 
 /** `(Request) => Response`: testable without a socket. Never throws, never leaks an error. */
 export function createHandler(deps: HandlerDeps): (request: Request) => Response {
   return (request) => {
-    let page: Page;
+    const head = request.method === "HEAD";
     try {
-      page = withTheme(route(deps, request), themeOf(request.headers.get("cookie")));
+      return toResponse(
+        withTheme(route(deps, request), themeOf(request.headers.get("cookie"))),
+        head,
+      );
     } catch {
-      page = generic(500, "Error", "Something went wrong.");
+      // The answer is built first; a failing log must not turn it into a second failure.
+      const response = toResponse(generic(500, "Error", "Something went wrong", "V306"), head);
+      try {
+        deps.log(internalErrorLine());
+      } catch {}
+      return response;
     }
-    return toResponse(page, request.method === "HEAD");
   };
 }

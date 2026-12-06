@@ -184,9 +184,15 @@ export async function startPreview(options: {
       watchedPaths: PREVIEW_WATCHED,
       store: reading,
       clock: { now: () => new Date(), sleep: () => Promise.resolve(), after: () => () => {} },
+      log: (line) => console.error(line),
     });
     try {
-      server = startServer({ address: ADDRESS, port: options.port, handler });
+      server = startServer({
+        address: ADDRESS,
+        port: options.port,
+        handler,
+        log: (line) => console.error(line),
+      });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") throw new PreviewPortError();
       throw error;

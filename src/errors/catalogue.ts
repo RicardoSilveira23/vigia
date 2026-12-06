@@ -291,6 +291,43 @@ export const CATALOGUE = {
       "Something the dataset does not handle failed during its run, or a watched path has a star that configuration checks should have refused",
     fix: "Wait for the next hourly run; if it repeats, report it",
   },
+  V300: {
+    title: "The dashboard could not read a request",
+    cause: "The address of the request is not one Vigia can parse",
+    fix: "Send the request again with a well-formed address; if a proxy builds it, check the proxy's settings",
+  },
+  V301: {
+    title: "A query parameter is not valid",
+    cause:
+      "The parameter is repeated, missing, not allowed together with another parameter, or its value is not one the page takes",
+    fix: "Start again from a link in the dashboard, or remove or correct the parameter the page names",
+  },
+  V302: {
+    title: "The dashboard has no page at this address",
+    cause: "The path is not a page of the dashboard",
+    fix: "Follow a link from the overview",
+  },
+  V303: {
+    title: "The site is not configured",
+    cause: "The host name in the address is not one listed in sites",
+    fix: "Add the site to sites in the configuration file, then restart",
+  },
+  V304: {
+    title: "The request method is not served",
+    cause: "The dashboard only reads, so it answers GET and HEAD requests only",
+    fix: "Send a GET or HEAD request",
+  },
+  V305: {
+    title: "The host name is not served here",
+    cause: "The Host header of the request is not in allowedHosts",
+    fix: "Add the name the browser or proxy sends to allowedHosts in the configuration file, then restart",
+  },
+  V306: {
+    title: "The dashboard failed while answering a request",
+    cause:
+      "The dashboard failed while building the answer, such as when the data store cannot be read",
+    fix: "Reload the page; if it repeats, check that the store files in the VIGIA_DATA folder are present and readable by Vigia, and report it",
+  },
   V400: {
     title: "The command line is not used correctly",
     cause:

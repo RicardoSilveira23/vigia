@@ -279,7 +279,7 @@ describe("the Pages list", () => {
     }
     const refused = await getTabs(fx.handler(), `/site/${SITE}?order=secret`, ["pages"]);
     expect(refused.response.status).toBe(400);
-    expect(refused.body).toContain("The parameter order is not valid.");
+    expect(refused.body).toContain("The parameter order is not valid (V301).");
     expect(refused.body).not.toContain("secret");
   });
 
