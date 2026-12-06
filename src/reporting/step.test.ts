@@ -179,15 +179,17 @@ describe("end in the address", () => {
       for (const path of ["/", "/site/example.com"]) {
         const { response, body } = await get(`${path}?${search}`);
         expect(response.status).toBe(400);
-        expect(body).toContain("The parameter end is not valid.");
+        expect(body).toContain("The parameter end is not valid (V301).");
         expect(body).not.toContain("<script>alert");
         expect(body).not.toContain("2023-12-01");
         expect(body).not.toContain("2024-02-30");
       }
     }
     // An earlier parameter is named first; the day before today is the newest end that is allowed.
-    expect((await get("/?range=x&end=x")).body).toContain("The parameter range is not valid.");
-    expect((await get("/?end=x&tab=x")).body).toContain("The parameter end is not valid.");
+    expect((await get("/?range=x&end=x")).body).toContain(
+      "The parameter range is not valid (V301).",
+    );
+    expect((await get("/?end=x&tab=x")).body).toContain("The parameter end is not valid (V301).");
     expect((await get("/?range=7d&end=2024-01-14")).response.status).toBe(200);
     expect((await get("/?range=12m&end=2023-12-01")).response.status).toBe(200);
   });

@@ -256,7 +256,7 @@ test("R54: an unknown or repeated tab gets 400 naming tab", async () => {
     const response = handler(request(`/site/${A}?${query}`));
     expect(response.status).toBe(400);
     const body = await response.text();
-    expect(body).toContain("The parameter tab is not valid.");
+    expect(body).toContain("The parameter tab is not valid (V301).");
     expect(body).not.toContain("Health");
   }
   const hostile = handler(request(`/site/${A}?tab=%3Cscript%3E`));

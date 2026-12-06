@@ -1525,7 +1525,7 @@ describe("measure in the address", () => {
     ] as const) {
       const { response, body } = await get(`/site/example.com?${search}`);
       expect(response.status).toBe(400);
-      expect(body).toContain(`The parameter ${name} is not valid.`);
+      expect(body).toContain(`The parameter ${name} is not valid (V301).`);
     }
     expect((await get("/?measure=zzz")).response.status).toBe(200);
     expect((await get("/site/example.com?range=bad&measure=zzz")).body).toContain("range");

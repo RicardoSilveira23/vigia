@@ -81,7 +81,9 @@ export function startApp(deps: AppDeps): StartResult {
         watchedPaths: config.watchedPaths,
         store: reading,
         clock: deps.clock,
+        log: deps.log,
       }),
+      log: deps.log,
     });
   } catch {
     reading.close();

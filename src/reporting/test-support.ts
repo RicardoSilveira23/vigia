@@ -48,6 +48,7 @@ export function fixture(): Fixture {
         datasets: DATASET_NAMES,
         store: reading,
         clock,
+        log: () => {},
         ...overrides,
       }),
     run(entry) {

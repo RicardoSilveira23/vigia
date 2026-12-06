@@ -17,7 +17,7 @@ afterEach(async () => {
 });
 
 function start(address = "127.0.0.1"): RunningServer {
-  server = startServer({ address, port: 0, handler: fx.handler() });
+  server = startServer({ address, port: 0, handler: fx.handler(), log: () => {} });
   return server;
 }
 
@@ -99,7 +99,12 @@ describe("listening", () => {
   test("R49: an address that cannot be bound throws", () => {
     const running = start();
     expect(() =>
-      startServer({ address: "127.0.0.1", port: running.port, handler: fx.handler() }),
+      startServer({
+        address: "127.0.0.1",
+        port: running.port,
+        handler: fx.handler(),
+        log: () => {},
+      }),
     ).toThrow();
   });
 });
@@ -194,5 +199,42 @@ describe("over a socket", () => {
       expect(answer).toContain("x-content-type-options: nosniff");
       expect(answer).toContain("referrer-policy: no-referrer");
     }
+  });
+
+  test("R219: a handler that throws answers 500 with its code and logs one line naming nothing of the request", async () => {
+    const lines: string[] = [];
+    server = startServer({
+      address: "127.0.0.1",
+      port: 0,
+      handler: () => {
+        throw new Error("secret-detail-do-not-print");
+      },
+      log: (line) => lines.push(line),
+    });
+    const response = await fetch(`http://127.0.0.1:${server.port}/private-path?token=hunter2`);
+    const body = await response.text();
+    expect(response.status).toBe(500);
+    expect(body).toContain("<p>Something went wrong (V306).</p>");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^V306 /);
+    for (const text of ["secret-detail", "private-path", "hunter2", "127.0.0.1"]) {
+      expect(lines[0]).not.toContain(text);
+    }
+  });
+
+  test("R219: a log that throws still leaves the coded 500", async () => {
+    server = startServer({
+      address: "127.0.0.1",
+      port: 0,
+      handler: () => {
+        throw new Error("handler failed");
+      },
+      log: () => {
+        throw new Error("log failed");
+      },
+    });
+    const response = await fetch(`http://127.0.0.1:${server.port}/`);
+    expect(response.status).toBe(500);
+    expect(await response.text()).toContain("<p>Something went wrong (V306).</p>");
   });
 });

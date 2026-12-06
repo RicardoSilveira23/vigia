@@ -707,17 +707,17 @@ describe("parameters", () => {
   test("R54: an invalid range gives 400 naming range, without the value", async () => {
     const { response, body } = await get("/?range=%3Cb%3Ebad-value");
     expect(response.status).toBe(400);
-    expect(body).toContain("The parameter range is not valid.");
+    expect(body).toContain("The parameter range is not valid (V301).");
     expect(body).not.toContain("bad-value");
   });
 
   test("R54: an end before the start gives 400 naming to; a bad date names its parameter", async () => {
     const end = await get("/site/example.com?from=2024-01-10&to=2024-01-09");
     expect(end.response.status).toBe(400);
-    expect(end.body).toContain("The parameter to is not valid.");
+    expect(end.body).toContain("The parameter to is not valid (V301).");
     const bad = await get("/?from=2024-02-30&to=2024-03-01");
     expect(bad.response.status).toBe(400);
-    expect(bad.body).toContain("The parameter from is not valid.");
+    expect(bad.body).toContain("The parameter from is not valid (V301).");
     expect(bad.body).not.toContain("2024-02-30");
   });
 
