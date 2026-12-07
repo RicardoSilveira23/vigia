@@ -59,8 +59,9 @@ It is read on a phone first and on a desktop second, in light and in dark.
 - **Pages:** every page of the site with its views and how they changed, in the order you pick.
 - **Health:** the checks behind the banner, each rated Good, Warning, Bad or Not measured: server
   errors, what was blocked or challenged, speed, the share served by Cloudflare's cache, collection,
-  pages not found, responsiveness, layout shift and the paths you watch. A chart shows the answers
-  by status class per day.
+  pages not found, responsiveness, layout shift and the paths you watch. Below them, most telling
+  first: the answers by status class per day, the paths not found and with server errors, speed,
+  the watched paths, the blocked rules, the most frequent user agents and the data served.
 - **Status:** per dataset, the last successful run, the last failure and its reason, and the gaps
   in the store.
 - **Theme, sharing and CSV:** the button in the header switches between light and dark, Share view
