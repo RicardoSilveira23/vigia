@@ -180,9 +180,9 @@ function dayOf(point: Point): string {
  * A day outside the day's top 200 is a full-height pale box with a one pixel border and no bottom
  * border. Every slot holds its reading as text.
  */
-function renderBars(points: readonly Point[], path: string, last: number): SafeHtml {
+function renderBars(points: readonly Point[], path: string, last: number, top: number): SafeHtml {
   const n = Math.max(1, points.length);
-  const largest = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)));
+  const largest = top;
   const pitch = 100 / n;
   const slot = (p: Point, i: number): SafeHtml => {
     const x = `${Number((i * pitch).toFixed(4))}%`;
@@ -321,7 +321,7 @@ ${title}
 <div class="path-plot">
 <div class="y-axis"><span>${countAxis(top)}</span><span>${countAxis(top / 2)}</span><span>0</span></div>
 <div class="day-plot">
-${renderBars(points, path, last)}</div>
+${renderBars(points, path, last, top)}</div>
 <ul class="visually-hidden">
 ${points.map(
   (p) => html`<li>${timeAs(p.key, dayOf(p))}: ${readingOf(p)}</li>

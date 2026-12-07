@@ -238,9 +238,10 @@ days marked (R121, R122).
 
 One card per check: state, plain name, term in brackets, value and the count in a round base
 (R137); a card is not a link, since its section is on the same page (R166); as many across as
-fit, one column below 700 px. The cards, in order: pages not found, server errors, loading speed (LCP), responsiveness (INP), layout
-shift (CLS), served from cache, blocked or challenged, watched paths. Data collection stays a
-rated check for the banner, the tab mark and the status page, with no card here.
+fit, one column below 700 px. The cards, in order: pages not found, server errors, loading speed
+(LCP), responsiveness (INP), layout shift (CLS), served from cache, blocked or challenged, watched
+paths. Data collection stays a rated check for the banner, the tab mark and the status page, with
+no card here.
 
 Thresholds beside those of the checks table:
 

@@ -116,8 +116,8 @@ interface Measure {
   readonly axis: (value: number) => string;
 }
 
-/** An axis value with up to two decimals and no trailing zero. */
-const exact = (value: number) => String(Number(value.toFixed(2)));
+/** An axis value as it is, without float noise or a trailing zero: 0.0025, never a rounded 0. */
+export const exact = (value: number) => String(Number(value.toPrecision(12)));
 
 const MEASURE_LIST: readonly Measure[] = [
   {

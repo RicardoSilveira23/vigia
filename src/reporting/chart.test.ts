@@ -15,6 +15,7 @@ import {
   renderTable,
 } from "./chart";
 import type { Point } from "./series";
+import { exact } from "./traffic";
 
 const point = (label: string, value: number | null, estimate = false): Point => ({
   key: label,
@@ -511,6 +512,41 @@ describe("the Traffic chart", () => {
     // The pointer rule is hidden as served; no style attribute and no script.
     expect(svg).toContain('<line class="guide" display="none"');
     expect(svg).not.toMatch(/\sstyle=|<script/);
+  });
+
+  test("R232: a measure that is not a count writes its axis values exactly, however small", () => {
+    expect(exact(1.25)).toBe("1.25");
+    expect(exact(0.0025)).toBe("0.0025");
+    expect(exact(0.1 + 0.2)).toBe("0.3");
+    const svg = renderMeasureChart({
+      title: "t",
+      description: "d",
+      current: [full("a", 2.3), full("b", 1.9)],
+      previous: null,
+      format: (p) => String(p.value),
+      axis: (v) => `${exact(v)} s`,
+      open: -1,
+    }).toString();
+    expect(svg).toContain(
+      '<div class="y-axis"><span>2.5 s</span><span>1.25 s</span><span>0</span></div>',
+    );
+    const small = renderMeasureChart({
+      title: "t",
+      description: "d",
+      current: [full("a", 0.004)],
+      previous: null,
+      format: (p) => String(p.value),
+      axis: (v) => `${exact(v)}%`,
+      open: -1,
+    }).toString();
+    expect(small).toContain("<span>0.005%</span><span>0.0025%</span><span>0</span>");
+  });
+
+  test("R232: the chart head keeps the height of the per day / per hour control, and Health shows its value labels with one reading", () => {
+    expect(CSS).toMatch(/\.measure-head \{[^}]*min-height: 42px/);
+    expect(CSS).toContain(".hl .hl-chart .read, .hl .hl-chart .reading { display: none; }");
+    expect(CSS).not.toMatch(/\.hl-chart \.y-axis[^{]*\{[^}]*display: none/);
+    expect(CSS).not.toMatch(/\.hl-chart \.grid[^{]*\{[^}]*display: none/);
   });
 
   test("R158: without a preceding range there is no dashed line, and a gap keeps a full-height box", () => {

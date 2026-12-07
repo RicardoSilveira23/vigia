@@ -311,6 +311,15 @@ describe("a site narrowed to one path", () => {
     expect(CSS).toMatch(/\.day-plot \{ border-bottom: 1px solid var\(--line2\)/);
   });
 
+  test("R232: the page chart has value labels at zero, the middle and a rounded top, and its bars reach that scale", async () => {
+    seed("path", START, DUE, [{ value: "/a", perDay: 7 }]);
+    const { body } = await get(`/site/${SITE}?page=/a`);
+    expect(body).toContain('<div class="y-axis"><span>10</span><span>5</span><span>0</span></div>');
+    // 7 of a top of 10 is 168 of the 240 px, drawn from 2 px above to hide the bottom corners.
+    expect(body).toContain('y="70"');
+    expect(body.indexOf('class="y-axis"')).toBeLessThan(body.indexOf('class="day-plot"'));
+  });
+
   test("R122: a path the lists of the range do not hold reads not listed, with no change, preceding figure, rank or share value", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, DUE, [{ value: "/b", perDay: 3 }]);
