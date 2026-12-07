@@ -107,9 +107,10 @@ never the only key.
 - Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
   10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
   of a segmented control (R145). A list row runs the card's full width: its divider and its
-  `hover` ground meet both edges, its text keeps the card's padding, and the card clips the last
-  row to its corners. Every other control that lights up on hover is rounded: disclosures 8 px, a
-  tab its top corners only, so its underline stays straight. A Traffic measure lights up on `hover`.
+  `hover` ground meet both edges, its text keeps the card's padding, and a list that ends its card
+  meets its bottom edge too, so the card clips the last row to its corners. Every other control
+  that lights up on hover is rounded: disclosures 8 px, a tab its top corners only, so its
+  underline stays straight. A Traffic measure lights up on `hover`.
   Nothing is dimmed with opacity: a measure not picked shows its figure in `muted`, which keeps
   4.5:1, and the picked one in `text` over the `accent` bar.
 - Motion is short and only on arrival or a state change (R146): a hover is a background change
@@ -136,9 +137,9 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149). For loading speed,
   responsiveness, layout shift, the not-found share and the server-error share a fall is better.
   "no earlier data" and "not listed" stand in place of a change, in `muted`.
-- State: an 8 px dot in the state colour, centred on its line (R150), whose accessible name and
-  tooltip are its word; the word is written out only where a frame shows it
-  (the banner's title on a site page, a check card). "Not measured" has no dot. The words are
+- State: an 8 px dot in the state colour, centred on the lowercase letters of its line (R150),
+  whose accessible name and tooltip are its word; the word is written out only where a frame
+  shows it (the banner's title on a site page, a check card). "Not measured" has no dot. The words are
   only these.
 - Segmented control: options on a `seg` track (3 px padding); the selected option on `segon` with
   the one shadow, in 13/600. Every option is a link.
