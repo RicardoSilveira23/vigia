@@ -44,8 +44,9 @@ Cloudflare zone with a read-only API token, and nothing on the sites themselves.
 ## What it shows
 
 The dashboard is server-rendered: every figure is text in the page, every chart is SVG, and every
-control is a link or a form, so it works with scripting off. It is read on a phone first and on a
-desktop second, in light and in dark.
+control is a link or a form, so it works with scripting off. With scripting on, a view changes
+without a reload: its one script fetches the same page the link names, from the dashboard itself.
+It is read on a phone first and on a desktop second, in light and in dark.
 
 - **Overview:** each configured site with its page views, their change against the range before,
   and a small trend. A banner says when a check needs a look.
