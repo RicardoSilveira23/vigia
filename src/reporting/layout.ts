@@ -86,7 +86,7 @@ ${
 <body>
 ${
   options.header ??
-  html`<header class="overview-header status-header">
+  html`<header class="overview-header">
 ${BRAND}
 ${themeButton(options.back ?? "/", false)}</header>`
 }

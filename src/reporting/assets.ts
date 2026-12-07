@@ -93,6 +93,8 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .where { color: var(--muted); font-size: 14px; }
 .overview-header { display: flex; align-items: center; gap: 12px; padding-top: 6px; padding-bottom: 6px; }
 .overview-header .range-control { margin-left: auto; }
+/* A page with only the mark and the theme switch (an error page) keeps the switch at the right. */
+.overview-header > a.brand + a.theme, .overview-header > a.brand + a.theme + a.theme { margin-left: auto; }
 /* R152: two rows. The first holds the mark, the switcher and the range, the second the tabs and Share view. */
 .site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto; align-items: center; column-gap: 10px; row-gap: 8px; padding-top: 4px; }
 .site-header > .brand { grid-area: 1 / 1; }
