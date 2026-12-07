@@ -28,11 +28,11 @@ async function csv(site: string, query: string, clock: FakeClock = fx.clock): Pr
 
 describe("figures", () => {
   // One test per site, tab and range, each rendering one to three files, so no test does it all.
-  let figures = 0;
   for (const site of PREVIEW_SITES) {
     for (const tab of ["traffic", "pages", "health"]) {
       for (const range of ["30d", "12m"]) {
         test(`R173: no figure cell of the ${tab} files of ${site} on ${range} has float noise: at most 3 decimals`, async () => {
+          let figures = 0;
           for (const measure of tab === "traffic" ? ["visits", "speed", "notfound"] : ["visits"]) {
             const text = await csv(site, `tab=${tab}&range=${range}&measure=${measure}`);
             for (const line of text.split("\r\n")) {
@@ -43,14 +43,12 @@ describe("figures", () => {
               }
             }
           }
+          // The traffic files of the busiest site have decimals, so the check above did run.
+          if (site === "example.com" && tab === "traffic") expect(figures).toBeGreaterThan(0);
         });
       }
     }
   }
-  // Runs after the tests above (one file runs its tests in order), so they did meet decimals.
-  test("R173: the float noise tests met figures with decimals", () => {
-    expect(figures).toBeGreaterThan(0);
-  });
 
   test("R173: the Health Speed block holds the page's buckets: one row per month on 12 months", async () => {
     const text = await csv("tool.example.com", "tab=health&range=12m");
