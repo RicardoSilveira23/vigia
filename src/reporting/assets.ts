@@ -133,7 +133,7 @@ a.theme.to-dark { display: inline-flex; }
 :root.dark a.theme.to-light { display: inline-flex; }
 .theme-sep { display: none; flex: none; width: 1px; height: 24px; margin: 0 -4px; background: var(--line); }
 .status-header a.theme { margin-left: auto; }
-body > footer { display: flex; flex-wrap: wrap; gap: 8px 20px; width: 100%; max-width: 1120px; margin: 8px auto 0; padding: 0 var(--gutter) 40px; color: var(--muted); font-size: 13px; }
+body > footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; width: 100%; max-width: 1120px; margin: 8px auto 0; padding: 0 var(--gutter) 40px; color: var(--muted); font-size: 13px; }
 body > footer p { margin: 0; }
 body > footer a { color: var(--muted); }
 main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 20px var(--gutter) 24px; }
@@ -235,14 +235,14 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
-.card { padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.card { --pad: 16px; padding: 12px var(--pad); background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 8px; }
 section .card-head p { margin: 0; color: var(--muted); font-size: 13px; }
 .looks { margin: 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: 8px; }
 .banner { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: var(--target); padding: 12px 16px; background: var(--warnbg); border: 1px solid var(--warnline); border-radius: 14px; text-decoration: none; }
 .banner:hover { border-color: var(--warn); }
-.banner .state { display: inline-block; flex: none; width: 11px; height: 11px; margin-top: 5px; }
+.banner .state { display: inline-block; flex: none; width: 8px; height: 8px; margin-top: 6px; }
 .look-body { flex: 1 1 0; min-width: 0; }
 .look-title { font-weight: 600; }
 .look-title::after { content: ":"; }
@@ -350,7 +350,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .traffic-lists .card.share-card { gap: 12px; padding-bottom: 16px; }
   .share-legend { gap: 6px 16px; }
   .sw { width: 10px; height: 10px; border-radius: 3px; }
-  .traffic-lists .card { padding: 16px 20px 8px; }
+  .traffic-lists .card { --pad: 20px; padding: 16px 20px 8px; }
   .traffic-lists .card-head { padding-bottom: 8px; }
   .all-long { display: inline; }
   .all-link { font-size: 14px; }
@@ -372,7 +372,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
-.state, svg.state[role="img"] { display: inline-block; flex: none; width: 10px; height: 10px; max-width: none; }
+.state, svg.state[role="img"] { display: inline-block; flex: none; width: 8px; height: 8px; max-width: none; }
 .state-none { color: var(--muted); }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
@@ -411,6 +411,9 @@ ${READ_RULES}
 .gap { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: var(--line2); stroke-dasharray: 2 3; }
 .unlisted { fill: color-mix(in srgb, var(--previous) 8%, transparent); stroke: var(--muted); }
 .pending { fill: none; stroke: var(--muted); stroke-dasharray: 1 3; }
+/* An hourly bucket inside a run keeps its fill and readout; the run's one box draws the edge. */
+.thin { stroke: none; }
+.run { fill: none; pointer-events: none; }
 .threshold { stroke: var(--muted); stroke-dasharray: 6 3; }
 .bar.seg { rx: 0; stroke: var(--card); }
 .bar.seg.c2xx { fill: var(--c2xx); }
@@ -454,8 +457,13 @@ div.tile:hover { background: var(--card); }
 .chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
 .measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
 .measures li { display: grid; }
-a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px 11px; background: var(--card); border-bottom: 3px solid transparent; opacity: 0.6; text-decoration: none; transition: opacity 120ms; }
-a.measure[aria-current="true"] { border-bottom-color: var(--accent); opacity: 1; }
+a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px 11px; background: var(--card); border-bottom: 3px solid transparent; text-decoration: none; transition: background-color 120ms ease-out; }
+a.measure[aria-current="true"] { border-bottom-color: var(--accent); }
+/* A measure not picked is told by its figure in muted, a colour that keeps 4.5:1, never by opacity; the picked one is in text with the accent bar under it. */
+a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
+/* A measure lights up on hover like every control: the hover ground and its figure in text. */
+a.measure:hover { background: var(--hover); }
+a.measure:hover .m-value { color: var(--text); }
 .m-label { color: var(--muted); font-size: 13px; }
 .m-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .m-value { font-size: 24px; font-weight: 600; letter-spacing: -0.24px; }
@@ -676,14 +684,14 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .t-line { flex-direction: row; align-items: baseline; gap: 8px; }
   .totals .t-figure { font-size: 24px; }
   .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .banner .state { width: 12px; height: 12px; margin-top: 0; }
+  .banner .state { width: 8px; height: 8px; margin-top: 0; }
   .look-body { display: contents; }
   .look-open { display: inline; margin-left: auto; color: var(--muted); font-size: 13px; }
   .look-title::after { content: ""; }
   .look-site::after { content: ": "; }
   .look-title { margin-right: 0; }
-  #sites.card { padding: 8px 20px 4px; }
-  #path-changes.card { padding: 16px 20px 4px; }
+  #sites.card { --pad: 20px; padding: 8px 20px 4px; }
+  #path-changes.card { --pad: 20px; padding: 16px 20px 4px; }
   .sites, .changes { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
   .sites > .site-head { display: grid; align-items: center; gap: 12px; min-height: 36px; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
   .site-row .c-series, .change-row .c-series { display: block; }
@@ -743,10 +751,10 @@ a.page-row:hover { background: var(--hover); }
 .more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
 .more-toggle:checked ~ .more-row .when-open { display: inline; }
 .pages.filtering .more-row { display: none; }
-/* A row that lights up on hover reaches 12 px past its text on each side, inside the card, and the highlight and focus ring are 8 px pills; the text keeps the card's own edge. */
-.site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: -12px; padding-inline: 12px; }
-a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover, .more-row:hover,
-a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible, .more-toggle:focus-visible ~ .more-row { border-radius: 8px; }
+/* A row runs the card's full width, its divider and hover edge to edge; its text keeps the card's padding, and the card clips the last row to its rounded corners. */
+.site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: calc(-1 * var(--pad, 16px)); padding-inline: var(--pad, 16px); }
+.card:has(.site-row, .change-row, .top-row, .page-row) { overflow: clip; }
+a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible { outline-offset: -2px; }
 .no-match { margin: 0; padding: 12px 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
 /* R121, R122: one page: its figures and 240 px daily bars; a bar is drawn larger than seen, its stroke in the card colour showing as the 4 px gap and the corners. */
@@ -782,7 +790,7 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 }
 @media (min-width: 700px) {
   .page-row > .c-rank, .page-cap > :first-child { display: block; }
-  .card.pages { padding: 8px 20px 4px; }
+  .card.pages { --pad: 20px; padding: 8px 20px 4px; }
   .card.pages { grid-template-columns: 28px minmax(0, 1fr) 96px minmax(80px, auto) minmax(52px, auto) minmax(64px, auto); }
   .page-row .c-series, .page-row .c-share { display: block; }
 }
@@ -797,10 +805,10 @@ body:has(> main > .status) > footer { max-width: 880px; padding-right: 20px; pad
 .status-lead h1 { display: flex; align-items: center; gap: 10px; }
 .status-lead h1 .state { width: 12px; height: 12px; }
 .status-lead p, .status .meta { margin: 0; color: var(--muted); }
-.status .card { padding: 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.status .card { --pad: 20px; padding: 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .status .card.notice { display: flex; flex-direction: column; gap: 4px; background: var(--warnbg); border-color: var(--warnline); }
 .status .notice .head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.status .notice .head .state { width: 11px; height: 11px; }
+.status .notice .head .state { width: 8px; height: 8px; }
 .status .notice p { margin: 0; }
 .status .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin: 0; font-size: 14px; }
 .status .facts > div { display: flex; flex-direction: column; gap: 2px; }

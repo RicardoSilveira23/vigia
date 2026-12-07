@@ -52,7 +52,7 @@ describe("the change part", () => {
 
 describe("the state part", () => {
   test("R150: each state reads as its word and its shape", () => {
-    const shapes = { good: "<circle", warn: "<path", bad: "<rect" } as const;
+    const shapes = { good: "<circle", warn: "<circle", bad: "<circle" } as const;
     const words = { good: "Good", warn: "Warning", bad: "Bad" } as const;
     for (const state of ["good", "warn", "bad"] as const) {
       const markup = renderState(state, words[state]).toString();

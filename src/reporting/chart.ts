@@ -158,24 +158,33 @@ ${items.map((item) => {
 /** How a point is written as text; the default writes a count. */
 type Format = (point: Point) => string;
 
+/** The mark of a bucket without a figure, or null for one with a figure. */
+function missingKind(p: Point | undefined): "pending" | "unlisted" | "gap" | null {
+  if (p === undefined || !(p.pending || p.value === null)) return null;
+  return p.pending ? "pending" : p.unlisted === true ? "unlisted" : "gap";
+}
+
 function bar(
   point: Point,
   x: number,
   width: number,
   max: number,
   format: Format = formatPoint,
+  /** In a run drawn as one outlined box: the bucket keeps its fill and readout, not an edge. */
+  thin = false,
 ): SafeHtml {
   const label = `${point.label}: ${format(point)}`;
+  const edge = thin ? " thin" : "";
   if (point.pending) {
-    return html`<rect class="pending" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NOT_YET}</title></rect>`;
+    return html`<rect class="pending${edge}" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NOT_YET}</title></rect>`;
   }
   if (point.value === null && point.unlisted === true) {
     // R69: not listed is its own mark, as tall as the chart: neither a zero nor a gap of no data.
-    return html`<rect class="unlisted" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NOT_LISTED}</title></rect>`;
+    return html`<rect class="unlisted${edge}" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NOT_LISTED}</title></rect>`;
   }
   if (point.value === null) {
     // A gap is its own mark, as tall as the chart, so that it cannot be taken for a zero.
-    return html`<rect class="gap" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NO_DATA}</title></rect>`;
+    return html`<rect class="gap${edge}" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NO_DATA}</title></rect>`;
   }
   const height = max === 0 ? 0 : n((point.value / max) * PLOT_H);
   const kind =
@@ -610,10 +619,25 @@ export function renderLineChart(input: {
   const format = input.format ?? formatPoint;
   const boxes: SafeHtml[] = [];
   const markers: SafeHtml[] = [];
+  // Hourly buckets are too narrow for an edge each: a run of the same missing kind is one outlined
+  // box, and each bucket in it keeps its fill and its readout without an edge of its own.
+  const thin = step < 6;
   for (const [i, point] of current.entries()) {
     if (point.pending || point.value === null) {
-      const box = bar(point, n(LEFT + i * step + (step - width) / 2), width, max, input.format);
-      boxes.push(html`${box}\n`);
+      if (!thin) {
+        const box = bar(point, n(LEFT + i * step + (step - width) / 2), width, max, input.format);
+        boxes.push(html`${box}\n`);
+        continue;
+      }
+      boxes.push(html`${bar(point, n(LEFT + i * step), n(step), max, input.format, true)}\n`);
+      const kind = missingKind(point);
+      if (missingKind(current[i - 1]) !== kind) {
+        let end = i;
+        while (missingKind(current[end + 1]) === kind) end++;
+        boxes.push(
+          html`<rect class="${kind ?? ""} run" fill="none" x="${n(LEFT + i * step)}" y="${TOP}" width="${n((end - i + 1) * step)}" height="${PLOT_H}" aria-hidden="true" />\n`,
+        );
+      }
     } else {
       // A partial bucket that starts a run has no dashed segment into it: it gets a dashed marker.
       const lone = !isOpen(i) && isLone(current, i);
@@ -692,12 +716,23 @@ export function renderMeasureChart(input: {
   const y = (value: number) => n(M_H - (value / top) * M_H);
   const width = n(Math.max(step * 0.8, 0.5));
   const boxes: SafeHtml[] = [];
+  // Hourly buckets are too narrow for an edge each: a run of the same missing kind is one outlined
+  // box, and each bucket in it keeps its fill and its readout without an edge of its own.
+  const thin = step < 6;
   for (const [i, point] of current.entries()) {
     const label = `${point.label}: ${input.format(point)}`;
-    if (point.pending || point.value === null) {
-      const kind = point.pending ? "pending" : point.unlisted === true ? "unlisted" : "gap";
+    const kind = missingKind(point);
+    if (kind === null) continue;
+    const at = thin ? n(i * step) : n(i * step + (step - width) / 2);
+    boxes.push(
+      html`<rect class="${kind}${thin ? " thin" : ""}" fill="none" x="${at}" y="0" width="${thin ? n(step) : width}" height="${M_H}" data-label="${label}"><title>${point.pending ? NOT_YET : point.unlisted === true ? NOT_LISTED : NO_DATA}</title></rect>
+`,
+    );
+    if (thin && missingKind(current[i - 1]) !== kind) {
+      let end = i;
+      while (missingKind(current[end + 1]) === kind) end++;
       boxes.push(
-        html`<rect class="${kind}" fill="none" x="${n(i * step + (step - width) / 2)}" y="0" width="${width}" height="${M_H}" data-label="${label}"><title>${point.pending ? NOT_YET : point.unlisted === true ? NOT_LISTED : NO_DATA}</title></rect>
+        html`<rect class="${kind} run" fill="none" x="${n(i * step)}" y="0" width="${n((end - i + 1) * step)}" height="${M_H}" aria-hidden="true" />
 `,
       );
     }

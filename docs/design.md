@@ -38,8 +38,9 @@ These hold whatever else changes.
 - I3 Every figure is text in the HTML and every chart is SVG in the response, with scripting
   disabled. Every control that changes a figure (measure, per day or per hour, range, list order,
   more rows) is a link or a form.
-- I4' A state or a change is never told by colour alone. A change always carries its arrow and its
-  sign; colour adds whether it is better or worse.
+- I4' A change is never told by colour alone: it always carries its arrow and its sign; colour adds
+  whether it is better or worse. A state's dot always has its word, written out, visually hidden or
+  as the dot's accessible name and tooltip.
 - I5 The reporting side only reads, and nothing leaves the process.
 
 ## System
@@ -68,9 +69,9 @@ board's values, some of them below 3:1 against the card, as amended by I6.
 | bar      | `#cc7d22` | `#a8781f` | row-trend bars before the last                      |
 | pos      | `#157a4c` | `#4cc38a` | a better change                                     |
 | neg      | `#bf2f2a` | `#f26b63` | a worse change                                      |
-| good     | `#157a4c` | `#4cc38a` | state Good, with a circle                           |
-| warn     | `#a35a00` | `#f0a53e` | state Warning, with a triangle                      |
-| bad      | `#bf2f2a` | `#f26b63` | state Bad, with a square                            |
+| good     | `#157a4c` | `#4cc38a` | state Good, a dot with its word                     |
+| warn     | `#a35a00` | `#f0a53e` | state Warning, a dot with its word                  |
+| bad      | `#bf2f2a` | `#f26b63` | state Bad, a dot with its word                      |
 | warnbg   | `#fdf4e7` | `#231c11` | banner ground                                       |
 | warnline | `#e8c48f` | `#5a4220` | banner border                                       |
 | seg      | `#e9ebef` | `#1e242d` | segmented control track                             |
@@ -105,11 +106,12 @@ never the only key.
   a change; 12/400 axis labels and column heads, in capitals.
 - Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
   10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
-  of a segmented control (R145). A row that lights up on hover reaches 12 px outside the text
-  column with 12 px of padding, so its `hover` highlight is an 8 px pill inside the card and its
-  text stays on the card's edge; its keyboard focus ring takes the same pill. Every control that
-  lights up on hover is rounded: disclosures 8 px, a tab its top corners only, so its underline
-  stays straight.
+  of a segmented control (R145). A list row runs the card's full width: its divider and its
+  `hover` ground meet both edges, its text keeps the card's padding, and the card clips the last
+  row to its corners. Every other control that lights up on hover is rounded: disclosures 8 px, a
+  tab its top corners only, so its underline stays straight. A Traffic measure lights up on `hover`.
+  Nothing is dimmed with opacity: a measure not picked shows its figure in `muted`, which keeps
+  4.5:1, and the picked one in `text` over the `accent` bar.
 - Motion is short and only on arrival or a state change (R146): a hover is a background change
   within 120 ms; an entrance (cards, bars, sparklines, share bars, a chart line, an opened
   disclosure) is 120 to 400 ms, ease-out, on transform, opacity or a clip, and never on a
@@ -134,18 +136,18 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149). For loading speed,
   responsiveness, layout shift, the not-found share and the server-error share a fall is better.
   "no earlier data" and "not listed" stand in place of a change, in `muted`.
-- State: a shape in the state colour, a circle for Good, a triangle for Warning, a square for Bad
-  (R150), whose accessible name is its word; the word is written out only where a frame shows it
-  (the banner's title on a site page, a check card). "Not measured" has no shape. The words are
+- State: an 8 px dot in the state colour, centred on its line (R150), whose accessible name and
+  tooltip are its word; the word is written out only where a frame shows it
+  (the banner's title on a site page, a check card). "Not measured" has no dot. The words are
   only these.
 - Segmented control: options on a `seg` track (3 px padding); the selected option on `segon` with
   the one shadow, in 13/600. Every option is a link.
-- Banner: one line on `warnbg` with a `warnline` border: the state shape, a title ("Needs a look" on
+- Banner: one line on `warnbg` with a `warnline` border: the state dot, a title ("Needs a look" on
   the overview, the state's word on a site page), the site (overview) and the check's plain name
   with its share in words (R137), and "Open →" at the right, linking to its section on Health
   (R153). A check with a share reads "name, share"; one without reads as its own sentence, first letter in
   lower case. Below 700 px the title takes a colon, the open mark goes and the text wraps beside
-  the shape. It shows only when a check is Warning or Bad; otherwise there is no banner and no space.
+  the dot. It shows only when a check is Warning or Bad; otherwise there is no banner and no space.
 - Share bar: a `soft` bar behind a row's name, its length the row's figure against the list's
   largest row; the share of the list total is given as text.
 - Row trend: a bar per whole UTC day (per hour on 24 hours; past 90 days per week back from the
@@ -175,7 +177,7 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   address with script and is a link to the same address without it; the CSV link joins it (R172).
   There is no site title above the tabs; the dates line, the range and the one it is set against
   ("27 Oct to 25 Nov 2026 · against 27 Sep to 26 Oct"), opens the page. When the worst check is
-  not Good, the Health tab carries that check's shape. `?tab=visitors` redirects to
+  not Good, the Health tab carries that check's dot. `?tab=visitors` redirects to
   `?tab=traffic` with the other parameters kept. The two rows are 8 px apart; the tabs sit on the
   header's bottom line and the buttons beside them 10 px above it.
 - Below 700 px the site header is the mark alone, the switcher and the tabs spread across the
@@ -196,13 +198,13 @@ At 1280 px: the title row, "All sites" with its dates line under it and, beside 
 page views summed over all sites at 24 px, each with its change and no preceding figure (R154);
 the banners, one per site with a Warning or Bad check, at most three, the rest behind a
 disclosure naming their count; one card of sites with a caps header row (site, the range's name
-over the trend, visits, change) and one row per site (state shape, name, row trend, visits,
+over the trend, visits, change) and one row per site (state dot, name, row trend, visits,
 change), sorted by visits, largest first, each linking to the site's Traffic (R155); a card
 "Pages that changed most", subtitle "Page views, against the period before": 5 pages across all
 sites with the largest absolute change in page views among pages with at least 50 page views in
 the range or the one before, each with its path and the site under it, trend, page views and
 change, linking to its path view (R156). Below 700 px the totals are two small cards, and each row
-shows the state shape, name, figure and change, without a trend (R169); a page's row shows path
+shows the state dot, name, figure and change, without a trend (R169); a page's row shows path
 and page views, then site and change.
 
 ### Traffic
@@ -253,7 +255,7 @@ requests by rule; the most frequent user agents; data served with the cache shar
 
 ### Status
 
-A heading with the collection state as word and shape ("Collecting normally", or the worst
+A heading with the collection state as word and dot ("Collecting normally", or the worst
 problem) and the last and next run times; four facts: sites, stored since, store size, runs in
 the last 30 days with how many failed; one notice per site with data not available, in words;
 one "Not up to date" notice listing each kind with a failure or a gap; the other kinds folded
@@ -276,7 +278,7 @@ Its header has the mark and "Collection status", no switcher and no range.
   and the value of the same bucket before (R160), with a marker on each drawn series.
 - The hours grid shows visits by weekday and UTC hour, 7 by 24 cells in the five hours steps.
 - Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2` (`muted` on Health, where `c3xx` takes the board's `line2` value).
-  The legend names each class; good is a circle, warning a triangle, bad a square (R139).
+  The legend names each class; good, warning and bad take their state's dot (R139).
 
 ### Marks for missing and incomplete data
 
@@ -297,7 +299,10 @@ A no-data box has a 12% `previous` fill and a `line2` dashed edge; its legend ke
 same. Where a figure, change or share is visible text, incomplete is a muted half-filled circle
 with its words hidden; in an attribute, title or readout it is the word. A page whose figures
 carry a mark has one line per mark under the dates line, before any banner: the estimate note,
-then the icon, what it means and a link to the collection status.
+then the icon and what it means. The footer's link is the one way to the collection status.
+
+Per hour, a bucket is too narrow for an edge of its own: a run of buckets of the same missing kind
+is drawn as one box with one edge, and each bucket in it keeps its readout.
 
 ## Lists and words
 
