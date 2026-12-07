@@ -318,7 +318,12 @@ is drawn as one box with one edge, and each bucket in it keeps its readout.
 
 ## Script
 
-One script from the dashboard's own origin; nothing depends on it and it sends no request. It
+One script from the dashboard's own origin; nothing depends on it. It moves between views
+without a reload (R231): a click on a link of this origin, or a form sent with GET, fetches the
+page the browser would load and puts its body in place, with the address, title and theme; a
+change within the same tab keeps the reader's place, another tab or page starts at the top, back
+and forward return to where the reader was, and a CSV, a file, a click with a modifier or any
+failure loads the page the ordinary way. Cards do not rise again on a swapped view. It also
 fills the reading line, filters an opened list, submits the site switcher on change, copies the
 page's address for Share view, and maps the left and right arrow keys to the steps and the digits
 1 to 6 to the named ranges, unless a modifier key is held or the focus is in a field, a select or

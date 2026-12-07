@@ -484,7 +484,8 @@ describe("the token style sheet", () => {
     // Every animation and transition is 120 to 400 ms with ease-out.
     for (const m of CSS.matchAll(/(?:animation|transition): ([^;]*);/g)) {
       const value = m[1] ?? "";
-      if (value === "none !important") continue;
+      // Turning motion off is not motion.
+      if (value === "none !important" || value === "none") continue;
       for (const part of value.split(/,(?![^(]*\))/)) {
         if (motion.includes(part)) expect(part).toContain("ease-out");
         const time = /\s(\d+)ms/.exec(part);

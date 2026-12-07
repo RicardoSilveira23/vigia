@@ -407,6 +407,31 @@ describe("share view", () => {
     return { copied, prevented, label };
   }
 
+  test("R231: with script a link or GET form of this origin swaps the page in without a reload, and everything else loads as before", () => {
+    // It only runs where the browser can fetch and parse a page; elsewhere the links load as they are.
+    expect(SCRIPT).toContain('typeof fetch === "function" && typeof DOMParser === "function"');
+    // The bindings run again on the swapped page.
+    expect(SCRIPT).toContain("const setup = () => {");
+    expect(SCRIPT.split("setup();")).toHaveLength(3);
+    // Only pages of this origin, never a CSV or an asset, and never with a modifier, another window or a download.
+    expect(SCRIPT).toContain("url.origin === location.origin");
+    expect(SCRIPT).toContain('!url.searchParams.has("format")');
+    expect(SCRIPT).toContain('!url.pathname.startsWith("/assets/")');
+    expect(SCRIPT).toContain("event.ctrlKey || event.metaKey || event.shiftKey || event.altKey");
+    expect(SCRIPT).toContain('link.target || link.hasAttribute("download")');
+    // A failed or non-page answer falls back to the ordinary load; no fetched script ever runs.
+    expect(SCRIPT).toContain('!type.startsWith("text/html")');
+    expect(SCRIPT).toContain(
+      'for (const script of page.querySelectorAll("script")) script.remove();',
+    );
+    expect(SCRIPT).not.toContain("innerHTML");
+    // The theme and the address follow the page; back and forward return to where the reader was.
+    expect(SCRIPT).toContain("document.documentElement.className = page.documentElement.className");
+    expect(SCRIPT).toContain('addEventListener("popstate"');
+    // A swapped view does not replay the cards' entrance.
+    expect(CSS).toContain("html.swapped :is(.card,");
+  });
+
   test("R152: Share view copies the address of the page with script and stays a link when the copy is refused", () => {
     const done = run(true);
     expect(done.copied).toEqual(["http://127.0.0.1:4173/site/example.com?range=7d"]);
