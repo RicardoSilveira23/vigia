@@ -458,7 +458,7 @@ ${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodH
 }
 
 const row = (head: SafeHtml | string, count: SafeHtml | string, mono = false): SafeHtml =>
-  html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}">${head}</span><span class="hl-num">${count}</span></li>
+  html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}"${mono && typeof head === "string" ? html` title="${head}"` : null}>${head}</span><span class="hl-num">${count}</span></li>
 `;
 
 function pathCard(
@@ -687,7 +687,7 @@ function blockedCard(store: ReportingStore, site: string, window: Window): Secti
 ${totals.map(
   (
     t,
-  ) => html`<li class="hl-row"><span class="hl-stack"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span><span class="hl-muted">${ACTIONS[t.action] ?? t.action}</span></span><span class="hl-num">${formatValueHtml(t.requests, estimate, partial)}</span></li>
+  ) => html`<li class="hl-row"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span><span class="hl-num">${formatValueHtml(t.requests, estimate, partial)}</span></li>
 `,
 )}</ul>
 `;
@@ -803,9 +803,10 @@ function watchedCard(
   }
   const byPattern = new Map(stored.map((t) => [t.pattern, t]));
   const lines = watchedLines(own, removed, byPattern).map((l) => ({
+    // The path as configured, never its label: the reader knows the address, not the name.
     head: l.removed
       ? html`${l.pattern} <span class="hl-unit">${NO_LONGER_WATCHED}</span>`
-      : html`${l.label}`,
+      : html`${l.pattern}`,
     pattern: l.pattern,
   }));
   const body = lines.map((l) => {
@@ -826,7 +827,11 @@ ${body}</ul>
   };
 }
 
-/** R166, R167: the cards, then the sections in their fixed order. */
+/**
+ * R166, R167: the cards, then the sections in one fixed order, most telling first: the answers, the
+ * two path lists side by side at one height, speed, the watched paths, what was blocked, who asks,
+ * and the data served. Every other section spans the row, so no layout leaves a hole.
+ */
 export function renderHealthTab(
   store: ReportingStore,
   site: string,
@@ -863,9 +868,7 @@ export function renderHealthTab(
 ${renderHeading(cards, range)}<div class="hl-checks">
 ${cards.map(renderCard)}</div>${answers.markup}<div class="hl-pair">
 ${notFound.markup}${failing.markup}</div>
-${speed.markup}<div class="hl-trio">
-${blocked.markup}${agents.markup}${served.markup}</div>
-${watched.markup}</div>`,
+${speed.markup}${watched.markup}${blocked.markup}${agents.markup}${served.markup}</div>`,
   };
 }
 

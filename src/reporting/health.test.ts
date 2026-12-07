@@ -136,7 +136,9 @@ describe("the served Health tab", () => {
     expect(rowTexts(list(body, "Who is asking"))[0]).toStartWith("curl/8.5.0 ");
     const watched = section(body, "watched");
     expect(watched).toContain("Server errors");
-    expect(rowTexts(watched)[1]).toStartWith("Feed ");
+    // R36 (amended): a watched path reads as its path, not its label.
+    expect(rowTexts(watched)[1]).toStartWith("/feed.xml ");
+    expect(watched).not.toContain(">Feed<");
   });
 
   test("R52: a hostile rule, user agent and path are text in the served lists", async () => {
@@ -260,7 +262,7 @@ describe("the served Health tab", () => {
       { site: SITE, path: hostile, label: "Hostile" },
     ]);
     const watched = section(body, "watched");
-    expect(watched).toContain(`Feed ${ESCAPED}`);
+    expect(watched).not.toContain("Feed ");
     expect(watched).toContain(`title="/x${ESCAPED}"`);
     expect(body).not.toMatch(/<script(?![^>]* src=)/);
   });

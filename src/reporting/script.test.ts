@@ -3,7 +3,7 @@ import { CSS, SCRIPT, SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
 import { peakOf, peakOfSeries, READ_NAME } from "./chart";
 import type { SafeHtml } from "./escape";
-import { SHOWN_ROWS as FILTER_ROWS } from "./ranked";
+import { SHOWN_PAGES as FILTER_ROWS } from "./pages-list";
 import {
   seedBreakdown,
   seedRules,

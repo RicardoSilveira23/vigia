@@ -213,15 +213,6 @@ thead th + th { text-align: right; }
 thead th { background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
 /* R111: a head or a figure breaks between words only, never inside one. */
 th, td { overflow-wrap: normal; word-break: keep-all; }
-/* R108: a ranked list is a table of fixed columns, so the shown rows and the disclosed ones line up. */
-.ranked table { table-layout: fixed; }
-.ranked col.fig { width: 104px; }
-.ranked th[scope="row"] { overflow-wrap: anywhere; word-break: normal; }
-.ranked details { margin-top: 4px; }
-.ranked summary { display: flex; align-items: center; min-height: var(--target); margin-inline: -12px; padding-inline: 12px; border-radius: 8px; cursor: pointer; }
-.ranked summary:hover { background: var(--hover); }
-.ranked summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
-.ranked details[open] summary::before { content: "\\25BE"; }
 .rank-bar { display: block; width: 100%; height: 4px; margin-top: 4px; }
 .rank-bar rect { fill: var(--bar); }
 
@@ -308,17 +299,18 @@ a.top-row:hover { background: var(--hover); }
 .card:has(> .top-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; }
 .card:has(> .share-row) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(36px, auto); column-gap: 8px; }
 .card:has(> .top-row) > :not(.top-row), .card:has(> .share-row) > :not(.share-row) { grid-column: 1 / -1; }
-.list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
+/* Cards side by side share one height, so an open list never leaves a hole beside it; their rows keep to the top. */
+.list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: stretch; gap: 16px; }
+.list-pair > .card, .share-pair > .card, .hl-pair > .card { align-content: start; }
 .list-card { position: relative; }
 .share-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 8px; min-height: 40px; }
 .share-name { position: relative; display: block; min-width: 0; }
 .share-name i { position: absolute; top: 4px; bottom: 4px; left: 0; background: var(--soft); border-radius: 6px; }
 .share-name .trunc { position: relative; display: block; padding: 6px 8px; }
 .c-share { color: var(--muted); font-size: 13px; text-align: right; }
-.all-list > summary { position: absolute; top: 6px; right: 16px; display: inline-flex; align-items: center; min-height: 36px; color: var(--muted); font-size: 13px; list-style: none; cursor: pointer; }
-.all-list > summary::-webkit-details-marker { display: none; }
-.all-list > summary:hover { text-decoration: underline; }
-.all-list[open] { padding-top: 4px; }
+/* R162: the rows past the sixth open in place, in the same rows, under one "Show N more" row. */
+.share-row.share-rest { display: none; }
+.more-toggle:checked ~ .share-row.share-rest { display: grid; }
 .hours .card-head { flex-wrap: wrap; }
 .hours .card-head p.busiest { flex: 1 1 100%; margin: 0; color: var(--text); font-size: 14px; }
 .hours-body { display: block; }
@@ -359,7 +351,6 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .card:has(> .share-row) { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(40px, auto); column-gap: 12px; }
   .share-row { gap: 12px; }
   .share-name .trunc { padding: 6px 10px; }
-  .all-list > summary { top: 9px; right: 20px; }
   .hours .card-head p.busiest { flex: 0 1 auto; }
   .hours-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: center; }
   .hours-days { display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; height: 150px; color: var(--muted); font-size: 12px; }
@@ -581,8 +572,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 /* The other class would share the redirect colour; it takes the muted one here. */
 .hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
 .hl .hl-chart .legend { min-height: 0; margin: 8px 0 0; }
-.hl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
-.hl-trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 16px; }
+.hl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: stretch; gap: 16px; }
 .hl-vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px; }
 .hl-vital { display: flex; flex-direction: column; gap: 4px; }
 .hl-spark { display: block; width: 100%; height: 70px; }
@@ -597,7 +587,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
 /* A long user agent or path wraps anywhere, so the part that tells two apart stays visible. */
-.hl-trunc.hl-mono { overflow: visible; text-overflow: clip; white-space: normal; overflow-wrap: anywhere; word-break: break-all; }
+/* A user agent is one line across the card, cut at its end with the whole text as its tooltip; a phone wraps it. */
+.hl-trunc.hl-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-wrow > span:not(:first-child) { text-align: right; white-space: nowrap; }
 .hl-cap > span { white-space: nowrap; }
 /* A header never widens a column: it wraps at its spaces, and a single word too long for its figure column is cut with an ellipsis. */
@@ -609,9 +600,10 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .hl-cap { letter-spacing: 0; }
 }
 @media (max-width: 699px) {
+  .hl-trunc.hl-mono { white-space: normal; overflow-wrap: anywhere; }
   svg.row-trend { display: none; }
-  /* The phone board lists 6 pages and 5 rows of each of the two lists, with no "All" on those lists. */
-  .traffic-lists #top-pages > :nth-child(n+8), .traffic-lists .list-card > .share-row:nth-child(n+7), .traffic-lists .list-card > .all-list { display: none; }
+  /* The phone board lists 6 pages; the two lists keep their 6 rows and their "Show N more" row. */
+  .traffic-lists #top-pages > :nth-child(n+8) { display: none; }
   /* R152, R169: the phone header is the mark and the name; a site page keeps the mark alone, the switcher and the tabs, and the range button sits under it, between the steps. */
   .where, .slash, .share, .presets { display: none; }
   /* R178: below 700 px the button is 44 px and comes before the range button. */
@@ -661,15 +653,14 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
   section .chart-readout { height: 40px; white-space: normal; }
   /* R111: a list or a figures table with more than two figure columns stacks the extra figures under its label. */
-  .ranked table.stack, .ranked .stack tbody, .tablebox table:has(td:nth-child(4)), .tablebox table:has(td:nth-child(4)) tbody { display: block; }
-  .ranked .stack caption, .tablebox table:has(td:nth-child(4)) caption { display: block; }
-  .ranked .stack colgroup { display: none; }
-  .ranked .stack tr[hidden], .tablebox table:has(td:nth-child(4)) tr[hidden] { display: none; }
-  .ranked .stack thead, .tablebox table:has(td:nth-child(4)) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .ranked .stack tr, .tablebox table:has(td:nth-child(4)) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 4px 0; border-bottom: 1px solid var(--row); }
-  .ranked .stack th[scope="row"], .ranked .stack td, .tablebox table:has(td:nth-child(4)) th[scope="row"], .tablebox table:has(td:nth-child(4)) td { padding: 2px 8px; border: 0; text-align: left; }
-  .ranked .stack th[scope="row"], .tablebox table:has(td:nth-child(4)) th[scope="row"] { grid-column: 1 / -1; }
-  .ranked .stack td::before, .tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
+  .tablebox table:has(td:nth-child(4)), .tablebox table:has(td:nth-child(4)) tbody { display: block; }
+  .tablebox table:has(td:nth-child(4)) caption { display: block; }
+  .tablebox table:has(td:nth-child(4)) tr[hidden] { display: none; }
+  .tablebox table:has(td:nth-child(4)) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tablebox table:has(td:nth-child(4)) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; padding: 4px 0; border-bottom: 1px solid var(--row); }
+  .tablebox table:has(td:nth-child(4)) th[scope="row"], .tablebox table:has(td:nth-child(4)) td { padding: 2px 8px; border: 0; text-align: left; }
+  .tablebox table:has(td:nth-child(4)) th[scope="row"] { grid-column: 1 / -1; }
+  .tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label); display: block; color: var(--muted); font-size: 12px; }
 }
 @media (min-width: 700px) {
   :root { --gutter: 20px; }
@@ -748,6 +739,8 @@ a.page-row:hover { background: var(--hover); }
 .more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent); outline-offset: -2px; }
 .more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
 .more-toggle:checked ~ .more-row .when-open { display: inline; }
+.chev { flex: none; margin-left: 8px; fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
+.more-toggle:checked ~ .more-row .chev { rotate: 180deg; }
 .pages.filtering .more-row { display: none; }
 /* A row runs the card's full width, its divider and hover edge to edge; its text keeps the card's padding, and the card clips the last row to its rounded corners. */
 .site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: calc(-1 * var(--pad, 16px)); padding-inline: var(--pad, 16px); }
@@ -863,7 +856,7 @@ body:has(> main > .status) > footer { max-width: 880px; padding-right: 20px; pad
   *, *::before, *::after { transition: none !important; }
 }
 /* R155: a list that ends its card reaches the bottom edge, so the last row's hover fills the clipped corner. */
-:is(#sites, #path-changes).card, #top-pages.card:has(> .top-row:last-child), .card.pages { padding-bottom: 0; }
+:is(#sites, #path-changes).card, #top-pages.card:has(> .top-row:last-child), .card.pages, .card.list-card:has(> .more-row:last-child) { padding-bottom: 0; }
 `;
 
 /**
@@ -974,44 +967,6 @@ const setup = () => {
     });
   }
 
-  for (const box of document.querySelectorAll("[data-filter]")) {
-    const details = box.querySelector("details");
-    const bodies = Array.from(box.querySelectorAll("tbody"));
-    if (!details || bodies.length === 0) continue;
-    const rows = bodies.flatMap((body) => Array.from(body.rows));
-    const label = document.createElement("label");
-    label.className = "filter";
-    label.append("Filter " + box.dataset.filter);
-    const input = document.createElement("input");
-    input.type = "search";
-    input.autocomplete = "off";
-    label.append(input);
-    const status = document.createElement("span");
-    status.className = "filter-status";
-    status.setAttribute("role", "status");
-    details.querySelector("summary").after(label, status);
-    const body = bodies[bodies.length - 1];
-    const none = body.insertRow();
-    none.className = "no-match";
-    none.hidden = true;
-    none.setAttribute("aria-hidden", "true");
-    const cell = none.insertCell();
-    cell.colSpan = rows[0].cells.length;
-    cell.textContent = "No row matches";
-    const narrow = () => {
-      const typed = input.value.toLowerCase();
-      const found = rows.filter((row) => text(row.cells[0]).toLowerCase().includes(typed));
-      for (const row of rows) row.hidden = !found.includes(row);
-      none.hidden = found.length > 0;
-      status.textContent = found.length > 0 ? "" : "No row matches";
-    };
-    input.addEventListener("input", narrow);
-    details.addEventListener("toggle", () => {
-      if (details.open) return;
-      input.value = "";
-      narrow();
-    });
-  }
 
   for (const card of document.querySelectorAll("[data-pages]")) {
     const tools = card.closest("section").querySelector(".page-tools");
