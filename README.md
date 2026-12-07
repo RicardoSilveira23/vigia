@@ -48,12 +48,14 @@ control is a link or a form, so it works with scripting off. With scripting on, 
 without a reload: its one script fetches the same page the link names, from the dashboard itself.
 It is read on a phone first and on a desktop second, in light and in dark.
 
-- **Overview:** each configured site with its page views, their change against the range before,
-  and a small trend. A banner says when a check needs a look.
-- **Traffic:** one site's visits, page views, requests and data served over a range you choose
-  (24 hours to 12 months, all time, or two dates in the address), against the range before it.
-  Below it, the busiest pages, where visitors come from, their countries, and when they come, by
-  weekday and hour.
+- **Overview:** visits and page views for all sites, each site with a coloured dot for its
+  checks, its visits, their change against the range before and a small trend, then the pages that
+  changed most. A banner says when a site needs a look.
+- **Traffic:** one site's visits, page views, loading speed and pages not found over a range you
+  choose (24 hours to 12 months, all time, or two dates in the address), each against the range
+  before it. Pick one to chart it per day or per hour against the same days before. Below it, the
+  busiest pages, where visitors come from, their countries, and when they come, by weekday and
+  hour. A half-filled circle marks a figure from a range with hours that were not collected.
 - **Pages:** every page of the site with its views and how they changed, in the order you pick.
 - **Health:** the checks behind the banner, each rated Good, Warning, Bad or Not measured: server
   errors, what was blocked or challenged, speed, the share served by Cloudflare's cache, collection,
@@ -61,8 +63,9 @@ It is read on a phone first and on a desktop second, in light and in dark.
   by status class per day.
 - **Status:** per dataset, the last successful run, the last failure and its reason, and the gaps
   in the store.
-- **Theme and CSV:** the button in the header switches between light and dark, and `format=csv`
-  on a site page downloads the tab you are on as a file.
+- **Theme, sharing and CSV:** the button in the header switches between light and dark, Share view
+  copies the address of the view you are on, and CSV (or `format=csv` on a site page) downloads the
+  tab you are on as a file.
 
 <table>
   <tr>
