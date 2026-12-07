@@ -373,6 +373,8 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
 .state, svg.state[role="img"] { display: inline-block; flex: none; width: 8px; height: 8px; max-width: none; }
+/* A dot sits on the middle of the lowercase letters beside it, a little below the line's middle. */
+.state { translate: 0 1.5px; }
 .state-none { color: var(--muted); }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
@@ -861,6 +863,8 @@ body:has(> main > .status) > footer { max-width: 880px; padding-right: 20px; pad
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
+/* R155: a list that ends its card reaches the bottom edge, so the last row's hover fills the clipped corner. */
+:is(#sites, #path-changes).card, #top-pages.card:has(> .top-row:last-child), .card.pages { padding-bottom: 0; }
 `;
 
 /**
