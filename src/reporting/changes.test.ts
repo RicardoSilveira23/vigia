@@ -170,7 +170,7 @@ describe("the pages that changed most", () => {
     seed(SITE, "path", START, end(START), [{ value: "/shrunk", perDay: 1 }]);
     const rows = changeRows(section((await overview()).body));
     expect(rows.map((r) => [r.path, r.views, r.change])).toEqual([
-      ["/shrunk", "5 (partial)", "↘ -90% (partial)"],
+      ["/shrunk", "5 (partial)", "↘ -90%"],
     ]);
   });
 
@@ -262,7 +262,7 @@ describe("the pages that changed most", () => {
     expect(rows[1]?.href).toBeNull();
   });
 
-  test("R41: a change that rests on a sampled or partial sum, on either side, carries the mark", async () => {
+  test("R41: a change that rests on a sampled or partial sum, on either side, carries the mark; beside a partial figure the word is said once, by the figure", async () => {
     // Sampled only before the range: the figure of the range is exact, the change is an estimate.
     seed(SITE, "path", BEFORE, START, [{ value: "/a", perDay: 10 }], { sampled: true });
     seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
@@ -277,7 +277,7 @@ describe("the pages that changed most", () => {
     expect(byPath.get("/a")?.views).toBe(String(20 * DAYS));
     expect(byPath.get("/a")?.change).toBe("↗ ~+100% (estimate)");
     expect(byPath.get("/b")?.views).toBe(`${formatNumber(40 * (DAYS - 1))} (partial)`);
-    expect(byPath.get("/b")?.change).toBe("↗ +300% (partial)");
+    expect(byPath.get("/b")?.change).toBe("↗ +300%");
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
 });
@@ -328,7 +328,7 @@ describe("the change column of the Pages list", () => {
     expect(pageRows(body)[0]).toEqual([
       "/a",
       `${20 * (DAYS - 1)} (partial)`,
-      "↗ ~+100% (estimate, partial)",
+      "↗ ~+100% (estimate)",
     ]);
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
@@ -364,7 +364,11 @@ describe("the days that are compared", () => {
     const [row] = changeRows(section((await overview()).body));
     // 12 paired days: 240 against 120, not 560 against 120.
     expect(row?.views).toBe("240 (partial)");
-    expect(row?.change).toBe("↗ +100% (partial)");
+    expect(row?.change).toBe("↗ +100%");
+    // The change keeps the word for readers of text only; the figure beside it shows the mark once.
+    const raw = (await overview()).body;
+    expect(raw).toContain('<span class="visually-hidden"> (partial)</span>');
+    // On the Pages tab the figure is whole (only the earlier range is partial), so the change keeps its mark.
     expect(await pagesChange("/a", `/site/${SITE}`)).toBe("↗ +100% (partial)");
     const { body } = await getTabs(fx.handler(), `/site/${SITE}?page=%2Fa`, ["traffic"]);
     // R121 (amended by I6): the change sits beside the big figure of the path view, not in a tile.

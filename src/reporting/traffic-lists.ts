@@ -19,6 +19,7 @@ import { dueEnd } from "./due";
 import { emptyNote as datasetNote } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { busiest, busiestText, type Grid, hoursGrid, largestCell, stepOf, WEEKDAYS } from "./hours";
+import { readListing } from "./pages-list";
 import { compareSite, markedChange, sumsOf } from "./path-changes";
 import type { ResolvedRange } from "./range";
 import { renderRanked } from "./ranked";
@@ -183,7 +184,7 @@ ${head(title, unit, null)}<p class="note">${note}</p>
       change =
         figure === null && before === 0
           ? renderChange(NOT_LISTED)
-          : markedChange(comparison, current, before);
+          : markedChange(comparison, current, before, partial && figure !== null);
       if (comparison.sampled) estimate = true;
     }
     const inner = html`<span class="trunc">${r.value}</span>
@@ -197,8 +198,9 @@ ${head(title, unit, null)}<p class="note">${note}</p>
       : html`<div class="top-row">${inner}</div>
 `;
   });
-  const count = `${result.rows.length}${result.other === null ? "" : "+"}`;
-  const link = html`<a class="all-link" href="${tabHref(sitePath(site), { ...query, page: undefined }, "pages")}">All ${count}<span class="all-long"> pages</span> →</a>`;
+  // The count is the Pages tab's own, read the same way, so the card and the tab agree.
+  const count = String(readListing(store, site, window).rows.length);
+  const link = html`<a class="all-link" href="${tabHref(sitePath(site), { ...query, page: undefined }, "pages")}">All ${count}<span class="all-long"> ${count === "1" ? "page" : "pages"}</span> →</a>`;
   return {
     estimate,
     markup: html`<section id="top-pages" class="card">

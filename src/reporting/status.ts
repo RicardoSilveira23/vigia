@@ -404,6 +404,8 @@ function unavailableView(model: StatusModel): SafeHtml[] {
 
 function problemsView(reading: Reading): SafeHtml | null {
   if (reading.problems.length === 0) return null;
+  // One problem, and the title already says it word for word: the notice would only repeat it.
+  if (reading.problems.length === 1 && reading.state === "warn") return null;
   return html`<section class="card notice">
 <p class="head">${renderStateMark("warn", "Not up to date")}</p>
 ${reading.problems.map(({ kind, what }) => html`<p>${statusWord(kind.name)}: ${what}.</p>\n`)}</section>
@@ -413,7 +415,11 @@ ${reading.problems.map(({ kind, what }) => html`<p>${statusWord(kind.name)}: ${w
 function foldView(reading: Reading): SafeHtml | null {
   const n = reading.fine.length;
   if (n === 0) return null;
-  const title = `${n} ${n === 1 ? "kind" : "kinds"} of data, all up to date, no gaps`;
+  // "All up to date, no gaps" is said only when no kind has a problem; otherwise the kinds that are up to date are counted.
+  const title =
+    reading.problems.length === 0
+      ? `${n} ${n === 1 ? "kind" : "kinds"} of data, all up to date, no gaps`
+      : `${n} of ${n + reading.problems.length} kinds of data up to date`;
   return html`<section class="card">
 <details>
 <summary>${renderStateMark("good", html`<b>${title}</b>`)}<span class="more">Show each</span></summary>

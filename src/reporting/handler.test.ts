@@ -189,7 +189,7 @@ describe("status page", () => {
     expect(body).toContain("Pages: not collected yet and 1 more</h1>");
     expect(body).toContain("<p>Pages: not collected yet.</p>");
     expect(body).toContain("<p>Totals for the whole zone: the last run failed.</p>");
-    expect(body).toContain("<b>1 kind of data, all up to date, no gaps</b>");
+    expect(body).toContain("<b>1 of 3 kinds of data up to date</b>");
     expect(body).toContain('<span class="name">Visits, page views, requests, data served</span>');
     expect(body).not.toMatch(/<span class="name">(Pages|Totals for the whole zone)<\/span>/);
   });
@@ -203,7 +203,8 @@ describe("status page", () => {
     fx.run({ dataset: "hourly_totals" });
     const handler = fx.handler({ sites: ["example.com"], datasets: ["hourly_totals"] });
     const body = await handler(request("/status")).text();
-    expect(body).toContain("<p>Visits, page views, requests, data served: 3 hours missing.</p>");
+    expect(body).toContain("Visits, page views, requests, data served: 3 hours missing</h1>");
+    expect(body).not.toContain("Not up to date");
     expect(body).not.toContain("<details>");
   });
 
@@ -343,7 +344,7 @@ describe("status page", () => {
     fx.run({ dataset: "hourly_totals" });
     const handler = fx.handler({ datasets: ["hourly_totals"] });
     const body = await handler(request("/status")).text();
-    expect(body).toMatch(/hours missing; nothing stored for blog\.example\.com\./);
+    expect(body).toMatch(/hours missing; nothing stored for blog\.example\.com<\/h1>/);
   });
 
   test("R129, R130: a kind unavailable for a site gives that site a notice in words and still folds, as on the board", async () => {
