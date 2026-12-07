@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { crawl, formTargets, type Limits, linksOf } from "./crawl";
+import { fixture, request } from "../reporting/test-support";
+import { crawl, formTargets, type Limits, linksOf, withoutSteps } from "./crawl";
 import { NOT_FOUND_KEY } from "./key";
 
 const HTML = "text/html; charset=utf-8";
@@ -206,5 +207,35 @@ describe("the snapshot crawl", () => {
         : respond(404, HTML, "nf"),
     );
     expect(files.get(manifest.entries["/"]?.files.none ?? "")).toEqual(bytes);
+  });
+
+  test("R233: every stored variant of a page loses its earlier and later period links, and nothing else", async () => {
+    const nav = `<nav aria-label="Range"><a class="step earlier" href="/?end=2026-01-01"><svg><path d="M1"/></svg><span>Earlier period</span></a>
+<a href="/?range=7d">7d</a><a class="step later" aria-disabled="true"><svg><path d="M2"/></svg><span>Later period</span></a>
+</nav>`;
+    const { manifest, files } = await crawl(
+      fake({ "/": () => respond(200, HTML, nav), "/?range=7d": () => respond(200, HTML, "") }),
+    );
+    const entry = manifest.entries["/"];
+    for (const name of [entry?.files.none, entry?.files.light, entry?.files.dark]) {
+      const text = new TextDecoder().decode(files.get(name ?? ""));
+      expect(text).not.toContain("step");
+      expect(text).toStartWith(`<nav aria-label="Range"><a href="/?range=7d">7d</a></nav>`);
+    }
+  });
+
+  test("R233: the step links of a real overview page are removed and its presets kept", async () => {
+    const fx = fixture();
+    try {
+      const page = await fx.handler()(request("/")).text();
+      expect(page).toContain('<a class="step earlier"');
+      expect(page).toContain('<a class="step later"');
+      const stripped = withoutSteps(page);
+      expect(stripped).not.toContain('class="step');
+      expect(stripped).toContain('aria-label="Range"');
+      expect(stripped).toContain('href="/?range=7d"');
+    } finally {
+      fx.close();
+    }
   });
 });

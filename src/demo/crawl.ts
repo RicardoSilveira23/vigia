@@ -81,6 +81,13 @@ function followable(address: string, from: URL): URL | null {
   return url;
 }
 
+const STEP = /<a class="step (?:earlier|later)"[^>]*>[\s\S]*?<\/a>\n?/g;
+
+/** R233: the page without its earlier and later period links, whose `end` views are not stored. */
+export function withoutSteps(page: string): string {
+  return page.replace(STEP, "");
+}
+
 /** Every `href` and `src` of a page that is worth following. */
 export function linksOf(page: string, from: URL): URL[] {
   const out: URL[] = [];
@@ -163,7 +170,8 @@ function recorded(response: Response): RecordedHeaders {
 /**
  * Crawls `origin` from `/` and returns the manifest and the bodies. Throws `SnapshotError` for a
  * status other than 200 or 302 (R188) and for a limit passed (R189). Bodies are kept byte for byte,
- * except that with `preview` the head of every HTML view answered 200 gains the link preview tags.
+ * except that every HTML view answered 200 loses its step links (R233) and, with `preview`, its
+ * head gains the link preview tags.
  */
 export async function crawl(
   origin: (request: Request) => Promise<Response>,
@@ -191,13 +199,17 @@ export async function crawl(
       }),
     );
 
-  /** The bytes to store for a view: an HTML page answered 200 gains the preview's tags (R228). */
-  const tagged = (bytes: Uint8Array, key: string, status: number, html: boolean): Uint8Array =>
-    preview === undefined || status !== 200 || !html
-      ? bytes
-      : new TextEncoder().encode(
-          withLinkPreview(new TextDecoder().decode(bytes), preview.origin, key),
-        );
+  /**
+   * The bytes to store for a view: an HTML page answered 200 loses its step links (R233) and gains
+   * the preview's tags (R228).
+   */
+  const tagged = (bytes: Uint8Array, key: string, status: number, html: boolean): Uint8Array => {
+    if (status !== 200 || !html) return bytes;
+    const page = withoutSteps(new TextDecoder().decode(bytes));
+    return new TextEncoder().encode(
+      preview === undefined ? page : withLinkPreview(page, preview.origin, key),
+    );
+  };
 
   /** Fetches one key in its variants; returns the body of the plain one and its status. */
   const take = async (

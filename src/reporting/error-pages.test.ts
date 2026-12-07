@@ -65,6 +65,12 @@ describe("error pages carry their code", () => {
     const main = /<h1>Not found<\/h1>\n<p>There is nothing at this address \(V302\)\.<\/p>/;
     expect(body).toMatch(main);
   });
+
+  test("R234: an error page's header is the board's, not the narrower status column's", async () => {
+    const body = await fx.handler()(request("/nothing-here")).text();
+    expect(body).toContain('<header class="overview-header">');
+    expect(body).not.toContain("status-header");
+  });
 });
 
 describe("the 500 is logged once", () => {
