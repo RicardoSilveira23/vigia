@@ -73,10 +73,16 @@ export function pathChangeText(now: number, before: number): string {
 }
 
 /** The change of a path as the change part, with its R41 marks. */
-export function markedChange(c: SiteComparison, now: number, before: number): SafeHtml {
+export function markedChange(
+  c: SiteComparison,
+  now: number,
+  before: number,
+  figurePartial = false,
+): SafeHtml {
   return renderChange(pathChangeValue(now, before), {
     estimate: estimateOf(c),
     partial: partialOf(c),
+    figurePartial,
   });
 }
 

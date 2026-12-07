@@ -3,7 +3,7 @@ import { isPlanRefusal } from "../collection/limits";
 import { isUnavailable, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
 import { type CheckId, type RangeFigures, rateChecks } from "./checks";
 import { NOT_DUE_NOTE } from "./errors";
-import { healthCards } from "./health";
+import { type HealthCard, healthCards, renderHeading } from "./health";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import {
@@ -135,7 +135,7 @@ describe("the served Health tab", () => {
     expect(rowTexts(section(body, "blocked"))[0]).toStartWith("Rule A ");
     expect(rowTexts(list(body, "Who is asking"))[0]).toStartWith("curl/8.5.0 ");
     const watched = section(body, "watched");
-    expect(watched).toContain("Server err.");
+    expect(watched).toContain("Server errors");
     expect(rowTexts(watched)[1]).toStartWith("Feed ");
   });
 
@@ -440,5 +440,48 @@ describe("the figure of a card", () => {
     // A Good card rounds to the nearest.
     const good = cards({ ...base, speed: { median: 2.44 }, cache: null });
     expect(good.speed?.value).toBe("2.4 s");
+  });
+});
+
+describe("the Health tab's heading, legend and cards", () => {
+  const range = {
+    start: new Date("2024-01-01T00:00:00Z"),
+    end: new Date("2024-01-31T00:00:00Z"),
+    resolution: "day",
+    previous: null,
+  } as ResolvedRange;
+  const rated = (ratings: readonly string[]) =>
+    ratings.map((rating) => ({ rating }) as unknown as HealthCard);
+  const text = (cards: readonly string[]) =>
+    renderHeading(rated(cards), range)
+      .toString()
+      .replace(/<[^>]*>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  test("R166: the heading counts every state, worst first", () => {
+    const heading = text(["bad", "bad", "warn", "warn", "good", "good", "good", "good"]);
+    expect(heading).toContain("2 bad · 2 warnings · 4 good");
+    expect(text(["warn", "good"])).toContain("1 warning · 1 good");
+    expect(text(["bad", "good"])).not.toContain("warning");
+    expect(text(["good", "good"])).toContain("2 good");
+  });
+
+  test("R35: the days not yet collected are named in the answers legend", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+    const errors = section(await health(), "errors");
+    expect(errors).toMatch(/<span class="dot k-pending"><\/span>not yet collected/);
+  });
+
+  test("R35: the readout's counts agree in number", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+    const errors = section(await health(), "errors");
+    expect(errors).toMatch(/[\d,]+ requests, [\d,]+ client errors, [\d,]+ server errors/);
+  });
+
+  test("R36: the watched table spells its headers out", async () => {
+    seedWatched(fx.store, { site: SITE, pattern: "/feed.xml", from: FROM, to: TO });
+    const body = await health(`/site/${SITE}`, [{ site: SITE, path: "/feed.xml", label: "Feed" }]);
+    expect(section(body, "watched")).not.toContain("err.");
   });
 });

@@ -3,6 +3,7 @@
 // sheet's classes, which read the tokens.
 import { html, type SafeHtml } from "./escape";
 import { type ChangeValue, markChange } from "./series";
+import { plain } from "./terms";
 
 /** A change smaller than this, on the unrounded value, is "no change": an arrow → and `muted`. */
 export const FLAT_BELOW = 2;
@@ -13,6 +14,8 @@ export interface ChangeOptions {
   /** R41: the change rests on a sampled day, or leaves a due day out. */
   readonly estimate?: boolean;
   readonly partial?: boolean;
+  /** The figure beside this change already says "partial": the change keeps the word for readers of text only. */
+  readonly figurePartial?: boolean;
   /** A last touch on the text of a percentage, for the running bucket's "so far". */
   readonly decorate?: (text: string) => string;
 }
@@ -36,7 +39,12 @@ export function changeParts(
 export function renderChange(value: ChangeValue, options: ChangeOptions = {}): SafeHtml {
   if (typeof value === "string") return html`<span class="chg chg-word">${value}</span>`;
   const { arrow, cls, text } = changeParts(value, options.fallIsBetter);
-  const marked = markChange(text, options.estimate === true, options.partial === true);
+  const partial = options.partial === true;
+  const hidePartial = partial && options.figurePartial === true;
+  const marked = markChange(text, options.estimate === true, partial && !hidePartial);
   const said = options.decorate === undefined ? marked : options.decorate(marked);
-  return html`<span class="chg ${cls}">${arrow} ${said}</span>`;
+  const spoken = hidePartial
+    ? html`<span class="visually-hidden"> (${plain("partial")})</span>`
+    : null;
+  return html`<span class="chg ${cls}">${arrow} ${said}${spoken}</span>`;
 }

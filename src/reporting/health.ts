@@ -35,6 +35,7 @@ import {
   formatNumber,
   formatValue,
   NOT_LISTED,
+  NOT_YET,
   type Point,
 } from "./series";
 import { formatBytes, METRICS, median, metricRefused, NO_VITALS_NOTE } from "./speed";
@@ -329,19 +330,22 @@ function renderCard(card: HealthCard): SafeHtml {
 `;
 }
 
-/** The worst state, with how many cards have it, and how many are good: "1 warning", "7 good". */
-function renderHeading(cards: readonly HealthCard[], range: ResolvedRange): SafeHtml {
+/** Every state that has cards, worst first, the mark on the worst: "2 bad · 2 warnings · 4 good". */
+export function renderHeading(cards: readonly HealthCard[], range: ResolvedRange): SafeHtml {
   const count = (state: State) => cards.filter((c) => c.rating === state).length;
   const worst: State | null = count("bad") > 0 ? "bad" : count("warn") > 0 ? "warn" : null;
-  const text =
-    worst === "bad"
-      ? `${count("bad")} bad`
-      : `${count("warn")} warning${count("warn") === 1 ? "" : "s"}`;
+  const bad = count("bad");
+  const warn = count("warn");
+  const text = worst === "bad" ? `${bad} bad` : `${warn} warning${warn === 1 ? "" : "s"}`;
   const first = range.start.toISOString().slice(0, 10);
   const last = new Date(range.end.getTime() - 1).toISOString().slice(0, 10);
+  const counts = [
+    worst === "bad" && warn > 0 ? `${warn} warning${warn === 1 ? "" : "s"}` : null,
+    count("good") > 0 ? `${count("good")} good` : null,
+  ].filter((p) => p !== null);
   return html`<div class="hl-title">
 <h1>Health</h1>
-${worst === null ? null : html`<span class="hl-state hl-s-${worst}">${renderStateMark(worst, text)}</span>\n`}<span class="hl-muted">${count("good")} good · ${daySpan(first, last)}</span>
+${worst === null ? null : html`<span class="hl-state hl-s-${worst}">${renderStateMark(worst, text)}</span>\n`}<span class="hl-muted">${worst === null ? "" : "· "}${counts.map((c) => `${c} · `).join("")}${daySpan(first, last)}</span>
 </div>
 `;
 }
@@ -363,7 +367,7 @@ function empty(note: string): SafeHtml {
 }
 
 /** The legend of the chart as on the board: a circle, a short bar, a triangle and a square, each in its class colour. */
-function answersLegend(other: boolean): SafeHtml {
+function answersLegend(other: boolean, pending: boolean): SafeHtml {
   const item = (shape: SafeHtml, label: string) =>
     html`<li><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">${shape}</svg>${label}</li>
 `;
@@ -373,7 +377,17 @@ ${item(html`<circle class="hl-k-c2xx" cx="5" cy="5" r="4"/>`, "Successful (2xx)"
     ? html`<li><span class="dot cother"></span>${statusLabel("other")}</li>
 `
     : null
+}${
+  pending
+    ? html`<li><span class="dot k-pending"></span>${NOT_YET}</li>
+`
+    : null
 }</ul>`;
+}
+
+/** "1 server error", "2 server errors". */
+function count(n: number, noun: string): string {
+  return `${formatNumber(n)} ${noun}${n === 1 ? "" : "s"}`;
 }
 
 function answersPerDay(
@@ -415,7 +429,7 @@ ${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
   const readout =
     head === undefined || head.value === null
       ? html`No data in this range`
-      : html`${timeAs(head.key, head.label)}: ${formatNumber(total)} requests, ${formatNumber(sum("4xx"))} client errors, ${formatNumber(sum("5xx"))} server errors`;
+      : html`${timeAs(head.key, head.label)}: ${count(total, "request")}, ${count(sum("4xx"), "client error")}, ${count(sum("5xx"), "server error")}`;
   const other = rows.some((r) => r.sOther > 0);
   const chart = renderStackedChart({
     title: `Requests by outcome, ${site}, per ${noun}`,
@@ -431,7 +445,10 @@ ${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
       html`<div class="chart-card hl-chart">
 <div class="hl-head">${heading}<p class="chart-readout" aria-live="polite">${readout}</p></div>
 ${chart}
-${answersLegend(other)}
+${answersLegend(
+  other,
+  heads.some((p) => p.pending),
+)}
 <details class="visually-hidden">
 <summary>Figures</summary>
 ${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodHead(resolution), points })}
@@ -709,13 +726,7 @@ ${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAM
   return { estimate, markup: card(null, "hl-list", html`${heading}${body}`) };
 }
 
-function servedCard(
-  store: ReportingStore,
-  range: ResolvedRange,
-  now: Date,
-  site: string,
-  figures: RangeFigures,
-): Section {
+function servedCard(store: ReportingStore, range: ResolvedRange, now: Date, site: string): Section {
   const heading = html`<h2>Data served</h2>`;
   const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
   const bytesOf = (from: Date, to: Date): number | null => {
@@ -735,15 +746,7 @@ function servedCard(
     };
   }
   const before = range.previous === null ? null : bytesOf(range.previous.start, range.previous.end);
-  const cache = figures.cache;
-  const share =
-    cache === null || cache === "unavailable" || cache.requests <= 0
-      ? null
-      : Math.round((Math.min(cache.cached, cache.requests) / cache.requests) * 100);
-  const parts = [
-    ...(before === null ? [] : [`vs ${formatBytes(before)}`]),
-    ...(share === null ? [] : [`${share}% of requests answered from Cloudflare's cache`]),
-  ];
+  const parts = [...(before === null ? [] : [`vs ${formatBytes(before)}`])];
   return {
     estimate: false,
     markup: card(
@@ -818,7 +821,7 @@ function watchedCard(
       "watched",
       "hl-list",
       html`${heading}<ul class="hl-rows">
-<li class="hl-row hl-wrow hl-cap"><span>Path</span><span>Successful</span><span>Redirected</span><span>Failed</span><span>Server err.</span></li>
+<li class="hl-row hl-wrow hl-cap"><span>Path</span><span>Successful</span><span>Redirected</span><span>Failed</span><span>Server errors</span></li>
 ${body}</ul>
 `,
     ),
@@ -853,7 +856,7 @@ export function renderHealthTab(
   const speed = speedCard(store, site, range, now, window);
   const blocked = blockedCard(store, site, window);
   const agents = agentsCard(store, site, window);
-  const served = servedCard(store, range, now, site, figures);
+  const served = servedCard(store, range, now, site);
   const watched = watchedCard(store, site, window, watchedPaths);
   const parts = [answers, notFound, failing, speed, blocked, agents, served, watched];
   return {

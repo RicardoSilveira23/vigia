@@ -173,3 +173,13 @@ describe("data that starts inside the range", () => {
     expect(await get()).not.toContain("no earlier data before");
   });
 });
+
+describe("the Pages card's count", () => {
+  test("R161: the link to the Pages tab shows the count the tab shows, without a plus", async () => {
+    seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
+    seed("browser_path", PAGES);
+    const pages = card(await get(), "top-pages");
+    expect(pages).toContain('>All 10<span class="all-long"> pages</span> →</a>');
+    expect(pages).not.toContain("+<span");
+  });
+});

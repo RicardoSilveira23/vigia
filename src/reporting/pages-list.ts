@@ -204,7 +204,7 @@ function rowsOf(
     }
     const sum = sums.get(r.path);
     const [now, before] = [sum?.now ?? 0, sum?.before ?? 0];
-    const change = markedChange(comparison, now, before);
+    const change = markedChange(comparison, now, before, listing.partial);
     const both = now > 0 && before > 0;
     return {
       rank: i + 1,

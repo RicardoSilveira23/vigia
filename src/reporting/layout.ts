@@ -44,6 +44,9 @@ export function themeButton(back: string, divider = true): SafeHtml {
 `;
 }
 
+/** The title of the status page, which does not link to itself from its footer. */
+const STATUS_TITLE = "Collection status";
+
 /** R40: stated on every page. */
 export const UTC_NOTE = "Every day is a UTC day.";
 
@@ -97,8 +100,12 @@ ${
     : html`<p>${options.note}</p>
 `
 }<p>${UTC_NOTE}${options.updated == null ? null : html`<span class="updated"> Updated hourly<span class="last">, last at ${options.updated}</span>.</span>`}</p>
-<a href="/status">Collection status</a>
-</footer>
+${
+  title === STATUS_TITLE
+    ? null
+    : html`<a href="/status">Collection status</a>
+`
+}</footer>
 </body>
 </html>
 `;

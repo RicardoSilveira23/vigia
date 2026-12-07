@@ -593,6 +593,7 @@ function siteRow(
   const change = renderChange(none ?? figure.value, {
     estimate: estimate || t.previousEstimate,
     partial: figure.partial,
+    figurePartial: t.currentPartial,
   });
   // R168: the row's trend has its own unit, read from the stored rows of that unit.
   const unit = trendUnit(range);
@@ -759,7 +760,7 @@ ${heading}<p>${text}</p>
 <span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span></span>
 <span class="c-series">${pathTrend(store, e, range, window)}</span>
 <span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${views}</span>
-<span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before)}</span>
+<span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before, partialOf(e.comparison))}</span>
 `;
     // A stored value no address can carry is shown as text, not linked (R52).
     return isPagePath(e.path)
@@ -829,7 +830,7 @@ function renderTotals(
     return html`<li class="total">
 <span class="t-label">${plain(term)}</span>
 <span class="t-line"><span class="t-figure"><span class="num">${total.number}</span>${marksOf(total.marks)}</span>
-<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${renderChange(value, { estimate: marked || markedBefore, partial: changePartial })}</span></span>
+<span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${renderChange(value, { estimate: marked || markedBefore, partial: changePartial, figurePartial: partial })}</span></span>
 </li>
 `;
   };
@@ -983,6 +984,7 @@ function renderMeasure(f: MeasureFigures, href: string, current: boolean, none: 
   const change = renderChange(none ? "no preceding range" : f.change.value, {
     estimate: f.estimate || f.earlierEstimate,
     partial: f.change.partial,
+    figurePartial: f.partial,
     fallIsBetter: f.measure.fallIsBetter,
   });
   return html`<li><a class="measure" href="${href}"${current ? html` aria-current="true"` : null}>
