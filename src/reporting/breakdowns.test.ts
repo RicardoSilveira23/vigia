@@ -331,7 +331,7 @@ describe("Pages, referrers and countries", () => {
     const { body } = await get();
     const pages = section(body, "pages");
     expect(pageRows(body)).toEqual([
-      ["/a", `${formatNumber(10 * (DAYS - 1))} (partial)`, "100.0%", NO_EARLIER],
+      ["/a", `${formatNumber(10 * (DAYS - 1))} (incomplete)`, "100.0%", NO_EARLIER],
     ]);
     expect(pages).toContain(`covers ${DAYS - 1} of ${DAYS} whole days`);
   });
@@ -368,7 +368,7 @@ describe("Pages, referrers and countries", () => {
     });
     const { body } = await get(`/site/${SITE}?range=7d`);
     const pages = section(body, "pages");
-    expect(pageRows(body)[0]).toEqual(["/a", "50 (partial)", "100.0%", NO_EARLIER]);
+    expect(pageRows(body)[0]).toEqual(["/a", "50 (incomplete)", "100.0%", NO_EARLIER]);
     expect(pages).toContain("covers 5 of 6 whole days");
   });
 

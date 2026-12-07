@@ -201,7 +201,7 @@ describe("the served Health tab", () => {
     expect(section(body, "errors").match(/class="bar seg c2xx"/g)).toHaveLength(
       statusDays(seed).length,
     );
-    expect(rowTexts(list(body, "Paths not found"))[0]).toEndWith("(partial)");
+    expect(rowTexts(list(body, "Paths not found"))[0]).toEndWith("(incomplete)");
   });
 
   test("R31: a range of 180 days is one bar per day and one of 181 days is one bar per month", async () => {

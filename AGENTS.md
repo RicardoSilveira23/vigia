@@ -32,6 +32,6 @@ hourly and serves a private server-rendered dashboard.
 
 ## Design
 
-- `docs/design.md` says what the dashboard is for, what its look must not do and what is decided.
+- `docs/design.md` says what the dashboard is for, what its look must not do and the rules of the look.
   Read it before styling anything. The approved Final frames are the source
   for the look and win over `docs/design.md`; nothing is shown that a frame lacks.

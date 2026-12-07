@@ -28,9 +28,9 @@ describe("the change part", () => {
       expect(read(word)).toBe(words);
       expect(cls(word)).toBe("chg-word");
     }
-    // The marks of an estimate and of a partial sum are kept.
+    // The marks of an estimate and of an incomplete sum are kept.
     expect(read(renderChange(10, { estimate: true, partial: true }))).toBe(
-      "↗ ~+10% (estimate, partial)",
+      "↗ ~+10% (estimate) (incomplete)",
     );
   });
 

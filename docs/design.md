@@ -1,7 +1,7 @@
 # Design
 
-How the dashboard looks and why. Read this before styling anything; a later page follows what
-is decided here. The look itself is set by the approved Final frames
+How the dashboard looks and why. Read this before styling anything; a later page follows the
+rules here. The look itself is set by the approved Final frames
 (overview, traffic, pages, one page, health, status, phone overview, phone traffic, and their dark
 boards): where this file and a frame differ, the frame wins and this file is amended. Nothing is
 shown that a frame lacks.
@@ -28,10 +28,10 @@ every decision here is checked at 375 px and at 1280 px, in light and in dark.
 
 ## Invariants
 
-These hold whatever else changes, in this round and after it.
+These hold whatever else changes.
 
 - I1 Every figure Vigia stores from Cloudflare stays reachable on the dashboard, exact, with its
-  estimate and partial marks. A plain name or a summary sentence is added to a figure, never put
+  estimate and incomplete marks. A plain name or a summary sentence is added to a figure, never put
   in its place.
 - I2 No term stands on a page without its plain name. There is no explanation block ("What is
   this?") on any page.
@@ -105,14 +105,19 @@ never the only key.
   a change; 12/400 axis labels and column heads, in capitals.
 - Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
   10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
-  of a segmented control (R145).
+  of a segmented control (R145). A row that lights up on hover reaches 12 px outside the text
+  column with 12 px of padding, so its `hover` highlight is an 8 px pill inside the card and its
+  text stays on the card's edge; its keyboard focus ring takes the same pill. Every control that
+  lights up on hover is rounded: disclosures 8 px, a tab its top corners only, so its underline
+  stays straight.
 - Motion is short and only on arrival or a state change (R146): a hover is a background change
   within 120 ms; an entrance (cards, bars, sparklines, share bars, a chart line, an opened
   disclosure) is 120 to 400 ms, ease-out, on transform, opacity or a clip, and never on a
   property that moves the layout. Nothing loops. Under `prefers-reduced-motion: reduce` there is
   none.
 - A link or control is at least 36 px tall from 700 px wide and at least 44 px below (R147). A row
-  is at least 44 px tall with a `row` divider.
+  is at least 44 px tall with a `row` divider. An All link is a real 44 px box pulled out by a
+  negative block margin, with no overlay.
 
 ## Parts
 
@@ -171,7 +176,8 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   There is no site title above the tabs; the dates line, the range and the one it is set against
   ("27 Oct to 25 Nov 2026 · against 27 Sep to 26 Oct"), opens the page. When the worst check is
   not Good, the Health tab carries that check's shape. `?tab=visitors` redirects to
-  `?tab=traffic` with the other parameters kept.
+  `?tab=traffic` with the other parameters kept. The two rows are 8 px apart; the tabs sit on the
+  header's bottom line and the buttons beside them 10 px above it.
 - Below 700 px the site header is the mark alone, the switcher and the tabs spread across the
   width; under it, between the two steps, one button names the range ("Last 30 days") with its
   dates under it and opens the named ranges as links (a disclosure, so it needs no script); the
@@ -179,7 +185,10 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   `line2`, without an address.
 - There is no custom-dates control; an address with custom dates still answers.
 - Footer: "Every day is a UTC day.", on the overview "Updated hourly, last at HH:MM UTC." (below
-  700 px "Updated hourly.") and the link "Collection status".
+  700 px "Updated hourly.") and the link "Collection status". It follows the content, 32 px under
+  it, and keeps to the column of its page.
+- Each page has one `h1`: the site name, hidden, on a site page; the visible "Health" heading on
+  the Health tab.
 
 ### Overview
 
@@ -215,7 +224,8 @@ busiest stretch (R164). Below 700 px the measures sit two by two and the side-by
 A filter field and a segmented control, Most viewed or Most changed (`order=changed`), over the
 list of every page: rank, row trend, page views, share of the site, change (R165). It shows 10
 rows, then a control naming how many more there are, which opens without script. Each row links
-to its path view.
+to its path view. Below 700 px the filter and the order control are full width and the rank
+column is left out.
 
 Path view: the path as the title, Pages marked as the current tab, "All pages" back; page views
 with change and preceding value, share of the site and rank; the daily bars with "not listed"
@@ -229,7 +239,7 @@ cards, in order: pages not found, server errors, loading speed (LCP), responsive
 shift (CLS), served from cache, blocked or challenged, watched paths. Data collection stays a
 rated check for the banner, the tab mark and the status page, with no card here.
 
-Thresholds added in v1.2, beside those of the checks table:
+Thresholds beside those of the checks table:
 
 - Pages not found, share of requests with status 404: Warning from 2%, Bad from 5%.
 - Responsiveness (INP): Good up to 200 ms, Warning to 500 ms, Bad above.
@@ -268,20 +278,26 @@ Its header has the mark and "Collection status", no switcher and no range.
 - Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2` (`muted` on Health, where `c3xx` takes the board's `line2` value).
   The legend names each class; good is a circle, warning a triangle, bad a square (R139).
 
-### Marks for missing and partial data
+### Marks for missing and incomplete data
 
-| State             | Mark in a bar chart                                 | In text              |
-| ----------------- | --------------------------------------------------- | -------------------- |
-| No data           | full-height box, faint `previous` fill, dashed edge | "no data"            |
-| Not yet collected | full-height empty box, dotted edge                  | "not yet collected"  |
-| Not listed        | full-height box, fainter fill, solid edge           | "not listed"         |
-| Estimate          | lighter bar, dotted edge                            | `~` and "(estimate)" |
-| Partial           | lighter bar, dashed edge                            | "(partial)"          |
-| Zero              | a line on the baseline                              | `0`                  |
+| State             | Mark in a bar chart                                       | In text                                             |
+| ----------------- | --------------------------------------------------------- | --------------------------------------------------- |
+| No data           | full-height box, light `previous` fill, light dashed edge | "no data"                                           |
+| Not yet collected | full-height empty box, dotted edge                        | "not yet collected"                                 |
+| Not listed        | full-height box, fainter fill, solid edge                 | "not listed"                                        |
+| Estimate          | lighter bar, dotted edge                                  | `~` and "(estimate)"                                |
+| Incomplete        | lighter bar, dashed edge                                  | half-filled circle; "(incomplete)" for text readers |
+| Zero              | a line on the baseline                                    | `0`                                                 |
 
-On the line chart: an estimate is a hollow marker; a partial bucket's segment is dashed in
+On the line chart: an estimate is a hollow marker; an incomplete bucket's segment is dashed in
 `accent`; no data and not yet collected are the same boxes, and the line breaks. The preceding
-range is the only dashed line in `previous`, so it differs from a partial segment in colour.
+range is the only dashed line in `previous`, so it differs from an incomplete segment in colour.
+
+A no-data box has a 12% `previous` fill and a `line2` dashed edge; its legend key is drawn the
+same. Where a figure, change or share is visible text, incomplete is a muted half-filled circle
+with its words hidden; in an attribute, title or readout it is the word. A page whose figures
+carry a mark has one line per mark under the dates line, before any banner: the estimate note,
+then the icon, what it means and a link to the collection status.
 
 ## Lists and words
 
@@ -319,31 +335,3 @@ roof (`M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z`); a beam to each side at h
 (`M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z`); a ground line (`M6 22h12`, 1.6 px, round caps).
 It is served from the dashboard's origin as an SVG page icon with the light accent, and drawn
 inline in the header in the `accent` token.
-
-## Decided
-
-- 2026-11-21: Harbour, Logbook and Dusk are rejected: their colours, and a mark that read as a
-  tombstone. What a page shows first matters as much as how it looks.
-- 2026-11-21: the look is Calm: neutral ground, white cards with hairline borders, tabular
-  figures, one accent, lamp amber. The 12 px card and 8 px control radii and "no shadows" are
-  superseded on 2026-11-26.
-- 2026-11-21: the layout shows problems first; the overview opens on what needs a look, then one
-  row per site, then the pages that changed most. Partly superseded on 2026-11-22 and 2026-11-26.
-- 2026-11-22: Summary, Pages, Visitors and Health tabs; changes in three sizes, never green or
-  red; words from one table. Superseded on 2026-11-26 except the words, chart labels and lists.
-- 2026-11-26, v1.2 (#93): three tabs, Traffic, Pages and Health, replace Summary and Visitors.
-  The token table, light and dark, replaces the eleven colours (`neutral` becomes `previous`). A
-  change is coloured by better or worse and keeps its arrow and sign (I4' replaces I4). Row trends
-  are amber daily bars from 700 px, none below. Type 12 to 24 px at 400/600; 14 px cards, 10 px
-  controls, one shadow; fades up to 120 ms. Counts in full to 9,999,999; a CSV per tab. The mark
-  is a tower with a band, lantern, pointed roof and a beam to each side.
-- 2026-12-06: amends the Final frames after a layout review. A row that lights up on hover carries
-  8 px of inline padding and sits 8 px outside the text column, so the highlight is a 6 px pill
-  inside the card and the text stays on the card's edge; `hover` is clearer on `card`
-  (`#edf0f5` light, `#222a35` dark). The two header rows of a site page are 8 px apart. The
-  footer follows the content (32 px under it) and keeps to the column of its page. Below 700 px
-  the Pages tab's filter and order control are full width and the rank column is left out.
-- 2026-12-06: amends "motion that carries no figure". Motion is allowed only as short entrance and
-  state transitions (120 to 400 ms, ease-out) on transform, opacity or a clip, off under reduced
-  motion, never looping and never on a layout property; it is CSS only, so I3 holds. The `All`
-  links are a real 44 px box with a negative block margin, no overlay.

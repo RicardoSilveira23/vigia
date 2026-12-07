@@ -136,7 +136,7 @@ export function stateItems(points: readonly Point[]): LegendItem[] {
   if (points.some((p) => !p.pending && p.value !== null && p.estimate))
     items.push({ cls: "k-estimate", label: plain("estimate") });
   if (points.some((p) => !p.pending && p.value !== null && p.partial))
-    items.push({ cls: "k-partial", label: plain("partial") });
+    items.push({ cls: "k-partial", label: plain("incomplete") });
   if (points.some((p) => !p.pending && p.value === null && p.unlisted !== true))
     items.push({ cls: "k-gap", label: NO_DATA });
   if (points.some((p) => p.unlisted === true)) items.push({ cls: "k-unlisted", label: NOT_LISTED });
@@ -497,9 +497,9 @@ export function lineItems(
   const isOpen = (p: Point) => current.indexOf(p) === open;
   if (drawn.some(isOpen)) items.push({ cls: "k-open", label: plain("soFar") });
   if (drawn.some((p) => p.partial && !isOpen(p) && !isLone(current, current.indexOf(p))))
-    items.push({ cls: "k-dash", label: plain("partial") });
+    items.push({ cls: "k-dash", label: plain("incomplete") });
   if (drawn.some((p) => p.partial && !isOpen(p) && isLone(current, current.indexOf(p))))
-    items.push({ cls: "k-lone", label: plain("partial") });
+    items.push({ cls: "k-lone", label: plain("incomplete") });
   if (current.some((p) => !p.pending && p.value === null && p.unlisted !== true))
     items.push({ cls: "k-gap", label: NO_DATA });
   if (current.some((p) => p.unlisted === true))
@@ -509,11 +509,11 @@ export function lineItems(
 }
 
 /**
- * R104: a figure of the unfinished bucket says "so far" in its marks: "(so far)", "(partial, so
- * far)", "(estimate, so far)" or "(estimate, partial, so far)". A stored partial mark is kept.
+ * R104: a figure of the unfinished bucket says "so far" in its marks: "(so far)", "(incomplete, so
+ * far)", "(estimate, so far)" or "(estimate, incomplete, so far)". A stored incomplete mark is kept.
  */
 export function soFarText(text: string): string {
-  return /\((?:estimate|partial)[^)]*\)$/.test(text)
+  return /\((?:estimate|incomplete)[^)]*\)$/.test(text)
     ? `${text.slice(0, -1)}, ${plain("soFar")})`
     : `${text} (${plain("soFar")})`;
 }
@@ -754,8 +754,8 @@ export function readingLines(
   unfinished: boolean,
 ): { readonly now: string; readonly before: string } {
   const figure = format(point);
-  // The noun follows the number and comes before its marks: "172 visits (partial, so far)".
-  const marked = /^(.*?)( \((?:estimate|partial)[^)]*\))$/.exec(figure);
+  // The noun follows the number and comes before its marks: "172 visits (incomplete, so far)".
+  const marked = /^(.*?)( \((?:estimate|incomplete)[^)]*\))$/.exec(figure);
   const noun = words.noun === "" || point.value === null || point.pending ? "" : ` ${words.noun}`;
   const said = marked === null ? `${figure}${noun}` : `${marked[1]}${noun}${marked[2]}`;
   const written = unfinished ? soFarText(said) : said;

@@ -79,8 +79,11 @@ import {
   finishedCount,
   formatNumber,
   formatPointWith,
-  formatValue,
+  formatValueHtml,
   type HourFigures,
+  INCOMPLETE_CLASS,
+  INCOMPLETE_ICON_ONLY,
+  INCOMPLETE_MARK,
   keyLength,
   type MeasureKey,
   NO_DATA,
@@ -500,6 +503,18 @@ function zoneSection(
 ${charts}</section>`;
 }
 
+export const INCOMPLETE_NOTE = "Incomplete: some hours in this range were not collected.";
+
+/**
+ * One line for a page where some figure carries the incomplete mark: the icon, what it means and
+ * a link to the collection status. `markup` is what the page shows besides this note.
+ */
+export function incompleteNote(markup: SafeHtml): SafeHtml | null {
+  if (!markup.toString().includes(`class="${INCOMPLETE_CLASS}"`)) return null;
+  return html`<p class="incomplete-note">${INCOMPLETE_ICON_ONLY} ${INCOMPLETE_NOTE} <a href="/status">Collection status</a></p>
+`;
+}
+
 export function estimateNote(estimate: boolean): SafeHtml | null {
   return estimate ? html`<p>${ESTIMATE_NOTE}</p>\n` : null;
 }
@@ -755,7 +770,7 @@ ${heading}<p>${text}</p>
     return line(found.some((e) => e.now !== e.before) ? NO_BIG_CHANGE_LINE : NO_CHANGE_LINE);
   }
   const rows = shown.map((e) => {
-    const views = formatValue(e.now, e.comparison.sampledNow, partialOf(e.comparison));
+    const views = formatValueHtml(e.now, e.comparison.sampledNow, partialOf(e.comparison));
     const inner = html`<span class="c-path"><span class="trunc">${e.path}</span>
 <span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span></span>
 <span class="c-series">${pathTrend(store, e, range, window)}</span>
@@ -868,12 +883,15 @@ export function renderOverview(
       count: built.find((r) => r.site === e.site)?.count(e.check) ?? null,
     }),
   );
+  const incomplete = incompleteNote(
+    html`${totals?.markup ?? null}${rows.map((r) => r.markup)}${changes?.markup ?? null}`,
+  );
   const trendName = RANGE_LINKS.find((r) => r.range === query.range && query.end === undefined);
   const main = html`<div class="title-row">
 <div class="title"><h1>${plain("allSites")}</h1>
 <p class="dates">${rangeDates(range)}</p></div>
 ${totals?.markup ?? null}</div>
-${renderBanners(banners, query)}${estimateNote(estimate)}${
+${estimateNote(estimate)}${incomplete}${renderBanners(banners, query)}${
   rows.length === 0
     ? null
     : html`<section id="sites" class="card">
@@ -893,21 +911,28 @@ ${themeButton(tabHref("/", query, DEFAULT_TAB))}</header>`;
   return { main, header, script: true };
 }
 
+/** The marks of a figure: an estimate is said in words, an incomplete figure has the icon. */
+interface Marks {
+  readonly estimate: boolean;
+  readonly partial: boolean;
+}
+
+const NO_MARKS: Marks = { estimate: false, partial: false };
+
 /** The figure of a total or a bucket and its marks apart, so a tile can set the marks smaller. */
 function figureOf(
   key: MeasureKey,
   value: number | null,
   estimate: boolean,
   partial: boolean,
-): { readonly number: string; readonly marks: string } {
-  if (value === null) return { number: NO_DATA, marks: "" };
+): { readonly number: string; readonly marks: Marks } {
+  if (value === null) return { number: NO_DATA, marks: NO_MARKS };
   const text = key === "bytes" ? formatBytes(value) : formatNumber(value);
-  const marks = estimate ? (partial ? "estimate, partial" : "estimate") : partial ? "partial" : "";
-  return { number: estimate ? `~${text}` : text, marks: marks === "" ? "" : `(${marks})` };
+  return { number: estimate ? `~${text}` : text, marks: { estimate, partial } };
 }
 
-function marksOf(marks: string): SafeHtml | null {
-  return marks === "" ? null : html`<span class="t-marks"> ${marks}</span>`;
+function marksOf(marks: Marks): SafeHtml | null {
+  return html`${marks.estimate ? html`<span class="t-marks"> (${plain("estimate")})</span>` : null}${marks.partial ? INCOMPLETE_MARK : null}`;
 }
 
 /** What one measure draws and shows over the range and the one before it. */
@@ -930,9 +955,9 @@ function shownFigure(
   value: number | null,
   estimate: boolean,
   partial: boolean,
-): { readonly number: string; readonly marks: string } {
+): { readonly number: string; readonly marks: Marks } {
   if (m.key !== undefined) return figureOf(m.key, value, estimate, partial);
-  return { number: value === null ? NO_DATA : m.text(value), marks: "" };
+  return { number: value === null ? NO_DATA : m.text(value), marks: NO_MARKS };
 }
 
 const SWATCH_NOW = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-now" d="M0 2h16"/></svg>`;

@@ -83,9 +83,9 @@ describe("series", () => {
       [false, null],
       [true, null],
     ]);
-    expect(formatPoint(points[1] as Point)).toBe("11 (partial)");
+    expect(formatPoint(points[1] as Point)).toBe("11 (incomplete)");
     expect(formatPoint(none[2] as Point)).toBe("not yet collected");
-    expect(formatValue(5, true, true)).toBe("~5 (estimate, partial)");
+    expect(formatValue(5, true, true)).toBe("~5 (estimate, incomplete)");
   });
 
   test("R29: an incomplete preceding range gives words, not a percentage", () => {

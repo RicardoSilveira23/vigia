@@ -27,6 +27,7 @@ import { plain } from "./terms";
 import {
   earliestOf,
   estimateNote,
+  incompleteNote,
   rangeDates,
   rangeQuery,
   renderRangeNav,
@@ -217,10 +218,16 @@ export function renderSitePage(
   const { range, figures, checks } = readSite(store, site, query, now);
   const tab = renderTab(store, site, query, range, now, figures, checks, watchedPaths);
   const here = sitePath(site);
-  // The site's name is the first row of the header, so the page holds it as a heading no one sees twice.
-  const main = html`<h1 class="visually-hidden">${site}</h1>
-<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
-${estimateNote(tab.estimate)}${tab.markup}`;
+  // The site's name is the first row of the header, so the page holds it as a heading no one sees twice;
+  // the Health tab's own visible "Health" heading is its one h1.
+  const ownHeading = query.tab === "health" && query.page === undefined;
+  const main = html`${
+    ownHeading
+      ? null
+      : html`<h1 class="visually-hidden">${site}</h1>
+`
+  }<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
+${estimateNote(tab.estimate)}${incompleteNote(tab.markup)}${tab.markup}`;
   // R152: row one holds the mark, the switcher and the range; row two the tabs and Share view.
   const header = html`<header class="site-header">
 ${brand(`/${rangeQuery(query)}`)}

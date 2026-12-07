@@ -33,7 +33,7 @@ import {
 } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { isPagePath, type PageOrder } from "./rules";
-import { formatNumber, type Point } from "./series";
+import { formatNumber, INCOMPLETE_MARK, type Point } from "./series";
 import { plain } from "./terms";
 
 /** R107: the list shows this many rows before its control. */
@@ -235,10 +235,7 @@ export function byChange<T extends { readonly rank: number; readonly size: numbe
 /** The figure of a cell with its R41 marks set apart, so a narrow column keeps the number whole. */
 function viewsCell(views: number, listing: Listing): SafeHtml {
   const number = `${listing.estimate ? "~" : ""}${formatNumber(views)}`;
-  const marks = [listing.estimate ? "estimate" : null, listing.partial ? "partial" : null]
-    .filter((m) => m !== null)
-    .join(", ");
-  return html`<span class="num">${number}</span>${marks === "" ? null : html` <span class="marks">(${marks})</span>`}`;
+  return html`<span class="num">${number}</span>${listing.estimate ? html` <span class="marks">(${plain("estimate")})</span>` : null}${listing.partial ? INCOMPLETE_MARK : null}`;
 }
 
 function shareCell(views: number, listing: Listing): string {
@@ -322,7 +319,7 @@ ${body}</section>`;
   ] as const) {
     if (days.complete > 0 && days.complete < window.due) {
       notes.push(
-        `Partial: ${name} data covers ${days.complete} of ${window.due} whole days of this range.`,
+        `Incomplete: ${name} data covers ${days.complete} of ${window.due} whole days of this range.`,
       );
     }
   }

@@ -14,6 +14,7 @@ import {
   bucketKeys,
   formatNumber,
   formatPointWith,
+  INCOMPLETE_MARK,
   labelOf,
   NO_DATA,
   NOT_LISTED,
@@ -67,25 +68,18 @@ function sumOf(days: Days, list: readonly string[]): Sum {
 }
 
 /** R69: no complete day reads "no data"; complete days without the path read "not listed". */
-function figureOf(sum: Sum, partial: boolean): { readonly number: string; readonly marks: string } {
-  if (sum.complete === 0) return { number: NO_DATA, marks: "" };
-  if (sum.listed === 0) return { number: NOT_LISTED, marks: "" };
+function figureOf(
+  sum: Sum,
+  partial: boolean,
+): { readonly number: string; readonly estimate: boolean; readonly partial: boolean } {
+  if (sum.complete === 0) return { number: NO_DATA, estimate: false, partial: false };
+  if (sum.listed === 0) return { number: NOT_LISTED, estimate: false, partial: false };
   const text = formatNumber(sum.total);
-  const marks = sum.sampled
-    ? partial
-      ? "estimate, partial"
-      : "estimate"
-    : partial
-      ? "partial"
-      : "";
-  return {
-    number: sum.sampled ? `~${text}` : text,
-    marks: marks === "" ? "" : `(${marks})`,
-  };
+  return { number: sum.sampled ? `~${text}` : text, estimate: sum.sampled, partial };
 }
 
 /** R68: the change of the path's sum against the preceding window of as many days. */
-function changeOf(now: Sum, before: Sum, partial: boolean): SafeHtml {
+function changeOf(now: Sum, before: Sum, partial: boolean, figurePartial: boolean): SafeHtml {
   if (before.complete === 0) return renderChange("no earlier data");
   if (now.complete === 0) return renderChange(NO_DATA);
   if (now.listed === 0 && before.listed === 0) return renderChange(NOT_LISTED);
@@ -94,6 +88,8 @@ function changeOf(now: Sum, before: Sum, partial: boolean): SafeHtml {
   return renderChange(pathChangeValue(now.total, before.total), {
     estimate: now.sampled || before.sampled,
     partial,
+    // The figure beside it already carries the icon when both are incomplete.
+    figurePartial,
   });
 }
 
@@ -167,7 +163,7 @@ function readingOf(point: Point): string {
   if (point.pending) return NOT_YET;
   if (point.unlisted === true) return NOT_LISTED_READING;
   if (point.value === null) return NO_DATA;
-  // The noun comes before the marks: "4,768 page views (partial)".
+  // The noun comes before the marks: "4,768 page views (incomplete)".
   return formatPointWith(point, formatNumber).replace(/^[^ ]+/, (number) => `${number} page views`);
 }
 
@@ -275,12 +271,14 @@ ${title}
     ? null
     : paired === null
       ? renderChange("no preceding range")
-      : changeOf(paired.now, paired.before, pairsPartial);
+      : changeOf(paired.now, paired.before, pairsPartial, figure.partial);
   const earlierFigure =
     unlisted || paired === null || paired.before.complete === 0
       ? null
       : figureOf(paired.before, pairsPartial);
-  const marks = (m: string) => (m === "" ? null : html` <span class="marks">${m}</span>`);
+  // The estimate mark is words; the incomplete mark is the icon, with its words hidden.
+  const marks = (f: { readonly estimate: boolean; readonly partial: boolean }) =>
+    html`${f.estimate ? html` <span class="marks">(${plain("estimate")})</span>` : null}${f.partial ? INCOMPLETE_MARK : null}`;
   // The rank among the pages of the list this figure belongs to, and the page's share of its total.
   const at = listing.rows.findIndex((r) => r.path === path);
   // R69: no complete day reads "no data", complete days without the path read "not listed".
@@ -311,7 +309,7 @@ ${back}
 <div class="path-head">
 ${title}
 <div class="path-figures">
-<div class="path-figure"><span class="meta">${plain("pageViews")}</span><span class="figure-line"><span class="big">${figure.number}</span>${marks(figure.marks)}${change}</span>${earlierFigure === null ? null : html`<span class="meta small">vs <span class="num">${earlierFigure.number}</span>${marks(earlierFigure.marks)}</span>`}</div>
+<div class="path-figure"><span class="meta">${plain("pageViews")}</span><span class="figure-line"><span class="big">${figure.number}</span>${marks(figure)}${change}</span>${earlierFigure === null ? null : html`<span class="meta small">vs <span class="num">${earlierFigure.number}</span>${marks(earlierFigure)}</span>`}</div>
 <div class="path-figure"><span class="meta">Share of the site</span><span class="big">${share}</span>${at < 0 ? null : html`<span class="meta small">${ordinal(at + 1)} of ${pages}</span>`}</div>
 </div>
 </div>

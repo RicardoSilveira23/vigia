@@ -99,9 +99,9 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .site-header > .slash { grid-area: 1 / 2; }
 .site-header > .switcher { grid-area: 1 / 3; }
 .site-header > .range-control { grid-area: 1 / 4; justify-self: end; }
-.site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; }
-.site-header > .header-actions { grid-area: 2 / 4 / 3 / 7; justify-self: end; display: flex; align-items: center; gap: 10px; }
-.site-header > .share { grid-area: 2 / 4 / 3 / 7; justify-self: end; }
+.site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; align-self: end; }
+.site-header > .header-actions { grid-area: 2 / 4 / 3 / 7; justify-self: end; align-self: end; margin-bottom: 10px; display: flex; align-items: center; gap: 10px; }
+.site-header > .share { grid-area: 2 / 4 / 3 / 7; justify-self: end; align-self: end; margin-bottom: 10px; }
 .site-header > .theme-sep { grid-area: 1 / 5; margin: 0 -2px; }
 .site-header > a.theme { grid-area: 1 / 6; }
 /* The switcher is a select with no box of its own: the name of the site, a caret, and for pages without script a button. */
@@ -114,7 +114,7 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 /* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. */
 .presets { display: none; }
 .presets, .segmented { gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
-.presets a, .segmented a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.presets a, .segmented a { min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .presets a:hover, .segmented a:hover { background: var(--hover); }
 .grains a[aria-current], .segmented a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
 .btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
@@ -177,7 +177,7 @@ input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
 button:hover { background: var(--hover); }
 nav[aria-label="Tabs"] { display: flex; gap: 2px; }
-nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 12px; border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; white-space: nowrap; }
+nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 12px; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; color: var(--muted); text-decoration: none; white-space: nowrap; }
 nav[aria-label="Tabs"] a:hover { background: var(--hover); }
 nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
 .checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
@@ -218,7 +218,7 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .ranked col.fig { width: 104px; }
 .ranked th[scope="row"] { overflow-wrap: anywhere; word-break: normal; }
 .ranked details { margin-top: 4px; }
-.ranked summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; }
+.ranked summary { display: flex; align-items: center; min-height: var(--target); margin-inline: -12px; padding-inline: 12px; border-radius: 8px; cursor: pointer; }
 .ranked summary:hover { background: var(--hover); }
 .ranked summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .ranked details[open] summary::before { content: "\\25BE"; }
@@ -230,7 +230,7 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .dot { flex: none; width: 10px; height: 10px; background: var(--accent); border-radius: 50%; }
 .dot.c3xx { background: var(--c3xx); }
 .dot.cother { background: var(--line2); }
-.dot.k-gap { background: color-mix(in srgb, var(--previous) 20%, transparent); border: 1px dashed var(--muted); border-radius: 2px; }
+.dot.k-gap { background: color-mix(in srgb, var(--previous) 12%, transparent); border: 1px dashed var(--line2); border-radius: 2px; }
 .dot.k-unlisted { background: color-mix(in srgb, var(--previous) 8%, transparent); border: 1px solid var(--muted); border-radius: 2px; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
@@ -251,7 +251,7 @@ section .card-head p { margin: 0; color: var(--muted); font-size: 13px; }
 .look-open { display: none; }
 main > a.banner, main > section#banners { margin-top: 16px; }
 #banners details { margin-top: 8px; }
-#banners summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; cursor: pointer; }
+#banners summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; border-radius: 8px; cursor: pointer; }
 #banners summary:hover { background: var(--hover); }
 .sites, .changes { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; margin: 0; padding: 0; list-style: none; }
 /* R171: the rows of a list share its column tracks, so a figure that outgrows its floor moves the column in every row. */
@@ -315,7 +315,7 @@ a.top-row:hover { background: var(--hover); }
 .share-name i { position: absolute; top: 4px; bottom: 4px; left: 0; background: var(--soft); border-radius: 6px; }
 .share-name .trunc { position: relative; display: block; padding: 6px 8px; }
 .c-share { color: var(--muted); font-size: 13px; text-align: right; }
-.all-list > summary { position: absolute; top: 12px; right: 16px; min-height: 24px; color: var(--muted); font-size: 13px; list-style: none; cursor: pointer; }
+.all-list > summary { position: absolute; top: 6px; right: 16px; display: inline-flex; align-items: center; min-height: 36px; color: var(--muted); font-size: 13px; list-style: none; cursor: pointer; }
 .all-list > summary::-webkit-details-marker { display: none; }
 .all-list > summary:hover { text-decoration: underline; }
 .all-list[open] { padding-top: 4px; }
@@ -359,7 +359,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .card:has(> .share-row) { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(40px, auto); column-gap: 12px; }
   .share-row { gap: 12px; }
   .share-name .trunc { padding: 6px 10px; }
-  .all-list > summary { top: 16px; right: 20px; }
+  .all-list > summary { top: 9px; right: 20px; }
   .hours .card-head p.busiest { flex: 0 1 auto; }
   .hours-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 8px; align-items: center; }
   .hours-days { display: grid; grid-template-rows: repeat(7, 1fr); gap: 3px; height: 150px; color: var(--muted); font-size: 12px; }
@@ -408,7 +408,7 @@ ${READ_RULES}
 .bar.estimate { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 1 2; }
 .bar.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 3 2; }
 .bar.zero { stroke: var(--muted); }
-.gap { fill: color-mix(in srgb, var(--previous) 20%, transparent); stroke: var(--muted); stroke-dasharray: 2 2; }
+.gap { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: var(--line2); stroke-dasharray: 2 3; }
 .unlisted { fill: color-mix(in srgb, var(--previous) 8%, transparent); stroke: var(--muted); }
 .pending { fill: none; stroke: var(--muted); stroke-dasharray: 1 3; }
 .threshold { stroke: var(--muted); stroke-dasharray: 6 3; }
@@ -443,6 +443,10 @@ div.tile:hover { background: var(--card); }
 .t-label { color: var(--muted); font-size: 13px; }
 .t-figure { font-size: 24px; font-weight: 600; line-height: 1.25; }
 .t-marks { color: var(--muted); font-size: 12px; font-weight: 400; }
+.mark-incomplete { display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.incomplete-note > .mark-incomplete { margin-left: 0; }
+.mark-incomplete circle { stroke: var(--muted); stroke-width: 1.3px; fill: none; }
+.mark-incomplete path { fill: var(--muted); }
 .t-change { font-size: 13px; font-weight: 600; }
 .t-prev { color: var(--muted); font-size: 13px; }
 .t-series { grid-row: 5; align-self: end; }
@@ -468,7 +472,7 @@ a.measure[aria-current="true"] { border-bottom-color: var(--accent); opacity: 1;
 .sw-now { fill: none; stroke: var(--accent); stroke-width: 2.5; }
 .sw-then { fill: none; stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .grains { display: flex; gap: 2px; margin-left: auto; padding: 3px; background: var(--seg); border-radius: 10px; }
-.grains a { min-height: 34px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
+.grains a { min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .grains a:hover { background: var(--hover); }
 .measure-card .chart { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
 .measure-card .plot, .measure-card .x-axis { grid-column: 1; }
@@ -503,7 +507,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .filter-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .no-match td { color: var(--muted); text-align: left; }
 .chart-card .legend { min-height: 48px; }
-.chart-card summary { display: flex; align-items: center; min-height: var(--target); cursor: pointer; }
+.chart-card summary { display: flex; align-items: center; min-height: var(--target); margin-inline: -12px; padding-inline: 12px; border-radius: 8px; cursor: pointer; }
 .chart-card summary:hover { background: var(--hover); }
 .chart-card summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .chart-card details[open] summary::before { content: "\\25BE"; }
@@ -613,7 +617,6 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .site-header > .header-actions > .csv { grid-area: 1 / 4; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; }
   .csv-text { display: none; }
   .overview-header .step { display: none; }
-  .overview-header .range-menu summary { min-height: 40px; }
   .site-header { grid-template-columns: auto minmax(0, 1fr) auto auto; }
   .site-header > .brand { min-width: 32px; }
   .site-header .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -740,9 +743,10 @@ a.page-row:hover { background: var(--hover); }
 .more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
 .more-toggle:checked ~ .more-row .when-open { display: inline; }
 .pages.filtering .more-row { display: none; }
-/* A row that lights up on hover reaches 8 px past its text on each side, inside the card, and the highlight is a 6 px pill; the text keeps the card's own edge. */
-.site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: -8px; padding-inline: 8px; }
-a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover, .more-row:hover { border-radius: 6px; }
+/* A row that lights up on hover reaches 12 px past its text on each side, inside the card, and the highlight and focus ring are 8 px pills; the text keeps the card's own edge. */
+.site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: -12px; padding-inline: 12px; }
+a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover, .more-row:hover,
+a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible, .more-toggle:focus-visible ~ .more-row { border-radius: 8px; }
 .no-match { margin: 0; padding: 12px 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
 /* R121, R122: one page: its figures and 240 px daily bars; a bar is drawn larger than seen, its stroke in the card colour showing as the 4 px gap and the corners. */
@@ -774,7 +778,7 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   .page-tools { flex-direction: column; align-items: stretch; width: 100%; }
   .page-tools .field { width: 100%; }
   .page-tools .field input { flex: 1; width: auto; }
-  .page-tools .segmented a { flex: 1; justify-content: center; }
+  .page-tools .segmented a { flex: 1; justify-content: center; min-height: var(--target); }
 }
 @media (min-width: 700px) {
   .page-row > .c-rank, .page-cap > :first-child { display: block; }

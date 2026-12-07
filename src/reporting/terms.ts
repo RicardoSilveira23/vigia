@@ -99,8 +99,8 @@ export const TERMS = {
     name: "estimate",
     explanation: "Cloudflare measured only a sample of the traffic, so this figure is an estimate.",
   },
-  partial: {
-    name: "partial",
+  incomplete: {
+    name: "incomplete",
     explanation:
       "Some hours or days of this figure have not been collected, so the true figure may differ.",
   },
