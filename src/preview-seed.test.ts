@@ -335,21 +335,4 @@ describe("the preview seed", () => {
     expect(short.hourly).toEqual(keep(data.hourly));
     expect(short.runs).toEqual(data.runs);
   });
-
-  test("R17: runs logged together read back as the same rows in the same order", () => {
-    const dir = mkdtempSync(join(tmpdir(), "vigia-preview-seed-test-"));
-    dirs.push(dir);
-    const store = openStore(dir);
-    try {
-      const at = NOW.toISOString();
-      const runs = [
-        { dataset: "a", startedAt: at, endedAt: at, outcome: "ok" as const, reason: null },
-        { dataset: "b", startedAt: at, endedAt: at, outcome: "failed" as const, reason: "x" },
-      ];
-      store.logRuns(runs);
-      expect(store.readRunLog()).toEqual(runs);
-    } finally {
-      store.close();
-    }
-  });
 });

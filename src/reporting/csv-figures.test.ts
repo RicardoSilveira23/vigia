@@ -5,8 +5,9 @@ import { CSS } from "./assets";
 import { type Fixture, fixture, request } from "./test-support";
 
 let fx: Fixture;
-// One seed for the whole file, and only the 61 days the 30-day range and the one before it need:
-// seeding is the slow part, and every test here only reads.
+// One seed for the whole file, of 61 days: the 30-day range and the one before it in full, and
+// enough months for the 12-month files to have figures to check. Seeding is the slow part, and
+// every test here only reads.
 // A test that needs another time brings its own clock and leaves the shared one alone.
 beforeAll(() => {
   fx = fixture();
@@ -26,11 +27,12 @@ async function csv(site: string, query: string, clock: FakeClock = fx.clock): Pr
 }
 
 describe("figures", () => {
-  test("R173: no figure cell of any tab's file has float noise: at most 3 decimals", async () => {
-    let figures = 0;
-    for (const site of PREVIEW_SITES) {
-      for (const tab of ["traffic", "pages", "health"]) {
-        for (const range of ["30d", "12m"]) {
+  // One test per site, tab and range, each rendering one to three files, so no test does it all.
+  let figures = 0;
+  for (const site of PREVIEW_SITES) {
+    for (const tab of ["traffic", "pages", "health"]) {
+      for (const range of ["30d", "12m"]) {
+        test(`R173: no figure cell of the ${tab} files of ${site} on ${range} has float noise: at most 3 decimals`, async () => {
           for (const measure of tab === "traffic" ? ["visits", "speed", "notfound"] : ["visits"]) {
             const text = await csv(site, `tab=${tab}&range=${range}&measure=${measure}`);
             for (const line of text.split("\r\n")) {
@@ -41,9 +43,12 @@ describe("figures", () => {
               }
             }
           }
-        }
+        });
       }
     }
+  }
+  // Runs after the tests above (one file runs its tests in order), so they did meet decimals.
+  test("R173: the float noise tests met figures with decimals", () => {
     expect(figures).toBeGreaterThan(0);
   });
 

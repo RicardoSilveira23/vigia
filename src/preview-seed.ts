@@ -831,8 +831,8 @@ const FAILED_RUNS = new Map<number, { dataset: string | null; reason: string }>(
  * Seeds `store` as of `now`: hourly rows up to the last whole hour, whole days up to today, and a
  * run log of twelve hourly runs of every dataset. The result depends only on `now`'s hour: the
  * run log is stamped with the start of it. `scale` (a whole number) multiplies the counts and
- * nothing else: the sites, the gaps and the late-starting site stay as they are. `days` cuts the
- * history short, for tests that need only the last weeks.
+ * nothing else: the sites, the gaps and the late-starting site stay as they are. `days` (a whole
+ * number, at least 1) cuts the history short, for tests that need only the last weeks.
  */
 export function seedPreview(store: Store, now: Date, scale = 1, days = PREVIEW_DAYS): void {
   const to = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
