@@ -185,12 +185,12 @@ describe("the look", () => {
   });
 
   test("R74: each state mark carries its shape and its word", () => {
-    const shapes = { good: "<circle", warn: "<path", bad: "<rect" } as const;
+    const shapes = { good: "<circle", warn: "<circle", bad: "<circle" } as const;
     for (const state of ["good", "warn", "bad"] as const) {
       const visible = renderStateMark(state, "word").toString();
       expect(visible).toContain(`class="state ${state}"`);
       expect(visible).toContain(shapes[state]);
-      expect(visible).toContain('viewBox="0 0 10 10"');
+      expect(visible).toContain('viewBox="0 0 8 8"');
       expect(visible.endsWith("</svg>word")).toBe(true);
       const hidden = renderStateMark(state, "word", false).toString();
       expect(hidden).toContain('<span class="visually-hidden">word</span>');
@@ -203,8 +203,8 @@ describe("the look", () => {
       { cls: "c5xx", label: "5xx" },
     ]).toString();
     expect(legend).toContain("<circle");
-    expect(legend).toContain("<path");
-    expect(legend).toContain("<rect");
+    expect(legend).toContain('class="state warn"');
+    expect(legend).toContain('class="state bad"');
     expect(legend).toContain("2xx</li>");
     expect(legend).not.toContain('class="dot');
   });
@@ -393,7 +393,7 @@ describe("the token style sheet", () => {
     expect(MARK).toContain(`fill="${LIGHT.accent}"`);
     // Every property the style sheet reads is a token or one of three layout values.
     for (const m of CSS.matchAll(/var\(--([a-z0-9]+)\)/g)) {
-      expect([...TOKENS, "font", "gutter", "target", "edge"]).toContain(m[1] ?? "");
+      expect([...TOKENS, "font", "gutter", "target", "edge", "pad"]).toContain(m[1] ?? "");
     }
   });
 
@@ -484,7 +484,8 @@ describe("the token style sheet", () => {
     // Every animation and transition is 120 to 400 ms with ease-out.
     for (const m of CSS.matchAll(/(?:animation|transition): ([^;]*);/g)) {
       const value = m[1] ?? "";
-      if (value === "none !important") continue;
+      // Turning motion off is not motion.
+      if (value === "none !important" || value === "none") continue;
       for (const part of value.split(/,(?![^(]*\))/)) {
         if (motion.includes(part)) expect(part).toContain("ease-out");
         const time = /\s(\d+)ms/.exec(part);
@@ -568,11 +569,11 @@ describe("states on served pages", () => {
         /<svg class="state good"[^>]*><circle[^>]*\/><\/svg>(OK \(2xx\)|successful)<\/li>/,
       );
       expect(legend).toMatch(
-        /<svg class="state bad"[^>]*><rect[^>]*\/><\/svg>(Server error \(5xx\)|failed)<\/li>/,
+        /<svg class="state bad"[^>]*><circle[^>]*\/><\/svg>(Server error \(5xx\)|failed)<\/li>/,
       );
       if (markup.includes('id="status"')) {
         expect(legend).toMatch(
-          /<svg class="state warn"[^>]*><path[^>]*\/><\/svg>Not found or refused \(4xx\)<\/li>/,
+          /<svg class="state warn"[^>]*><circle[^>]*\/><\/svg>Not found or refused \(4xx\)<\/li>/,
         );
       }
     }

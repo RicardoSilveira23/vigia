@@ -133,7 +133,7 @@ a.theme.to-dark { display: inline-flex; }
 :root.dark a.theme.to-light { display: inline-flex; }
 .theme-sep { display: none; flex: none; width: 1px; height: 24px; margin: 0 -4px; background: var(--line); }
 .status-header a.theme { margin-left: auto; }
-body > footer { display: flex; flex-wrap: wrap; gap: 8px 20px; width: 100%; max-width: 1120px; margin: 8px auto 0; padding: 0 var(--gutter) 40px; color: var(--muted); font-size: 13px; }
+body > footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 20px; width: 100%; max-width: 1120px; margin: 8px auto 0; padding: 0 var(--gutter) 40px; color: var(--muted); font-size: 13px; }
 body > footer p { margin: 0; }
 body > footer a { color: var(--muted); }
 main { width: 100%; max-width: 1120px; margin: 0 auto; padding: 20px var(--gutter) 24px; }
@@ -235,14 +235,14 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: 2px; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: 2px; }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: 2px; }
-.card { padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.card { --pad: 16px; padding: 12px var(--pad); background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; padding-bottom: 8px; }
 section .card-head p { margin: 0; color: var(--muted); font-size: 13px; }
 .looks { margin: 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: 8px; }
 .banner { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: var(--target); padding: 12px 16px; background: var(--warnbg); border: 1px solid var(--warnline); border-radius: 14px; text-decoration: none; }
 .banner:hover { border-color: var(--warn); }
-.banner .state { display: inline-block; flex: none; width: 11px; height: 11px; margin-top: 5px; }
+.banner .state { display: inline-block; flex: none; width: 8px; height: 8px; margin-top: 6px; }
 .look-body { flex: 1 1 0; min-width: 0; }
 .look-title { font-weight: 600; }
 .look-title::after { content: ":"; }
@@ -350,7 +350,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .traffic-lists .card.share-card { gap: 12px; padding-bottom: 16px; }
   .share-legend { gap: 6px 16px; }
   .sw { width: 10px; height: 10px; border-radius: 3px; }
-  .traffic-lists .card { padding: 16px 20px 8px; }
+  .traffic-lists .card { --pad: 20px; padding: 16px 20px 8px; }
   .traffic-lists .card-head { padding-bottom: 8px; }
   .all-long { display: inline; }
   .all-link { font-size: 14px; }
@@ -372,7 +372,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
 .spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .spark .now { stroke: var(--accent); }
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
-.state, svg.state[role="img"] { display: inline-block; flex: none; width: 10px; height: 10px; max-width: none; }
+.state, svg.state[role="img"] { display: inline-block; flex: none; width: 8px; height: 8px; max-width: none; }
 .state-none { color: var(--muted); }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
@@ -411,6 +411,9 @@ ${READ_RULES}
 .gap { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: var(--line2); stroke-dasharray: 2 3; }
 .unlisted { fill: color-mix(in srgb, var(--previous) 8%, transparent); stroke: var(--muted); }
 .pending { fill: none; stroke: var(--muted); stroke-dasharray: 1 3; }
+/* An hourly bucket inside a run keeps its fill and readout; the run's one box draws the edge. */
+.thin { stroke: none; }
+.run { fill: none; pointer-events: none; }
 .threshold { stroke: var(--muted); stroke-dasharray: 6 3; }
 .bar.seg { rx: 0; stroke: var(--card); }
 .bar.seg.c2xx { fill: var(--c2xx); }
@@ -454,8 +457,13 @@ div.tile:hover { background: var(--card); }
 .chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
 .measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
 .measures li { display: grid; }
-a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px 11px; background: var(--card); border-bottom: 3px solid transparent; opacity: 0.6; text-decoration: none; transition: opacity 120ms; }
-a.measure[aria-current="true"] { border-bottom-color: var(--accent); opacity: 1; }
+a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 14px 20px 11px; background: var(--card); border-bottom: 3px solid transparent; text-decoration: none; transition: background-color 120ms ease-out; }
+a.measure[aria-current="true"] { border-bottom-color: var(--accent); }
+/* A measure not picked is told by its figure in muted, a colour that keeps 4.5:1, never by opacity; the picked one is in text with the accent bar under it. */
+a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
+/* A measure lights up on hover like every control: the hover ground and its figure in text. */
+a.measure:hover { background: var(--hover); }
+a.measure:hover .m-value { color: var(--text); }
 .m-label { color: var(--muted); font-size: 13px; }
 .m-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .m-value { font-size: 24px; font-weight: 600; letter-spacing: -0.24px; }
@@ -676,14 +684,14 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .t-line { flex-direction: row; align-items: baseline; gap: 8px; }
   .totals .t-figure { font-size: 24px; }
   .banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
-  .banner .state { width: 12px; height: 12px; margin-top: 0; }
+  .banner .state { width: 8px; height: 8px; margin-top: 0; }
   .look-body { display: contents; }
   .look-open { display: inline; margin-left: auto; color: var(--muted); font-size: 13px; }
   .look-title::after { content: ""; }
   .look-site::after { content: ": "; }
   .look-title { margin-right: 0; }
-  #sites.card { padding: 8px 20px 4px; }
-  #path-changes.card { padding: 16px 20px 4px; }
+  #sites.card { --pad: 20px; padding: 8px 20px 4px; }
+  #path-changes.card { --pad: 20px; padding: 16px 20px 4px; }
   .sites, .changes { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
   .sites > .site-head { display: grid; align-items: center; gap: 12px; min-height: 36px; color: var(--muted); font-size: 12px; letter-spacing: 0.72px; text-transform: uppercase; }
   .site-row .c-series, .change-row .c-series { display: block; }
@@ -743,10 +751,10 @@ a.page-row:hover { background: var(--hover); }
 .more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
 .more-toggle:checked ~ .more-row .when-open { display: inline; }
 .pages.filtering .more-row { display: none; }
-/* A row that lights up on hover reaches 12 px past its text on each side, inside the card, and the highlight and focus ring are 8 px pills; the text keeps the card's own edge. */
-.site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: -12px; padding-inline: 12px; }
-a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover, .more-row:hover,
-a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible, .more-toggle:focus-visible ~ .more-row { border-radius: 8px; }
+/* A row runs the card's full width, its divider and hover edge to edge; its text keeps the card's padding, and the card clips the last row to its rounded corners. */
+.site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: calc(-1 * var(--pad, 16px)); padding-inline: var(--pad, 16px); }
+.card:has(.site-row, .change-row, .top-row, .page-row) { overflow: clip; }
+a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible { outline-offset: -2px; }
 .no-match { margin: 0; padding: 12px 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
 /* R121, R122: one page: its figures and 240 px daily bars; a bar is drawn larger than seen, its stroke in the card colour showing as the 4 px gap and the corners. */
@@ -782,7 +790,7 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 }
 @media (min-width: 700px) {
   .page-row > .c-rank, .page-cap > :first-child { display: block; }
-  .card.pages { padding: 8px 20px 4px; }
+  .card.pages { --pad: 20px; padding: 8px 20px 4px; }
   .card.pages { grid-template-columns: 28px minmax(0, 1fr) 96px minmax(80px, auto) minmax(52px, auto) minmax(64px, auto); }
   .page-row .c-series, .page-row .c-share { display: block; }
 }
@@ -797,10 +805,10 @@ body:has(> main > .status) > footer { max-width: 880px; padding-right: 20px; pad
 .status-lead h1 { display: flex; align-items: center; gap: 10px; }
 .status-lead h1 .state { width: 12px; height: 12px; }
 .status-lead p, .status .meta { margin: 0; color: var(--muted); }
-.status .card { padding: 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+.status .card { --pad: 20px; padding: 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .status .card.notice { display: flex; flex-direction: column; gap: 4px; background: var(--warnbg); border-color: var(--warnline); }
 .status .notice .head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.status .notice .head .state { width: 11px; height: 11px; }
+.status .notice .head .state { width: 8px; height: 8px; }
 .status .notice p { margin: 0; }
 .status .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin: 0; font-size: 14px; }
 .status .facts > div { display: flex; flex-direction: column; gap: 2px; }
@@ -836,6 +844,8 @@ body:has(> main > .status) > footer { max-width: 880px; padding-right: 20px; pad
   @keyframes grow-x { from { transform: scaleX(0); } }
   @keyframes draw { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px); } }
   .card, .tile, .total, .chart-card, .hl-card, .hl-check { animation: rise 200ms ease-out backwards; }
+  /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
+  html.swapped :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check, .row-trend .bars, .row-trend .last, .share-bar > div, .share-name i) { animation: none; }
   :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check):nth-child(2) { animation-delay: 30ms; }
   :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check):nth-child(3) { animation-delay: 60ms; }
   :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check):nth-child(n+4) { animation-delay: 90ms; }
@@ -854,238 +864,265 @@ body:has(> main > .status) > footer { max-width: 880px; padding-right: 20px; pad
 `;
 
 /**
- * R83, R85, R86, R105: the one script. It computes no figure and sends no request: what it shows is
+ * R83, R85, R86, R105: the one script. It computes no figure, and the only request it sends is for a
+ * page of this origin that a link or a form names, the page the browser would load anyway. What it shows is
  * text already in the page (a table row) and heights the server wrote as data attributes; it counts
  * and compares only positions, rows and typed text. Styling is by classes and the `hidden` and
  * `display` attributes, and a class that names where the reading goes.
  */
 export const SCRIPT = `const text = (node) => node.textContent.trim();
 
-for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
-  const card = svg.closest(".chart-card");
-  const plot = svg.closest(".plot");
-  const reading = plot && plot.querySelector(".reading");
-  const guide = svg.querySelector(".guide");
-  const rows = card ? card.querySelectorAll("tbody tr") : [];
-  if (!guide || rows.length === 0) continue;
-  const heads = Array.from(card.querySelectorAll("thead th"));
-  /* Heads marked data-read are the columns the readout names, in table order; with none marked, all are read. */
-  const marked = heads.some((head) => head.dataset.read !== undefined);
-  const left = +svg.dataset.plotLeft;
-  const width = +svg.dataset.plotWidth;
-  const last = rows.length - 1;
-  /* R105: the circles the server drew, one per series, each with the height of its series at every bucket. */
-  const readout = card.querySelector(".chart-readout");
-  /* The readout as served, kept as nodes and put back as nodes. */
-  const served = readout ? Array.from(readout.childNodes).map((node) => node.cloneNode(true)) : [];
-  const marks = Array.from(svg.querySelectorAll(".read")).map((mark) => ({ mark, ys: mark.dataset.y.split(" ") }));
-  let at = -1;
-  const read = (row) => {
-    const cells = row.querySelectorAll("td");
-    const parts = [];
-    cells.forEach((cell, i) => {
-      const named = heads[i + 1].dataset.read;
-      if (marked && named === undefined) return;
-      const name = named !== undefined ? named : cells.length > 1 ? text(heads[i + 1]) : "";
-      parts.push(name === "" ? text(cell) : name + " " + text(cell));
-    });
-    /* A bucket with no figures reads one state in every column: say it once. */
-    const states = Array.from(row.querySelectorAll("td")).filter((cell, i) => !marked || heads[i + 1].dataset.read !== undefined).map(text);
-    const once = states.length > 1 && states.every((state) => state === states[0]);
-    return text(row.querySelector("th")) + ": " + (once ? states[0] : parts.join(", "));
-  };
-  const show = (i) => {
-    at = i;
-    const x = left + ((i + 0.5) * width) / rows.length;
-    if (readout) {
-      /* R160: a card whose readout has the three parts (bucket, figure, figure before) is written part by part, from the row's own text. */
-      const name = readout.querySelector(".r-name");
-      const now = readout.querySelector(".r-cur .r-val");
-      const before = readout.querySelector(".r-prev .r-val");
-      if (name && now && before && rows[i].dataset.now !== undefined) {
-        const tag = readout.querySelector(".r-tag");
-        if (tag) tag.hidden = true;
-        name.textContent = text(rows[i].querySelector("th"));
-        now.textContent = rows[i].dataset.now;
-        before.textContent = rows[i].dataset.before;
-      } else readout.textContent = read(rows[i]);
-    }
-    guide.setAttribute("x1", x);
-    guide.setAttribute("x2", x);
-    guide.setAttribute("display", "inline");
-    for (const { mark, ys } of marks) {
-      if (ys[i] === undefined || ys[i] === "-") {
-        mark.setAttribute("display", "none");
-        continue;
+/* What the script does on a page; it runs again on each page put in place without a reload. */
+const setup = () => {
+  for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
+    const card = svg.closest(".chart-card");
+    const plot = svg.closest(".plot");
+    const reading = plot && plot.querySelector(".reading");
+    const guide = svg.querySelector(".guide");
+    const rows = card ? card.querySelectorAll("tbody tr") : [];
+    if (!guide || rows.length === 0) continue;
+    const heads = Array.from(card.querySelectorAll("thead th"));
+    /* Heads marked data-read are the columns the readout names, in table order; with none marked, all are read. */
+    const marked = heads.some((head) => head.dataset.read !== undefined);
+    const left = +svg.dataset.plotLeft;
+    const width = +svg.dataset.plotWidth;
+    const last = rows.length - 1;
+    /* R105: the circles the server drew, one per series, each with the height of its series at every bucket. */
+    const readout = card.querySelector(".chart-readout");
+    /* The readout as served, kept as nodes and put back as nodes. */
+    const served = readout ? Array.from(readout.childNodes).map((node) => node.cloneNode(true)) : [];
+    const marks = Array.from(svg.querySelectorAll(".read")).map((mark) => ({ mark, ys: mark.dataset.y.split(" ") }));
+    let at = -1;
+    const read = (row) => {
+      const cells = row.querySelectorAll("td");
+      const parts = [];
+      cells.forEach((cell, i) => {
+        const named = heads[i + 1].dataset.read;
+        if (marked && named === undefined) return;
+        const name = named !== undefined ? named : cells.length > 1 ? text(heads[i + 1]) : "";
+        parts.push(name === "" ? text(cell) : name + " " + text(cell));
+      });
+      /* A bucket with no figures reads one state in every column: say it once. */
+      const states = Array.from(row.querySelectorAll("td")).filter((cell, i) => !marked || heads[i + 1].dataset.read !== undefined).map(text);
+      const once = states.length > 1 && states.every((state) => state === states[0]);
+      return text(row.querySelector("th")) + ": " + (once ? states[0] : parts.join(", "));
+    };
+    const show = (i) => {
+      at = i;
+      const x = left + ((i + 0.5) * width) / rows.length;
+      if (readout) {
+        /* R160: a card whose readout has the three parts (bucket, figure, figure before) is written part by part, from the row's own text. */
+        const name = readout.querySelector(".r-name");
+        const now = readout.querySelector(".r-cur .r-val");
+        const before = readout.querySelector(".r-prev .r-val");
+        if (name && now && before && rows[i].dataset.now !== undefined) {
+          const tag = readout.querySelector(".r-tag");
+          if (tag) tag.hidden = true;
+          name.textContent = text(rows[i].querySelector("th"));
+          now.textContent = rows[i].dataset.now;
+          before.textContent = rows[i].dataset.before;
+        } else readout.textContent = read(rows[i]);
       }
-      mark.setAttribute("cx", x);
-      mark.setAttribute("cy", ys[i]);
-      mark.setAttribute("display", "inline");
-    }
-    if (!reading) return;
-    /* The reading is the row's own text. The class names the bucket's place in the plot in steps of 2 percent: the style sheet puts the reading after the bucket in the left half and before it in the right half, inside the plot. */
-    reading.textContent = read(rows[i]);
-    /* Rounded up in the left half, down in the right: minus the floor of the minus rounds up. */
-    const half = ((i + 0.5) * 50) / rows.length;
-    reading.className = "reading " + (half < 25 ? "after-" + -Math.floor(-half) * 2 : "before-" + Math.floor(half) * 2);
-    reading.hidden = false;
-  };
-  const restore = () => {
-    at = -1;
-    if (readout) readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
-    guide.setAttribute("display", "none");
-    for (const { mark } of marks) mark.setAttribute("display", "none");
-    if (reading) reading.hidden = true;
-  };
-  const point = (event) => {
-    const box = svg.getBoundingClientRect();
-    const inside = ((event.clientX - box.left) * svg.viewBox.baseVal.width) / box.width - left;
-    if (!(inside >= 0 && inside < width)) return;
-    show(Math.floor((inside * rows.length) / width));
-  };
-  svg.tabIndex = 0;
-  svg.addEventListener("pointerdown", point);
-  svg.addEventListener("pointermove", point);
-  svg.addEventListener("pointerleave", (event) => {
-    if (event.pointerType === "mouse") restore();
-  });
-  svg.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") restore();
-    else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, last));
-    else if (event.key === "ArrowLeft") show(at < 0 ? last : Math.max(at - 1, 0));
-    else return;
-    event.preventDefault();
-  });
-}
+      guide.setAttribute("x1", x);
+      guide.setAttribute("x2", x);
+      guide.setAttribute("display", "inline");
+      for (const { mark, ys } of marks) {
+        if (ys[i] === undefined || ys[i] === "-") {
+          mark.setAttribute("display", "none");
+          continue;
+        }
+        mark.setAttribute("cx", x);
+        mark.setAttribute("cy", ys[i]);
+        mark.setAttribute("display", "inline");
+      }
+      if (!reading) return;
+      /* The reading is the row's own text. The class names the bucket's place in the plot in steps of 2 percent: the style sheet puts the reading after the bucket in the left half and before it in the right half, inside the plot. */
+      reading.textContent = read(rows[i]);
+      /* Rounded up in the left half, down in the right: minus the floor of the minus rounds up. */
+      const half = ((i + 0.5) * 50) / rows.length;
+      reading.className = "reading " + (half < 25 ? "after-" + -Math.floor(-half) * 2 : "before-" + Math.floor(half) * 2);
+      reading.hidden = false;
+    };
+    const restore = () => {
+      at = -1;
+      if (readout) readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
+      guide.setAttribute("display", "none");
+      for (const { mark } of marks) mark.setAttribute("display", "none");
+      if (reading) reading.hidden = true;
+    };
+    const point = (event) => {
+      const box = svg.getBoundingClientRect();
+      const inside = ((event.clientX - box.left) * svg.viewBox.baseVal.width) / box.width - left;
+      if (!(inside >= 0 && inside < width)) return;
+      show(Math.floor((inside * rows.length) / width));
+    };
+    svg.tabIndex = 0;
+    svg.addEventListener("pointerdown", point);
+    svg.addEventListener("pointermove", point);
+    svg.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse") restore();
+    });
+    svg.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") restore();
+      else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, last));
+      else if (event.key === "ArrowLeft") show(at < 0 ? last : Math.max(at - 1, 0));
+      else return;
+      event.preventDefault();
+    });
+  }
 
-for (const box of document.querySelectorAll("[data-filter]")) {
-  const details = box.querySelector("details");
-  const bodies = Array.from(box.querySelectorAll("tbody"));
-  if (!details || bodies.length === 0) continue;
-  const rows = bodies.flatMap((body) => Array.from(body.rows));
-  const label = document.createElement("label");
-  label.className = "filter";
-  label.append("Filter " + box.dataset.filter);
-  const input = document.createElement("input");
-  input.type = "search";
-  input.autocomplete = "off";
-  label.append(input);
-  const status = document.createElement("span");
-  status.className = "filter-status";
-  status.setAttribute("role", "status");
-  details.querySelector("summary").after(label, status);
-  const body = bodies[bodies.length - 1];
-  const none = body.insertRow();
-  none.className = "no-match";
-  none.hidden = true;
-  none.setAttribute("aria-hidden", "true");
-  const cell = none.insertCell();
-  cell.colSpan = rows[0].cells.length;
-  cell.textContent = "No row matches";
-  const narrow = () => {
-    const typed = input.value.toLowerCase();
-    const found = rows.filter((row) => text(row.cells[0]).toLowerCase().includes(typed));
-    for (const row of rows) row.hidden = !found.includes(row);
-    none.hidden = found.length > 0;
-    status.textContent = found.length > 0 ? "" : "No row matches";
-  };
-  input.addEventListener("input", narrow);
-  details.addEventListener("toggle", () => {
-    if (details.open) return;
-    input.value = "";
-    narrow();
-  });
-}
+  for (const box of document.querySelectorAll("[data-filter]")) {
+    const details = box.querySelector("details");
+    const bodies = Array.from(box.querySelectorAll("tbody"));
+    if (!details || bodies.length === 0) continue;
+    const rows = bodies.flatMap((body) => Array.from(body.rows));
+    const label = document.createElement("label");
+    label.className = "filter";
+    label.append("Filter " + box.dataset.filter);
+    const input = document.createElement("input");
+    input.type = "search";
+    input.autocomplete = "off";
+    label.append(input);
+    const status = document.createElement("span");
+    status.className = "filter-status";
+    status.setAttribute("role", "status");
+    details.querySelector("summary").after(label, status);
+    const body = bodies[bodies.length - 1];
+    const none = body.insertRow();
+    none.className = "no-match";
+    none.hidden = true;
+    none.setAttribute("aria-hidden", "true");
+    const cell = none.insertCell();
+    cell.colSpan = rows[0].cells.length;
+    cell.textContent = "No row matches";
+    const narrow = () => {
+      const typed = input.value.toLowerCase();
+      const found = rows.filter((row) => text(row.cells[0]).toLowerCase().includes(typed));
+      for (const row of rows) row.hidden = !found.includes(row);
+      none.hidden = found.length > 0;
+      status.textContent = found.length > 0 ? "" : "No row matches";
+    };
+    input.addEventListener("input", narrow);
+    details.addEventListener("toggle", () => {
+      if (details.open) return;
+      input.value = "";
+      narrow();
+    });
+  }
 
-for (const card of document.querySelectorAll("[data-pages]")) {
-  const tools = card.closest("section").querySelector(".page-tools");
-  const more = card.querySelector(".more-toggle");
-  const none = card.querySelector(".no-match");
-  if (!tools) continue;
-  /* The field is made here: without the script the full list opens and no field is served. */
-  const field = document.createElement("label");
-  field.className = "field";
-  /* The drawing namespace is read from a trend the server drew, so no address is written here. */
-  const sample = card.querySelector("svg");
-  const svgNS = sample ? sample.namespaceURI : null;
-  const make = (tag, attributes) => {
-    const node = document.createElementNS(svgNS, tag);
-    for (const key in attributes) node.setAttribute(key, attributes[key]);
-    return node;
-  };
-  const icon = make("svg", { viewBox: "0 0 14 14", width: "14", height: "14", "aria-hidden": "true", focusable: "false" });
-  const drawing = make("g", { fill: "none", stroke: "currentColor", "stroke-width": "1.4" });
-  drawing.append(make("circle", { cx: "6", cy: "6", r: "4.2" }), make("path", { d: "M9.2 9.2 12.5 12.5" }));
-  icon.append(drawing);
-  if (svgNS) field.append(icon);
-  const name = document.createElement("span");
-  name.className = "visually-hidden";
-  name.textContent = "Filter pages";
-  const input = document.createElement("input");
-  input.type = "search";
-  input.placeholder = "Filter pages";
-  input.autocomplete = "off";
-  field.append(name, input);
-  tools.prepend(field);
-  const rows = Array.from(card.querySelectorAll("li")).filter((item) => item.querySelector(".c-path"));
-  let wasOpen = more ? more.checked : false;
-  input.addEventListener("input", () => {
-    const typed = input.value.trim().toLowerCase();
-    if (more && typed !== "" && !card.classList.contains("filtering")) wasOpen = more.checked;
-    card.classList.toggle("filtering", typed !== "");
-    if (more) more.checked = typed !== "" || wasOpen;
-    let shown = 0;
-    for (const item of rows) {
-      const match = typed === "" || text(item.querySelector(".c-path")).toLowerCase().includes(typed);
-      item.hidden = !match;
-      if (match) shown++;
-    }
-    if (none) none.hidden = shown > 0;
-  });
-}
+  for (const card of document.querySelectorAll("[data-pages]")) {
+    const tools = card.closest("section").querySelector(".page-tools");
+    const more = card.querySelector(".more-toggle");
+    const none = card.querySelector(".no-match");
+    if (!tools) continue;
+    /* The field is made here: without the script the full list opens and no field is served. */
+    const field = document.createElement("label");
+    field.className = "field";
+    /* The drawing namespace is read from a trend the server drew, so no address is written here. */
+    const sample = card.querySelector("svg");
+    const svgNS = sample ? sample.namespaceURI : null;
+    const make = (tag, attributes) => {
+      const node = document.createElementNS(svgNS, tag);
+      for (const key in attributes) node.setAttribute(key, attributes[key]);
+      return node;
+    };
+    const icon = make("svg", { viewBox: "0 0 14 14", width: "14", height: "14", "aria-hidden": "true", focusable: "false" });
+    const drawing = make("g", { fill: "none", stroke: "currentColor", "stroke-width": "1.4" });
+    drawing.append(make("circle", { cx: "6", cy: "6", r: "4.2" }), make("path", { d: "M9.2 9.2 12.5 12.5" }));
+    icon.append(drawing);
+    if (svgNS) field.append(icon);
+    const name = document.createElement("span");
+    name.className = "visually-hidden";
+    name.textContent = "Filter pages";
+    const input = document.createElement("input");
+    input.type = "search";
+    input.placeholder = "Filter pages";
+    input.autocomplete = "off";
+    field.append(name, input);
+    tools.prepend(field);
+    const rows = Array.from(card.querySelectorAll("li")).filter((item) => item.querySelector(".c-path"));
+    let wasOpen = more ? more.checked : false;
+    input.addEventListener("input", () => {
+      const typed = input.value.trim().toLowerCase();
+      if (more && typed !== "" && !card.classList.contains("filtering")) wasOpen = more.checked;
+      card.classList.toggle("filtering", typed !== "");
+      if (more) more.checked = typed !== "" || wasOpen;
+      let shown = 0;
+      for (const item of rows) {
+        const match = typed === "" || text(item.querySelector(".c-path")).toLowerCase().includes(typed);
+        item.hidden = !match;
+        if (match) shown++;
+      }
+      if (none) none.hidden = shown > 0;
+    });
+  }
 
-for (const card of document.querySelectorAll("[data-bars]")) {
-  const readout = card.querySelector(".path-readout");
-  const slots = Array.from(card.querySelectorAll(".slot"));
-  const svg = card.querySelector("svg.day-bars");
-  if (!readout || slots.length === 0 || !svg) continue;
-  const served = Array.from(readout.childNodes).map((node) => node.cloneNode(true));
-  const servedAt = slots.findIndex((slot) => slot.classList.contains("on"));
-  let at = servedAt;
-  const show = (i) => {
-    slots.forEach((slot, k) => slot.classList.toggle("on", k === i));
-    const day = document.createElement("strong");
-    day.textContent = slots[i].dataset.day;
-    const what = document.createElement("span");
-    what.textContent = slots[i].dataset.text;
-    readout.replaceChildren(day, " ", what);
-    at = i;
-  };
-  const restore = () => {
-    slots.forEach((slot, k) => slot.classList.toggle("on", k === servedAt));
-    readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
-    at = servedAt;
-  };
-  slots.forEach((slot, i) => slot.addEventListener("pointerenter", () => show(i)));
-  svg.addEventListener("pointerleave", (event) => {
-    if (event.pointerType === "mouse") restore();
-  });
-  svg.tabIndex = 0;
-  svg.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") restore();
-    else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, slots.length - 1));
-    else if (event.key === "ArrowLeft") show(at < 0 ? slots.length - 1 : Math.max(at - 1, 0));
-    else return;
-    event.preventDefault();
-  });
-}
+  for (const card of document.querySelectorAll("[data-bars]")) {
+    const readout = card.querySelector(".path-readout");
+    const slots = Array.from(card.querySelectorAll(".slot"));
+    const svg = card.querySelector("svg.day-bars");
+    if (!readout || slots.length === 0 || !svg) continue;
+    const served = Array.from(readout.childNodes).map((node) => node.cloneNode(true));
+    const servedAt = slots.findIndex((slot) => slot.classList.contains("on"));
+    let at = servedAt;
+    const show = (i) => {
+      slots.forEach((slot, k) => slot.classList.toggle("on", k === i));
+      const day = document.createElement("strong");
+      day.textContent = slots[i].dataset.day;
+      const what = document.createElement("span");
+      what.textContent = slots[i].dataset.text;
+      readout.replaceChildren(day, " ", what);
+      at = i;
+    };
+    const restore = () => {
+      slots.forEach((slot, k) => slot.classList.toggle("on", k === servedAt));
+      readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
+      at = servedAt;
+    };
+    slots.forEach((slot, i) => slot.addEventListener("pointerenter", () => show(i)));
+    svg.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse") restore();
+    });
+    svg.tabIndex = 0;
+    svg.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") restore();
+      else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, slots.length - 1));
+      else if (event.key === "ArrowLeft") show(at < 0 ? slots.length - 1 : Math.max(at - 1, 0));
+      else return;
+      event.preventDefault();
+    });
+  }
 
-for (const select of document.querySelectorAll("form.switcher select")) {
-  const form = select.form;
-  if (typeof form.requestSubmit !== "function") continue;
-  for (const button of form.querySelectorAll("button")) button.hidden = true;
-  select.addEventListener("change", () => form.requestSubmit());
-}
+  for (const select of document.querySelectorAll("form.switcher select")) {
+    const form = select.form;
+    if (typeof form.requestSubmit !== "function") continue;
+    for (const button of form.querySelectorAll("button")) button.hidden = true;
+    select.addEventListener("change", () => form.requestSubmit());
+  }
+
+  /* Share view copies the address of the page; when the copy is refused it stays the link it is served as. */
+  for (const share of document.querySelectorAll("a[data-share]")) {
+    const label = share.querySelector("span");
+    share.addEventListener("click", (event) => {
+      const field = document.createElement("input");
+      field.className = "visually-hidden";
+      field.readOnly = true;
+      field.value = new URL(share.getAttribute("href"), document.baseURI).href;
+      document.body.append(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      if (!copied) return;
+      event.preventDefault();
+      share.focus();
+      if (!label) return;
+      const was = label.textContent;
+      label.textContent = "Address copied";
+      setTimeout(() => { label.textContent = was; }, 2000);
+    });
+  }
+};
+setup();
 
 document.addEventListener("keydown", (event) => {
   if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -1108,25 +1145,87 @@ document.addEventListener("keydown", (event) => {
   link.click();
 });
 
-/* Share view copies the address of the page; when the copy is refused it stays the link it is served as. */
-for (const share of document.querySelectorAll("a[data-share]")) {
-  const label = share.querySelector("span");
-  share.addEventListener("click", (event) => {
-    const field = document.createElement("input");
-    field.className = "visually-hidden";
-    field.readOnly = true;
-    field.value = new URL(share.getAttribute("href"), document.baseURI).href;
-    document.body.append(field);
-    field.select();
-    const copied = document.execCommand("copy");
-    field.remove();
-    if (!copied) return;
+/*
+ * Moving between views without a reload. Every control stays a link or a form, and without the
+ * script each one loads its page as before. With it, a click on a link of this origin, or a form
+ * sent with GET, fetches the same page the browser would load and puts its body in place of this
+ * one; the address, the title and the root's classes follow it. A file, a click with a modifier, another
+ * window, an error or an answer that is not a page loads the page the ordinary way.
+ */
+if (typeof fetch === "function" && typeof DOMParser === "function" && typeof history === "object") {
+  history.scrollRestoration = "manual";
+  let pending = null;
+  /* The tab and the page a view belongs to: a change within them keeps the reader's place. */
+  const view = (url) => url.pathname + " " + (url.searchParams.get("tab") || "") + " " + (url.searchParams.get("page") || "");
+  const ours = (url) => url.origin === location.origin && !url.pathname.startsWith("/assets/") && !url.searchParams.has("format");
+  const go = async (url, push, y) => {
+    if (pending) pending.abort();
+    const control = new AbortController();
+    pending = control;
+    document.body.setAttribute("aria-busy", "true");
+    let response;
+    try {
+      response = await fetch(url.href, { signal: control.signal, headers: { accept: "text/html" } });
+    } catch (error) {
+      if (error.name !== "AbortError") location.assign(url.href);
+      return;
+    }
+    if (pending !== control) return;
+    pending = null;
+    const type = response.headers.get("content-type") || "";
+    if (!response.ok || !type.startsWith("text/html")) {
+      location.assign(url.href);
+      return;
+    }
+    const page = new DOMParser().parseFromString(await response.text(), "text/html");
+    if (pending !== null) return;
+    const landed = new URL(response.url || url.href);
+    const keep = view(landed) === view(new URL(location.href));
+    const place = scrollY;
+    if (push) {
+      history.replaceState({ y: scrollY }, "");
+      history.pushState({ y: 0 }, "", landed.pathname + landed.search + url.hash);
+    }
+    for (const script of page.querySelectorAll("script")) script.remove();
+    document.title = page.title;
+    document.documentElement.className = page.documentElement.className;
+    document.documentElement.classList.add("swapped");
+    const was = document.activeElement && document.activeElement.getAttribute("href");
+    document.body.replaceChildren(...page.body.childNodes);
+    document.body.removeAttribute("aria-busy");
+    setup();
+    scrollTo(0, y !== undefined ? y : keep ? place : 0);
+    /* Focus stays on the control that was used when the new page has it; otherwise it goes to the top of the page. */
+    const same = was && Array.from(document.querySelectorAll("a[href]")).find((link) => link.getAttribute("href") === landed.pathname + landed.search);
+    if (same) same.focus({ preventScroll: true });
+    else if (!keep) {
+      const main = document.querySelector("main");
+      if (main) {
+        main.tabIndex = -1;
+        main.focus({ preventScroll: true });
+      }
+    }
+  };
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target.closest && event.target.closest("a[href]");
+    if (!link || link.target || link.hasAttribute("download")) return;
+    const url = new URL(link.href);
+    if (!ours(url)) return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash !== "") return;
     event.preventDefault();
-    share.focus();
-    if (!label) return;
-    const was = label.textContent;
-    label.textContent = "Address copied";
-    setTimeout(() => { label.textContent = was; }, 2000);
+    go(url, true);
   });
+  document.addEventListener("submit", (event) => {
+    const form = event.target;
+    if (event.defaultPrevented || (form.method || "get").toLowerCase() !== "get") return;
+    const url = new URL(form.action || location.href);
+    if (!ours(url)) return;
+    url.search = new URLSearchParams(event.submitter ? new FormData(form, event.submitter) : new FormData(form)).toString();
+    event.preventDefault();
+    go(url, true);
+  });
+  addEventListener("popstate", (event) => go(new URL(location.href), false, event.state && event.state.y));
 }
+
 `;

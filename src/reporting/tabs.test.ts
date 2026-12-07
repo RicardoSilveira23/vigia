@@ -118,7 +118,7 @@ test("R151: a site has Traffic, Pages, Health; Health carries the worst check's 
     expect(bar.match(/<a /g)).toHaveLength(3);
     expect(text(bar)).toStartWith("Traffic Pages Health");
     expect(bar.match(/aria-current/g)).toHaveLength(1);
-    // Bad, warning and good: a square, a triangle and no shape (nothing to check).
+    // Bad, warning and good: a dot in the state's colour, and no dot when there is nothing to check.
     expect(label(await get(A, `?tab=${tab}`))).toContain('<svg class="state bad"');
     expect(label(await get(B, `?tab=${tab}`))).toContain('<svg class="state warn"');
     expect(label(await get(CLEAN, `?tab=${tab}`))).not.toContain("<svg");
@@ -126,9 +126,9 @@ test("R151: a site has Traffic, Pages, Health; Health carries the worst check's 
   expect(tabBar(await get(A, "?tab=health"))).toContain(
     'href="/site/example.com?tab=health" aria-current="page"',
   );
-  // The shapes are the state marks: a square for bad, a triangle for warning.
-  expect(label(await get(A))).toContain('<rect x=".5" y=".5" width="9" height="9" />');
-  expect(label(await get(B))).toContain('<path d="M5 .5 9.5 9.5h-9z" />');
+  // The dot is the state mark, named by its state.
+  expect(label(await get(A))).toContain('class="state bad"');
+  expect(label(await get(B))).toContain('class="state warn"');
   // The status line and the breadcrumb are gone from a site page.
   const page = await get(A);
   expect(page).not.toContain("status-line");

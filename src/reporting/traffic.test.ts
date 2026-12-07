@@ -786,8 +786,17 @@ describe("assets", () => {
     expect((await get("/assets/other.css")).response.status).toBe(404);
   });
 
-  test("R85: the script holds no request and no number formatting or arithmetic on figures", async () => {
-    const js = (await get("/assets/vigia.js")).body;
+  test("R85 (amended by R231): the script holds no number formatting or arithmetic on figures, and its one request is for a page of this origin", async () => {
+    const body = (await get("/assets/vigia.js")).body;
+    // The navigation part is the only one that asks for anything or reads the address.
+    const [js = "", nav = ""] = body.split("/*\n * Moving between views without a reload.");
+    expect(nav).not.toBe("");
+    // R231: one fetch, only for an address of this origin that a click or a form named.
+    expect(nav.split("fetch(")).toHaveLength(2);
+    expect(nav.split("if (!ours(url)) return;")).toHaveLength(3);
+    expect(nav).not.toMatch(
+      /XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|cookie|innerHTML|outerHTML|insertAdjacentHTML|eval|new Function|document\.write|import\(|window\.open/,
+    );
     expect(js).toContain("textContent");
     expect(js).not.toMatch(
       /fetch|XMLHttpRequest|sendBeacon|WebSocket|EventSource|toFixed|toLocaleString|toPrecision|Intl|parseInt|parseFloat|Number\(|reduce|\+=|-=|Math\.(round|ceil|abs|pow|sqrt)/,

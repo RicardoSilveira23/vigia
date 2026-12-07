@@ -115,8 +115,10 @@ function seedProblems(): void {
   seed(B, { cached: 40, skipHours: ["2024-01-02T04:00:00Z", "2024-01-02T05:00:00Z"] });
 }
 
+// What a reader sees: a dot's tooltip title is not part of the line.
 const text = (markup: string) =>
   markup
+    .replace(/<title>[\s\S]*?<\/title>/g, " ")
     .replace(/<[^>]*>/g, " ")
     .replace(/\s+/g, " ")
     .trim();

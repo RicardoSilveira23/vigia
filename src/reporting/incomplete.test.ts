@@ -19,7 +19,7 @@ const MISSING = ["2024-01-10T05:00:00Z", "2024-01-10T06:00:00Z"];
 const ICON =
   /<span class="mark-incomplete" title="Incomplete: some hours or days were not collected"><svg aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12"><circle cx="6" cy="6" r="4\.5"\/><path d="M6 1\.5a4\.5 4\.5 0 0 1 0 9z"\/><\/svg><span class="visually-hidden"> \(incomplete\)<\/span><\/span>/;
 const NOTE = new RegExp(
-  `<p class="incomplete-note"><span class="mark-incomplete" aria-hidden="true">.*?</span> ${INCOMPLETE_NOTE} <a href="/status">Collection status</a></p>`,
+  `<p class="incomplete-note"><span class="mark-incomplete" aria-hidden="true">.*?</span> ${INCOMPLETE_NOTE}</p>`,
 );
 
 let fx: Fixture;

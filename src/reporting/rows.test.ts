@@ -14,19 +14,17 @@ function rule(selector: string): string {
 }
 
 describe("rows and layout", () => {
-  test("R155: a row that lights up on hover reaches 12 px each side with an 8 px pill, inside the card", () => {
+  test("R155: a row runs the card's full width, its text on the card's padding, clipped to the card's corners", () => {
     const shared = rule(".site-row, .change-row, .top-row, .page-row, .more-row");
-    expect(shared).toContain("margin-inline: -12px");
-    expect(shared).toContain("padding-inline: 12px");
-    expect(shared).toContain("width: auto");
-    // The hover highlight and the keyboard focus ring take the same 8 px pill.
-    const pill = rule(
-      "a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible, .more-toggle:focus-visible ~ .more-row",
+    expect(shared).toContain("margin-inline: calc(-1 * var(--pad, 16px))");
+    expect(shared).toContain("padding-inline: var(--pad, 16px)");
+    expect(rule(".card")).toContain("--pad: 16px; padding: 12px var(--pad)");
+    expect(rule(".card:has(.site-row, .change-row, .top-row, .page-row)")).toContain(
+      "overflow: clip",
     );
-    expect(pill).toContain("border-radius: 8px");
-    expect(CSS).toContain(
-      "a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover, .more-row:hover,",
-    );
+    // Every card that widens its padding widens --pad with it, so rows still meet both edges.
+    for (const line of CSS.split(String.fromCharCode(10)))
+      if (/\.card[^{]*\{[^}]*padding: \d+px 20px/.test(line)) expect(line).toContain("--pad: 20px");
   });
 
   test("R155: every control that lights up on hover is rounded, the tabs on their top corners", () => {
@@ -47,6 +45,13 @@ describe("rows and layout", () => {
     }
     expect(LIGHT.hover).toBe("#edf0f5");
     expect(DARK.hover).toBe("#222a35");
+  });
+
+  test("R157: a measure not picked is told by its muted figure, never by opacity, and lights up on hover", () => {
+    expect(rule("a.measure")).not.toContain("opacity");
+    expect(rule('a.measure:not([aria-current="true"]) .m-value')).toContain("color: var(--muted)");
+    expect(rule("a.measure:hover")).toContain("background: var(--hover)");
+    expect(rule("a.measure:hover .m-value")).toContain("color: var(--text)");
   });
 
   test("R152: the rows of a site header are 8 px apart, at every width", () => {
@@ -73,6 +78,8 @@ describe("rows and layout", () => {
   test("R40: the footer follows the content and keeps to the column of the page", () => {
     const footer = rule("body > footer");
     expect(footer).toContain("margin: 8px auto 0");
+    // The link sits on the same baseline as the footer text.
+    expect(footer).toContain("align-items: baseline");
     expect(footer).not.toContain("margin: auto");
     expect(rule("body:has(> main > .status) > footer")).toContain("max-width: 880px");
   });

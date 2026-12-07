@@ -506,12 +506,12 @@ ${charts}</section>`;
 export const INCOMPLETE_NOTE = "Incomplete: some hours in this range were not collected.";
 
 /**
- * One line for a page where some figure carries the incomplete mark: the icon, what it means and
- * a link to the collection status. `markup` is what the page shows besides this note.
+ * One line for a page where some figure carries the incomplete mark: the icon and what it means;
+ * the footer already links the collection status. `markup` is what the page shows besides this note.
  */
 export function incompleteNote(markup: SafeHtml): SafeHtml | null {
   if (!markup.toString().includes(`class="${INCOMPLETE_CLASS}"`)) return null;
-  return html`<p class="incomplete-note">${INCOMPLETE_ICON_ONLY} ${INCOMPLETE_NOTE} <a href="/status">Collection status</a></p>
+  return html`<p class="incomplete-note">${INCOMPLETE_ICON_ONLY} ${INCOMPLETE_NOTE}</p>
 `;
 }
 
