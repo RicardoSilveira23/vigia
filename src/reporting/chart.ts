@@ -40,20 +40,33 @@ const PLOT = html`data-plot-left="${LEFT}" data-plot-width="${PLOT_W}"`;
 const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
 
+/** R103: the value axis has four equal steps, one per grid line. */
+export const AXIS_STEPS = 4;
+
 /**
- * R103: the top of the value axis: the smallest of 1, 2, 2.5 and 5 times a power of ten that is at
- * or above the largest drawn value. Nothing drawn (zero, or not a figure) gives 1.
+ * R103: the top of the value axis: four steps of the smallest of 1, 2, 2.5 and 5 times a power of
+ * ten that reach the largest drawn value, so every grid line reads as a round figure. Nothing drawn
+ * (zero, or not a figure) gives 4.
  */
 export function axisTop(largest: number): number {
-  if (!Number.isFinite(largest) || largest <= 0) return 1;
-  const power = Math.floor(Math.log10(largest));
+  if (!Number.isFinite(largest) || largest <= 0) return AXIS_STEPS;
+  const need = largest / AXIS_STEPS;
+  const power = Math.floor(Math.log10(need));
   for (const exponent of [power, power + 1]) {
     for (const factor of [1, 2, 2.5, 5]) {
-      const top = Number((factor * 10 ** exponent).toPrecision(12));
-      if (top >= largest) return top;
+      const step = Number((factor * 10 ** exponent).toPrecision(12));
+      if (step * AXIS_STEPS >= largest) return Number((step * AXIS_STEPS).toPrecision(12));
     }
   }
-  return 10 ** (power + 1);
+  return AXIS_STEPS * 10 ** (power + 1);
+}
+
+/** R103: a label on every grid line, from the top down to zero. */
+export function axisLabels(top: number, write: (value: number) => string): SafeHtml {
+  const values = Array.from({ length: AXIS_STEPS }, (_, i) =>
+    Number(((top * (AXIS_STEPS - i)) / AXIS_STEPS).toPrecision(12)),
+  );
+  return html`<div class="y-axis">${values.map((v) => html`<span>${write(v)}</span>`)}<span>0</span></div>`;
 }
 
 /** A figure on the value axis of a count: a half or a quarter is not cut to a whole number. */
@@ -92,7 +105,7 @@ function frame(input: {
   const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
   const last = points.length > 1 ? tick(points[points.length - 1]) : null;
   return html`<div class="chart">
-<div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
+${axisLabels(input.max, write)}
 <div class="plot">
 ${input.plot}
 ${input.extra ?? null}${

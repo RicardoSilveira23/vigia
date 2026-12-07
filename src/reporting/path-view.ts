@@ -4,7 +4,7 @@ import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
-import { axisTop, countAxis } from "./chart";
+import { axisLabels, axisTop, countAxis } from "./chart";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { readListing } from "./pages-list";
@@ -319,7 +319,7 @@ ${title}
 <div class="card path-card" data-bars>
 <p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span></p>
 <div class="path-plot">
-<div class="y-axis"><span>${countAxis(top)}</span><span>${countAxis(top / 2)}</span><span>0</span></div>
+${axisLabels(top, countAxis)}
 <div class="day-plot">
 ${renderBars(points, path, last, top)}</div>
 <ul class="visually-hidden">

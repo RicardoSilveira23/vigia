@@ -70,7 +70,9 @@ describe("chart", () => {
     const values = /<div class="y-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
     expect([...values.matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1])).toEqual([
       "20",
+      "15",
       "10",
+      "5",
       "0",
     ]);
     const buckets = /<div class="x-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
@@ -287,9 +289,9 @@ describe("labels, axis and unfinished bucket", () => {
       // The drawing is the plot alone: no text in it, and its box is the plot's.
       expect(svg).not.toContain("<text");
       expect(svg).toContain('viewBox="0 0 640 184"');
-      // The labels are text around it: three values at the side, three buckets below, no style attribute.
+      // The labels are text around it: a value on each of the five grid lines, three buckets below, no style attribute.
       expect(markup).toMatch(
-        /<div class="y-axis"><span>[^<]*<\/span><span>[^<]*<\/span><span>0<\/span><\/div>/,
+        /<div class="y-axis">(?:<span>[^<]*<\/span>){4}<span>0<\/span><\/div>/,
       );
       expect(markup).toMatch(
         /<div class="x-axis"><span>.*?<\/span><span>.*?<\/span><span>.*?<\/span><\/div>/,
@@ -341,45 +343,50 @@ describe("labels, axis and unfinished bucket", () => {
     expect(labels).not.toContain("style=");
   });
 
-  test("R103: the value axis ends at 1, 2, 2.5 or 5 times a power of ten and labels zero, middle and top", () => {
-    expect(axisTop(349)).toBe(500);
-    expect(axisTop(23)).toBe(25);
-    expect(axisTop(5034)).toBe(10000);
+  test("R103 (amended): the value axis is four steps of 1, 2, 2.5 or 5 times a power of ten, with a label on every grid line", () => {
+    expect(axisTop(349)).toBe(400);
+    expect(axisTop(3482)).toBe(4000);
+    expect(axisTop(5034)).toBe(8000);
     for (const [largest, top] of [
-      [500, 500],
+      [500, 800],
       [1, 1],
       [2, 2],
-      [2.2, 2.5],
-      [2.6, 5],
+      [2.2, 4],
       [10, 10],
       [11, 20],
-      [0.3, 0.5],
-      [0.07, 0.1],
-      [0, 1],
-      [-4, 1],
-      [Number.NaN, 1],
+      [0.3, 0.4],
+      [0.07, 0.08],
+      [0, 4],
+      [-4, 4],
+      [Number.NaN, 4],
     ] as const) {
       expect(axisTop(largest)).toBe(top);
     }
     const markup = chart([point("a", 349), point("b", 120)]);
     const values = /<div class="y-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
     expect([...values.matchAll(/<span>([^<]*)<\/span>/g)].map((m) => m[1])).toEqual([
-      "500",
-      "250",
+      "400",
+      "300",
+      "200",
+      "100",
       "0",
     ]);
     // Bars are drawn against that top, and the faint lines are at each quarter of the plot.
     const heights = [...markup.matchAll(/<rect class="bar"[^>]*height="([\d.]+)"/g)].map((m) =>
       Number(m[1]),
     );
-    expect(heights).toEqual([128.43, 44.16]);
+    expect(heights).toEqual([160.54, 55.2]);
     const lines = [
       ...(/<g class="grid">([\s\S]*?)<\/g>/.exec(markup)?.[1] ?? "").matchAll(/y1="([\d.]+)"/g),
     ];
     expect(lines.map((m) => Number(m[1]))).toEqual([138, 92, 46, 0]);
-    // Nothing drawn still has an axis from zero; a half of 1 is not cut to 0.
-    expect(chart([point("a", 0)])).toContain("<span>1</span><span>0.5</span><span>0</span>");
-    expect(chart([point("a", 3)])).toContain("<span>5</span><span>2.5</span><span>0</span>");
+    // Nothing drawn still has an axis from zero; a quarter of 1 is not cut to 0.
+    expect(chart([point("a", 0)])).toContain(
+      "<span>4</span><span>3</span><span>2</span><span>1</span><span>0</span>",
+    );
+    expect(chart([point("a", 1)])).toContain(
+      "<span>1</span><span>0.75</span><span>0.5</span><span>0.25</span><span>0</span>",
+    );
   });
 
   test("R104: an unfinished bucket is a hollow marker with no segment into it, named so far", () => {
@@ -396,7 +403,7 @@ describe("labels, axis and unfinished bucket", () => {
     expect(d.match(/[ML]/g)).toHaveLength(2);
     expect(svg).not.toContain('class="now partial"');
     expect(svg).toMatch(
-      /<circle class="marker so-far" cx="533\.33" cy="36\.8" [^>]*data-label="c: 8 \(incomplete, so far\)"/,
+      /<circle class="marker so-far" cx="533\.33" cy="0" [^>]*data-label="c: 8 \(incomplete, so far\)"/,
     );
     expect(svg.match(/<circle class="marker/g)).toHaveLength(1);
     // The legend names it, and the figures table reads it the same way.
@@ -498,8 +505,8 @@ describe("the Traffic chart", () => {
     expect(svg).toContain('<path class="now" d="M');
     expect(svg).toMatch(/<path class="soft" fill="url\(#measure-area\)" d="M[^"]*Z"/);
     expect(svg).toContain('viewBox="0 0 1000 260" preserveAspectRatio="none"');
-    // One scale: the highest value of either range sits at the same height, under the axis top of 50.
-    const top = 260 - (40 / 50) * 260;
+    // One scale: the highest value of either range sits at the same height, on the axis top of 40.
+    const top = 260 - (40 / 40) * 260;
     const then = /<path class="then" d="([^"]*)"/.exec(svg)?.[1] ?? "";
     const now = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
     expect(then).toContain(` ${String(Number(top.toFixed(2)))}`);
@@ -507,7 +514,9 @@ describe("the Traffic chart", () => {
     // Three grid lines, a baseline, value labels at the top, middle and zero (R232), no reading box beside the bucket.
     expect(svg).toContain('<path class="guides" d="M0 65H1000M0 130H1000M0 195H1000" />');
     expect(svg).toContain('<path class="baseline"');
-    expect(svg).toContain('<div class="y-axis"><span>50</span><span>25</span><span>0</span></div>');
+    expect(svg).toContain(
+      '<div class="y-axis"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div>',
+    );
     expect(svg).not.toContain('class="reading"');
     // The pointer rule is hidden as served; no style attribute and no script.
     expect(svg).toContain('<line class="guide" display="none"');
@@ -528,7 +537,7 @@ describe("the Traffic chart", () => {
       open: -1,
     }).toString();
     expect(svg).toContain(
-      '<div class="y-axis"><span>2.5 s</span><span>1.25 s</span><span>0</span></div>',
+      '<div class="y-axis"><span>4 s</span><span>3 s</span><span>2 s</span><span>1 s</span><span>0</span></div>',
     );
     const small = renderMeasureChart({
       title: "t",
@@ -539,7 +548,9 @@ describe("the Traffic chart", () => {
       axis: (v) => `${exact(v)}%`,
       open: -1,
     }).toString();
-    expect(small).toContain("<span>0.005%</span><span>0.0025%</span><span>0</span>");
+    expect(small).toContain(
+      "<span>0.004%</span><span>0.003%</span><span>0.002%</span><span>0.001%</span><span>0</span>",
+    );
   });
 
   test("R232: the chart head keeps the height of the per day / per hour control, and Health shows its value labels with one reading", () => {

@@ -274,9 +274,11 @@ Its header has the mark and "Collection status", no switcher and no range.
 - Vertical bars, one per hour, day, week or month, with a small gap. Series that add up are
   stacked. The Traffic chart is a line (R158).
 - `grid` lines at each quarter, a `line2` baseline, no frame. Labels at 12 px: on the value axis
-  zero, the middle and the top; on the bucket axis the first, middle and last bucket. Labels sit
-  outside the scaled drawing, so the plot scales with the card and the labels do not. The value
-  axis ends at 1, 2, 2.5 or 5 times a power of ten, at or above the largest drawn value. Every
+  one on every grid line, from zero to the top; on the bucket axis the first, middle and last
+  bucket. Labels sit outside the scaled drawing, so the plot scales with the card and the labels
+  do not. The value axis is four equal steps of 1, 2, 2.5 or 5 times a power of ten, the fewest
+  that reach the largest drawn value, so every line reads as a round figure (3,482 against 0,
+  1,000, 2,000, 3,000 and 4,000). Every
   chart has its value labels, the Traffic and page charts included (R232); a value is written
   exactly ("1.25 s", never a rounded "1.3 s"). A chart's head keeps one height whether or not the
   per day / per hour control is shown, so the plot never moves between measures.
