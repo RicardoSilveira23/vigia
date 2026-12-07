@@ -497,16 +497,16 @@ describe("the Traffic chart", () => {
     expect(svg).toContain('<path class="now" d="M');
     expect(svg).toMatch(/<path class="soft" fill="url\(#measure-area\)" d="M[^"]*Z"/);
     expect(svg).toContain('viewBox="0 0 1000 260" preserveAspectRatio="none"');
-    // One scale: the highest value of either range sits at the same height, 1.08 below the top.
-    const top = 260 - (40 / (40 * 1.08)) * 260;
+    // One scale: the highest value of either range sits at the same height, under the axis top of 50.
+    const top = 260 - (40 / 50) * 260;
     const then = /<path class="then" d="([^"]*)"/.exec(svg)?.[1] ?? "";
     const now = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
-    expect(then).toContain(` ${top.toFixed(2).replace(/0$/, "")}`);
-    expect(now).toContain(` ${top.toFixed(2).replace(/0$/, "")}`);
-    // Three grid lines, a baseline, no value labels and no reading box beside the bucket.
+    expect(then).toContain(` ${String(Number(top.toFixed(2)))}`);
+    expect(now).toContain(` ${String(Number(top.toFixed(2)))}`);
+    // Three grid lines, a baseline, value labels at the top, middle and zero (R232), no reading box beside the bucket.
     expect(svg).toContain('<path class="guides" d="M0 65H1000M0 130H1000M0 195H1000" />');
     expect(svg).toContain('<path class="baseline"');
-    expect(svg).not.toContain("y-axis");
+    expect(svg).toContain('<div class="y-axis"><span>50</span><span>25</span><span>0</span></div>');
     expect(svg).not.toContain('class="reading"');
     // The pointer rule is hidden as served; no style attribute and no script.
     expect(svg).toContain('<line class="guide" display="none"');

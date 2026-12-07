@@ -57,7 +57,7 @@ export function axisTop(largest: number): number {
 }
 
 /** A figure on the value axis of a count: a half or a quarter is not cut to a whole number. */
-function countAxis(value: number): string {
+export function countAxis(value: number): string {
   return Number.isInteger(value) ? formatNumber(value) : String(value);
 }
 
@@ -68,7 +68,7 @@ function frame(input: {
   readonly axis?: ((value: number) => string) | undefined;
   readonly points: readonly Point[];
   readonly extra?: SafeHtml | null;
-  /** The chart of the Traffic card: no value labels and no reading beside the bucket. */
+  /** The chart of the Traffic card: no reading beside the bucket, and day-and-month ticks. */
   readonly bare?: boolean;
 }): SafeHtml {
   const write = input.axis === undefined || input.axis === formatNumber ? countAxis : input.axis;
@@ -92,12 +92,8 @@ function frame(input: {
   const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
   const last = points.length > 1 ? tick(points[points.length - 1]) : null;
   return html`<div class="chart">
-${
-  input.bare === true
-    ? null
-    : html`<div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
-`
-}<div class="plot">
+<div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
+<div class="plot">
 ${input.plot}
 ${input.extra ?? null}${
   input.bare === true
@@ -697,6 +693,8 @@ export function renderMeasureChart(input: {
   readonly current: readonly Point[];
   readonly previous: readonly Point[] | null;
   readonly format: Format;
+  /** Writes a value on the value axis; a count when absent. */
+  readonly axis?: (value: number) => string;
   readonly open: number;
 }): SafeHtml {
   const { current } = input;
@@ -710,7 +708,7 @@ export function renderMeasureChart(input: {
     ...current.map((p) => p.value ?? 0),
     ...previous.map((p) => p.value ?? 0),
   );
-  const top = largest > 0 ? largest * 1.08 : 1;
+  const top = axisTop(largest);
   const step = M_W / Math.max(current.length, 1);
   const x = (i: number) => n((i + 0.5) * step);
   const y = (value: number) => n(M_H - (value / top) * M_H);
@@ -769,7 +767,7 @@ ${boxes}${path("then", then.solid)}${
 `
 }${path("now", now.solid)}${path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
 </svg>`;
-  return frame({ plot: svg, max: top, points: current, bare: true });
+  return frame({ plot: svg, max: top, axis: input.axis, points: current, bare: true });
 }
 
 /** R160: what the reading line says of a bucket: its figure with the noun, and the figure before it. */

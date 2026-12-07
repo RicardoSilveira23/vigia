@@ -4,6 +4,7 @@ import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
+import { axisTop, countAxis } from "./chart";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { readListing } from "./pages-list";
@@ -181,7 +182,7 @@ function dayOf(point: Point): string {
  */
 function renderBars(points: readonly Point[], path: string, last: number): SafeHtml {
   const n = Math.max(1, points.length);
-  const largest = Math.max(1, ...points.map((p) => p.value ?? 0));
+  const largest = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)));
   const pitch = 100 / n;
   const slot = (p: Point, i: number): SafeHtml => {
     const x = `${Number((i * pitch).toFixed(4))}%`;
@@ -197,6 +198,7 @@ function renderBars(points: readonly Point[], path: string, last: number): SafeH
 `;
   };
   return html`<svg class="day-bars" role="img" aria-label="Page views per ${points.length > 0 && points[0]?.key.length === 7 ? "month" : "day"} for ${path}" width="100%" height="${String(BARS_HEIGHT)}">
+${[25, 50, 75].map((at) => html`<line class="pv-grid" x1="0" x2="100%" y1="${String(at)}%" y2="${String(at)}%"/>`)}
 ${points.map(slot)}</svg>`;
 }
 
@@ -303,6 +305,7 @@ ${title}
   const end = points.length > 1 ? points[points.length - 1] : undefined;
   const tick = (p: Point | undefined): SafeHtml | null =>
     p === undefined ? null : p.key.length === 10 ? timeDayShort(p.key) : timeAs(p.key, p.label);
+  const top = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)));
   const estimate = sum.sampled || points.some((p) => p.estimate);
   const markup = html`<section id="traffic">
 ${back}
@@ -315,6 +318,8 @@ ${title}
 </div>
 <div class="card path-card" data-bars>
 <p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span></p>
+<div class="path-plot">
+<div class="y-axis"><span>${countAxis(top)}</span><span>${countAxis(top / 2)}</span><span>0</span></div>
 <div class="day-plot">
 ${renderBars(points, path, last)}</div>
 <ul class="visually-hidden">
@@ -323,6 +328,7 @@ ${points.map(
 `,
 )}</ul>
 <div class="path-axis"><span>${tick(points[0])}</span><span>${tick(middle)}</span><span>${tick(end)}</span></div>
+</div>
 <p class="path-legend"><span class="key"><span class="swatch pv-bar"></span>Page views that day</span><span class="key"><span class="swatch pv-box"></span>Not listed: outside that day's top 200</span></p>
 </div>
 <p class="meta path-note">${PATH_NOTE}</p>

@@ -88,10 +88,10 @@ board's values, some of them below 3:1 against the card, as amended by I6.
 | hours3   | `#e9b46a` | `#6b5023` | hours grid, step 3                                  |
 | hours4   | `#d98d2a` | `#b07f2c` | hours grid, step 4                                  |
 | hours5   | `#c26a00` | `#f2b33d` | hours grid, top step                                |
-| c2xx     | `#6fb894` | `#3f9a6e` | answers 200 to 299, with a circle                   |
+| c2xx     | `#6fb894` | `#3f9a6e` | answers 200 to 299                                  |
 | c3xx     | `#c6ccd5` | `#3b4452` | answers 300 to 399                                  |
-| c4xx     | `#e0a24a` | `#c4862e` | answers 400 to 499, with a triangle                 |
-| c5xx     | `#bf2f2a` | `#e0544c` | answers 500 to 599, with a square                   |
+| c4xx     | `#e0a24a` | `#c4862e` | answers 400 to 499                                  |
+| c5xx     | `#bf2f2a` | `#e0544c` | answers 500 to 599                                  |
 
 The share and hours steps are the one exception to 3:1: they differ in lightness, not hue alone,
 and each share and cell is also given as text (a legend percentage, a cell reading), so a step is
@@ -237,8 +237,8 @@ days marked (R121, R122).
 ### Health
 
 One card per check: state, plain name, term in brackets, value and the count in a round base
-(R137), each a link to its section (R166); as many across as fit, one column below 700 px. The
-cards, in order: pages not found, server errors, loading speed (LCP), responsiveness (INP), layout
+(R137); a card is not a link, since its section is on the same page (R166); as many across as
+fit, one column below 700 px. The cards, in order: pages not found, server errors, loading speed (LCP), responsiveness (INP), layout
 shift (CLS), served from cache, blocked or challenged, watched paths. Data collection stays a
 rated check for the banner, the tab mark and the status page, with no card here.
 
@@ -271,14 +271,19 @@ Its header has the mark and "Collection status", no switcher and no range.
 - `grid` lines at each quarter, a `line2` baseline, no frame. Labels at 12 px: on the value axis
   zero, the middle and the top; on the bucket axis the first, middle and last bucket. Labels sit
   outside the scaled drawing, so the plot scales with the card and the labels do not. The value
-  axis ends at 1, 2, 2.5 or 5 times a power of ten, at or above the largest drawn value.
+  axis ends at 1, 2, 2.5 or 5 times a power of ten, at or above the largest drawn value. Every
+  chart has its value labels, the Traffic and page charts included (R232); a value is written
+  exactly ("1.25 s", never a rounded "1.3 s"). A chart's head keeps one height whether or not the
+  per day / per hour control is shown, so the plot never moves between measures.
 - On the line chart buckets are paired by index; a run of buckets with data is one stroke, a
   missing bucket ends it, a run of one is a dot. The last bucket, while it is not over, is a
   hollow "so far" marker with no segment into it; it never draws as a fall to zero.
 - The reading line names the peak. With script it shows the bucket under the pointer, its value
   and the value of the same bucket before (R160), with a marker on each drawn series.
 - The hours grid shows visits by weekday and UTC hour, 7 by 24 cells in the five hours steps.
-- Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2` (`muted` on Health, where `c3xx` takes the board's `line2` value).
+- Status classes stack from the baseline up: `c2xx`, `c3xx`, `c4xx`, `c5xx`, other in `line2`
+  (`muted` on Health, where `c3xx` takes the board's `line2` value). The legend gives each class a
+  square in its bar colour.
   The legend names each class; good, warning and bad take their state's dot (R139).
 
 ### Marks for missing and incomplete data

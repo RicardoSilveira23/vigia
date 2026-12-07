@@ -96,8 +96,6 @@ export interface HealthCard {
   readonly name: string;
   /** The technical term in brackets; empty when there is none. */
   readonly term: string;
-  /** The section the card links to. */
-  readonly href: string;
   readonly rating: Rating;
   readonly word: string;
   readonly value: string;
@@ -109,16 +107,15 @@ const CARD_ORDER: readonly {
   readonly id: CheckId;
   readonly name: string;
   readonly term: string;
-  readonly href: string;
 }[] = [
-  { id: "notFound", name: "Pages not found", term: "(status 404)", href: "#errors" },
-  { id: "errors", name: "Server errors", term: "(status 500 to 599)", href: "#errors" },
-  { id: "speed", name: "Loading speed", term: "(LCP)", href: "#speed" },
-  { id: "responsiveness", name: "Responsiveness", term: "(INP)", href: "#speed" },
-  { id: "visualStability", name: "Layout shift", term: "(CLS)", href: "#speed" },
-  { id: "cache", name: "Served from cache", term: "(cache hit share)", href: "#served" },
-  { id: "blocked", name: "Blocked or challenged", term: "(security actions)", href: "#blocked" },
-  { id: "watched", name: "Watched paths", term: "", href: "#watched" },
+  { id: "notFound", name: "Pages not found", term: "(status 404)" },
+  { id: "errors", name: "Server errors", term: "(status 500 to 599)" },
+  { id: "speed", name: "Loading speed", term: "(LCP)" },
+  { id: "responsiveness", name: "Responsiveness", term: "(INP)" },
+  { id: "visualStability", name: "Layout shift", term: "(CLS)" },
+  { id: "cache", name: "Served from cache", term: "(cache hit share)" },
+  { id: "blocked", name: "Blocked or challenged", term: "(security actions)" },
+  { id: "watched", name: "Watched paths", term: "" },
 ];
 
 const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -211,7 +208,7 @@ function cardOf(
   figures: RangeFigures,
   earlier: ReturnType<typeof previousShares>,
 ): HealthCard {
-  const base = { id: spec.id, name: spec.name, term: spec.term, href: spec.href };
+  const base = { id: spec.id, name: spec.name, term: spec.term };
   if (check.rating === "none") {
     const reason = notMeasuredReason(check);
     return {
@@ -321,12 +318,13 @@ export function healthCards(
 }
 
 function renderCard(card: HealthCard): SafeHtml {
-  return html`<a href="${card.href}" id="check-${card.id}" class="hl-check hl-${card.rating}">
+  // R166: a card is not a link: everything about the check is already on this page.
+  return html`<div id="check-${card.id}" class="hl-check hl-${card.rating}">
 <span class="hl-state hl-s-${card.rating}">${renderState(card.rating, card.word)}</span>
 <span class="hl-name">${card.name}${card.term === "" ? null : html` <span class="hl-unit">${card.term}</span>`}</span>
 <span class="hl-value">${card.value}</span>
 <span class="hl-muted check-note">${card.note}</span>
-</a>
+</div>
 `;
 }
 
@@ -366,13 +364,13 @@ function empty(note: string): SafeHtml {
 `;
 }
 
-/** The legend of the chart as on the board: a circle, a short bar, a triangle and a square, each in its class colour. */
+/** R74: the legend of the chart: a square in each class's bar colour, each with its word. */
 function answersLegend(other: boolean, pending: boolean): SafeHtml {
-  const item = (shape: SafeHtml, label: string) =>
-    html`<li><svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true" focusable="false">${shape}</svg>${label}</li>
+  const item = (cls: string, label: string) =>
+    html`<li><span class="dot sq ${cls}"></span>${label}</li>
 `;
   return html`<ul class="legend">
-${item(html`<circle class="hl-k-c2xx" cx="5" cy="5" r="4"/>`, "Successful (2xx)")}${item(html`<rect class="hl-k-c3xx" x="1" y="3.5" width="8" height="3"/>`, "Redirected (3xx)")}${item(html`<path class="hl-k-c4xx" d="M5 1l4.2 8H.8z"/>`, "Not found and other client errors (4xx)")}${item(html`<rect class="hl-k-c5xx" x="1" y="1" width="8" height="8"/>`, "Server errors (5xx)")}${
+${item("c2xx", "Successful (2xx)")}${item("c3xx", "Redirected (3xx)")}${item("c4xx", "Not found and other client errors (4xx)")}${item("c5xx", "Server errors (5xx)")}${
   other
     ? html`<li><span class="dot cother"></span>${statusLabel("other")}</li>
 `

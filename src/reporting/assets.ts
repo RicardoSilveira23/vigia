@@ -472,7 +472,8 @@ a.measure:hover .m-value { color: var(--text); }
 .m-change { font-size: 13px; font-weight: 600; white-space: nowrap; }
 .m-vs { color: var(--muted); font-size: 12px; }
 .measure-body { display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 16px; }
-.measure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 36px; }
+/* R159: the head keeps the height of Per day / Per hour (36 px links in 3 px of padding) where they are absent, so the chart does not move. */
+.measure-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; min-height: 42px; }
 .measure-card .chart-readout { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: 4px 16px; min-width: 0; height: auto; margin: 0; overflow: visible; line-height: 1.5; white-space: normal; }
 .r-day, .r-cur, .r-prev { display: inline-flex; align-items: center; gap: 6px; }
 .r-tag, .r-prev { color: var(--muted); }
@@ -484,8 +485,6 @@ a.measure:hover .m-value { color: var(--text); }
 .grains { display: flex; gap: 2px; margin-left: auto; padding: 3px; background: var(--seg); border-radius: 10px; }
 .grains a { min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
 .grains a:hover { background: var(--hover); }
-.measure-card .chart { grid-template-columns: minmax(0, 1fr); padding-top: 0; }
-.measure-card .plot, .measure-card .x-axis { grid-column: 1; }
 .measure-card .plot > svg { width: 100%; height: 260px; }
 .measure-card .guides, .measure-card .baseline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .measure-card .guides { stroke: var(--grid); }
@@ -553,8 +552,7 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-unit { color: var(--muted); font-size: 13px; font-weight: 400; }
 .hl-bold { font-weight: 600; }
 .hl-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 12px; }
-.hl .hl-check { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; text-decoration: none; transition: background-color 120ms ease-out; }
-.hl .hl-check:hover { background: var(--hover); }
+.hl .hl-check { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-height: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
 .hl .hl-check.hl-warn { border-color: var(--warnline); }
 .hl .hl-check.hl-bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 .hl-check .hl-state { font-size: 13px; }
@@ -572,18 +570,16 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; }
 .hl .hl-chart { margin: 0; padding: 0; background: none; border: 0; }
 .hl .hl-chart .chart-readout { height: auto; margin: 0; overflow: visible; color: var(--text); font-size: 14px; line-height: 1.45; white-space: normal; }
-.hl .hl-chart .y-axis, .hl .hl-chart .grid, .hl .hl-chart .read { display: none; }
+.hl .hl-chart .read, .hl .hl-chart .reading { display: none; }
 .hl .hl-chart .plot > svg { width: 100%; height: 200px; }
 .hl .hl-chart .axis line { stroke: var(--line2); vector-effect: non-scaling-stroke; }
 .hl .hl-chart .x-axis { color: var(--muted); font-size: 12px; }
-.hl-k-c2xx { fill: var(--c2xx); }
-.hl-k-c3xx { fill: var(--c3xx); }
-.hl-k-c4xx { fill: var(--c4xx); }
-.hl-k-c5xx { fill: var(--c5xx); }
+.dot.sq { border-radius: 2px; }
+.dot.c2xx { background: var(--c2xx); }
+.dot.c4xx { background: var(--c4xx); }
+.dot.c5xx { background: var(--c5xx); }
 /* The other class would share the redirect colour; it takes the muted one here. */
 .hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
-.hl .hl-chart .chart { grid-template-columns: minmax(0, 1fr); }
-.hl .hl-chart .plot, .hl .hl-chart .x-axis { grid-column: 1; }
 .hl .hl-chart .legend { min-height: 0; margin: 8px 0 0; }
 .hl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
 .hl-trio { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); align-items: start; gap: 16px; }
@@ -770,7 +766,10 @@ h2.page-name { overflow-wrap: anywhere; }
 .small { font-size: 12px; }
 .path-card { display: flex; flex-direction: column; gap: 10px; padding: 16px 20px; }
 .path-readout { display: flex; flex-wrap: wrap; gap: 0 16px; min-height: 22px; margin: 0; }
-.day-plot { border-bottom: 1px solid var(--line2); }
+.path-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; padding-top: 8px; }
+.day-plot { border-bottom: 1px solid var(--line2); grid-column: 2; grid-row: 1; }
+.path-plot .path-axis { grid-column: 2; grid-row: 2; }
+.day-bars .pv-grid { stroke: var(--grid); stroke-width: 1px; }
 svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
 .day-bars .pv-bar { fill: var(--bar); stroke: var(--card); stroke-width: 4px; }
 .day-bars .slot.on .pv-bar { fill: var(--accent); }
