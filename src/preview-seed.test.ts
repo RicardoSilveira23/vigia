@@ -12,12 +12,12 @@ const NOW = new Date("2026-11-22T10:30:00Z");
 const dirs: string[] = [];
 
 /** A store seeded as of `now`, read back through the store's own readers. */
-function seeded(now: Date) {
+function seeded(now: Date, days?: number) {
   const dir = mkdtempSync(join(tmpdir(), "vigia-preview-seed-test-"));
   dirs.push(dir);
   const store: Store = openStore(dir);
   try {
-    seedPreview(store, now);
+    seedPreview(store, now, 1, days);
     return {
       hourly: store.readHourly(),
       daily: store.readDaily(),
@@ -319,6 +319,37 @@ describe("the preview seed", () => {
     expect(data.rules.length).toBeGreaterThan(0);
     for (const rule of new Set(data.rules.map((r) => r.rule))) {
       expect(rule).toMatch(/^[A-Z][a-z]+( [a-z]+)+$/);
+    }
+  });
+
+  test("R89: a seed cut to fewer days holds the last of those days as the full seed does, and the same run log", () => {
+    const short = seeded(NOW, 61);
+    const daysOf = (rows: readonly { hour: string }[]) =>
+      new Set(rows.map((r) => r.hour.slice(0, 10)));
+    const full = daysOf(data.hourly);
+    const cut = daysOf(short.hourly);
+    expect(cut.size).toBe(full.size - (PREVIEW_DAYS - 61));
+    for (const day of cut) expect(full.has(day)).toBe(true);
+    const keep = <T extends { hour: string }>(rows: readonly T[]) =>
+      rows.filter((r) => cut.has(r.hour.slice(0, 10)));
+    expect(short.hourly).toEqual(keep(data.hourly));
+    expect(short.runs).toEqual(data.runs);
+  });
+
+  test("R17: runs logged together read back as the same rows in the same order", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vigia-preview-seed-test-"));
+    dirs.push(dir);
+    const store = openStore(dir);
+    try {
+      const at = NOW.toISOString();
+      const runs = [
+        { dataset: "a", startedAt: at, endedAt: at, outcome: "ok" as const, reason: null },
+        { dataset: "b", startedAt: at, endedAt: at, outcome: "failed" as const, reason: "x" },
+      ];
+      store.logRuns(runs);
+      expect(store.readRunLog()).toEqual(runs);
+    } finally {
+      store.close();
     }
   });
 });

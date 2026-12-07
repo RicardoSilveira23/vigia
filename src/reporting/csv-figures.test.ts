@@ -5,11 +5,12 @@ import { CSS } from "./assets";
 import { type Fixture, fixture, request } from "./test-support";
 
 let fx: Fixture;
-// One seed for the whole file: seeding takes most of a second and every test here only reads.
+// One seed for the whole file, and only the 61 days the 30-day range and the one before it need:
+// seeding is the slow part, and every test here only reads.
 // A test that needs another time brings its own clock and leaves the shared one alone.
 beforeAll(() => {
   fx = fixture();
-  seedPreview(fx.store, fx.clock.now());
+  seedPreview(fx.store, fx.clock.now(), 1, 61);
 });
 afterAll(() => fx.close());
 
@@ -123,6 +124,7 @@ describe("agreement with the page", () => {
     // Half past twelve: today is a bucket that is still running.
     const later = new FakeClock();
     await later.sleep(30 * 60_000);
+    expect(later.now().getTime()).toBe(fx.clock.now().getTime() + 30 * 60_000);
     const text = await csv("example.com", "range=30d", later);
     const body = await page("example.com", "range=30d", later);
     expect(body).toContain("so far");
