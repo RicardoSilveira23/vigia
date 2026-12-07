@@ -2,6 +2,7 @@
 import { hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import { formatHourBucket, formatMonth, formatWeekday } from "./dates";
+import { html, type SafeHtml } from "./escape";
 import type { Resolution, Span } from "./range";
 import { plain } from "./terms";
 
@@ -30,7 +31,32 @@ export const NO_DATA = plain("noData");
 export const NOT_YET = plain("notYetCollected");
 export const NOT_LISTED = plain("notListed");
 const ESTIMATE = plain("estimate");
-const PARTIAL = plain("partial");
+const INCOMPLETE = plain("incomplete");
+
+/** The class of the mark that stands for "incomplete" in a page's markup. */
+export const INCOMPLETE_CLASS = "mark-incomplete";
+
+/**
+ * Where a figure is visible text, "incomplete" is a half-filled circle; the words stay for readers
+ * of text only. Markup never goes into an attribute: attributes take the word (`markedText`).
+ */
+const INCOMPLETE_ICON = html`<svg aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12"><circle cx="6" cy="6" r="4.5"/><path d="M6 1.5a4.5 4.5 0 0 1 0 9z"/></svg>`;
+
+export const INCOMPLETE_MARK: SafeHtml = html`<span class="mark-incomplete" title="Incomplete: some hours or days were not collected">${INCOMPLETE_ICON}<span class="visually-hidden"> (${INCOMPLETE})</span></span>`;
+
+/** The icon alone, for the page's note: the words beside it say what it means. */
+export const INCOMPLETE_ICON_ONLY: SafeHtml = html`<span class="mark-incomplete" aria-hidden="true">${INCOMPLETE_ICON}</span>`;
+
+/** Text only: a figure with its marks as words, for an attribute, a title or a readout: "~12 (estimate, incomplete)". */
+export function markedText(text: string, estimate: boolean, partial: boolean): string {
+  if (estimate) return `~${text} (${partial ? `${ESTIMATE}, ${INCOMPLETE}` : ESTIMATE})`;
+  return partial ? `${text} (${INCOMPLETE})` : text;
+}
+
+/** HTML: the estimate mark as words, the incomplete mark as the icon: "~12 (estimate)" and the icon. */
+export function markedHtml(text: string, estimate: boolean, partial: boolean): SafeHtml {
+  return html`${estimate ? `~${text} (${ESTIMATE})` : text}${partial ? INCOMPLETE_MARK : null}`;
+}
 
 const KEY_LENGTH: Readonly<Record<Resolution, number>> = { hour: 20, day: 10, month: 7 };
 
@@ -163,12 +189,19 @@ export function formatNumber(value: number): string {
   return String(Math.trunc(value)).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 }
 
-/** R39, R41: a gap reads "no data", never 0; an estimate carries its mark; a partial one says so. */
+/** R39, R41: a gap reads "no data", never 0; an estimate carries its mark; an incomplete one says so. */
 export function formatValue(value: number | null, estimate: boolean, partial = false): string {
   if (value === null) return NO_DATA;
-  const number = formatNumber(value);
-  if (estimate) return `~${number} (${partial ? `${ESTIMATE}, ${PARTIAL}` : ESTIMATE})`;
-  return partial ? `${number} (${PARTIAL})` : number;
+  return markedText(formatNumber(value), estimate, partial);
+}
+
+/** `formatValue` for visible text: the incomplete mark is the icon. */
+export function formatValueHtml(
+  value: number | null,
+  estimate: boolean,
+  partial = false,
+): SafeHtml {
+  return value === null ? html`${NO_DATA}` : markedHtml(formatNumber(value), estimate, partial);
 }
 
 /** Like `formatPoint` for a figure that is not an integer count: `text` writes the number. */
@@ -176,9 +209,7 @@ export function formatPointWith(point: Point, text: (value: number) => string): 
   if (point.pending) return NOT_YET;
   if (point.unlisted === true) return NOT_LISTED;
   if (point.value === null) return NO_DATA;
-  const figure = text(point.value);
-  if (point.estimate) return `~${figure} (${point.partial ? `${ESTIMATE}, ${PARTIAL}` : ESTIMATE})`;
-  return point.partial ? `${figure} (${PARTIAL})` : figure;
+  return markedText(text(point.value), point.estimate, point.partial);
 }
 
 export function formatPoint(point: Point): string {
@@ -256,8 +287,7 @@ export function pairedChange(
 /** R29, R41: a percentage says when it rests on an estimate or leaves out due units. */
 export function markChange(text: string, estimate: boolean, partial: boolean): string {
   if (!/^[+-]?\d/.test(text)) return text;
-  if (estimate) return `~${text} (${partial ? `${ESTIMATE}, ${PARTIAL}` : ESTIMATE})`;
-  return partial ? `${text} (${PARTIAL})` : text;
+  return markedText(text, estimate, partial);
 }
 
 /** The change of a figure: a percentage, or the words that stand in place of one. */

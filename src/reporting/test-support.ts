@@ -14,6 +14,7 @@ import {
 import { HOUR_MS } from "../collection/window";
 import { createHandler, type HandlerDeps } from "./handler";
 import { openReadStore, type ReportingStore } from "./read-store";
+import { INCOMPLETE_MARK } from "./series";
 
 export const SITES = ["example.com", "blog.example.com"] as const;
 export const ALLOWED = ["localhost", "127.0.0.1", "::1", "vigia.example.com"] as const;
@@ -156,6 +157,11 @@ export function isoRowHeads(body: string): string {
     );
 }
 
+/** A page's markup with each incomplete mark written as the words a text reader hears: " (incomplete)". */
+export function readMarks(markup: string): string {
+  return markup.replaceAll(INCOMPLETE_MARK.toString(), " (incomplete)");
+}
+
 export interface PageListRow {
   readonly rank: string;
   readonly path: string;
@@ -168,7 +174,7 @@ export interface PageListRow {
 
 /** R165: the rows of the Pages list in a served page, as the text each cell says. */
 export function pageListRows(markup: string): PageListRow[] {
-  const pages = /<section id="pages">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+  const pages = readMarks(/<section id="pages">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "");
   return [...pages.matchAll(/<li><(a|div) class="page-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g)].map(
     (m) => {
       const text = (cls: string) =>

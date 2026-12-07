@@ -311,7 +311,11 @@ test("R72: tab links keep the range and range links keep the tab", async () => {
 function skeleton(body: string): { frame: string; bar: string; header: string } {
   const plain = (s: string) => s.replace(/ href="[^"]*"/g, "").replace(/ aria-current="page"/g, "");
   return {
-    frame: plain(/<main>[\s\S]*?<\/h1>/.exec(body)?.[0] ?? ""),
+    // The Health tab's visible heading stands in for the hidden site name, so the frame is read without it.
+    frame: plain(/<main>[\s\S]*?<p class="dates"/.exec(body)?.[0] ?? "").replace(
+      /<h1 class="visually-hidden">[^<]*<\/h1>\n/,
+      "",
+    ),
     bar: plain(tabBar(body)),
     // R76, R152: the header keeps its structure; only targets, the chosen option and the hidden fields change.
     header: plain(/<header[\s\S]*?<\/header>/.exec(body)?.[0] ?? "")

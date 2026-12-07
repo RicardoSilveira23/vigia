@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
 import { openReadDatabase, VALUE_DAYS_SQL } from "./read-store";
 import { seedBreakdown, seedTraffic } from "./seed";
-import { type Fixture, fixture, request } from "./test-support";
+import { type Fixture, fixture, readMarks, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
 // 2024-01-15; the days due are those before 2024-01-14, so 28 days. The range before it starts on
@@ -74,12 +74,14 @@ function figures(view: string) {
   const blocks = [...view.matchAll(/<div class="path-figure">([\s\S]*?)<\/div>/g)].map(
     (m) => m[1] ?? "",
   );
-  const [first = "", second = ""] = blocks;
+  const [firstBlock = "", second = ""] = blocks;
+  // The incomplete mark is an icon with hidden words: a text reader hears " (incomplete)".
+  const first = readMarks(firstBlock);
   const part = (block: string, re: RegExp) => textOf(re.exec(block)?.[1] ?? "");
   const big = part(first, /<span class="big">([\s\S]*?)<\/span>/);
   const marks = part(
     first,
-    /<span class="big">[\s\S]*?<\/span> <span class="marks">([\s\S]*?)<\/span>/,
+    /<span class="big">[\s\S]*?<\/span>((?: <span class="marks">[\s\S]*?<\/span>)?(?: \(incomplete\))?)/,
   );
   return {
     views: marks === "" ? big : `${big} ${marks}`,
@@ -212,13 +214,13 @@ describe("a site narrowed to one path", () => {
     const months = slots(view);
     expect(months.find((m) => m.day === "Jun 2023")?.text).toBe("30 page views");
     // January 2024 is running and holds 13 due days.
-    expect(months.find((m) => m.day === "Jan 2024")?.text).toBe("13 page views (partial)");
+    expect(months.find((m) => m.day === "Jan 2024")?.text).toBe("13 page views (incomplete)");
   });
 
   test("R104: the reading of the running month puts the noun before its marks", async () => {
     seed("path", new Date("2024-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
-    expect(figures(section(body)).reading).toMatch(/^Jan 2024 [\d,]+ page views \(partial\)$/);
+    expect(figures(section(body)).reading).toMatch(/^Jan 2024 [\d,]+ page views \(incomplete\)$/);
   });
 
   test("R68: a sampled day makes the figures estimates on both ranges", async () => {
@@ -236,7 +238,7 @@ describe("a site narrowed to one path", () => {
     seed("path", new Date("2023-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=90d&end=2023-12-31&page=/a`);
     const view = section(body);
-    expect(view).not.toContain("(partial)");
+    expect(view).not.toContain("(incomplete)");
     expect(view).not.toContain("not yet collected");
     expect(figures(view).views).toBe("90");
   });
@@ -281,11 +283,23 @@ describe("a site narrowed to one path", () => {
       kind: "bar",
     });
     // 27 complete days, 26 of them listed; the unlisted day adds nothing and is not a zero.
-    expect(figures(view).views).toBe("260 (partial)");
+    expect(figures(view).views).toBe("260 (incomplete)");
     expect(view).toContain("Not listed: outside that day's top 200");
     expect(view).toContain("Page views that day");
     // Hovered or last, one bar is the accent one.
     expect(days.filter((d) => d.on)).toHaveLength(1);
+  });
+
+  test("R41: a path view whose figure and change are both incomplete shows the icon once", async () => {
+    seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
+    seed("path", START, DUE, [{ value: "/a", perDay: 10 }], { incompleteDays: ["2023-12-30"] });
+    const { body } = await get(`/site/${SITE}?page=/a`);
+    // The figure and its change, up to the preceding figure, which keeps its own mark.
+    const line =
+      /<span class="figure-line">[\s\S]*?(?=<span class="meta small">)/.exec(section(body))?.[0] ??
+      "";
+    expect(line).toContain("(incomplete)");
+    expect(line.match(/class="mark-incomplete"/g)).toHaveLength(1);
   });
 
   test("R122: the bars are 240 px tall with 4 px gaps and 4 px top corners, the pale box has a border and no bottom border", () => {

@@ -14,16 +14,30 @@ function rule(selector: string): string {
 }
 
 describe("rows and layout", () => {
-  test("R155: a row that lights up on hover reaches 8 px each side with a 6 px pill, inside the card", () => {
+  test("R155: a row that lights up on hover reaches 12 px each side with an 8 px pill, inside the card", () => {
     const shared = rule(".site-row, .change-row, .top-row, .page-row, .more-row");
-    expect(shared).toContain("margin-inline: -8px");
-    expect(shared).toContain("padding-inline: 8px");
+    expect(shared).toContain("margin-inline: -12px");
+    expect(shared).toContain("padding-inline: 12px");
     expect(shared).toContain("width: auto");
-    expect(
-      rule(
-        "a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover, .more-row:hover",
-      ),
-    ).toContain("border-radius: 6px");
+    // The hover highlight and the keyboard focus ring take the same 8 px pill.
+    const pill = rule(
+      "a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible, .more-toggle:focus-visible ~ .more-row",
+    );
+    expect(pill).toContain("border-radius: 8px");
+    expect(CSS).toContain(
+      "a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover, .more-row:hover,",
+    );
+  });
+
+  test("R155: every control that lights up on hover is rounded, the tabs on their top corners", () => {
+    expect(rule('nav[aria-label="Tabs"] a')).toContain("border-radius: 8px 8px 0 0");
+    for (const selector of [".ranked summary", ".chart-card summary", "#banners summary"])
+      expect(rule(selector)).toContain("border-radius: 8px");
+  });
+
+  test("R147: the All disclosure and the phone range button meet their target heights", () => {
+    expect(rule(".all-list > summary")).toContain("min-height: 36px");
+    expect(rule(".range-menu summary")).toContain("min-height: var(--target)");
   });
 
   test("R155: the hover token shows on the card and differs from the row hairline in both schemes", () => {
@@ -38,6 +52,12 @@ describe("rows and layout", () => {
   test("R152: the rows of a site header are 8 px apart, at every width", () => {
     expect(rule(".site-header")).toContain("row-gap: 8px");
     expect(CSS).not.toContain("row-gap: 2px");
+  });
+
+  test("R152: the header buttons sit 10 px above the header's line, the tabs on it", () => {
+    expect(rule(".site-header > .header-actions")).toContain("margin-bottom: 10px");
+    expect(rule(".site-header > .share")).toContain("margin-bottom: 10px");
+    expect(rule('.site-header > nav[aria-label="Tabs"]')).toContain("align-self: end");
   });
 
   test("R155: a two-line row keeps 6 px above and below, so its lines do not touch the dividers", () => {
@@ -68,7 +88,9 @@ describe("rows and layout", () => {
     const small = CSS.slice(CSS.indexOf("@media (max-width: 699px) {\n  .page-tools"));
     const block = small.slice(0, small.indexOf("\n}\n"));
     expect(block).toContain(".page-tools .field { width: 100%; }");
-    expect(block).toContain(".page-tools .segmented a { flex: 1;");
+    expect(block).toContain(
+      ".page-tools .segmented a { flex: 1; justify-content: center; min-height: var(--target); }",
+    );
     expect(rule(".page-row > .c-rank, .page-cap > :first-child")).toContain("display: none");
     expect(rule(".card.pages")).toContain(
       "grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto)",

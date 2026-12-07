@@ -2,7 +2,7 @@
 // whole percentage, in the colour of whether it is better or worse. Colours live in the style
 // sheet's classes, which read the tokens.
 import { html, type SafeHtml } from "./escape";
-import { type ChangeValue, markChange } from "./series";
+import { type ChangeValue, INCOMPLETE_MARK, markChange } from "./series";
 import { plain } from "./terms";
 
 /** A change smaller than this, on the unrounded value, is "no change": an arrow → and `muted`. */
@@ -14,7 +14,7 @@ export interface ChangeOptions {
   /** R41: the change rests on a sampled day, or leaves a due day out. */
   readonly estimate?: boolean;
   readonly partial?: boolean;
-  /** The figure beside this change already says "partial": the change keeps the word for readers of text only. */
+  /** The figure beside this change already carries the incomplete mark: the change keeps the word for readers of text only. */
   readonly figurePartial?: boolean;
   /** A last touch on the text of a percentage, for the running bucket's "so far". */
   readonly decorate?: (text: string) => string;
@@ -41,10 +41,12 @@ export function renderChange(value: ChangeValue, options: ChangeOptions = {}): S
   const { arrow, cls, text } = changeParts(value, options.fallIsBetter);
   const partial = options.partial === true;
   const hidePartial = partial && options.figurePartial === true;
-  const marked = markChange(text, options.estimate === true, partial && !hidePartial);
-  const said = options.decorate === undefined ? marked : options.decorate(marked);
+  // The estimate stays words and the incomplete mark is the icon; "so far" goes in with the estimate's words.
+  const words = markChange(text, options.estimate === true, false);
+  const said = options.decorate === undefined ? words : options.decorate(words);
+  const mark = partial && !hidePartial ? INCOMPLETE_MARK : null;
   const spoken = hidePartial
-    ? html`<span class="visually-hidden"> (${plain("partial")})</span>`
+    ? html`<span class="visually-hidden"> (${plain("incomplete")})</span>`
     : null;
-  return html`<span class="chg ${cls}">${arrow} ${said}${spoken}</span>`;
+  return html`<span class="chg ${cls}">${arrow} ${said}${mark}${spoken}</span>`;
 }

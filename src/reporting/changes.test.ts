@@ -3,7 +3,15 @@ import { DAY_MS } from "../collection/window";
 import { largestChanges, pathChangeText } from "./path-changes";
 import { seedBreakdown } from "./seed";
 import { formatNumber } from "./series";
-import { type Fixture, fixture, getTabs, hours, pageListRows, request } from "./test-support";
+import {
+  type Fixture,
+  fixture,
+  getTabs,
+  hours,
+  pageListRows,
+  readMarks,
+  request,
+} from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
 // 2024-01-15; the days due are those before 2024-01-14, so 28 days. The range before it starts on
@@ -58,30 +66,30 @@ interface ChangeRow {
 }
 
 function changeRows(markup: string): ChangeRow[] {
-  return [...markup.matchAll(/<li><(a|div) class="change-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g)].map(
-    (m) => {
-      const text = (cls: string) =>
-        (
-          new RegExp(`<span class="${cls}[^"]*">([\\s\\S]*?)</span>(?:</span>)?\\n`).exec(
-            m[3] ?? "",
-          )?.[1] ?? ""
-        )
-          .replace(/<span class="visually-hidden">[^<]*<\/span>/g, "")
-          .replace(/<[^>]*>/g, "")
-          .trim();
-      return {
-        path: text("c-path"),
-        site: text("c-site"),
-        views: text("c-views"),
-        change: text("c-change"),
-        href:
-          /href="([^"]*)"/
-            .exec(m[2] ?? "")?.[1]
-            ?.replaceAll("&amp;", "&")
-            .replaceAll("&#39;", "'") ?? null,
-      };
-    },
-  );
+  return [
+    ...readMarks(markup).matchAll(/<li><(a|div) class="change-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g),
+  ].map((m) => {
+    const text = (cls: string) =>
+      (
+        new RegExp(`<span class="${cls}[^"]*">([\\s\\S]*?)</span>(?:</span>)?\\n`).exec(
+          m[3] ?? "",
+        )?.[1] ?? ""
+      )
+        .replace(/<span class="visually-hidden">[^<]*<\/span>/g, "")
+        .replace(/<[^>]*>/g, "")
+        .trim();
+    return {
+      path: text("c-path"),
+      site: text("c-site"),
+      views: text("c-views"),
+      change: text("c-change"),
+      href:
+        /href="([^"]*)"/
+          .exec(m[2] ?? "")?.[1]
+          ?.replaceAll("&amp;", "&")
+          .replaceAll("&#39;", "'") ?? null,
+    };
+  });
 }
 
 /** The path, page views and change of each row of the Pages list. */
@@ -151,7 +159,9 @@ describe("the pages that changed most", () => {
       { value: "/edge50", perDay: 10 },
     ]);
     const rows = changeRows(section((await overview()).body));
-    expect(rows.map((r) => [r.path, r.site, r.views])).toEqual([["/edge50", SITE, "50 (partial)"]]);
+    expect(rows.map((r) => [r.path, r.site, r.views])).toEqual([
+      ["/edge50", SITE, "50 (incomplete)"],
+    ]);
   });
 
   test("R156: when pages changed but none reached 50 page views, the section says so", async () => {
@@ -170,7 +180,7 @@ describe("the pages that changed most", () => {
     seed(SITE, "path", START, end(START), [{ value: "/shrunk", perDay: 1 }]);
     const rows = changeRows(section((await overview()).body));
     expect(rows.map((r) => [r.path, r.views, r.change])).toEqual([
-      ["/shrunk", "5 (partial)", "↘ -90%"],
+      ["/shrunk", "5 (incomplete)", "↘ -90%"],
     ]);
   });
 
@@ -276,7 +286,7 @@ describe("the pages that changed most", () => {
     const byPath = new Map(rows.map((r) => [r.path, r]));
     expect(byPath.get("/a")?.views).toBe(String(20 * DAYS));
     expect(byPath.get("/a")?.change).toBe("↗ ~+100% (estimate)");
-    expect(byPath.get("/b")?.views).toBe(`${formatNumber(40 * (DAYS - 1))} (partial)`);
+    expect(byPath.get("/b")?.views).toBe(`${formatNumber(40 * (DAYS - 1))} (incomplete)`);
     expect(byPath.get("/b")?.change).toBe("↗ +300%");
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
@@ -327,7 +337,7 @@ describe("the change column of the Pages list", () => {
     expect(response.status).toBe(200);
     expect(pageRows(body)[0]).toEqual([
       "/a",
-      `${20 * (DAYS - 1)} (partial)`,
+      `${20 * (DAYS - 1)} (incomplete)`,
       "↗ ~+100% (estimate)",
     ]);
     expect(body).toContain("Estimates are marked ~ and (estimate).");
@@ -363,17 +373,18 @@ describe("the days that are compared", () => {
     seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
     const [row] = changeRows(section((await overview()).body));
     // 12 paired days: 240 against 120, not 560 against 120.
-    expect(row?.views).toBe("240 (partial)");
+    expect(row?.views).toBe("240 (incomplete)");
     expect(row?.change).toBe("↗ +100%");
     // The change keeps the word for readers of text only; the figure beside it shows the mark once.
     const raw = (await overview()).body;
-    expect(raw).toContain('<span class="visually-hidden"> (partial)</span>');
+    expect(raw).toContain('<span class="visually-hidden"> (incomplete)</span>');
     // On the Pages tab the figure is whole (only the earlier range is partial), so the change keeps its mark.
-    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("↗ +100% (partial)");
-    const { body } = await getTabs(fx.handler(), `/site/${SITE}?page=%2Fa`, ["traffic"]);
+    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("↗ +100% (incomplete)");
+    const { body: page } = await getTabs(fx.handler(), `/site/${SITE}?page=%2Fa`, ["traffic"]);
+    const body = readMarks(page);
     // R121 (amended by I6): the change sits beside the big figure of the path view, not in a tile.
     const tile = /<span class="figure-line">[^\n]*?<span class="chg [^"]*">([^<]*)<\/span>/;
-    expect(tile.exec(body)?.[1]).toBe("↗ +100% (partial)");
+    expect(tile.exec(body)?.[1]).toBe("↗ +100% (incomplete)");
   });
 
   test("R62: with no day complete in both ranges the path reads no earlier data and the site is left out", async () => {

@@ -33,7 +33,7 @@ import {
   buildPoints,
   changeValue,
   formatNumber,
-  formatValue,
+  formatValueHtml,
   NOT_LISTED,
   NOT_YET,
   type Point,
@@ -459,7 +459,7 @@ ${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodH
   };
 }
 
-const row = (head: SafeHtml | string, count: string, mono = false): SafeHtml =>
+const row = (head: SafeHtml | string, count: SafeHtml | string, mono = false): SafeHtml =>
   html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}">${head}</span><span class="hl-num">${count}</span></li>
 `;
 
@@ -493,7 +493,7 @@ function pathCard(
     result.rows.length === 0
       ? empty(list.empty)
       : html`<ul class="hl-rows">
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, r.edge === null ? NOT_LISTED : formatValue(r.edge, estimate, partial)))}</ul>
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, r.edge === null ? NOT_LISTED : formatValueHtml(r.edge, estimate, partial)))}</ul>
 `;
   return { estimate, markup: card(null, "hl-list", html`${heading}${body}`) };
 }
@@ -689,7 +689,7 @@ function blockedCard(store: ReportingStore, site: string, window: Window): Secti
 ${totals.map(
   (
     t,
-  ) => html`<li class="hl-row"><span class="hl-stack"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span><span class="hl-muted">${ACTIONS[t.action] ?? t.action}</span></span><span class="hl-num">${formatValue(t.requests, estimate, partial)}</span></li>
+  ) => html`<li class="hl-row"><span class="hl-stack"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span><span class="hl-muted">${ACTIONS[t.action] ?? t.action}</span></span><span class="hl-num">${formatValueHtml(t.requests, estimate, partial)}</span></li>
 `,
 )}</ul>
 `;
@@ -721,7 +721,7 @@ function agentsCard(store: ReportingStore, site: string, window: Window): Sectio
     result.rows.length === 0
       ? empty(NO_AGENTS_NOTE)
       : html`<ul class="hl-rows">
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, formatValue(r.edge ?? 0, estimate, partial), true))}</ul>
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, formatValueHtml(r.edge ?? 0, estimate, partial), true))}</ul>
 `;
   return { estimate, markup: card(null, "hl-list", html`${heading}${body}`) };
 }

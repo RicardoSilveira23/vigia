@@ -1,7 +1,7 @@
 // R107, R108: a ranked list: its first rows with a bar and a share each, the rest behind a disclosure.
 
 import { html, type SafeHtml } from "./escape";
-import { NOT_LISTED } from "./series";
+import { markedHtml, markedText, NOT_LISTED } from "./series";
 import { plain } from "./terms";
 
 /** R107: a ranked list shows this many rows before its disclosure. */
@@ -42,7 +42,13 @@ interface Ranked {
   readonly partial: boolean;
 }
 
-/** R108: a share of the list total to one decimal, with the marks of a figure that rests on estimates. */
+/** The share as a number with its marks, or why there is none: the words stand in for a figure. */
+function shareOf(part: number | null, whole: number): string | null {
+  if (part === null || whole === 0) return null;
+  return `${((part / whole) * 100).toFixed(1)}%`;
+}
+
+/** R108: a share of the list total to one decimal, with the marks of a figure that rests on estimates, as text. */
 export function shareText(
   part: number | null,
   whole: number,
@@ -50,10 +56,21 @@ export function shareText(
   partial: boolean,
 ): string {
   if (part === null) return NOT_LISTED;
-  if (whole === 0) return "n/a";
-  const share = `${((part / whole) * 100).toFixed(1)}%`;
-  if (estimate) return `~${share} (${partial ? "estimate, partial" : "estimate"})`;
-  return partial ? `${share} (partial)` : share;
+  const share = shareOf(part, whole);
+  return share === null ? "n/a" : markedText(share, estimate, partial);
+}
+
+/** `shareText` for a visible cell: the incomplete mark is the icon. */
+export function shareHtml(
+  part: number | null,
+  whole: number,
+  estimate: boolean,
+  partial: boolean,
+): SafeHtml {
+  const share = part === null ? null : shareOf(part, whole);
+  return share === null
+    ? html`${shareText(part, whole, estimate, partial)}`
+    : markedHtml(share, estimate, partial);
 }
 
 /** R108: a bar as wide as the row's figure is of the list's largest. */
@@ -67,7 +84,7 @@ function renderRow(list: Ranked, row: RankedRow, largest: number, withBar: boole
     (c, i) =>
       html`<td${c.cls === undefined ? null : html` class="${c.cls}"`} data-label="${list.columns[i] ?? ""}">${c.text}</td>`,
   );
-  const share = shareText(row.figure, list.total, list.estimate, list.partial);
+  const share = shareHtml(row.figure, list.total, list.estimate, list.partial);
   return html`<tr><th scope="row">${row.head}${withBar ? bar(row.figure, largest) : null}</th>${cells}<td data-label="${SHARE_HEAD}">${share}</td></tr>\n`;
 }
 

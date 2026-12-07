@@ -180,7 +180,9 @@ describe("overview figures", () => {
     const text = section(body, "totals")
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ");
-    expect(text).toContain(`Visits ${fmt(now)} (partial) Change: ${shown(now, prev)} (partial)`);
+    expect(text).toContain(
+      `Visits ${fmt(now)} (incomplete) Change: ${shown(now, prev)} (incomplete)`,
+    );
   });
 
   test("R154: with hours missing from the earlier range the totals change is like for like, as each site's is", async () => {
@@ -203,10 +205,10 @@ describe("overview figures", () => {
     const text = section(body, "totals")
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ");
-    expect(text).toContain(`Change: ${shown(now, prev)} (partial)`);
+    expect(text).toContain(`Change: ${shown(now, prev)} (incomplete)`);
     // Each site's own change is the same like-for-like figure, marked partial too.
     for (const site of SITES) {
-      expect(rowText(body, site, "?range=7d")).toMatch(/Change: [→↗↘] [+-]?\d+% \(partial\)/);
+      expect(rowText(body, site, "?range=7d")).toMatch(/Change: [→↗↘] [+-]?\d+% \(incomplete\)/);
     }
   });
 
@@ -848,19 +850,19 @@ describe("bounds, partial data and like-for-like changes", () => {
     seedTraffic(fx.store, options);
     const { body } = await getTraffic("/site/example.com?range=30d");
     const day = expectedBucket(options, "example.com", "visits", "2024-01-10");
-    expect(body).toContain(`<th scope="row">2024-01-10</th><td>${fmt(day)} (partial)</td>`);
+    expect(body).toContain(`<th scope="row">2024-01-10</th><td>${fmt(day)} (incomplete)</td>`);
     expect(count(body, /<th scope="row">2024-01-1[^0]<\/th><td>[\d,]+<\/td>/g)).toBeGreaterThan(0);
     // The segment into the partial day is dashed; there is no legend (I6), and the table says so far.
     expect(count(body, /<path class="now partial"/g)).toBe(1);
     expect(body).not.toContain('class="legend"');
     expect(body).toContain("(so far)");
-    expect(tileText(body, "Visits")).toMatch(/^Visits [\d,]+ \(partial\) Change: /);
+    expect(tileText(body, "Visits")).toMatch(/^Visits [\d,]+ \(incomplete\) Change: /);
     const year = (await get("/site/example.com?range=12m")).body;
-    expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial, so far\)<\/td>/);
+    expect(year).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(incomplete, so far\)<\/td>/);
     // An hour with nothing stored stays a gap.
     const hourly = (await getTraffic("/site/example.com?range=24h")).body;
     // Every hour up to the current one is over, so none is partial.
-    expect(hourly).not.toContain("(partial)");
+    expect(hourly).not.toContain("(incomplete)");
   });
 
   test("R39: hours and days not yet due are not collected yet: neither gap nor partial", async () => {
@@ -965,7 +967,7 @@ describe("due hours, aligned changes and bounds", () => {
     expect(body).toContain('<th scope="row">2024-01-15 09:00</th><td>not yet collected</td>');
     expect(body).not.toContain('<rect class="gap"');
     expect(tableOf(body)).not.toContain("no data");
-    expect(body).not.toContain("(partial)");
+    expect(body).not.toContain("(incomplete)");
     const start = new Date("2024-01-14T10:00:00Z");
     const before = new Date(start.getTime() - 24 * HOUR_MS);
     for (const m of MEASURES) {
@@ -1028,7 +1030,7 @@ describe("due hours, aligned changes and bounds", () => {
         new Date(before.getTime() + due.getTime() - start.getTime()),
       );
       expect(tileText(body, m.label)).toBe(
-        `${m.label} ${fmtOf(m.key, now)} (partial) Change: ${shown(current, earlier)} (partial) vs ${fmtOf(m.key, prev)}`,
+        `${m.label} ${fmtOf(m.key, now)} (incomplete) Change: ${shown(current, earlier)} (incomplete) vs ${fmtOf(m.key, prev)}`,
       );
     }
   });
@@ -1059,7 +1061,7 @@ describe("due hours, aligned changes and bounds", () => {
       const total = fmtOf(m.key, expectedTotal(options, "example.com", m.key, start, due));
       expect(tileText(body, m.label)).toMatch(
         new RegExp(
-          `^${m.label} ${total.replace(".", "\\.")} Change: ${shown(current, earlier).replace("+", "\\+")} \\(partial\\) vs ${NUM} \\(partial\\)$`,
+          `^${m.label} ${total.replace(".", "\\.")} Change: ${shown(current, earlier).replace("+", "\\+")} \\(incomplete\\) vs ${NUM} \\(incomplete\\)$`,
         ),
       );
     }
@@ -1194,7 +1196,7 @@ describe("traffic tab chart", () => {
     expect(legendWords(marked.body)).toEqual([]);
     // The marks reach the hidden table text.
     expect(marked.body).toContain("(estimate)");
-    expect(marked.body).toContain("(partial)");
+    expect(marked.body).toContain("(incomplete)");
     expect(marked.body).toContain("no data</td>");
 
     // The range all has no preceding range: no dashed line.
@@ -1430,22 +1432,24 @@ describe("traffic tab chart", () => {
     const readout = /<p class="chart-readout"[^>]*>([\s\S]*?)<\/p>/.exec(body)?.[1] ?? "";
     expect(readout).toContain('<time datetime="2024-01-15">');
     expect(readText(body)).toMatch(/ visits \(so far\) /);
-    expect(readout).not.toContain("partial");
+    expect(readout).not.toContain("incomplete");
   });
 
-  test("R104: hours missed inside the unfinished bucket keep their partial mark beside so far", async () => {
+  test("R104: hours missed inside the unfinished bucket keep their incomplete mark beside so far", async () => {
     seedTraffic(fx.store, base({ missingHours: ["2024-01-15T05:00:00Z", "2024-01-15T06:00:00Z"] }));
     const day = await getTraffic("/site/example.com?range=30d");
-    // Today is open and also stored partial: both are said, in the value and in its change.
+    // Today is open and also stored incomplete: both are said, in the value and in its change.
     expect(day.body).toMatch(
-      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(partial, so far\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+% \(partial, so far\)<\/span><\/td>/,
+      /<th scope="row">2024-01-15<\/th><td>[\d,]+ \(incomplete, so far\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+% \(so far\)<span class="mark-incomplete"/,
     );
     expect(legendWords(day.body)).toEqual([]);
     // The marks are written in the figures themselves; no block explains them.
     expect(day.body).not.toContain("data-explanation");
     // The month of the year view is the same.
     const year = await getTraffic("/site/example.com?range=12m");
-    expect(year.body).toMatch(/<th scope="row">2024-01<\/th><td>[\d,]+ \(partial, so far\)<\/td>/);
+    expect(year.body).toMatch(
+      /<th scope="row">2024-01<\/th><td>[\d,]+ \(incomplete, so far\)<\/td>/,
+    );
     expect(legendWords(year.body)).toEqual([]);
     // A peak in that bucket says both; a bucket that is open and complete says so far only.
     fx.close();
@@ -1458,7 +1462,7 @@ describe("traffic tab chart", () => {
       }),
     );
     const peak = await getTraffic("/site/example.com?range=30d");
-    expect(readText(peak.body)).toMatch(/ visits \(partial, so far\) /);
+    expect(readText(peak.body)).toMatch(/ visits \(incomplete, so far\) /);
   });
 
   test("R84: with nothing stored in the range the readout says so", async () => {
@@ -1612,7 +1616,7 @@ describe("traffic tab chart, edges", () => {
     const { body } = await getTraffic("/site/example.com?range=12m");
     expect(lineChart(body)).not.toContain('class="marker');
     expect(legendWords(body)).toEqual([]);
-    expect(body).toMatch(/<td>[\d,]+ \(partial\)<\/td>/);
+    expect(body).toMatch(/<td>[\d,]+ \(incomplete\)<\/td>/);
   });
 
   test("R66: the line of the period before is drawn only when that period has data", async () => {
@@ -1644,7 +1648,7 @@ describe("traffic tab chart, ended and preceding buckets", () => {
     expect(body).toMatch(
       /<th scope="row">2024-01-15<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+%<\/span><\/td>/,
     );
-    expect(body).not.toContain("(partial)");
+    expect(body).not.toContain("(incomplete)");
     expect(lineChart(body)).not.toContain('class="now partial"');
   });
 

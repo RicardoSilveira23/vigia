@@ -282,6 +282,11 @@ describe("the lines of a site page", () => {
     }
     const health = await get("/site/example.com?range=30d&tab=health");
     expect(health).toContain("<h1>Health</h1>");
+    // One h1 a page: the Health heading stands in for the hidden site name.
+    expect(health.match(/<h1[ >]/g)?.length).toBe(1);
+    expect((await get("/site/example.com?range=30d&tab=traffic")).match(/<h1[ >]/g)?.length).toBe(
+      1,
+    );
   });
 });
 

@@ -26,7 +26,7 @@ import { renderRanked } from "./ranked";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
-import { formatValue, NOT_LISTED, type Point } from "./series";
+import { formatValueHtml, NOT_LISTED, type Point } from "./series";
 import { toShares } from "./shares";
 import { deviceWord, plain, statusWord } from "./terms";
 import { sitePath, tabHref } from "./traffic";
@@ -63,8 +63,8 @@ export function dataStartsOn(
 }
 
 /** A figure, or "not listed" where the ranking list holds no row for the value. */
-function figureText(figure: number | null, estimate: boolean, partial: boolean): string {
-  return figure === null ? NOT_LISTED : formatValue(figure, estimate, partial);
+function figureText(figure: number | null, estimate: boolean, partial: boolean): SafeHtml {
+  return figure === null ? html`${NOT_LISTED}` : formatValueHtml(figure, estimate, partial);
 }
 
 /** The wording of an empty card: why no row is listed. */

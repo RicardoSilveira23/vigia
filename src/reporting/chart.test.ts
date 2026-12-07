@@ -228,7 +228,7 @@ describe("line chart", () => {
     ];
     const svg = line(points);
     expect(svg.match(/<circle class="marker partial"/g)).toHaveLength(2);
-    expect(lineItems(points, null).map((i) => i.label)).toContain("partial");
+    expect(lineItems(points, null).map((i) => i.label)).toContain("incomplete");
     // A partial bucket inside a run is drawn by the dashed segment into it, with no marker.
     const inner = line([full("a", 5), full("b", 6, { partial: true })]);
     expect(inner).toContain('<path class="now partial"');
@@ -395,7 +395,7 @@ describe("labels, axis and unfinished bucket", () => {
     expect(d.match(/[ML]/g)).toHaveLength(2);
     expect(svg).not.toContain('class="now partial"');
     expect(svg).toMatch(
-      /<circle class="marker so-far" cx="533\.33" cy="36\.8" [^>]*data-label="c: 8 \(partial, so far\)"/,
+      /<circle class="marker so-far" cx="533\.33" cy="36\.8" [^>]*data-label="c: 8 \(incomplete, so far\)"/,
     );
     expect(svg.match(/<circle class="marker/g)).toHaveLength(1);
     // The legend names it, and the figures table reads it the same way.
@@ -409,11 +409,11 @@ describe("labels, axis and unfinished bucket", () => {
       measure: "Visits",
       current: points.map((p) => (p.partial ? { ...p, key: "c" } : p)),
       previous: null,
-      format: (p) => `${p.value}${p.partial ? " (partial)" : ""}`,
+      format: (p) => `${p.value}${p.partial ? " (incomplete)" : ""}`,
       open: 2,
     }).toString();
-    expect(table).toContain('<td data-label="Visits, this period">8 (partial, so far)</td>');
-    expect(table).not.toContain("(partial)");
+    expect(table).toContain('<td data-label="Visits, this period">8 (incomplete, so far)</td>');
+    expect(table).not.toContain("(incomplete)");
     // Without an open bucket nothing changes: the partial bucket is dashed into.
     const before = renderLineChart({
       title: "t",

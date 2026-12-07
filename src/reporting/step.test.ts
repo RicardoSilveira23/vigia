@@ -75,7 +75,7 @@ describe("range with an end day", () => {
       '<time datetime="2023-12-12">12 Dec 2023</time> to <time datetime="2024-01-10">10 Jan 2024</time><span class="against"> · against <time datetime="2023-11-12">12 Nov</time> to <time datetime="2023-12-11">11 Dec 2023</time>',
     );
     // Every day of the range has ended: no unfinished bucket.
-    expect(body).not.toContain("(partial)");
+    expect(body).not.toContain("(incomplete)");
     // The chart's table only: the lists under it have rows of their own.
     const chart = body.slice(0, body.indexOf('<div class="traffic-lists">'));
     expect((chart.match(/<tr[^>]*><th scope="row">/g) ?? []).length).toBe(30);
