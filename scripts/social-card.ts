@@ -28,6 +28,8 @@ async function screenshot(url: string, file: string, width: number, height: numb
       "--headless",
       "--disable-gpu",
       "--hide-scrollbars",
+      // The page drawn at rest: no entrance motion caught half way.
+      "--force-prefers-reduced-motion",
       `--force-device-scale-factor=${scale}`,
       `--user-data-dir=${join(dir, `profile-${scale}`)}`,
       `--window-size=${width},${height}`,
@@ -50,7 +52,7 @@ try {
   await screenshot(`${preview.url}theme?to=dark&back=${back}`, capture, 1280, 800, 2);
 
   // In the 2560 by 1600 capture: from the title row to the bottom of the sites card.
-  const crop = { x: 201, y: 150, width: 2159, height: 662, scale: 0.5 };
+  const crop = { x: 201, y: 150, width: 2159, height: 734, scale: 0.5 };
   const t = DARK;
   const page = `<!doctype html><meta charset="utf-8"><style>
 * { margin: 0; padding: 0; }
