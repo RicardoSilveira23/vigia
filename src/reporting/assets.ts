@@ -527,7 +527,9 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl p, .hl ul { max-width: none; margin: 0; padding: 0; list-style: none; }
 .hl-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
 .hl-title .hl-muted { font-size: 14px; }
-.hl-state { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+/* The label keeps its text baseline, so it lines up with the text beside it; the dot sits 1 px up from the baseline, centred on the figures and capitals. */
+.hl-state { display: inline-block; font-weight: 600; white-space: nowrap; }
+.hl-state > .state { vertical-align: 1px; translate: none; margin-right: 6px; }
 .hl-s-good { color: var(--good); }
 .hl-s-warn { color: var(--warn); }
 .hl-s-bad { color: var(--bad); }

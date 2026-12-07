@@ -115,6 +115,13 @@ describe("rows and layout", () => {
     );
   });
 
+  test("R166: a Health state label keeps its text baseline, so it lines up with the heading text beside it", () => {
+    const label = rule(".hl-state");
+    expect(label).toContain("display: inline-block");
+    expect(label).not.toContain("flex");
+    expect(rule(".hl-state > .state")).toContain("vertical-align: 1px; translate: none");
+  });
+
   test("R162: an All link is a real 44 px box pulled out by a negative block margin, with no overlay", () => {
     const link = rule(".all-link");
     expect(link).toContain("min-height: 44px");
