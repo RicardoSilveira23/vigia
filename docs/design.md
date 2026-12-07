@@ -139,7 +139,9 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   "no earlier data" and "not listed" stand in place of a change, in `muted`.
 - State: an 8 px dot in the state colour, centred on the lowercase letters of its line (R150),
   whose accessible name and tooltip are its word; the word is written out only where a frame
-  shows it (the banner's title on a site page, a check card). "Not measured" has no dot. The words are
+  shows it (the banner's title on a site page, a check card). "Not measured" has no dot. Beside a
+  Health state label (the heading's count, a check card's word) the dot is centred on the label's
+  figures and capitals instead, and the label keeps the text baseline of its row (R166). The words are
   only these.
 - Segmented control: options on a `seg` track (3 px padding); the selected option on `segon` with
   the one shadow, in 13/600. Every option is a link.
