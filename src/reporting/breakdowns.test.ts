@@ -47,7 +47,7 @@ function textOf(markup: string): string {
   return markup.replace(/<[^>]*>/g, "");
 }
 
-/** A list card of the Traffic tab (R162): its share rows are [name, figure, share]. */
+/** A list card of the Traffic tab (R162): its share rows, the hidden rest included, are [name, figure, share]. */
 function card(markup: string, id: string): string {
   return (
     new RegExp(`<section id="${id}" class="card[^"]*">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? ""
@@ -55,7 +55,7 @@ function card(markup: string, id: string): string {
 }
 
 function shareRows(markup: string): string[][] {
-  return [...markup.matchAll(/<div class="share-row">(.*?)<\/div>/g)].map((m) =>
+  return [...markup.matchAll(/<div class="share-row(?: share-rest)?">(.*?)<\/div>/g)].map((m) =>
     [...(m[1] ?? "").matchAll(/<span class="(?:trunc|c-views|c-share)">(.*?)<\/span>/g)].map(
       (c) => c[1] ?? "",
     ),
@@ -69,24 +69,6 @@ function section(markup: string, id: string): string {
 /** The path, page views, share and change of each row of the Pages list. */
 function pageRows(markup: string): string[][] {
   return pageListRows(markup).map((r) => [r.path, r.views, r.share, r.change]);
-}
-
-/**
- * The rows of the lists of a section. A list that opens to more rows repeats its heads (R107) and
- * every row ends in its share and holds a bar (R108): both are left out here and have their own tests.
- */
-function rows(markup: string): string[][] {
-  const all = [...markup.matchAll(/<tr>(.*?)<\/tr>/g)].map((m) =>
-    // A path is a link to its view (R32): the cell's text is what the row says.
-    [...(m[1] ?? "").replace(/<svg.*?<\/svg>/g, "").matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map(
-      (c) =>
-        (c[1] ?? "")
-          .replace(/^<a [^>]*>(.*)<\/a>$/, "$1")
-          .replace(/^<span class="chg [^"]*">(.*)<\/span>$/, "$1"),
-    ),
-  );
-  const head = all[0]?.join("|");
-  return all.filter((r, i) => i === 0 || r.join("|") !== head).map((r) => r.slice(0, -1));
 }
 
 function total(perDay: number): string {
@@ -146,7 +128,7 @@ describe("Pages, referrers and countries", () => {
     seed("country", [{ value: "Portugal", perDay: 4 }]);
     const { body } = await get();
     expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
-    expect(rows(card(body, "countries"))[0]).toEqual(["Country", "Requests"]);
+    expect(shareRows(card(body, "countries"))).toEqual([["Portugal", total(4), "100%"]]);
     expect(body).not.toContain("Page views counted in readers&#39; browsers");
   });
 
@@ -162,18 +144,12 @@ describe("Pages, referrers and countries", () => {
     );
     const { body } = await get();
     const referrers = card(body, "referrers");
-    expect(rows(referrers)).toEqual([
-      ["Referrer host", "Page views"],
-      ["direct", total(20)],
-      ["internal", total(8)],
-      ["news.example.org", total(3)],
-      ["other", total(1)],
-    ]);
-    // R162: the card's rows hold the three hosts with their shares of the list, other included.
+    // R162: the card's rows hold the hosts with their shares of the list, other last.
     expect(shareRows(referrers)).toEqual([
       ["direct", total(20), "63%"],
       ["internal", total(8), "25%"],
       ["news.example.org", total(3), "9%"],
+      ["other", total(1), "3%"],
     ]);
     expect(referrers).not.toContain("(none)");
     expect(referrers).not.toContain(escapeHtml(NO_REFERRERS_NOTE));
@@ -214,13 +190,13 @@ describe("Pages, referrers and countries", () => {
     ]);
     const { body } = await get();
     // R162: countries count page views in readers' browsers, as the Visitors tab did.
-    expect(rows(card(body, "countries"))).toEqual([
-      ["Country", "Page views"],
+    const list = shareRows(card(body, "countries"));
+    expect(list.map((r) => r.slice(0, 2))).toEqual([
       ["Portugal", total(6)],
       ["Spain", total(1)],
       ["other", "0"],
     ]);
-    expect(shareRows(card(body, "countries"))[0]).toEqual(["Portugal", total(6), "86%"]);
+    expect(list[0]).toEqual(["Portugal", total(6), "86%"]);
   });
 
   test("R34: a value the browser source does not list is not shown as zero", async () => {
@@ -230,8 +206,7 @@ describe("Pages, referrers and countries", () => {
     ]);
     seed("browser_country", [{ value: "Portugal", perDay: 6 }]);
     const { body } = await get();
-    expect(rows(card(body, "countries"))).toEqual([
-      ["Country", "Page views"],
+    expect(shareRows(card(body, "countries")).map((r) => r.slice(0, 2))).toEqual([
       ["Portugal", total(6)],
       ["Spain", NOT_LISTED],
     ]);
@@ -400,8 +375,7 @@ describe("Pages, referrers and countries", () => {
     ]);
     seed("browser_country", [{ value: "(none)", perDay: 2 }]);
     const { body } = await get();
-    expect(rows(card(body, "countries"))).toEqual([
-      ["Country", "Page views"],
+    expect(shareRows(card(body, "countries")).map((r) => r.slice(0, 2))).toEqual([
       ["unknown", total(2)],
       ["Portugal", NOT_LISTED],
     ]);
@@ -423,11 +397,10 @@ describe("Pages, referrers and countries", () => {
     expect(section(body, "pages")).toContain(`<span class="c-path trunc">${shown}</span>`);
     for (const id of ["referrers", "countries"]) {
       expect(card(body, id)).toContain(`<span class="trunc">${shown}</span>`);
-      expect(card(body, id)).toContain(`<th scope="row">${shown}`);
     }
     expect(body).not.toContain(SCRIPTY);
     expect(scriptElements(body)).toBe(0);
-    // Parsed: a row header holds text and its one bar only; the stored string opened no element.
+    // Parsed: the stored string opened no element.
     const count = async (selector: string): Promise<number> => {
       let n = 0;
       await new HTMLRewriter()
@@ -442,29 +415,56 @@ describe("Pages, referrers and countries", () => {
     };
     // A path of the Pages list is text in its cell: it opened no element there either.
     expect(await count("#pages .c-path *")).toBe(0);
-    for (const id of ["#referrers", "#countries"]) {
-      const all = await count(`${id} th[scope=row] *`);
-      const bars = await count(`${id} th[scope=row] svg.rank-bar`);
-      const inner = await count(`${id} th[scope=row] svg.rank-bar *`);
-      expect(all - bars - inner).toBe(0);
-      expect(bars).toBe(1);
-    }
     // R162: a card's row names hold text only.
     expect(await count("#referrers .share-name .trunc *")).toBe(0);
     expect(await count("#countries .share-name .trunc *")).toBe(0);
   });
 });
 
+/** The bar width class and the share text of each share row of a list card (R108). */
 function barRows(markup: string): { label: string; bar: string | null; share: string }[] {
-  return [...markup.matchAll(/<tr><th scope="row">(.*?)<\/th>(.*?)<\/tr>/g)].map((m) => ({
-    label: (m[1] ?? "").replace(/<svg.*<\/svg>/, "").replace(/^<a [^>]*>(.*)<\/a>$/, "$1"),
-    bar: /<rect width="([^"]*)"/.exec(m[1] ?? "")?.[1] ?? null,
-    share: /<td[^>]*>([^<]*)<\/td>$/.exec(m[2] ?? "")?.[1] ?? "",
+  return [...markup.matchAll(/<div class="share-row(?: share-rest)?">(.*?)<\/div>/g)].map((m) => ({
+    label: /<span class="trunc">(.*?)<\/span>/.exec(m[1] ?? "")?.[1] ?? "",
+    bar: /<i class="(pw\d+)">/.exec(m[1] ?? "")?.[1] ?? null,
+    share: /<span class="c-share">(.*?)<\/span>/.exec(m[1] ?? "")?.[1] ?? "",
   }));
 }
 
 describe("ranked lists", () => {
-  test("R107: a ranked list shows ten rows and the rest behind a disclosure naming their count", async () => {
+  test("R107: a list card shows six rows and the rest behind a Show more row naming their count", async () => {
+    const hosts = Array.from({ length: 12 }, (_, i) => ({
+      value: `https://h${String(i).padStart(2, "0")}.example.org/`,
+      perDay: 100 - i,
+    }));
+    seed("browser_referrer", hosts, { otherPerDay: 3 });
+    const { body } = await get();
+    const referrers = card(body, "referrers");
+    const rest = (markup: string) => [...markup.matchAll(/class="share-row share-rest"/g)].length;
+    // Twelve hosts and "other" make thirteen rows: six shown, seven in the rest, other last.
+    expect(shareRows(referrers)).toHaveLength(13);
+    expect(rest(referrers)).toBe(7);
+    expect(shareRows(referrers).at(-1)?.[0]).toBe("other");
+    expect(referrers).toContain('<span class="when-closed">Show 7 more</span>');
+    expect(referrers).toContain('<span class="when-open">Show fewer</span>');
+    expect(referrers).toContain('<label class="more-row" for="more-referrers">');
+    expect(referrers).not.toMatch(/<table|<details/);
+    expect(scriptElements(body)).toBe(0);
+    // A list of six rows or fewer has no Show more row and no rest.
+    fx.close();
+    fx = fixture();
+    seed("browser_referrer", hosts.slice(0, 6));
+    const small = card((await get()).body, "referrers");
+    expect(shareRows(small)).toHaveLength(6);
+    expect(small).not.toContain("more-toggle");
+    expect(small).not.toContain("share-rest");
+    expect(small).not.toContain("more-row");
+    fx.close();
+    fx = fixture();
+    seed("browser_referrer", hosts.slice(0, 7));
+    expect(card((await get()).body, "referrers")).toContain("Show 1 more<");
+  });
+
+  test("R107: the Pages list shows ten rows and the rest behind a control naming their count", async () => {
     const values = Array.from({ length: 50 }, (_, i) => ({
       value: `/p${String(i).padStart(2, "0")}`,
       perDay: 100 - i,
@@ -479,7 +479,7 @@ describe("ranked lists", () => {
     expect(pageListRows(`<section id="pages">${rest}`)).toHaveLength(40);
     // The control names the count and opens the rest without script; it also says how to close it.
     expect(rest).toContain(
-      '<label class="more-row" for="more-pages"><span class="when-closed">Show 40 more pages</span><span class="when-open">Show fewer</span></label>',
+      '<label class="more-row" for="more-pages"><span class="when-closed">Show 40 more pages</span><span class="when-open">Show fewer</span><svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></label>',
     );
     expect(pages).toContain('<div class="card pages" data-pages>');
     expect(pages).not.toMatch(/tablebox|scroll|<table/);
@@ -508,12 +508,13 @@ describe("ranked lists", () => {
     seed("browser_referrer", values, { otherPerDay: 5 });
     const { body } = await get();
     const list = barRows(card(body, "referrers"));
-    // The total is 55 a day including "other": 30, 15, 5 and 5 of it.
+    // The total is 55 a day including "other": 30, 15, 5 and 5 of it. The bar width is the
+    // share of the largest, rounded to 5 points.
     expect(list).toEqual([
-      { label: "a.example.org", bar: "100", share: "54.5%" },
-      { label: "b.example.org", bar: "50", share: "27.3%" },
-      { label: "c.example.org", bar: "16.7", share: "9.1%" },
-      { label: "other", bar: null, share: "9.1%" },
+      { label: "a.example.org", bar: "pw100", share: "55%" },
+      { label: "b.example.org", bar: "pw50", share: "27%" },
+      { label: "c.example.org", bar: "pw15", share: "9%" },
+      { label: "other", bar: null, share: "9%" },
     ]);
   });
 
@@ -567,12 +568,8 @@ describe("ranked lists", () => {
   test("R111: list heads and figures do not break inside a word or number", async () => {
     // R165: the Pages tab is no longer a table; the user-agent list and the chart figures tables still stack.
     const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(phone).toContain(".ranked .stack tr, ");
-    expect(phone).toContain("content: attr(data-label)");
-    // The caption of a block table would shrink to one letter a line; a filtered row stays hidden.
-    expect(phone).toContain(".ranked .stack caption, ");
-    expect(phone).toContain(".ranked .stack tr[hidden], ");
-    // The same rules stack a chart's figures table with more than two figure columns; none swipes sideways.
+    // The caption of a block table would shrink to one letter a line; a hidden row stays hidden.
+    // The rules stack a chart's figures table with more than two figure columns; none swipes sideways.
     const wide = ".tablebox table:has(td:nth-child(4))";
     expect(phone).toContain(`${wide} tr[hidden] { display: none; }`);
     expect(phone).toContain(`${wide} caption { display: block; }`);
@@ -580,10 +577,13 @@ describe("ranked lists", () => {
     expect(phone).toContain(`${wide} td::before { content: attr(data-label);`);
     expect(CSS).not.toMatch(/\.tablebox\s*\{[^}]*overflow/);
     expect(CSS).not.toContain("swiped sideways");
-    // Words are kept whole in heads and figures; only a label of a row may break anywhere.
+    // Words are kept whole in heads and figures; a share row's name stays on one line and is cut with an ellipsis.
     expect(CSS).toContain("th, td { overflow-wrap: normal; word-break: keep-all; }");
     expect(CSS).not.toMatch(/(?:^|\n)(?:th|td)[^{]*\{[^}]*(?:anywhere|break-all|hyphens: auto)/);
-    expect(CSS).toContain('.ranked th[scope="row"] { overflow-wrap: anywhere;');
+    expect(CSS).toMatch(/\n\.trunc \{[^}]*text-overflow: ellipsis; white-space: nowrap;/);
+    expect(CSS).not.toMatch(
+      /\.(?:share-row|share-name|c-views|c-share)[^{]*\{[^}]*(?:anywhere|break-all)/,
+    );
   });
 });
 

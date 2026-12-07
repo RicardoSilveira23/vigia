@@ -127,7 +127,7 @@ describe("the Pages list", () => {
     expect(pageListRows(`${before}</section>`)).toHaveLength(10);
     expect(pageListRows(`<section id="pages">${after}`)).toHaveLength(15);
     expect(after).toContain(
-      '<label class="more-row" for="more-pages"><span class="when-closed">Show 15 more pages</span><span class="when-open">Show fewer</span></label>',
+      '<label class="more-row" for="more-pages"><span class="when-closed">Show 15 more pages</span><span class="when-open">Show fewer</span><svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></label>',
     );
     // The control is the board's one full-width row at the bottom: closed it names the rest, checked it offers to close.
     expect(CSS).toContain(".more-toggle:checked ~ .page-rest { display: grid; }");

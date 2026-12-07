@@ -61,7 +61,7 @@ describe("pages under the chart", () => {
 });
 
 describe("referrers and countries", () => {
-  test("R162: 6 rows each with a share bar, figure and share, no row a link, the whole list behind a disclosure", async () => {
+  test("R162: 6 rows each with a share bar, figure and share, no row a link, the rest of the list opening in place under a Show more row", async () => {
     const values = Array.from({ length: 9 }, (_, i) => ({
       value: `h${i}.example.org`,
       perDay: 90 - i * 10,
@@ -74,11 +74,19 @@ describe("referrers and countries", () => {
     const body = await get();
     const referrers = card(body, "referrers");
     expect([...referrers.matchAll(/<div class="share-row">/g)]).toHaveLength(6);
+    expect([...referrers.matchAll(/<div class="share-row share-rest">/g)]).toHaveLength(3);
     expect(referrers).toContain('<i class="pw100"></i>');
     expect(referrers).toContain('<i class="pw90"></i>');
     expect(referrers).not.toContain("<a ");
-    expect(referrers).toContain("<details");
-    expect(referrers).toContain("<summary>All →</summary>");
+    // The rest opens in place: a checkbox before the rows, and a label with both states.
+    expect(referrers).not.toContain("<details");
+    expect(referrers).not.toContain("<table");
+    expect(referrers).toContain(
+      '<input type="checkbox" id="more-referrers" class="more-toggle visually-hidden">',
+    );
+    expect(referrers.indexOf('id="more-referrers"')).toBeLessThan(referrers.indexOf("share-row"));
+    expect(referrers).toContain('<label class="more-row" for="more-referrers">');
+    expect(referrers).toContain('<span class="when-closed">Show 3 more</span>');
     expect(referrers).toContain("h8.example.org");
     const countries = card(body, "countries");
     expect(countries).toContain('<i class="pw50"></i>');
@@ -89,12 +97,12 @@ describe("referrers and countries", () => {
       ".list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
     );
     expect(CSS).toContain(".pw100 { width: 100%; }");
-    // R162: only the card's own "All" is the card's summary, not the "Show all" inside the list.
-    expect(CSS).toContain(".all-list > summary { position: absolute");
-    expect(CSS).not.toContain(".all-list summary");
-    // The phone board: 6 pages, 5 rows of each list and no "All" on them.
+    // The rest stays hidden until the checkbox is checked.
+    expect(CSS).toContain(".share-row.share-rest { display: none; }");
+    expect(CSS).toContain(".more-toggle:checked ~ .share-row.share-rest { display: grid; }");
+    // The phone board: 6 pages; the lists keep their 6 rows and the Show more row.
     expect(CSS).toContain(".traffic-lists #top-pages > :nth-child(n+8)");
-    expect(CSS).toContain(".share-row:nth-child(n+7)");
+    expect(CSS).not.toContain(".share-row:nth-child(n+7)");
   });
 
   test("R162: a site with no browser country figures counts requests and says so", async () => {

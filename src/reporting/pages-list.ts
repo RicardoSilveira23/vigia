@@ -36,6 +36,9 @@ import { isPagePath, type PageOrder } from "./rules";
 import { formatNumber, INCOMPLETE_MARK, type Point } from "./series";
 import { plain } from "./terms";
 
+/** The mark of a "Show more" row: a chevron that points down while closed and up while open. */
+export const CHEVRON = html`<svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg>`;
+
 /** R107: the list shows this many rows before its control. */
 export const SHOWN_PAGES = 10;
 
@@ -352,7 +355,7 @@ ${draw(shown.slice(0, SHOWN_PAGES))}${
     ? html`</ol>
 <ol class="page-rows page-rest">
 ${draw(shown.slice(SHOWN_PAGES))}</ol>
-<label class="more-row" for="more-pages"><span class="when-closed">Show ${String(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span></label>
+<label class="more-row" for="more-pages"><span class="when-closed">Show ${String(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span>${CHEVRON}</label>
 `
     : html`</ol>
 `

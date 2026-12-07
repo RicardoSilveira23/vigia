@@ -139,7 +139,7 @@ const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
   // R161, R162, R164: the lists under the Traffic chart.
   traffic: ["traffic", "top-pages", "referrers", "countries", "hours"],
   pages: ["pages"],
-  health: ["errors", "speed", "blocked", "served", "watched"],
+  health: ["errors", "speed", "watched", "blocked", "served"],
 };
 
 test("R64: each tab renders its own views and only those, and Traffic is the default", async () => {
@@ -217,7 +217,7 @@ test("R166: a check that is not measured shows its card with not measured and th
   expect(errors?.rating).toBe("none");
 });
 
-test("R167: the sections follow the cards in the order of the requirement", async () => {
+test("R167 (amended): the sections follow the cards in one order, most telling first, and only the path lists share a row", async () => {
   seedAll();
   const body = await get(A, "?tab=health");
   const order = [
@@ -226,11 +226,13 @@ test("R167: the sections follow the cards in the order of the requirement", asyn
     "Paths not found",
     "Paths with server errors",
     'id="speed"',
+    'id="watched"',
     'id="blocked"',
     "Who is asking",
     'id="served"',
-    'id="watched"',
   ];
+  expect(body).not.toContain("hl-trio");
+  expect(body.match(/class="hl-pair"/g)).toHaveLength(1);
   const at = order.map((needle) => body.indexOf(needle));
   expect(at.every((i) => i >= 0)).toBe(true);
   expect(at).toEqual([...at].sort((a, b) => a - b));

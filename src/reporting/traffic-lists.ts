@@ -19,10 +19,9 @@ import { dueEnd } from "./due";
 import { emptyNote as datasetNote } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { busiest, busiestText, type Grid, hoursGrid, largestCell, stepOf, WEEKDAYS } from "./hours";
-import { readListing } from "./pages-list";
+import { CHEVRON, readListing } from "./pages-list";
 import { compareSite, markedChange, sumsOf } from "./path-changes";
 import type { ResolvedRange } from "./range";
-import { renderRanked } from "./ranked";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
@@ -233,11 +232,11 @@ const LISTS: readonly {
 
 /** The share bar's width class: the share of the top row, in steps of 5%. */
 function widthClass(figure: number | null, largest: number): string {
-  const pct = figure === null || largest <= 0 ? 0 : (figure / largest) * 100;
+  const pct = figure === null || largest <= 0 ? 0 : Math.min(100, (figure / largest) * 100);
   return `pw${Math.round(pct / 5) * 5}`;
 }
 
-/** R162: one list card: 6 rows with a soft share bar behind the name, the figure and the share; the whole list behind "All →" (R107). */
+/** R162: one list card: 6 rows with a soft share bar behind the name, the figure and the share; the rest of the list opens in place below them (R107). */
 function renderList(
   store: ReportingStore,
   site: string,
@@ -271,40 +270,43 @@ ${head(list.title, plain("pageViews").toLowerCase(), null)}<p class="note">${not
     const pct = (figure / total) * 100;
     return pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`;
   };
-  const rows = result.rows.slice(0, SHOWN_ROWS).map((r) => {
-    const figure = figureOf(r.edge, r.browser);
-    return html`<div class="share-row"><span class="share-name"><i class="${widthClass(figure, largest)}"></i><span class="trunc">${displayValue(list.id, r.value, site)}</span></span><span class="c-views">${figureText(figure, days.sampled, partial)}</span><span class="c-share">${share(figure)}</span></div>
+  // R108: "other" is no single value, so it has its share as text and no bar.
+  const shareRow = (name: string, figure: number | null, rest: boolean, bar = true) =>
+    html`<div class="share-row${rest ? " share-rest" : ""}"><span class="share-name">${bar ? html`<i class="${widthClass(figure, largest)}"></i>` : null}<span class="trunc">${name}</span></span><span class="c-views">${figureText(figure, days.sampled, partial)}</span><span class="c-share">${share(figure)}</span></div>
 `;
-  });
-  const cell = (figure: number | null) => [{ text: figureText(figure, days.sampled, partial) }];
-  const full = renderRanked({
-    name: list.title,
-    caption: `${list.title} for ${site}, up to ${TOP_LIMIT}`,
-    head: list.label,
-    columns: [byEdge ? plain("requests") : plain("pageViews")],
-    rows: result.rows.map((r) => ({
-      head: displayValue(list.id, r.value, site),
-      cells: cell(figureOf(r.edge, r.browser)),
+  const all = [
+    ...result.rows.map((r) => ({
+      name: displayValue(list.id, r.value, site),
       figure: figureOf(r.edge, r.browser),
+      bar: true,
     })),
-    other:
-      result.other === null
-        ? null
-        : {
-            head: "other",
-            cells: cell(figureOf(result.other.edge, result.other.browser)),
+    ...(result.other === null
+      ? []
+      : [
+          {
+            name: "other",
             figure: figureOf(result.other.edge, result.other.browser),
+            bar: false,
           },
-    total,
-    estimate: days.sampled,
-    partial,
-  });
+        ]),
+  ];
+  const rows = all.map((r, i) => shareRow(r.name, r.figure, i >= SHOWN_ROWS, r.bar));
+  const rest = all.length - SHOWN_ROWS;
+  const toggle = `more-${list.id}`;
   return {
     estimate: days.sampled,
     markup: html`<section id="${list.id}" class="card list-card">
-${head(list.title, unit, null)}${rows}<details class="all-list"><summary>All →</summary>
-${full}</details>
-</section>`,
+${head(list.title, unit, null)}${
+  rest > 0
+    ? html`<input type="checkbox" id="${toggle}" class="more-toggle visually-hidden">
+`
+    : null
+}${rows}${
+  rest > 0
+    ? html`<label class="more-row" for="${toggle}"><span class="when-closed">Show ${String(rest)} more</span><span class="when-open">Show fewer</span>${CHEVRON}</label>
+`
+    : null
+}</section>`,
   };
 }
 

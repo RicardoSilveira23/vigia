@@ -19,7 +19,7 @@ describe("rows and layout", () => {
     expect(shared).toContain("margin-inline: calc(-1 * var(--pad, 16px))");
     expect(shared).toContain("padding-inline: var(--pad, 16px)");
     expect(rule(".card")).toContain("--pad: 16px; padding: 12px var(--pad)");
-    expect(rule(".card:has(.site-row, .change-row, .top-row, .page-row)")).toContain(
+    expect(rule(".card:has(.site-row, .change-row, .top-row, .page-row, .more-row)")).toContain(
       "overflow: clip",
     );
     // Every card that widens its padding widens --pad with it, so rows still meet both edges.
@@ -29,12 +29,12 @@ describe("rows and layout", () => {
 
   test("R155: every control that lights up on hover is rounded, the tabs on their top corners", () => {
     expect(rule('nav[aria-label="Tabs"] a')).toContain("border-radius: 8px 8px 0 0");
-    for (const selector of [".ranked summary", ".chart-card summary", "#banners summary"])
+    for (const selector of [".chart-card summary", "#banners summary"])
       expect(rule(selector)).toContain("border-radius: 8px");
   });
 
-  test("R147: the All disclosure and the phone range button meet their target heights", () => {
-    expect(rule(".all-list > summary")).toContain("min-height: 36px");
+  test("R147: the Show more row and the phone range button meet their target heights", () => {
+    expect(rule(".more-row")).toContain("min-height: 44px");
     expect(rule(".range-menu summary")).toContain("min-height: var(--target)");
   });
 
@@ -67,7 +67,6 @@ describe("rows and layout", () => {
 
   test("R155: a two-line row keeps 6 px above and below, so its lines do not touch the dividers", () => {
     expect(rule(".change-row")).toContain("padding: 6px 0");
-    expect(rule(".hl-row:has(> .hl-stack)")).toContain("padding-block: 6px");
   });
 
   test("R121: the path view sits close under the dates and its title starts on the first line of the figures", () => {
@@ -104,10 +103,16 @@ describe("rows and layout", () => {
     );
   });
 
-  test("R166: a user agent wraps instead of ending in an ellipsis, and the paired cards size to their content", () => {
-    expect(rule(".hl-trunc.hl-mono")).toContain("white-space: normal");
-    expect(rule(".hl-pair")).toContain("align-items: start");
-    expect(rule(".list-pair, .share-pair")).toContain("align-items: start");
+  test("R166 (amended): a user agent is one line cut at its end, wrapped on a phone, and paired cards share one height with their rows at the top", () => {
+    expect(CSS).toContain(
+      ".hl-trunc.hl-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }",
+    );
+    expect(CSS).toContain("  .hl-trunc.hl-mono { white-space: normal; overflow-wrap: anywhere; }");
+    expect(rule(".hl-pair")).toContain("align-items: stretch");
+    expect(rule(".list-pair, .share-pair")).toContain("align-items: stretch");
+    expect(CSS).toContain(
+      ".list-pair > .card, .share-pair > .card, .hl-pair > * { align-content: start; }",
+    );
   });
 
   test("R162: an All link is a real 44 px box pulled out by a negative block margin, with no overlay", () => {

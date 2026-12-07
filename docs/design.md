@@ -217,8 +217,9 @@ selected one marked (R157); under them the chart card of the selected measure: t
 `accent` line over a `soft` area, the preceding range as a dashed `previous` line (R158), with a
 per day / per hour control for counts in a range of 30 days or less (R159); the 8 pages with the
 most page views, each with its trend, page views and change, and "All N pages" to Pages (R161);
-referrers and countries side by side, 6 rows each with share bar, page views and share, each with
-its full list behind a disclosure (R162); device classes and browsers as split bars, or "not
+referrers and countries side by side, 6 rows each with share bar, page views and share, the
+rest of each list opening in place in the same rows under a "Show N more" row with a chevron, as on
+Pages (R162); device classes and browsers as split bars, or "not
 collected" (R163); for a range of 7 to 90 days, the hours grid with one sentence naming the
 busiest stretch (R164). Below 700 px the measures sit two by two and the side-by-side cards stack.
 
@@ -251,9 +252,12 @@ Thresholds beside those of the checks table:
 - Watched paths: each path's server-error share is rated with the server-error thresholds; the
   card takes the worst path.
 
-Then, in this order (R167): answers per day by status class; paths not found; paths with server
-errors; speed (LCP, INP and CLS, each with the line where Good ends); blocked or challenged
-requests by rule; the most frequent user agents; data served with the cache share; watched paths.
+Then, in one fixed order, most telling first (R167): answers per day by status class; paths not
+found and paths with server errors side by side at one height; speed (LCP, INP and CLS, each with
+the line where Good ends); watched paths, each named by its path; blocked or challenged requests by
+rule, one line each; the most frequent user agents, one line each cut at the end, the whole agent
+as its tooltip (wrapped below 700 px); data served. Every section but the path pair spans the row,
+so no content, full or empty, leaves a hole.
 
 ### Status
 
