@@ -40,24 +40,37 @@ const PLOT = html`data-plot-left="${LEFT}" data-plot-width="${PLOT_W}"`;
 const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
 
+/** R103: the value axis has four equal steps, one per grid line. */
+export const AXIS_STEPS = 4;
+
 /**
- * R103: the top of the value axis: the smallest of 1, 2, 2.5 and 5 times a power of ten that is at
- * or above the largest drawn value. Nothing drawn (zero, or not a figure) gives 1.
+ * R103: the top of the value axis: four steps of the smallest of 1, 2, 2.5 and 5 times a power of
+ * ten that reach the largest drawn value, so every grid line reads as a round figure. Nothing drawn
+ * (zero, or not a figure) gives 4.
  */
 export function axisTop(largest: number): number {
-  if (!Number.isFinite(largest) || largest <= 0) return 1;
-  const power = Math.floor(Math.log10(largest));
+  if (!Number.isFinite(largest) || largest <= 0) return AXIS_STEPS;
+  const need = largest / AXIS_STEPS;
+  const power = Math.floor(Math.log10(need));
   for (const exponent of [power, power + 1]) {
     for (const factor of [1, 2, 2.5, 5]) {
-      const top = Number((factor * 10 ** exponent).toPrecision(12));
-      if (top >= largest) return top;
+      const step = Number((factor * 10 ** exponent).toPrecision(12));
+      if (step * AXIS_STEPS >= largest) return Number((step * AXIS_STEPS).toPrecision(12));
     }
   }
-  return 10 ** (power + 1);
+  return AXIS_STEPS * 10 ** (power + 1);
+}
+
+/** R103: a label on every grid line, from the top down to zero. */
+export function axisLabels(top: number, write: (value: number) => string): SafeHtml {
+  const values = Array.from({ length: AXIS_STEPS }, (_, i) =>
+    Number(((top * (AXIS_STEPS - i)) / AXIS_STEPS).toPrecision(12)),
+  );
+  return html`<div class="y-axis">${values.map((v) => html`<span>${write(v)}</span>`)}<span>0</span></div>`;
 }
 
 /** A figure on the value axis of a count: a half or a quarter is not cut to a whole number. */
-function countAxis(value: number): string {
+export function countAxis(value: number): string {
   return Number.isInteger(value) ? formatNumber(value) : String(value);
 }
 
@@ -68,7 +81,7 @@ function frame(input: {
   readonly axis?: ((value: number) => string) | undefined;
   readonly points: readonly Point[];
   readonly extra?: SafeHtml | null;
-  /** The chart of the Traffic card: no value labels and no reading beside the bucket. */
+  /** The chart of the Traffic card: no reading beside the bucket, and day-and-month ticks. */
   readonly bare?: boolean;
 }): SafeHtml {
   const write = input.axis === undefined || input.axis === formatNumber ? countAxis : input.axis;
@@ -92,12 +105,8 @@ function frame(input: {
   const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
   const last = points.length > 1 ? tick(points[points.length - 1]) : null;
   return html`<div class="chart">
-${
-  input.bare === true
-    ? null
-    : html`<div class="y-axis"><span>${write(input.max)}</span><span>${write(input.max / 2)}</span><span>0</span></div>
-`
-}<div class="plot">
+${axisLabels(input.max, write)}
+<div class="plot">
 ${input.plot}
 ${input.extra ?? null}${
   input.bare === true
@@ -697,6 +706,8 @@ export function renderMeasureChart(input: {
   readonly current: readonly Point[];
   readonly previous: readonly Point[] | null;
   readonly format: Format;
+  /** Writes a value on the value axis; a count when absent. */
+  readonly axis?: (value: number) => string;
   readonly open: number;
 }): SafeHtml {
   const { current } = input;
@@ -710,7 +721,7 @@ export function renderMeasureChart(input: {
     ...current.map((p) => p.value ?? 0),
     ...previous.map((p) => p.value ?? 0),
   );
-  const top = largest > 0 ? largest * 1.08 : 1;
+  const top = axisTop(largest);
   const step = M_W / Math.max(current.length, 1);
   const x = (i: number) => n((i + 0.5) * step);
   const y = (value: number) => n(M_H - (value / top) * M_H);
@@ -769,7 +780,7 @@ ${boxes}${path("then", then.solid)}${
 `
 }${path("now", now.solid)}${path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
 </svg>`;
-  return frame({ plot: svg, max: top, points: current, bare: true });
+  return frame({ plot: svg, max: top, axis: input.axis, points: current, bare: true });
 }
 
 /** R160: what the reading line says of a bucket: its figure with the noun, and the figure before it. */

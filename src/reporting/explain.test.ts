@@ -83,9 +83,7 @@ describe("the count of a share", () => {
     try {
       let counted = 0;
       for (const page of preview.pages) {
-        for (const card of page.matchAll(
-          /<a href="[^"]*" id="check-(\w+)" class="hl-check[\s\S]*?<\/a>/g,
-        )) {
+        for (const card of page.matchAll(/<div id="check-(\w+)" class="hl-check[\s\S]*?<\/div>/g)) {
           const id = card[1];
           const figure = /<span class="hl-value">([^<]*)<\/span>/.exec(card[0])?.[1] ?? "";
           const share = Number.parseFloat(figure);

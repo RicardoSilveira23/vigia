@@ -553,14 +553,14 @@ describe("states on served pages", () => {
       const legend = /<ul class="legend">[\s\S]*?<\/ul>/.exec(markup)?.[0] ?? "";
       expect(legend).not.toBe("");
       if (markup.includes('id="errors"')) {
-        // R74 (amended by I6): the Health chart's legend has the board's four shapes in the class colours, each with its word.
-        for (const [shape, cls, word] of [
-          ["circle", "hl-k-c2xx", "Successful \\(2xx\\)"],
-          ["rect", "hl-k-c3xx", "Redirected \\(3xx\\)"],
-          ["path", "hl-k-c4xx", "Not found and other client errors \\(4xx\\)"],
-          ["rect", "hl-k-c5xx", "Server errors \\(5xx\\)"],
+        // R74 (amended): the Health chart's legend has a square in each class's bar colour, each with its word.
+        for (const [cls, word] of [
+          ["c2xx", "Successful \\(2xx\\)"],
+          ["c3xx", "Redirected \\(3xx\\)"],
+          ["c4xx", "Not found and other client errors \\(4xx\\)"],
+          ["c5xx", "Server errors \\(5xx\\)"],
         ] as const) {
-          expect(legend).toMatch(new RegExp(`<${shape} class="${cls}"[^>]*/></svg>${word}</li>`));
+          expect(legend).toMatch(new RegExp(`<span class="dot sq ${cls}"></span>${word}</li>`));
         }
         continue;
       }

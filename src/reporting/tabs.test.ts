@@ -163,13 +163,11 @@ test("R64: each tab renders its own views and only those, and Traffic is the def
 });
 
 const hlCards = (body: string) =>
-  [
-    ...body.matchAll(
-      /<a href="([^"]*)" id="check-(\w+)" class="hl-check hl-(\w+)">([\s\S]*?)<\/a>/g,
-    ),
-  ].map((c) => ({ href: c[1], id: c[2], rating: c[3], text: text(c[4] ?? "") }));
+  [...body.matchAll(/<div id="check-(\w+)" class="hl-check hl-(\w+)">([\s\S]*?)<\/div>/g)].map(
+    (c) => ({ id: c[1], rating: c[2], text: text(c[3] ?? "") }),
+  );
 
-test("R166: the Health tab has one card per check, each with its state, name, term, value, count and link", async () => {
+test("R166: the Health tab has one card per check, each with its state, name, term, value and count, and none is a link", async () => {
   seedAll();
   const body = await get(A, "?tab=health");
   const cards = hlCards(body);
@@ -184,23 +182,18 @@ test("R166: the Health tab has one card per check, each with its state, name, te
     "watched",
   ]);
   const by = Object.fromEntries(cards.map((c) => [c.id, c]));
-  // Each card reads the rating the status line reads: word, name, term, value, the count in words, and links to its section.
+  // Each card reads the rating the status line reads: word, name, term, value, the count in words; no card is a link.
   expect(by.errors?.text).toStartWith(
     "Bad Server errors (status 500 to 599) 2.0% About 20 in every 1,000 requests",
   );
-  expect(by.errors?.href).toBe("#errors");
   expect(by.errors?.rating).toBe("bad");
   expect(by.blocked?.text).toStartWith(
     "Warning Blocked or challenged (security actions) 6.0% About 60 in every 1,000 requests were stopped.",
   );
-  expect(by.blocked?.href).toBe("#blocked");
   expect(by.speed?.text).toStartWith("Warning Loading speed (LCP) 3.2 s");
-  expect(by.speed?.href).toBe("#speed");
   expect(by.cache?.text).toStartWith("Good Served from cache (cache hit share) 80%");
   expect(by.cache?.text).toContain("Cloudflare answers about 80 in every 100 requests itself.");
   expect(by.notFound?.text).toContain("Pages not found (status 404)");
-  expect(by.notFound?.href).toBe("#errors");
-  expect(by.watched?.href).toBe("#watched");
   expect(body).toContain('class="state bad"');
   // The label carries the worst state mark and the count as text, on every tab.
   const label = (page: string) => /<a [^>]*>Health[\s\S]*?<\/a>/.exec(tabBar(page))?.[0] ?? "";

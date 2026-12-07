@@ -112,7 +112,12 @@ interface Measure {
   readonly fallIsBetter: boolean;
   /** One figure as text. */
   readonly text: (value: number) => string;
+  /** R232: a value on the axis, exact: a top of 2.5 s halves to 1.25 s, never a rounded 1.3 s. */
+  readonly axis: (value: number) => string;
 }
+
+/** An axis value as it is, without float noise or a trailing zero: 0.0025, never a rounded 0. */
+export const exact = (value: number) => String(Number(value.toPrecision(12)));
 
 const MEASURE_LIST: readonly Measure[] = [
   {
@@ -122,6 +127,7 @@ const MEASURE_LIST: readonly Measure[] = [
     noun: "visits",
     fallIsBetter: false,
     text: formatNumber,
+    axis: formatNumber,
   },
   {
     name: "views",
@@ -130,6 +136,7 @@ const MEASURE_LIST: readonly Measure[] = [
     noun: "page views",
     fallIsBetter: false,
     text: formatNumber,
+    axis: formatNumber,
   },
   {
     name: "speed",
@@ -137,6 +144,7 @@ const MEASURE_LIST: readonly Measure[] = [
     noun: "",
     fallIsBetter: true,
     text: (v) => `${v.toFixed(1)} s`,
+    axis: (v) => `${exact(v)} s`,
   },
   {
     name: "notfound",
@@ -144,6 +152,7 @@ const MEASURE_LIST: readonly Measure[] = [
     noun: "",
     fallIsBetter: true,
     text: (v) => `${v.toFixed(1)}%`,
+    axis: (v) => `${exact(v)}%`,
   },
 ];
 
@@ -1170,6 +1179,7 @@ ${renderMeasureChart({
   current: chosen.points,
   previous,
   format,
+  axis: chosen.measure.axis,
   open,
 })}
 <div class="visually-hidden">

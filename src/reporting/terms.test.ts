@@ -155,7 +155,7 @@ describe("states", () => {
       const checks = preview.pages.flatMap((p) =>
         [
           ...p.matchAll(
-            /<a href="[^"]*" id="check-\w+" class="hl-check[^"]*">\s*<span class="hl-state[^"]*">([\s\S]*?)<\/span>/g,
+            /<div id="check-\w+" class="hl-check[^"]*">\s*<span class="hl-state[^"]*">([\s\S]*?)<\/span>/g,
           ),
         ].map((m) => textOf(m[1] ?? "")),
       );
