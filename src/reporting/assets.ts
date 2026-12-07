@@ -1149,7 +1149,7 @@ document.addEventListener("keydown", (event) => {
  * Moving between views without a reload. Every control stays a link or a form, and without the
  * script each one loads its page as before. With it, a click on a link of this origin, or a form
  * sent with GET, fetches the same page the browser would load and puts its body in place of this
- * one; the address, the title and the theme follow it. A file, a click with a modifier, another
+ * one; the address, the title and the root's classes follow it. A file, a click with a modifier, another
  * window, an error or an answer that is not a page loads the page the ordinary way.
  */
 if (typeof fetch === "function" && typeof DOMParser === "function" && typeof history === "object") {
