@@ -303,7 +303,11 @@ describe("labels, axis and unfinished bucket", () => {
     expect(Number(size?.[1])).toBeGreaterThanOrEqual(11);
     expect(Number(size?.[1])).toBeLessThanOrEqual(13);
     // Neither width query that follows the style sheet's rules touches the labels.
-    const queries = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
+    // The motion query after them only fades the reading in; it never sizes a label.
+    const queries = CSS.slice(
+      CSS.indexOf("@media (max-width: 699px)"),
+      CSS.indexOf("@media (prefers-reduced-motion: no-preference)"),
+    );
     expect(queries).not.toMatch(/y-axis|x-axis|threshold-label|reading/);
     expect(rule).not.toMatch(/vw|vh|em|clamp|calc/);
     expect(CSS).not.toMatch(/\.axis text|text\.threshold-label/);

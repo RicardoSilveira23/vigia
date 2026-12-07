@@ -81,7 +81,7 @@ warnbg fdf4e7 231c11
 warnline e8c48f 5a4220
 seg e9ebef 1e242d
 segon ffffff 2a313c
-hover f7f8fa 1a2029
+hover edf0f5 222a35
 previous 8c94a1 6c7584
 share1 c26a00 f2b33d
 share2 d9913a c48a2a
@@ -236,9 +236,12 @@ describe("the look", () => {
     expect(CSS).toContain(".mark { color: var(--accent); }");
   });
 
-  test("R77: no animation, no transition above 120 ms, and none under reduced motion", () => {
-    expect(CSS).not.toMatch(/animation|@keyframes|scroll-behavior/);
-    const durations = [...CSS.matchAll(/transition: ([^;]*);/g)].flatMap((m) =>
+  test("R77: outside the no-preference query there is no animation and no transition above 120 ms, and none under reduced motion", () => {
+    const start = CSS.indexOf("@media (prefers-reduced-motion: no-preference) {");
+    const outside =
+      CSS.slice(0, start) + CSS.slice(CSS.indexOf(String.fromCharCode(10, 125, 10), start));
+    expect(outside).not.toMatch(/animation|@keyframes|scroll-behavior/);
+    const durations = [...outside.matchAll(/transition: ([^;]*);/g)].flatMap((m) =>
       [...(m[1] ?? "").matchAll(/(\d+(?:\.\d+)?)(m?s)\b/g)].map((d) =>
         d[2] === "s" ? Number(d[1]) * 1000 : Number(d[1]),
       ),
@@ -282,9 +285,10 @@ describe("the look", () => {
       if (path !== "/" && !path.startsWith("/site/")) {
         expect(header.match(/<a /g)?.length).toBe(3);
       }
-      // The link to the status page and the UTC note sit in the footer of every page.
+      // The UTC note sits in the footer of every page, and the link to the status page in every footer but its own.
       const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
-      expect(footer).toContain('<a href="/status">Collection status</a>');
+      if (path === "/status") expect(footer).not.toContain('href="/status"');
+      else expect(footer).toContain('<a href="/status">Collection status</a>');
       expect(footer).toContain(UTC_NOTE);
       expect(body).not.toMatch(/ style=|<style/);
     }
@@ -449,20 +453,44 @@ describe("the token style sheet", () => {
     expect(blocks(CSS, ".presets a[aria-current] {")).toContain("box-shadow");
   });
 
-  test("R146: transitions touch only background or opacity within 120 ms, none under reduced motion", () => {
-    expect(CSS).not.toMatch(/animation|@keyframes|scroll-behavior|transition-property/);
-    const transitions = [...CSS.matchAll(/transition: ([^;]*);/g)]
-      .map((m) => m[1] ?? "")
-      .filter((value) => value !== "none !important");
-    expect(transitions.length).toBeGreaterThan(0);
-    for (const value of transitions) {
-      for (const part of value.split(",")) {
-        const [property, time] = part.trim().split(/\s+/);
-        expect(["background", "background-color", "opacity"]).toContain(property ?? "");
-        expect(time).toMatch(/^\d+ms$/);
-        expect(Number.parseInt(time ?? "", 10)).toBeLessThanOrEqual(120);
+  test("R146: motion is short, on transform, opacity or a clip, inside the no-preference query, never looping", () => {
+    const start = CSS.indexOf("@media (prefers-reduced-motion: no-preference) {");
+    expect(start).toBeGreaterThan(-1);
+    const end = CSS.indexOf(String.fromCharCode(10, 125, 10), start);
+    const motion = CSS.slice(start, end);
+    const outside = CSS.slice(0, start) + CSS.slice(end);
+    // No animation, keyframe or scroll behaviour outside the one query.
+    expect(outside).not.toMatch(/animation|@keyframes|scroll-behavior|transition-property/);
+    expect(motion).not.toMatch(/infinite|animation-iteration-count/);
+    // Keyframes touch only opacity, transform and clip-path: nothing that moves the layout.
+    const frames = [...motion.matchAll(/@keyframes [\w-]+ \{ (.*?) \}$/gm)].map((m) => m[1] ?? "");
+    expect(frames.length).toBeGreaterThan(0);
+    for (const frame of frames) {
+      for (const m of frame.matchAll(/([a-z-]+): /g))
+        expect(["opacity", "transform", "clip-path"]).toContain(m[1] ?? "");
+    }
+    // Every animation and transition is 120 to 400 ms with ease-out.
+    for (const m of CSS.matchAll(/(?:animation|transition): ([^;]*);/g)) {
+      const value = m[1] ?? "";
+      if (value === "none !important") continue;
+      for (const part of value.split(/,(?![^(]*\))/)) {
+        if (motion.includes(part)) expect(part).toContain("ease-out");
+        const time = /\s(\d+)ms/.exec(part);
+        expect(Number.parseInt(time?.[1] ?? "0", 10)).toBeGreaterThanOrEqual(120);
+        expect(Number.parseInt(time?.[1] ?? "0", 10)).toBeLessThanOrEqual(400);
       }
     }
+    // A transition changes only a colour or an opacity, and a hover answers within 120 ms.
+    for (const m of CSS.matchAll(/transition: ([^;]*);/g))
+      for (const part of (m[1] ?? "").split(",")) {
+        const property = part.trim().split(/\s+/)[0] ?? "";
+        const time = /\s(\d+)ms/.exec(part);
+        if (time !== null) expect(Number.parseInt(time[1] ?? "0", 10)).toBeLessThanOrEqual(120);
+        if (property !== "none")
+          expect(["background", "background-color", "border-bottom-color", "opacity"]).toContain(
+            property,
+          );
+      }
     expect(CSS).toMatch(
       /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after { transition: none !important; }/,
     );

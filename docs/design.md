@@ -75,7 +75,7 @@ board's values, some of them below 3:1 against the card, as amended by I6.
 | warnline | `#e8c48f` | `#5a4220` | banner border                                       |
 | seg      | `#e9ebef` | `#1e242d` | segmented control track                             |
 | segon    | `#ffffff` | `#2a313c` | the selected segment                                |
-| hover    | `#f7f8fa` | `#1a2029` | row and control hover                               |
+| hover    | `#edf0f5` | `#222a35` | row and control hover                               |
 | previous | `#8c94a1` | `#6c7584` | the preceding range (dashed)                        |
 | share1   | `#c26a00` | `#f2b33d` | largest share of a split bar                        |
 | share2   | `#d9913a` | `#c48a2a` | second share                                        |
@@ -106,8 +106,11 @@ never the only key.
 - Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
   10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
   of a segmented control (R145).
-- A transition changes only background or opacity, within 120 ms; under
-  `prefers-reduced-motion: reduce` there is none (R146). Nothing else moves.
+- Motion is short and only on arrival or a state change (R146): a hover is a background change
+  within 120 ms; an entrance (cards, bars, sparklines, share bars, a chart line, an opened
+  disclosure) is 120 to 400 ms, ease-out, on transform, opacity or a clip, and never on a
+  property that moves the layout. Nothing loops. Under `prefers-reduced-motion: reduce` there is
+  none.
 - A link or control is at least 36 px tall from 700 px wide and at least 44 px below (R147). A row
   is at least 44 px tall with a `row` divider.
 
@@ -334,3 +337,13 @@ inline in the header in the `accent` token.
   are amber daily bars from 700 px, none below. Type 12 to 24 px at 400/600; 14 px cards, 10 px
   controls, one shadow; fades up to 120 ms. Counts in full to 9,999,999; a CSV per tab. The mark
   is a tower with a band, lantern, pointed roof and a beam to each side.
+- 2026-12-06: amends the Final frames after a layout review. A row that lights up on hover carries
+  8 px of inline padding and sits 8 px outside the text column, so the highlight is a 6 px pill
+  inside the card and the text stays on the card's edge; `hover` is clearer on `card`
+  (`#edf0f5` light, `#222a35` dark). The two header rows of a site page are 8 px apart. The
+  footer follows the content (32 px under it) and keeps to the column of its page. Below 700 px
+  the Pages tab's filter and order control are full width and the rank column is left out.
+- 2026-12-06: amends "motion that carries no figure". Motion is allowed only as short entrance and
+  state transitions (120 to 400 ms, ease-out) on transform, opacity or a clip, off under reduced
+  motion, never looping and never on a layout property; it is CSS only, so I3 holds. The `All`
+  links are a real 44 px box with a negative block margin, no overlay.
