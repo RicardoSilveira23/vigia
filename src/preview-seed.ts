@@ -12,6 +12,7 @@ import {
   dayIso,
   type HourlyRow,
   hourIso,
+  type RunLogEntry,
   type SecurityRuleRow,
   type Store,
   type WatchedDayRow,
@@ -542,8 +543,9 @@ function seedSite(
   to: number,
   hourlyTo: number,
   scale: number,
+  days: number,
 ): Map<string, DaySums> {
-  const start = to - p.days * DAY_MS;
+  const start = to - Math.min(p.days, days) * DAY_MS;
   const gapFrom = p.gap === null ? 0 : to - p.gap.hoursBeforeToday * HOUR_MS;
   const gapTo = p.gap === null ? 0 : gapFrom + p.gap.hours * HOUR_MS;
   const hourly: HourlyRow[] = [];
@@ -829,14 +831,15 @@ const FAILED_RUNS = new Map<number, { dataset: string | null; reason: string }>(
  * Seeds `store` as of `now`: hourly rows up to the last whole hour, whole days up to today, and a
  * run log of twelve hourly runs of every dataset. The result depends only on `now`'s hour: the
  * run log is stamped with the start of it. `scale` (a whole number) multiplies the counts and
- * nothing else: the sites, the gaps and the late-starting site stay as they are.
+ * nothing else: the sites, the gaps and the late-starting site stay as they are. `days` (a whole
+ * number, at least 1) cuts the history short, for tests that need only the last weeks.
  */
-export function seedPreview(store: Store, now: Date, scale = 1): void {
+export function seedPreview(store: Store, now: Date, scale = 1, days = PREVIEW_DAYS): void {
   const to = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
   const hourlyTo = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
   const perDay = new Map<string, DaySums>();
   for (const profile of PROFILES) {
-    for (const [day, sum] of seedSite(store, profile, to, hourlyTo, scale)) {
+    for (const [day, sum] of seedSite(store, profile, to, hourlyTo, scale, days)) {
       const zone = perDay.get(day) ?? {
         requests: 0,
         pageViews: 0,
@@ -868,13 +871,14 @@ export function seedPreview(store: Store, now: Date, scale = 1): void {
   const note = `new.example.com: unavailable (the plan does not provide it)`;
   // Twelve hourly runs, oldest first, so the status page has a history: one dataset that
   // failed once and one run that failed whole, each retried by the next run.
+  const runs: RunLogEntry[] = [];
   for (let back = RUN_HISTORY_HOURS; back >= 0; back--) {
     const stamp = new Date(hourlyTo - back * HOUR_MS).toISOString();
     for (const dataset of DATASETS) {
       const failed = FAILED_RUNS.get(back);
       const hit =
         failed !== undefined && (failed.dataset === null || failed.dataset === dataset.name);
-      store.logRun({
+      runs.push({
         dataset: dataset.name,
         startedAt: stamp,
         endedAt: stamp,
@@ -883,4 +887,5 @@ export function seedPreview(store: Store, now: Date, scale = 1): void {
       });
     }
   }
+  store.logRuns(runs);
 }

@@ -1,21 +1,25 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { FakeClock } from "../collection/fakes";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { FakeClock } from "../collection/fakes";
 import { PREVIEW_SITES, PREVIEW_WATCHED, seedPreview } from "../preview-seed";
 import { CSS } from "./assets";
 import { type Fixture, fixture, request } from "./test-support";
 
 let fx: Fixture;
-beforeEach(() => {
+// One seed for the whole file, of 61 days: the 30-day range and the one before it in full, and
+// enough months for the 12-month files to have figures to check. Seeding is the slow part, and
+// every test here only reads.
+// A test that needs another time brings its own clock and leaves the shared one alone.
+beforeAll(() => {
   fx = fixture();
-  seedPreview(fx.store, fx.clock.now());
+  seedPreview(fx.store, fx.clock.now(), 1, 61);
 });
-afterEach(() => fx.close());
+afterAll(() => fx.close());
 
-async function csv(site: string, query: string): Promise<string> {
+async function csv(site: string, query: string, clock: FakeClock = fx.clock): Promise<string> {
   const handler = fx.handler({
     sites: PREVIEW_SITES,
     watchedPaths: PREVIEW_WATCHED,
-    clock: fx.clock satisfies FakeClock,
+    clock,
   });
   const response = handler(request(`/site/${site}?${query}&format=csv`));
   expect(response.status).toBe(200);
@@ -23,11 +27,12 @@ async function csv(site: string, query: string): Promise<string> {
 }
 
 describe("figures", () => {
-  test("R173: no figure cell of any tab's file has float noise: at most 3 decimals", async () => {
-    let figures = 0;
-    for (const site of PREVIEW_SITES) {
-      for (const tab of ["traffic", "pages", "health"]) {
-        for (const range of ["30d", "12m"]) {
+  // One test per site, tab and range, each rendering one to three files, so no test does it all.
+  for (const site of PREVIEW_SITES) {
+    for (const tab of ["traffic", "pages", "health"]) {
+      for (const range of ["30d", "12m"]) {
+        test(`R173: no figure cell of the ${tab} files of ${site} on ${range} has float noise: at most 3 decimals`, async () => {
+          let figures = 0;
           for (const measure of tab === "traffic" ? ["visits", "speed", "notfound"] : ["visits"]) {
             const text = await csv(site, `tab=${tab}&range=${range}&measure=${measure}`);
             for (const line of text.split("\r\n")) {
@@ -38,11 +43,12 @@ describe("figures", () => {
               }
             }
           }
-        }
+          // The traffic files of the busiest site have decimals, so the check above did run.
+          if (site === "example.com" && tab === "traffic") expect(figures).toBeGreaterThan(0);
+        });
       }
     }
-    expect(figures).toBeGreaterThan(0);
-  });
+  }
 
   test("R173: the Health Speed block holds the page's buckets: one row per month on 12 months", async () => {
     const text = await csv("tool.example.com", "tab=health&range=12m");
@@ -67,8 +73,8 @@ function blockOf(text: string, title: string): string[][] {
     .map((l) => l.split(","));
 }
 
-async function page(site: string, query: string): Promise<string> {
-  const handler = fx.handler({ sites: PREVIEW_SITES, watchedPaths: PREVIEW_WATCHED });
+async function page(site: string, query: string, clock: FakeClock = fx.clock): Promise<string> {
+  const handler = fx.handler({ sites: PREVIEW_SITES, watchedPaths: PREVIEW_WATCHED, clock });
   return await handler(request(`/site/${site}?${query}`)).text();
 }
 
@@ -119,9 +125,11 @@ describe("agreement with the page", () => {
 
   test("R173: the bucket that is not over yet is marked partial, as the page says so far", async () => {
     // Half past twelve: today is a bucket that is still running.
-    await fx.clock.sleep(30 * 60_000);
-    const text = await csv("example.com", "range=30d");
-    const body = await page("example.com", "range=30d");
+    const later = new FakeClock();
+    await later.sleep(30 * 60_000);
+    expect(later.now().getTime()).toBe(fx.clock.now().getTime() + 30 * 60_000);
+    const text = await csv("example.com", "range=30d", later);
+    const body = await page("example.com", "range=30d", later);
     expect(body).toContain("so far");
     const rows = blockOf(text, "Visits per day");
     expect(rows[rows.length - 1]?.slice(2, 4)).toEqual(["", "1"]);

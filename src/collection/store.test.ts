@@ -76,6 +76,27 @@ describe("store", () => {
     expect(Buffer.compare(readFileSync(path), before)).toBe(0);
     expect(readdirSync(dir)).toEqual([STORE_FILE]);
   });
+
+  test("R17: runs logged together read back as the same rows in order, and all or none are kept", () => {
+    const store = openStore(dir);
+    try {
+      const at = "2024-01-15T12:00:00.000Z";
+      const runs = [
+        { dataset: "a", startedAt: at, endedAt: at, outcome: "ok" as const, reason: null },
+        { dataset: "b", startedAt: at, endedAt: at, outcome: "failed" as const, reason: "x" },
+      ];
+      store.logRuns([]);
+      expect(store.readRunLog()).toEqual([]);
+      store.logRuns(runs);
+      expect(store.readRunLog()).toEqual(runs);
+      // A run the table refuses takes the runs logged with it along.
+      const refused = { ...runs[0], dataset: null } as unknown as (typeof runs)[number];
+      expect(() => store.logRuns([runs[1] as (typeof runs)[number], refused])).toThrow();
+      expect(store.readRunLog()).toEqual(runs);
+    } finally {
+      store.close();
+    }
+  });
 });
 
 function sourceFiles(): { name: string; text: string }[] {

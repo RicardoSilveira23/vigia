@@ -184,6 +184,8 @@ export interface Store {
   /** Writes the zone series in one transaction (R16); the days in `replace` are replaced first (R12). */
   writeZoneDaily(rows: readonly ZoneDailyRow[], replace: readonly string[]): void;
   logRun(entry: RunLogEntry): void;
+  /** Logs many runs in one transaction, for a history written at once. */
+  logRuns(entries: readonly RunLogEntry[]): void;
   readZoneDaily(): ZoneDailyRow[];
   readWatchedPaths(): WatchedDayRow[];
   readBrowserTotals(): BrowserTotalsRow[];
@@ -784,6 +786,14 @@ export function openStore(dataDir: string, migrations: readonly string[] = MIGRA
     },
   );
 
+  const logMany = db.transaction((entries: readonly RunLogEntry[]) => {
+    // db.run leaves no statement open, so the file is free as soon as the store closes.
+    for (const e of entries)
+      db.run(
+        "INSERT INTO run_log (dataset, started_at, ended_at, outcome, reason) VALUES (?, ?, ?, ?, ?)",
+        [e.dataset, e.startedAt, e.endedAt, e.outcome, e.reason],
+      );
+  });
   const writeZone = db.transaction((rows: readonly ZoneDailyRow[], replace: readonly string[]) => {
     replaceZoneDailyPeriod(db, replace);
     const replaced = new Set(replace);
@@ -948,6 +958,9 @@ export function openStore(dataDir: string, migrations: readonly string[] = MIGRA
         "INSERT INTO run_log (dataset, started_at, ended_at, outcome, reason) VALUES (?, ?, ?, ?, ?)",
         [entry.dataset, entry.startedAt, entry.endedAt, entry.outcome, entry.reason],
       );
+    },
+    logRuns(entries) {
+      logMany(entries);
     },
     readHourly() {
       const rows = db
