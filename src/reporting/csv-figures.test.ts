@@ -1,21 +1,23 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import type { FakeClock } from "../collection/fakes";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { FakeClock } from "../collection/fakes";
 import { PREVIEW_SITES, PREVIEW_WATCHED, seedPreview } from "../preview-seed";
 import { CSS } from "./assets";
 import { type Fixture, fixture, request } from "./test-support";
 
 let fx: Fixture;
-beforeEach(() => {
+// One seed for the whole file: seeding takes most of a second and every test here only reads.
+// A test that needs another time brings its own clock and leaves the shared one alone.
+beforeAll(() => {
   fx = fixture();
   seedPreview(fx.store, fx.clock.now());
 });
-afterEach(() => fx.close());
+afterAll(() => fx.close());
 
-async function csv(site: string, query: string): Promise<string> {
+async function csv(site: string, query: string, clock: FakeClock = fx.clock): Promise<string> {
   const handler = fx.handler({
     sites: PREVIEW_SITES,
     watchedPaths: PREVIEW_WATCHED,
-    clock: fx.clock satisfies FakeClock,
+    clock,
   });
   const response = handler(request(`/site/${site}?${query}&format=csv`));
   expect(response.status).toBe(200);
@@ -67,8 +69,8 @@ function blockOf(text: string, title: string): string[][] {
     .map((l) => l.split(","));
 }
 
-async function page(site: string, query: string): Promise<string> {
-  const handler = fx.handler({ sites: PREVIEW_SITES, watchedPaths: PREVIEW_WATCHED });
+async function page(site: string, query: string, clock: FakeClock = fx.clock): Promise<string> {
+  const handler = fx.handler({ sites: PREVIEW_SITES, watchedPaths: PREVIEW_WATCHED, clock });
   return await handler(request(`/site/${site}?${query}`)).text();
 }
 
@@ -119,9 +121,10 @@ describe("agreement with the page", () => {
 
   test("R173: the bucket that is not over yet is marked partial, as the page says so far", async () => {
     // Half past twelve: today is a bucket that is still running.
-    await fx.clock.sleep(30 * 60_000);
-    const text = await csv("example.com", "range=30d");
-    const body = await page("example.com", "range=30d");
+    const later = new FakeClock();
+    await later.sleep(30 * 60_000);
+    const text = await csv("example.com", "range=30d", later);
+    const body = await page("example.com", "range=30d", later);
     expect(body).toContain("so far");
     const rows = blockOf(text, "Visits per day");
     expect(rows[rows.length - 1]?.slice(2, 4)).toEqual(["", "1"]);
