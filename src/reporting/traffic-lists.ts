@@ -232,7 +232,7 @@ const LISTS: readonly {
 
 /** The share bar's width class: the share of the top row, in steps of 5%. */
 function widthClass(figure: number | null, largest: number): string {
-  const pct = figure === null || largest <= 0 ? 0 : (figure / largest) * 100;
+  const pct = figure === null || largest <= 0 ? 0 : Math.min(100, (figure / largest) * 100);
   return `pw${Math.round(pct / 5) * 5}`;
 }
 
@@ -270,19 +270,27 @@ ${head(list.title, plain("pageViews").toLowerCase(), null)}<p class="note">${not
     const pct = (figure / total) * 100;
     return pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`;
   };
-  const shareRow = (name: string, figure: number | null, rest: boolean) =>
-    html`<div class="share-row${rest ? " share-rest" : ""}"><span class="share-name"><i class="${widthClass(figure, largest)}"></i><span class="trunc">${name}</span></span><span class="c-views">${figureText(figure, days.sampled, partial)}</span><span class="c-share">${share(figure)}</span></div>
+  // R108: "other" is no single value, so it has its share as text and no bar.
+  const shareRow = (name: string, figure: number | null, rest: boolean, bar = true) =>
+    html`<div class="share-row${rest ? " share-rest" : ""}"><span class="share-name">${bar ? html`<i class="${widthClass(figure, largest)}"></i>` : null}<span class="trunc">${name}</span></span><span class="c-views">${figureText(figure, days.sampled, partial)}</span><span class="c-share">${share(figure)}</span></div>
 `;
   const all = [
     ...result.rows.map((r) => ({
       name: displayValue(list.id, r.value, site),
       figure: figureOf(r.edge, r.browser),
+      bar: true,
     })),
     ...(result.other === null
       ? []
-      : [{ name: "other", figure: figureOf(result.other.edge, result.other.browser) }]),
+      : [
+          {
+            name: "other",
+            figure: figureOf(result.other.edge, result.other.browser),
+            bar: false,
+          },
+        ]),
   ];
-  const rows = all.map((r, i) => shareRow(r.name, r.figure, i >= SHOWN_ROWS));
+  const rows = all.map((r, i) => shareRow(r.name, r.figure, i >= SHOWN_ROWS, r.bar));
   const rest = all.length - SHOWN_ROWS;
   const toggle = `more-${list.id}`;
   return {

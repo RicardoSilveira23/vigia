@@ -514,7 +514,7 @@ describe("ranked lists", () => {
       { label: "a.example.org", bar: "pw100", share: "55%" },
       { label: "b.example.org", bar: "pw50", share: "27%" },
       { label: "c.example.org", bar: "pw15", share: "9%" },
-      { label: "other", bar: "pw15", share: "9%" },
+      { label: "other", bar: null, share: "9%" },
     ]);
   });
 

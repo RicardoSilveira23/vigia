@@ -19,7 +19,7 @@ describe("rows and layout", () => {
     expect(shared).toContain("margin-inline: calc(-1 * var(--pad, 16px))");
     expect(shared).toContain("padding-inline: var(--pad, 16px)");
     expect(rule(".card")).toContain("--pad: 16px; padding: 12px var(--pad)");
-    expect(rule(".card:has(.site-row, .change-row, .top-row, .page-row)")).toContain(
+    expect(rule(".card:has(.site-row, .change-row, .top-row, .page-row, .more-row)")).toContain(
       "overflow: clip",
     );
     // Every card that widens its padding widens --pad with it, so rows still meet both edges.
@@ -67,7 +67,6 @@ describe("rows and layout", () => {
 
   test("R155: a two-line row keeps 6 px above and below, so its lines do not touch the dividers", () => {
     expect(rule(".change-row")).toContain("padding: 6px 0");
-    expect(rule(".hl-row:has(> .hl-stack)")).toContain("padding-block: 6px");
   });
 
   test("R121: the path view sits close under the dates and its title starts on the first line of the figures", () => {
@@ -112,7 +111,7 @@ describe("rows and layout", () => {
     expect(rule(".hl-pair")).toContain("align-items: stretch");
     expect(rule(".list-pair, .share-pair")).toContain("align-items: stretch");
     expect(CSS).toContain(
-      ".list-pair > .card, .share-pair > .card, .hl-pair > .card { align-content: start; }",
+      ".list-pair > .card, .share-pair > .card, .hl-pair > * { align-content: start; }",
     );
   });
 

@@ -165,6 +165,8 @@ describe("the served Health tab", () => {
     expect(body).not.toMatch(/<script(?![^>]* src=)/);
     expect(section(body, "blocked")).toContain(`Rule ${ESCAPED}`);
     expect(list(body, "Who is asking")).toContain(`Agent ${ESCAPED}`);
+    // R166: the whole agent is the row's tooltip, escaped like its text.
+    expect(list(body, "Who is asking")).toContain(`title="Agent ${ESCAPED}">Agent ${ESCAPED}<`);
     expect(list(body, "Paths not found")).toContain(`/x${ESCAPED}`);
     expect(list(body, "Paths with server errors")).toContain(`/y${ESCAPED}`);
   });
@@ -263,6 +265,7 @@ describe("the served Health tab", () => {
     ]);
     const watched = section(body, "watched");
     expect(watched).not.toContain("Feed ");
+    expect(watched).toContain(`>/x${ESCAPED}<`);
     expect(watched).toContain(`title="/x${ESCAPED}"`);
     expect(body).not.toMatch(/<script(?![^>]* src=)/);
   });

@@ -213,8 +213,6 @@ thead th + th { text-align: right; }
 thead th { background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: 600; }
 /* R111: a head or a figure breaks between words only, never inside one. */
 th, td { overflow-wrap: normal; word-break: keep-all; }
-.rank-bar { display: block; width: 100%; height: 4px; margin-top: 4px; }
-.rank-bar rect { fill: var(--bar); }
 
 .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; min-height: 24px; margin: 8px 0 4px; padding: 0; color: var(--muted); font-size: 13px; list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: 8px; }
@@ -301,7 +299,7 @@ a.top-row:hover { background: var(--hover); }
 .card:has(> .top-row) > :not(.top-row), .card:has(> .share-row) > :not(.share-row) { grid-column: 1 / -1; }
 /* Cards side by side share one height, so an open list never leaves a hole beside it; their rows keep to the top. */
 .list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: stretch; gap: 16px; }
-.list-pair > .card, .share-pair > .card, .hl-pair > .card { align-content: start; }
+.list-pair > .card, .share-pair > .card, .hl-pair > * { align-content: start; }
 .list-card { position: relative; }
 .share-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 8px; min-height: 40px; }
 .share-name { position: relative; display: block; min-width: 0; }
@@ -503,9 +501,6 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .plot > svg { touch-action: pan-y; }
 .guide { stroke: var(--text); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 /* R86: the field and the empty row are made by the script; the status is read aloud, not seen. */
-.filter { display: flex; flex-direction: column; gap: 4px; margin: 8px 0; color: var(--muted); font-size: 13px; }
-.filter-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.no-match td { color: var(--muted); text-align: left; }
 .chart-card .legend { min-height: 48px; }
 .chart-card summary { display: flex; align-items: center; min-height: var(--target); margin-inline: -12px; padding-inline: 12px; border-radius: 8px; cursor: pointer; }
 .chart-card summary:hover { background: var(--hover); }
@@ -582,11 +577,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(88px, auto)); }
 .hl-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); }
 .hl-row > .hl-num { font-weight: 600; text-align: right; }
-.hl-stack { display: flex; flex-direction: column; min-width: 0; }
-.hl-row:has(> .hl-stack) { padding-block: 6px; }
 .hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 13px; }
-/* A long user agent or path wraps anywhere, so the part that tells two apart stays visible. */
 /* A user agent is one line across the card, cut at its end with the whole text as its tooltip; a phone wraps it. */
 .hl-trunc.hl-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-wrow > span:not(:first-child) { text-align: right; white-space: nowrap; }
@@ -691,7 +683,6 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .site-header { padding-top: 8px; }
   .overview-header { padding-top: 8px; padding-bottom: 8px; }
   input { width: auto; }
-  .filter { flex-direction: row; align-items: center; gap: 8px; }
 }
 @media (min-width: 1000px) {
   svg.spark[role="img"] { width: 120px; }
@@ -744,7 +735,7 @@ a.page-row:hover { background: var(--hover); }
 .pages.filtering .more-row { display: none; }
 /* A row runs the card's full width, its divider and hover edge to edge; its text keeps the card's padding, and the card clips the last row to its rounded corners. */
 .site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: calc(-1 * var(--pad, 16px)); padding-inline: var(--pad, 16px); }
-.card:has(.site-row, .change-row, .top-row, .page-row) { overflow: clip; }
+.card:has(.site-row, .change-row, .top-row, .page-row, .more-row) { overflow: clip; }
 a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible { outline-offset: -2px; }
 .no-match { margin: 0; padding: 12px 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
@@ -966,7 +957,6 @@ const setup = () => {
       event.preventDefault();
     });
   }
-
 
   for (const card of document.querySelectorAll("[data-pages]")) {
     const tools = card.closest("section").querySelector(".page-tools");
