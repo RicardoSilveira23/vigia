@@ -390,7 +390,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .plot { grid-column: 2; grid-row: 1; position: relative; min-width: 0; }
 .x-axis { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
 .y-axis span, .x-axis span, .threshold-label { color: var(--muted); font-size: 12px; line-height: 16px; }
-.y-axis span { white-space: nowrap; }
+.y-axis span { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .x-axis > span:nth-child(2) { text-align: center; }
 .x-axis .tick-date, .x-axis .tick-time { display: block; white-space: nowrap; }
 .x-axis > span:nth-child(3) { text-align: right; }
