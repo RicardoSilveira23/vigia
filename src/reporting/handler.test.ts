@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATASETS } from "../collection";
 import { HOUR_MS } from "../collection/window";
+import { CSS } from "./assets";
 import { escapeHtml } from "./escape";
 import { UTC_NOTE } from "./layout";
 import { GAP_SOURCES, type ReportingStore } from "./read-store";
@@ -93,7 +94,7 @@ describe("status page", () => {
       `Last copy from Cloudflare at ${stamp("2024-01-15T12:00Z", "12:00 UTC")}, the next at ${stamp("2024-01-15T13:00Z", "13:00 UTC")}.`,
     );
     expect(body).toMatch(
-      /<header class="status-header">\s*<a [^>]*href="\/"[^>]*>.*Vigia.*?<\/a>\s*<span class="where">Collection status<\/span>/s,
+      /<header class="overview-header status-header">\s*<a [^>]*href="\/"[^>]*>.*Vigia.*?<\/a>\s*<span class="where">Collection status<\/span>/s,
     );
   });
 
@@ -153,7 +154,7 @@ describe("status page", () => {
     const body = await status();
     expect(body).toContain("<details>");
     expect(body).toContain("<b>2 kinds of data, all up to date, no gaps</b>");
-    expect(body).toContain('<span class="more">Show each</span>');
+    expect(body).toContain('<span class="more">Show each<svg class="chev"');
     expect(body).toContain(
       `<li><span class="name">Visits, page views, requests, data served</span><span class="grain quiet">Hourly</span><span class="when quiet">${stamp("2024-01-15T12:00Z", "12:00 UTC")}</span></li>`,
     );
@@ -366,6 +367,57 @@ describe("status page", () => {
     expect(body).toContain("Collecting normally</h1>");
     expect(body).toContain("<b>4 kinds of data, all up to date, no gaps</b>");
     expect(body).toContain('<span class="name">Referrers</span>');
+  });
+
+  test("R235: the notices use the board's warning banner, not a link, with the title and the sentence in one body", async () => {
+    fx.run({ dataset: "hourly_totals" });
+    fx.run({ dataset: "zone_daily", outcome: "failed", reason: "limits discovery: rate limited" });
+    const body = await status(["hourly_totals", "daily_paths", "zone_daily"]);
+    const notice = /<section class="banner warn notice">[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
+    expect(notice).toMatch(/^<section class="banner warn notice"><svg class="state warn"/);
+    expect(notice).toContain(
+      '<div class="notice-body"><span class="notice-title">Not up to date</span>',
+    );
+    expect(notice).toContain("<p>Pages: not collected yet.</p>");
+    expect(body).not.toContain('class="card notice"');
+    expect(body).not.toMatch(/<a [^>]*class="banner/);
+    expect(CSS).toContain(".banner { display: flex;");
+    expect(CSS).toContain(".look-title, .notice-title { font-weight: 600; }");
+  });
+
+  test("R235: the up-to-date fold is a details whose summary is the shared more-row with a chevron", async () => {
+    runAll(KINDS);
+    const body = await status();
+    expect(body).toMatch(
+      /<details>\s*<summary class="more-row"><svg class="state good"[^>]*>.*?<\/svg><b>[^<]*<\/b><span class="more">Show each<svg class="chev" viewBox="0 0 10 10"[^>]*><path d="M2 3.5l3 3 3-3"\/><\/svg><\/span><\/summary>/s,
+    );
+    expect(CSS).toContain("details[open] > summary .chev { rotate: 180deg; }");
+    expect(CSS).not.toContain(".status summary .more { color: var(--muted); text-decoration");
+  });
+
+  test("R235: the status page keeps the board's column and header: no 880 px rules", async () => {
+    expect(CSS).not.toContain("880px");
+    expect(CSS).not.toContain("main:has(> .status)");
+    expect(CSS).not.toContain("body:has(> main > .status) > footer");
+    const body = await status();
+    expect(body).toContain('<header class="overview-header status-header">');
+    expect(body).toMatch(
+      /<span class="where">Collection status<\/span>\s*<a class="btn theme to-dark"/,
+    );
+    expect(body).toContain('<a class="btn theme to-light"');
+    expect(body).not.toContain("switcher");
+    expect(body).not.toContain("range-control");
+  });
+
+  test("R235: a header without the range control keeps the overview's height, the facts sit two by two on a phone, and a notice is not drawn as a link", () => {
+    expect(CSS).toContain(".overview-header { min-height: 59px;");
+    expect(CSS).toContain(
+      "@media (max-width: 699px) { .status dl.facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }",
+    );
+    expect(CSS).toContain("a.banner:hover {");
+    expect(CSS).not.toMatch(/^\.banner:hover/m);
+    expect(CSS).toContain(".status summary { align-items: flex-start;");
+    expect(CSS).toContain(".status details[open] > summary .chev");
   });
 
   test("R129: no notice when nothing is unavailable", async () => {

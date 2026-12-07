@@ -230,10 +230,10 @@ section .card-head p { margin: 0; color: var(--muted); font-size: 13px; }
 .looks { margin: 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: 8px; }
 .banner { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: var(--target); padding: 12px 16px; background: var(--warnbg); border: 1px solid var(--warnline); border-radius: 14px; text-decoration: none; }
-.banner:hover { border-color: var(--warn); }
+a.banner:hover { border-color: var(--warn); }
 .banner .state { display: inline-block; flex: none; width: 8px; height: 8px; margin-top: 6px; }
 .look-body { flex: 1 1 0; min-width: 0; }
-.look-title { font-weight: 600; }
+.look-title, .notice-title { font-weight: 600; }
 .look-title::after { content: ":"; }
 .look-site::after { content: ", "; }
 .look-title { margin-right: 4px; }
@@ -683,7 +683,8 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
   .change-row .c-path .trunc, .change-row .c-site, .change-row .c-views, .change-row .c-change { grid-area: auto; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .site-header { padding-top: 8px; }
-  .overview-header { padding-top: 8px; padding-bottom: 8px; }
+  /* A header without the range control (status, error pages) keeps the overview's height: the control, 42 px, with its padding and line. */
+  .overview-header { min-height: 59px; padding-top: 8px; padding-bottom: 8px; }
   input { width: auto; }
 }
 @media (min-width: 1000px) {
@@ -781,35 +782,39 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   .card.pages { grid-template-columns: 28px minmax(0, 1fr) 96px minmax(80px, auto) minmax(52px, auto) minmax(64px, auto); }
   .page-row .c-series, .page-row .c-share { display: block; }
 }
-/* The collection status page: one column of cards, 880 px wide, each fact and row on the same grid as the board. */
-body > header.status-header { --edge: max(20px, calc((100% - 880px) / 2 + 20px)); display: flex; align-items: center; gap: 12px; }
+/* The collection status page: one column of cards in the board's column, each fact and row on the same grid as the board. */
 .status-header .where { color: var(--muted); }
-main:has(> .status) { max-width: 880px; padding: 20px 20px 40px; }
-/* The footer keeps to the column of the page it ends: the status page is narrower than the board. */
-body:has(> main > .status) > footer { max-width: 880px; padding-right: 20px; padding-left: 20px; }
 .status { display: flex; flex-direction: column; gap: 16px; }
 .status-lead { display: flex; flex-direction: column; gap: 2px; }
 .status-lead h1 { display: flex; align-items: center; gap: 10px; }
 .status-lead h1 .state { width: 12px; height: 12px; }
 .status-lead p, .status .meta { margin: 0; color: var(--muted); }
 .status .card { --pad: 20px; padding: 16px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
-.status .card.notice { display: flex; flex-direction: column; gap: 4px; background: var(--warnbg); border-color: var(--warnline); }
-.status .notice .head { display: flex; align-items: center; gap: 8px; font-weight: 600; }
-.status .notice .head .state { width: 8px; height: 8px; }
-.status .notice p { margin: 0; }
+.status .notice-body { flex: 1 1 0; min-width: 0; }
+/* Below 700 px the facts sit two by two, as the overview's figures do. */
+@media (max-width: 699px) { .status dl.facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* A notice has a title line and a sentence under it: the dot keeps to the title line at every width. */
+.status .banner.notice { align-items: flex-start; }
+.status .banner.notice .state { margin-top: 6px; }
+.status .notice-title, .status .notice p { display: block; margin: 0; }
 .status .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 12px; margin: 0; font-size: 14px; }
 .status .facts > div { display: flex; flex-direction: column; gap: 2px; }
 .status .facts dt { margin: 0; color: var(--muted); font-size: 13px; }
 .status .facts dd { margin: 0; }
 .status .facts .big { font-size: 20px; font-weight: 600; }
 .status .facts .note { color: var(--muted); }
-.status summary { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 36px; list-style: none; cursor: pointer; }
+.status .card:has(> details) { padding-block: 0; }
+/* The title may wrap on a phone: the row keeps its padding, the dot and "Show each" keep to the first line. */
+.status summary { align-items: flex-start; gap: 10px; padding-block: 12px; list-style: none; border-top: 0; color: var(--text); }
+.status summary > .state { margin-top: 6px; }
 .status summary::-webkit-details-marker { display: none; }
-.status summary .more { color: var(--muted); text-decoration: underline; }
+.status summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.status summary .more { display: inline-flex; flex: none; align-items: center; margin-left: auto; color: var(--muted); white-space: nowrap; }
+.status details[open] > summary .chev { rotate: 180deg; }
 .status .card h2 { padding-bottom: 8px; }
 .status .card.tight { padding-bottom: 4px; }
 .status .rows { margin: 0; padding: 0; list-style: none; }
-.status details .rows { padding-top: 8px; }
+.status details .rows { padding-bottom: 4px; }
 .status .rows li { display: grid; align-items: center; gap: 4px 12px; min-height: 44px; padding: 8px 0; border-top: 1px solid var(--row); }
 .status .rows .quiet { color: var(--muted); }
 .status .kinds li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "grain last"; }
