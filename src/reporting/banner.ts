@@ -18,19 +18,25 @@ export interface Banner {
 }
 
 /**
+ * The check as a banner words it: "name, share", or its own sentence, first letter in lower case.
+ * With `inline` a colon inside the sentence becomes a comma, for a sentence that already has one (R264).
+ */
+export function bannerSaid(check: Check, count: string | null, inline = false): SafeHtml {
+  const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  if (count !== null) return html`${lower(check.label)}, ${count}`;
+  if (check.bannerMarkup !== undefined) return check.bannerMarkup;
+  const own = lower(check.sentence);
+  return html`${inline ? own.replace(": ", ", ") : own}`;
+}
+
+/**
  * R153: the shape, the title ("Needs a look" on the overview, the state's word on a site page), the
  * site (on the overview) with the check and its share or sentence, and "Open". Below 700 px it is
  * one line: the open mark goes and the title takes a colon.
  */
 export function renderBanner(banner: Banner): SafeHtml {
   const { check, state, count, href, site, title } = banner;
-  const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-  // A check with a share reads "name, share"; one without reads as its own sentence.
-  // Its banner markup (a date kept in its time element), else the plain sentence, first letter lower-cased.
-  const said =
-    count !== null
-      ? html`${lower(check.label)}, ${count}`
-      : (check.bannerMarkup ?? html`${lower(check.sentence)}`);
+  const said = bannerSaid(check, count);
   const where = site === undefined ? null : html`<span class="look-site">${site}</span>`;
   return html`<a class="banner ${state}" href="${href}#check-${check.id}">${renderStateShape(state, check.word)}<span class="look-body"><span class="look-title">${title ?? check.word}</span><span class="look-text">${where}${said}</span></span><span class="look-open">Open →</span></a>
 `;
