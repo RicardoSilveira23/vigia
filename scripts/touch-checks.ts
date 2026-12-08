@@ -88,7 +88,7 @@ export const STYLE_ROLES = [
 
 /**
  * The cards the one card rule does not describe, with the reason. A card with no title keeps its own
- * markup (docs/design.md, Parts > Card), so these are left out of every role of the cards.
+ * markup (the look doc, Parts > Card), so these are left out of every role of the cards.
  */
 export const CARD_EXCEPTIONS: { selector: string; why: string }[] = [
   {
@@ -323,7 +323,7 @@ export function contrastFailures(samples: TextSample[]): string[] {
   return found;
 }
 
-/** The type sizes and weights of docs/design.md (R144). */
+/** The type sizes and weights of the look doc (R144). */
 export const TYPE_SIZES = [12, 13, 14, 16, 20, 24];
 export const TYPE_WEIGHTS = [400, 600];
 
@@ -395,7 +395,7 @@ export function overlap(a: Box, b: Box): boolean {
   );
 }
 
-/** What is wrong in the layout (R155, R244, R245 and the figures of docs/design.md "9,999,999"), one line each. */
+/** What is wrong in the layout (R155, R244, R245 and the figures of the look doc "9,999,999"), one line each. */
 export function layoutFailures(records: LayoutRecord[]): string[] {
   const found: string[] = [];
   const columns = new Map<string, { item: string; right: number }[]>();
@@ -473,7 +473,7 @@ export type StyleCheck = Where &
     | { kind: "equal"; item: string; what: string; values: number[] }
   );
 
-/** The corner radii of docs/design.md (R145): square, the mark's 2, the inner 8, the control's 10, the card's 14, and a circle. */
+/** The corner radii of the look doc (R145): square, the mark's 2, the inner 8, the control's 10, the card's 14, and a circle. */
 export const RADII = ["0px", "2px", "8px", "10px", "14px", "50%"];
 const ROLE_RADIUS = {
   card: "14px 14px 14px 14px",

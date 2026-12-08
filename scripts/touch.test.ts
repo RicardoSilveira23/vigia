@@ -294,7 +294,7 @@ describe("what the page shows: colour, type and targets", () => {
       where: "light 375 /",
       item: "p",
       text: "Visits",
-      // The muted token on the card token, from docs/design.md.
+      // The muted token on the card token, from the look doc.
       color: "rgb(91, 100, 115)",
       layers: ["rgb(255, 255, 255)"],
       opacity: 1,
@@ -482,7 +482,7 @@ describe("what the page shows: layout and styles", () => {
     ).toHaveLength(1);
   });
 
-  test("R243: a colour, a value, a minimum and a pair of equal sizes are compared with what the design says", () => {
+  test("R243: a colour, a value, a minimum and a pair of equal sizes are compared with what the look doc says", () => {
     expect(
       styleFailures([
         {

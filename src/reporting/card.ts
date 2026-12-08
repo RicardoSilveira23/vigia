@@ -1,5 +1,5 @@
 // The one card part: every card with a title on every page is built by `card`, and every card
-// is styled by the one `.card` rule of the style sheet (docs/design.md, Parts > Card).
+// is styled by the one `.card` rule of the style sheet (the look doc, Parts > Card).
 
 import { html, type SafeHtml } from "./escape";
 import { formatNumber, INCOMPLETE_MARK, NO_DATA } from "./series";

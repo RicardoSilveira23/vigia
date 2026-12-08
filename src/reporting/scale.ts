@@ -1,5 +1,5 @@
 // The one chart scale: the top of the value axis of every chart, row trend and sparkline.
-// A plain function, no I/O (docs/design.md, Parts > Row trend).
+// A plain function, no I/O (the look doc, Parts > Row trend).
 
 /** R103: the value axis has four equal steps, one per grid line. */
 export const AXIS_STEPS = 4;

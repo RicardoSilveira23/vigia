@@ -126,7 +126,7 @@ const COLLECT = `((exceptions, rowSelector) => {
   for (const card of document.querySelectorAll(".card")) {
     if (!left(card)) continue;
     style("cards", card, ["paddingTop", "paddingLeft", "paddingRight", "borderTopWidth", "borderTopLeftRadius"]);
-    // A card a list ends has no bottom padding: the list runs to the edge (docs/design.md, Parts > Card).
+    // A card a list ends has no bottom padding: the list runs to the edge (the look doc, Parts > Card).
     add("cards", card.classList.contains("rows-end") ? "padding-bottom of a card a list ends" : "padding-bottom", getComputedStyle(card).paddingBottom, card);
     const next = card.nextElementSibling;
     if (next && next.matches(".card")) {
@@ -644,7 +644,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R243",
-    what: "units, state marks, the mark, measures, figures, card heads, the All link, the site header and paired cards are set as the design says (R152, R157, R162, R166, R244)",
+    what: "units, state marks, the mark, measures, figures, card heads, the All link, the site header and paired cards are set as the look doc says (R152, R157, R162, R166, R244)",
     run: over(
       50,
       (f) => f.styles.length,
