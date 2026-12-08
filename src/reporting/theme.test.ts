@@ -14,8 +14,11 @@ async function get(path: string, cookie?: string) {
 }
 
 const PAGES = ["/", "/site/example.com", "/status", "/nothing-here"];
+/** The pages whose header holds the theme button; a site page has text links in its footer (R258). */
+const HEADED = ["/", "/status", "/nothing-here"];
 const PLAIN = '<html lang="en">';
 const root = (body: string) => /<html[^>]*>/.exec(body)?.[0] ?? "";
+const footer = (body: string) => /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
 const header = (body: string) => /<header[^>]*>[\s\S]*?<\/header>/.exec(body)?.[0] ?? "";
 
 describe("the theme button", () => {
@@ -30,7 +33,7 @@ describe("the theme button", () => {
   });
 
   test("R178: every page header holds one button that names the theme it switches to, with a moon or a sun", async () => {
-    for (const path of PAGES) {
+    for (const path of HEADED) {
       const head = header((await get(path)).body);
       // The moon belongs to the link to dark and the sun to the link to light.
       const dark = /<a class="btn theme to-dark"[\s\S]*?<\/a>/.exec(head)?.[0] ?? "";
@@ -43,14 +46,22 @@ describe("the theme button", () => {
       expect(light).toContain('href="/theme?to=light&amp;back=');
     }
     // The link returns to the page it is on, range and tab kept.
-    const site = header((await get("/site/example.com?range=7d&tab=pages")).body);
+    const site = footer((await get("/site/example.com?range=7d&tab=pages")).body);
     expect(site).toContain(
       `back=${encodeURIComponent("/site/example.com?range=7d&tab=pages").replaceAll("&", "&amp;")}`,
     );
   });
 
+  test("R258: a site page has the two theme links as text in its footer, nofollow, and none in its header", async () => {
+    const { body } = await get("/site/example.com");
+    expect(header(body)).not.toContain("theme");
+    const links = footer(body).match(/<a class="theme [^>]*>[^<]*<\/a>/g) ?? [];
+    expect(links).toHaveLength(2);
+    for (const link of links) expect(link).toContain('rel="nofollow"');
+  });
+
   test("R228: both theme links carry rel=nofollow, so crawlers do not walk /theme", async () => {
-    for (const path of PAGES) {
+    for (const path of HEADED) {
       const head = header((await get(path)).body);
       const links = head.match(/<a class="btn theme [^>]*>/g) ?? [];
       expect(links).toHaveLength(2);

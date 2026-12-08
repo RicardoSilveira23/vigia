@@ -778,3 +778,44 @@ export const TARGET_EXCEPTIONS: { selector: string; why: string }[] = [
     why: "the field's label is the target (a tap anywhere on it focuses the input) and is measured itself",
   },
 ];
+
+/** The dates line of a site page as the page reports it (R257). */
+export type DatesSample = {
+  shown: boolean;
+  text: string;
+  width: number;
+  scrollWidth: number;
+  window: number;
+};
+
+/** What is wrong with the dates line at a width: it is drawn, names the range it is set against, and wraps inside the window. */
+export function datesFailures(what: string, s: DatesSample): string[] {
+  const found: string[] = [];
+  if (!s.shown) found.push(`${what}: the dates line is not shown`);
+  if (!s.text.includes(" against "))
+    found.push(`${what}: the dates line does not name the range it is set against`);
+  if (s.scrollWidth > s.width + 1 || s.width > s.window)
+    found.push(
+      `${what}: the dates line runs wider than the window (${s.scrollWidth} px in ${s.width} px)`,
+    );
+  return found;
+}
+
+/** The theme, CSV and Share view controls of a site page as the page reports them (R258). */
+export type ControlsSample = {
+  inHeader: number;
+  inFooter: { name: string; height: number; top: number }[];
+};
+
+/** What is wrong with the controls: none in the header, the three in the footer, each at least `min` px tall. */
+export function footerControlFailures(what: string, s: ControlsSample, min: number): string[] {
+  const found: string[] = [];
+  if (s.inHeader > 0) found.push(`${what}: ${s.inHeader} control(s) are still in the header`);
+  const names = s.inFooter.map((c) => c.name).sort();
+  if (names.join(",") !== "csv,share,theme")
+    found.push(`${what}: the footer holds ${names.join(", ") || "none"}, not csv, share and theme`);
+  for (const c of s.inFooter)
+    if (c.height < min)
+      found.push(`${what}: the ${c.name} control is ${c.height} px tall, under ${min}`);
+  return found;
+}
