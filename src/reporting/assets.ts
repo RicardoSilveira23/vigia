@@ -638,8 +638,6 @@ main:focus { outline: none; }
   section .chart-readout { height: 40px; white-space: normal; }
   /* R111: a list or a figures table with more than two figure columns stacks the extra figures under its label. */
   .tablebox table:has(td:nth-child(4)), .tablebox table:has(td:nth-child(4)) tbody { display: block; }
-  .tablebox table:has(td:nth-child(4)) caption { display: block; }
-  .tablebox table:has(td:nth-child(4)) tr[hidden] { display: none; }
   .tablebox table:has(td:nth-child(4)) thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .tablebox table:has(td:nth-child(4)) tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-12); padding: var(--sp-4) 0; border-bottom: 1px solid var(--row); }
   .tablebox table:has(td:nth-child(4)) th[scope="row"], .tablebox table:has(td:nth-child(4)) td { padding: var(--sp-2) var(--sp-8); border: 0; text-align: left; }
