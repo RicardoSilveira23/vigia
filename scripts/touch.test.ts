@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { tailOf } from "./browser";
 import {
   debuggingPort,
   dragPoints,
@@ -77,5 +81,24 @@ describe("the touch check", () => {
     expect(resultLine("R238", "no stuck hover", "3 rules")).toBe(
       "FAIL R238: no stuck hover (3 rules)",
     );
+  });
+});
+
+describe("a failed browser start", () => {
+  test("R241: the error carries the last lines the browser wrote, or nothing when it wrote none", () => {
+    const dir = mkdtempSync(join(tmpdir(), "vigia-tail-"));
+    try {
+      const log = join(dir, "stderr.log");
+      expect(tailOf(log)).toBe("");
+      writeFileSync(log, "");
+      expect(tailOf(log)).toBe("");
+      writeFileSync(
+        log,
+        `${Array.from({ length: 20 }, (_, i) => `line ${i + 1}`).join("\r\n")}\r\n`,
+      );
+      expect(tailOf(log, 2)).toBe("; its last output:\nline 19\nline 20");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
