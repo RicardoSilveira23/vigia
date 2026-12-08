@@ -448,3 +448,42 @@ export function siteStatus(checks: readonly Check[]): SiteStatus {
 
 /** R82: the entries shown, and the rest that sit behind the disclosure. */
 export const SHOWN_ENTRIES = 3;
+
+/**
+ * R282: the state of one day of a check, by the check's own limits. `requests` and `count` are a
+ * day's requests and its 404 or 5xx requests (a share, rated as the range is); `value` is a day's
+ * 75th percentile of a browser-measured figure, in the check's unit (seconds, milliseconds, score).
+ * `null` for a day with no figures, and for a check that has no figures per day.
+ */
+export function rateDay(
+  id: CheckId,
+  figure: { readonly requests: number; readonly count: number } | { readonly value: number } | null,
+): State | null {
+  if (figure === null) return null;
+  if ("value" in figure) {
+    const [warn, bad] =
+      id === "speed"
+        ? [THRESHOLDS.speed.warnSeconds, THRESHOLDS.speed.badSeconds]
+        : id === "responsiveness"
+          ? [THRESHOLDS.inp.warnMs, THRESHOLDS.inp.badMs]
+          : id === "visualStability"
+            ? [THRESHOLDS.cls.warn, THRESHOLDS.cls.bad]
+            : [null, null];
+    if (warn === null || bad === null) return null;
+    return figure.value > bad ? "bad" : figure.value > warn ? "warn" : "good";
+  }
+  if (figure.requests <= 0) return null;
+  const count = Math.min(figure.count, figure.requests);
+  const [warnShare, badShare] =
+    id === "errors"
+      ? [THRESHOLDS.serverErrors.warnShare, THRESHOLDS.serverErrors.badShare]
+      : id === "notFound"
+        ? [THRESHOLDS.notFound.warnShare, THRESHOLDS.notFound.badShare]
+        : [null, null];
+  if (warnShare === null || badShare === null) return null;
+  return atLeast(count, figure.requests, badShare)
+    ? "bad"
+    : atLeast(count, figure.requests, warnShare)
+      ? "warn"
+      : "good";
+}

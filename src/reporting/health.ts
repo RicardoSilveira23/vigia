@@ -1,5 +1,6 @@
-// The Health tab: one card per check, then the sections in a fixed order (R166, R167), from the
-// rating the overview and the status line read too (R58, R67). Only reads.
+// The Health tab: the checks that are not Good as cards, worst first, the Good ones as one list with
+// a bar per day, then the sections in a fixed order (R280, R282), from the rating the overview and
+// the status line read too (R58, R67). Only reads.
 import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
@@ -20,10 +21,11 @@ import {
   type RangeFigures,
   type Rating,
   rateChecks,
+  rateDay,
   THRESHOLDS,
 } from "./checks";
 import { type CsvBlock, round } from "./csv";
-import { daySpan, formatDayShort, timeAs } from "./dates";
+import { formatDayShort, timeAs } from "./dates";
 import { dueEnd } from "./due";
 import { emptyNote, NOT_DUE_NOTE, type Section, statusPoints } from "./errors";
 import { html, type SafeHtml } from "./escape";
@@ -311,6 +313,138 @@ export function healthCards(
   return cards;
 }
 
+/**
+ * R280: the cards of the checks that are not Good, Bad before Warning (a check that is not measured
+ * after them), and the Good ones for the list; each group keeps the order of the board.
+ */
+export function splitCards(cards: readonly HealthCard[]): {
+  readonly attention: readonly HealthCard[];
+  readonly good: readonly HealthCard[];
+} {
+  const rank: Readonly<Record<Rating, number>> = { bad: 0, warn: 1, none: 2, good: 3 };
+  const attention = cards
+    .filter((c) => c.rating !== "good")
+    .map((card, at) => ({ card, at }))
+    .sort((a, b) => rank[a.card.rating] - rank[b.card.rating] || a.at - b.at)
+    .map((e) => e.card);
+  return { attention, good: cards.filter((c) => c.rating === "good") };
+}
+
+/** The days of the range that are due, oldest first (`YYYY-MM-DD`). */
+function dueDays(window: Window): string[] {
+  const start = Date.parse(`${window.from}T00:00:00Z`);
+  return Array.from({ length: window.due }, (_, i) =>
+    new Date(start + i * 86_400_000).toISOString().slice(0, 10),
+  );
+}
+
+/** The browser-measured check of each vital card. */
+const VITAL_OF: Readonly<Partial<Record<CheckId, string>>> = {
+  speed: "lcp",
+  responsiveness: "inp",
+  visualStability: "cls",
+};
+
+/**
+ * R282: the state of each due day of the checks that have figures per day (not found, server
+ * errors and the three browser-measured ones), by the check's limits; null for a day without data.
+ */
+export function dayStates(
+  store: ReportingStore,
+  site: string,
+  window: Window,
+): ReadonlyMap<CheckId, readonly (State | null)[]> {
+  const found = new Map<CheckId, readonly (State | null)[]>();
+  if (window.due === 0) return found;
+  const days = dueDays(window);
+  const totals = new Map(
+    store.checkFigures(site, window.from, window.to).days.map((d) => [d.day, d]),
+  );
+  found.set(
+    "errors",
+    days.map((day) => {
+      const d = totals.get(day);
+      return d === undefined
+        ? null
+        : rateDay("errors", { requests: d.requests, count: d.serverErrors });
+    }),
+  );
+  const missing = new Map(
+    store.valueDays(site, "status", "404", window.from, window.to).map((d) => [d.day, d.n ?? 0]),
+  );
+  found.set(
+    "notFound",
+    days.map((day) => {
+      const d = totals.get(day);
+      const n = missing.get(day);
+      return d === undefined || n === undefined
+        ? null
+        : rateDay("notFound", { requests: d.requests, count: n });
+    }),
+  );
+  const vitals = new Map(store.vitalsDays(site, window.from, window.to).map((d) => [d.day, d]));
+  for (const [id, metricId] of Object.entries(VITAL_OF) as [CheckId, string][]) {
+    const metric = METRICS.find((m) => m.id === metricId);
+    if (metric === undefined) continue;
+    found.set(
+      id,
+      days.map((day) => {
+        const d = vitals.get(day);
+        const stored = d === undefined ? null : metric.pick(d);
+        return stored === null ? null : rateDay(id, { value: metric.convert(stored) });
+      }),
+    );
+  }
+  return found;
+}
+
+/** R282: one bar per day, short for Good, taller for Warning, tallest for Bad, none for a day without data. */
+const BAR_W = 4;
+const BAR_H = 20;
+const BAR_HEIGHT: Readonly<Record<State, number>> = { good: 6, warn: 13, bad: BAR_H };
+
+function renderDayBars(states: readonly (State | null)[]): SafeHtml {
+  const paths = (["good", "warn", "bad"] as const).flatMap((state) => {
+    const d = states
+      .map((s, i) =>
+        s === state
+          ? `M${i * BAR_W} ${BAR_H - BAR_HEIGHT[state]}h${BAR_W - 1}v${BAR_HEIGHT[state]}h-${BAR_W - 1}z`
+          : "",
+      )
+      .join("");
+    return d === "" ? [] : [html`<path class="hl-bar-${state}" d="${d}"/>`];
+  });
+  const n = (state: State) => states.filter((s) => s === state).length;
+  const label = `${count(states.length, "day")}: ${n("good")} good, ${n("warn")} warning, ${n("bad")} bad`;
+  return html`<svg class="hl-days" role="img" aria-label="${label}" viewBox="0 0 ${Math.max(states.length, 1) * BAR_W - 1} ${BAR_H}" preserveAspectRatio="none">${paths}</svg>`;
+}
+
+/** R280: the Good checks as one list titled with their count: state, name, bars per day where there are figures, value. */
+function renderGoodList(
+  cards: readonly HealthCard[],
+  days: ReadonlyMap<CheckId, readonly (State | null)[]>,
+): SafeHtml | null {
+  if (cards.length === 0) return null;
+  const rows = cards.map((c) => {
+    const states = days.get(c.id);
+    return html`<li id="check-${c.id}" class="hl-grow">
+<span class="hl-state hl-s-good">${renderStateMark("good", c.word, false)}</span>
+<span class="hl-name">${c.name}${c.term === "" ? null : html` <span class="unit">${c.term}</span>`}</span>
+${states === undefined || states.every((s) => s === null) ? null : renderDayBars(states)}<span class="hl-value">${c.value}</span>
+</li>
+`;
+  });
+  return card({
+    id: "checks-good",
+    cls: "hl-good",
+    title: `${formatNumber(cards.length)} good`,
+    body: html`<ul class="hl-goodlist">
+${rows}</ul>
+`,
+    endsWithRows: true,
+  });
+}
+
 function renderCard(card: HealthCard): SafeHtml {
   // R166: a card is not a link: everything about the check is already on this page.
   return html`<div id="check-${card.id}" class="card hl-check hl-${card.rating}">
@@ -322,21 +456,31 @@ function renderCard(card: HealthCard): SafeHtml {
 `;
 }
 
-/** Every state that has cards, worst first, the mark on the worst: "2 bad · 2 warnings · 4 good". */
-export function renderHeading(cards: readonly HealthCard[], range: ResolvedRange): SafeHtml {
-  const inState = (state: State) => cards.filter((c) => c.rating === state).length;
-  const [bad, warn, good] = [inState("bad"), inState("warn"), inState("good")];
+/**
+ * R280: the counts by state, worst first, the mark on the worst: "2 bad · 2 warnings · 4 good". No
+ * dates: the range is stated above the page.
+ */
+export function renderHeading(cards: readonly HealthCard[]): SafeHtml {
+  const inState = (state: Rating) => cards.filter((c) => c.rating === state).length;
+  const [bad, warn, good, none] = [
+    inState("bad"),
+    inState("warn"),
+    inState("good"),
+    inState("none"),
+  ];
   const worst: State | null = bad > 0 ? "bad" : warn > 0 ? "warn" : null;
-  const text = worst === "bad" ? `${formatNumber(bad)} bad` : `${count(warn, "warning")}`;
-  const first = range.start.toISOString().slice(0, 10);
-  const last = new Date(range.end.getTime() - 1).toISOString().slice(0, 10);
-  const counts = [
-    worst === "bad" && warn > 0 ? `${count(warn, "warning")}` : null,
+  const parts = [
+    bad > 0 ? `${formatNumber(bad)} bad` : null,
+    warn > 0 ? count(warn, "warning") : null,
     good > 0 ? `${formatNumber(good)} good` : null,
+    none > 0 ? `${formatNumber(none)} not measured` : null,
   ].filter((p) => p !== null);
+  const [first, ...rest] = parts;
+  const markText = worst === null ? null : first;
+  const others = worst === null ? parts : rest;
   return html`<div class="hl-title">
 <h1>Health</h1>
-${worst === null ? null : html`<span class="hl-state hl-s-${worst}">${renderStateMark(worst, text)}</span>\n`}<span class="hl-muted">${worst === null ? "" : "· "}${counts.map((c) => `${c} · `).join("")}${daySpan(first, last)}</span>
+${worst === null ? null : html`<span class="hl-state hl-s-${worst}">${renderStateMark(worst, markText ?? "")}</span>\n`}<span class="hl-muted">${others.join(" · ")}</span>
 </div>
 `;
 }
@@ -855,7 +999,7 @@ ${body}</ul>
 }
 
 /**
- * R166, R167: the cards, then the sections in one fixed order, most telling first: the answers, the
+ * R280: the cards, the Good list, then the sections in one fixed order, most telling first: the answers, the
  * two path lists side by side at one height, speed, the watched paths, what was blocked, who asks,
  * and the data served. Every other section spans the row, so no layout leaves a hole.
  */
@@ -870,6 +1014,8 @@ export function renderHealthTab(
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const window = dayWindow(range, now);
   const cards = healthCards(store, site, range, now, figures, checks);
+  const { attention, good } = splitCards(cards);
+  const days = dayStates(store, site, window);
   const answers = answersPerDay(store, site, range, now, window);
   const notFound = pathCard(store, site, window, {
     title: "Paths not found",
@@ -892,8 +1038,13 @@ export function renderHealthTab(
   return {
     estimate: parts.some((p) => p.estimate),
     markup: html`<div class="hl">
-${renderHeading(cards, range)}<div class="hl-checks">
-${cards.map(renderCard)}</div>${answers.markup}<div class="hl-pair">
+${renderHeading(cards)}${
+  attention.length === 0
+    ? null
+    : html`<div class="hl-checks">
+${attention.map(renderCard)}</div>
+`
+}${renderGoodList(good, days)}${answers.markup}<div class="hl-pair">
 ${notFound.markup}${failing.markup}</div>
 ${speed.markup}${watched.markup}${blocked.markup}${agents.markup}${served.markup}</div>`,
   };

@@ -588,7 +588,7 @@ main:focus { outline: none; }
 .dot.k-lone, .dot.k-open { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
 .dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
 
-/* Health (R166, R167): check cards, then the sections; self-contained, every rule starts with .hl. */
+/* Health (R280, R282): the cards of checks not Good, the Good list, then the sections; self-contained, every rule starts with .hl. */
 .hl { display: flex; flex-direction: column; gap: var(--card-gap); margin-top: var(--sp-16); }
 .hl p, .hl ul { max-width: none; margin: 0; padding: 0; list-style: none; }
 .hl-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-6) var(--sp-14); }
@@ -611,6 +611,15 @@ main:focus { outline: none; }
 .hl-check .hl-state { font-size: var(--text-meta); }
 .hl-name { font-weight: var(--weight-strong); }
 .hl-value { font-size: var(--text-figure); font-weight: var(--weight-strong); }
+.hl-goodlist { display: flex; flex-direction: column; }
+.hl-grow { display: flex; align-items: baseline; gap: var(--sp-8); margin-inline: calc(-1 * var(--card-pad-x)); padding: var(--sp-10) var(--card-pad-x); border-top: 1px solid var(--line); }
+.hl-grow .hl-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-regular); }
+.hl-grow .hl-value { flex: none; min-width: 80px; text-align: right; font-size: var(--text-body); }
+svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; width: 120px; max-width: 120px; height: var(--sp-16); }
+@media (min-width: 700px) { svg.hl-days { display: block; margin-right: var(--sp-16); } }
+.hl-bar-good { fill: var(--good); }
+.hl-bar-warn { fill: var(--warn); }
+.hl-bar-bad { fill: var(--bad); }
 .hl-figure { display: flex; align-items: baseline; gap: var(--sp-8); }
 .hl .hl-served { display: flex; flex-direction: column; gap: var(--sp-4); }
 .hl .hl-chart .chart-readout { height: auto; margin: 0; overflow: visible; color: var(--text); font-size: var(--text-body); line-height: 1.25; text-align: left; white-space: normal; }

@@ -166,19 +166,22 @@ const hlCards = (body: string) =>
     (c) => ({ id: c[1], rating: c[2], text: text(c[3] ?? "") }),
   );
 
-test("R166: the Health tab has one card per check, each with its state, name, term, value and count, and none is a link", async () => {
+const goodRows = (body: string) =>
+  [...body.matchAll(/<li id="check-(\w+)" class="hl-grow">([\s\S]*?)<\/li>/g)].map((c) => ({
+    id: c[1],
+    text: text(c[2] ?? ""),
+    bars: (c[2] ?? "").includes('class="hl-days"'),
+  }));
+
+test("R280: the Health tab has a card for each check that is not Good, Bad before Warning, and one list of the Good ones with their count", async () => {
   seedAll();
   const body = await get(A, "?tab=health");
   const cards = hlCards(body);
-  expect(cards.map((c) => c.id)).toEqual([
-    "notFound",
-    "errors",
-    "speed",
-    "responsiveness",
-    "visualStability",
-    "cache",
-    "blocked",
-    "watched",
+  expect(cards.map((c) => `${c.id}:${c.rating}`)).toEqual([
+    "errors:bad",
+    "speed:warn",
+    "blocked:warn",
+    "watched:none",
   ]);
   const by = Object.fromEntries(cards.map((c) => [c.id, c]));
   // Each card reads the rating the status line reads: word, name, term, value, the count in words; no card is a link.
@@ -190,9 +193,20 @@ test("R166: the Health tab has one card per check, each with its state, name, te
     "Warning Blocked or challenged (security actions) 6.0% About 60 in every 1,000 requests were stopped.",
   );
   expect(by.speed?.text).toStartWith("Warning Loading speed (LCP) 3.2 s");
-  expect(by.cache?.text).toStartWith("Good Served from cache (cache hit share) 80%");
-  expect(by.cache?.text).toContain("Cloudflare answers about 80 in every 100 requests itself.");
-  expect(by.notFound?.text).toContain("Pages not found (status 404)");
+  // The Good checks are rows of one list titled with their count, after the cards.
+  const rows = goodRows(body);
+  expect(rows.map((r) => r.id)).toEqual(["notFound", "responsiveness", "visualStability", "cache"]);
+  expect(body).toContain("<h2>4 good</h2>");
+  expect(body.indexOf('class="hl-checks"')).toBeLessThan(body.indexOf('id="checks-good"'));
+  expect(rows.find((r) => r.id === "cache")?.text).toBe(
+    "Good Served from cache (cache hit share) 80%",
+  );
+  expect(rows.find((r) => r.id === "notFound")?.text).toStartWith(
+    "Good Pages not found (status 404)",
+  );
+  // Not found and the browser-measured checks have figures per day; the cache check has none.
+  expect(rows.find((r) => r.id === "notFound")?.bars).toBe(true);
+  expect(rows.find((r) => r.id === "cache")?.bars).toBe(false);
   expect(body).toContain('class="state bad"');
   // The label carries the worst state mark and the count as text, on every tab.
   const label = (page: string) => /<a [^>]*>Health[\s\S]*?<\/a>/.exec(tabBar(page))?.[0] ?? "";
@@ -221,6 +235,7 @@ test("R167 (amended): the sections follow the cards in one order, most telling f
   const body = await get(A, "?tab=health");
   const order = [
     'class="hl-checks"',
+    'id="checks-good"',
     'id="errors"',
     "Paths not found",
     "Paths with server errors",

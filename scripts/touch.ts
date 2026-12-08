@@ -891,7 +891,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R243",
-    what: "units, state marks, the mark, measures, figures, card heads, the All link, the site header and paired cards are set as the look doc says (R152, R270, R162, R166, R244)",
+    what: "units, state marks, the mark, measures, figures, card heads, the All link, the site header and paired cards are set as the look doc says (R152, R270, R162, R280, R244)",
     run: over(
       50,
       (f) => f.styles.length,
@@ -1246,6 +1246,80 @@ const scenarios: Scenario[] = [
             );
           if (!/Most of the rise went to \/\S* \(/.test(seen.line) || !/came from /.test(seen.line))
             failures.push(`${size} px: the line names no page or referrer: "${seen.line}"`);
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R280, R282",
+    what: "Health leads with the checks that are not Good as cards, Bad before Warning, then one list of the Good ones titled with their count; a bar per day shows from 700 px only (read as rendered text), at 375 and 1280 px",
+    async run(page, base) {
+      const failures: string[] = [];
+      type Seen = {
+        title: string;
+        cards: string[];
+        listTitle: string;
+        listAfterCards: boolean;
+        rows: { text: string; bars: boolean }[];
+      };
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          const size = kind === "narrow" ? 375 : 1280;
+          await useWindow(page, kind, true);
+          for (const [site, bad] of [
+            ["tool.example.com", true],
+            [SITE, false],
+          ] as const) {
+            await page.navigate(`${base}site/${site}?tab=health`);
+            await page.waitFor(`document.querySelector(".hl-goodlist")`, "the Good list");
+            const seen = await page.evaluate<Seen>(`(() => {
+              const list = document.querySelector("#checks-good");
+              const cards = [...document.querySelectorAll(".hl-checks .hl-check")];
+              const last = cards[cards.length - 1];
+              return {
+                title: document.querySelector(".hl-title").innerText.replace(/\\s+/g, " ").trim(),
+                cards: cards.map((c) => c.innerText.replace(/\\s+/g, " ").trim()),
+                listTitle: list.querySelector("h2").innerText.trim(),
+                listAfterCards: last === undefined || Boolean(last.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING),
+                rows: [...list.querySelectorAll("li")].map((li) => ({
+                  text: li.innerText.replace(/\\s+/g, " ").trim(),
+                  bars: li.querySelector(".hl-days") !== null && li.querySelector(".hl-days").getBoundingClientRect().width > 0,
+                })),
+              };
+            })()`);
+            const where = `${size} px, ${site}`;
+            const count = (word: string) =>
+              Number(new RegExp(`(\\d+) ${word}`).exec(seen.title)?.[1] ?? 0);
+            if (seen.listTitle !== `${seen.rows.length} good`)
+              failures.push(
+                `${where}: the list is titled "${seen.listTitle}" with ${seen.rows.length} rows`,
+              );
+            if (count("good") !== seen.rows.length)
+              failures.push(`${where}: the title "${seen.title}" does not count the Good rows`);
+            if (/\d{4}|\bto\b/.test(seen.title))
+              failures.push(`${where}: the title states dates: "${seen.title}"`);
+            if (!seen.listAfterCards) failures.push(`${where}: the Good list comes before a card`);
+            const words = seen.cards.map((c) => c.split(" ")[0]);
+            if (words.some((w, i) => w === "Bad" && words.slice(0, i).some((p) => p !== "Bad")))
+              failures.push(
+                `${where}: a Bad card follows a card that is not Bad: ${words.join(", ")}`,
+              );
+            if (words.some((w) => w === "Good")) failures.push(`${where}: a Good check is a card`);
+            if (bad === (seen.cards.length === 0))
+              failures.push(`${where}: ${seen.cards.length} cards`);
+            if (!bad && seen.rows.length !== 8)
+              failures.push(`${where}: ${seen.rows.length} Good rows, not 8`);
+            if (seen.rows.some((r) => !r.text.startsWith("Good ")))
+              failures.push(`${where}: a row does not start with its state`);
+            const withBars = seen.rows.filter((r) => r.bars).length;
+            if (kind === "narrow" && withBars > 0)
+              failures.push(`${where}: ${withBars} rows draw bars below 700 px`);
+            if (kind === "desktop" && withBars === 0)
+              failures.push(`${where}: no row draws bars from 700 px`);
+          }
         }
       } finally {
         await useWindow(page, "phone");
