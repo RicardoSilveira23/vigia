@@ -248,7 +248,7 @@ function edgePaths(site: Site): readonly string[] {
 }
 
 /** The page of example.com that is missing from the stored list on a few days (see `withoutDropped`). */
-const DROPPED_PATH = "/posts/reading-a-query-plan";
+export const DROPPED_PATH = "/posts/reading-a-query-plan";
 
 const REFERRERS = [
   "(none)",

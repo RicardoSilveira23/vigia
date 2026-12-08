@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS } from "../collection/window";
-import { CSS } from "./assets";
 import {
   countryName,
   NO_DATA_NOTE,
@@ -566,27 +565,6 @@ describe("ranked lists", () => {
     expect(referrerHost("http://")).toBe("http://");
     // A space after the host is junk too, not a host named after the scheme.
     expect(referrerHost("https://a b/")).toBe("https://a b/");
-  });
-
-  test("R111: list heads and figures do not break inside a word or number", async () => {
-    // R165: the Pages tab is no longer a table; the user-agent list and the chart figures tables still stack.
-    const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    // The caption of a block table would shrink to one letter a line; a hidden row stays hidden.
-    // The rules stack a chart's figures table with more than two figure columns; none swipes sideways.
-    const wide = ".tablebox table:has(td:nth-child(4))";
-    expect(phone).toContain(`${wide} tr[hidden] { display: none; }`);
-    expect(phone).toContain(`${wide} caption { display: block; }`);
-    expect(phone).toContain(`${wide} tr { display: grid;`);
-    expect(phone).toContain(`${wide} td::before { content: attr(data-label);`);
-    expect(CSS).not.toMatch(/\.tablebox\s*\{[^}]*overflow/);
-    expect(CSS).not.toContain("swiped sideways");
-    // Words are kept whole in heads and figures; a share row's name stays on one line and is cut with an ellipsis.
-    expect(CSS).toContain("th, td { overflow-wrap: normal; word-break: keep-all; }");
-    expect(CSS).not.toMatch(/(?:^|\n)(?:th|td)[^{]*\{[^}]*(?:anywhere|break-all|hyphens: auto)/);
-    expect(CSS).toMatch(/\n\.trunc \{[^}]*text-overflow: ellipsis; white-space: nowrap;/);
-    expect(CSS).not.toMatch(
-      /\.(?:share-row|share-name|c-views|c-share)[^{]*\{[^}]*(?:anywhere|break-all)/,
-    );
   });
 });
 

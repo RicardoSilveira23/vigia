@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { CSS, SCRIPT } from "./assets";
+import { SCRIPT } from "./assets";
 import { type Fixture, fixture, request } from "./test-support";
 
 let fx: Fixture;
@@ -25,8 +25,6 @@ describe("the theme button", () => {
       expect(root(body)).toBe(PLAIN);
       expect(response.headers.get("set-cookie")).toBeNull();
     }
-    // No class: the dark values sit under the system's query, guarded so a picked light theme wins.
-    expect(CSS).toMatch(/@media \(prefers-color-scheme: dark\) \{\s+:root:not\(\.light\) \{/);
     // A bad value is no pick.
     expect(root((await get("/", "vigia-theme=blue")).body)).toBe(PLAIN);
   });
@@ -44,10 +42,6 @@ describe("the theme button", () => {
       expect(light).toContain("ti-sun");
       expect(light).toContain('href="/theme?to=light&amp;back=');
     }
-    // Which one shows follows the class on the root, or with none the system.
-    expect(CSS).toContain("a.theme.to-dark { display: inline-flex; }");
-    expect(CSS).toContain(":root:not(.light) a.theme.to-light { display: inline-flex; }");
-    expect(CSS).toContain(":root.dark a.theme.to-light { display: inline-flex; }");
     // The link returns to the page it is on, range and tab kept.
     const site = header((await get("/site/example.com?range=7d&tab=pages")).body);
     expect(site).toContain(
@@ -77,9 +71,6 @@ describe("the theme button", () => {
     expect(response.headers.get("set-cookie")).toBe(
       "vigia-theme=dark; Path=/; Max-Age=31536000; SameSite=Lax; HttpOnly",
     );
-    // A picked theme takes its own values from the class.
-    expect(CSS).toContain(":root.dark {");
-    expect(CSS).toContain(":root.light { color-scheme: light; }");
   });
 
   test("R180: the button is a link that sets the cookie and returns to the same address, with or without script", async () => {

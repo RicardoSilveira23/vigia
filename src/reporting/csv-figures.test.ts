@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { FakeClock } from "../collection/fakes";
 import { PREVIEW_SITES, PREVIEW_WATCHED, seedPreview } from "../preview-seed";
-import { CSS } from "./assets";
 import { type Fixture, fixture, request } from "./test-support";
 
 let fx: Fixture;
@@ -57,10 +56,6 @@ describe("figures", () => {
     expect(header).toBe("month,loading_speed_s,responsiveness_ms,layout_shift");
     expect(rows.length).toBeGreaterThanOrEqual(12);
     for (const row of rows) expect(row).toMatch(/^\d{4}-\d{2},/);
-  });
-
-  test("R172: below 700 px the actions wrapper is display: contents, with the rule that beats the desktop one", () => {
-    expect(CSS).toContain(".site-header > .header-actions { display: contents; }");
   });
 });
 

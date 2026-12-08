@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../src/preview";
+import { DROPPED_PATH } from "../src/preview-seed";
 import { DARK, LIGHT, TOKEN_NAMES } from "../src/reporting/tokens";
 import { launch, type Page, pause } from "./browser";
 import {
@@ -25,10 +26,12 @@ import {
   type FilterSample,
   failureText,
   filterFailures,
+  filterNameFailures,
   followedFinger,
   type LayoutRecord,
   layoutFailures,
   mismatchText,
+  moreFailures,
   type ReadingSample,
   type ReducedRecord,
   type Ring,
@@ -45,9 +48,11 @@ import {
   TARGET_EXCEPTIONS,
   type TargetSample,
   type TextSample,
+  type ThemeSample,
   type TransitionRecord,
   type TrendSample,
   targetFailures,
+  themeButtonFailures,
   transitionFailures,
   trendScaleFailures,
   typeFailures,
@@ -283,7 +288,7 @@ type Raw = {
   claims: ClaimCount[];
 };
 
-/** The six views the sweep reads: the overview, the three tabs of a site, a page of the site, the status page. */
+/** The seven views the sweep reads: the overview, the three tabs of a site, the status page, a page of the site and one with days outside the stored list. */
 async function views(page: Page, base: string): Promise<string[]> {
   await page.navigate(`${base}site/${SITE}?tab=pages`);
   const href = await page.evaluate<string | null>(
@@ -299,7 +304,8 @@ async function views(page: Page, base: string): Promise<string[]> {
     "status",
   ]
     .map((path) => new URL(path, base).href)
-    .concat(new URL(href, base).href);
+    .concat(new URL(href, base).href)
+    .concat(new URL(`site/${SITE}?${new URLSearchParams({ page: DROPPED_PATH })}`, base).href);
 }
 
 let sweeping: Promise<Swept> | undefined;
@@ -384,6 +390,9 @@ async function focused(page: Page): Promise<{
 } | null> {
   return page.evaluate(FOCUS);
 }
+
+/** Whether an element is drawn: shown, with some height. A code string, so it names no page text. */
+const SHOWN = `((el) => Boolean(el) && el.checkVisibility() && el.getBoundingClientRect().height > 0)`;
 
 /** What the page tokens draw for a colour. */
 const TOKEN = (token: string) => `(() => {
@@ -581,16 +590,30 @@ const scenarios: Scenario[] = [
         }
       };
       try {
+        const buttons = () =>
+          page.evaluate<ThemeSample>(`(() => ({
+            dark: getComputedStyle(document.querySelector("a.theme.to-dark")).display,
+            light: getComputedStyle(document.querySelector("a.theme.to-light")).display,
+            scheme: getComputedStyle(document.documentElement).colorScheme,
+          }))()`);
         await useMedia(page, "light");
         compare("light", await read(), LIGHT);
+        faults.push(...themeButtonFailures("light", await buttons(), "light", false));
         await useMedia(page, "dark");
         compare("dark", await read(), DARK);
+        faults.push(...themeButtonFailures("dark", await buttons(), "dark", false));
         // A theme the reader picked wins over the browser's: the root's class is set by the server.
         await page.evaluate(`document.documentElement.className = "light"`);
         compare("light picked in a dark browser", await read(), LIGHT);
+        faults.push(
+          ...themeButtonFailures("light picked in a dark browser", await buttons(), "light", true),
+        );
         await useMedia(page, "light");
         await page.evaluate(`document.documentElement.className = "dark"`);
         compare("dark picked in a light browser", await read(), DARK);
+        faults.push(
+          ...themeButtonFailures("dark picked in a light browser", await buttons(), "dark", true),
+        );
       } finally {
         await useMedia(page, "light");
       }
@@ -822,6 +845,109 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    id: "R165",
+    what: "the Pages filter is named and says when nothing matches, and a Show more row opens and closes the rest of its list and takes the keyboard's ring, on the Pages tab and in the Referrers list (R162)",
+    async run(page, base) {
+      const accent = await page.evaluate<string>(TOKEN("accent"));
+      await page.navigate(`${base}site/${SITE}?tab=pages`);
+      const field = `document.querySelector('input[type="search"]')`;
+      await page.waitFor(field, "the filter field");
+      const rows = `[...document.querySelectorAll("[data-pages] li")].filter((li) => li.querySelector(".c-path"))`;
+      const state = `({
+        miss: ${SHOWN}(document.querySelector(".no-match")),
+        missText: document.querySelector(".no-match").textContent,
+        rows: ${rows}.filter(${SHOWN}).length,
+        more: ${SHOWN}(document.querySelector(".more-row")),
+      })`;
+      const named = await page.evaluate<{ label: string; placeholder: string }>(`({
+        label: [...${field}.labels].map((l) => l.textContent).join(" ").trim(),
+        placeholder: ${field}.placeholder,
+      })`);
+      const first = await page.evaluate<{ miss: boolean }>(state);
+      const typeInto = async (text: string) => {
+        await page.evaluate(`${field}.focus()`);
+        await page.type(text);
+        await pause(150);
+        return page.evaluate<{ miss: boolean; missText: string; rows: number; more: boolean }>(
+          state,
+        );
+      };
+      const clear = async () => {
+        await page.evaluate(`(() => {
+          ${field}.value = "";
+          ${field}.dispatchEvent(new Event("input", { bubbles: true }));
+        })()`);
+        await pause(150);
+        return page.evaluate<{ miss: boolean }>(state);
+      };
+      const missed = await typeInto("no page has this text");
+      const afterMiss = await clear();
+      // The page gives back a path; matching runs here, so no page text is built into code.
+      const target = await page.evaluate<string>(
+        `${rows}.at(-1).querySelector(".c-path").textContent.trim()`,
+      );
+      const narrowed = await typeInto(target);
+      await clear();
+      const faults = filterNameFailures({
+        ...named,
+        missShownAtFirst: first.miss,
+        missShownAfterClear: afterMiss.miss,
+        missShown: missed.miss,
+        missText: missed.missText,
+        rowsOnMiss: missed.rows,
+        moreRowWhileFiltering: narrowed.more,
+      });
+      const lists = [
+        { url: `${base}site/${SITE}?tab=pages`, list: "Pages", rows, toggle: "more-pages" },
+        {
+          url: `${base}site/${SITE}`,
+          list: "Referrers",
+          rows: `[...document.querySelectorAll("#referrers .share-row")]`,
+          toggle: "more-referrers",
+        },
+      ];
+      for (const { url, list, rows: listRows, toggle } of lists) {
+        await page.navigate(url);
+        const row = `label.more-row[for="${toggle}"]`;
+        const count = () => page.evaluate<number>(`${listRows}.filter(${SHOWN}).length`);
+        const offers = (part: string) =>
+          page.evaluate<boolean>(`${SHOWN}(document.querySelector('${row} .${part}'))`);
+        const closedRows = await count();
+        const offersMoreWhenClosed = await offers("when-closed");
+        await page.tapOn(row);
+        await pause(100);
+        const openRows = await count();
+        const offersFewerWhenOpen = await offers("when-open");
+        await page.tapOn(row);
+        await pause(100);
+        const closedAgainRows = await count();
+        // The ring shows on the keyboard's focus, not on a tap.
+        await page.press("Tab", 9);
+        await page.evaluate(`document.getElementById("${toggle}").focus()`);
+        const ring = await page.evaluate<Ring | null>(`(() => {
+          if (!document.getElementById("${toggle}").matches(":focus-visible")) return null;
+          const s = getComputedStyle(document.querySelector('${row}'));
+          return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor };
+        })()`);
+        faults.push(
+          ...moreFailures(
+            {
+              list,
+              closedRows,
+              openRows,
+              closedAgainRows,
+              offersMoreWhenClosed,
+              offersFewerWhenOpen,
+              ring,
+            },
+            accent,
+          ),
+        );
+      }
+      return failureText(faults);
+    },
+  },
+  {
     id: "R83",
     what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px (R105)",
     async run(page, base) {
@@ -879,9 +1005,18 @@ const scenarios: Scenario[] = [
         if (!sameColour(seen.ground, hover))
           return `a measure under the mouse is ${seen.ground}, not ${hover}`;
         const text = await page.evaluate<string>(TOKEN("text"));
-        return sameColour(seen.figure, text)
+        if (!sameColour(seen.figure, text))
+          return `its figure is ${seen.figure}, not the text colour`;
+        // A period step with a link lights up in the hover colour too.
+        const step = await page.box("a.step[href]");
+        await page.hover(step.x + step.width / 2, step.y + step.height / 2);
+        await pause(50);
+        const stepGround = await page.evaluate<string>(
+          `getComputedStyle(document.querySelector("a.step[href]")).backgroundColor`,
+        );
+        return sameColour(stepGround, hover)
           ? null
-          : `its figure is ${seen.figure}, not the text colour`;
+          : `a period step under the mouse is ${stepGround}, not ${hover}`;
       } finally {
         await useWindow(page, "phone");
       }

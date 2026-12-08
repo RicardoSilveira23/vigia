@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS } from "../collection/window";
-import { CSS } from "./assets";
 import { type RangeTarget, resolveRange, stepRange } from "./range";
 import { parseQuery } from "./rules";
 import { seedTraffic } from "./seed";
@@ -385,21 +384,6 @@ describe("the range control", () => {
     expect(row).not.toContain('type="date"');
     // The presets and the steps' icon sit between the steps; the menu holds its own six links.
     expect(row.match(/<a /g)).toHaveLength(2 + 5 + 6);
-    // The row is a flex row at every width; no breakpoint puts a step or the button on a second row.
-    expect(CSS).toContain('nav[aria-label="Range"] { display: flex; align-items: center;');
-    for (const rule of CSS.split(String.fromCharCode(10)).filter((line) =>
-      line.includes(`nav[aria-label="Range"]`),
-    ))
-      expect(rule).not.toMatch(/grid-template|flex-wrap|flex-direction: column/);
-    expect(CSS).toContain("width: var(--target); height: var(--target); padding: 0;");
-    // Below 700 px the presets give way to the button; from 700 px the button gives way to them.
-    const small = CSS.slice(CSS.indexOf("@media (max-width: 699px) {"));
-    expect(small.slice(0, small.indexOf("\n}\n"))).toMatch(/\.presets[^{]*\{ display: none; \}/);
-    const hidden = CSS.indexOf(".range-menu { display: none; }");
-    expect(hidden).toBeGreaterThan(-1);
-    expect(CSS.lastIndexOf("@media", hidden)).toBe(
-      CSS.lastIndexOf("@media (min-width: 700px) {", hidden),
-    );
   });
 
   test("R100: the step controls are named Earlier period and Later period and are inert as R71 says", async () => {
@@ -422,7 +406,5 @@ describe("the range control", () => {
     const all = control((await get("/?range=all")).body);
     expect(all).toContain(inert("earlier"));
     expect(all).toContain(inert("later"));
-    expect(CSS).toContain("a.step:not([href]) svg { stroke: var(--line2); }");
-    expect(CSS).toContain("a.step[href]:hover");
   });
 });

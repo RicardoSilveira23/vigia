@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { CSS } from "./assets";
 import { UNAVAILABLE_NOTE } from "./breakdowns";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, request } from "./test-support";
@@ -85,10 +84,6 @@ describe("devices and browsers", () => {
     expect(body.indexOf('id="browsers"')).toBeLessThan(body.indexOf('id="hours"'));
     expect(devices).not.toContain("<a ");
     expect(devices).not.toContain("<table");
-    expect(CSS).toContain(".fg100 { flex-grow: 100; }");
-    // The base rule must not reset the grow that the part classes set.
-    expect(CSS).toContain(".share-bar > div { flex-basis: 0; min-width: 0; }");
-    expect(CSS).toContain(".sh5 { background: var(--share5); }");
     // Nothing stored: both cards say it is not collected and the page still renders.
     const bare = await (async () => {
       fx.close();

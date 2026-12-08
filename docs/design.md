@@ -418,14 +418,15 @@ the contract (below).
 - R83 and R105: a tap at the first, middle and last bucket of the main chart changes the readout, and a
   reading that is shown stays inside the plot.
 - R86: typing in the Pages filter opens the rest of the list and shows the matching rows only; clearing puts it back.
-- R143: every token resolves to its table value in light, in dark, and when a theme is picked.
+- R165, R162: the filter field is named "Filter pages" and says when nothing matches; the Show more row opens and closes the rest of a list, names what it does and takes the keyboard's ring.
+- R143, R177 to R179: every token resolves to its table value in light, in dark, and when a theme is picked; the header offers only the link to the other theme, and a picked theme sets the colour scheme.
 - R144, R145: only the six sizes and two weights, only the card, control, inner and mark radii (a tab on its
   top corners), and no shadow but the selected segment's.
 - R78, R147: a link or control is 44 px tall below 700 px and 36 px from it; the named exception is `TARGET_EXCEPTIONS`.
 - R155, R244, R245: a row runs the card's full width and is tall enough; nothing leaves its card or overlaps
   its neighbour, also with every figure at 9,999,999 and every disclosure open; figures stay on one line and
   end in one column; a Health head shows its short word below 700 px.
-- R157 and the hover rows: with a mouse a row and a measure light up in `hover`; a measure not picked is in `muted`.
+- R157 and the hover rows: with a mouse a row, a measure and a period step light up in `hover`; a measure not picked is in `muted`.
 - R231: the script takes a click on a page of this origin and nothing else (not a file, another origin, a
   modifier, another window, a download), swaps without a reload and does not replay the entrance.
 - R236 and R232: no chart mark is drawn outside its plot, and the value axis ends at or above the peak.
@@ -439,6 +440,8 @@ a token and none in the code (R73, R142, R143's table), the token table and its 
 style lint (R246, R247), the dashed outline of an unfinished bar (R104), which no view of the seeded preview draws, the
 security headers, the error codes, the token never in output, and a script
 that never builds markup from text (`innerHTML`) or runs a fetched script (R160, R231).
+Also by string: the script holds no theme or cookie code (R180, `theme.test.ts`), because the theme
+link does its work without script and the cookie is not readable from it; no behaviour of the page depends on it.
 
 ## The visual run
 

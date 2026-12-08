@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { CSS, SCRIPT } from "./assets";
 import { SHOWN_PAGES } from "./pages-list";
 import { parseQuery } from "./rules";
 import { seedBreakdown } from "./seed";
@@ -129,14 +128,7 @@ describe("the Pages list", () => {
     expect(after).toContain(
       '<label class="more-row" for="more-pages"><span class="when-closed">Show 15 more pages</span><span class="when-open">Show fewer</span><svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></label>',
     );
-    // The control is the board's one full-width row at the bottom: closed it names the rest, checked it offers to close.
-    expect(CSS).toContain(".more-toggle:checked ~ .page-rest { display: grid; }");
-    expect(CSS).toContain(".more-toggle:checked ~ .more-row .when-open { display: inline; }");
     expect(after.indexOf('<label class="more-row"')).toBeGreaterThan(after.indexOf("</ol>"));
-    // Keyboard focus on the hidden checkbox rings the label row.
-    expect(CSS).toContain(
-      ".more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent);",
-    );
     // Every page is in the document, so the list is whole without script.
     expect(paths(body)).toHaveLength(25);
   });
@@ -150,12 +142,6 @@ describe("the Pages list", () => {
     expect(list(await pages())).toContain("Show 1 more page<");
   });
 
-  test("R165: a row the filter hides takes no space, though the rows are grids", () => {
-    // The script sets `hidden` on the list items; a display rule on them would otherwise beat it.
-    expect(CSS).toMatch(/\.page-rows > li \{ display: grid;/);
-    expect(CSS).toMatch(/\.page-rows > li\[hidden\][^{]*\{ display: none; \}/);
-  });
-
   test("R165: the filter is made by the script; without it no field is served and the whole list opens", async () => {
     seedPages(Array.from({ length: 12 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
     const body = await pages();
@@ -163,14 +149,6 @@ describe("the Pages list", () => {
     // Each row names its path in a cell the script reads; a line for no match is served hidden.
     expect(body.match(/<span class="c-path trunc">/g)).toHaveLength(12);
     expect(body).toContain('<p class="no-match" role="status" hidden>No page matches</p>');
-    expect(SCRIPT).toContain('document.querySelectorAll("[data-pages]")');
-    expect(SCRIPT).toContain('name.textContent = "Filter pages"');
-    expect(SCRIPT).toContain('input.placeholder = "Filter pages"');
-    expect(SCRIPT).toContain('.querySelector(".c-path")).toLowerCase().includes(typed)');
-    // The filter opens the rest while it narrows, and the style sheet keeps a hidden row hidden.
-    expect(SCRIPT).toContain('more.checked = typed !== "" || wasOpen');
-    expect(CSS).toContain(".pages.filtering .more-row { display: none; }");
-    expect(CSS).toContain(".no-match[hidden] { display: none; }");
   });
 
   test("R165: most changed ranks by the size of the change among pages in both ranges, the others last, and the rank stays the views rank", async () => {

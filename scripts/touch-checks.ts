@@ -672,6 +672,92 @@ export function filterFailures(s: FilterSample): string[] {
   return found;
 }
 
+/** What the Pages filter names itself and says (R165): its label and placeholder, and the line for no match. */
+export const FILTER_NAME = "Filter pages";
+export const FILTER_MISS = "No page matches";
+
+/** The filter's field and its no-match line as the page showed them (R165). */
+export type FilterNameSample = {
+  label: string;
+  placeholder: string;
+  /** The no-match line is shown before anything is typed, and after clearing. */
+  missShownAtFirst: boolean;
+  missShownAfterClear: boolean;
+  /** Typing a text no path has: the line shown with its text, and the rows shown. */
+  missShown: boolean;
+  missText: string;
+  rowsOnMiss: number;
+  /** Typing a name that matches: the "Show more" row is gone while the list is narrowed. */
+  moreRowWhileFiltering: boolean;
+};
+
+/** What is wrong with the filter's field and its no-match line (R165). */
+export function filterNameFailures(s: FilterNameSample): string[] {
+  const found: string[] = [];
+  if (s.label !== FILTER_NAME)
+    found.push(`the field's label is "${s.label}", not "${FILTER_NAME}"`);
+  if (s.placeholder !== FILTER_NAME)
+    found.push(`the field's placeholder is "${s.placeholder}", not "${FILTER_NAME}"`);
+  if (s.missShownAtFirst) found.push("the no-match line is shown before anything is typed");
+  if (!s.missShown) found.push("typing a text no page has shows no no-match line");
+  else if (s.missText.trim() !== FILTER_MISS)
+    found.push(`the no-match line says "${s.missText.trim()}", not "${FILTER_MISS}"`);
+  if (s.rowsOnMiss !== 0) found.push(`${s.rowsOnMiss} rows shown for a text no page has`);
+  if (s.missShownAfterClear) found.push("the no-match line stays after clearing the text");
+  if (s.moreRowWhileFiltering) found.push("the Show more row stays while the list is narrowed");
+  return found;
+}
+
+/** One list with a "Show more" row, closed, opened by a tap on the row and closed again (R165, R162). */
+export type MoreSample = {
+  list: string;
+  closedRows: number;
+  openRows: number;
+  closedAgainRows: number;
+  /** The row names what it does: "Show more" while closed, "Show fewer" while open. */
+  offersMoreWhenClosed: boolean;
+  offersFewerWhenOpen: boolean;
+  /** The row's outline after the keyboard focused its checkbox, or null when nothing was focused. */
+  ring: Ring | null;
+};
+
+/** What is wrong with a "Show more" row: it opens and closes the rest, names what it does and takes the keyboard's ring. */
+export function moreFailures(s: MoreSample, accent: string): string[] {
+  const found: string[] = [];
+  if (s.openRows <= s.closedRows)
+    found.push(`${s.list}: the row opens no rows (${s.closedRows} to ${s.openRows})`);
+  if (s.closedAgainRows !== s.closedRows)
+    found.push(`${s.list}: ${s.closedAgainRows} rows after closing, ${s.closedRows} at first`);
+  if (!s.offersMoreWhenClosed) found.push(`${s.list}: the closed row does not offer more`);
+  if (!s.offersFewerWhenOpen) found.push(`${s.list}: the open row does not offer fewer`);
+  if (s.ring === null) found.push(`${s.list}: the keyboard focused no checkbox`);
+  else {
+    const fault = ringFault(s.ring, accent);
+    if (fault !== null) found.push(`${s.list}: the focused row has ${fault}`);
+  }
+  return found;
+}
+
+/** The theme button shown (R178): the page offers the theme it is not in; the style sheet's colour scheme follows the theme. */
+export type ThemeSample = { dark: string; light: string; scheme: string };
+
+/** What is wrong with the theme buttons in a theme: only the link to the other theme shows, and for a picked theme the colour scheme matches. */
+export function themeButtonFailures(
+  what: string,
+  s: ThemeSample,
+  theme: "light" | "dark",
+  picked: boolean,
+): string[] {
+  const found: string[] = [];
+  const [shown, hidden] = theme === "light" ? [s.dark, s.light] : [s.light, s.dark];
+  const other = theme === "light" ? "dark" : "light";
+  if (shown === "none") found.push(`${what}: the link to ${other} is not shown`);
+  if (hidden !== "none") found.push(`${what}: the link to ${theme} is shown`);
+  if (picked && s.scheme !== theme)
+    found.push(`${what}: the colour scheme is ${s.scheme}, not ${theme}`);
+  return found;
+}
+
 /** A click on a link as the script saw it: whether it took the click, and whether it should. */
 export type ClickCase = { name: string; expected: boolean; intercepted: boolean };
 

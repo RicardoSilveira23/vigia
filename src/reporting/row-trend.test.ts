@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { CSS } from "./assets";
 import { renderRowTrend, TREND_H, type TrendUnit, trendUnit } from "./row-trend";
 import { scaleTop } from "./scale";
 import type { Point } from "./series";
@@ -44,9 +43,6 @@ describe("row trend", () => {
     expect(all(markup).every(([, y, h]) => y + h === TREND_H)).toBe(true);
     // Another row has its own scale.
     expect(Math.max(...all(draw([20, 40])).map((b) => b[2]))).toBe(TREND_H);
-    // The last bar draws in the accent, the rest in the bar token.
-    expect(CSS).toContain(".row-trend .bars { fill: var(--bar); }");
-    expect(CSS).toContain(".row-trend .last { fill: var(--accent); }");
   });
 
   test("R256: the svg names the count at its top, the scale top of its peak, and its tallest bar is that share of the box", () => {
@@ -132,23 +128,7 @@ describe("row trend", () => {
 });
 
 describe("row trend width", () => {
-  test("R169: below 700 px a row shows no trend", () => {
-    const small = CSS.slice(CSS.indexOf("@media (max-width: 699px) {"));
-    const block = small.slice(0, small.indexOf("\n}\n"));
-    expect(block).toContain("svg.row-trend { display: none; }");
-    // The row keeps its state shape, name, figure and change (R169, as amended): no rule hides them.
-    expect(block).not.toContain(".c-status");
-    expect(block).not.toMatch(/.state[^{]*{ display: none/);
-    expect(CSS.slice(0, CSS.indexOf("@media (max-width: 699px) {"))).toContain(
-      ".site-row, .change-row, .top-row, .page-row, .hl-row { display: grid; grid-template-columns: subgrid;",
-    );
-    // From 700 px the base rule shows it.
-    expect(CSS.slice(0, CSS.indexOf("@media (max-width: 699px) {"))).not.toContain(
-      "svg.row-trend { display: none",
-    );
-    expect(CSS).toContain("svg.row-trend { display: block; width: 96px; height: 20px; }");
-    // No other rule hides or shows it.
-    expect(CSS.match(/svg\.row-trend \{ display/g)).toHaveLength(2);
+  test("R169: a row trend is drawn without script", () => {
     expect(draw([1, 2])).not.toContain("<script");
   });
 });
