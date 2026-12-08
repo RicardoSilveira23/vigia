@@ -730,7 +730,7 @@ main:focus { outline: none; }
 @media (min-width: 1000px) {
   .chart-card .legend { min-height: 24px; }
 }
-/* R165: the Pages tab: a ranked list of links on a six-column grid; the trend and the share are left out below 700 px (R169). */
+/* R278: the Pages tab: a ranked list of links on a four-column grid, the share of the site the bar behind the name; the trend is left out below 700 px (R169). */
 .page-head, .path-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-12) var(--sp-16); margin-bottom: var(--sp-16); }
 /* The title sits on the first line of the figures, not under them. */
 .path-head { align-items: baseline; }
@@ -748,17 +748,17 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .segmented { display: flex; }
 .card.pages { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: var(--sp-12); }
-.page-row > .c-rank, .page-cap > :first-child { display: none; }
 .card.pages > :not(.page-cap):not(.page-rows) { grid-column: 1 / -1; }
 .page-rows { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
 .page-rows > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .page-rows > li[hidden], .sites > li[hidden] { display: none; }
-.page-row .c-series, .page-row .c-share { display: none; }
-.page-row .c-rank { color: var(--muted); font-size: var(--text-meta); }
-.page-row .c-share { color: var(--muted); font-size: var(--text-meta); text-align: right; }
+.page-row .c-series { display: none; }
+/* The bar behind a name starts in the card's padding, the text where the column head is. */
+.page-row .share-name { margin-left: calc(-1 * var(--sp-10)); }
+.page-row .share-name .trunc { padding-left: var(--sp-10); }
 .marks { display: block; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); white-space: nowrap; }
 .page-cap > span { white-space: nowrap; }
-.page-cap .c-views, .page-cap .c-share, .page-cap .c-change { text-align: right; }
+.page-cap .c-views, .page-cap .c-change { text-align: right; }
 .page-rest { display: none; }
 .more-toggle:checked ~ .page-rest { display: grid; }
 .more-row { display: flex; color: var(--muted); cursor: pointer; }
@@ -783,6 +783,8 @@ h2.page-name { overflow-wrap: anywhere; }
 .small { font-size: var(--text-axis); }
 .path-card { display: flex; flex-direction: column; gap: var(--sp-10); }
 .path-readout { display: flex; flex-wrap: wrap; gap: 0 var(--sp-16); min-height: 22px; margin: 0; }
+/* The separator ends the clause before it, so a wrapped line never starts with one. */
+.path-readout > span:has(+ span)::after { content: "\\00a0·"; }
 .path-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4) var(--sp-8); padding-top: var(--sp-8); }
 .day-plot { border-bottom: 1px solid var(--line2); grid-column: 2; grid-row: 1; }
 .path-plot .path-axis { grid-column: 2; grid-row: 2; }
@@ -793,6 +795,10 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 .day-bars .pv-box { fill: var(--line2); stroke: var(--card); stroke-width: 4px; }
 .day-bars .pv-box-in { fill: color-mix(in srgb, var(--line2) 25%, var(--card)); stroke: var(--card); stroke-width: 6px; }
 .day-bars .hit { fill: none; pointer-events: all; }
+/* R279: the preceding range is a dashed line over the bars; a day not collected yet is a dotted box. */
+.day-bars .pv-before { pointer-events: none; }
+.day-bars .pv-before path { fill: none; stroke: var(--previous); stroke-width: 1.5px; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
+.day-bars .pv-wait rect { x: var(--sp-2); y: var(--sp-2); width: calc(100% - var(--sp-4)); height: calc(100% - var(--sp-2)); rx: var(--radius-inner); fill: none; stroke: var(--muted); stroke-width: 1px; stroke-dasharray: 1 3; }
 .path-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--text-axis); }
 .path-legend { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-16); margin: 0; color: var(--muted); font-size: var(--text-meta); }
 .key { display: inline-flex; align-items: center; gap: var(--sp-6); }
@@ -807,9 +813,8 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   .page-tools .segmented a { flex: 1; justify-content: center; min-height: var(--target); }
 }
 @media (min-width: 700px) {
-  .page-row > .c-rank, .page-cap > :first-child { display: block; }
-  .card.pages { grid-template-columns: 28px minmax(0, 1fr) 96px minmax(80px, auto) minmax(52px, auto) minmax(64px, auto); }
-  .page-row .c-series, .page-row .c-share { display: block; }
+  .card.pages { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
+  .page-row .c-series { display: block; }
 }
 /* The collection status page: one column of cards in the board's column, each fact and row on the same grid as the board. */
 .status-header .where { color: var(--muted); }
@@ -1048,7 +1053,13 @@ const setup = () => {
       day.textContent = slots[i].dataset.day;
       const what = document.createElement("span");
       what.textContent = slots[i].dataset.text;
-      readout.replaceChildren(day, " ", what);
+      const parts = [day, " ", what];
+      if (slots[i].dataset.before) {
+        const before = document.createElement("span");
+        before.textContent = slots[i].dataset.before;
+        parts.push(" ", before);
+      }
+      readout.replaceChildren(...parts);
       at = i;
     };
     const restore = () => {

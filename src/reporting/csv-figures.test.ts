@@ -107,6 +107,7 @@ describe("agreement with the page", () => {
       "paired_before",
       "change_estimate",
       "change_partial",
+      "share_percent",
     ]);
     const shown = [
       ...body.matchAll(/<span class="c-views">[\s\S]*?<span class="num">~?([\d,]+)</g),

@@ -1,5 +1,5 @@
-// The Pages tab (R165, R107): every page ranked, 10 rows and a control for the rest, a filter and a
-// choice of order. Only reads.
+// The Pages tab (R278, R107): every page ranked, 10 rows and a control for the rest, a filter and a
+// choice of order. Rank and share are not columns: the share is the bar behind the name (R278) and both stay in the CSV. Only reads.
 
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
@@ -11,10 +11,10 @@ import {
   PAGES_SPEC,
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
-import { rowFigure } from "./card";
+import { rowFigure, widthClass } from "./card";
 import { renderChange } from "./change-mark";
-import type { CsvBlock } from "./csv";
-import { daySpan } from "./dates";
+import { type CsvBlock, round } from "./csv";
+import { timeDay } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import {
   type Comparison,
@@ -36,6 +36,7 @@ import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { isPagePath, type PageOrder } from "./rules";
 import { formatNumber, type Point } from "./series";
 import { plain } from "./terms";
+import { siteChangeOf } from "./traffic";
 
 /** The mark of a "Show more" row: a chevron that points down while closed and up while open. */
 export const CHEVRON = html`<svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg>`;
@@ -177,8 +178,11 @@ function rowsOf(
   range: ResolvedRange,
   window: { readonly from: string; readonly to: string; readonly due: number },
   listing: Listing,
+  clock: Date,
 ): { readonly rows: Row[]; readonly comparison: Comparison } {
   const { comparison, sums } = changesOf(store, site, range, window, listing);
+  // R263: a row takes a colour only when it differs from its site's own change in page views.
+  const siteChange = siteChangeOf(store, site, range, clock);
   // One read of the days of every listed page, whatever the number of pages.
   const daysOf =
     listing.source === null
@@ -208,7 +212,7 @@ function rowsOf(
     }
     const sum = sums.get(r.path);
     const [now, before] = [sum?.now ?? 0, sum?.before ?? 0];
-    const change = markedChange(comparison, now, before, listing.partial);
+    const change = markedChange(comparison, now, before, listing.partial, siteChange);
     const both = now > 0 && before > 0;
     return {
       rank: i + 1,
@@ -236,17 +240,42 @@ export function byChange<T extends { readonly rank: number; readonly size: numbe
   });
 }
 
-function shareCell(views: number, listing: Listing): string {
-  if (listing.total === 0) return "n/a";
-  return `${listing.estimate ? "~" : ""}${((views / listing.total) * 100).toFixed(1)}%`;
+/** R277: what the heading states, and what the CSV carries beside the rows. */
+export interface PagesHeading {
+  /** The listed pages. */
+  readonly pages: number;
+  /** Their page views: the rows added up, the stored "other" rows left out. */
+  readonly views: number;
+  /** The last whole UTC day the figures count. */
+  readonly lastDay: string;
+  /** The site's own page views over the same days, or null when no hour of them is stored. */
+  readonly siteViews: number | null;
 }
 
-function renderRow(row: Row, listing: Listing, links: PagesLinks): SafeHtml {
-  const inner = html`<span class="c-rank">${String(row.rank)}</span>
-<span class="c-path trunc">${row.path}</span>
+export function pagesHeading(
+  store: ReportingStore,
+  site: string,
+  window: { readonly from: string; readonly to: string },
+  listing: Listing,
+): PagesHeading {
+  const total = store.hourlyTotal(
+    site,
+    new Date(`${window.from}T00:00:00Z`),
+    new Date(`${window.to}T00:00:00Z`),
+  );
+  return {
+    pages: listing.rows.length,
+    views: listing.rows.reduce((sum, r) => sum + r.views, 0),
+    lastDay: dayIso(new Date(Date.parse(`${window.to}T00:00:00Z`) - DAY_MS)),
+    siteViews: total === null ? null : total.pageViews,
+  };
+}
+
+function renderRow(row: Row, listing: Listing, largest: number, links: PagesLinks): SafeHtml {
+  // R278: the share of the site is the bar behind the name, as wide as the row's share of the top row.
+  const inner = html`<span class="c-path share-name"><i class="${widthClass(row.views, largest)}"></i><span class="trunc">${row.path}</span></span>
 <span class="c-series">${row.trend}</span>
 ${rowFigure({ cls: "c-views", label: plain("pageViews"), value: row.views, estimate: listing.estimate, partial: listing.partial })}
-<span class="c-share"><span class="visually-hidden">${plain("share")}: </span>${shareCell(row.views, listing)}</span>
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${row.change}</span>
 `;
   // R52: a stored value no address can carry is shown as text, not linked.
@@ -327,23 +356,29 @@ ${body}</section>`;
       markup: wrap([...notes, NO_DATA_NOTE].map((n) => html`<p>${n}</p>\n`)),
     };
   }
-  const { rows, comparison } = rowsOf(store, site, range, window, listing);
+  const { rows, comparison } = rowsOf(store, site, range, window, listing, now);
   const estimate = listing.estimate || (typeof comparison !== "string" && estimateOf(comparison));
   const shown = order === "changed" ? byChange(rows) : rows;
   const rest = shown.length - SHOWN_PAGES;
-  const lastDay = dayIso(new Date(Date.parse(`${window.to}T00:00:00Z`) - DAY_MS));
-  const draw = (list: readonly Row[]) => list.map((r) => renderRow(r, listing, links));
-  const unit = html`<span class="unit">${listing.estimate ? "~" : ""}${formatNumber(listing.total)} page views</span>`;
+  const heading = pagesHeading(store, site, window, listing);
+  const largest = Math.max(...rows.map((r) => r.views));
+  const draw = (list: readonly Row[]) => list.map((r) => renderRow(r, listing, largest, links));
+  const tilde = listing.estimate ? "~" : "";
+  const unit = html`<span class="unit">${tilde}${formatNumber(heading.views)} page views on listed pages</span>`;
+  const own =
+    heading.siteViews === null
+      ? null
+      : ` · the site had ${formatNumber(heading.siteViews)} page views in all`;
   const body = html`<div class="page-head">
 <div class="page-title">
 <h2>${formatNumber(rows.length)} ${rows.length === 1 ? "page" : "pages"} ${unit}</h2>
-<p class="meta">${daySpan(window.from, lastDay)} · lists cover complete days</p>
+<p class="meta">Complete days only, to ${timeDay(heading.lastDay)}${own}</p>
 </div>
 <div class="page-tools">
 ${orderControl(order, links)}</div>
 </div>
 ${notes.map((n) => html`<p>${n}</p>\n`)}<div class="card pages rows-end" data-pages>
-${rest > 0 ? html`<input type="checkbox" id="more-pages" class="more-toggle visually-hidden">\n` : null}<div class="page-row page-cap col-head" aria-hidden="true"><span>#</span><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-share">${plain("share")}</span><span class="c-change">${plain("change")}</span></div>
+${rest > 0 ? html`<input type="checkbox" id="more-pages" class="more-toggle visually-hidden">\n` : null}<div class="page-row page-cap col-head" aria-hidden="true"><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-change">${plain("change")}</span></div>
 <ol class="page-rows">
 ${draw(shown.slice(0, SHOWN_PAGES))}${
   rest > 0
@@ -372,7 +407,7 @@ export function pagesBlocks(
   order: PageOrder | undefined,
 ): CsvBlock[] {
   const window = dayWindow(range, now);
-  const block = (rows: CsvBlock["rows"]): CsvBlock[] => [
+  const block = (rows: CsvBlock["rows"], heading: CsvBlock[] = []): CsvBlock[] => [
     {
       title: "Pages",
       header: [
@@ -385,17 +420,20 @@ export function pagesBlocks(
         "paired_before",
         "change_estimate",
         "change_partial",
+        "share_percent",
       ],
       rows,
     },
+    ...heading,
   ];
   if (window.due === 0) return block([]);
   const listing = readListing(store, site, window);
   if (listing.rows.length === 0) return block([]);
-  const { rows, comparison } = rowsOf(store, site, range, window, listing);
+  const { rows, comparison } = rowsOf(store, site, range, window, listing, now);
   const shown = order === "changed" ? byChange(rows) : rows;
   const paired = typeof comparison !== "string";
   const yes = (flag: boolean) => (flag ? 1 : null);
+  const head = pagesHeading(store, site, window, listing);
   return block(
     shown.map((r) => [
       r.rank,
@@ -407,6 +445,15 @@ export function pagesBlocks(
       paired ? r.before : null,
       paired ? yes(estimateOf(comparison)) : null,
       paired ? yes(partialOf(comparison)) : null,
+      listing.total === 0 ? null : round((r.views / listing.total) * 100, 1),
     ]),
+    // R277: the figures of the heading.
+    [
+      {
+        title: "Pages heading",
+        header: ["listed_pages", "listed_page_views", "last_complete_day", "site_page_views"],
+        rows: [[head.pages, head.views, head.lastDay, head.siteViews]],
+      },
+    ],
   );
 }

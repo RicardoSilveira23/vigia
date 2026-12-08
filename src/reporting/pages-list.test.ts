@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { SHOWN_PAGES } from "./pages-list";
 import { parseQuery } from "./rules";
-import { seedBreakdown } from "./seed";
+import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, getTabs, pageListRows, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
@@ -54,7 +54,7 @@ function scripts(markup: string): number {
 }
 
 describe("the Pages list", () => {
-  test("R165: every page has its rank, trend, page views, share and change, and links to its path view", async () => {
+  test("R278: every page has its trend, page views and change, and links to its path view; rank and share are not columns", async () => {
     seedPages([
       { path: "/a", now: 30, before: 10 },
       { path: "/b", now: 10, before: 20 },
@@ -62,42 +62,97 @@ describe("the Pages list", () => {
     ]);
     const body = await pages();
     expect(pageListRows(body)).toEqual([
-      {
-        rank: "1",
-        path: "/a",
-        views: String(30 * DAYS),
-        share: "66.7%",
-        change: "↗ +200%",
-        href: `/site/${SITE}?page=%2Fa`,
-      },
-      {
-        rank: "2",
-        path: "/b",
-        views: String(10 * DAYS),
-        share: "22.2%",
-        change: "↘ -50%",
-        href: `/site/${SITE}?page=%2Fb`,
-      },
-      {
-        rank: "3",
-        path: "/c",
-        views: String(5 * DAYS),
-        share: "11.1%",
-        change: "→ 0%",
-        href: `/site/${SITE}?page=%2Fc`,
-      },
+      { path: "/a", views: String(30 * DAYS), change: "↗ +200%", href: `/site/${SITE}?page=%2Fa` },
+      { path: "/b", views: String(10 * DAYS), change: "↘ -50%", href: `/site/${SITE}?page=%2Fb` },
+      { path: "/c", views: String(5 * DAYS), change: "→ 0%", href: `/site/${SITE}?page=%2Fc` },
     ]);
     // One trend of bars per row, named by its page, the last bar in the accent colour.
     expect(body.match(/<svg class="row-trend"/g)).toHaveLength(3);
     expect(body).toContain("<title>Page views per day for /a</title>");
     expect(body).toContain('<path class="last"');
-    // The head: the count of pages with the page views, the days the lists cover, the column heads.
+    // The column heads are the four columns; the dates sit on the page's dates line, not in the head.
     const text = body.replace(/<[^>]*>/g, "");
-    expect(text).toContain(`3 pages ${(45 * DAYS).toLocaleString("en-US")} page views`);
-    expect(text).toContain("17 Dec 2023 to 13 Jan 2024 · lists cover complete days");
-    expect(text).toContain("#Page30 daysViewsShareChange");
+    expect(text).toContain("Page30 daysViewsChange");
+    expect(text).not.toContain("lists cover complete days");
+    expect(body).not.toContain("c-rank");
+    expect(body).not.toContain("c-share");
     // The path view of a row answers.
     expect(fx.handler()(request(`/site/${SITE}?page=%2Fa`)).status).toBe(200);
+  });
+
+  test("R278: the share of the site is the bar behind the name, as wide as the page's views are of the top page's, in steps of 5%", async () => {
+    seedPages([
+      { path: "/a", now: 40, before: 10 },
+      { path: "/b", now: 20, before: 10 },
+      { path: "/c", now: 3, before: 10 },
+    ]);
+    const body = await pages();
+    const bars = [
+      ...body.matchAll(
+        /<span class="c-path share-name"><i class="(pw\d+)"><\/i><span class="trunc">([^<]*)</g,
+      ),
+    ];
+    expect(bars.map((m) => [m[2], m[1]])).toEqual([
+      ["/a", "pw100"],
+      ["/b", "pw50"],
+      ["/c", "pw10"],
+    ]);
+  });
+
+  test("R277: the heading gives the listed pages, their page views, the last complete day and the site's own page views, and they equal the CSV", async () => {
+    seedTraffic(fx.store, {
+      sites: [SITE],
+      from: new Date("2023-06-01T00:00:00Z"),
+      to: new Date("2024-01-15T12:00:00Z"),
+    });
+    seedPages([
+      { path: "/a", now: 30, before: 10 },
+      { path: "/b", now: 10, before: 20 },
+    ]);
+    const text = (await pages()).replace(/<[^>]*>/g, "");
+    const csv = await fx
+      .handler()(request(`/site/${SITE}?tab=pages&format=csv`))
+      .text();
+    const [listed, views, day, site] =
+      (csv.split("\r\n\r\n")[1] ?? "").split("\r\n")[2]?.split(",") ?? [];
+    expect(listed).toBe("2");
+    expect(views).toBe(String(40 * DAYS));
+    expect(day).toBe("2024-01-13");
+    expect(Number(site)).toBeGreaterThan(0);
+    const own = Number(site).toLocaleString("en-US");
+    expect(text).toContain(
+      `2 pages ${(40 * DAYS).toLocaleString("en-US")} page views on listed pages`,
+    );
+    expect(text).toContain(
+      `Complete days only, to 13 Jan 2024 · the site had ${own} page views in all`,
+    );
+    // The CSV keeps rank and share.
+    const rows = (csv.split("\r\n\r\n")[0] ?? "").split("\r\n");
+    expect(rows[1]).toContain("rank,path");
+    expect(rows[1]?.endsWith("share_percent")).toBe(true);
+    expect(rows[2]?.split(",")[0]).toBe("1");
+    expect(rows[2]?.split(",").at(-1)).toBe("75");
+  });
+
+  test("R263: a row's change is coloured only when it differs from the site's by more than 5 points, and keeps its arrow and sign", async () => {
+    seedTraffic(fx.store, {
+      sites: [SITE],
+      from: new Date("2023-06-01T00:00:00Z"),
+      to: new Date("2024-01-15T12:00:00Z"),
+    });
+    seedPages([
+      { path: "/big", now: 30, before: 10 },
+      { path: "/drop", now: 5, before: 20 },
+    ]);
+    const body = await pages();
+    const classes = [...body.matchAll(/<span class="chg (chg-[a-z]+)">([^<]*)</g)].map((m) => [
+      m[2],
+      m[1],
+    ]);
+    expect(classes).toEqual([
+      ["↗ +200%", "chg-pos"],
+      ["↘ -75%", "chg-neg"],
+    ]);
   });
 
   test("R165: the trend of a page is on the page's own scale and the page's days are the ranking list's", async () => {
@@ -147,11 +202,11 @@ describe("the Pages list", () => {
     const body = await pages();
     expect(list(body)).not.toMatch(/type="search"|Filter pages/);
     // Each row names its path in a cell the script reads; a line for no match is served hidden.
-    expect(body.match(/<span class="c-path trunc">/g)).toHaveLength(12);
+    expect(body.match(/<span class="c-path share-name">/g)).toHaveLength(12);
     expect(body).toContain('<p class="no-match" role="status" hidden>No page matches</p>');
   });
 
-  test("R165: most changed ranks by the size of the change among pages in both ranges, the others last, and the rank stays the views rank", async () => {
+  test("R165: most changed ranks by the size of the change among pages in both ranges, the others last, and the rank in the CSV stays the views rank", async () => {
     seedPages([
       { path: "/big", now: 100, before: 90 },
       { path: "/triple", now: 30, before: 10 },
@@ -172,7 +227,15 @@ describe("the Pages list", () => {
       "/flat",
       "/new",
     ]);
-    expect(list.map((r) => r.rank)).toEqual(["2", "3", "6", "1", "4", "5"]);
+    const csv = await fx
+      .handler()(request(`/site/${SITE}?tab=pages&order=changed&format=csv`))
+      .text();
+    expect(
+      csv
+        .split("\r\n")
+        .slice(2, 8)
+        .map((l) => l.split(",")[0]),
+    ).toEqual(["2", "3", "6", "1", "4", "5"]);
     expect(list.at(-1)?.change).toBe("new");
   });
 
@@ -235,10 +298,18 @@ describe("the Pages list", () => {
     const rows = pageListRows(body);
     expect(rows).toHaveLength(200);
     expect(rows[199]?.path).toBe("/p199");
-    // The 30 pages beyond the limit are in the total, so the first share is of all 230.
+    // The 30 pages beyond the limit are in the total, so the first share (in the CSV) is of all 230.
     const total = values.reduce((sum, v) => sum + v.perDay, 0) * DAYS;
-    expect(rows[0]?.share).toBe(`${((300 * DAYS * 100) / total).toFixed(1)}%`);
-    expect(body.replace(/<[^>]*>/g, "")).toContain(`${total.toLocaleString("en-US")} page views`);
+    const csv = await fx
+      .handler()(request(`/site/${SITE}?tab=pages&format=csv`))
+      .text();
+    expect(csv.split("\r\n")[2]?.split(",").at(-1)).toBe(
+      ((300 * DAYS * 100) / total).toFixed(1).replace(/\.0$/, ""),
+    );
+    const listed = values.slice(0, 200).reduce((sum, v) => sum + v.perDay, 0) * DAYS;
+    expect(body.replace(/<[^>]*>/g, "")).toContain(
+      `${listed.toLocaleString("en-US")} page views on listed pages`,
+    );
   });
 
   test("R165: order accepts changed on the Pages tab only, and any other value or a repeat is a bad parameter", async () => {

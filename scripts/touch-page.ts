@@ -224,7 +224,7 @@ export const SWEEP = `((cfg) => {
     [".hl-trunc.hl-mono", "wrapping", css("whiteSpace"), (narrow) => (narrow ? "normal" : "nowrap")],
     [".list-pair > .card, .share-pair > .card, .hl-pair > *", "content alignment", css("alignContent"), () => "start"],
     [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link))", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
-    [".page-row > .c-rank, .page-cap > :first-child", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
+    [".page-row .c-series", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".grains", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".y-axis span, .x-axis span", "size", css("fontSize"), () => "12px"],
     [".chev", "rotation", css("rotate"), () => (cfg.stress ? "180deg" : "none")],

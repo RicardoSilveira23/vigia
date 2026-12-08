@@ -68,9 +68,9 @@ function section(markup: string, id: string): string {
   return new RegExp(`<section id="${id}">[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
 
-/** The path, page views, share and change of each row of the Pages list. */
+/** The path, page views and change of each row of the Pages list. */
 function pageRows(markup: string): string[][] {
-  return pageListRows(markup).map((r) => [r.path, r.views, r.share, r.change]);
+  return pageListRows(markup).map((r) => [r.path, r.views, r.change]);
 }
 
 function total(perDay: number): string {
@@ -103,8 +103,8 @@ describe("Pages, referrers and countries", () => {
     expect(response.status).toBe(200);
     // The browser list ranks; its figures are the page views, and the share is of their total.
     expect(pageRows(body)).toEqual([
-      ["/b", total(5), "71.4%", NO_EARLIER],
-      ["/a", total(2), "28.6%", NO_EARLIER],
+      ["/b", total(5), NO_EARLIER],
+      ["/a", total(2), NO_EARLIER],
     ]);
   });
 
@@ -117,11 +117,12 @@ describe("Pages, referrers and countries", () => {
     const { body } = await get();
     const list = pageListRows(body);
     expect(list).toHaveLength(55);
-    expect(list.map((r) => r.rank)).toEqual(values.map((_, i) => String(i + 1)));
-    expect(list[0]).toMatchObject({ path: "/p00", views: total(100), share: "2.5%" });
+    expect(list[0]).toMatchObject({ path: "/p00", views: total(100) });
     expect(list[54]).toMatchObject({ path: "/p54", views: total(46) });
     // 55 pages hold 4,015 a day and the stored "other" row 7: the total says both.
-    expect(textOf(section(body, "pages"))).toContain(`55 pages ${total(4022)} page views`);
+    expect(textOf(section(body, "pages"))).toContain(
+      `55 pages ${total(4015)} page views on listed pages`,
+    );
     expect(body).not.toContain(">other<");
   });
 
@@ -129,7 +130,7 @@ describe("Pages, referrers and countries", () => {
     seed("path", [{ value: "/a", perDay: 10 }]);
     seed("country", [{ value: "Portugal", perDay: 4 }]);
     const { body } = await get();
-    expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
+    expect(pageRows(body)).toEqual([["/a", total(10), NO_EARLIER]]);
     expect(shareRows(card(body, "countries"))).toEqual([["Portugal", total(4), "100%"]]);
     expect(body).not.toContain("Page views counted in readers&#39; browsers");
   });
@@ -226,7 +227,7 @@ describe("Pages, referrers and countries", () => {
     expect(card(body, "referrers")).toContain(EMPTY_SENTENCES["no referrers"]);
     expect(card(body, "countries")).toContain(UNAVAILABLE_NOTE);
     expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
-    expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
+    expect(pageRows(body)).toEqual([["/a", total(10), NO_EARLIER]]);
     expect(section(body, "traffic")).toContain("<table>");
   });
 
@@ -294,14 +295,14 @@ describe("Pages, referrers and countries", () => {
     const { body } = await get();
     const list = pageListRows(body);
     expect(list.map((r) => r.path)).toEqual(["/a"]);
-    expect(list[0]).toMatchObject({ views: total(2), share: "100.0%" });
+    expect(list[0]).toMatchObject({ views: total(2) });
     expect(textOf(section(body, "pages"))).toContain("1 page ");
   });
 
   test("R41: sampled rows mark their figures as estimates and the page says so", async () => {
     seed("path", [{ value: "/a", perDay: 10 }], { sampled: true });
     const { body } = await get();
-    expect(pageRows(body)).toEqual([["/a", `~${total(10)} (estimate)`, "~100.0%", NO_EARLIER]]);
+    expect(pageRows(body)).toEqual([["/a", `~${total(10)} (estimate)`, NO_EARLIER]]);
     expect(body).toContain("Estimates are marked");
   });
 
@@ -310,7 +311,7 @@ describe("Pages, referrers and countries", () => {
     const { body } = await get();
     const pages = section(body, "pages");
     expect(pageRows(body)).toEqual([
-      ["/a", `${formatNumber(10 * (DAYS - 1))} (incomplete)`, "100.0%", NO_EARLIER],
+      ["/a", `${formatNumber(10 * (DAYS - 1))} (incomplete)`, NO_EARLIER],
     ]);
     expect(pages).toContain(`covers ${DAYS - 1} of ${DAYS} whole days`);
   });
@@ -333,10 +334,10 @@ describe("Pages, referrers and countries", () => {
   test("R97 (amended by R165): a 24h range says that no whole day is due yet and a 7d range names the complete days covered in the Pages head", async () => {
     const day = await get(`/site/${SITE}?range=24h`);
     expect(day.body).toContain("No whole UTC day of this range has ended yet");
-    expect(textOf(day.body)).not.toContain("lists cover complete days");
+    expect(textOf(day.body)).not.toContain("Complete days only");
     seed("path", [{ value: "/a", perDay: 10 }], { from: new Date("2024-01-01T00:00:00Z") });
     const week = await get(`/site/${SITE}?range=7d`);
-    expect(textOf(week.body)).toContain("8 Jan to 13 Jan 2024 · lists cover complete days");
+    expect(textOf(week.body)).toContain("Complete days only, to 13 Jan 2024");
   });
 
   test("R39: a missing day before yesterday is not hidden by a complete yesterday", async () => {
@@ -347,7 +348,7 @@ describe("Pages, referrers and countries", () => {
     });
     const { body } = await get(`/site/${SITE}?range=7d`);
     const pages = section(body, "pages");
-    expect(pageRows(body)[0]).toEqual(["/a", "50 (incomplete)", "100.0%", NO_EARLIER]);
+    expect(pageRows(body)[0]).toEqual(["/a", "50 (incomplete)", NO_EARLIER]);
     expect(pages).toContain("covers 5 of 6 whole days");
   });
 
@@ -398,7 +399,7 @@ describe("Pages, referrers and countries", () => {
     seed("country", [{ value: SCRIPTY, perDay: 10 }]);
     const { body } = await get();
     const shown = escapeHtml(SCRIPTY);
-    expect(section(body, "pages")).toContain(`<span class="c-path trunc">${shown}</span>`);
+    expect(section(body, "pages")).toContain(`<span class="trunc">${shown}</span>`);
     for (const id of ["referrers", "countries"]) {
       expect(card(body, id)).toContain(`<span class="trunc">${shown}</span>`);
     }
@@ -418,7 +419,7 @@ describe("Pages, referrers and countries", () => {
       return n;
     };
     // A path of the Pages list is text in its cell: it opened no element there either.
-    expect(await count("#pages .c-path *")).toBe(0);
+    expect(await count("#pages .c-path .trunc *")).toBe(0);
     // R162: a card's row names hold text only.
     expect(await count("#referrers .share-name .trunc *")).toBe(0);
     expect(await count("#countries .share-name .trunc *")).toBe(0);

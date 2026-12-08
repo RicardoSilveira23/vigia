@@ -163,16 +163,14 @@ export function readMarks(markup: string): string {
 }
 
 export interface PageListRow {
-  readonly rank: string;
   readonly path: string;
   readonly views: string;
-  readonly share: string;
   readonly change: string;
   /** The row's link, unescaped; null for a row that is not a link. */
   readonly href: string | null;
 }
 
-/** R165: the rows of the Pages list in a served page, as the text each cell says. */
+/** R278: the rows of the Pages list in a served page, as the text each cell says. */
 export function pageListRows(markup: string): PageListRow[] {
   const pages = readMarks(/<section id="pages">[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "");
   return [...pages.matchAll(/<li><(a|div) class="page-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g)].map(
@@ -184,10 +182,8 @@ export function pageListRows(markup: string): PageListRow[] {
           .replace(/<[^>]*>/g, "")
           .trim();
       return {
-        rank: text("c-rank"),
         path: text("c-path"),
         views: text("c-views"),
-        share: text("c-share"),
         change: text("c-change"),
         href:
           /href="([^"]*)"/

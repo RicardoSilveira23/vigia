@@ -389,6 +389,18 @@ interface Totals {
   readonly paired: Paired;
 }
 
+/** R263: the site's own change in page views over the range, in percent, or undefined when it has no figure. */
+export function siteChangeOf(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): number | undefined {
+  const t = readTotals(store, site, range, now);
+  const value = pairedChange(t.paired, "pageViews", t.current !== null, t.previous !== null).value;
+  return typeof value === "number" ? value : undefined;
+}
+
 /** R29, R39: what the totals, the preceding figure and the change of one site rest on. */
 export function readTotals(
   store: ReportingStore,

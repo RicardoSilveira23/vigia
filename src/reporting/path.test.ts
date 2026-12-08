@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { beforeLine, beforeReading } from "./path-view";
 import { openReadDatabase, VALUE_DAYS_SQL } from "./read-store";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, readMarks, request } from "./test-support";
@@ -52,7 +53,7 @@ interface Slot {
 function slots(view: string): Slot[] {
   return [
     ...view.matchAll(
-      /<g class="slot( on)?" data-day="([^"]*)" data-text="([^"]*)">(.*?)<rect class="hit"/g,
+      /<g class="slot( on)?" data-day="([^"]*)" data-text="([^"]*)"[^>]*>(.*?)<rect class="hit"/g,
     ),
   ].map((m) => ({
     day: decode(m[2] ?? ""),
@@ -501,5 +502,61 @@ describe("a value's days", () => {
     expect(details).toContain("SEARCH");
     expect(details).not.toMatch(/SCAN/);
     db.close();
+  });
+
+  test("R279: the preceding range is a dashed line over the bars, and the readout gives the same day before", async () => {
+    seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
+    seed("path", START, DUE, [{ value: "/a", perDay: 10 }]);
+    const { body } = await get(`/site/${SITE}?page=/a`);
+    const view = section(body);
+    expect(view).toContain('<svg class="pv-before"');
+    expect(view).toMatch(/<svg class="pv-before"[^>]*><path d="M[^"]+"\/><\/svg>/);
+    // The reading without script: the last listed day with the figure of the day it is paired with.
+    expect(figures(view).reading).toBe("Sat 13 Jan 10 page views 5 the same day before");
+    expect(view).toContain('data-before="5 the same day before"');
+    // No preceding range, no line and no clause.
+    const all = section((await get(`/site/${SITE}?page=/a&range=all`)).body);
+    expect(all).not.toContain("pv-before");
+    expect(all).not.toContain("same day before");
+  });
+
+  test("R279: the days not yet collected are marked as dotted boxes and read not yet collected", async () => {
+    seed("path", START, DUE, [{ value: "/a", perDay: 10 }]);
+    const view = section((await get(`/site/${SITE}?page=/a`)).body);
+    // 2024-01-14 and 2024-01-15 have not been collected: two marks, each with its reading.
+    expect(view.match(/<svg class="pv-wait"/g)).toHaveLength(2);
+    expect(slots(view).filter((d) => d.text === "not yet collected")).toHaveLength(2);
+  });
+});
+
+describe("the line of the preceding range", () => {
+  test("R279: a run of buckets is one stroke through the first point, the midpoints and the last point, on the scale of the bars", () => {
+    // Four buckets: centres at 12.5, 37.5, 62.5 and 87.5 of 100; a value of the top is at height 0.
+    expect(beforeLine([10, 20, 10, 0], 20, 100)).toBe(
+      "M12.5 50L25 25Q37.5 0 50 25Q62.5 50 75 75L87.5 100",
+    );
+  });
+
+  test("R279: a bucket with no figure ends the stroke, and a run of one is a dot", () => {
+    expect(beforeLine([5, null, 5, null, 5, 5], 10, 10)).toBe(
+      "M8.333 5h.01 M41.667 5h.01 M75 5L83.334 5L91.667 5",
+    );
+    expect(beforeLine([null, null], 10, 10)).toBe("");
+  });
+
+  test("R279: the reading names the same day, or the same month, before; a bucket with no figure reads nothing", () => {
+    const point = (value: number | null, pending = false) => ({
+      key: "2024-01-01",
+      label: "1 Jan",
+      value,
+      estimate: false,
+      partial: false,
+      pending,
+    });
+    expect(beforeReading(point(1234), "day")).toBe("1,234 the same day before");
+    expect(beforeReading(point(7), "month")).toBe("7 the same month before");
+    expect(beforeReading(point(null), "day")).toBeNull();
+    expect(beforeReading(point(5, true), "day")).toBeNull();
+    expect(beforeReading(undefined, "day")).toBeNull();
   });
 });

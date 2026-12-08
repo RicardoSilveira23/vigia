@@ -1,5 +1,6 @@
 // A site's Traffic tab narrowed to one path: its page views, their change against the preceding
-// range, its share of the site and the daily bars (R68, R69, R121, R122). Only reads.
+// range, its share of the site and the daily bars (R68, R69, R121, R122), with the preceding range as
+// a dashed line and the days not yet collected marked (R279). Only reads.
 import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
@@ -169,6 +170,66 @@ function readingOf(point: Point): string {
   return formatPointWith(point, formatNumber).replace(/^[^ ]+/, (number) => `${number} page views`);
 }
 
+/** R279: what the preceding range had in the same bucket, in words; null when it had no figure. */
+export function beforeReading(
+  point: Point | undefined,
+  resolution: "day" | "month",
+): string | null {
+  if (point === undefined || point.pending || point.value === null) return null;
+  const same = resolution === "day" ? "the same day before" : "the same month before";
+  return formatPointWith(point, formatNumber).replace(/^[^ ]+/, (number) => `${number} ${same}`);
+}
+
+/**
+ * R279: the path of the preceding range's line over the plot, in a box 100 wide and `height` high that
+ * the page stretches to the plot: one stroke per run of buckets with a figure, drawn through the
+ * midpoints of the segments so it bends without leaving the points' hull. A run of one is a dot.
+ */
+export function beforeLine(
+  values: readonly (number | null)[],
+  top: number,
+  height: number,
+): string {
+  const n = Math.max(1, values.length);
+  const num = (v: number) => Number(v.toFixed(3));
+  const at = (i: number): [number, number] => [
+    num(((i + 0.5) * 100) / n),
+    num(height - ((values[i] ?? 0) / top) * height),
+  ];
+  let d = "";
+  let i = 0;
+  while (i < values.length) {
+    if (values[i] == null) {
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i + 1 < values.length && values[i + 1] != null) i++;
+    const end = i++;
+    const [x0, y0] = at(start);
+    if (end === start) {
+      d += `M${x0} ${y0}h.01 `;
+      continue;
+    }
+    d += `M${x0} ${y0}`;
+    for (let k = start; k < end; k++) {
+      const [x, y] = at(k);
+      const [nx, ny] = at(k + 1);
+      const mid = `${num((x + nx) / 2)} ${num((y + ny) / 2)}`;
+      d += k === start ? `L${mid}` : `Q${x} ${y} ${mid}`;
+    }
+    const [x1, y1] = at(end);
+    d += `L${x1} ${y1} `;
+  }
+  return d.trim();
+}
+
+/** The readout's second clause: the preceding range's figure for the bucket shown, or nothing. */
+function beforeSpan(point: Point | undefined, resolution: "day" | "month"): SafeHtml | null {
+  const text = beforeReading(point, resolution);
+  return text === null ? null : html` <span>${text}</span>`;
+}
+
 /** The day, or month, a bar stands for, in the form of a reading. */
 function dayOf(point: Point): string {
   return point.key.length === 10 ? formatWeekday(point.key) : point.label;
@@ -181,26 +242,48 @@ function dayOf(point: Point): string {
  * A day outside the day's top 200 is a full-height pale box with a one pixel border and no bottom
  * border. Every slot holds its reading as text.
  */
-function renderBars(points: readonly Point[], path: string, last: number, top: number): SafeHtml {
+function renderBars(
+  points: readonly Point[],
+  earlier: readonly Point[],
+  resolution: "day" | "month",
+  path: string,
+  last: number,
+  top: number,
+): SafeHtml {
   const n = Math.max(1, points.length);
   const largest = top;
   const pitch = 100 / n;
+  // R279: the preceding range, one point per bucket of this one, as a dashed line over the bars.
+  const beforePath = beforeLine(
+    points.map((_, i) => {
+      const e = earlier[i];
+      return e === undefined || e.pending ? null : e.value;
+    }),
+    largest,
+    BARS_HEIGHT,
+  );
+  const line =
+    beforePath === ""
+      ? null
+      : html`<svg class="pv-before" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true"><path d="${beforePath}"/></svg>`;
   const slot = (p: Point, i: number): SafeHtml => {
     const x = `${Number((i * pitch).toFixed(4))}%`;
     const width = `${Number(pitch.toFixed(4))}%`;
     const current = i === last ? " on" : "";
-    const shape =
-      p.unlisted === true
+    const before = beforeReading(earlier[i], resolution);
+    const shape = p.pending
+      ? html`<svg class="pv-wait" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 2)}"><rect/></svg>`
+      : p.unlisted === true
         ? html`<rect class="pv-box" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 10)}" rx="6"/><rect class="pv-box-in" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 10)}" rx="7"/>`
         : p.value === null
           ? null
           : html`<rect class="pv-bar" x="${x}" y="${String(Number((BARS_HEIGHT - Math.max(1, (p.value / largest) * BARS_HEIGHT) - 2).toFixed(2)))}" width="${width}" height="${String(Number((Math.max(1, (p.value / largest) * BARS_HEIGHT) + 10).toFixed(2)))}" rx="6"/>`;
-    return html`<g class="slot${current}" data-day="${dayOf(p)}" data-text="${readingOf(p)}">${shape}<rect class="hit" x="${x}" y="0" width="${width}" height="${String(BARS_HEIGHT)}"/></g>
+    return html`<g class="slot${current}" data-day="${dayOf(p)}" data-text="${readingOf(p)}"${before === null ? null : html` data-before="${before}"`}>${shape}<rect class="hit" x="${x}" y="0" width="${width}" height="${String(BARS_HEIGHT)}"/></g>
 `;
   };
   return html`<svg class="day-bars" role="img" aria-label="Page views per ${points.length > 0 && points[0]?.key.length === 7 ? "month" : "day"} for ${path}" width="100%" height="${String(BARS_HEIGHT)}">
 ${[25, 50, 75].map((at) => html`<line class="pv-grid" x1="0" x2="100%" y1="${String(at)}%" y2="${String(at)}%"/>`)}
-${points.map(slot)}</svg>`;
+${points.map(slot)}${line}</svg>`;
 }
 
 /**
@@ -298,6 +381,7 @@ ${title}
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
   const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
   const points = pathPoints(range, resolution, days, dueDay);
+  const prior = range.previous === null ? [] : pathPoints(range.previous, resolution, days, dueDay);
   // Without script the reading is the last day that has a figure.
   let last = -1;
   for (const [i, p] of points.entries()) if (p.value !== null) last = i;
@@ -307,7 +391,7 @@ ${title}
   const tick = (p: Point | undefined): SafeHtml | null =>
     p === undefined ? null : p.key.length === 10 ? timeDayShort(p.key) : timeAs(p.key, p.label);
   const top = scaleTop(
-    points.map((p) => p.value),
+    [...points, ...prior.slice(0, points.length)].map((p) => (p.pending ? null : p.value)),
     { whole: true },
   );
   const estimate = sum.sampled || points.some((p) => p.estimate);
@@ -321,11 +405,11 @@ ${title}
 </div>
 </div>
 <div class="card path-card" data-bars>
-<p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span></p>
+<p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span>${beforeSpan(prior[last], resolution)}</p>
 <div class="path-plot">
 ${axisLabels(top, countAxis)}
 <div class="day-plot">
-${renderBars(points, path, last, top)}</div>
+${renderBars(points, prior, resolution, path, last, top)}</div>
 <ul class="visually-hidden">
 ${points.map(
   (p) => html`<li>${timeAs(p.key, dayOf(p))}: ${readingOf(p)}</li>
