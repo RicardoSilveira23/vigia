@@ -382,7 +382,7 @@ describe("status page", () => {
     expect(body).not.toContain('class="card notice"');
     expect(body).not.toMatch(/<a [^>]*class="banner/);
     expect(CSS).toContain(".banner { display: flex;");
-    expect(CSS).toContain(".look-title, .notice-title { font-weight: 600; }");
+    expect(CSS).toContain(".look-title, .notice-title { font-weight: var(--weight-strong); }");
   });
 
   test("R235: the up-to-date fold is a details whose summary is the shared more-row with a chevron", async () => {

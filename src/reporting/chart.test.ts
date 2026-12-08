@@ -300,11 +300,9 @@ describe("labels, axis and unfinished bucket", () => {
       expect(markup.indexOf("</svg>")).toBeLessThan(markup.indexOf('<div class="x-axis">'));
       expect(markup).not.toMatch(/style=/);
     }
-    // The labels have one fixed size of 11 to 13 px, in no width query and with no unit that follows the screen.
+    // The labels have one fixed size, the axis or the meta token (12 or 13 px), in no width query and with no unit that follows the screen.
     const rule = /\.y-axis span, \.x-axis span[^{]*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
-    const size = /font-size: (\d+)px/.exec(rule);
-    expect(Number(size?.[1])).toBeGreaterThanOrEqual(11);
-    expect(Number(size?.[1])).toBeLessThanOrEqual(13);
+    expect(rule).toMatch(/font-size: var\(--text-(axis|meta)\)/);
     // Neither width query that follows the style sheet's rules touches the labels.
     // The motion query after them only fades the reading in; it never sizes a label.
     const queries = CSS.slice(

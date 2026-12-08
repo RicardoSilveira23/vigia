@@ -16,21 +16,31 @@ function rule(selector: string): string {
 describe("rows and layout", () => {
   test("R155: a row runs the card's full width, its text on the card's padding, clipped to the card's corners", () => {
     const shared = rule(".site-row, .change-row, .top-row, .page-row, .more-row");
-    expect(shared).toContain("margin-inline: calc(-1 * var(--pad, 16px))");
-    expect(shared).toContain("padding-inline: var(--pad, 16px)");
-    expect(rule(".card")).toContain("--pad: 16px; padding: 12px var(--pad)");
+    expect(shared).toContain("margin-inline: calc(-1 * var(--pad, var(--sp-16)))");
+    expect(shared).toContain("padding-inline: var(--pad, var(--sp-16))");
+    expect(rule(".card")).toContain("--pad: var(--sp-16); padding: var(--sp-12) var(--pad)");
     expect(rule(".card:has(.site-row, .change-row, .top-row, .page-row, .more-row)")).toContain(
       "overflow: clip",
     );
     // Every card that widens its padding widens --pad with it, so rows still meet both edges.
-    for (const line of CSS.split(String.fromCharCode(10)))
-      if (/\.card[^{]*\{[^}]*padding: \d+px 20px/.test(line)) expect(line).toContain("--pad: 20px");
+    let widened = 0;
+    for (const line of CSS.split(String.fromCharCode(10))) {
+      const wide = /\.card[^{]*\{[^}]*padding: var\(--[\w-]+\) var\((--sp-20|--card-pad-x)\)/.exec(
+        line,
+      );
+      if (wide === null) continue;
+      widened += 1;
+      expect(line).toContain(`--pad: var(${wide[1]})`);
+    }
+    expect(widened).toBeGreaterThan(0);
   });
 
   test("R155: every control that lights up on hover is rounded, the tabs on their top corners", () => {
-    expect(rule('nav[aria-label="Tabs"] a')).toContain("border-radius: 8px 8px 0 0");
+    expect(rule('nav[aria-label="Tabs"] a')).toContain(
+      "border-radius: var(--radius-inner) var(--radius-inner) 0 0",
+    );
     for (const selector of [".chart-card summary", "#banners summary"])
-      expect(rule(selector)).toContain("border-radius: 8px");
+      expect(rule(selector)).toContain("border-radius: var(--radius-inner)");
   });
 
   test("R147: the Show more row and the phone range button meet their target heights", () => {
@@ -55,28 +65,28 @@ describe("rows and layout", () => {
   });
 
   test("R152: the rows of a site header are 8 px apart, at every width", () => {
-    expect(rule(".site-header")).toContain("row-gap: 8px");
+    expect(rule(".site-header")).toContain("row-gap: var(--sp-8)");
     expect(CSS).not.toContain("row-gap: 2px");
   });
 
   test("R152: the header buttons sit 10 px above the header's line, the tabs on it", () => {
-    expect(rule(".site-header > .header-actions")).toContain("margin-bottom: 10px");
-    expect(rule(".site-header > .share")).toContain("margin-bottom: 10px");
+    expect(rule(".site-header > .header-actions")).toContain("margin-bottom: var(--sp-10)");
+    expect(rule(".site-header > .share")).toContain("margin-bottom: var(--sp-10)");
     expect(rule('.site-header > nav[aria-label="Tabs"]')).toContain("align-self: end");
   });
 
   test("R155: a two-line row keeps 6 px above and below, so its lines do not touch the dividers", () => {
-    expect(rule(".change-row")).toContain("padding: 6px 0");
+    expect(rule(".change-row")).toContain("padding: var(--sp-6) 0");
   });
 
   test("R121: the path view sits close under the dates and its title starts on the first line of the figures", () => {
-    expect(rule("main > section:has(> .back)")).toContain("margin-top: 12px");
+    expect(rule("main > section:has(> .back)")).toContain("margin-top: var(--sp-12)");
     expect(rule(".path-head")).toContain("align-items: baseline");
   });
 
   test("R40: the footer follows the content and keeps to the column of the page", () => {
     const footer = rule("body > footer");
-    expect(footer).toContain("margin: 8px auto 0");
+    expect(footer).toContain("margin: var(--sp-8) auto 0");
     // The link sits on the same baseline as the footer text.
     expect(footer).toContain("align-items: baseline");
     expect(footer).not.toContain("margin: auto");
@@ -124,7 +134,7 @@ describe("rows and layout", () => {
   test("R162: an All link is a real 44 px box pulled out by a negative block margin, with no overlay", () => {
     const link = rule(".all-link");
     expect(link).toContain("min-height: 44px");
-    expect(link).toContain("margin-block: -12px");
+    expect(link).toContain("margin-block: calc(-1 * var(--sp-12))");
     expect(CSS).not.toContain(".all-link::after");
   });
 });

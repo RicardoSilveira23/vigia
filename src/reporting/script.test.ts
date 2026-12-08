@@ -591,8 +591,8 @@ describe("the reading beside a bucket", () => {
       const at = Number(place.replace(/\D/g, ""));
       expect(CSS).toContain(
         place.startsWith("after-")
-          ? `.${place} { left: ${at}%; margin-left: 12px; max-width: calc(100% - ${at}% - 12px); }`
-          : `.${place} { right: ${100 - at}%; margin-right: 12px; max-width: calc(${at}% - 12px); }`,
+          ? `.${place} { left: ${at}%; margin-left: var(--sp-12); max-width: calc(100% - ${at}% - var(--sp-12)); }`
+          : `.${place} { right: ${100 - at}%; margin-right: var(--sp-12); max-width: calc(${at}% - var(--sp-12)); }`,
       );
     }
     // Leaving the chart hides the circles and the reading.

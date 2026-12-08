@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../preview";
 import { PREVIEW_SITES } from "../preview-seed";
-import { ALL_CLEAR, NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
-import { seedBreakdown, seedTraffic } from "./seed";
+import { NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
+import { seedTraffic } from "./seed";
 import { codeLabel, TERMS, type TermKey, withTerm } from "./terms";
 import { type Fixture, fixture, request } from "./test-support";
 

@@ -115,6 +115,13 @@ never the only key.
   underline stays straight. A Traffic measure lights up on `hover`.
   Nothing is dimmed with opacity: a measure not picked shows its figure in `muted`, which keeps
   4.5:1, and the picked one in `text` over the `accent` bar.
+- The tokens of the style sheet are the only source of type, spacing and radius (R246): the
+  type sizes and weights above, a spacing scale of 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32 and 40 px,
+  the radii above, and the card padding and gap. A value off the scale takes the nearest step, unless
+  it makes up for a border, which is written beside it with an `allow` comment (ten at most).
+- `bun run check` rejects a raw size in type, spacing or radius outside those tokens (R247).
+  Border and outline widths up to 3 px, box and chart dimensions and media query breakpoints are
+  exempt.
 - Motion is short and only on arrival or a state change (R146): a hover is a background change
   within 120 ms; an entrance (cards, bars, sparklines, share bars, a chart line, an opened
   disclosure) is 120 to 400 ms, ease-out, on transform, opacity or a clip, and never on a

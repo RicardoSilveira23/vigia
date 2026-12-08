@@ -409,39 +409,43 @@ describe("the token style sheet", () => {
   });
 
   test("R144: the style sheet uses only the six sizes and two weights", () => {
-    const sizes = [12, 13, 14, 16, 20, 24];
-    const found: number[] = [];
+    const sizes = { axis: 12, meta: 13, body: 14, title: 16, figure: 20, key: 24 };
+    const found = new Set<string>();
     for (const m of CSS.matchAll(/font-size: ([^;}]+)/g)) {
-      expect(m[1]).toMatch(/^\d+px$/);
-      found.push(Number.parseInt(m[1] ?? "", 10));
+      expect(m[1]).toMatch(/^var\(--text-(axis|meta|body|title|figure|key)\)$/);
+      found.add(/--text-(\w+)/.exec(m[1] ?? "")?.[1] ?? "");
     }
-    for (const m of CSS.matchAll(/font: (\d+) (\d+)px\/[\d.]+/g)) {
-      expect(["400", "600"]).toContain(m[1] ?? "");
-      found.push(Number(m[2]));
+    for (const m of CSS.matchAll(
+      /font: var\(--weight-(regular|strong)\) var\(--text-(\w+)\)\/[\d.]+/g,
+    )) {
+      found.add(m[2] ?? "");
     }
-    for (const px of found) expect(sizes).toContain(px);
-    for (const px of sizes) expect(found).toContain(px);
+    expect([...found].sort()).toEqual(Object.keys(sizes).sort());
+    for (const [name, px] of Object.entries(sizes))
+      expect(CSS).toContain(`--text-${name}: ${px}px;`);
+    expect(CSS).toContain("--weight-regular: 400;");
+    expect(CSS).toContain("--weight-strong: 600;");
     for (const m of CSS.matchAll(/font-weight: ([^;}]+)/g)) {
-      expect(["400", "600"]).toContain(m[1] ?? "");
+      expect(["var(--weight-regular)", "var(--weight-strong)"]).toContain(m[1] ?? "");
     }
     expect(CSS).not.toMatch(/\d(?:rem|em)\b/);
     // A browser draws strong and b at 700 unless the sheet says otherwise.
-    expect(CSS).toMatch(/^strong, b \{ font-weight: 600; \}$/m);
+    expect(CSS).toMatch(/^strong, b \{ font-weight: var\(--weight-strong\); \}$/m);
   });
 
   test("R145: cards and controls use the two radii; one shadow", () => {
-    // 13px is a card's radius less its border, 2px a legend swatch, 50% a round dot, and a tab rounds its top corners only.
-    // 6px is the soft share bar behind a list row and 3px a cell of the hours grid, as on the Final board.
+    // 2px (the mark token) is a legend swatch, 50% a round dot, and a tab rounds its top corners only.
+    // The soft share bar behind a list row and a cell of the hours grid take the inner and mark tokens.
+    expect(CSS).toContain("--radius-card: 14px;");
+    expect(CSS).toContain("--radius-control: 10px;");
+    expect(CSS).toContain("--radius-inner: 8px;");
+    expect(CSS).toContain("--radius-mark: 2px;");
     const radii = [
-      "14px",
-      "13px",
-      "10px",
-      "8px",
-      "8px 8px 0 0",
-      "6px",
-      "5px",
-      "3px",
-      "2px",
+      "var(--radius-card)",
+      "var(--radius-control)",
+      "var(--radius-inner)",
+      "var(--radius-inner) var(--radius-inner) 0 0",
+      "var(--radius-mark)",
       "50%",
       "0",
     ];
@@ -454,10 +458,10 @@ describe("the token style sheet", () => {
       ".total {",
       ".banner {",
     ]) {
-      expect(blocks(CSS, head), head).toContain("border-radius: 14px");
+      expect(blocks(CSS, head), head).toContain("border-radius: var(--radius-card)");
     }
     for (const head of ["a.step {", "input, button {", "select {", ".reading {"]) {
-      expect(blocks(CSS, head), head).toContain("border-radius: 10px");
+      expect(blocks(CSS, head), head).toContain("border-radius: var(--radius-control)");
     }
     expect(CSS).not.toMatch(/border-radius: 12px/);
     // The one shadow is the selected segment of the presets.
@@ -512,7 +516,9 @@ describe("the token style sheet", () => {
   test("R147: controls meet 36 px and 44 px below 700 px", () => {
     // The target is 44 px by default and 36 px from 700 px wide.
     expect(CSS).toContain("--target: 44px;");
-    expect(CSS).toMatch(/@media \(min-width: 700px\) \{\s*:root \{ --target: 36px; \}/);
+    expect(CSS).toMatch(
+      /@media \(min-width: 700px\) \{\s*:root \{ --target: 36px; --card-pad-x: var\(--sp-20\); \}/,
+    );
     for (const head of [
       "a {",
       "a.step {",
@@ -635,7 +641,9 @@ describe("one look across cards", () => {
     // The overview's two lists read alike: a title, then the unit inline, not as a sentence on the right.
     expect(body).toContain('<div class="card-head"><h2>Sites</h2></div>');
     // A unit after any card title is muted and light, on every page.
-    expect(CSS).toContain("h2 .unit { color: var(--muted); font-size: 13px; font-weight: 400; }");
+    expect(CSS).toContain(
+      "h2 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }",
+    );
     expect(body).toContain(
       '<h2>Pages that changed most <span class="unit">page views</span></h2><p>against the period before</p>',
     );
@@ -654,7 +662,9 @@ describe("one look across cards", () => {
       expect(figures).toHaveLength(4);
       expect(new Set(figures)).toEqual(new Set([' class="hl-num"']));
     }
-    expect(CSS).toContain(".hl-row > .hl-num { font-weight: 600; text-align: right; }");
+    expect(CSS).toContain(
+      ".hl-row > .hl-num { font-weight: var(--weight-strong); text-align: right; }",
+    );
   });
 
   test("R245: a column head is one line that sizes its column: words from 700 px, one short word below", async () => {
