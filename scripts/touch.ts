@@ -779,36 +779,39 @@ const scenarios: Scenario[] = [
       await page.navigate(`${base}site/${SITE}?tab=pages`);
       await page.waitFor(`document.querySelector('input[type="search"]')`, "the filter field");
       const rows = `[...document.querySelectorAll("[data-pages] li")].filter((li) => li.querySelector(".c-path"))`;
-      const state = (text: string) => `({
+      // The page gives back the paths; matching runs here, so no page text is built into code.
+      const state = `({
         shown: ${rows}.filter((li) => li.checkVisibility() && li.getBoundingClientRect().height > 0).length,
         open: document.querySelector(".more-toggle").checked,
-        matches: ${rows}.filter((li) => li.querySelector(".c-path").textContent.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})).length,
+        paths: ${rows}.map((li) => li.querySelector(".c-path").textContent),
         last: ${rows}.at(-1).checkVisibility() && ${rows}.at(-1).getBoundingClientRect().height > 0,
       })`;
       const target = await page.evaluate<string>(
         `${rows}.at(-1).querySelector(".c-path").textContent.trim()`,
       );
-      const first = await page.evaluate<{ shown: number; open: boolean }>(state(target));
+      const first = await page.evaluate<{ shown: number; open: boolean }>(state);
       await page.evaluate(`document.querySelector('input[type="search"]').focus()`);
       await page.type(target);
       await pause(150);
       const typed = await page.evaluate<{
         shown: number;
         open: boolean;
-        matches: number;
+        paths: string[];
         last: boolean;
-      }>(state(target));
+      }>(state);
+      const needle = target.toLowerCase();
+      const matches = typed.paths.filter((path) => path.toLowerCase().includes(needle)).length;
       await page.evaluate(`(() => {
         const field = document.querySelector('input[type="search"]');
         field.value = "";
         field.dispatchEvent(new Event("input", { bubbles: true }));
       })()`);
       await pause(150);
-      const cleared = await page.evaluate<{ shown: number; open: boolean }>(state(target));
+      const cleared = await page.evaluate<{ shown: number; open: boolean }>(state);
       const sample: FilterSample = {
         shownAtFirst: first.shown,
         shownTyped: typed.shown,
-        matches: typed.matches,
+        matches,
         shownCleared: cleared.shown,
         openedByTyping: typed.open,
         openAfterClear: cleared.open,
