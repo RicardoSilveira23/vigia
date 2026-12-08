@@ -53,8 +53,10 @@ class Page {
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener("message", (event) => {
       const message = JSON.parse(String(event.data)) as Record<string, unknown>;
-      if (typeof message.id === "number") this.waiting.get(message.id)?.(message);
-      else if (typeof message.method === "string") {
+      if (typeof message.id === "number") {
+        const reply = this.waiting.get(message.id);
+        if (typeof reply === "function") reply(message);
+      } else if (typeof message.method === "string") {
         for (const listener of this.events.get(message.method) ?? []) listener();
       }
     });
