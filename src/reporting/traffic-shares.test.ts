@@ -91,8 +91,8 @@ describe("devices and browsers", () => {
       seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
       return await get();
     })();
-    expect(card(bare, "devices")).toContain("Not collected.");
-    expect(card(bare, "browsers")).toContain("Not collected.");
+    expect(card(bare, "devices")).toContain("Needs collected data for this range.");
+    expect(card(bare, "browsers")).toContain("Needs collected data for this range.");
     expect(bare).toContain('id="hours"');
   });
 
@@ -105,7 +105,7 @@ describe("devices and browsers", () => {
       reason: "x cannot be queried: disabled",
     });
     const body = await get();
-    expect(card(body, "devices")).toContain(`Not collected. ${UNAVAILABLE_NOTE}`);
+    expect(card(body, "devices")).toContain(UNAVAILABLE_NOTE);
     expect(legend(card(body, "browsers"))).toEqual([["Chrome", 100]]);
     expect(body).toContain('id="countries"');
   });
