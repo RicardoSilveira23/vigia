@@ -149,6 +149,8 @@ export async function startPreview(options: {
   readonly scale?: number;
   /** Where the temporary directory goes and where leftovers are looked for; the system one. */
   readonly root?: string;
+  /** The instant the seed and the clock stand at; the real time when left out (a fixed one makes pages repeatable). */
+  readonly now?: Date;
 }): Promise<Preview> {
   const root = options.root ?? tmpdir();
   removeLeftovers(root);
@@ -171,7 +173,7 @@ export async function startPreview(options: {
     writeFileSync(join(dir, PID_FILE), String(process.pid));
     const store = openStore(dir);
     try {
-      seedPreview(store, new Date(), options.scale ?? 1);
+      seedPreview(store, options.now ?? new Date(), options.scale ?? 1);
     } finally {
       store.close();
     }
@@ -183,7 +185,11 @@ export async function startPreview(options: {
       watchedScopes: PREVIEW_WATCHED.map((w) => `${w.site} ${w.path}`),
       watchedPaths: PREVIEW_WATCHED,
       store: reading,
-      clock: { now: () => new Date(), sleep: () => Promise.resolve(), after: () => () => {} },
+      clock: {
+        now: () => options.now ?? new Date(),
+        sleep: () => Promise.resolve(),
+        after: () => () => {},
+      },
       log: (line) => console.error(line),
     });
     try {

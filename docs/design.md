@@ -374,3 +374,20 @@ roof (`M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z`); a beam to each side at h
 (`M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z`); a ground line (`M6 22h12`, 1.6 px, round caps).
 It is served from the dashboard's origin as an SVG page icon with the light accent, and drawn
 inline in the header in the `accent` token.
+
+## The visual run
+
+`bun run visual` draws the seeded preview, at a fixed time with motion reduced, in a headless
+browser: the overview, a site's traffic, pages, one page, health and status, at 1280x900 and
+393x852, in light and dark, as full-page screenshots, and compares each with its reference in
+`tests/visual/` (R251 to R255). It is a local check only: the references are drawn by the Chrome of the machine
+that wrote them, so it is not run in CI.
+
+- R251: a reference is `tests/visual/<view>-<size>-<theme>.png`; `--update` writes them all.
+- R252: a pixel differs when some channel moves by more than 16 of 255.
+- R253: a view fails when its size changed, or more than 8 of its pixels differ (a clean run differs by none; the share is
+  shown for reading); a missing
+  reference fails.
+- R254: each view has one line, `PASS` or `FAIL` with the share that differs and, for a failure,
+  the folder of the diff image; the run exits 1 on any failure.
+- R255: the run takes no argument but `--update`, and exits 2 without `VIGIA_BROWSER`.
