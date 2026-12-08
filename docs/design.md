@@ -372,7 +372,7 @@ inline in the header in the `accent` token.
 
 `bun run visual` draws the seeded preview, at a fixed time with motion reduced, in a headless
 browser: the overview, a site's traffic, pages, one page, health and status, at 1280x900 and
-393x852, in light and dark, as full-page screenshots, and compares each with its reference in
+375x812, in light and dark, as full-page screenshots, and compares each with its reference in
 `tests/visual/` (R251 to R255). It is a local check only: the references are drawn by the Chrome of the machine
 that wrote them, so it is not run in CI.
 
