@@ -4,6 +4,7 @@
 import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
+import { describeAgent } from "./agents";
 import { dayWindow, NO_DATA_NOTE } from "./breakdowns";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
@@ -24,8 +25,9 @@ import { dueEnd } from "./due";
 import { emptyNote, NOT_DUE_NOTE, type Section, statusPoints } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { roundBase } from "./explain";
+import { CHEVRON } from "./pages-list";
 import type { ResolvedRange, Span } from "./range";
-import type { ReportingStore, VitalsDay } from "./read-store";
+import { type ReportingStore, type VitalsDay, WHOLE_LIST_FROM } from "./read-store";
 import { limitScale } from "./scale";
 import {
   buildPoints,
@@ -36,6 +38,7 @@ import {
   type Point,
 } from "./series";
 import { type ShareLimit, shareOfDay, sharePercent, shareScale, worstDay } from "./share";
+import { percentages } from "./shares";
 import { formatBytes, METRICS, median } from "./speed";
 import { renderState, renderStateMark, type State } from "./state-mark";
 import { periodHead } from "./terms";
@@ -800,6 +803,46 @@ function vitalChart(
 `;
 }
 
+/**
+ * R284: one section of the list under the charts. It is drawn as a card while its check is not Good and as a
+ * folded row with one summary figure otherwise; who is asking and data served are always rows.
+ */
+interface Fold {
+  readonly id: string;
+  readonly title: string;
+  readonly unit: string | null;
+  readonly estimate: boolean;
+  /** The one figure the folded row states. */
+  readonly summary: SafeHtml | string;
+  readonly body: SafeHtml;
+  /** Whether the body ends in a list of rows that run to the card's edge. */
+  readonly rows: boolean;
+}
+
+const NO_FIGURE = "no data";
+
+/** A section that holds nothing to list: its note, and "no data" as its figure. */
+const nothing = (id: string, title: string, unit: string | null, note: string): Fold => ({
+  id,
+  title,
+  unit,
+  estimate: false,
+  summary: NO_FIGURE,
+  body: empty(note),
+  rows: false,
+});
+
+const foldCard = (f: Fold): SafeHtml =>
+  card({ id: f.id, title: f.title, unit: f.unit, body: f.body, endsWithRows: f.rows });
+
+/** R284: a row of the folded list: the name, its one figure and a chevron; a details, so it opens without script. */
+const foldRow = (f: Fold): SafeHtml => html`<details id="${f.id}" class="hl-fold">
+<summary class="hl-fold-head"><span class="hl-fold-name">${f.title}</span><span class="hl-fold-figure">${f.summary}</span>${CHEVRON}</summary>
+<div class="hl-fold-body">
+${f.body}</div>
+</details>
+`;
+
 const ACTIONS: Readonly<Record<string, string>> = {
   block: "Blocked",
   challenge: "Challenged",
@@ -809,24 +852,17 @@ const ACTIONS: Readonly<Record<string, string>> = {
   legacy_captcha: "Challenged",
 };
 
-function blockedCard(store: ReportingStore, site: string, window: Window): Section {
+function blockedCard(store: ReportingStore, site: string, window: Window): Fold {
   const title = "Blocked or challenged";
   const unit = "requests";
   const found = store.securityRuleSeries(site, window.from, window.to, 10);
   if (found.buckets.length === 0) {
-    return {
-      estimate: false,
-      markup: card({
-        id: "blocked",
-        title,
-        unit,
-        body: empty(emptyNote(store, "security_rules", site, window.due)),
-      }),
-    };
+    return nothing("blocked", title, unit, emptyNote(store, "security_rules", site, window.due));
   }
   const estimate = found.buckets.some((b) => b.sampled);
   const partial = found.buckets.reduce((n, b) => n + b.days, 0) < window.due;
-  const totals = store.securityActionTotals(site, window.from, window.to).slice(0, HEALTH_ROWS);
+  const all = store.securityActionTotals(site, window.from, window.to);
+  const totals = all.slice(0, HEALTH_ROWS);
   const body =
     totals.length === 0
       ? empty(NO_BLOCKED_ROWS_NOTE)
@@ -838,47 +874,110 @@ ${totals.map(
 `,
 )}</ul>
 `;
+  const requests = all.reduce((n, t) => n + t.requests, 0);
+  const rules = new Set(all.map((t) => t.rule)).size;
   return {
+    id: "blocked",
+    title,
+    unit,
     estimate,
-    markup: card({ id: "blocked", title, unit, body, endsWithRows: totals.length > 0 }),
+    summary:
+      totals.length === 0
+        ? NO_FIGURE
+        : `${estimate ? "~" : ""}${count(requests, "request")} by ${count(rules, "rule")}`,
+    body,
+    rows: totals.length > 0,
   };
 }
 
-function agentsCard(store: ReportingStore, site: string, window: Window): Section {
+/** R285: people against crawlers as one bar, each share stated; the people take what is not a crawler. */
+function peopleBar(people: number, crawlers: number): { bar: SafeHtml; text: string } {
+  const [pctPeople = 0, pctCrawlers = 0] = percentages([people, crawlers]);
+  const parts = [
+    { label: "People", pct: pctPeople },
+    { label: "Crawlers", pct: pctCrawlers },
+  ];
+  return {
+    text: `${pctPeople}% people, ${pctCrawlers}% crawlers`,
+    bar: html`<div class="hl-people">
+<div class="share-bar" aria-hidden="true">${parts.flatMap((p, i) => (p.pct === 0 ? [] : [html`<div class="fg${String(p.pct)} sh${String(i + 1)}"></div>`]))}</div>
+<ul class="share-legend">
+${parts.map(
+  (
+    p,
+    i,
+  ) => html`<li><span class="sw sh${String(i + 1)}"></span>${p.label} <strong>${String(p.pct)}%</strong></li>
+`,
+)}</ul>
+</div>
+`,
+  };
+}
+
+function agentsCard(store: ReportingStore, site: string, window: Window): Fold {
   const title = "Who is asking";
   const unit = "most frequent user agents";
+  // The whole list, not its top: the shares of people and crawlers are of every request the store holds.
   const result = store.breakdown(site, window.from, window.to, {
     edge: "user_agent",
     browser: null,
     rank: "edge",
-    limit: HEALTH_ROWS,
+    limit: WHOLE_LIST_FROM,
   });
   const days = result.edge.complete;
   if (days === 0) {
-    return {
-      estimate: false,
-      markup: card({
-        title,
-        unit,
-        body: empty(emptyNote(store, "daily_user_agents", site, window.due)),
-      }),
-    };
+    return nothing("agents", title, unit, emptyNote(store, "daily_user_agents", site, window.due));
   }
   const partial = days < window.due;
   const estimate = result.edge.sampled;
-  const body =
-    result.rows.length === 0
-      ? empty(NO_AGENTS_NOTE)
-      : html`<ul class="hl-rows">
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, rowFigure({ cls: "hl-num", value: r.edge ?? 0, estimate, partial }), true))}</ul>
-`;
+  if (result.rows.length === 0)
+    return { ...nothing("agents", title, unit, NO_AGENTS_NOTE), estimate };
+  const rows = result.rows.map((r) => ({
+    agent: r.value,
+    n: r.edge ?? 0,
+    ...describeAgent(r.value),
+  }));
+  const crawlers = rows.reduce((n, r) => n + (r.crawler ? r.n : 0), 0);
+  const total = rows.reduce((n, r) => n + r.n, 0) + Math.max(0, result.other?.edge ?? 0);
+  const shares = peopleBar(total - crawlers, crawlers);
+  const top = rows.slice(0, HEALTH_ROWS);
+  const figure = (n: number) => rowFigure({ cls: "hl-num", value: n, estimate, partial });
+  const named = top.map((r) =>
+    row(
+      r.agent === ""
+        ? NO_AGENT_NAME
+        : r.crawler
+          ? html`${r.name} <span class="unit">crawler</span>`
+          : r.name,
+      figure(r.n),
+      r.agent !== "" && r.name === r.agent,
+    ),
+  );
+  // The whole string of each agent, wrapped, so nothing is cut off.
+  const strings = top.map(
+    (r) =>
+      html`<li class="hl-row"><span class="hl-string">${r.agent === "" ? NO_AGENT_NAME : r.agent}</span>${figure(r.n)}</li>
+`,
+  );
   return {
+    id: "agents",
+    title,
+    unit,
     estimate,
-    markup: card({ title, unit, body, endsWithRows: result.rows.length > 0 }),
+    summary: shares.text,
+    body: html`${shares.bar}<ul class="hl-rows">
+${named}</ul>
+<details class="hl-raw">
+<summary class="hl-raw-head"><span>Full user agents</span>${CHEVRON}</summary>
+<ul class="hl-rows">
+${strings}</ul>
+</details>
+`,
+    rows: false,
   };
 }
 
-function servedCard(store: ReportingStore, range: ResolvedRange, now: Date, site: string): Section {
+function servedCard(store: ReportingStore, range: ResolvedRange, now: Date, site: string): Fold {
   const title = "Data served";
   const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
   const bytesOf = (from: Date, to: Date): number | null => {
@@ -888,27 +987,32 @@ function servedCard(store: ReportingStore, range: ResolvedRange, now: Date, site
   };
   const current = bytesOf(range.start, limit);
   if (current === null) {
-    return {
-      estimate: false,
-      markup: card({
-        id: "served",
-        title,
-        body: empty(limit.getTime() <= range.start.getTime() ? NOT_DUE_NOTE : NO_DATA_NOTE),
-      }),
-    };
+    return nothing(
+      "served",
+      title,
+      null,
+      limit.getTime() <= range.start.getTime() ? NOT_DUE_NOTE : NO_DATA_NOTE,
+    );
   }
   const before = range.previous === null ? null : bytesOf(range.previous.start, range.previous.end);
   const parts = [...(before === null ? [] : [`vs ${formatBytes(before)}`])];
+  const change = range.previous === null ? null : renderChange(changeValue(current, before));
   return {
+    id: "served",
+    title,
+    unit: null,
     estimate: false,
-    markup: card({
-      id: "served",
-      title,
-      body: html`<div class="hl-served">
-<span class="hl-figure"><span class="hl-value">${formatBytes(current)}</span>${range.previous === null ? null : renderChange(changeValue(current, before))}</span>
-${parts.length === 0 ? null : html`<span class="hl-muted">${parts.join(" · ")}</span>\n`}</div>
+    summary: html`${formatBytes(current)} ${change}`,
+    body: html`<div class="hl-served">
+<span class="hl-figure"><span class="hl-value">${formatBytes(current)}</span>${change}</span>
+${
+  parts.length === 0
+    ? null
+    : html`<span class="hl-muted">${parts.join(" · ")}</span>
+`
+}</div>
 `,
-    }),
+    rows: false,
   };
 }
 
@@ -940,7 +1044,8 @@ function watchedCard(
   site: string,
   window: Window,
   configured: readonly WatchedConfig[],
-): Section {
+  fine: boolean,
+): Fold {
   const title = "Watched paths";
   const unit = "requests";
   const own = configured
@@ -950,21 +1055,10 @@ function watchedCard(
   const known = new Set(own.map((w) => w.path));
   const removed = store.watchedPatterns(site).filter((p) => !known.has(p));
   if (own.length === 0 && removed.length === 0) {
-    return {
-      estimate: false,
-      markup: card({ id: "watched", title, unit, body: empty(NO_WATCHED_NOTE) }),
-    };
+    return nothing("watched", title, unit, NO_WATCHED_NOTE);
   }
   if (stored.length === 0) {
-    return {
-      estimate: false,
-      markup: card({
-        id: "watched",
-        title,
-        unit,
-        body: empty(emptyNote(store, WATCHED_DATASET, site, window.due)),
-      }),
-    };
+    return nothing("watched", title, unit, emptyNote(store, WATCHED_DATASET, site, window.due));
   }
   const byPattern = new Map(stored.map((t) => [t.pattern, t]));
   const lines = watchedLines(own, removed, byPattern).map((l) => ({
@@ -980,17 +1074,16 @@ function watchedCard(
 `;
   });
   return {
+    id: "watched",
+    title,
+    unit,
     estimate: false,
-    markup: card({
-      id: "watched",
-      title,
-      unit,
-      endsWithRows: true,
-      body: html`<ul class="hl-rows">
+    summary: `${count(lines.length, "path")}${fine ? ", all fine" : ""}`,
+    rows: true,
+    body: html`<ul class="hl-rows">
 <li class="hl-row hl-wrow hl-cap col-head"><span>Path</span>${WATCHED_HEADS.map(([long, short]) => html`<span><span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span></span>`)}</li>
 ${body}</ul>
 `,
-    }),
   };
 }
 
@@ -1031,10 +1124,19 @@ export function renderHealthTab(
     dataset: "daily_paths_5xx",
     empty: NO_5XX_ROWS_NOTE,
   });
+  const goodIds = new Set(good.map((c) => c.id));
   const blocked = blockedCard(store, site, window);
   const agents = agentsCard(store, site, window);
   const served = servedCard(store, range, now, site);
-  const watched = watchedCard(store, site, window, watchedPaths);
+  const watched = watchedCard(store, site, window, watchedPaths, goodIds.has("watched"));
+  // R284: watched paths and blocked requests are rows while their check is Good and cards otherwise.
+  const sections = [
+    { fold: watched, open: !goodIds.has("watched") },
+    { fold: blocked, open: !goodIds.has("blocked") },
+    { fold: agents, open: false },
+    { fold: served, open: false },
+  ];
+  const rows = sections.filter((s) => !s.open).map((s) => foldRow(s.fold));
   const parts = [notFound, failing, blocked, agents, served, watched];
   return {
     estimate: parts.some((p) => p.estimate),
@@ -1054,7 +1156,13 @@ ${attention.map((c) =>
     : null
 }<div class="hl-pair">
 ${notFound.markup}${failing.markup}</div>
-${watched.markup}${blocked.markup}${agents.markup}${served.markup}</div>`,
+${sections.flatMap((s) => (s.open ? [foldCard(s.fold)] : []))}${
+  rows.length === 0
+    ? null
+    : html`<section class="card hl-folds">
+${rows}</section>
+`
+}</div>`,
   };
 }
 

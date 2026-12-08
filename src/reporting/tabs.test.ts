@@ -149,7 +149,7 @@ test("R64: each tab renders its own views and only those, and Traffic is the def
       for (const id of ids) {
         // R165, R167: the watched paths are a section of Health only; the Pages tab is the ranked list.
         const shown = owner === tab;
-        expect(new RegExp(`<section id="${id}"[ >]`).test(body)).toBe(shown);
+        expect(new RegExp(`<(section|details) id="${id}"[ >]`).test(body)).toBe(shown);
       }
     }
   }

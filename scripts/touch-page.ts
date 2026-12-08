@@ -108,10 +108,11 @@ export const SWEEP = `((cfg) => {
     const cells = [...row.children].filter((c) => drawn(c) && getComputedStyle(c).position !== "absolute").map((c) => ({ item: name(c), box: box(c.getBoundingClientRect()) }));
     L.push({ kind: "cells", item: name(row), cells });
   }
-  const lists = [...document.querySelectorAll(".card")];
+  /* A folded section of Health is a list of its own inside the one card of folded rows. */
+  const lists = [...document.querySelectorAll(".card, .hl-fold-body")];
   for (const figure of document.querySelectorAll(".c-visits, .c-views, .hl-num")) {
     if (!drawn(figure)) continue;
-    const card = figure.closest(".card");
+    const card = figure.closest(".hl-fold-body, .card");
     const r = figure.getBoundingClientRect();
     const column = figure.className.split(" ")[0] + "#" + [...figure.parentElement.children].indexOf(figure) + " in card " + lists.indexOf(card);
     L.push({ kind: "figure", item: name(figure), column, right: r.right, height: r.height, lineHeight: lineOf(figure) });
@@ -221,7 +222,7 @@ export const SWEEP = `((cfg) => {
     ['.site-header > nav[aria-label="Tabs"]', "alignment", css("alignSelf"), () => "end"],
     ["main > section:has(> .back)", "space above", css("marginTop"), () => "12px"],
     ["body > footer", "space above", css("marginTop"), () => "8px"],
-    [".hl-trunc.hl-mono", "wrapping", css("whiteSpace"), (narrow) => (narrow ? "normal" : "nowrap")],
+    [".hl-string", "wrapping", css("whiteSpace"), () => "normal", true],
     [".list-pair > .card, .share-pair > .card, .hl-pair > *", "content alignment", css("alignContent"), () => "start"],
     [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link))", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".page-row .c-series", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
