@@ -1,67 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { renderSparkline } from "./chart";
 import { type Check, type RangeFigures, rateChecks, serverErrorShare, siteStatus } from "./checks";
-import type { Point } from "./series";
 import { type Fixture, fixture, request } from "./test-support";
-
-function point(value: number | null, i = 0): Point {
-  return {
-    key: `2024-01-${String(i + 1).padStart(2, "0")}`,
-    label: "",
-    value,
-    estimate: false,
-    partial: false,
-    pending: false,
-  };
-}
-
-const line = (values: readonly (number | null)[], cls: string, other = values) => {
-  const markup = String(
-    renderSparkline({
-      title: "Visits per day for example.com",
-      current: cls === "now" ? values.map(point) : other.map(point),
-      previous: cls === "then" ? values.map(point) : other.map(point),
-    }),
-  );
-  return new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(markup)?.[1] ?? "";
-};
-
-describe("small series", () => {
-  test("R29: an empty series draws two empty paths and no NaN", () => {
-    const markup = String(renderSparkline({ title: "t", current: [], previous: [] }));
-    expect(markup).toContain('<path class="now" d=""');
-    expect(markup).toContain('<path class="then" d=""');
-    expect(markup).not.toContain("NaN");
-  });
-
-  test("R29: one point is a dot in the middle; all zeros lie on the baseline", () => {
-    // On the count scale (R256) five is a little over half of eight, not the top of the box.
-    expect(line([5], "now")).toBe("M80 15.5h.01");
-    const zeros = line([0, 0, 0], "now");
-    expect(zeros).toBe("M0 38 L80 38 L160 38");
-    expect(zeros).not.toContain("NaN");
-  });
-
-  test("R39: a gap breaks the line and is not drawn as zero", () => {
-    const d = line([1, null, 3, 4], "now");
-    expect(d.match(/M/g)).toHaveLength(2);
-    expect(d).toContain("h.01");
-    expect(d).not.toContain("NaN");
-  });
-
-  test("R29: both ranges share one scale", () => {
-    const markup = String(
-      renderSparkline({
-        title: "t",
-        current: [point(10), point(10)],
-        previous: [point(5), point(5)],
-      }),
-    );
-    // Ten and five on the one scale of twelve (R256).
-    expect(markup).toContain('class="now" d="M0 8 L160 8"');
-    expect(markup).toContain('class="then" d="M0 23 L160 23"');
-  });
-});
 
 const CLEAN: RangeFigures = {
   status: { days: [{ day: "2024-01-01", requests: 1000, serverErrors: 0 }] },

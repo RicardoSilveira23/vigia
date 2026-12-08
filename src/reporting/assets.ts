@@ -237,7 +237,7 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: var(--radius-mark); }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: var(--radius-mark); }
 /* One card, styled by this one rule: every box on every page takes it (the part is card.ts). A card whose list ends it reaches the bottom edge, and the card clips the last row to its corners. */
-.card, .tile { padding: var(--card-pad-y) var(--card-pad-x); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.card { padding: var(--card-pad-y) var(--card-pad-x); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .card.rows-end { padding-bottom: 0; overflow: clip; }
 .card.rows-only { padding-block: 0; overflow: clip; }
 .card .note { margin: 0; color: var(--muted); }
@@ -299,9 +299,6 @@ ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; ma
 .change-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); text-overflow: ellipsis; white-space: nowrap; }
 .change-row .c-views { grid-area: views; }
 .change-row .c-change { grid-area: delta; }
-svg.spark[role="img"] { display: block; width: 128px; max-width: none; height: auto; }
-/* R106: a small series in a tile spans the width its box gives it, at every width; a check card keeps its own size. */
-.tile svg.spark[role="img"] { width: 100%; }
 /* R168, R169: a row's trend is bars, shown from 700 px and hidden below it. */
 svg.row-trend { display: block; width: 96px; height: 20px; }
 .row-trend .bars { fill: var(--bar); }
@@ -374,9 +371,6 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .axis-wide { display: inline; }
   .axis-phone { display: none; }
 }
-.spark path { fill: none; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.spark .now { stroke: var(--accent); }
-.spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
 .state, svg.state[role="img"] { display: inline-block; flex: none; width: 8px; height: 8px; max-width: none; }
 /* A dot sits on the middle of the lowercase letters beside it, a little below the line's middle. */
 .state { translate: 0 1.5px; /* allow: optical nudge of the state mark onto the text line */ }
@@ -442,14 +436,6 @@ ${READ_RULES}
 .bar.seg.estimate { stroke-dasharray: 1 2; }
 .bar.seg.estimate.partial { stroke-dasharray: 4 2 1 2; }
 
-/* R65, R72, R76: four tiles of one size; picking one changes only the underline of the picked tile. */
-.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); margin: var(--sp-8) 0 0; padding: 0; list-style: none; }
-.tiles li { display: grid; }
-.tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: var(--sp-4); min-height: 176px; border-bottom: 2px solid var(--line); text-decoration: none; }
-@media (hover: hover) { .tile:hover { background: var(--hover); } }
-div.tile { min-height: 0; grid-template-rows: none; }
-@media (hover: hover) { div.tile:hover { background: var(--card); } }
-.tile[aria-current="true"] { border-bottom-color: var(--accent); }
 .t-label { color: var(--muted); font-size: var(--text-meta); }
 .t-figure { font-size: var(--text-key); font-weight: var(--weight-strong); line-height: 1.25; }
 .t-marks { color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); }
@@ -688,9 +674,6 @@ main:focus { outline: none; }
   input { width: auto; }
 }
 @media (min-width: 1000px) {
-  svg.spark[role="img"] { width: 120px; }
-  .tile svg.spark[role="img"] { width: 100%; }
-  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .chart-card .legend { min-height: 24px; }
 }
 /* R165: the Pages tab: a ranked list of links on a six-column grid; the trend and the share are left out below 700 px (R169). */
@@ -822,12 +805,12 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   @keyframes grow-y { from { transform: scaleY(0); } }
   @keyframes grow-x { from { transform: scaleX(0); } }
   @keyframes draw { from { clip-path: inset(calc(-1 * var(--sp-4)) 100% calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4))); } to { clip-path: inset(calc(-1 * var(--sp-4))); } }
-  .card, .tile { animation: rise 200ms ease-out backwards; }
+  .card { animation: rise 200ms ease-out backwards; }
   /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
-  html.swapped :is(.card, .tile, .row-trend .bars, .row-trend .last, .share-bar > div, .share-name i) { animation: none; }
-  :is(.card, .tile):nth-child(2) { animation-delay: 30ms; }
-  :is(.card, .tile):nth-child(3) { animation-delay: 60ms; }
-  :is(.card, .tile):nth-child(n+4) { animation-delay: 90ms; }
+  html.swapped :is(.card, .row-trend .bars, .row-trend .last, .share-bar > div, .share-name i) { animation: none; }
+  .card:nth-child(2) { animation-delay: 30ms; }
+  .card:nth-child(3) { animation-delay: 60ms; }
+  .card:nth-child(n+4) { animation-delay: 90ms; }
   .measure-chart path.now, .line-chart path.now { animation: draw 400ms ease-out backwards; }
   .measure-chart path.soft, .line-chart path.area { animation: fade 400ms ease-out backwards; }
   .bar, rect.pv-bar, .row-trend .bars, .row-trend .last { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }

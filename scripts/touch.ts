@@ -650,7 +650,9 @@ const scenarios: Scenario[] = [
       (f) => f.styles.length,
       (f) => [
         ...styleFailures(f.styles.filter((s) => s.kind !== "radius" && s.kind !== "shadow")),
-        ...vacuousClaims(f.claims).map((c) => `the claim ${c} checked no element on any view`),
+        ...vacuousClaims(f.claims).map(
+          (c) => `the claim or floor ${c} checked no element on any view`,
+        ),
       ],
     ),
   },
@@ -722,7 +724,7 @@ const scenarios: Scenario[] = [
         );
         const seen = await page.evaluate<{ kept: boolean; cards: number }>(`({
           kept: window.__kept === 1,
-          cards: document.getAnimations().filter((a) => a.effect?.target?.matches(".card, .tile")).length,
+          cards: document.getAnimations().filter((a) => a.effect?.target?.matches(".card")).length,
         })`);
         if (!seen.kept) failures.push("a tap on a tab reloaded the page");
         if (seen.cards > 0) failures.push(`${seen.cards} entrances replay on the swapped page`);

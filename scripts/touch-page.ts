@@ -88,7 +88,7 @@ export const SWEEP = `((cfg) => {
 
   const L = out.layout;
   L.push({ kind: "page", scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth });
-  for (const card of document.querySelectorAll(".card, .tile, .banner")) {
+  for (const card of document.querySelectorAll(".card, .banner")) {
     if (!drawn(card)) continue;
     const cardBox = box(card.getBoundingClientRect());
     for (const el of card.querySelectorAll("*")) {
@@ -132,7 +132,7 @@ export const SWEEP = `((cfg) => {
     if ((shadowed || rounded.some((c) => c !== "0px")) && !drawn(el)) continue;
     if (shadowed) S.push({ kind: "shadow", item: name(el), current: el.matches("[aria-current]") });
     if (rounded.some((c) => c !== "0px")) {
-      const role = el.matches(".card, .tile, .banner")
+      const role = el.matches(".card, .banner")
         ? "card"
         : el.matches("a.step, input, button, select:not(.switcher select), .reading")
           ? "control"
@@ -239,11 +239,17 @@ export const SWEEP = `((cfg) => {
     ["section .chart-readout", "room under the line limit (two lines on a phone, one from 700 px)", (el, narrow) => (narrow ? 48 : 26) - rect(el).height, () => 0],
     [".overview-header", "height", (el) => rect(el).height, (narrow) => (narrow ? null : 59)],
   ];
+  /* Each floor is counted like a claim: the run fails one that read no element on any view. */
   for (const [selector, what, read, floor] of floors) {
+    let checked = 0;
     for (const el of document.querySelectorAll(selector)) {
       const min = floor(cfg.narrow);
-      if (min !== null && drawn(el)) S.push({ kind: "atleast", item: name(el), what, value: read(el, cfg.narrow), min });
+      if (min !== null && drawn(el)) {
+        checked++;
+        S.push({ kind: "atleast", item: name(el), what, value: read(el, cfg.narrow), min });
+      }
     }
+    out.claims.push({ claim: selector + " | " + what, checked });
   }
   /* Each claim says how many elements it checked on this page, so the run can fail one that never checked any. */
   for (const [selector, what, read, expected, any] of claims) {
@@ -261,11 +267,11 @@ export const SWEEP = `((cfg) => {
   for (const field of document.querySelectorAll(".page-tools .field")) {
     if (drawn(field) && cfg.narrow) S.push({ kind: "equal", item: name(field), what: "width against its row", values: [field.getBoundingClientRect().width, field.parentElement.clientWidth - parseFloat(getComputedStyle(field.parentElement).paddingLeft) - parseFloat(getComputedStyle(field.parentElement).paddingRight)] });
   }
-  for (const tile of document.querySelectorAll(".tile svg.spark")) {
+  for (const tile of document.querySelectorAll("svg.hl-spark")) {
     if (!drawn(tile)) continue;
     const parent = tile.parentElement;
     const inner = parent.clientWidth - parseFloat(getComputedStyle(parent).paddingLeft) - parseFloat(getComputedStyle(parent).paddingRight);
-    S.push({ kind: "equal", item: name(tile), what: "width against its tile", values: [tile.getBoundingClientRect().width, inner] });
+    S.push({ kind: "equal", item: name(tile), what: "width against its box", values: [tile.getBoundingClientRect().width, inner] });
   }
   for (const chart of document.querySelectorAll(".chart")) {
     const plot = chart.querySelector(".plot");

@@ -9,7 +9,6 @@ import {
   renderMeasureChart,
   renderSeriesChart,
   renderSeriesTable,
-  renderSparkline,
   renderStackedChart,
   renderTable,
 } from "./chart";
@@ -426,30 +425,6 @@ describe("labels, axis and unfinished bucket", () => {
     expect(line.match(/<circle class="read /g)).toHaveLength(2);
     expect(line).toContain('class="read then" display="none" cx="0" cy="0" r="4" data-y="138 0"');
     expect(line).toContain('class="read now" display="none" cx="0" cy="0" r="4" data-y="92 0"');
-  });
-
-  test("R106: a small series spans its box", () => {
-    const spark = (n: number) =>
-      renderSparkline({
-        title: "t",
-        current: Array.from({ length: n }, (_, i) => point(`d${i}`, i + 1)),
-        previous: Array.from({ length: n }, (_, i) => point(`d${i}`, 2)),
-      }).toString();
-    for (const n of [2, 7, 30]) {
-      const xs = [...spark(n).matchAll(/[ML]([\d.]+) /g)].map((m) => Number(m[1]));
-      expect(Math.min(...xs)).toBe(0);
-      expect(Math.max(...xs)).toBe(160);
-    }
-    // No view of the seeded preview draws a sparkline (a row draws a trend instead, R168), so the touch run cannot read its width: the sheet text is the contract.
-    // The drawing fills the width the box gives it in a tile, at every width.
-    const scoped = CSS.match(/\.tile svg\.spark\[role="img"\] \{[^}]*\}/g) ?? [];
-    // One rule outside every width query and one in the widest, after the fixed widths, so none of them wins.
-    expect(scoped).toHaveLength(2);
-    for (const rule of scoped) expect(rule).toContain("width: 100%");
-    expect(CSS.indexOf(scoped[0] ?? "")).toBeGreaterThan(CSS.indexOf("width: 128px"));
-    expect(CSS.lastIndexOf(scoped[1] ?? "")).toBeGreaterThan(CSS.indexOf("width: 120px"));
-    // A check card is not a tile and keeps the size it had.
-    expect(CSS).toContain('svg.spark[role="img"] { display: block; width: 128px;');
   });
 });
 

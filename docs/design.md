@@ -436,8 +436,8 @@ the contract (below).
 
 The text is the contract, and still asserted by string, for: no external URL or font file (R81), every colour
 a token and none in the code (R73, R142, R143's table), the token table and its contrast pairs (R75), the
-style lint (R246, R247), the dashed outline of an unfinished bar (R104) and the width of a sparkline
-(R106), which no view of the seeded preview draws, the security headers, the error codes, the token never in output, and a script
+style lint (R246, R247), the dashed outline of an unfinished bar (R104), which no view of the seeded preview draws, the
+security headers, the error codes, the token never in output, and a script
 that never builds markup from text (`innerHTML`) or runs a fetched script (R160, R231).
 
 ## The visual run

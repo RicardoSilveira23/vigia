@@ -177,10 +177,10 @@ export function trendScaleFailures(samples: TrendSample[]): string[] {
   return found;
 }
 
-/** One claim of the sweep and how many elements it checked on one page (R243). */
+/** One claim or floor of the sweep and how many elements it checked on one page (R243). */
 export type ClaimCount = { claim: string; checked: number };
 
-/** The claims that checked no element on any page of the sweep: their selector has gone stale, or no view draws what they claim. */
+/** The claims and floors that checked no element on any page of the sweep: their selector has gone stale, or no view draws what they claim. */
 export function vacuousClaims(counts: ClaimCount[]): string[] {
   const total = new Map<string, number>();
   for (const { claim, checked } of counts) total.set(claim, (total.get(claim) ?? 0) + checked);

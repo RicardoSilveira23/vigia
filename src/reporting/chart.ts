@@ -439,41 +439,6 @@ export function renderClassTable(input: {
   });
 }
 
-const SPARK_W = 160;
-const SPARK_H = 40;
-const SPARK_PAD = 2;
-
-/** A line through the values, broken at every gap; a lone value is a dot. */
-function sparkPath(values: readonly (number | null)[], max: number, count: number): string {
-  const x = (i: number) => n(count < 2 ? SPARK_W / 2 : (i / (count - 1)) * SPARK_W);
-  const y = (v: number) => n(SPARK_H - SPARK_PAD - (v / max) * (SPARK_H - 2 * SPARK_PAD));
-  const parts: string[] = [];
-  for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    if (v === null || v === undefined) continue;
-    const joined = i > 0 && values[i - 1] != null;
-    const alone = !joined && (i + 1 >= values.length || values[i + 1] == null);
-    parts.push(`${joined ? "L" : "M"}${x(i)} ${y(v)}${alone ? "h.01" : ""}`);
-  }
-  return parts.join(" ");
-}
-
-/**
- * R29: a series of the range as a solid line over the preceding range as a dashed one, on one
- * scale and without an axis. A missing bucket breaks a line; the figures are the site page's.
- */
-export function renderSparkline(input: {
-  readonly title: string;
-  readonly current: readonly Point[];
-  readonly previous: readonly Point[];
-}): SafeHtml {
-  const now = input.current.map((p) => p.value);
-  const then = input.previous.map((p) => p.value);
-  const max = scaleTop([...now, ...then], { whole: true });
-  const count = Math.max(now.length, then.length);
-  return html`<svg class="spark" role="img" viewBox="0 0 ${SPARK_W} ${SPARK_H}" width="${SPARK_W}" height="${SPARK_H}"><title>${input.title}</title><path class="then" d="${sparkPath(then, max, count)}" /><path class="now" d="${sparkPath(now, max, count)}" /></svg>`;
-}
-
 /** A partial bucket with no bucket with data before it has no segment into it: it gets a marker. */
 function isLone(points: readonly Point[], i: number): boolean {
   return points[i]?.partial === true && points[i - 1]?.value == null;
