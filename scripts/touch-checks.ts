@@ -893,3 +893,74 @@ export function emptyCardFailures(what: string, cards: EmptyCardSample[]): strin
   }
   return found;
 }
+
+/** The band before the first stored hour as rendered (R272): its elements and the label's rendered text. */
+export type BandSample = {
+  /** `rect.band` elements in the chart. */
+  bands: number;
+  /** `rect.gap` elements that start inside the band's width: a box per bucket drawn in the band. */
+  boxesInBand: number;
+  /** The elements of the label, each with its rendered text and whether it is shown. */
+  labels: { text: string; shown: boolean }[];
+};
+
+/** What is wrong with the band: it is one element with one shown label "No data before" and a date, and no box is drawn in it. */
+export function bandFailures(what: string, s: BandSample): string[] {
+  const found: string[] = [];
+  if (s.bands !== 1) found.push(`${what}: ${s.bands} band elements are drawn, not one`);
+  if (s.boxesInBand > 0) found.push(`${what}: ${s.boxesInBand} boxes are drawn inside the band`);
+  if (s.labels.length !== 1) found.push(`${what}: ${s.labels.length} band labels, not one`);
+  for (const l of s.labels) {
+    if (!l.shown) found.push(`${what}: the band label is not shown`);
+    else if (!/^No data before \d{1,2} [A-Z][a-z]{2}$/.test(l.text))
+      found.push(`${what}: the band label reads "${l.text}", not "No data before" and a date`);
+  }
+  return found;
+}
+
+/** The 24 hours view as rendered (R273). */
+export type HoursViewSample = {
+  /** Ids of the list cards that are counted per whole day and still on the page. */
+  listCards: string[];
+  /** Empty cards (a card with only a note) other than the one sentence. */
+  emptyCards: number;
+  note: { text: string; links: { href: string; text: string }[] } | null;
+  /** The time elements of the axis, with their rendered text ("" when the label is not shown). */
+  ticks: { text: string; shown: boolean }[];
+};
+
+/** What is wrong with the 24 hours view: no list card, one sentence linking to 7 days, three hour labels (the middle may be hidden on a phone). */
+export function hoursViewFailures(what: string, s: HoursViewSample, wide: boolean): string[] {
+  const found: string[] = [];
+  if (s.listCards.length > 0) found.push(`${what}: ${s.listCards.join(", ")} still shown`);
+  if (s.emptyCards > 0) found.push(`${what}: ${s.emptyCards} empty cards`);
+  if (s.note === null) found.push(`${what}: no sentence about whole days`);
+  else {
+    if ((s.note.text.match(/[.!?](?:\s|$)/g) ?? []).length !== 1)
+      found.push(`${what}: the note reads "${s.note.text}", not one sentence`);
+    const link = s.note.links[0];
+    if (
+      s.note.links.length !== 1 ||
+      !/range=7d$/.test(link?.href ?? "") ||
+      !link?.text.startsWith("See the last 7 days")
+    )
+      found.push(`${what}: the note has no link to the last 7 days`);
+  }
+  // Midnight is left out when it falls within two hours of either end (first 22:00 or 23:00, last 00:00 or 01:00).
+  const edge =
+    /(22|23):00$/.test(s.ticks[0]?.text ?? "") ||
+    /^0[01]:00$/.test(s.ticks[s.ticks.length - 1]?.text ?? "");
+  if (s.ticks.length !== 3 && !(edge && s.ticks.length === 2))
+    found.push(`${what}: ${s.ticks.length} axis labels, not three`);
+  const [first, middle, last] =
+    s.ticks.length === 2 ? [s.ticks[0], undefined, s.ticks[1]] : s.ticks;
+  if (first === undefined || !/^\d{1,2} [A-Z][a-z]{2}, \d\d:00$/.test(first.text))
+    found.push(`${what}: the first label reads "${first?.text ?? ""}", not a date and an hour`);
+  if (last === undefined || !/^\d\d:00$/.test(last.text))
+    found.push(`${what}: the last label reads "${last?.text ?? ""}", not an hour`);
+  if (middle !== undefined && wide && middle.text !== "00:00")
+    found.push(`${what}: the middle label reads "${middle.text}", not midnight`);
+  if (middle !== undefined && !wide && middle.shown && middle.text !== "00:00")
+    found.push(`${what}: the middle label reads "${middle.text}", not midnight`);
+  return found;
+}

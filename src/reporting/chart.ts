@@ -63,6 +63,8 @@ function frame(input: {
   readonly extra?: SafeHtml | null;
   /** The chart of the Traffic card: no reading beside the bucket, and day-and-month ticks. */
   readonly bare?: boolean;
+  /** R273: hourly buckets over one day: the axis shows hours (first with its date, midnight, last). */
+  readonly hours?: boolean;
 }): SafeHtml {
   const write = input.axis === undefined || input.axis === formatNumber ? countAxis : input.axis;
   // R140: a date is a time element with its ISO form, never bare text.
@@ -82,6 +84,16 @@ function frame(input: {
         );
   };
   const { points } = input;
+  if (input.hours === true && points.length > 2) {
+    const ticks = hourTicks(points);
+    return html`<div class="chart">
+${axisLabels(input.max, write)}
+<div class="plot">
+${input.plot}
+${input.extra ?? null}</div>
+<div class="x-axis hours"><span>${ticks.first}</span><span${ticks.at === null ? null : html` class="on-${String(ticks.at)}"`}>${ticks.midnight}</span><span>${ticks.last}</span></div>
+</div>`;
+  }
   const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
   const last = points.length > 1 ? tick(points[points.length - 1]) : null;
   return html`<div class="chart">
@@ -96,6 +108,36 @@ ${input.extra ?? null}${
 }</div>
 <div class="x-axis"><span>${tick(points[0])}</span><span>${middle}</span><span>${last}</span></div>
 </div>`;
+}
+
+/** The hour of an hourly bucket key ("2026-06-14T12:00Z" is "12:00"). */
+const hourText = (p: Point): string => `${p.key.slice(11, 13)}:00`;
+
+/**
+ * R273: the labels of an hours axis: the first hour with its date, midnight (placed at its own
+ * bucket, in whole percents of the plot) and the last hour. Midnight is empty when it would repeat the first or last label or sit within two buckets of either.
+ */
+export function hourTicks(points: readonly Point[]): {
+  readonly first: SafeHtml | null;
+  readonly midnight: SafeHtml | null;
+  readonly at: number | null;
+  readonly last: SafeHtml | null;
+} {
+  const [head, tail] = [points[0], points[points.length - 1]];
+  // Within two buckets of either end, midnight's label would run into the end label.
+  const m = points.findIndex(
+    (p, i) => i > 2 && i < points.length - 2 && p.key.slice(11, 13) === "00",
+  );
+  const mid = points[m];
+  return {
+    first:
+      head === undefined
+        ? null
+        : timeAs(head.key, `${formatDayShort(head.key.slice(0, 10))}, ${hourText(head)}`),
+    midnight: mid === undefined ? null : timeAs(mid.key, hourText(mid)),
+    at: mid === undefined ? null : Math.round(((m + 0.5) / points.length) * 100),
+    last: tail === undefined || points.length < 2 ? null : timeAs(tail.key, hourText(tail)),
+  };
 }
 
 /**
@@ -656,8 +698,13 @@ export function renderMeasureChart(input: {
   readonly open: number;
   /** R271: the multiple of the peak bucket, written beside its point; none when there is no peak. */
   readonly tag?: { readonly index: number; readonly text: string };
+  /** R272: the first day with stored data, for the band before it ("12 Jun"); the first bucket with a figure when absent. */
+  readonly storedFrom?: string | null;
+  /** R273: hourly buckets over one day: the axis shows hours. */
+  readonly hours?: boolean;
 }): SafeHtml {
   const { current } = input;
+  const lead = missingLead(current);
   const isOpen = (i: number) => {
     const point = current[i];
     return i === input.open && point !== undefined && !point.pending && point.value !== null;
@@ -677,7 +724,16 @@ export function renderMeasureChart(input: {
   // Hourly buckets are too narrow for an edge each: a run of the same missing kind is one outlined
   // box, and each bucket in it keeps its fill and its readout without an edge of its own.
   const thin = step < 6;
+  // R272: the buckets before the first stored one are one band, not a box each.
+  if (lead > 0) {
+    boxes.push(
+      html`<rect class="band" fill="none" x="0" y="0" width="${n(lead * step)}" height="${M_H}"><title>${NO_DATA}</title></rect>
+<path class="band-edge" d="M${n(lead * step)} 0V${M_H}" />
+`,
+    );
+  }
   for (const [i, point] of current.entries()) {
+    if (i < lead) continue;
     const label = `${point.label}: ${input.format(point)}`;
     const kind = missingKind(point);
     if (kind === null) continue;
@@ -727,17 +783,49 @@ ${boxes}${path("then", then.solid)}${
 `
 }${path("now", now.solid)}${path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
 </svg>`;
+  const first = current[lead];
+  const before =
+    input.storedFrom === undefined || input.storedFrom === null
+      ? (first?.key.slice(0, 10) ?? "")
+      : input.storedFrom;
   return frame({
     plot: svg,
     max: top,
     axis: input.axis,
     points: current,
     bare: true,
-    extra:
+    ...(input.hours === true ? { hours: true } : {}),
+    extra: html`${lead > 0 ? bandMark(lead / Math.max(current.length, 1), before) : null}${
       input.tag === undefined
         ? null
-        : peakTag(input.tag, current, y(current[input.tag.index]?.value ?? 0)),
+        : peakTag(input.tag, current, y(current[input.tag.index]?.value ?? 0))
+    }`,
   });
+}
+
+/** R272: "No data before" and the date, the words written once. */
+export function bandText(day: string): string {
+  return `No data before ${formatDayShort(day)}`;
+}
+
+/**
+ * R272: how many buckets at the start have no stored figure while a later one has: the stored data
+ * begins after them. A bucket not due yet, a bucket not listed and a gap after the first figure are not part of it.
+ */
+export function missingLead(points: readonly Point[]): number {
+  let lead = 0;
+  while (missingKind(points[lead]) === "gap") lead++;
+  const next = points[lead];
+  return next !== undefined && !next.pending && next.value !== null ? lead : 0;
+}
+
+/**
+ * R272: the label of the band, drawn over the plot in percentages of it as the peak tag is. It sits
+ * in the band; where the band is narrower than the text, the style sheet puts it above the plot.
+ */
+function bandMark(share: number, day: string): SafeHtml {
+  return html`<svg class="band-mark" aria-hidden="true" focusable="false"><foreignObject x="0" y="0" width="${n(share * 100)}%" height="100%"><div class="band-box"><span class="band-label">${bandText(day)}</span></div></foreignObject></svg>
+`;
 }
 
 /**

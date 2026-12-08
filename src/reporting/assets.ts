@@ -49,6 +49,12 @@ const READ_RULES = [
 /** R102: the label of a threshold line sits at a whole percent of the plot's height, by class. */
 const AT_RULES = Array.from({ length: 101 }, (_, i) => `.at-${i} { top: ${i}%; }`).join("\n");
 
+/** R273: the midnight label of an hours axis sits at a whole percent of the plot's width, by class. */
+const ON_RULES = Array.from(
+  { length: 101 },
+  (_, i) => `.x-axis.hours > .on-${i} { left: ${i}%; }`,
+).join("\n");
+
 export const CSS = `:root {
   color-scheme: light dark;
 ${declarations(LIGHT, "  ")}
@@ -407,6 +413,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .x-axis > span:nth-child(3) { text-align: right; }
 .threshold-label { position: absolute; right: 0; transform: translateY(-100%); pointer-events: none; }
 ${AT_RULES}
+${ON_RULES}
 ${READ_RULES}
 /* R105: the reading beside the bucket read, placed by the script; it never takes a hit from the pointer. */
 .reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: var(--sp-4) var(--sp-8); background: var(--card); border: 1px solid var(--line2); border-radius: var(--radius-control); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); pointer-events: none; }
@@ -524,6 +531,19 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .peak-tag.peak-left span { margin: 0 calc(50% + var(--sp-10)) 0 auto; }
 @media (width < 700px) { .peak-tag.peak-flip span { margin: 0 calc(50% + var(--sp-10)) 0 auto; } }
 .peak-tag span { padding: var(--sp-2) var(--sp-8); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-inner); color: var(--text); font-size: var(--text-meta); line-height: 1.5; white-space: nowrap; }
+/* R272: the buckets before the first stored hour are one band with its edge; its label sits in it, or above the plot where it is narrower than the text. */
+.measure-chart rect.band { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: none; }
+.measure-chart path.band-edge { fill: none; stroke: var(--line2); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.measure-card .plot > svg.band-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.band-mark foreignObject { overflow: visible; }
+.band-box { container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: center; height: 100%; }
+.band-label { color: var(--muted); font-size: var(--text-meta); line-height: 1.5; white-space: nowrap; }
+@container (width < 11rem) { .band-label { position: absolute; left: 0; bottom: calc(100% + var(--sp-2)); } }
+/* R273: the three labels of an hours axis: the first and the last in their corners, midnight at its own hour. */
+.x-axis.hours { position: relative; }
+.x-axis.hours > span:nth-child(2) { position: absolute; transform: translateX(-50%); text-align: left; white-space: nowrap; }
+.x-axis.hours > span:nth-child(3) { grid-column: 3; }
+.x-axis.hours > span:first-child { white-space: nowrap; }
 .peak-line { margin: var(--sp-10) 0 0; max-width: none; color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
 .peak-line strong { color: var(--text); font-weight: var(--weight-strong); }
 @media (width < 700px) {

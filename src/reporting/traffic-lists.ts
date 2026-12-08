@@ -423,7 +423,22 @@ ${hoursTable(grid)}`,
   });
 }
 
-/** R161, R162, R164: the lists under the Traffic chart. */
+/** R273: why the cards counted per whole day are not shown at 24 hours. */
+export const WHOLE_DAY_SENTENCE =
+  "Pages, referrers, countries, devices and browsers are counted per whole UTC day, and no day of this range has ended yet.";
+
+/** R273: the one sentence that stands for those cards, with a link to the last 7 days. */
+export function renderWholeDayNote(site: string, query: OkQuery): SafeHtml {
+  const week = tabHref(sitePath(site), query, "traffic", query.measure, {
+    range: "7d",
+    from: undefined,
+    to: undefined,
+    end: undefined,
+  });
+  return html`<section id="whole-days" class="card"><p class="note">${WHOLE_DAY_SENTENCE} <a href="${week}">See the last 7 days →</a></p></section>`;
+}
+
+/** R161, R162, R164: the lists under the Traffic chart; R273: at 24 hours one sentence in their place. */
 export function renderTrafficLists(
   store: ReportingStore,
   site: string,
@@ -431,6 +446,7 @@ export function renderTrafficLists(
   now: Date,
   query: OkQuery,
 ): Built {
+  if (query.range === "24h") return { estimate: false, markup: renderWholeDayNote(site, query) };
   const startsOn = dataStartsOn(store, site, range);
   const days = (range.end.getTime() - range.start.getTime()) / DAY_MS;
   const pages = renderPages(store, site, query, range, now, startsOn);
