@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
-import { changeParts, renderChange } from "./change-mark";
+import { renderChange } from "./change-mark";
 import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
 import { UTC_NOTE } from "./layout";
@@ -9,14 +9,11 @@ import {
   expectedTotal,
   type Measure,
   type SeedOptions,
-  STATUS_CODES,
   seedFigures,
   seedStatuses,
   seedTraffic,
   seedVitals,
   seedZoneFigures,
-  statusFigure,
-  vitalsFigure,
 } from "./seed";
 import { changeText, changeValue, formatNumber } from "./series";
 import { formatBytes } from "./speed";
@@ -431,15 +428,17 @@ describe("overview figures", () => {
     expect((await get("/?range=90d")).body).not.toContain('id="zone"');
   });
 
-  test("R157: the Traffic tab shows four measures with value, change and the value compared with, over one chart", async () => {
+  test("R270: the Traffic tab shows two measures, visits and page views, with value, change and the value compared with, over one chart", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { response, body } = await get("/site/blog.example.com?range=24h");
     expect(response.status).toBe(200);
     const traffic = section(body, "traffic");
-    expect(count(traffic, /<a class="measure"/g)).toBe(4);
+    expect(count(traffic, /<a class="measure"/g)).toBe(2);
     const labels = [...traffic.matchAll(/<span class="m-label">([^<]*)<\/span>/g)].map((m) => m[1]);
-    expect(labels).toEqual(["Visits", "Page views", "Loading speed", "Pages not found"]);
+    expect(labels).toEqual(["Visits", "Page views"]);
+    expect(traffic).not.toContain("Loading speed");
+    expect(traffic).not.toContain("Pages not found");
     // One chart, and no small series in the measures.
     expect(count(traffic, /<svg class="spark"/g)).toBe(0);
     expect(count(traffic, /<svg class="measure-chart"/g)).toBe(1);
@@ -1233,7 +1232,7 @@ describe("traffic tab chart", () => {
     expect(hour).toContain('<div class="card chart-card measure-card per-hour">');
   });
 
-  test("R157: loading speed and the not-found share are read from the stored days and drawn per day", async () => {
+  test("R270: loading speed and the not-found share are not on Traffic: no tile, and an address that names one reads as visits", async () => {
     const end = new Date("2024-01-15T00:00:00Z");
     seedTraffic(fx.store, base());
     seedVitals(fx.store, { site: "example.com", from: new Date("2023-10-01T00:00:00Z"), to: end });
@@ -1242,97 +1241,18 @@ describe("traffic tab chart", () => {
       from: new Date("2023-10-01T00:00:00Z"),
       to: end,
     });
-    const dayList = (from: Date, to: Date) => {
-      const list: string[] = [];
-      for (let t = from.getTime(); t < to.getTime(); t += DAY_MS) {
-        list.push(new Date(t).toISOString().slice(0, 10));
-      }
-      return list;
-    };
-    const median = (values: number[]) => {
-      const sorted = [...values].sort((a, b) => a - b);
-      const mid = Math.floor(sorted.length / 2);
-      return sorted.length % 2 === 1
-        ? (sorted[mid] ?? 0)
-        : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
-    };
-    const lcp = (from: Date, to: Date) =>
-      median(dayList(from, to).map((d) => vitalsFigure("example.com", d).lcpUs / 1_000_000));
-    const share = (from: Date, to: Date) => {
-      let [requests, missing] = [0, 0];
-      for (const d of dayList(from, to)) {
-        for (const code of STATUS_CODES) {
-          const n = statusFigure("example.com", d, code);
-          requests += n;
-          if (code === "404") missing += n;
-        }
-      }
-      return (missing / requests) * 100;
-    };
-    const { body } = await getTraffic("/site/example.com?range=30d&end=2024-01-14");
-    // The range ends on 14 January, but that day is not due at noon on the 15th: 29 whole days from 16 December.
-    const first = new Date("2023-12-16T00:00:00Z");
-    const stop = new Date("2024-01-14T00:00:00Z");
-    const priorFirst = new Date(first.getTime() - 30 * DAY_MS);
-    const nowSpeed = lcp(first, stop);
-    const priorSpeed = lcp(priorFirst, first);
-    const nowShare = share(first, stop);
-    const priorShare = share(priorFirst, first);
-    expect(tileText(body, "Loading speed")).toBe(
-      `Loading speed ${nowSpeed.toFixed(1)} s Change: ${renderChange(
-        changeValue(nowSpeed, priorSpeed),
-        { fallIsBetter: true },
-      )
-        .toString()
-        .replace(/<[^>]*>/g, "")} vs ${priorSpeed.toFixed(1)} s`,
-    );
-    expect(tileText(body, "Pages not found")).toBe(
-      `Pages not found ${nowShare.toFixed(1)}% Change: ${renderChange(
-        changeValue(nowShare, priorShare),
-        { fallIsBetter: true },
-      )
-        .toString()
-        .replace(/<[^>]*>/g, "")} vs ${priorShare.toFixed(1)}%`,
-    );
-    // A fall is the better change for both: its class is the positive one.
-    const change = (label: string) =>
-      /class="chg (chg-[a-z]+)"/.exec(
-        [...body.matchAll(/<a class="measure"[^>]*>([\s\S]*?)<\/a>/g)].find((m) =>
-          (m[1] ?? "").includes(`>${label}<`),
-        )?.[1] ?? "",
-      )?.[1];
-    expect(change("Loading speed")).toBe(
-      changeParts(changeValue(nowSpeed, priorSpeed) as number, true).cls,
-    );
-    expect(change("Pages not found")).toBe(
-      changeParts(changeValue(nowShare, priorShare) as number, true).cls,
-    );
-    // Picking each draws it: its title and one row of the table per day.
-    const speed = await getTraffic("/site/example.com?range=30d&end=2024-01-14&measure=speed");
-    expect(speed.body).toContain("<title>Loading speed per day for example.com</title>");
-    expect(count(tableOf(speed.body), /<tr[^>]*><th scope="row">/g)).toBe(30);
-    expect(speed.body).toContain('<th scope="row">2024-01-14</th><td>not yet collected</td>');
-    const day = "2024-01-05";
-    expect(speed.body).toContain(
-      `<th scope="row">${day}</th><td>${(vitalsFigure("example.com", day).lcpUs / 1_000_000).toFixed(1)} s</td>`,
-    );
-    const missing = await getTraffic("/site/example.com?range=30d&end=2024-01-14&measure=notfound");
-    expect(missing.body).toContain("<title>Pages not found per day for example.com</title>");
-    let [requests, notFound] = [0, 0];
-    for (const code of STATUS_CODES) {
-      const n = statusFigure("example.com", day, code);
-      requests += n;
-      if (code === "404") notFound = n;
+    for (const measure of ["speed", "notfound"]) {
+      const { body } = await getTraffic(
+        `/site/example.com?range=30d&end=2024-01-14&measure=${measure}`,
+      );
+      expect(body).not.toContain("Loading speed");
+      expect(body).not.toContain("Pages not found");
+      expect(count(section(body, "traffic"), /<a class="measure"/g)).toBe(2);
+      expect(body).toContain("<title>Visits per day for example.com</title>");
     }
-    expect(missing.body).toContain(
-      `<th scope="row">${day}</th><td>${((notFound / requests) * 100).toFixed(1)}%</td>`,
-    );
-    // Neither is offered per hour.
-    expect(speed.body).not.toContain('class="grains"');
-    expect(missing.body).not.toContain('class="grains"');
   });
 
-  test("R157: the requests tile is gone from Traffic, and an old measure reads as visits", async () => {
+  test("R270: the requests tile is gone from Traffic, and an old measure reads as visits", async () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?measure=requests");
     expect(body).not.toContain("Requests");
@@ -1366,7 +1286,7 @@ describe("traffic tab chart", () => {
     );
   });
 
-  test("R157: the board's look: no visible Peak word, no legend, no disclosure; the phone drops the vs line (amended by I6)", async () => {
+  test("R270: the board's look: no visible Peak word, no legend, no disclosure; the phone drops the vs line (amended by I6)", async () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?range=30d");
     expect(body).toContain('<span class="r-tag visually-hidden">Peak: </span>');
@@ -1475,7 +1395,7 @@ describe("traffic tab chart", () => {
     expect(body).not.toContain("Peak:");
   });
 
-  test("R157: picking a measure changes only which one is marked and what the chart shows", async () => {
+  test("R270: picking a measure changes only which one is marked and what the chart shows", async () => {
     seedTraffic(fx.store, base());
     const row = async (search: string) => {
       const { body } = await getTraffic(`/site/example.com?${search}`);
@@ -1483,7 +1403,7 @@ describe("traffic tab chart", () => {
     };
     for (const range of ["24h", "30d", "12m"]) {
       const first = await row(`range=${range}`);
-      expect(count(first, /<a class="measure"/g)).toBe(4);
+      expect(count(first, /<a class="measure"/g)).toBe(2);
       for (const m of MEASURES) {
         const picked = await row(`range=${range}&measure=${m.name}`);
         expect(picked.replace(' aria-current="true"', "")).toBe(
@@ -1542,26 +1462,24 @@ describe("measure in the address", () => {
 
   test("R72: measure links keep range, tab and grain, and range links keep the measure and the grain", async () => {
     seedTraffic(fx.store, base());
-    const page = (await get("/site/example.com?range=7d&measure=speed&grain=hour")).body;
+    const page = (await get("/site/example.com?range=7d&measure=views&grain=hour")).body;
     const hrefs = [...page.matchAll(/<a class="measure" href="([^"]*)"/g)].map((m) => m[1]);
     expect(hrefs).toEqual([
       "/site/example.com?range=7d&amp;grain=hour",
       "/site/example.com?range=7d&amp;measure=views&amp;grain=hour",
-      "/site/example.com?range=7d&amp;measure=speed&amp;grain=hour",
-      "/site/example.com?range=7d&amp;measure=notfound&amp;grain=hour",
     ]);
     expect(page).toContain(
-      '<a class="measure" href="/site/example.com?range=7d&amp;measure=speed&amp;grain=hour" aria-current="true">',
+      '<a class="measure" href="/site/example.com?range=7d&amp;measure=views&amp;grain=hour" aria-current="true">',
     );
     // Range links and the switcher keep the measure and the grain; the default range, measure and grain add nothing.
-    expect(page).toContain('<input type="hidden" name="measure" value="speed">');
+    expect(page).toContain('<input type="hidden" name="measure" value="views">');
     expect(page).toContain('<input type="hidden" name="grain" value="hour">');
     // The tabs keep them too, so that Traffic is as it was left.
     expect(page).toContain(
-      'href="/site/example.com?range=7d&amp;tab=pages&amp;measure=speed&amp;grain=hour"',
+      'href="/site/example.com?range=7d&amp;tab=pages&amp;measure=views&amp;grain=hour"',
     );
     expect(page).toContain(
-      '<a href="/site/example.com?range=7d&amp;measure=speed&amp;grain=hour" aria-current="page">Traffic</a>',
+      '<a href="/site/example.com?range=7d&amp;measure=views&amp;grain=hour" aria-current="page">Traffic</a>',
     );
     const plain = (await get("/site/example.com")).body;
     expect(plain).toContain('<a class="measure" href="/site/example.com" aria-current="true">');
@@ -1569,15 +1487,15 @@ describe("measure in the address", () => {
     expect(plain).not.toContain('name="grain"');
     expect(plain).not.toMatch(/range=24h&amp;measure/);
     // A custom range keeps its dates in the measure links.
-    const custom = (await get("/site/example.com?from=2024-01-01&to=2024-01-31&measure=speed"))
+    const custom = (await get("/site/example.com?from=2024-01-01&to=2024-01-31&measure=views"))
       .body;
     expect(custom).toContain(
-      '<a class="measure" href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31&amp;measure=views">',
+      '<a class="measure" href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31&amp;measure=views" aria-current="true">',
     );
     // On another tab the range links keep both, and no measure is drawn.
-    const pages = (await get("/site/example.com?range=7d&tab=pages&measure=speed")).body;
+    const pages = (await get("/site/example.com?range=7d&tab=pages&measure=views")).body;
     expect(pages).toContain('<input type="hidden" name="tab" value="pages">');
-    expect(pages).toContain('<input type="hidden" name="measure" value="speed">');
+    expect(pages).toContain('<input type="hidden" name="measure" value="views">');
     expect(pages).not.toContain('class="measure"');
   });
 });

@@ -654,6 +654,8 @@ export function renderMeasureChart(input: {
   /** Writes a value on the value axis; a count when absent. */
   readonly axis?: (value: number) => string;
   readonly open: number;
+  /** R271: the multiple of the peak bucket, written beside its point; none when there is no peak. */
+  readonly tag?: { readonly index: number; readonly text: string };
 }): SafeHtml {
   const { current } = input;
   const isOpen = (i: number) => {
@@ -725,7 +727,35 @@ ${boxes}${path("then", then.solid)}${
 `
 }${path("now", now.solid)}${path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
 </svg>`;
-  return frame({ plot: svg, max: top, axis: input.axis, points: current, bare: true });
+  return frame({
+    plot: svg,
+    max: top,
+    axis: input.axis,
+    points: current,
+    bare: true,
+    extra:
+      input.tag === undefined
+        ? null
+        : peakTag(input.tag, current, y(current[input.tag.index]?.value ?? 0)),
+  });
+}
+
+/**
+ * R271: the mark of the peak: a ring on its point and the multiple beside it, drawn over the plot in
+ * percentages of it so no style or script is needed. The text is HTML, so it takes the page font and
+ * is read as text; it sits beside the point, to its left where the plot ends.
+ */
+function peakTag(
+  tag: { readonly index: number; readonly text: string },
+  points: readonly Point[],
+  height: number,
+): SafeHtml {
+  const at = (tag.index + 0.5) / Math.max(points.length, 1);
+  // The multiple sits right of the point; left of it past 85% of the plot, and on a narrow screen past the middle.
+  const side = at > 0.85 ? " peak-left" : at > 0.5 ? " peak-flip" : "";
+  const [x, y] = [`${n(at * 100)}%`, `${n((height / M_H) * 100)}%`];
+  return html`<svg class="peak-mark" aria-hidden="true" focusable="false"><circle class="peak-dot" cx="${x}" cy="${y}" r="4" /><foreignObject class="peak-box" x="${x}" y="${y}" width="432" height="24"><div class="peak-tag${side}"><span>${tag.text}</span></div></foreignObject></svg>
+`;
 }
 
 /** R160: what the reading line says of a bucket: its figure with the noun, and the figure before it. */

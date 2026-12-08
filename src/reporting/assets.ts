@@ -515,6 +515,17 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-chart path.now.partial { stroke-dasharray: 2 4; }
 .measure-card .guide { stroke-dasharray: none; stroke-opacity: 0.3; }
 .measure-card .x-axis span { font-size: var(--text-axis); }
+/* R271: the peak ring and its multiple sit over the plot and take no pointer; the line under the chart is the reading. */
+.measure-card .plot > svg.peak-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.peak-box { overflow: visible; transform-box: fill-box; transform: translate(-50%, -50%); }
+.peak-dot { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+.peak-tag { display: flex; align-items: center; height: 100%; }
+.peak-tag span { margin-left: calc(50% + var(--sp-10)); }
+.peak-tag.peak-left span { margin: 0 calc(50% + var(--sp-10)) 0 auto; }
+@media (width < 700px) { .peak-tag.peak-flip span { margin: 0 calc(50% + var(--sp-10)) 0 auto; } }
+.peak-tag span { padding: var(--sp-2) var(--sp-8); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-inner); color: var(--text); font-size: var(--text-meta); line-height: 1.5; white-space: nowrap; }
+.peak-line { margin: var(--sp-10) 0 0; max-width: none; color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
+.peak-line strong { color: var(--text); font-weight: var(--weight-strong); }
 @media (width < 700px) {
   .measure-card .x-axis { display: flex; justify-content: space-between; }
   .measure-card .x-axis > span:nth-child(2) { display: none; }
