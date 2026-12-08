@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { isPlanRefusal } from "../collection/limits";
 import { isUnavailable, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
-import { type CheckId, type RangeFigures, rateChecks } from "./checks";
+import { type CheckId, type RangeFigures, rateChecks, rateDay } from "./checks";
 import { NOT_DUE_NOTE } from "./errors";
-import { type HealthCard, healthCards, renderHeading } from "./health";
+import { dayStates, type HealthCard, healthCards, renderHeading, splitCards } from "./health";
 import type { ResolvedRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import {
@@ -449,27 +449,54 @@ describe("the figure of a card", () => {
 });
 
 describe("the Health tab's heading, legend and cards", () => {
-  const range = {
-    start: new Date("2024-01-01T00:00:00Z"),
-    end: new Date("2024-01-31T00:00:00Z"),
-    resolution: "day",
-    previous: null,
-  } as ResolvedRange;
   const rated = (ratings: readonly string[]) =>
     ratings.map((rating) => ({ rating }) as unknown as HealthCard);
   const text = (cards: readonly string[]) =>
-    renderHeading(rated(cards), range)
+    renderHeading(rated(cards))
       .toString()
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ")
       .trim();
 
-  test("R166: the heading counts every state, worst first", () => {
+  test("R280: the heading counts every state, worst first, and names no date", () => {
     const heading = text(["bad", "bad", "warn", "warn", "good", "good", "good", "good"]);
-    expect(heading).toContain("2 bad · 2 warnings · 4 good");
-    expect(text(["warn", "good"])).toContain("1 warning · 1 good");
+    expect(heading).toBe("Health 2 bad 2 warnings · 4 good");
+    expect(text(["warn", "good"])).toBe("Health 1 warning 1 good");
     expect(text(["bad", "good"])).not.toContain("warning");
-    expect(text(["good", "good"])).toContain("2 good");
+    expect(text(["good", "good"])).toBe("Health 2 good");
+    expect(text(["good", "none"])).toBe("Health 1 good · 1 not measured");
+    expect(heading).not.toContain("2024");
+  });
+
+  test("R280: checks that are not Good come first, Bad before Warning, each in the order of the board", () => {
+    const card = (id: string, rating: string) => ({ id, rating }) as unknown as HealthCard;
+    const split = splitCards([
+      card("notFound", "warn"),
+      card("errors", "good"),
+      card("speed", "bad"),
+      card("responsiveness", "none"),
+      card("visualStability", "warn"),
+      card("cache", "good"),
+      card("blocked", "bad"),
+    ]);
+    expect(split.attention.map((c) => c.id)).toEqual([
+      "speed",
+      "blocked",
+      "notFound",
+      "visualStability",
+      "responsiveness",
+    ]);
+    expect(split.good.map((c) => c.id)).toEqual(["errors", "cache"]);
+  });
+
+  test("R280: with every check Good there are no cards, and with none Good no list", () => {
+    const card = (rating: string) => ({ id: "cache", rating }) as unknown as HealthCard;
+    const all = splitCards([card("good"), card("good")]);
+    expect(all.attention).toEqual([]);
+    expect(all.good).toHaveLength(2);
+    const none = splitCards([card("bad"), card("warn")]);
+    expect(none.good).toEqual([]);
+    expect(none.attention.map((c) => c.rating)).toEqual(["bad", "warn"]);
   });
 
   test("R35: the days not yet collected are named in the answers legend", async () => {
@@ -488,5 +515,51 @@ describe("the Health tab's heading, legend and cards", () => {
     seedWatched(fx.store, { site: SITE, pattern: "/feed.xml", from: FROM, to: TO });
     const body = await health(`/site/${SITE}`, [{ site: SITE, path: "/feed.xml", label: "Feed" }]);
     expect(section(body, "watched")).not.toContain("err.");
+  });
+});
+
+describe("the state of one day of a check", () => {
+  test("R282: a day is rated by the limits of its check, Good below and Bad at or above the Bad limit", () => {
+    const share = (id: "errors" | "notFound", count: number) =>
+      rateDay(id, { requests: 1000, count });
+    expect(share("errors", 3)).toBe("good");
+    expect(share("errors", 4)).toBe("warn");
+    expect(share("errors", 9)).toBe("warn");
+    expect(share("errors", 10)).toBe("bad");
+    expect(share("notFound", 19)).toBe("good");
+    expect(share("notFound", 20)).toBe("warn");
+    expect(share("notFound", 50)).toBe("bad");
+    expect(rateDay("speed", { value: 2.5 })).toBe("good");
+    expect(rateDay("speed", { value: 2.6 })).toBe("warn");
+    expect(rateDay("speed", { value: 4.1 })).toBe("bad");
+    expect(rateDay("responsiveness", { value: 200 })).toBe("good");
+    expect(rateDay("responsiveness", { value: 201 })).toBe("warn");
+    expect(rateDay("responsiveness", { value: 501 })).toBe("bad");
+    expect(rateDay("visualStability", { value: 0.1 })).toBe("good");
+    expect(rateDay("visualStability", { value: 0.11 })).toBe("warn");
+    expect(rateDay("visualStability", { value: 0.26 })).toBe("bad");
+  });
+
+  test("R282: a day without data has no state, and a check without figures per day has none", () => {
+    expect(rateDay("errors", null)).toBeNull();
+    expect(rateDay("errors", { requests: 0, count: 0 })).toBeNull();
+    expect(rateDay("cache", { requests: 100, count: 1 })).toBeNull();
+    expect(rateDay("blocked", { value: 1 })).toBeNull();
+  });
+
+  test("R282: the days of a range take their state from the stored figures, none where nothing is stored", () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO, missingDays: ["2023-12-20"] });
+    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, emptyDays: ["2023-12-21"] });
+    const window = { from: "2023-12-17", to: "2024-01-14", due: 28 };
+    const days = dayStates(fx.reading, SITE, window);
+    for (const id of ["errors", "speed", "responsiveness", "visualStability"] as const) {
+      const states = days.get(id) ?? [];
+      expect(states).toHaveLength(28);
+      expect(states.filter((s) => s === null)).toHaveLength(1);
+      expect(states[id === "errors" ? 3 : 4]).toBeNull();
+      expect(states[0]).not.toBeNull();
+    }
+    expect(days.has("cache")).toBe(false);
+    expect(dayStates(fx.reading, SITE, { ...window, due: 0 }).size).toBe(0);
   });
 });
