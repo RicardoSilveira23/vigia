@@ -65,7 +65,7 @@ if (browser === undefined || browser === "") {
 
 const SITE = "example.com";
 const PHONE = { width: 393, height: 852 };
-const DESKTOP = { width: 1280, height: 900 };
+const WIDE = { width: 1280, height: 900 };
 
 type Scenario = {
   id: string;
@@ -177,7 +177,7 @@ async function likeness(page: Page, base: string): Promise<string | null> {
   const trends: TrendSample[] = [];
   const sizes = [
     { viewport: "phone", size: PHONE, mobile: true, scale: 3 },
-    { viewport: "desktop", size: DESKTOP, mobile: false, scale: 1 },
+    { viewport: "desktop", size: WIDE, mobile: false, scale: 1 },
   ];
   try {
     for (const { viewport, size, mobile, scale } of sizes) {
@@ -240,7 +240,7 @@ async function useWindow(
   kind: "phone" | "narrow" | "desktop",
   touch = kind !== "desktop",
 ): Promise<void> {
-  const size = kind === "phone" ? PHONE : kind === "narrow" ? NARROW : DESKTOP;
+  const size = kind === "phone" ? PHONE : kind === "narrow" ? NARROW : WIDE;
   await page.send("Emulation.setDeviceMetricsOverride", {
     ...size,
     deviceScaleFactor: kind === "desktop" ? 1 : 3,
@@ -324,7 +324,7 @@ function sweep(page: Page, base: string): Promise<Swept> {
       const addresses = await views(page, base);
       for (const kind of ["narrow", "desktop"] as const) {
         await useWindow(page, kind);
-        const window = kind === "narrow" ? NARROW.width : DESKTOP.width;
+        const window = kind === "narrow" ? NARROW.width : WIDE.width;
         narrow = window < 700;
         for (const address of addresses) {
           const at = new URL(address);
