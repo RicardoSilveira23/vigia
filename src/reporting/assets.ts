@@ -244,6 +244,8 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 /* The head of a card: title 16/600, its unit inline, context or a link at the right; one height whether or not there is an aside. */
 .card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-8); min-height: 28px; padding-bottom: var(--sp-8); }
 .card-head h2 { min-width: 0; }
+/* The unit is smaller than its title: a line box of its own size keeps it from growing the title line by a fraction of a pixel under some fonts. */
+.card-head .unit { line-height: var(--leading-axis); }
 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
 section .card-head .aside { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: 1.25; text-align: right; }
 .card-head .aside:has(.all-link) { display: flex; align-self: center; }
