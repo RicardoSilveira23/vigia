@@ -45,6 +45,7 @@ describe("perf harness", () => {
     expect(shouldGate({}, [])).toBe(false);
     expect(shouldGate({ CI: "false" }, [])).toBe(false);
     expect(shouldGate({ CI: "true" }, [])).toBe(true);
+    expect(shouldGate({ CI: "1" }, [])).toBe(true);
     expect(shouldGate({}, ["--gate"])).toBe(true);
     expect(shouldGate({ VIGIA_PERF_GATE: "1" }, [])).toBe(true);
     expect(shouldGate({ VIGIA_PERF_GATE: "0" }, [])).toBe(false);

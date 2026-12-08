@@ -7,7 +7,7 @@ export const P95_BUDGET_MS = 300;
 export const BUDGETED_RANGES: readonly string[] = ["30d", "90d", "-"];
 
 /**
- * R46: whether the budget gates the exit code. It does in CI (`CI=true`) and when asked for with
+ * R46: whether the budget gates the exit code. It does in CI (`CI` set to `true` or `1`) and when asked for with
  * `--gate` or `VIGIA_PERF_GATE=1`; elsewhere the run only reports, as timings on a busy machine
  * mean little.
  */
@@ -15,7 +15,9 @@ export function shouldGate(
   env: Readonly<Record<string, string | undefined>>,
   argv: readonly string[],
 ): boolean {
-  return env.CI === "true" || env.VIGIA_PERF_GATE === "1" || argv.includes("--gate");
+  return (
+    env.CI === "true" || env.CI === "1" || env.VIGIA_PERF_GATE === "1" || argv.includes("--gate")
+  );
 }
 
 /** R46: the exit code of a run: 1 only when pages are over budget and the run gates. */
