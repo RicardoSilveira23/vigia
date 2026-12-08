@@ -22,7 +22,7 @@ bun run perf
 ```
 
 It seeds five years for two sites in a temporary store, serves it with the real reporting side
-and requests every page. Pass: exit 0. The limit it prints applies to the 30-day and 90-day
+and requests every page. Pass: no line starting `over 300 ms` (run locally it exits 0 even then; `--gate` makes it exit 1, and CI always gates). The limit it prints applies to the 30-day and 90-day
 pages and to pages without a range; the longer ranges are timed only, so a slow one there is
 not a failure. It needs no token and removes the store afterwards.
 

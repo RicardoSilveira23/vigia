@@ -1,5 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { BUDGETED_RANGES, overBudget, P95_BUDGET_MS, percentile } from "./perf-stats";
+import {
+  BUDGETED_RANGES,
+  exitCode,
+  overBudget,
+  P95_BUDGET_MS,
+  percentile,
+  shouldGate,
+} from "./perf-stats";
 import { compareBytes } from "./reporting/read-store";
 
 describe("perf harness", () => {
@@ -32,6 +39,23 @@ describe("perf harness", () => {
       "90d",
       "-",
     ]);
+  });
+
+  test("R46: the budget gates in CI, with --gate or with VIGIA_PERF_GATE=1, and only reports elsewhere", () => {
+    expect(shouldGate({}, [])).toBe(false);
+    expect(shouldGate({ CI: "false" }, [])).toBe(false);
+    expect(shouldGate({ CI: "true" }, [])).toBe(true);
+    expect(shouldGate({ CI: "1" }, [])).toBe(true);
+    expect(shouldGate({}, ["--gate"])).toBe(true);
+    expect(shouldGate({ VIGIA_PERF_GATE: "1" }, [])).toBe(true);
+    expect(shouldGate({ VIGIA_PERF_GATE: "0" }, [])).toBe(false);
+  });
+
+  test("R46: the exit code is 1 only for pages over budget in a gating run", () => {
+    expect(exitCode(2, true)).toBe(1);
+    expect(exitCode(0, true)).toBe(0);
+    expect(exitCode(2, false)).toBe(0);
+    expect(exitCode(0, false)).toBe(0);
   });
 });
 

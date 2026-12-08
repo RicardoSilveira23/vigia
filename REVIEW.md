@@ -12,7 +12,7 @@ here.
 | A query against Cloudflare                                              | It stays inside the plan's limits recorded in `docs/`.                                                                                         |
 | Hours, days or time ranges                                              | Tests on the fake clock cover the hour and day boundaries and a missed run.                                                                    |
 | The store's schema                                                      | A store written by the previous version still opens, and a test proves it.                                                                     |
-| A SQL query or a dashboard page                                         | `bun run perf` passes.                                                                                                                         |
+| A SQL query or a dashboard page                                         | `bun run perf` prints no page over budget (locally it exits 0 either way).                                                                     |
 | Error messages or log lines                                             | They name a setting, never its value. The token appears in no output.                                                                          |
 | Fixtures, examples, `config.example.json`, `compose.example.yaml`, docs | Only `example.com` and obvious placeholder tags: no identifier, hostname or secret.                                                            |
 | `package.json`                                                          | `dependencies` stays empty, development dependencies use exact versions, and `bun.lock` matches.                                               |
