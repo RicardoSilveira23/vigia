@@ -23,22 +23,36 @@ const RULES: Record<string, string[]> = {
     "src/collection/zone-daily-rules.mutants.test.ts",
     "src/collection/rules.props.test.ts",
   ],
-  "src/reporting/dates.ts": ["src/reporting/dates.test.ts"],
+  "src/reporting/dates.ts": ["src/reporting/dates.test.ts", "src/reporting/dates.mutants.test.ts"],
   "src/reporting/range.ts": [
     "src/reporting/range.test.ts",
     "src/reporting/step.test.ts",
     "src/reporting/range.props.test.ts",
+    "src/reporting/range.mutants.test.ts",
   ],
-  "src/reporting/rules.ts": ["src/reporting/rules.test.ts"],
-  "src/reporting/series.ts": ["src/reporting/series.test.ts", "src/reporting/series.props.test.ts"],
-  "src/reporting/checks.ts": ["src/reporting/checks.test.ts"],
+  "src/reporting/rules.ts": ["src/reporting/rules.test.ts", "src/reporting/rules.mutants.test.ts"],
+  "src/reporting/series.ts": [
+    "src/reporting/series.test.ts",
+    "src/reporting/series.props.test.ts",
+    "src/reporting/series.mutants.test.ts",
+  ],
+  "src/reporting/checks.ts": [
+    "src/reporting/checks.test.ts",
+    "src/reporting/checks.mutants.test.ts",
+  ],
   "src/reporting/shares.ts": [
     "src/reporting/shares.test.ts",
     "src/reporting/shares.mutants.test.ts",
   ],
-  "src/reporting/hours.ts": ["src/reporting/hours.test.ts"],
-  "src/reporting/client-class.ts": ["src/reporting/client-class.test.ts"],
-  "src/reporting/change-mark.ts": ["src/reporting/change-mark.test.ts"],
+  "src/reporting/hours.ts": ["src/reporting/hours.test.ts", "src/reporting/hours.mutants.test.ts"],
+  "src/reporting/client-class.ts": [
+    "src/reporting/client-class.test.ts",
+    "src/reporting/client-class.mutants.test.ts",
+  ],
+  "src/reporting/change-mark.ts": [
+    "src/reporting/change-mark.test.ts",
+    "src/reporting/change-mark.mutants.test.ts",
+  ],
 };
 
 const args = process.argv.slice(2);
