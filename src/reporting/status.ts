@@ -6,10 +6,11 @@ import { datasetUnavailable } from "./breakdowns";
 import { formatTime, formatWeekday, timeAs, timeDay, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { brand, renderPage, themeButton } from "./layout";
+import { CHEVRON } from "./pages-list";
 import { GAP_SOURCES, type GapReport, type ReportingStore, type RunEntry } from "./read-store";
 import { formatNumber } from "./series";
 import { metricRefused } from "./speed";
-import { renderStateMark, type State } from "./state-mark";
+import { renderStateMark, renderStateShape, type State } from "./state-mark";
 import { statusNoun, statusWord } from "./terms";
 
 /** Reasons come from the run log and from Cloudflare's answers: cut them for display. */
@@ -393,10 +394,9 @@ function unavailableView(model: StatusModel): SafeHtml[] {
     const kinds = model.datasets.filter((d) => d.unavailableFor.includes(site)).map((d) => d.name);
     if (kinds.length === 0) return [];
     return [
-      html`<section class="card notice">
-<p class="head">${renderStateMark("warn", html`Not available for ${site}`)}</p>
+      html`<section class="banner warn notice">${renderStateShape("warn", "Warning")}<div class="notice-body"><span class="notice-title">Not available for ${site}</span>
 <p>${reasonSentence(kinds)}</p>
-</section>
+</div></section>
 `,
     ];
   });
@@ -406,9 +406,8 @@ function problemsView(reading: Reading): SafeHtml | null {
   if (reading.problems.length === 0) return null;
   // One problem, and the title already says it word for word: the notice would only repeat it.
   if (reading.problems.length === 1 && reading.state === "warn") return null;
-  return html`<section class="card notice">
-<p class="head">${renderStateMark("warn", "Not up to date")}</p>
-${reading.problems.map(({ kind, what }) => html`<p>${statusWord(kind.name)}: ${what}.</p>\n`)}</section>
+  return html`<section class="banner warn notice">${renderStateShape("warn", "Warning")}<div class="notice-body"><span class="notice-title">Not up to date</span>
+${reading.problems.map(({ kind, what }) => html`<p>${statusWord(kind.name)}: ${what}.</p>\n`)}</div></section>
 `;
 }
 
@@ -422,7 +421,7 @@ function foldView(reading: Reading): SafeHtml | null {
       : `${n} of ${n + reading.problems.length} kinds of data up to date`;
   return html`<section class="card">
 <details>
-<summary>${renderStateMark("good", html`<b>${title}</b>`)}<span class="more">Show each</span></summary>
+<summary class="more-row">${renderStateMark("good", html`<b>${title}</b>`)}<span class="more">Show each${CHEVRON}</span></summary>
 <ul class="rows kinds">
 ${reading.fine.map(
   (kind) =>
@@ -474,7 +473,7 @@ export function renderStatus(model: StatusModel): SafeHtml {
     html`<div class="status">
 ${leadView(model, reading)}${factsView(model)}${unavailableView(model)}${problemsView(reading)}${foldView(reading)}${failuresView(model)}</div>`,
     {
-      header: html`<header class="status-header">
+      header: html`<header class="overview-header status-header">
 ${brand()}
 <span class="where">Collection status</span>
 ${themeButton("/status", false)}</header>`,

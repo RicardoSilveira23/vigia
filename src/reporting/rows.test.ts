@@ -80,7 +80,6 @@ describe("rows and layout", () => {
     // The link sits on the same baseline as the footer text.
     expect(footer).toContain("align-items: baseline");
     expect(footer).not.toContain("margin: auto");
-    expect(rule("body:has(> main > .status) > footer")).toContain("max-width: 880px");
   });
 
   test("R40: the status page's footer does not link to the status page; other pages' do", () => {

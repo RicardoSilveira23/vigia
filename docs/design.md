@@ -269,7 +269,9 @@ the last 30 days with how many failed; one notice per site with data not availab
 one "Not up to date" notice listing each kind with a failure or a gap; the other kinds folded
 into one line with their count and their detail behind a disclosure (R130) - a kind that only
 some sites lack still folds, since the site's notice says so; recent failures, newest first.
-Its header has the mark and "Collection status", no switcher and no range.
+Its header has the mark and "Collection status", no switcher and no range. It keeps the board's
+column and header, its notices are banners like the overview's, and the folded kinds open from a
+"Show each" row like the other lists' "Show N more".
 
 ## Charts
 
