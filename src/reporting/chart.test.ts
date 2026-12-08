@@ -620,3 +620,118 @@ describe("the Traffic chart", () => {
     expect(table(false)).toContain('class="chg chg-neg"');
   });
 });
+
+describe("the band before the first stored hour", () => {
+  const stamp = (key: string, value: number | null, extra: Partial<Point> = {}): Point => ({
+    key,
+    label: key,
+    value,
+    estimate: false,
+    partial: false,
+    pending: false,
+    ...extra,
+  });
+  const days = (values: readonly (number | null)[]) =>
+    values.map((v, i) => stamp(`2026-06-${String(i + 1).padStart(2, "0")}`, v));
+  const draw = (current: readonly Point[], extra: { storedFrom?: string | null } = {}) =>
+    renderMeasureChart({
+      title: "t",
+      description: "d",
+      current,
+      previous: null,
+      format: (p) => String(p.value),
+      open: -1,
+      ...extra,
+    }).toString();
+
+  test("R272: the buckets before the first stored one are one band with one label, and no box per bucket", () => {
+    const svg = draw(days([null, null, null, null, 5, 6]), { storedFrom: "2026-06-05" });
+    expect(svg.match(/<rect class="band"/g)).toHaveLength(1);
+    expect(svg).not.toContain('<rect class="gap');
+    // Four buckets of six: 4 x 166.67 units wide, from the left edge, full height.
+    expect(svg).toContain(
+      '<rect class="band" fill="none" x="0" y="0" width="666.67" height="260">',
+    );
+    expect(svg.match(/class="band-label"/g)).toHaveLength(1);
+    expect(svg).toContain('<span class="band-label">No data before 5 Jun</span>');
+    expect(svg).toContain('<foreignObject x="0" y="0" width="66.67%" height="100%">');
+  });
+
+  test("R272: without a stored day the label names the first bucket with a figure", () => {
+    expect(draw(days([null, null, 4, 5]))).toContain("No data before 3 Jun");
+  });
+
+  test("R272: a gap after the first stored bucket keeps its own box, and there is no band without a leading gap", () => {
+    const svg = draw(days([null, 3, null, 5]), { storedFrom: "2026-06-02" });
+    expect(svg.match(/<rect class="band"/g)).toHaveLength(1);
+    expect(svg.match(/<rect class="gap"/g)).toHaveLength(1);
+    const none = draw(days([3, null, 5]));
+    expect(none).not.toContain("band");
+    expect(none.match(/<rect class="gap"/g)).toHaveLength(1);
+  });
+
+  test("R272: a range with no stored figure, or one that is not due yet after the gap, draws no band", () => {
+    expect(draw(days([null, null, null]))).not.toContain("band");
+    const pending = [...days([null, null]), stamp("2026-06-03", null, { pending: true })];
+    expect(draw(pending)).not.toContain("band");
+  });
+
+  test("R272: the band reads as a band by its style, and its label moves above the plot where the band is narrower than it", () => {
+    expect(CSS).toMatch(/rect\.band \{[^}]*fill: color-mix/);
+    expect(CSS).toMatch(/@container \(width < 11rem\) \{ \.band-label \{ position: absolute;/);
+  });
+});
+
+describe("the hours axis", () => {
+  const hours = (from: number, count: number): Point[] =>
+    Array.from({ length: count }, (_, i) => {
+      const at = new Date(Date.UTC(2026, 5, 14, from + i));
+      const key = `${at.toISOString().slice(0, 13)}:00Z`;
+      return { key, label: key, value: i, estimate: false, partial: false, pending: false };
+    });
+  const axis = (points: Point[], on = true) =>
+    renderMeasureChart({
+      title: "t",
+      description: "d",
+      current: points,
+      previous: null,
+      format: (p) => String(p.value),
+      open: -1,
+      ...(on ? { hours: true } : {}),
+    }).toString();
+  const labels = (svg: string) =>
+    [
+      ...(/<div class="x-axis[^>]*>(.*?)<\/div>/s.exec(svg)?.[1] ?? "").matchAll(
+        /<time[^>]*>(.*?)<\/time>/g,
+      ),
+    ].map((m) => m[1]);
+
+  test("R273: at 24 hours the axis shows the first hour with its date, midnight and the last hour", () => {
+    const svg = axis(hours(12, 24));
+    expect(labels(svg)).toEqual(["14 Jun, 12:00", "00:00", "11:00"]);
+    // Midnight is the 13th of 24 buckets: 52 % of the plot.
+    expect(svg).toContain('<span class="on-52"><time datetime="2026-06-15T00:00Z">00:00</time>');
+  });
+
+  test("R273: midnight sits at its own bucket, not at the middle", () => {
+    const svg = axis(hours(5, 24));
+    expect(labels(svg)).toEqual(["14 Jun, 05:00", "00:00", "04:00"]);
+    expect(svg).toContain('class="on-81"');
+  });
+
+  test("R273: midnight is left out when it would repeat the first or last label", () => {
+    expect(labels(axis(hours(0, 24)))).toEqual(["14 Jun, 00:00", "23:00"]);
+  });
+
+  test("R273: midnight is left out within two hours of either end, where its label would run into theirs", () => {
+    expect(labels(axis(hours(22, 24)))).toEqual(["14 Jun, 22:00", "21:00"]);
+    expect(labels(axis(hours(2, 24)))).toEqual(["14 Jun, 02:00", "01:00"]);
+    expect(labels(axis(hours(21, 24)))).toEqual(["14 Jun, 21:00", "00:00", "20:00"]);
+  });
+
+  test("R273: other ranges keep the day-and-month axis", () => {
+    const svg = axis(hours(12, 24), false);
+    expect(svg).not.toContain("x-axis hours");
+    expect(labels(svg)).toEqual(["14 Jun", "15 Jun", "15 Jun"]);
+  });
+});

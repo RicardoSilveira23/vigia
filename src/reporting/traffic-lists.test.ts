@@ -178,3 +178,39 @@ describe("the Pages card's count", () => {
     expect(pages).not.toContain("+<span");
   });
 });
+
+describe("the 24 hours view and a site that is new", () => {
+  const cardIds = (body: string) =>
+    [...body.matchAll(/<section id="([^"]+)" class="card/g)].map((m) => m[1]);
+
+  test("R273: at 24 hours the cards counted per whole day are one sentence with a link to the last 7 days", async () => {
+    seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
+    seed("browser_path", PAGES);
+    const day = await get("?range=24h");
+    expect(cardIds(day)).not.toContain("top-pages");
+    for (const id of ["referrers", "countries", "devices", "browsers", "hours"])
+      expect(cardIds(day)).not.toContain(id);
+    expect(day).toContain(
+      `<p class="note">Pages, referrers, countries, devices and browsers are counted per whole UTC day, and no day of this range has ended yet. <a href="/site/${SITE}?range=7d">See the last 7 days →</a></p>`,
+    );
+    // The time axis shows hours.
+    expect(day).toMatch(
+      /<div class="x-axis hours"><span><time datetime="[^"]+">\d+ \w+, \d\d:00<\/time><\/span><span class="on-\d+"><time datetime="[^"]+">00:00<\/time><\/span><span><time datetime="[^"]+">\d\d:00<\/time><\/span><\/div>/,
+    );
+    // Seven days keep the cards and not the sentence.
+    const week = await get("?range=7d");
+    expect(cardIds(week)).toContain("top-pages");
+    expect(week).not.toContain("counted per whole UTC day");
+  });
+
+  test("R272: a site with a few days of history draws the days before them as one band", async () => {
+    seedTraffic(fx.store, { sites: [SITE], from: new Date("2024-01-10T00:00:00Z"), to: NOW });
+    const body = await get();
+    expect(body.match(/<rect class="band"/g)).toHaveLength(1);
+    expect(body.match(/class="band-label"/g)).toHaveLength(1);
+    expect(body).toMatch(/<span class="band-label">No data before 10 Jan<\/span>/);
+    expect(body).not.toMatch(
+      /<rect class="gap[^"]*" fill="none" x="[\d.]+" y="0"[^>]*data-label="[^"]*Dec/,
+    );
+  });
+});

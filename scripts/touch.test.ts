@@ -7,6 +7,7 @@ import {
   type AnimationRecord,
   animationFailures,
   type Box,
+  bandFailures,
   blend,
   CARD_EXCEPTIONS,
   type ChartSample,
@@ -26,6 +27,7 @@ import {
   filterNameFailures,
   followedFinger,
   footerControlFailures,
+  hoursViewFailures,
   incompleteNoteFailures,
   isHoverCondition,
   type LayoutRecord,
@@ -834,5 +836,91 @@ describe("the incomplete figures and the empty cards", () => {
       ]),
     ).toHaveLength(1);
     expect(emptyCardFailures("site", [])).toHaveLength(1);
+  });
+});
+
+describe("the band and the 24 hours view", () => {
+  const band = {
+    bands: 1,
+    boxesInBand: 0,
+    labels: [{ text: "No data before 12 Jun", shown: true }],
+  };
+  test("R272: one band, one shown label reading No data before and a date, and no box in the band", () => {
+    expect(bandFailures("site", band)).toEqual([]);
+    expect(bandFailures("site", { ...band, bands: 0 })).toHaveLength(1);
+    expect(bandFailures("site", { ...band, bands: 2 })).toHaveLength(1);
+    expect(bandFailures("site", { ...band, boxesInBand: 3 })).toHaveLength(1);
+    expect(bandFailures("site", { ...band, labels: [] })).toHaveLength(1);
+    expect(
+      bandFailures("site", { ...band, labels: [...band.labels, ...band.labels] }),
+    ).toHaveLength(1);
+    expect(
+      bandFailures("site", { ...band, labels: [{ text: "No data before 12 Jun", shown: false }] }),
+    ).toHaveLength(1);
+    expect(
+      bandFailures("site", { ...band, labels: [{ text: "no data", shown: true }] }),
+    ).toHaveLength(1);
+  });
+
+  const view = {
+    listCards: [],
+    emptyCards: 0,
+    note: {
+      text: "Pages, referrers, countries, devices and browsers are counted per whole UTC day, and no day of this range has ended yet. See the last 7 days →",
+      links: [{ href: "/site/example.com?range=7d", text: "See the last 7 days →" }],
+    },
+    ticks: [
+      { text: "14 Jun, 12:00", shown: true },
+      { text: "00:00", shown: true },
+      { text: "11:00", shown: true },
+    ],
+  };
+  test("R273: no list card, one sentence with a link to 7 days, and three hour labels", () => {
+    expect(hoursViewFailures("1280 px", view, true)).toEqual([]);
+    expect(hoursViewFailures("1280 px", { ...view, listCards: ["referrers"] }, true)).toHaveLength(
+      1,
+    );
+    expect(hoursViewFailures("1280 px", { ...view, emptyCards: 1 }, true)).toHaveLength(1);
+    expect(hoursViewFailures("1280 px", { ...view, note: null }, true)).toHaveLength(1);
+    expect(
+      hoursViewFailures("1280 px", { ...view, note: { ...view.note, links: [] } }, true),
+    ).toHaveLength(1);
+    expect(
+      hoursViewFailures(
+        "1280 px",
+        { ...view, ticks: [view.ticks[0], view.ticks[2]] as typeof view.ticks },
+        true,
+      )[0],
+    ).toContain("2 axis labels, not three");
+    expect(
+      hoursViewFailures(
+        "1280 px",
+        {
+          ...view,
+          ticks: [
+            { text: "14 Jun, 22:00", shown: true },
+            { text: "21:00", shown: true },
+          ],
+        },
+        true,
+      ),
+    ).toEqual([]);
+    expect(
+      hoursViewFailures(
+        "1280 px",
+        { ...view, ticks: [{ text: "14 Jun", shown: true }, ...view.ticks.slice(1)] },
+        true,
+      ),
+    ).toHaveLength(1);
+  });
+  test("R273: on a phone the middle label may be hidden but still reads midnight", () => {
+    const hidden = [view.ticks[0], { text: "", shown: false }, view.ticks[2]];
+    expect(
+      hoursViewFailures("375 px", { ...view, ticks: hidden as typeof view.ticks }, false),
+    ).toEqual([]);
+    const wrong = [view.ticks[0], { text: "05:00", shown: true }, view.ticks[2]];
+    expect(
+      hoursViewFailures("375 px", { ...view, ticks: wrong as typeof view.ticks }, false),
+    ).toHaveLength(1);
   });
 });

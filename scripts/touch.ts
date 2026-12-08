@@ -14,6 +14,8 @@ import { launch, type Page, pause } from "./browser";
 import {
   type AnimationRecord,
   animationFailures,
+  type BandSample,
+  bandFailures,
   CARD_EXCEPTIONS,
   type ChartSample,
   type ClaimCount,
@@ -34,6 +36,8 @@ import {
   filterNameFailures,
   followedFinger,
   footerControlFailures,
+  type HoursViewSample,
+  hoursViewFailures,
   type IncompleteNoteSample,
   incompleteNoteFailures,
   type LayoutRecord,
@@ -695,6 +699,67 @@ const scenarios: Scenario[] = [
         };
       })`);
       return failureText(emptyCardFailures("new.example.com", cards));
+    },
+  },
+  {
+    id: "R272",
+    what: 'the buckets before the first stored hour are one band with one label "No data before" and a date, and no box per bucket, at 375 and 1280 px',
+    async run(page, base) {
+      const found: string[] = [];
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          await useWindow(page, kind);
+          for (const path of [`site/new.example.com`, `site/${SITE}?range=12m`]) {
+            await page.navigate(`${base}${path}`);
+            const sample = await page.evaluate<BandSample>(`(() => {
+              const svg = document.querySelector("svg.measure-chart");
+              const band = svg.querySelector("rect.band");
+              const edge = band === null ? 0 : Number(band.getAttribute("x")) + Number(band.getAttribute("width"));
+              return {
+                bands: svg.querySelectorAll("rect.band").length,
+                boxesInBand: [...svg.querySelectorAll("rect.gap")].filter((r) => Number(r.getAttribute("x")) < edge).length,
+                labels: [...document.querySelectorAll(".measure-card .band-label")].map((el) => ({ text: el.innerText.trim(), shown: el.getBoundingClientRect().width > 0 })),
+              };
+            })()`);
+            found.push(...bandFailures(`${kind === "narrow" ? 375 : 1280} px ${path}`, sample));
+          }
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(found);
+    },
+  },
+  {
+    id: "R273",
+    what: "at 24 hours no card counted per whole day is shown, one sentence links to the last 7 days, and the time axis shows three hour labels, at 375 and 1280 px",
+    async run(page, base) {
+      const found: string[] = [];
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          await useWindow(page, kind);
+          await page.navigate(`${base}site/${SITE}?range=24h`);
+          const sample = await page.evaluate<HoursViewSample>(`(() => {
+            const note = document.querySelector("#whole-days p.note");
+            return {
+              listCards: ["top-pages", "referrers", "countries", "devices", "browsers", "hours"].filter((id) => document.getElementById(id) !== null),
+              emptyCards: [...document.querySelectorAll(".card")].filter((c) => c.id !== "whole-days" && c.querySelector(":scope > p.note") !== null && c.children.length <= 2).length,
+              note: note === null ? null : { text: note.innerText.trim(), links: [...note.querySelectorAll("a")].map((a) => ({ href: a.getAttribute("href"), text: a.innerText.trim() })) },
+              ticks: [...document.querySelectorAll(".measure-card .x-axis time")].map((t) => ({ text: t.innerText.trim(), shown: t.getBoundingClientRect().width > 0 })),
+            };
+          })()`);
+          found.push(
+            ...hoursViewFailures(
+              `${kind === "narrow" ? 375 : 1280} px`,
+              sample,
+              kind === "desktop",
+            ),
+          );
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(found);
     },
   },
   {

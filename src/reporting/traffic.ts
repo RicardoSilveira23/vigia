@@ -1082,6 +1082,15 @@ function readPeak(
   return { peak, peakPoint, detail };
 }
 
+/** R272: the day the stored hours begin, when it lies at or after the first bucket drawn; the band before it names it. */
+function storedFrom(store: ReportingStore, site: string, points: readonly Point[]): string | null {
+  const first = store.earliestHour(site);
+  const head = points[0];
+  return first === null || head === undefined || first.slice(0, 10) < head.key.slice(0, 10)
+    ? null
+    : first.slice(0, 10);
+}
+
 /**
  * R270, R158 to R160: the Traffic tab: one card with two measures (visits and page views) as tiles, each a link that sets the
  * measure; under them the reading line, the per day / per hour control where hours are offered, the
@@ -1151,6 +1160,8 @@ ${renderMeasureChart({
   format,
   axis: chosen.measure.axis,
   open,
+  storedFrom: storedFrom(store, site, chosen.points),
+  ...(query.range === "24h" && resolution === "hour" ? { hours: true } : {}),
   ...(peak === null
     ? {}
     : { tag: { index: peak.index, text: `${peak.multiple}× a usual ${noun}` } }),
