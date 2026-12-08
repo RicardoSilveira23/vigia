@@ -757,6 +757,14 @@ ${parts.length === 0 ? null : html`<span class="hl-muted">${parts.join(" · ")}<
   };
 }
 
+/** R245: each figure column's head in words, and below 700 px as the status class the Health legend names. */
+const WATCHED_HEADS: readonly (readonly [string, string])[] = [
+  ["Successful", "OK"],
+  ["Redirected", "Moved"],
+  ["Failed", "Failed"],
+  ["Server errors", "Errors"],
+];
+
 /** The watched paths the card lists: the configured ones, then those no longer watched, that hold figures. */
 function watchedLines(
   own: readonly { readonly label: string; readonly path: string }[],
@@ -811,7 +819,7 @@ function watchedCard(
   }));
   const body = lines.map((l) => {
     const t = byPattern.get(l.pattern);
-    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span><span>${formatNumber(t?.s2xx ?? 0)}</span><span>${formatNumber(t?.s3xx ?? 0)}</span><span>${formatNumber(t?.s4xx ?? 0)}</span><span${(t?.s5xx ?? 0) > 0 ? html` class="hl-bold"` : null}>${formatNumber(t?.s5xx ?? 0)}</span></li>
+    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span><span class="hl-num">${formatNumber(t?.s2xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s3xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s4xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s5xx ?? 0)}</span></li>
 `;
   });
   return {
@@ -820,7 +828,7 @@ function watchedCard(
       "watched",
       "hl-list",
       html`${heading}<ul class="hl-rows">
-<li class="hl-row hl-wrow hl-cap"><span>Path</span><span>Successful</span><span>Redirected</span><span>Failed</span><span>Server errors</span></li>
+<li class="hl-row hl-wrow hl-cap"><span>Path</span>${WATCHED_HEADS.map(([long, short]) => html`<span><span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span></span>`)}</li>
 ${body}</ul>
 `,
     ),

@@ -198,7 +198,8 @@ async function launch(
   started(stop);
   try {
     let port: number | null = null;
-    const until = Date.now() + 10_000;
+    // A first start on a fresh CI runner can take over 10 s; the wait ends as soon as the port is written.
+    const until = Date.now() + 30_000;
     while (port === null && Date.now() < until) {
       try {
         port = debuggingPort(readFileSync(join(profile, "DevToolsActivePort"), "utf8"));
@@ -207,7 +208,7 @@ async function launch(
       }
       if (port === null) await pause(50);
     }
-    if (port === null) throw new Error("the browser did not start");
+    if (port === null) throw new Error("the browser did not start within 30 s");
     const list = await within(
       fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json() as Promise<unknown[]>),
       "listing the browser's pages",

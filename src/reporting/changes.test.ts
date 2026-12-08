@@ -134,7 +134,9 @@ describe("the pages that changed most", () => {
       href: `/site/${SITE}?page=%2Fb`,
     });
     expect(rows[1]?.change).toBe("↗ +200%");
-    expect(section(body)).toContain("<h2>Pages that changed most</h2>");
+    expect(section(body)).toContain(
+      '<h2>Pages that changed most <span class="unit">page views</span></h2><p>against the period before</p>',
+    );
     // Under the site rows.
     expect(body.indexOf('<section id="sites" class="card">')).toBeLessThan(
       body.indexOf('<section id="path-changes" class="card">'),

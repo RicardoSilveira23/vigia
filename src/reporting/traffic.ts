@@ -750,7 +750,7 @@ function renderPathChanges(
   now: Date,
   query: OkQuery,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const heading = html`<div class="card-head"><h2>${plain("largestChanges")}</h2><p>Page views, against the period before</p></div>
+  const heading = html`<div class="card-head"><h2>${plain("largestChanges")} <span class="unit">page views</span></h2><p>against the period before</p></div>
 `;
   const line = (text: string) => ({
     markup: html`<section id="path-changes" class="card">
@@ -904,7 +904,7 @@ ${estimateNote(estimate)}${incomplete}${renderBanners(banners, query)}${
   rows.length === 0
     ? null
     : html`<section id="sites" class="card">
-<h2 class="visually-hidden">${plain("sites")}</h2>
+<div class="card-head"><h2>${plain("sites")}</h2></div>
 <ul class="sites">
 <li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-series">${trendName?.label ?? "Trend"}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
 ${rows.map((r) => r.markup)}</ul>

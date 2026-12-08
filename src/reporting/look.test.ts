@@ -597,3 +597,85 @@ describe("touch screens", () => {
     expect(CSS.indexOf(".tile:hover {")).toBeLessThan(CSS.indexOf("div.tile:hover {"));
   });
 });
+
+describe("one look across cards", () => {
+  async function served(): Promise<string> {
+    const from = new Date("2023-12-01T00:00:00Z");
+    const to = fx.clock.now();
+    seedTraffic(fx.store, { sites: SITES, from, to });
+    seedStatuses(fx.store, { site: "example.com", from, to });
+    seedWatched(fx.store, { site: "example.com", pattern: "/", from, to });
+    const handler = fx.handler({
+      watchedPaths: [{ site: "example.com", path: "/", label: "Home" }],
+      watchedScopes: ["example.com /"],
+    });
+    let body = "";
+    for (const path of [
+      "/",
+      "/site/example.com?range=30d",
+      "/site/example.com?range=30d&tab=pages",
+      "/site/example.com?range=30d&tab=health",
+    ]) {
+      body += await handler(request(path)).text();
+    }
+    return body;
+  }
+
+  test("R243: every card of rows shows its title, the unit inline after it and any context on the right", async () => {
+    const body = await served();
+    const cards = [
+      ...body.matchAll(/<section[^>]*class="(?:card|hl-card)[^"]*"[^>]*>[\s\S]*?<\/section>/g),
+    ].map((m) => m[0]);
+    expect(cards.length).toBeGreaterThan(5);
+    for (const card of cards) {
+      // A visible heading: none hidden, none missing.
+      expect(card).toMatch(/<h2>/);
+      expect(card).not.toContain('<h2 class="visually-hidden">');
+    }
+    // The overview's two lists read alike: a title, then the unit inline, not as a sentence on the right.
+    expect(body).toContain('<div class="card-head"><h2>Sites</h2></div>');
+    // A unit after any card title is muted and light, on every page.
+    expect(CSS).toContain("h2 .unit { color: var(--muted); font-size: 13px; font-weight: 400; }");
+    expect(body).toContain(
+      '<h2>Pages that changed most <span class="unit">page views</span></h2><p>against the period before</p>',
+    );
+  });
+
+  test("R244: every figure in a row of a table is set the same way, a row's figure at 14/600", async () => {
+    const body = await served();
+    const rows = [...body.matchAll(/<li class="hl-row hl-wrow">([\s\S]*?)<\/li>/g)].map(
+      (m) => m[1] ?? "",
+    );
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      const figures = [...row.matchAll(/<span( class="[^"]*")?>[\d,]+<\/span>/g)].map(
+        (m) => m[1] ?? "",
+      );
+      expect(figures).toHaveLength(4);
+      expect(new Set(figures)).toEqual(new Set([' class="hl-num"']));
+    }
+    expect(CSS).toContain(".hl-row > .hl-num { font-weight: 600; text-align: right; }");
+  });
+
+  test("R245: a column head is one line that sizes its column: words from 700 px, one short word below", async () => {
+    const body = await served();
+    const head = /<li class="hl-row hl-wrow hl-cap">[\s\S]*?<\/li>/.exec(body)?.[0] ?? "";
+    for (const [long, short] of [
+      ["Successful", "OK"],
+      ["Redirected", "Moved"],
+      ["Failed", "Failed"],
+      ["Server errors", "Errors"],
+    ]) {
+      expect(head).toContain(
+        `<span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span>`,
+      );
+    }
+    // No head wraps or is cut: nothing narrows it below its words.
+    expect(CSS).not.toContain("contain: inline-size");
+    expect(CSS).toContain(".hl-cap > span { white-space: nowrap; }");
+    const phone = CSS.indexOf("@media (width < 700px) {", CSS.indexOf(".hl-cap {"));
+    const block = CSS.slice(phone, CSS.indexOf("\n}\n", phone));
+    expect(block).toContain(".hl-cap .hl-short { display: inline; }");
+    expect(block).toContain(".hl-cap .hl-long { position: absolute;");
+  });
+});
