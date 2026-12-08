@@ -1,6 +1,7 @@
 // Plain functions: no I/O. The round-base count of a share (R137); no page carries a "What is this?"
 // block any more.
 import type { SafeHtml } from "./escape";
+import { formatNumber } from "./series";
 import type { TermKey } from "./terms";
 
 /**
@@ -28,7 +29,7 @@ export function roundBase(share: number, noun = "requests"): string | null {
   for (const base of [100, 1_000, 10_000]) {
     const count = Math.round((percent / 100) * base);
     if (count >= 10 || base === 10_000) {
-      return `about ${count.toLocaleString("en-US")} in every ${base.toLocaleString("en-US")} ${noun}`;
+      return `about ${formatNumber(count)} in every ${formatNumber(base)} ${noun}`;
     }
   }
   return null;

@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
 import {
-  axisTop,
   lineItems,
   readingLines,
   renderChart,
@@ -14,6 +13,7 @@ import {
   renderStackedChart,
   renderTable,
 } from "./chart";
+import { scaleTop } from "./scale";
 import { formatNumber, type Point } from "./series";
 import { exact } from "./traffic";
 
@@ -342,11 +342,11 @@ describe("labels, axis and unfinished bucket", () => {
   });
 
   test("R236: the value axis is four steps of 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, with a label on every grid line", () => {
-    expect(axisTop(349)).toBe(400);
-    expect(axisTop(3482)).toBe(4000);
-    expect(axisTop(5034)).toBe(6000);
-    expect(axisTop(1020)).toBe(1200);
-    expect(axisTop(5900)).toBe(6000);
+    expect(scaleTop([349])).toBe(400);
+    expect(scaleTop([3482])).toBe(4000);
+    expect(scaleTop([5034])).toBe(6000);
+    expect(scaleTop([1020])).toBe(1200);
+    expect(scaleTop([5900])).toBe(6000);
     for (const [largest, top] of [
       [500, 600],
       [1, 1],
@@ -360,7 +360,7 @@ describe("labels, axis and unfinished bucket", () => {
       [-4, 4],
       [Number.NaN, 4],
     ] as const) {
-      expect(axisTop(largest)).toBe(top);
+      expect(scaleTop([largest])).toBe(top);
     }
     const markup = chart([point("a", 349), point("b", 120)]);
     const values = /<div class="y-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
@@ -524,16 +524,16 @@ describe("the Traffic chart", () => {
   });
 
   test("R236: an axis of counts has whole-number steps", () => {
-    expect(axisTop(3, { whole: true })).toBe(4);
-    expect(axisTop(5, { whole: true })).toBe(8);
-    expect(axisTop(1020, { whole: true })).toBe(1200);
-    expect(axisTop(3)).toBe(3.2);
+    expect(scaleTop([3], { whole: true })).toBe(4);
+    expect(scaleTop([5], { whole: true })).toBe(8);
+    expect(scaleTop([1020], { whole: true })).toBe(1200);
+    expect(scaleTop([3])).toBe(3.2);
     for (let largest = 1; largest <= 50; largest++) {
-      const top = axisTop(largest, { whole: true });
+      const top = scaleTop([largest], { whole: true });
       expect(top).toBeGreaterThanOrEqual(largest);
       for (const k of [1, 2, 3, 4]) expect(Number.isInteger((top * k) / 4)).toBe(true);
     }
-    expect(axisTop(0.05, { whole: true })).toBe(4);
+    expect(scaleTop([0.05], { whole: true })).toBe(4);
   });
 
   test("R236: the Traffic chart of visits or page views writes whole labels on whole steps for a small peak", () => {

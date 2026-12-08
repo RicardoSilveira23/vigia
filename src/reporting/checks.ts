@@ -3,6 +3,7 @@
 // this one result, so they cannot disagree.
 import { formatDay, formatMoment, timeDay, timeMoment } from "./dates";
 import { html, type SafeHtml } from "./escape";
+import { formatNumber } from "./series";
 import type { State } from "./state-mark";
 import { plain } from "./terms";
 
@@ -275,7 +276,7 @@ function rateCache(source: RangeFigures["cache"]): Check {
 }
 
 function rateCollection(source: RangeFigures["collection"]): Check {
-  const hours = (n: number) => `${n} hour${n === 1 ? "" : "s"}`;
+  const hours = (n: number) => `${formatNumber(n)} hour${n === 1 ? "" : "s"}`;
   if (source.missing >= THRESHOLDS.collection.warnHours) {
     const from = source.first === null ? "" : `, from ${formatMoment(source.first)}`;
     const fromMarkup = source.first === null ? null : html`, from ${timeMoment(source.first)}`;
@@ -360,7 +361,7 @@ function rateWatched(source: RangeFigures["watched"]): Check {
   // Paths under the minimum of requests are not rated; with none rated there is nothing to say.
   if (rated.length === 0) return missing("watched", null, true);
   const fine = rated.filter((r) => r.rating === "good").length;
-  const figure = `${fine} of ${rated.length} fine`;
+  const figure = `${formatNumber(fine)} of ${formatNumber(rated.length)} fine`;
   const worst = rated.find((r) => r.rating === "bad") ?? rated.find((r) => r.rating === "warn");
   if (worst === undefined) {
     return make(

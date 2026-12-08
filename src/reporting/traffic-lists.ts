@@ -13,7 +13,7 @@ import {
   TOP_LIMIT,
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
-import { card } from "./card";
+import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import { type CsvBlock, round } from "./csv";
 import { dueEnd } from "./due";
@@ -26,7 +26,7 @@ import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
-import { formatValueHtml, NOT_LISTED, type Point } from "./series";
+import { formatNumber, NOT_LISTED, type Point } from "./series";
 import { toShares } from "./shares";
 import { deviceWord, plain, statusWord } from "./terms";
 import { sitePath, tabHref } from "./traffic";
@@ -60,11 +60,6 @@ export function dataStartsOn(
   // At the hour: a range that starts mid-day (24h, 7d) can hold the first stored hour late on its first day.
   const at = Date.parse(first);
   return at > range.start.getTime() && at < range.end.getTime() ? first.slice(0, 10) : null;
-}
-
-/** A figure, or "not listed" where the ranking list holds no row for the value. */
-function figureText(figure: number | null, estimate: boolean, partial: boolean): SafeHtml {
-  return figure === null ? html`${NOT_LISTED}` : formatValueHtml(figure, estimate, partial);
 }
 
 /** The wording of an empty card: why no row is listed. */
@@ -188,7 +183,7 @@ function renderPages(
     }
     const inner = html`<span class="trunc">${r.value}</span>
 <span class="c-series">${source === null ? null : pageTrend(store, site, source, r.value, range, window)}</span>
-<span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${figureText(figure, days.sampled, partial)}</span>
+${rowFigure({ cls: "c-views", label: plain("pageViews"), value: figure, estimate: days.sampled, partial, word: NOT_LISTED })}
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span>
 `;
     return isPagePath(r.value)
@@ -198,8 +193,8 @@ function renderPages(
 `;
   });
   // The count is the Pages tab's own, read the same way, so the card and the tab agree.
-  const count = String(readListing(store, site, window).rows.length);
-  const link = html`<a class="all-link" href="${tabHref(sitePath(site), { ...query, page: undefined }, "pages")}">All ${count}<span class="all-long"> ${count === "1" ? "page" : "pages"}</span> →</a>`;
+  const pages = readListing(store, site, window).rows.length;
+  const link = html`<a class="all-link" href="${tabHref(sitePath(site), { ...query, page: undefined }, "pages")}">All ${formatNumber(pages)}<span class="all-long"> ${pages === 1 ? "page" : "pages"}</span> →</a>`;
   return {
     estimate,
     markup: card({
@@ -282,7 +277,7 @@ function renderList(
   };
   // R108: "other" is no single value, so it has its share as text and no bar.
   const shareRow = (name: string, figure: number | null, rest: boolean, bar = true) =>
-    html`<div class="share-row${rest ? " share-rest" : ""}"><span class="share-name">${bar ? html`<i class="${widthClass(figure, largest)}"></i>` : null}<span class="trunc">${name}</span></span><span class="c-views">${figureText(figure, days.sampled, partial)}</span><span class="c-share">${share(figure)}</span></div>
+    html`<div class="share-row${rest ? " share-rest" : ""}"><span class="share-name">${bar ? html`<i class="${widthClass(figure, largest)}"></i>` : null}<span class="trunc">${name}</span></span>${rowFigure({ cls: "c-views", value: figure, estimate: days.sampled, partial, word: NOT_LISTED })}<span class="c-share">${share(figure)}</span></div>
 `;
   const all = [
     ...result.rows.map((r) => ({

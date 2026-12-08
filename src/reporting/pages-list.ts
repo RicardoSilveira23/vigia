@@ -11,6 +11,7 @@ import {
   PAGES_SPEC,
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
+import { rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import type { CsvBlock } from "./csv";
 import { daySpan } from "./dates";
@@ -33,7 +34,7 @@ import {
 } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { isPagePath, type PageOrder } from "./rules";
-import { formatNumber, INCOMPLETE_MARK, type Point } from "./series";
+import { formatNumber, type Point } from "./series";
 import { plain } from "./terms";
 
 /** The mark of a "Show more" row: a chevron that points down while closed and up while open. */
@@ -235,12 +236,6 @@ export function byChange<T extends { readonly rank: number; readonly size: numbe
   });
 }
 
-/** The figure of a cell with its R41 marks set apart, so a narrow column keeps the number whole. */
-function viewsCell(views: number, listing: Listing): SafeHtml {
-  const number = `${listing.estimate ? "~" : ""}${formatNumber(views)}`;
-  return html`<span class="num">${number}</span>${listing.estimate ? html` <span class="marks">(${plain("estimate")})</span>` : null}${listing.partial ? INCOMPLETE_MARK : null}`;
-}
-
 function shareCell(views: number, listing: Listing): string {
   if (listing.total === 0) return "n/a";
   return `${listing.estimate ? "~" : ""}${((views / listing.total) * 100).toFixed(1)}%`;
@@ -250,7 +245,7 @@ function renderRow(row: Row, listing: Listing, links: PagesLinks): SafeHtml {
   const inner = html`<span class="c-rank">${String(row.rank)}</span>
 <span class="c-path trunc">${row.path}</span>
 <span class="c-series">${row.trend}</span>
-<span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${viewsCell(row.views, listing)}</span>
+${rowFigure({ cls: "c-views", label: plain("pageViews"), value: row.views, estimate: listing.estimate, partial: listing.partial })}
 <span class="c-share"><span class="visually-hidden">${plain("share")}: </span>${shareCell(row.views, listing)}</span>
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${row.change}</span>
 `;
@@ -341,7 +336,7 @@ ${body}</section>`;
   const unit = html`<span class="unit">${listing.estimate ? "~" : ""}${formatNumber(listing.total)} page views</span>`;
   const body = html`<div class="page-head">
 <div class="page-title">
-<h2>${String(rows.length)} ${rows.length === 1 ? "page" : "pages"} ${unit}</h2>
+<h2>${formatNumber(rows.length)} ${rows.length === 1 ? "page" : "pages"} ${unit}</h2>
 <p class="meta">${daySpan(window.from, lastDay)} · lists cover complete days</p>
 </div>
 <div class="page-tools">
@@ -355,7 +350,7 @@ ${draw(shown.slice(0, SHOWN_PAGES))}${
     ? html`</ol>
 <ol class="page-rows page-rest">
 ${draw(shown.slice(SHOWN_PAGES))}</ol>
-<label class="more-row" for="more-pages"><span class="when-closed">Show ${String(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span>${CHEVRON}</label>
+<label class="more-row" for="more-pages"><span class="when-closed">Show ${formatNumber(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span>${CHEVRON}</label>
 `
     : html`</ol>
 `

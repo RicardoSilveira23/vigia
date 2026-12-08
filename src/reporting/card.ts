@@ -2,6 +2,8 @@
 // is styled by the one `.card` rule of the style sheet (docs/design.md, Parts > Card).
 
 import { html, type SafeHtml } from "./escape";
+import { formatNumber, INCOMPLETE_MARK, NO_DATA } from "./series";
+import { plain } from "./terms";
 
 type Text = string | SafeHtml;
 
@@ -47,4 +49,29 @@ export function card(input: {
   return html`<section${id} class="${classes}">
 ${cardHead(input.title, input.unit, input.aside, { asideCls: input.asideCls, live: input.live })}${input.body}</section>
 `;
+}
+
+/**
+ * The one figure of a list row: its cell (`c-visits`, `c-views` or `hl-num`, which the style sheet sets
+ * at 14/600, right-aligned), the number whole in `num`, its estimate and incomplete marks after it
+ * (R41), and the figure's name for screen readers. A missing value reads `word` (no data by default),
+ * with no marks.
+ */
+export function rowFigure(input: {
+  readonly cls: "c-visits" | "c-views" | "hl-num";
+  readonly value: number | null;
+  readonly label?: string;
+  readonly estimate?: boolean;
+  readonly partial?: boolean;
+  readonly word?: string;
+}): SafeHtml {
+  const name =
+    input.label === undefined ? null : html`<span class="visually-hidden">${input.label}: </span>`;
+  if (input.value === null) {
+    return html`<span class="${input.cls}">${name}<span class="num">${input.word ?? NO_DATA}</span></span>`;
+  }
+  const estimate = input.estimate === true;
+  const text = `${estimate ? "~" : ""}${formatNumber(input.value)}`;
+  const marks = estimate ? html` <span class="marks">(${plain("estimate")})</span>` : null;
+  return html`<span class="${input.cls}">${name}<span class="num">${text}</span>${marks}${input.partial === true ? INCOMPLETE_MARK : null}</span>`;
 }

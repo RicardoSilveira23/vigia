@@ -4,7 +4,7 @@ import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
 import { datasetUnavailable, dayWindow, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
-import { card } from "./card";
+import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
   type ClassPoints,
@@ -30,15 +30,8 @@ import { html, type SafeHtml } from "./escape";
 import { roundBase } from "./explain";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, VitalsDay } from "./read-store";
-import {
-  buildPoints,
-  changeValue,
-  formatNumber,
-  formatValueHtml,
-  NOT_LISTED,
-  NOT_YET,
-  type Point,
-} from "./series";
+import { scaleTop } from "./scale";
+import { buildPoints, changeValue, formatNumber, NOT_LISTED, NOT_YET, type Point } from "./series";
 import { formatBytes, METRICS, median, metricRefused, NO_VITALS_NOTE } from "./speed";
 import { renderState, renderStateMark, type State } from "./state-mark";
 import { periodHead } from "./terms";
@@ -154,7 +147,7 @@ function withEarlier(words: string, earlier: number | null): string {
   ];
   const before = Math.round((earlier / 100) * per);
   if (before === now) return words;
-  return `${words}, ${before > now ? "down" : "up"} from ${before.toLocaleString("en-US")}`;
+  return `${words}, ${before > now ? "down" : "up"} from ${formatNumber(before)}`;
 }
 
 /** The rating a figure of the check would get: the check's own rater, fed the figure alone. */
@@ -331,16 +324,15 @@ function renderCard(card: HealthCard): SafeHtml {
 
 /** Every state that has cards, worst first, the mark on the worst: "2 bad · 2 warnings · 4 good". */
 export function renderHeading(cards: readonly HealthCard[], range: ResolvedRange): SafeHtml {
-  const count = (state: State) => cards.filter((c) => c.rating === state).length;
-  const worst: State | null = count("bad") > 0 ? "bad" : count("warn") > 0 ? "warn" : null;
-  const bad = count("bad");
-  const warn = count("warn");
-  const text = worst === "bad" ? `${bad} bad` : `${warn} warning${warn === 1 ? "" : "s"}`;
+  const inState = (state: State) => cards.filter((c) => c.rating === state).length;
+  const [bad, warn, good] = [inState("bad"), inState("warn"), inState("good")];
+  const worst: State | null = bad > 0 ? "bad" : warn > 0 ? "warn" : null;
+  const text = worst === "bad" ? `${formatNumber(bad)} bad` : `${count(warn, "warning")}`;
   const first = range.start.toISOString().slice(0, 10);
   const last = new Date(range.end.getTime() - 1).toISOString().slice(0, 10);
   const counts = [
-    worst === "bad" && warn > 0 ? `${warn} warning${warn === 1 ? "" : "s"}` : null,
-    count("good") > 0 ? `${count("good")} good` : null,
+    worst === "bad" && warn > 0 ? `${count(warn, "warning")}` : null,
+    good > 0 ? `${formatNumber(good)} good` : null,
   ].filter((p) => p !== null);
   return html`<div class="hl-title">
 <h1>Health</h1>
@@ -455,8 +447,8 @@ ${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodH
   };
 }
 
-const row = (head: SafeHtml | string, count: SafeHtml | string, mono = false): SafeHtml =>
-  html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}"${mono && typeof head === "string" ? html` title="${head}"` : null}>${head}</span><span class="hl-num">${count}</span></li>
+const row = (head: SafeHtml | string, figure: SafeHtml, mono = false): SafeHtml =>
+  html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}"${mono && typeof head === "string" ? html` title="${head}"` : null}>${head}</span>${figure}</li>
 `;
 
 function pathCard(
@@ -488,7 +480,7 @@ function pathCard(
     result.rows.length === 0
       ? empty(list.empty)
       : html`<ul class="hl-rows">
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, r.edge === null ? NOT_LISTED : formatValueHtml(r.edge, estimate, partial)))}</ul>
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, rowFigure({ cls: "hl-num", value: r.edge, estimate, partial, word: NOT_LISTED })))}</ul>
 `;
   return {
     estimate,
@@ -642,7 +634,10 @@ function speedCard(
     const points = vitalPoints(days, metric, span, resolution, dueDay);
     const now_ = middle(days, metric.pick, metric.convert);
     const before = earlierWindow === null ? null : middle(earlierDays, metric.pick, metric.convert);
-    const top = Math.max(v.good * 1.6, Math.max(0, ...points.map((p) => p.value ?? 0)) * 1.1);
+    const top = scaleTop([
+      v.good * 1.6,
+      ...points.map((p) => (p.value === null ? null : p.value * 1.1)),
+    ]);
     const limitY = (SPARK_H - (v.good / top) * SPARK_H).toFixed(1);
     return html`<div class="hl-vital">
 ${title}
@@ -699,7 +694,7 @@ function blockedCard(store: ReportingStore, site: string, window: Window): Secti
 ${totals.map(
   (
     t,
-  ) => html`<li class="hl-row"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span><span class="hl-num">${formatValueHtml(t.requests, estimate, partial)}</span></li>
+  ) => html`<li class="hl-row"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span>${rowFigure({ cls: "hl-num", value: t.requests, estimate, partial })}</li>
 `,
 )}</ul>
 `;
@@ -735,7 +730,7 @@ function agentsCard(store: ReportingStore, site: string, window: Window): Sectio
     result.rows.length === 0
       ? empty(NO_AGENTS_NOTE)
       : html`<ul class="hl-rows">
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, formatValueHtml(r.edge ?? 0, estimate, partial), true))}</ul>
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, rowFigure({ cls: "hl-num", value: r.edge ?? 0, estimate, partial }), true))}</ul>
 `;
   return {
     estimate,
@@ -841,7 +836,7 @@ function watchedCard(
   }));
   const body = lines.map((l) => {
     const t = byPattern.get(l.pattern);
-    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span><span class="hl-num">${formatNumber(t?.s2xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s3xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s4xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s5xx ?? 0)}</span></li>
+    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span>${[t?.s2xx, t?.s3xx, t?.s4xx, t?.s5xx].map((n) => rowFigure({ cls: "hl-num", value: n ?? 0 }))}</li>
 `;
   });
   return {

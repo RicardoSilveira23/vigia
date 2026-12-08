@@ -1,11 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import {
+  CARD_EXCEPTIONS,
   debuggingPort,
   dragPoints,
   followedFinger,
   isHoverCondition,
+  mismatchText,
   resultLine,
+  STYLE_ROLES,
+  type StyleRecord,
+  styleMismatches,
   unguardedHoverRules,
+  unmeasuredRoles,
 } from "./touch-checks";
 
 describe("the touch check", () => {
@@ -77,5 +83,79 @@ describe("the touch check", () => {
     expect(resultLine("R238", "no stuck hover", "3 rules")).toBe(
       "FAIL R238: no stuck hover (3 rules)",
     );
+  });
+});
+
+const seen = (
+  role: string,
+  property: string,
+  value: string,
+  item: string,
+  page = "/",
+  viewport = "desktop",
+): StyleRecord => ({ viewport, page, item, role, property, value });
+
+describe("the likeness check", () => {
+  test("R256: records of the old drift fail: a title at +9 and at +17, cards 32 and 16 apart, a head 28 and 20 tall", () => {
+    const found = styleMismatches([
+      seen("card titles", "offset from card top", "9px", "section#sites"),
+      seen("card titles", "offset from card top", "17px", "section#top-pages", "/site/example.com"),
+      seen("cards", "gap to the next card", "32px", "section#sites"),
+      seen("cards", "gap to the next card", "16px", "section#top-pages", "/site/example.com"),
+      seen("card heads", "height", "28px", "section#sites"),
+      seen("card heads", "height", "20px", "section#referrers", "/site/example.com"),
+    ]);
+    expect(found.map((m) => `${m.role}: ${m.property}`)).toEqual([
+      "card titles: offset from card top",
+      "cards: gap to the next card",
+      "card heads: height",
+    ]);
+    expect(found[0]?.values).toEqual([
+      { value: "9px", where: ["/ section#sites"] },
+      { value: "17px", where: ["/site/example.com section#top-pages"] },
+    ]);
+    const text = mismatchText(found);
+    expect(text).toContain(
+      "desktop card titles offset from card top: 9px at / section#sites vs 17px at",
+    );
+    expect(text).toContain("cards gap to the next card: 32px");
+  });
+
+  test("R256: equal records pass, and a value may differ between the window sizes", () => {
+    expect(
+      styleMismatches([
+        seen("cards", "padding-left", "20px", "section#sites"),
+        seen("cards", "padding-left", "20px", "section#top-pages", "/site/example.com"),
+        seen("cards", "padding-left", "16px", "section#sites", "/", "phone"),
+        seen("cards", "padding-left", "16px", "section#top-pages", "/site/example.com", "phone"),
+      ]),
+    ).toEqual([]);
+    expect(mismatchText([])).toBe("");
+  });
+
+  test("R256: a long list of differences is cut to the first few, with how many more", () => {
+    const records = ["a", "b", "c", "d", "e"].flatMap((property) => [
+      seen("rows", property, "1px", "li"),
+      seen("rows", property, "2px", "li"),
+    ]);
+    const found = styleMismatches(records);
+    expect(found).toHaveLength(5);
+    expect(mismatchText(found, 2).endsWith("; and 3 more")).toBe(true);
+  });
+
+  test("R256: a role found fewer than twice on a window size has gone stale", () => {
+    const one = (role: string, viewport: string) => seen(role, "p", "1px", "x", "/", viewport);
+    const all = STYLE_ROLES.flatMap((role) => [one(role, "desktop"), one(role, "desktop")]);
+    expect(unmeasuredRoles(all, ["desktop"])).toEqual([]);
+    expect(unmeasuredRoles(all.slice(2), ["desktop"])).toEqual(["cards on desktop"]);
+    expect(unmeasuredRoles(all, ["desktop", "phone"])).toHaveLength(STYLE_ROLES.length);
+  });
+
+  test("R256: every card left out of the likeness says why", () => {
+    expect(CARD_EXCEPTIONS.length).toBeLessThanOrEqual(3);
+    for (const exception of CARD_EXCEPTIONS) {
+      expect(exception.selector).not.toBe("");
+      expect(exception.why.length).toBeGreaterThan(20);
+    }
   });
 });

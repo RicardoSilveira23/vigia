@@ -346,9 +346,10 @@ export function formatSize(bytes: number): string {
 
 function retriedWords(runs: RunCounts): string {
   if (runs.failed === 0) return "none failed";
-  if (runs.notRetried > 0) return `${runs.failed} failed, ${runs.notRetried} not retried yet`;
+  if (runs.notRetried > 0)
+    return `${formatNumber(runs.failed)} failed, ${formatNumber(runs.notRetried)} not retried yet`;
   if (runs.failed === 1) return "1 failed, retried";
-  return `${runs.failed} failed, ${runs.failed === 2 ? "both" : "all"} retried`;
+  return `${formatNumber(runs.failed)} failed, ${runs.failed === 2 ? "both" : "all"} retried`;
 }
 
 function factsView(model: StatusModel): SafeHtml {
@@ -418,8 +419,8 @@ function foldView(reading: Reading): SafeHtml | null {
   // "All up to date, no gaps" is said only when no kind has a problem; otherwise the kinds that are up to date are counted.
   const title =
     reading.problems.length === 0
-      ? `${n} ${n === 1 ? "kind" : "kinds"} of data, all up to date, no gaps`
-      : `${n} of ${n + reading.problems.length} kinds of data up to date`;
+      ? `${formatNumber(n)} ${n === 1 ? "kind" : "kinds"} of data, all up to date, no gaps`
+      : `${formatNumber(n)} of ${formatNumber(n + reading.problems.length)} kinds of data up to date`;
   return html`<section class="card rows-only">
 <details>
 <summary class="more-row">${renderStateMark("good", html`<b>${title}</b>`)}<span class="more">Show each${CHEVRON}</span></summary>
@@ -442,7 +443,7 @@ ${reading.fine.map(
 function datasetsIn(row: FailureRow): string {
   if (row.datasets === null) return "All";
   const words = [...new Set(row.datasets.map(statusWord))];
-  return words.length > 3 ? `${words.length} kinds of data` : list(words);
+  return words.length > 3 ? `${formatNumber(words.length)} kinds of data` : list(words);
 }
 
 function failuresView(model: StatusModel): SafeHtml | null {

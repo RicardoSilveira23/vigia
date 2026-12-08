@@ -10,11 +10,16 @@ import { join } from "node:path";
 import { startPreview } from "../src/preview";
 import { launch, type Page, pause } from "./browser";
 import {
+  CARD_EXCEPTIONS,
   dragPoints,
   followedFinger,
+  mismatchText,
   type RuleInfo,
   resultLine,
+  type StyleRecord,
+  styleMismatches,
   unguardedHoverRules,
+  unmeasuredRoles,
 } from "./touch-checks";
 
 const browser = process.env.VIGIA_BROWSER;
@@ -25,6 +30,7 @@ if (browser === undefined || browser === "") {
 
 const SITE = "example.com";
 const PHONE = { width: 393, height: 852 };
+const DESKTOP = { width: 1280, height: 900 };
 
 type Scenario = {
   id: string;
@@ -59,6 +65,121 @@ async function readingsOnDrag(page: Page, drawing: string, readout: string): Pro
     readings.push(await read());
   });
   return readings;
+}
+
+/** The selectors of a list row, as the style sheet names them; a column head is not a row. */
+const ROW_SELECTOR =
+  ":is(.site-row, .change-row, .top-row, .page-row, .hl-row, .status .rows li):not(.col-head)";
+
+/**
+ * The computed style of the elements of every role on the page in view (R256), as records without
+ * the page and window size: what each element is, which property, and what it shows.
+ */
+const COLLECT = `((exceptions, rowSelector) => {
+  const out = [];
+  const round = (value) => Math.round(value * 2) / 2 + "px";
+  const name = (el) =>
+    el.id ? el.tagName.toLowerCase() + "#" + el.id : el.tagName.toLowerCase() + [...el.classList].slice(0, 3).map((c) => "." + c).join("");
+  const add = (role, property, value, el) => out.push({ role, property, value, item: name(el) });
+  const left = (el) => !exceptions.some((selector) => el.matches(selector));
+  const kebab = (property) => property.replace(/[A-Z]/g, (c) => "-" + c.toLowerCase());
+  const style = (role, el, properties) => {
+    const computed = getComputedStyle(el);
+    for (const property of properties) add(role, kebab(property), computed[property], el);
+  };
+  for (const card of document.querySelectorAll(".card")) {
+    if (!left(card)) continue;
+    style("cards", card, ["paddingTop", "paddingLeft", "paddingRight", "borderTopWidth", "borderTopLeftRadius"]);
+    // A card a list ends has no bottom padding: the list runs to the edge (docs/design.md, Parts > Card).
+    add("cards", card.classList.contains("rows-end") ? "padding-bottom of a card a list ends" : "padding-bottom", getComputedStyle(card).paddingBottom, card);
+    const next = card.nextElementSibling;
+    if (next && next.matches(".card")) {
+      const [a, b] = [card.getBoundingClientRect(), next.getBoundingClientRect()];
+      if (b.top >= a.bottom - 0.5) add("cards", "gap to the next card", round(b.top - a.bottom), card);
+    }
+  }
+  for (const head of document.querySelectorAll(".card-head")) {
+    const card = head.closest(".card");
+    if (!card || !left(card)) continue;
+    const title = head.querySelector("h2");
+    // A title or an aside that wraps to a second line (a chart's reading, a long unit, on a phone) makes its head taller by its own text.
+    const aside = head.querySelector(".aside");
+    const wraps = title && aside && aside.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 0.5;
+    const oneLine = title && title.getBoundingClientRect().height < parseFloat(getComputedStyle(title).lineHeight) * 1.5;
+    if (oneLine && !wraps) add("card heads", "height", round(head.getBoundingClientRect().height), card);
+    add("card heads", "min-height", getComputedStyle(head).minHeight, card);
+    if (title) {
+      style("card titles", title, ["fontSize", "fontWeight", "lineHeight"]);
+      add("card titles", "offset from card top", round(title.getBoundingClientRect().top - card.getBoundingClientRect().top), card);
+    }
+    for (const unit of head.querySelectorAll(".unit")) style("units", unit, ["fontSize", "fontWeight", "color"]);
+  }
+  for (const head of document.querySelectorAll(".col-head")) {
+    style("column heads", head, ["minHeight", "fontSize", "fontWeight", "textTransform", "letterSpacing", "color", "borderTopWidth"]);
+  }
+  for (const row of document.querySelectorAll(rowSelector)) {
+    style("rows", row, ["minHeight", "paddingLeft", "paddingRight", "borderTopWidth"]);
+    for (const figure of row.querySelectorAll(".c-visits, .c-views, .hl-num")) {
+      style("row figures", figure, ["fontSize", "fontWeight", "textAlign"]);
+    }
+  }
+  for (const trend of document.querySelectorAll("svg.row-trend")) {
+    add("row trends", "height attribute", trend.getAttribute("height"), trend);
+    add("row trends", "viewBox", trend.getAttribute("viewBox").split(" ").slice(2).join(" "), trend);
+    if (trend.getClientRects().length > 0) add("row trends", "drawn height", round(trend.getBoundingClientRect().height), trend);
+  }
+  return out;
+})(${JSON.stringify(CARD_EXCEPTIONS.map((x) => x.selector))}, ${JSON.stringify(ROW_SELECTOR)})`;
+
+/** Every page whose elements of one role must look alike, at the phone size and at a desktop one. */
+async function likeness(page: Page, base: string): Promise<string | null> {
+  const records: StyleRecord[] = [];
+  const sizes = [
+    { viewport: "phone", size: PHONE, mobile: true, scale: 3 },
+    { viewport: "desktop", size: DESKTOP, mobile: false, scale: 1 },
+  ];
+  try {
+    for (const { viewport, size, mobile, scale } of sizes) {
+      await page.send("Emulation.setDeviceMetricsOverride", {
+        ...size,
+        deviceScaleFactor: scale,
+        mobile,
+      });
+      await page.navigate(`${base}site/${SITE}?tab=pages`);
+      const href = await page.evaluate<string | null>(
+        `document.querySelector("a.page-row")?.getAttribute("href") ?? null`,
+      );
+      if (href === null) return "the pages tab has no link to a page";
+      const addresses = [
+        "",
+        `site/${SITE}`,
+        `site/${SITE}?tab=pages`,
+        `site/${SITE}?tab=health`,
+        "status",
+      ].map((path) => new URL(path, base).href);
+      for (const address of [...addresses, new URL(href, base).href]) {
+        await page.navigate(address);
+        const seen = await page.evaluate<Omit<StyleRecord, "viewport" | "page">[]>(COLLECT);
+        const at = new URL(address);
+        for (const record of seen) {
+          records.push({ ...record, viewport, page: `${at.pathname}${at.search}` });
+        }
+      }
+    }
+  } finally {
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      ...PHONE,
+      deviceScaleFactor: 3,
+      mobile: true,
+    });
+  }
+  const stale = unmeasuredRoles(
+    records,
+    sizes.map((s) => s.viewport),
+  );
+  if (stale.length > 0) return `nothing to compare for ${stale.join(", ")}`;
+  const found = styleMismatches(records);
+  return found.length === 0 ? null : mismatchText(found);
 }
 
 const scenarios: Scenario[] = [
@@ -172,6 +293,11 @@ const scenarios: Scenario[] = [
       );
       return open ? "the menu is still open after a tap on the heading" : null;
     },
+  },
+  {
+    id: "R256",
+    what: "elements of one role look alike",
+    run: likeness,
   },
 ];
 

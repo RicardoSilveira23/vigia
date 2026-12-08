@@ -651,11 +651,10 @@ describe("one look across cards", () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      const figures = [...row.matchAll(/<span( class="[^"]*")?>[\d,]+<\/span>/g)].map(
-        (m) => m[1] ?? "",
-      );
+      const figures = [
+        ...row.matchAll(/<span class="hl-num"><span class="num">[\d,]+<\/span><\/span>/g),
+      ];
       expect(figures).toHaveLength(4);
-      expect(new Set(figures)).toEqual(new Set([' class="hl-num"']));
     }
     expect(CSS).toContain(
       ":is(.site-row, .change-row, .top-row, .page-row, .hl-row) :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-strong); text-align: right; }",

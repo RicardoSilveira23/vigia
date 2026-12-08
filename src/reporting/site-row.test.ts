@@ -35,7 +35,8 @@ describe("small series", () => {
   });
 
   test("R29: one point is a dot in the middle; all zeros lie on the baseline", () => {
-    expect(line([5], "now")).toBe("M80 2h.01");
+    // On the count scale (R256) five is a little over half of eight, not the top of the box.
+    expect(line([5], "now")).toBe("M80 15.5h.01");
     const zeros = line([0, 0, 0], "now");
     expect(zeros).toBe("M0 38 L80 38 L160 38");
     expect(zeros).not.toContain("NaN");
@@ -56,8 +57,9 @@ describe("small series", () => {
         previous: [point(5), point(5)],
       }),
     );
-    expect(markup).toContain('class="now" d="M0 2 L160 2"');
-    expect(markup).toContain('class="then" d="M0 20 L160 20"');
+    // Ten and five on the one scale of twelve (R256).
+    expect(markup).toContain('class="now" d="M0 8 L160 8"');
+    expect(markup).toContain('class="then" d="M0 23 L160 23"');
   });
 });
 

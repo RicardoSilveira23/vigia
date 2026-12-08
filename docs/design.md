@@ -189,6 +189,15 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
 - Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend
   that names each share and gives its percentage (R163).
 
+One scale and one figure: every count shown is written by `formatNumber` (series.ts), and a row's figure
+by `rowFigure` (card.ts), the cell its column names with the number whole in `num` and its estimate and
+incomplete marks after it. The top of every value axis, row trend and sparkline is `scaleTop` (scale.ts):
+four steps of a round size that reach the largest value, and for counts whole steps with four as the
+lowest top, so a few small counts sit low in their box. `bun run touch` measures the elements of
+each role (cards, card heads, titles and units, column heads, rows, row figures, row trends) on every
+page, at the phone size and at 1280 px, and fails when two of one role look unlike (R256); the cards it
+leaves out are the ones with no title and the Traffic measure card, named in `scripts/touch-checks.ts`.
+
 Counts are written in full with a thousands separator, never in a short form (R170). With counts
 up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps its neighbour, at
 375 and at 1280 px (R171).

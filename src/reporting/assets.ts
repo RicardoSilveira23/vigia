@@ -593,7 +593,7 @@ main:focus { outline: none; }
 @media (width < 700px) {
   .hl-cap .hl-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .hl-cap .hl-short { display: inline; }
-  .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(40px, auto)); column-gap: var(--sp-6); font-size: var(--text-meta); }
+  .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(40px, auto)); column-gap: var(--sp-6); }
   .hl-wrow { gap: var(--sp-6); }
 }
 @media (max-width: 699px) {

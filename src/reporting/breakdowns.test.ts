@@ -56,9 +56,12 @@ function card(markup: string, id: string): string {
 
 function shareRows(markup: string): string[][] {
   return [...markup.matchAll(/<div class="share-row(?: share-rest)?">(.*?)<\/div>/g)].map((m) =>
-    [...(m[1] ?? "").matchAll(/<span class="(?:trunc|c-views|c-share)">(.*?)<\/span>/g)].map(
-      (c) => c[1] ?? "",
-    ),
+    // The figure is a cell with its number (and marks) inside (R256).
+    [
+      ...(m[1] ?? "").matchAll(
+        /<span class="(?:trunc|c-views|c-share)">(.*?)<\/span>(?=<span class="c-|<\/span>|$)/g,
+      ),
+    ].map((c) => (c[1] ?? "").replace(/<[^>]*>/g, "")),
   );
 }
 

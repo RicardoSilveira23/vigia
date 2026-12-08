@@ -4,7 +4,7 @@ import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import { renderBanner } from "./banner";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
-import { card } from "./card";
+import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
   NO_RANGE_DATA,
@@ -81,7 +81,6 @@ import {
   finishedCount,
   formatNumber,
   formatPointWith,
-  formatValueHtml,
   type HourFigures,
   INCOMPLETE_CLASS,
   INCOMPLETE_ICON_ONLY,
@@ -562,7 +561,7 @@ ${
   rest.length === 0
     ? null
     : html`<details>
-<summary>${rest.length} more</summary>
+<summary>${formatNumber(rest.length)} more</summary>
 <ul class="looks">
 ${rest.map(one)}</ul>
 </details>
@@ -646,11 +645,10 @@ function siteRow(
       finishedCount(trendPoints, trendSpan, t.overLimit),
     ),
   });
-  const visitsFigure = figureOf("visits", t.current?.visits ?? null, estimate, t.currentPartial);
   const markup = html`<li><a class="site-row" href="${tabHref(sitePath(site), { ...query, page: undefined }, DEFAULT_TAB)}">
 <span class="c-name">${statusShape(checks)}<span class="trunc">${site}</span></span>
 <span class="c-series">${trend}</span>
-<span class="c-visits">${labelled(plain("visits"), html`<span class="num">${visitsFigure.number}</span>${marksOf(visitsFigure.marks)}`)}</span>
+${rowFigure({ cls: "c-visits", label: plain("visits"), value: t.current?.visits ?? null, estimate, partial: t.currentPartial })}
 <span class="c-change">${labelled(plain("change"), change)}</span>
 </a></li>
 `;
@@ -789,11 +787,17 @@ function renderPathChanges(
     return line(found.some((e) => e.now !== e.before) ? NO_BIG_CHANGE_LINE : NO_CHANGE_LINE);
   }
   const rows = shown.map((e) => {
-    const views = formatValueHtml(e.now, e.comparison.sampledNow, partialOf(e.comparison));
+    const views = rowFigure({
+      cls: "c-views",
+      label: plain("pageViews"),
+      value: e.now,
+      estimate: e.comparison.sampledNow,
+      partial: partialOf(e.comparison),
+    });
     const inner = html`<span class="c-path"><span class="trunc">${e.path}</span>
 <span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span></span>
 <span class="c-series">${pathTrend(store, e, range, window)}</span>
-<span class="c-views"><span class="visually-hidden">${plain("pageViews")}: </span>${views}</span>
+${views}
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before, partialOf(e.comparison))}</span>
 `;
     // A stored value no address can carry is shown as text, not linked (R52).
