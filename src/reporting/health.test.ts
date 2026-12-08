@@ -57,8 +57,11 @@ function seedFixed(v: { lcp: number | null; inp: number | null; cls: number | nu
   fx.store.writeBrowserVitals("browser_vitals", rows, days, undefined);
 }
 
+/** A section of the page by its id: a card while its check is not Good, a folded row (R284) otherwise. */
 const section = (body: string, id: string): string =>
-  new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(body)?.[0] ?? "";
+  new RegExp(
+    `<section id="${id}"[\\s\\S]*?</section>|<details id="${id}"[\\s\\S]*?</details>\\n`,
+  ).exec(body)?.[0] ?? "";
 
 /** A card of the checks that are not Good, from its opening tag to the next card or the end of the row. */
 const check = (body: string, id: string): string => {
@@ -175,7 +178,7 @@ describe("the served Health tab", () => {
   test("R35: nothing stored reads as no data in every list", async () => {
     const body = await health();
     expect(list(body, "Pages not found")).toContain("No data is stored for this range.");
-    expect(list(body, "Who is asking")).toContain("No data is stored for this range.");
+    expect(section(body, "agents")).toContain("No data is stored for this range.");
   });
 
   test("R281: a vital that is not Good has its line with the Good band and the Bad limit named beside the plot; the Speed card is gone", async () => {
@@ -226,12 +229,67 @@ describe("the served Health tab", () => {
     seedWatched(fx.store, { site: SITE, pattern: "/feed.xml", from: FROM, to: TO });
     const body = await health(`/site/${SITE}`, [{ site: SITE, path: "/feed.xml", label: "Feed" }]);
     expect(rowTexts(section(body, "blocked"))[0]).toStartWith("Rule A ");
-    expect(rowTexts(list(body, "Who is asking"))[0]).toStartWith("curl/8.5.0 ");
+    expect(rowTexts(section(body, "agents"))[0]).toStartWith("curl/8.5.0 ");
     const watched = section(body, "watched");
     expect(watched).toContain("Server errors");
     // R36 (amended): a watched path reads as its path, not its label.
     expect(rowTexts(watched)[1]).toStartWith("/feed.xml ");
     expect(watched).not.toContain(">Feed<");
+  });
+
+  test("R284: watched paths and blocked requests are rows while their check is Good and open sections otherwise; who is asking and data served are always rows", async () => {
+    seedRules(fx.store, { site: SITE, from: FROM, to: TO, rules: [{ rule: "Rule A", perDay: 5 }] });
+    seedWatched(fx.store, { site: SITE, pattern: "/feed.xml", from: FROM, to: TO });
+    const body = await health(`/site/${SITE}`, [{ site: SITE, path: "/feed.xml", label: "Feed" }]);
+    const good = (id: string) => body.includes(`<li id="check-${id}" class="hl-grow">`);
+    for (const id of ["watched", "blocked"]) {
+      expect(body.includes(`<details id="${id}" class="hl-fold">`)).toBe(good(id));
+      expect(body.includes(`<section id="${id}"`)).toBe(!good(id));
+    }
+    for (const id of ["agents", "served"]) {
+      expect(body).not.toContain(`<section id="${id}"`);
+    }
+    // Each row is a details with its one figure in the summary: it opens without script.
+    const rows = [
+      ...body.matchAll(
+        /<details id="(\w+)" class="hl-fold">\s*<summary class="hl-fold-head">(.*?)<\/summary>/g,
+      ),
+    ];
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    for (const [, , head] of rows) expect(head).toContain('class="hl-fold-figure"');
+  });
+
+  test("R284: a section with nothing stored is a row whose figure says no data", async () => {
+    const body = await health();
+    expect(section(body, "agents")).toContain('<span class="hl-fold-figure">no data</span>');
+    expect(section(body, "agents")).toContain("No data is stored for this range.");
+  });
+
+  test("R285: who is asking names agents in words, marks crawlers, shows people against crawlers with both shares and keeps the full strings", async () => {
+    const chrome =
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
+    const bot = "Mozilla/5.0 (compatible; ExampleBot/2.1; +https://crawler.example/bot)";
+    seedBreakdown(fx.store, {
+      site: SITE,
+      breakdown: "user_agent",
+      from: FROM,
+      to: TO,
+      values: [
+        { value: chrome, perDay: 90 },
+        { value: bot, perDay: 10 },
+      ],
+    });
+    const who = section(await health(), "agents");
+    expect(who).toContain('<span class="hl-fold-figure">90% people, 10% crawlers</span>');
+    expect(who).toContain("People <strong>90%</strong>");
+    expect(who).toContain("Crawlers <strong>10%</strong>");
+    expect(who.match(/class="share-bar"/g)).toHaveLength(1);
+    expect(rowTexts(who)[0]).toStartWith("Chrome on Windows ");
+    expect(rowTexts(who)[1]).toStartWith("ExampleBot crawler ");
+    // The full strings stay reachable, in a details of their own.
+    const raw = /<details class="hl-raw">[\s\S]*?<\/details>/.exec(who)?.[0] ?? "";
+    expect(raw).toContain(chrome);
+    expect(raw).toContain("+https://crawler.example/bot");
   });
 
   test("R52: a hostile rule, user agent and path are text in the served lists", async () => {
@@ -257,9 +315,9 @@ describe("the served Health tab", () => {
     const body = await health();
     expect(body).not.toMatch(/<script(?![^>]* src=)/);
     expect(section(body, "blocked")).toContain(`Rule ${ESCAPED}`);
-    expect(list(body, "Who is asking")).toContain(`Agent ${ESCAPED}`);
+    expect(section(body, "agents")).toContain(`Agent ${ESCAPED}`);
     // R166: the whole agent is the row's tooltip, escaped like its text.
-    expect(list(body, "Who is asking")).toContain(`title="Agent ${ESCAPED}">Agent ${ESCAPED}<`);
+    expect(section(body, "agents")).toContain(`title="Agent ${ESCAPED}">Agent ${ESCAPED}<`);
     expect(list(body, "Pages not found")).toContain(`/x${ESCAPED}`);
     expect(list(body, "Server errors")).toContain(`/y${ESCAPED}`);
   });
@@ -370,7 +428,7 @@ describe("the served Health tab", () => {
     fx.run({ dataset: "daily_paths_404", outcome: "failed", reason: "limits discovery: timeout" });
     const body = await health();
     expect(section(body, "blocked")).toContain(UNAVAILABLE_NOTE);
-    expect(list(body, "Who is asking")).toContain(UNAVAILABLE_NOTE);
+    expect(section(body, "agents")).toContain(UNAVAILABLE_NOTE);
     expect(list(body, "Pages not found")).toContain(NO_DATA_NOTE);
     expect(list(body, "Pages not found")).not.toContain(UNAVAILABLE_NOTE);
   });

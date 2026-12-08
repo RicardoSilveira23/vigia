@@ -656,6 +656,25 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 .hl-line { fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .hl-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, auto); column-gap: var(--sp-12); }
 .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(88px, auto)); }
+/* R284: the folded sections are one card of details rows; a row is a summary of at least 44 px and its section opens under it. */
+.hl-folds { padding-block: 0; overflow: clip; }
+.hl-fold + .hl-fold { border-top: 1px solid var(--row); }
+.hl-fold-head, .hl-raw-head { display: flex; align-items: center; gap: var(--sp-8); min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); cursor: pointer; list-style: none; transition: background-color 120ms ease-out; }
+.hl-fold-head::-webkit-details-marker, .hl-raw-head::-webkit-details-marker { display: none; }
+@media (hover: hover) { .hl-fold-head:hover, .hl-raw-head:hover { background: var(--hover); } }
+.hl-fold-head:focus-visible, .hl-raw-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.hl-fold-name { flex: none; }
+.hl-fold-figure { min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); text-overflow: ellipsis; white-space: nowrap; }
+.hl-fold-head .chev, .hl-raw-head .chev { margin-left: auto; color: var(--muted); }
+.hl-fold[open] > summary .chev, .hl-raw[open] > summary .chev { rotate: 180deg; }
+.hl-fold-body { border-top: 1px solid var(--row); margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); }
+.hl-fold-body .hl-rows { margin-inline: 0; }
+.hl-fold-body .hl-served { padding-block: var(--sp-12); }
+.hl-fold-body > .note { padding-block: var(--sp-12); }
+.hl-people { padding-block: var(--sp-12); }
+.hl-people .share-bar { margin-bottom: var(--sp-10); }
+.hl-raw-head { border-top: 1px solid var(--row); color: var(--muted); font-size: var(--text-meta); }
+.hl-string { min-width: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--text-meta); overflow-wrap: anywhere; }
 .hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--text-meta); }
 /* A user agent is one line across the card, cut at its end with the whole text as its tooltip; a phone wraps it. */

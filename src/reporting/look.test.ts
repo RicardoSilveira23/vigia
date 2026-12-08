@@ -423,9 +423,10 @@ describe("one look across cards", () => {
 
   test("R243: every card of rows shows its title, the unit inline after it and any context on the right", async () => {
     const body = await served();
-    const cards = [
-      ...body.matchAll(/<section[^>]*class="card[^"]*"[^>]*>[\s\S]*?<\/section>/g),
-    ].map((m) => m[0]);
+    const cards = [...body.matchAll(/<section[^>]*class="card[^"]*"[^>]*>[\s\S]*?<\/section>/g)]
+      .map((m) => m[0])
+      // R284: the folded list has no title of its own; each row's summary is the title of its section.
+      .filter((card) => !card.startsWith('<section class="card hl-folds"'));
     expect(cards.length).toBeGreaterThan(5);
     for (const card of cards) {
       // A visible heading: none hidden, none missing.

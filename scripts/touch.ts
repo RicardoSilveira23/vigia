@@ -1328,6 +1328,110 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    id: "R284, R285",
+    what: "Health's folded sections are one row each with one figure, a section whose check is not Good is open as a card, and with scripting off each row opens on a tap and shows its section (read as rendered text); who is asking names agents in words, marks crawlers, shows people against crawlers as one bar and keeps the full agent strings, at 375 and 1280 px",
+    async run(page, base) {
+      const failures: string[] = [];
+      type Row = { id: string; open: boolean; head: string; body: string; shown: boolean };
+      type Seen = { rows: Row[]; cards: string[]; raw: string; bar: boolean };
+      const read = (): Promise<Seen> =>
+        page.evaluate<Seen>(`(() => {
+          const text = (el) => el.innerText.replace(/\\s+/g, " ").trim();
+          const raw = document.querySelector(".hl-raw");
+          return {
+            rows: [...document.querySelectorAll(".hl-fold")].map((d) => ({
+              id: d.id,
+              open: d.open,
+              head: text(d.querySelector("summary")),
+              body: text(d.querySelector(".hl-fold-body")),
+              shown: d.querySelector(".hl-fold-body").checkVisibility(),
+            })),
+            cards: ["watched", "blocked", "agents", "served"].filter((id) => document.querySelector("section#" + id)),
+            raw: raw === null ? "" : text(raw),
+            bar: document.querySelectorAll(".hl-people .share-bar > div").length > 0,
+          };
+        })()`);
+      /** The summaries of the folded rows, tapped one at a time with scripting off; the page is read again afterwards. */
+      const tapSummaries = async (selector: string): Promise<void> => {
+        await page.send("Emulation.setScriptExecutionDisabled", { value: true });
+        try {
+          const root = (await page.send("DOM.getDocument", { depth: 0 })) as {
+            root: { nodeId: number };
+          };
+          const found = (await page.send("DOM.querySelectorAll", {
+            nodeId: root.root.nodeId,
+            selector,
+          })) as { nodeIds: number[] };
+          for (const nodeId of found.nodeIds) {
+            await page.send("DOM.scrollIntoViewIfNeeded", { nodeId });
+            const model = (await page.send("DOM.getBoxModel", { nodeId })) as {
+              model: { content: number[] };
+            };
+            const [x1 = 0, y1 = 0, , , x3 = 0, y3 = 0] = model.model.content;
+            await page.tap((x1 + x3) / 2, (y1 + y3) / 2);
+          }
+        } finally {
+          await page.send("Emulation.setScriptExecutionDisabled", { value: false });
+        }
+      };
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          const size = kind === "narrow" ? 375 : 1280;
+          await useWindow(page, kind, true);
+          for (const [site, cards, rows] of [
+            ["tool.example.com", ["watched"], ["blocked", "agents", "served"]],
+            [SITE, [], ["watched", "blocked", "agents", "served"]],
+          ] as const) {
+            const where = `${size} px, ${site}`;
+            await page.navigate(`${base}site/${site}?tab=health`);
+            await page.waitFor(`document.querySelector(".hl-folds")`, "the folded sections");
+            const before = await read();
+            if (before.rows.map((r) => r.id).join() !== rows.join())
+              failures.push(
+                `${where}: the folded rows are ${before.rows.map((r) => r.id).join(", ")}, not ${rows.join(", ")}`,
+              );
+            if (before.cards.join() !== cards.join())
+              failures.push(
+                `${where}: the open sections are [${before.cards.join(", ")}], not [${cards.join(", ")}]`,
+              );
+            for (const r of before.rows) {
+              if (r.open) failures.push(`${where}: ${r.id} starts open`);
+              if (r.shown) failures.push(`${where}: ${r.id} shows its section while folded`);
+              if (!/\d|no data/.test(r.head))
+                failures.push(`${where}: ${r.id} states no figure: "${r.head}"`);
+            }
+            await tapSummaries(".hl-fold > summary");
+            const opened = await read();
+            for (const r of opened.rows) {
+              if (!r.open) failures.push(`${where}: a tap with scripting off did not open ${r.id}`);
+              else if (!r.shown || r.body === "")
+                failures.push(`${where}: ${r.id} opened and shows nothing`);
+            }
+            const who = opened.rows.find((r) => r.id === "agents");
+            if (who !== undefined) {
+              if (!/People \d+%/.test(who.body) || !/Crawlers \d+%/.test(who.body) || !opened.bar)
+                failures.push(
+                  `${where}: people and crawlers are not one bar with both shares: "${who.body.slice(0, 80)}"`,
+                );
+              if (!/Chrome on Windows/.test(who.body) || !/ExampleBot crawler/.test(who.body))
+                failures.push(`${where}: agents are not named in words with crawlers marked`);
+              await tapSummaries(".hl-raw > summary");
+              const strings = await read();
+              if (!/Mozilla\/5\.0 \(Windows NT/.test(strings.raw))
+                failures.push(
+                  `${where}: the full agent strings are not reachable from the section`,
+                );
+            }
+          }
+        }
+      } finally {
+        await page.send("Emulation.setScriptExecutionDisabled", { value: false });
+        await useWindow(page, "phone");
+      }
+      return failureText(failures);
+    },
+  },
+  {
     id: "R281",
     what: "a card for loading speed, responsiveness or layout shift has its line, the Good band and the Bad limit, each named in a gutter beside the plot: no label box meets the line, the other label or the card's sentence, and the Speed card is gone, at 375 and 1280 px",
     async run(page, base) {
