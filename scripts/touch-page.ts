@@ -214,8 +214,8 @@ export const SWEEP = `((cfg) => {
     [".status dl.facts", "columns", (el) => String(getComputedStyle(el).gridTemplateColumns.split(" ").length), (narrow) => (narrow ? "2" : String(getComputedStyle(document.querySelector(".status dl.facts")).gridTemplateColumns.split(" ").length))],
     [".card:has(> .card-head)", "padding left", css("paddingLeft"), (narrow) => (narrow ? "16px" : "20px")],
     [".card:has(> .card-head)", "padding top", css("paddingTop"), () => "16px"],
-    ["main > .card + .card", "space above", css("marginTop"), () => gap],
-    [".status, .traffic-lists, .hl, .hl-checks", "gap", css("rowGap"), () => gap],
+    ["main > .card + :is(.card, .movers-pair)", "space above", css("marginTop"), () => gap],
+    [".status, .traffic-lists, .hl, .hl-checks, .movers-pair", "gap", css("rowGap"), () => gap],
     [".totals", "gap", css("rowGap"), (narrow) => (narrow ? gap : null)],
     ["html", "scrollbar gutter", css("scrollbarGutter"), () => "stable"],
     ['.site-header > nav[aria-label="Tabs"]', "alignment", css("alignSelf"), () => "end"],
@@ -248,7 +248,7 @@ export const SWEEP = `((cfg) => {
     ["svg.row-trend", "size", (el) => { const r = el.getBoundingClientRect(); return r.width + " x " + r.height; }, (narrow) => (narrow ? null : "96 x 20")],
     [".row-trend .bars", "fill", css("fill"), () => probe("bar"), true],
     [".row-trend .last", "fill", css("fill"), () => probe("accent"), true],
-    [".site-row, .change-row, .top-row, .page-row, .hl-row", "display", css("display"), () => "grid"],
+    [".site-row, .mover-row, .top-row, .page-row, .hl-row", "display", css("display"), () => "grid"],
     [".site-row > .c-name, .site-row > .c-visits, .site-row > .c-change", "shown", (el) => (drawn(el) ? "drawn" : "hidden"), () => "drawn", true],
     /* R100, R78: the range row is one flex row at every width; the presets and the range button take turns at 700 px. */
     ['nav[aria-label="Range"]', "one flex row", (el) => { const s = getComputedStyle(el); const mids = [...el.children].filter(drawn).map((c) => { const r = c.getBoundingClientRect(); return (r.top + r.bottom) / 2; }); return s.display + " / " + s.flexWrap + " / " + s.flexDirection + " / " + (Math.max(...mids) - Math.min(...mids) <= 1 ? "one row" : "wrapped"); }, () => "flex / nowrap / row / one row"],
@@ -268,7 +268,7 @@ export const SWEEP = `((cfg) => {
   /* Sizes that must reach a floor: [selector, what, read, floor(narrow)]; a null floor leaves the width out. */
   const rect = (el) => el.getBoundingClientRect();
   const floors = [
-    [".change-row", "padding above", (el) => parseFloat(getComputedStyle(el).paddingTop), () => 6],
+    [".mover-row", "padding above", (el) => parseFloat(getComputedStyle(el).paddingTop), () => 6],
     [".measure-head", "height", (el) => rect(el).height, (narrow) => (narrow ? null : 42)],
     ["section .chart-readout", "room under the line limit (two lines on a phone, one from 700 px)", (el, narrow) => (narrow ? 48 : 26) - rect(el).height, () => 0],
     [".overview-header", "height", (el) => rect(el).height, (narrow) => (narrow ? null : 59)],

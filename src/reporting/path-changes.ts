@@ -1,4 +1,4 @@
-// The change of each path's page views against the preceding range (R62, R32). The figure
+// The change of each path's page views against the preceding range (R32, R62). The figure
 // compared is the one the Pages list is ranked by. Day k of the range's due days is paired with day
 // k from the start of the preceding range, and both sums cover only the pairs in which both days
 // are complete, so the two sums cover the same number of complete days. The sums are made in the
@@ -9,16 +9,12 @@ import { renderChange } from "./change-mark";
 import type { SafeHtml } from "./escape";
 import {
   type BreakdownSpec,
-  compareBytes,
   type ReportingStore,
   rankingSource,
   type SourceDays,
   type WindowPair,
 } from "./read-store";
 import { type ChangeValue, changeText, changeValue } from "./series";
-
-/** Rows of the overview section. */
-export const SHOWN_CHANGES = 5;
 
 export interface PathSum {
   readonly path: string;
@@ -177,25 +173,4 @@ export function sumsOf(
 ): Map<string, PathSum> {
   const found = store.windowSums(site, c.source, c, c.skip, { values: paths });
   return new Map(found.map((r) => [r.value, { path: r.value, now: r.now, before: r.before }]));
-}
-
-/**
- * R62: the paths whose page views changed most, over all sites: the largest absolute difference
- * first, ties by the larger figure in the range, then site, then path. A path that did not change
- * is not listed.
- */
-export function largestChanges<T extends PathSum & { readonly site: string }>(
-  entries: readonly T[],
-  count: number,
-): T[] {
-  return entries
-    .filter((e) => e.now !== e.before)
-    .sort(
-      (a, b) =>
-        Math.abs(b.now - b.before) - Math.abs(a.now - a.before) ||
-        b.now - a.now ||
-        compareBytes(a.site, b.site) ||
-        compareBytes(a.path, b.path),
-    )
-    .slice(0, count);
 }
