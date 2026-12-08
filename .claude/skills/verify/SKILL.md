@@ -59,6 +59,16 @@ events: no stuck hover after a tap, charts that follow a sliding finger, no focu
 menus that close on a tap outside. A few seconds; one line per check. Run it for any change to
 markup, styles or the client script. Pass the browser path on the command line, never in a file.
 
+Before review, compare every view with its reference image:
+
+```
+VIGIA_BROWSER=<path of a local Chromium> bun run visual
+```
+
+A FAIL on a view the change was not meant to touch is drift: fix it. When the change is meant
+to alter the look, open the diff images it names, then rewrite the references with `--update`
+and commit them with the change.
+
 Then use the changed page at 393 px, not only look at it: tap each control you changed, open and
 close its menus, slide along its charts, go back. Name in the report what was used and what was
 only looked at.

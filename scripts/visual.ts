@@ -7,7 +7,16 @@
 // The comparison runs in the browser (canvas), so nothing is installed. Diff images go to a temporary
 // folder named in the output, which is kept only when a view fails.
 
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../src/preview";
@@ -145,6 +154,18 @@ async function themed(page: Page, base: string, theme: ThemeName): Promise<void>
 }
 
 const started = performance.now();
+// A failed run keeps its diffs until a later run removes them; a folder younger than ten minutes may
+// belong to a run still going, so it is left.
+for (const old of readdirSync(tmpdir())) {
+  if (!old.startsWith("vigia-visual-")) continue;
+  try {
+    const at = join(tmpdir(), old);
+    if (Date.now() - statSync(at).mtimeMs < 10 * 60_000) continue;
+    rmSync(at, { recursive: true, force: true });
+  } catch {
+    // Still in use by another run; left for the next one.
+  }
+}
 const profile = mkdtempSync(join(tmpdir(), "vigia-visual-"));
 const diffs = join(profile, "diffs");
 let preview: Awaited<ReturnType<typeof startPreview>> | undefined;
@@ -159,8 +180,12 @@ function cleanUp(): Promise<void> {
     await stopBrowser?.();
     await preview?.stop();
     if (keepFolder) {
-      rmSync(join(profile, "browser"), { recursive: true, force: true, maxRetries: 5 });
-      rmSync(join(profile, "store"), { recursive: true, force: true, maxRetries: 5 });
+      try {
+        rmSync(join(profile, "browser"), { recursive: true, force: true, maxRetries: 5 });
+        rmSync(join(profile, "store"), { recursive: true, force: true, maxRetries: 5 });
+      } catch {
+        console.error("visual: could not remove the browser profile from the kept folder");
+      }
       return;
     }
     try {

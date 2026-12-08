@@ -5,7 +5,7 @@ export type ThemeName = "light" | "dark";
 
 export const SIZES: Record<SizeName, { width: number; height: number }> = {
   desktop: { width: 1280, height: 900 },
-  phone: { width: 393, height: 852 },
+  phone: { width: 375, height: 812 },
 };
 export const THEMES: readonly ThemeName[] = ["light", "dark"];
 
