@@ -82,26 +82,73 @@ const rowTexts = (markup: string): string[] =>
   );
 
 describe("the served Health tab", () => {
-  test("R35: the answers chart has the board's legend and ticks and reads the latest day", async () => {
+  test("R283: not found and server errors are one chart each, with the worst day above and no stacked chart of all answers", async () => {
     seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
-    const errors = section(await health(), "errors");
-    for (const label of [
-      "Successful (2xx)",
-      "Redirected (3xx)",
-      "Not found and other client errors (4xx)",
-      "Server errors (5xx)",
-    ]) {
-      expect(errors).toContain(label);
+    const body = await health();
+    expect(body).not.toContain('id="errors"');
+    expect(body).not.toContain("Answers per day");
+    expect(body).not.toContain("bar seg");
+    for (const [title, tone] of [
+      ["Pages not found", "tone-warn"],
+      ["Server errors", "tone-bad"],
+    ] as const) {
+      const card = list(body, title);
+      expect(card).toContain("share of requests per day");
+      expect(card).toContain(`<svg role="img" class="${tone}"`);
+      expect(card).toMatch(
+        /Worst day: <strong><time datetime="\d{4}-\d\d-\d\d">[^<]*<\/time><\/strong>, [\d.]+% of [\d,]+ requests/,
+      );
+      // The value axis is in percent, with zero written as 0%.
+      expect(card).toMatch(
+        /<div class="y-axis"><span>[\d.]+%<\/span>[\s\S]*<span>0%<\/span><\/div>/,
+      );
+      // The chart comes before the list of paths.
+      expect(card.indexOf("<svg")).toBeLessThan(
+        card.indexOf("hl-rows") < 0 ? Infinity : card.indexOf("hl-rows"),
+      );
     }
-    expect(errors).toMatch(
-      /<p class="aside chart-readout"[^>]*><time datetime="2024-01-13">[^<]*<\/time>: [\d,]+ requests/,
-    );
     // The ticks: the first, middle and last day, without the weekday.
-    const ticks = /<div class="x-axis">([\s\S]*?)<\/div>/.exec(errors)?.[1] ?? "";
+    const ticks =
+      /<div class="x-axis">([\s\S]*?)<\/div>/.exec(list(body, "Pages not found"))?.[1] ?? "";
     expect([...ticks.matchAll(/<time datetime="[^"]*">([^<]*)<\/time>/g)].map((m) => m[1])).toEqual(
       ["17 Dec", "1 Jan", "15 Jan"],
     );
-    expect(errors).toContain('preserveAspectRatio="none"');
+  });
+
+  test("R283: the days not yet collected are dotted boxes and a day without requests is a gap", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO, missingDays: ["2024-01-10"] });
+    const card = list(await health(), "Pages not found");
+    expect(card).toMatch(/<rect class="pending"/);
+    expect(card.match(/<rect class="gap"/g)).toHaveLength(1);
+  });
+
+  test("R283: a limit is drawn and named in the legend under the chart only when it is within the scale", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+    const body = await health();
+    for (const title of ["Pages not found", "Server errors"]) {
+      const card = list(body, title);
+      const legend = /<ul class="legend">[\s\S]*?<\/ul>/.exec(card)?.[0] ?? "";
+      const named = [
+        ...legend.matchAll(
+          /<li><span class="dot k-lim-(warn|bad)"><\/span>(Warning|Bad) from ([\d.]+)%<\/li>/g,
+        ),
+      ];
+      // Every limit drawn is named, and every limit named is drawn.
+      expect(named.length).toBe(card.match(/<line class="limit /g)?.length ?? 0);
+      expect(named.length).toBeGreaterThan(0);
+      expect(card.indexOf('<ul class="legend">')).toBeGreaterThan(card.indexOf("</svg>"));
+    }
+    const notFound = list(body, "Pages not found");
+    expect(notFound).toContain("Warning from 2%");
+    expect(notFound).toContain("Bad from 5%");
+  });
+
+  test("R283: the total of requests in the range is stated above the two charts", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+    const body = await health();
+    const at = body.indexOf("requests in the range · every count per day is in the figures table");
+    expect(at).toBeGreaterThan(0);
+    expect(at).toBeLessThan(body.indexOf('class="hl-pair"'));
   });
 
   test("R35: the 404 and the 5xx lists rank paths by count, five rows at most", async () => {
@@ -120,14 +167,14 @@ describe("the served Health tab", () => {
       values: [{ value: "/boom", perDay: 2 }],
     });
     const body = await health();
-    const rows = rowTexts(list(body, "Paths not found"));
+    const rows = rowTexts(list(body, "Pages not found")).slice(1);
     expect(rows.map((r) => r.split(" ")[0])).toEqual(["/n0", "/n1", "/n2", "/n3", "/n4"]);
-    expect(rowTexts(list(body, "Paths with server errors"))[0]).toStartWith("/boom ");
+    expect(rowTexts(list(body, "Server errors")).slice(1)[0]).toStartWith("/boom ");
   });
 
   test("R35: nothing stored reads as no data in every list", async () => {
     const body = await health();
-    expect(list(body, "Paths not found")).toContain("No data is stored for this range.");
+    expect(list(body, "Pages not found")).toContain("No data is stored for this range.");
     expect(list(body, "Who is asking")).toContain("No data is stored for this range.");
   });
 
@@ -213,8 +260,8 @@ describe("the served Health tab", () => {
     expect(list(body, "Who is asking")).toContain(`Agent ${ESCAPED}`);
     // R166: the whole agent is the row's tooltip, escaped like its text.
     expect(list(body, "Who is asking")).toContain(`title="Agent ${ESCAPED}">Agent ${ESCAPED}<`);
-    expect(list(body, "Paths not found")).toContain(`/x${ESCAPED}`);
-    expect(list(body, "Paths with server errors")).toContain(`/y${ESCAPED}`);
+    expect(list(body, "Pages not found")).toContain(`/x${ESCAPED}`);
+    expect(list(body, "Server errors")).toContain(`/y${ESCAPED}`);
   });
 
   test("R41: a sampled day and a sampled list are marked as estimates", async () => {
@@ -228,12 +275,32 @@ describe("the served Health tab", () => {
       sampled: true,
     });
     const body = await health();
-    const errors = section(body, "errors");
-    expect(errors.match(/class="bar seg c2xx estimate"/g)).toHaveLength(1);
-    expect(errors).toMatch(/data-label="[^"]*5 Jan[^"]*\(estimate\)/);
-    expect(rowTexts(list(body, "Paths not found"))[0]).toStartWith("/a ~");
-    expect(rowTexts(list(body, "Paths not found"))[0]).toEndWith("(estimate)");
+    expect(rowTexts(list(body, "Pages not found")).slice(1)[0]).toStartWith("/a ~");
+    expect(rowTexts(list(body, "Pages not found")).slice(1)[0]).toEndWith("(estimate)");
     expect(body).toContain("Estimates are marked");
+  });
+
+  test("R41: a sampled day on a share chart is an estimate in its bar, its reading and its figures table", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO, sampledDays: ["2024-01-05"] });
+    const body = await health();
+    for (const title of ["Pages not found", "Server errors"]) {
+      const card = list(body, title);
+      expect(card).toMatch(/data-label="[^"]*5 Jan[^"]*: ~[\d.]+% \(estimate\)/);
+      expect(card).toMatch(/<td data-label="Share of requests">~[\d.]+% \(estimate\)<\/td>/);
+    }
+    expect(list(body, "Pages not found").match(/<rect class="bar estimate"/g)).toHaveLength(1);
+  });
+
+  test("R41: the worst day line carries ~ when that day is sampled", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+    const worst = /Worst day: <strong><time datetime="(\d{4}-\d\d-\d\d)">/.exec(
+      list(await health(), "Pages not found"),
+    )?.[1];
+    expect(worst).toBeDefined();
+    fx.close();
+    fx = fixture();
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO, sampledDays: [worst ?? ""] });
+    expect(list(await health(), "Pages not found")).toMatch(/<\/strong>, ~[\d.]+% of /);
   });
 
   test("R39: a missing day is a gap in the chart and a day that is not complete makes the list partial", async () => {
@@ -248,36 +315,10 @@ describe("the served Health tab", () => {
       incompleteDays: ["2024-01-10"],
     });
     const body = await health();
-    expect(section(body, "errors").match(/class="bar seg c2xx"/g)).toHaveLength(
-      statusDays(seed).length,
-    );
-    expect(rowTexts(list(body, "Paths not found"))[0]).toEndWith("(incomplete)");
-  });
-
-  test("R31: a range of 180 days is one bar per day and one of 181 days is one bar per month", async () => {
-    seedStatuses(fx.store, { site: SITE, from: new Date("2023-06-01T00:00:00Z"), to: TO });
-    const bars = async (from: string) =>
-      section(
-        await health(`/site/${SITE}?range=custom&from=${from}&to=2024-01-13`),
-        "errors",
-      ).match(/class="bar seg c2xx[ "]/g)?.length;
-    expect(await bars("2023-07-18")).toBe(180);
-    expect(await bars("2023-07-17")).toBe(7);
-  });
-
-  test("R35: requests outside the four classes are drawn as other and named in the legend", async () => {
-    seedStatuses(fx.store, {
-      site: SITE,
-      from: FROM,
-      to: TO,
-      extraRows: [{ value: "101", requests: 8 }],
-    });
-    const errors = section(await health(), "errors");
-    expect(errors).toContain('class="bar seg cother"');
-    expect(errors).toContain('<li><span class="dot cother"></span>Other</li>');
-    seedStatuses(fx.store, { site: "blog.example.com", from: FROM, to: TO });
-    const plain = section(await health("/site/blog.example.com"), "errors");
-    expect(plain).not.toContain('class="dot cother"');
+    // The missing day is a gap box, not a bar.
+    expect(list(body, "Pages not found").match(/<rect class="gap"/g)).toHaveLength(1);
+    expect(statusDays(seed)).not.toContain("2024-01-10");
+    expect(rowTexts(list(body, "Pages not found")).slice(1)[0]).toEndWith("(incomplete)");
   });
 
   test("R42: a refused metric has no line and the others keep theirs", async () => {
@@ -330,8 +371,8 @@ describe("the served Health tab", () => {
     const body = await health();
     expect(section(body, "blocked")).toContain(UNAVAILABLE_NOTE);
     expect(list(body, "Who is asking")).toContain(UNAVAILABLE_NOTE);
-    expect(list(body, "Paths not found")).toContain(NO_DATA_NOTE);
-    expect(list(body, "Paths not found")).not.toContain(UNAVAILABLE_NOTE);
+    expect(list(body, "Pages not found")).toContain(NO_DATA_NOTE);
+    expect(list(body, "Pages not found")).not.toContain(UNAVAILABLE_NOTE);
   });
 
   test("R42: the reasons collection writes for a refused dataset are the ones reporting detects", () => {
@@ -531,18 +572,6 @@ describe("the Health tab's heading, legend and cards", () => {
     const none = splitCards([card("bad"), card("warn")]);
     expect(none.good).toEqual([]);
     expect(none.attention.map((c) => c.rating)).toEqual(["bad", "warn"]);
-  });
-
-  test("R35: the days not yet collected are named in the answers legend", async () => {
-    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
-    const errors = section(await health(), "errors");
-    expect(errors).toMatch(/<span class="dot k-pending"><\/span>not yet collected/);
-  });
-
-  test("R35: the readout's counts agree in number", async () => {
-    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
-    const errors = section(await health(), "errors");
-    expect(errors).toMatch(/[\d,]+ requests, [\d,]+ client errors, [\d,]+ server errors/);
   });
 
   test("R36: the watched table spells its headers out", async () => {

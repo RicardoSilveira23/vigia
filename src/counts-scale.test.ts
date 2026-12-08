@@ -191,7 +191,7 @@ describe("counts up to 9,999,999 keep their layout", () => {
     const lists = [...html.matchAll(/<ul class="hl-rows">([\s\S]*?)<\/ul>/g)].map(
       (m) => m[1] ?? "",
     );
-    const watched = lists.filter((l) => l.includes("hl-cap"));
+    const watched = lists.filter((l) => l.includes("hl-wrow hl-cap"));
     expect(watched.length).toBe(1);
     const list = watched[0] ?? "";
     expect(list).not.toContain("<ul");

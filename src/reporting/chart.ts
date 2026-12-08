@@ -42,11 +42,11 @@ const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
 
 /** R103: a label on every grid line, from the top down to zero. */
-export function axisLabels(top: number, write: (value: number) => string): SafeHtml {
+export function axisLabels(top: number, write: (value: number) => string, zero = "0"): SafeHtml {
   const values = Array.from({ length: AXIS_STEPS }, (_, i) =>
     Number(((top * (AXIS_STEPS - i)) / AXIS_STEPS).toPrecision(12)),
   );
-  return html`<div class="y-axis">${values.map((v) => html`<span>${write(v)}</span>`)}<span>0</span></div>`;
+  return html`<div class="y-axis">${values.map((v) => html`<span>${write(v)}</span>`)}<span>${zero}</span></div>`;
 }
 
 /** A figure on the value axis of a count: a half or a quarter is not cut to a whole number. */
@@ -65,6 +65,8 @@ function frame(input: {
   readonly bare?: boolean;
   /** R273: hourly buckets over one day: the axis shows hours (first with its date, midnight, last). */
   readonly hours?: boolean;
+  /** How the axis writes zero, when it is not a bare 0 (a share reads 0%). */
+  readonly zero?: string;
 }): SafeHtml {
   const write = input.axis === undefined || input.axis === formatNumber ? countAxis : input.axis;
   // R140: a date is a time element with its ISO form, never bare text.
@@ -87,7 +89,7 @@ function frame(input: {
   if (input.hours === true && points.length > 2) {
     const ticks = hourTicks(points);
     return html`<div class="chart">
-${axisLabels(input.max, write)}
+${axisLabels(input.max, write, input.zero)}
 <div class="plot">
 ${input.plot}
 ${input.extra ?? null}</div>
@@ -97,7 +99,7 @@ ${input.extra ?? null}</div>
   const middle = points.length > 2 ? tick(points[Math.floor(points.length / 2)]) : null;
   const last = points.length > 1 ? tick(points[points.length - 1]) : null;
   return html`<div class="chart">
-${axisLabels(input.max, write)}
+${axisLabels(input.max, write, input.zero)}
 <div class="plot">
 ${input.plot}
 ${input.extra ?? null}${
@@ -245,6 +247,14 @@ export function renderChart(input: {
   readonly threshold?: Threshold;
   /** A fixed top of the axis, for a figure with a natural ceiling such as a percentage. */
   readonly axisMax?: number;
+  /** R283: lines across the plot with no label (a legend names them), each in the style of its class. */
+  readonly limits?: readonly { readonly value: number; readonly cls: string }[];
+  /** R283: the colour of the bars, a class of the style sheet; the default is the accent. */
+  readonly tone?: string;
+  /** The plot fills the width of its box, as the stacked chart does. */
+  readonly stretch?: boolean;
+  /** How the axis writes zero, when it is not a bare 0. */
+  readonly zero?: string;
 }): SafeHtml {
   const { points } = input;
   // Headroom above the threshold keeps its line and label inside the chart when no bar reaches it.
@@ -272,6 +282,11 @@ export function renderChart(input: {
       ? null
       : html`<span class="threshold-label at-${Math.round((lineY / PLOT_H) * 100)}">${input.threshold.label}</span>
 `;
+  const limitLines = (input.limits ?? []).map((l) => {
+    const y = n(BASE - (Math.min(l.value, max) / max) * PLOT_H);
+    return html`<line class="limit ${l.cls}" x1="${LEFT}" y1="${y}" x2="${WIDTH - RIGHT}" y2="${y}" />
+`;
+  });
   const step = PLOT_W / Math.max(points.length, 1);
   const width = n(Math.max(step * 0.8, 0.5));
   const bars = points.map((point, i) =>
@@ -285,15 +300,22 @@ export function renderChart(input: {
       ),
     },
   ]);
-  const svg = html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}">
+  const svg = html`<svg role="img"${input.tone === undefined ? null : html` class="${input.tone}"`} ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}"${input.stretch === true ? html` preserveAspectRatio="none"` : null}>
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
 ${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 </g>
-${bars.map((b) => html`${b}\n`)}${line}${marks}</svg>`;
-  return frame({ plot: svg, max, axis: input.axis, points, extra: thresholdLabel });
+${bars.map((b) => html`${b}\n`)}${limitLines}${line}${marks}</svg>`;
+  return frame({
+    plot: svg,
+    max,
+    axis: input.axis,
+    points,
+    extra: thresholdLabel,
+    ...(input.zero === undefined ? {} : { zero: input.zero }),
+  });
 }
 
 /** The figures of a chart as text: one row per point, a gap reading "no data". */
