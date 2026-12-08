@@ -16,6 +16,7 @@ import { type CsvBlock, safeFileName } from "./csv";
 import { timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { healthBlocks, renderHealthTab, shareWords } from "./health";
+import { hoursNotCollected } from "./incomplete-hours";
 import { brand, themeLink } from "./layout";
 import { PAGES_FOOT, pagesBlocks, renderPagesTab } from "./pages-list";
 import { renderPathView } from "./path-view";
@@ -225,7 +226,7 @@ export function renderSitePage(
       : html`<h1 class="visually-hidden">${site}</h1>
 `
   }<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
-${estimateNote(tab.estimate)}${incompleteNote(tab.markup)}${tab.markup}`;
+${estimateNote(tab.estimate)}${incompleteNote(tab.markup, hoursNotCollected(store, [site], range, now))}${tab.markup}`;
   // R152: row one holds the mark, the switcher and the range; row two the tabs. R258: the theme, CSV and Share view are in the footer.
   const header = html`<header class="site-header">
 ${brand(`/${rangeQuery(query)}`)}

@@ -26,14 +26,20 @@ import {
   type DatesSample,
   datesFailures,
   dragPoints,
+  type EmptyCardSample,
+  emptyCardFailures,
   type FilterSample,
   failureText,
   filterFailures,
   filterNameFailures,
   followedFinger,
   footerControlFailures,
+  type IncompleteNoteSample,
+  incompleteNoteFailures,
   type LayoutRecord,
   layoutFailures,
+  type MarkSample,
+  markFailures,
   mismatchText,
   moreFailures,
   type ReadingSample,
@@ -242,14 +248,16 @@ async function likeness(page: Page, base: string): Promise<string | null> {
 }
 
 const NARROW = { width: 375, height: 812 };
+const SMALL = { width: 320, height: 640 };
 
 /** The window of a size: the phone with touch (the run's own), or a desktop with a mouse. */
 async function useWindow(
   page: Page,
-  kind: "phone" | "narrow" | "desktop",
+  kind: "phone" | "narrow" | "small" | "desktop",
   touch = kind !== "desktop",
 ): Promise<void> {
-  const size = kind === "phone" ? PHONE : kind === "narrow" ? NARROW : WIDE;
+  const size =
+    kind === "phone" ? PHONE : kind === "narrow" ? NARROW : kind === "small" ? SMALL : WIDE;
   await page.send("Emulation.setDeviceMetricsOverride", {
     ...size,
     deviceScaleFactor: kind === "desktop" ? 1 : 3,
@@ -610,6 +618,83 @@ const scenarios: Scenario[] = [
       } finally {
         await useWindow(page, "phone");
       }
+    },
+  },
+  {
+    id: "R259",
+    what: "the incomplete note reads N of M hours and links to Collection status",
+    async run(page, base) {
+      await page.navigate(base);
+      const sample = await page.evaluate<IncompleteNoteSample>(`(() => {
+        const el = document.querySelector("p.incomplete-note");
+        if (el === null || getComputedStyle(el).display === "none") return null;
+        const a = el.querySelector("a");
+        return {
+          text: el.innerText.trim(),
+          link: a === null ? null : { href: a.getAttribute("href"), text: a.innerText.trim() },
+        };
+      })()`);
+      return failureText(incompleteNoteFailures("the overview", sample));
+    },
+  },
+  {
+    id: "R260",
+    what: "at 320 px, on the 12 months view, no incomplete mark sits on a line of its own",
+    async run(page, base) {
+      await useWindow(page, "small");
+      try {
+        const found: string[] = [];
+        for (const path of [`site/${SITE}?range=12m`, `?range=12m`]) {
+          await page.navigate(`${base}${path}`);
+          const samples = await page.evaluate<MarkSample[]>(`(() => {
+            const out = [];
+            for (const mark of document.querySelectorAll(".mark-incomplete")) {
+              if (mark.closest(".incomplete-note")) continue;
+              const box = mark.getBoundingClientRect();
+              if (box.width === 0 || box.height === 0) continue;
+              let last = null;
+              for (let scope = mark.parentElement, depth = 0; scope && last === null && depth < 3; scope = scope.parentElement, depth++) {
+                const walker = document.createTreeWalker(scope, NodeFilter.SHOW_TEXT);
+                for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                  if (mark.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING || mark.contains(n)) break;
+                  if (n.textContent.trim() === "" || n.parentElement.closest(".visually-hidden")) continue;
+                  last = n;
+                }
+              }
+              if (last === null) continue;
+              const range = document.createRange();
+              range.selectNodeContents(last);
+              const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+              const line = rects[rects.length - 1];
+              if (line === undefined) continue;
+              out.push({ figure: last.textContent.trim().slice(-24), markTop: box.top, markBottom: box.bottom, figureTop: line.top, figureBottom: line.bottom });
+            }
+            return out;
+          })()`);
+          found.push(...markFailures(`320 px ${path}`, samples));
+        }
+        return failureText(found);
+      } finally {
+        await useWindow(page, "phone");
+      }
+    },
+  },
+  {
+    id: "R261",
+    what: "each empty card says one sentence, and links to Collection status where collection is the cause",
+    async run(page, base) {
+      await page.navigate(`${base}site/new.example.com`);
+      const cards = await page.evaluate<
+        EmptyCardSample[]
+      >(`[...document.querySelectorAll(".card")].filter((c) => c.children.length === 2 && c.querySelector(":scope > p.note") !== null).map((c) => {
+        const note = c.querySelector(":scope > p.note");
+        return {
+          title: c.querySelector("h2").innerText.trim(),
+          text: note.innerText.trim(),
+          links: [...note.querySelectorAll("a")].map((a) => ({ href: a.getAttribute("href"), text: a.innerText.trim() })),
+        };
+      })`);
+      return failureText(emptyCardFailures("new.example.com", cards));
     },
   },
   {

@@ -269,7 +269,7 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 .sites > .site-head { display: none; }
 .num { white-space: nowrap; }
 /* R170, R171: a count is never broken; the figure columns below are auto tracks with a floor, so a long number widens its column and the name column, which can shrink, takes the loss. */
-.c-visits, .c-views, .c-change, .c-share, .t-figure, .m-value, .big, .hl-num { white-space: nowrap; }
+.c-visits, .c-views, .c-change, .c-share, .t-figure, .m-figure, .m-value, .big, .hl-num { white-space: nowrap; }
 /* R154: visits and page views summed over all sites; two small cards on a phone, a line beside the title from 700 px. */
 .totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); width: 100%; margin: 0; padding: 0; list-style: none; }
 .total { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -442,6 +442,8 @@ ${READ_RULES}
 .t-marks { color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); }
 .mark-incomplete { display: inline-flex; vertical-align: middle; margin-left: var(--sp-4); }
 .incomplete-note > .mark-incomplete { margin-left: 0; }
+/* R259, R261: the link ends a sentence and flows with it; its hit area is 44 px, its line and the padding around it. R260: a figure and its marks are one unbreakable unit, so a mark never wraps to a line of its own. */
+.incomplete-note a, .card .note a { display: inline-block; min-height: 0; padding-block: calc((var(--target) - 1lh) / 2); margin-block: calc((var(--target) - 1lh) / -2); }
 .mark-incomplete circle { stroke: var(--muted); stroke-width: 1.3px; fill: none; }
 .mark-incomplete path { fill: var(--muted); }
 .t-change { font-size: var(--text-meta); font-weight: var(--weight-strong); }

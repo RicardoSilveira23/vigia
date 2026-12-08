@@ -11,16 +11,14 @@ import {
   type Point,
 } from "./series";
 import { type Fixture, fixture, isoRowHeads, request, SITES } from "./test-support";
-import { INCOMPLETE_NOTE } from "./traffic";
 
 // The fake clock starts at 2024-01-15T12:00:00Z.
 const NOW = new Date("2024-01-15T12:00:00Z");
 const MISSING = ["2024-01-10T05:00:00Z", "2024-01-10T06:00:00Z"];
 const ICON =
   /<span class="mark-incomplete" title="Incomplete: some hours or days were not collected"><svg aria-hidden="true" focusable="false" viewBox="0 0 12 12" width="12" height="12"><circle cx="6" cy="6" r="4\.5"\/><path d="M6 1\.5a4\.5 4\.5 0 0 1 0 9z"\/><\/svg><span class="visually-hidden"> \(incomplete\)<\/span><\/span>/;
-const NOTE = new RegExp(
-  `<p class="incomplete-note"><span class="mark-incomplete" aria-hidden="true">.*?</span> ${INCOMPLETE_NOTE}</p>`,
-);
+const NOTE =
+  /<p class="incomplete-note"><span class="mark-incomplete" aria-hidden="true">.*?<\/span> Incomplete: 2 of 720 hours in this range were not collected\. <a href="\/status">Collection status →<\/a><\/p>/;
 
 let fx: Fixture;
 beforeEach(() => {
@@ -95,7 +93,6 @@ describe("the page", () => {
     const body = await get("/?range=30d");
     expect(body).toMatch(ICON);
     expect(body.match(NOTE)).toHaveLength(1);
-    expect(body.split(INCOMPLETE_NOTE)).toHaveLength(2);
     expect(body).not.toMatch(/\(partial|\bpartial\)/);
   });
 
@@ -106,14 +103,14 @@ describe("the page", () => {
     expect(body.match(NOTE)).toHaveLength(1);
     expect(body).not.toMatch(/\(partial|\bpartial\)/);
     // The note sits under the dates line.
-    expect(body.indexOf('<p class="dates">')).toBeLessThan(body.indexOf(INCOMPLETE_NOTE));
+    expect(body.indexOf('<p class="dates">')).toBeLessThan(body.indexOf('class="incomplete-note"'));
   });
 
   test("R39: no note and no icon where every figure is whole", async () => {
     seed([]);
     for (const path of ["/?range=30d", "/site/example.com?range=30d"]) {
       const body = await get(path);
-      expect(body).not.toContain(INCOMPLETE_NOTE);
+      expect(body).not.toContain('class="incomplete-note"');
       expect(body).not.toContain('class="mark-incomplete"');
     }
   });

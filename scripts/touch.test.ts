@@ -17,6 +17,7 @@ import {
   datesFailures,
   debuggingPort,
   dragPoints,
+  emptyCardFailures,
   type FilterNameSample,
   type FilterSample,
   failureText,
@@ -25,10 +26,12 @@ import {
   filterNameFailures,
   followedFinger,
   footerControlFailures,
+  incompleteNoteFailures,
   isHoverCondition,
   type LayoutRecord,
   layoutFailures,
   type MoreSample,
+  markFailures,
   mismatchText,
   moreFailures,
   neededContrast,
@@ -771,5 +774,65 @@ describe("what the page shows: motion, focus, readings and the script", () => {
         44,
       ),
     ).toHaveLength(1);
+  });
+});
+
+describe("the incomplete figures and the empty cards", () => {
+  test("R259: the note must read N of M hours with N at most M, and link to Collection status", () => {
+    const link = { href: "/status", text: "Collection status →" };
+    const text = "Incomplete: 5 of 720 hours in this range were not collected. Collection status →";
+    expect(incompleteNoteFailures("overview", { text, link })).toEqual([]);
+    expect(incompleteNoteFailures("overview", null)).toHaveLength(1);
+    expect(
+      incompleteNoteFailures("overview", {
+        text: "Incomplete: some data in this range was not collected.",
+        link,
+      }),
+    ).toHaveLength(1);
+    expect(incompleteNoteFailures("overview", { text, link: null })).toHaveLength(1);
+    expect(
+      incompleteNoteFailures("overview", { text, link: { href: "/elsewhere", text: link.text } }),
+    ).toHaveLength(1);
+    expect(
+      incompleteNoteFailures("overview", {
+        text: text.replace("5 of 720", "900 of 720"),
+        link,
+      }),
+    ).toHaveLength(1);
+  });
+
+  test("R260: a mark level with the last line of its figure passes; one below it, on a line of its own, fails", () => {
+    const level = {
+      figure: "63,896",
+      markTop: 40,
+      markBottom: 52,
+      figureTop: 36,
+      figureBottom: 60,
+    };
+    expect(markFailures("320 px", [level])).toEqual([]);
+    expect(markFailures("320 px", [{ ...level, markTop: 64, markBottom: 76 }])).toHaveLength(1);
+    expect(markFailures("320 px", [])).toHaveLength(1);
+  });
+
+  test("R261: an empty card says one sentence and links to Collection status unless time is the cause", () => {
+    const link = { href: "/status", text: "Collection status →" };
+    const referrers = {
+      title: "Referrers",
+      text: "Needs Cloudflare Web Analytics on this site. Collection status →",
+      links: [link],
+    };
+    expect(emptyCardFailures("site", [referrers])).toEqual([]);
+    expect(emptyCardFailures("site", [{ ...referrers, links: [] }])).toHaveLength(1);
+    expect(
+      emptyCardFailures("site", [
+        { title: "Pages", text: "No whole UTC day of this range has ended yet.", links: [] },
+      ]),
+    ).toEqual([]);
+    expect(
+      emptyCardFailures("site", [
+        { ...referrers, text: "Not collected. No data is stored. Collection status →" },
+      ]),
+    ).toHaveLength(1);
+    expect(emptyCardFailures("site", [])).toHaveLength(1);
   });
 });

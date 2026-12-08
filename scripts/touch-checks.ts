@@ -819,3 +819,77 @@ export function footerControlFailures(what: string, s: ControlsSample, min: numb
       found.push(`${what}: the ${c.name} control is ${c.height} px tall, under ${min}`);
   return found;
 }
+
+/** One incomplete mark and the last line of the text it follows, as the page draws them (R260). */
+export type MarkSample = {
+  /** The text before the mark, the end of it. */
+  figure: string;
+  markTop: number;
+  markBottom: number;
+  figureTop: number;
+  figureBottom: number;
+};
+
+/** What is wrong with the marks at a width: a mark whose box is not level with the last line of its figure sits on a line of its own. */
+export function markFailures(what: string, samples: MarkSample[]): string[] {
+  if (samples.length === 0) return [`${what}: no incomplete mark is drawn, so nothing was checked`];
+  const found: string[] = [];
+  for (const s of samples) {
+    const middle = (s.markTop + s.markBottom) / 2;
+    if (middle < s.figureTop - 1 || middle > s.figureBottom + 1)
+      found.push(
+        `${what}: the mark after "${s.figure}" is at ${Math.round(s.markTop)} px, its figure's line at ${Math.round(s.figureTop)} px`,
+      );
+  }
+  return found;
+}
+
+/** The incomplete note as the page shows it: its rendered text and its link (R259). */
+export type IncompleteNoteSample = {
+  text: string;
+  link: { href: string; text: string } | null;
+} | null;
+
+/** What is wrong with the note: it states "N of M hours" with N at most M, and links to Collection status. */
+export function incompleteNoteFailures(what: string, s: IncompleteNoteSample): string[] {
+  if (s === null) return [`${what}: no incomplete note is shown`];
+  const found: string[] = [];
+  const said =
+    /Incomplete: ([\d,]+) of ([\d,]+) hours in this range (?:was|were) not collected\./.exec(
+      s.text,
+    );
+  if (said === null) found.push(`${what}: the note reads "${s.text}", not "N of M hours"`);
+  else if (
+    Number((said[1] ?? "").replaceAll(",", "")) > Number((said[2] ?? "").replaceAll(",", ""))
+  )
+    found.push(`${what}: the note counts more hours not collected than the range holds`);
+  if (s.link === null || s.link.href !== "/status" || !s.link.text.startsWith("Collection status"))
+    found.push(`${what}: the note has no link to Collection status`);
+  return found;
+}
+
+/** A card with nothing to show, as rendered (R261). */
+export type EmptyCardSample = {
+  title: string;
+  text: string;
+  links: { href: string; text: string }[];
+};
+
+/** The one sentence that says time, not collection, is why a card is empty. */
+const TIME_CAUSE = /^No whole UTC day of this range has ended yet\.$/;
+
+/** What is wrong with the empty cards: each says one sentence, and links to Collection status unless time is the cause. */
+export function emptyCardFailures(what: string, cards: EmptyCardSample[]): string[] {
+  if (cards.length === 0) return [`${what}: no empty card is shown, so nothing was checked`];
+  const found: string[] = [];
+  for (const c of cards) {
+    const links = c.links.filter((l) => l.text.startsWith("Collection status"));
+    const sentence = c.text.replace(/\s*Collection status\s*→?\s*$/, "").trim();
+    if (sentence.length === 0 || (sentence.match(/[.!?](?:\s|$)/g) ?? []).length !== 1)
+      found.push(`${what}: ${c.title} says "${sentence}", not one sentence`);
+    if (TIME_CAUSE.test(sentence)) continue;
+    if (links.length !== 1 || links[0]?.href !== "/status")
+      found.push(`${what}: ${c.title} has no link to Collection status`);
+  }
+  return found;
+}
