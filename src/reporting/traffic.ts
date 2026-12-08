@@ -2,7 +2,6 @@
 
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
-import { dayWindow, PAGES_SPEC } from "./breakdowns";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
@@ -35,17 +34,8 @@ import { shareWords } from "./health";
 import { type HoursNotCollected, hoursNotCollected } from "./incomplete-hours";
 import { brand, themeButton } from "./layout";
 import { chartResolution, notFoundFigures, offersHour, speedFigures } from "./measures";
+import { renderMovers } from "./movers-card";
 import { earlierName, renderSentence } from "./overview-sentence";
-import {
-  candidates,
-  compareSite,
-  estimateOf,
-  largestChanges,
-  markedChange,
-  partialOf,
-  SHOWN_CHANGES,
-  type SiteComparison,
-} from "./path-changes";
 import {
   type Direction,
   type RangeTarget,
@@ -62,13 +52,12 @@ import {
   type SeriesRow,
   type TrafficFigures,
 } from "./read-store";
-import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
+import { renderRowTrend, trendUnit } from "./row-trend";
 import {
   DEFAULT_GRAIN,
   DEFAULT_MEASURE,
   DEFAULT_TAB,
   type GrainName,
-  isPagePath,
   type MeasureName,
   type Query,
   type TabName,
@@ -670,135 +659,6 @@ export function rangeDates(range: ResolvedRange): SafeHtml {
   return html`${span(range)}<span class="against"> · against ${before}</span>`;
 }
 
-/** R156: the fewest page views, in either range, for a path to be listed among the largest changes. */
-const MIN_VIEWS = 50;
-const NO_PRECEDING_LINE = "There is no preceding range to compare page views with.";
-const NO_PATH_DATA_LINE = "There is no path data to compare for this range and the one before it.";
-const NO_BIG_CHANGE_LINE = "No page reached 50 page views in either range.";
-const NO_CHANGE_LINE = "No path's page views changed between the two ranges.";
-
-interface Changed {
-  readonly site: string;
-  readonly path: string;
-  readonly now: number;
-  readonly before: number;
-  readonly comparison: SiteComparison;
-}
-
-/** R168: the trend of a listed path, from its stored days of the list the change rests on; an hourly range draws its one day. */
-function pathTrend(
-  store: ReportingStore,
-  e: Changed,
-  range: ResolvedRange,
-  window: { readonly from: string; readonly to: string },
-): SafeHtml {
-  const unit: TrendUnit = trendUnit(range) === "hour" ? "day" : trendUnit(range);
-  const days = new Map(
-    store
-      .valueDays(e.site, e.comparison.source, e.path, window.from, window.to)
-      .map((d) => [d.day, d.n]),
-  );
-  const points: Point[] = [];
-  for (
-    let at = Date.parse(`${window.from}T00:00:00Z`);
-    at < Date.parse(`${window.to}T00:00:00Z`);
-    at += DAY_MS
-  ) {
-    const key = dayOf(new Date(at));
-    points.push({
-      key,
-      label: key,
-      value: days.get(key) ?? null,
-      estimate: false,
-      partial: false,
-      pending: false,
-    });
-  }
-  return renderRowTrend({ title: `${plain("pageViews")} per ${unit} for ${e.path}`, unit, points });
-}
-
-/**
- * R156, R72: the five paths, over all sites, whose page views changed most against the preceding
- * range, each one link to its site narrowed to the path with the range kept; or one line saying why
- * there are none. A site with no path data is left out without a note.
- */
-function renderPathChanges(
-  store: ReportingStore,
-  sites: readonly string[],
-  range: ResolvedRange,
-  now: Date,
-  query: OkQuery,
-): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const changesCard = (body: SafeHtml, endsWithRows: boolean) =>
-    card({
-      id: "path-changes",
-      title: plain("largestChanges"),
-      unit: "page views",
-      aside: "against the period before",
-      body,
-      endsWithRows,
-    });
-  const line = (text: string) => ({
-    markup: changesCard(
-      html`<p class="note">${text}</p>
-`,
-      false,
-    ),
-    estimate: false,
-  });
-  if (range.previous === null) return line(NO_PRECEDING_LINE);
-  const window = dayWindow(range, now);
-  const found: Changed[] = [];
-  for (const site of sites) {
-    const comparison = compareSite(store, site, range, PAGES_SPEC, window);
-    if (typeof comparison === "string") continue;
-    for (const c of candidates(store, site, comparison, PAGES_SPEC.limit)) {
-      found.push({ ...c, site, comparison });
-    }
-  }
-  if (found.length === 0) return line(NO_PATH_DATA_LINE);
-  // R156: a path needs MIN_VIEWS page views in the range or in the one before to be listed.
-  const shown = largestChanges(
-    found.filter((e) => e.now >= MIN_VIEWS || e.before >= MIN_VIEWS),
-    SHOWN_CHANGES,
-  );
-  if (shown.length === 0) {
-    return line(found.some((e) => e.now !== e.before) ? NO_BIG_CHANGE_LINE : NO_CHANGE_LINE);
-  }
-  const rows = shown.map((e) => {
-    const views = rowFigure({
-      cls: "c-views",
-      label: plain("pageViews"),
-      value: e.now,
-      estimate: e.comparison.sampledNow,
-      partial: partialOf(e.comparison),
-    });
-    const inner = html`<span class="c-path"><span class="trunc">${e.path}</span>
-<span class="c-site"><span class="visually-hidden">${plain("site")}: </span>${e.site}</span></span>
-<span class="c-series">${pathTrend(store, e, range, window)}</span>
-${views}
-<span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${markedChange(e.comparison, e.now, e.before, partialOf(e.comparison))}</span>
-`;
-    // A stored value no address can carry is shown as text, not linked (R52).
-    return isPagePath(e.path)
-      ? html`<li><a class="change-row" href="${tabHref(sitePath(e.site), query, DEFAULT_TAB, DEFAULT_MEASURE, query, e.path)}">
-${inner}</a></li>
-`
-      : html`<li><div class="change-row">
-${inner}</div></li>
-`;
-  });
-  return {
-    estimate: shown.some((e) => estimateOf(e.comparison)),
-    markup: changesCard(
-      html`<ul class="changes">
-${rows}</ul>
-`,
-      true,
-    ),
-  };
-}
-
 /** R154: visits or page views summed over all sites, with the change of the sums and the preceding sum. */
 function renderTotals(
   rows: readonly SiteRow[],
@@ -914,7 +774,25 @@ export function renderOverview(
   const built = sites.map((site) => siteRow(store, site, range, now, query));
   const rows = [...built].sort((a, b) => b.visits - a.visits || compareBytes(a.site, b.site));
   const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
-  const changes = rows.length === 0 ? null : renderPathChanges(store, sites, range, now, query);
+  // R267: each site's own change in page views is the one its totals state.
+  const siteChanges = new Map(
+    built.map((r) => {
+      const t = r.totals.t;
+      const value = pairedChange(
+        t.paired,
+        "pageViews",
+        t.current !== null,
+        t.previous !== null,
+      ).value;
+      return [r.site, typeof value === "number" ? value : null] as const;
+    }),
+  );
+  const changes =
+    rows.length === 0
+      ? null
+      : renderMovers(store, sites, range, now, siteChanges, (site, path) =>
+          tabHref(sitePath(site), query, DEFAULT_TAB, DEFAULT_MEASURE, query, path),
+        );
   const totals = rows.length === 0 ? null : renderTotals(rows, range);
   const estimate =
     rows.some((r) => r.estimate) || (changes?.estimate ?? false) || (totals?.estimate ?? false);

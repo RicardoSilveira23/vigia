@@ -442,10 +442,13 @@ describe("one look across cards", () => {
       // One part: the title opens the card, in the one head.
       expect(card).toMatch(/^<section[^>]*>\s*<div class="card-head"><h2>/);
     }
-    // The overview's two lists read alike: a title, then the unit inline, not as a sentence on the right.
+    // The overview's lists read alike: a title, then the unit inline, not as a sentence on the right.
     expect(body).toContain('<div class="card-head"><h2>Sites</h2></div>');
     expect(body).toContain(
-      '<h2>Pages that changed most <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
+      '<h2>Rising <span class="unit">page views</span></h2><p class="aside">beyond the site&#39;s own change</p>',
+    );
+    expect(body).toContain(
+      '<h2>Falling <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
     );
   });
 

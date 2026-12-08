@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS } from "../collection/window";
-import { largestChanges, pathChangeText } from "./path-changes";
+import { pathChangeText } from "./path-changes";
 import { seedBreakdown } from "./seed";
 import { formatNumber } from "./series";
 import {
@@ -53,8 +53,21 @@ async function overview(path = "/") {
   return { response, body: await response.text() };
 }
 
-function section(markup: string): string {
-  return /<section id="path-changes"[^>]*>[\s\S]*?<\/section>/.exec(markup)?.[0] ?? "";
+/** One site's page views per hour in each range of the default view: the site's own change. */
+function totals(site: string, before = 1, now = 1, from = "2023-11-17T00:00:00Z") {
+  const rows = hours(site, from, "2024-01-15T11:00:00Z");
+  const start = START.getTime();
+  fx.store.writeHourly(
+    rows.map((r) => ({
+      ...r,
+      pageViews: Date.parse(r.hour) < start ? before : now,
+    })),
+    undefined,
+  );
+}
+
+function section(markup: string, id: "rising" | "falling" = "rising"): string {
+  return new RegExp(`<section id="${id}"[^>]*>[\\s\\S]*?</section>`).exec(markup)?.[0] ?? "";
 }
 
 interface ChangeRow {
@@ -62,12 +75,13 @@ interface ChangeRow {
   readonly site: string;
   readonly views: string;
   readonly change: string;
+  readonly cls: string;
   readonly href: string | null;
 }
 
 function changeRows(markup: string): ChangeRow[] {
   return [
-    ...readMarks(markup).matchAll(/<li><(a|div) class="change-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g),
+    ...readMarks(markup).matchAll(/<li><(a|div) class="mover-row"([^>]*)>([\s\S]*?)<\/\1><\/li>/g),
   ].map((m) => {
     const text = (cls: string) =>
       (
@@ -83,6 +97,7 @@ function changeRows(markup: string): ChangeRow[] {
       site: text("c-site"),
       views: text("c-views"),
       change: text("c-change"),
+      cls: /<span class="c-change">[\s\S]*?<span class="chg ([^"]*)"/.exec(m[3] ?? "")?.[1] ?? "",
       href:
         /href="([^"]*)"/
           .exec(m[2] ?? "")?.[1]
@@ -97,8 +112,9 @@ function pageRows(markup: string): string[][] {
   return pageListRows(markup).map((r) => [r.path, r.views, r.change]);
 }
 
-describe("the pages that changed most", () => {
-  test("R156: the overview lists the five paths whose page views changed most, with page, site, figure and change, linking to the path view", async () => {
+describe("Rising and Falling", () => {
+  test("R267: Rising and Falling rank by page views times the change beyond the site's own, four rows at most, with page, site, figure and change, linking to the path view", async () => {
+    totals(SITE);
     seedBoth(
       SITE,
       [
@@ -107,7 +123,8 @@ describe("the pages that changed most", () => {
         { value: "/c", perDay: 5 },
         { value: "/d", perDay: 4 },
         { value: "/e", perDay: 2 },
-        { value: "/f", perDay: 1 },
+        { value: "/f", perDay: 20 },
+        { value: "/g", perDay: 40 },
         { value: "/flat", perDay: 5 },
       ],
       [
@@ -116,44 +133,74 @@ describe("the pages that changed most", () => {
         { value: "/c", perDay: 10 },
         { value: "/d", perDay: 6 },
         { value: "/e", perDay: 3 },
-        { value: "/f", perDay: 2 },
+        { value: "/f", perDay: 21 },
+        { value: "/g", perDay: 20 },
         { value: "/flat", perDay: 5 },
       ],
     );
     const { response, body } = await overview();
     expect(response.status).toBe(200);
-    // Largest absolute difference first. /e and /f both change by 28 page views a day apart from
-    // the figure: the tie goes to the larger page views, so /e is listed and /f is cut.
-    const rows = changeRows(section(body));
-    expect(rows.map((r) => r.path)).toEqual(["/b", "/a", "/c", "/d", "/e"]);
-    expect(rows[0]).toEqual({
-      path: "/b",
-      site: SITE,
+    // Scores: /a 168000, /c 28000, /d 8400, /e 4200, /f 2940 (cut at four); a page that did not change is not listed.
+    const rising = changeRows(section(body, "rising"));
+    expect(rising.map((r) => r.path)).toEqual(["/a", "/c", "/d", "/e"]);
+    expect(rising[0]).toEqual({
+      path: "/a",
+      site: `${SITE}, itself 0%`,
       views: formatNumber(30 * DAYS),
-      change: "↘ -50%",
-      href: `/site/${SITE}?page=%2Fb`,
+      change: "↗ +200%",
+      cls: "chg-pos",
+      href: `/site/${SITE}?page=%2Fa`,
     });
-    expect(rows[1]?.change).toBe("↗ +200%");
-    expect(section(body)).toContain(
-      '<h2>Pages that changed most <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
+    // Scores: /b -42000, /g -28000.
+    expect(changeRows(section(body, "falling")).map((r) => [r.path, r.change])).toEqual([
+      ["/b", "↘ -50%"],
+      ["/g", "↘ -50%"],
+    ]);
+    expect(section(body, "rising")).toContain(
+      '<h2>Rising <span class="unit">page views</span></h2><p class="aside">beyond the site&#39;s own change</p>',
     );
-    // Under the site rows.
+    expect(section(body, "falling")).toContain(
+      '<h2>Falling <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
+    );
+    // The old section is gone, and both cards sit under the site rows.
+    expect(body).not.toContain("path-changes");
+    expect(body).not.toContain("changed most");
     expect(body.indexOf('<section id="sites" class="card rows-end">')).toBeLessThan(
-      body.indexOf('<section id="path-changes"'),
+      body.indexOf('<section id="rising"'),
     );
   });
 
-  test("R156: a page with 49 page views in the range and the one before is left out, one with 50 is listed", async () => {
+  test("R267: a page that grows with its site is neither rising nor falling; one that grows less than its site falls", async () => {
+    // The site doubles.
+    totals(SITE, 1, 2);
+    seedBoth(
+      SITE,
+      [
+        { value: "/same", perDay: 10 },
+        { value: "/more", perDay: 10 },
+        { value: "/less", perDay: 10 },
+      ],
+      [
+        { value: "/same", perDay: 20 },
+        { value: "/more", perDay: 25 },
+        { value: "/less", perDay: 15 },
+      ],
+    );
+    const { body } = await overview();
+    const rising = changeRows(section(body, "rising"));
+    expect(rising.map((r) => [r.path, r.site, r.change])).toEqual([
+      ["/more", `${SITE}, itself +100%`, "↗ +150%"],
+    ]);
+    const falling = changeRows(section(body, "falling"));
+    expect(falling.map((r) => [r.path, r.change])).toEqual([["/less", "↗ +50%"]]);
+  });
+
+  test("R267: a page with 49 page views in the range is left out, one with 50 is listed", async () => {
+    totals(SITE);
+    totals(OTHER);
     const week = (from: Date) => new Date(from.getTime() + 7 * DAY_MS);
-    // /edge49 has 49 page views in the range and 14 before; /edge50 has 50 and 20.
-    seed(OTHER, "path", BEFORE, week(BEFORE), [
-      { value: "/edge49", perDay: 2 },
-      { value: "/anchor", perDay: 1 },
-    ]);
-    seed(OTHER, "path", START, week(START), [
-      { value: "/edge49", perDay: 7 },
-      { value: "/anchor", perDay: 1 },
-    ]);
+    seed(OTHER, "path", BEFORE, week(BEFORE), [{ value: "/edge49", perDay: 2 }]);
+    seed(OTHER, "path", START, week(START), [{ value: "/edge49", perDay: 7 }]);
     seed(SITE, "path", BEFORE, new Date(BEFORE.getTime() + 5 * DAY_MS), [
       { value: "/edge50", perDay: 4 },
     ]);
@@ -161,42 +208,119 @@ describe("the pages that changed most", () => {
       { value: "/edge50", perDay: 10 },
     ]);
     const rows = changeRows(section((await overview()).body));
-    expect(rows.map((r) => [r.path, r.site, r.views])).toEqual([
+    expect(rows.map((r) => [r.path, r.site.split(",")[0], r.views])).toEqual([
       ["/edge50", SITE, "50 (incomplete)"],
     ]);
   });
 
-  test("R156: when pages changed but none reached 50 page views, the section says so", async () => {
-    const week = (from: Date) => new Date(from.getTime() + 7 * DAY_MS);
-    seed(SITE, "path", BEFORE, week(BEFORE), [{ value: "/small", perDay: 2 }]);
-    seed(SITE, "path", START, week(START), [{ value: "/small", perDay: 3 }]);
-    const text = section((await overview()).body);
-    expect(text).toContain("No page reached 50 page views in either range.");
-    expect(text).not.toContain("changed between the two ranges");
-    expect(text).not.toContain("<li>");
+  test("R267: a page with no page views before the range has no change to rank", async () => {
+    totals(SITE);
+    seedBoth(SITE, [{ value: "/old", perDay: 5 }], [{ value: "/new", perDay: 30 }]);
+    const { body } = await overview();
+    expect(changeRows(section(body, "rising"))).toEqual([]);
+    expect(changeRows(section(body, "falling"))).toEqual([]);
   });
 
-  test("R156: a page with 50 page views before and fewer now is listed", async () => {
-    const end = (from: Date) => new Date(from.getTime() + 5 * DAY_MS);
-    seed(SITE, "path", BEFORE, end(BEFORE), [{ value: "/shrunk", perDay: 10 }]);
-    seed(SITE, "path", START, end(START), [{ value: "/shrunk", perDay: 1 }]);
-    const rows = changeRows(section((await overview()).body));
-    expect(rows.map((r) => [r.path, r.views, r.change])).toEqual([
-      ["/shrunk", "5 (incomplete)", "↘ -90%"],
-    ]);
-  });
-
-  test("R156: the list runs over all sites", async () => {
+  test("R267: the lists run over all sites, each page with its own site's change", async () => {
+    totals(SITE);
+    totals(OTHER, 1, 2);
     seedBoth(SITE, [{ value: "/one", perDay: 2 }], [{ value: "/one", perDay: 4 }]);
     seedBoth(OTHER, [{ value: "/two", perDay: 3 }], [{ value: "/two", perDay: 9 }]);
     const rows = changeRows(section((await overview()).body));
+    // /two: 252 page views, +200% against its site's +100%: 25200. /one: 112, +100% against 0: 11200.
     expect(rows.map((r) => [r.path, r.site, r.href])).toEqual([
-      ["/two", OTHER, `/site/${OTHER}?page=%2Ftwo`],
-      ["/one", SITE, `/site/${SITE}?page=%2Fone`],
+      ["/two", `${OTHER}, itself +100%`, `/site/${OTHER}?page=%2Ftwo`],
+      ["/one", `${SITE}, itself 0%`, `/site/${SITE}?page=%2Fone`],
     ]);
   });
 
-  test("R62: with no preceding range or no path data the section is one line", async () => {
+  test("R269: an empty list says that no page with 50 page views or more rose, or fell", async () => {
+    totals(SITE);
+    seedBoth(SITE, [{ value: "/a", perDay: 2 }], [{ value: "/a", perDay: 20 }]);
+    const risingOnly = await overview();
+    expect(section(risingOnly.body, "falling")).toContain(
+      '<p class="note">No page with 50 page views or more fell.</p>',
+    );
+    expect(section(risingOnly.body, "falling")).not.toContain("<li>");
+    fx.close();
+    fx = fixture();
+    totals(SITE);
+    seedBoth(SITE, [{ value: "/a", perDay: 20 }], [{ value: "/a", perDay: 2 }]);
+    const fallingOnly = await overview();
+    expect(section(fallingOnly.body, "rising")).toContain(
+      '<p class="note">No page with 50 page views or more rose.</p>',
+    );
+    expect(changeRows(section(fallingOnly.body, "falling")).map((r) => r.path)).toEqual(["/a"]);
+  });
+
+  test("R268: a row draws the preceding figure hollow and the current one filled on one log scale shared by the list, with both figures in its text alternative", async () => {
+    totals(SITE);
+    seedBoth(
+      SITE,
+      [
+        { value: "/a", perDay: 10 },
+        { value: "/e", perDay: 2 },
+      ],
+      [
+        { value: "/a", perDay: 30 },
+        { value: "/e", perDay: 3 },
+      ],
+    );
+    const { body } = await overview();
+    const part = section(body, "rising");
+    const dots = [
+      ...part.matchAll(/<svg class="dots"[^>]*aria-label="([^"]*)">([\s\S]*?)<\/svg>/g),
+    ];
+    expect(dots.map((d) => d[1])).toEqual([
+      "Page views: 280 before, 840 now",
+      "Page views: 56 before, 84 now",
+    ]);
+    expect(part).toContain('role="img"');
+    const x = (svg: string, cls: "was" | "is") =>
+      Number(new RegExp(`<circle class="${cls}" cx="([\\d.]+)"`).exec(svg)?.[1]);
+    // The smallest figure of the list (56) is at the left end, the largest (840) at the right end.
+    expect(x(dots[1]?.[2] ?? "", "was")).toBe(4);
+    expect(x(dots[0]?.[2] ?? "", "is")).toBe(116);
+    // Hollow is the preceding figure, left of the filled one.
+    expect(x(dots[0]?.[2] ?? "", "was")).toBeLessThan(x(dots[0]?.[2] ?? "", "is"));
+    expect(dots[0]?.[2]).toContain('<circle class="was"');
+    // 280 lies at log10(280/56) / log10(840/56) of the way.
+    const at = Math.log10(280 / 56) / Math.log10(840 / 56);
+    expect(x(dots[0]?.[2] ?? "", "was")).toBeCloseTo(4 + at * 112, 0);
+  });
+
+  test("R263: a row's change takes the positive or negative colour only beyond 5 points from its site's change, and keeps its arrow and sign", async () => {
+    totals(SITE);
+    seedBoth(
+      SITE,
+      [
+        { value: "/big", perDay: 10 },
+        { value: "/near", perDay: 25 },
+        { value: "/drop", perDay: 60 },
+        { value: "/shy", perDay: 25 },
+      ],
+      [
+        { value: "/big", perDay: 30 },
+        { value: "/near", perDay: 26 },
+        { value: "/drop", perDay: 30 },
+        { value: "/shy", perDay: 24 },
+      ],
+    );
+    const { body } = await overview();
+    expect(changeRows(section(body, "rising")).map((r) => [r.path, r.change, r.cls])).toEqual([
+      ["/big", "↗ +200%", "chg-pos"],
+      ["/near", "↗ +4%", "chg-flat"],
+    ]);
+    expect(changeRows(section(body, "falling")).map((r) => [r.path, r.change, r.cls])).toEqual([
+      ["/drop", "↘ -50%", "chg-neg"],
+      ["/shy", "↘ -4%", "chg-flat"],
+    ]);
+    // The totals keep R149: the sites' own change is coloured whatever it is next to.
+    expect(body).toContain('class="chg chg-flat"');
+  });
+
+  test("R62: with no preceding range or no path data the cards are one line each", async () => {
+    totals(SITE);
     seedBoth(SITE, [{ value: "/a", perDay: 1 }], [{ value: "/a", perDay: 5 }]);
     const all = section((await overview("/?range=all")).body);
     expect(all).toContain("no preceding range");
@@ -204,18 +328,21 @@ describe("the pages that changed most", () => {
     // The card's subtitle and the one line.
     expect(all.match(/<p[ >]/g)).toHaveLength(2);
     expect(all).not.toContain("<li>");
-    // A site with no stored path list: the section says so, and the overview still renders.
+    // A site with no stored path list: the cards say so, and the overview still renders.
     fx.close();
     fx = fixture();
     const none = await overview();
     expect(none.response.status).toBe(200);
-    const line = section(none.body);
-    expect(line).toContain("no path data");
-    expect(line.match(/<p[ >]/g)).toHaveLength(2);
-    expect(line).not.toContain("<li>");
+    for (const id of ["rising", "falling"] as const) {
+      const line = section(none.body, id);
+      expect(line).toContain("no path data");
+      expect(line.match(/<p[ >]/g)).toHaveLength(2);
+      expect(line).not.toContain("<li>");
+    }
   });
 
   test("R62: a path in only one of the two ranges counts as zero in the other", async () => {
+    totals(SITE);
     const crowd: Values = Array.from({ length: 60 }, (_, i) => ({
       value: `/c${String(i).padStart(2, "0")}`,
       perDay: 100 - i,
@@ -227,15 +354,15 @@ describe("the pages that changed most", () => {
       [{ value: "/gone", perDay: 500 }, { value: "/deep", perDay: 400 }, ...crowd],
       [{ value: "/fresh", perDay: 300 }, { value: "/deep", perDay: 1 }, ...crowd],
     );
-    const rows = changeRows(section((await overview()).body));
-    expect(rows.map((r) => [r.path, r.views, r.change])).toEqual([
-      ["/gone", "0", "↘ -100%"],
-      ["/deep", String(DAYS), "↘ -100%"],
-      ["/fresh", formatNumber(300 * DAYS), "new"],
-    ]);
+    const { body } = await overview();
+    // Neither /gone nor /deep reaches 50 page views in the range, and /fresh has none before.
+    expect(changeRows(section(body, "falling")).map((r) => r.path)).not.toContain("/gone");
+    expect(changeRows(section(body, "falling")).map((r) => r.path)).not.toContain("/deep");
+    expect(changeRows(section(body, "rising")).map((r) => r.path)).not.toContain("/fresh");
   });
 
   test("R62: the link keeps the range and its end day and drops the measure", async () => {
+    totals(SITE, 1, 1, "2023-07-01T00:00:00Z");
     seed(SITE, "path", new Date("2023-07-01T00:00:00Z"), new Date("2023-10-03T00:00:00Z"), [
       { value: "/a b", perDay: 10 },
     ]);
@@ -249,6 +376,7 @@ describe("the pages that changed most", () => {
   });
 
   test("R52: a path is shown as text, and one no address can carry is not linked", async () => {
+    totals(SITE);
     const scripty = `/<script>alert(1)</script>"'`;
     seedBoth(
       SITE,
@@ -275,6 +403,8 @@ describe("the pages that changed most", () => {
   });
 
   test("R41: a change that rests on a sampled or partial sum, on either side, carries the mark; beside a partial figure the word is said once, by the figure", async () => {
+    totals(SITE);
+    totals(OTHER);
     // Sampled only before the range: the figure of the range is exact, the change is an estimate.
     seed(SITE, "path", BEFORE, START, [{ value: "/a", perDay: 10 }], { sampled: true });
     seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
@@ -370,6 +500,7 @@ async function overviewChange(query: string): Promise<string | undefined> {
 
 describe("the days that are compared", () => {
   test("R62: a preceding range that is stored in part is compared over the days both ranges hold", async () => {
+    totals(SITE);
     // Only 12 of the 28 preceding days are stored: 2023-12-03 up to 2023-12-14.
     seed(SITE, "path", new Date("2023-12-03T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
     seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
@@ -390,6 +521,7 @@ describe("the days that are compared", () => {
   });
 
   test("R62: with no day complete in both ranges the path reads no earlier data and the site is left out", async () => {
+    totals(SITE);
     seed(SITE, "path", new Date("2023-12-15T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
     seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
     expect(await pagesChange("/a", `/site/${SITE}`)).toBe("no earlier data");
@@ -398,16 +530,18 @@ describe("the days that are compared", () => {
     expect(part.match(/<p[ >]/g)).toHaveLength(2);
   });
 
-  test("R165: a path the ranking list holds only before the range is no row of the Pages list, and is down 100% on the overview", async () => {
+  test("R165: a path the ranking list holds only before the range is no row of the Pages list, and has no page views to rank on the overview", async () => {
+    totals(SITE);
     seed(SITE, "browser_path", BEFORE, START, [{ value: "/x", perDay: 40 }]);
     seed(SITE, "browser_path", START, DUE, [{ value: "/y", perDay: 5 }]);
     seed(SITE, "path", BEFORE, DUE, [{ value: "/x", perDay: 3 }]);
     expect(await pagesChange("/x", `/site/${SITE}`)).toBeUndefined();
-    const rows = changeRows(section((await overview()).body));
-    expect(rows.find((r) => r.path === "/x")).toMatchObject({ views: "0", change: "↘ -100%" });
+    const { body } = await overview();
+    expect(changeRows(section(body, "falling")).find((r) => r.path === "/x")).toBeUndefined();
   });
 
   test("R62: the overview and the Pages list agree at 7 days, with an end day and on a custom range", async () => {
+    totals(SITE, 1, 1, "2023-10-01T00:00:00Z");
     seed(SITE, "path", new Date("2023-10-01T00:00:00Z"), new Date("2024-01-05T00:00:00Z"), [
       { value: "/a", perDay: 10 },
     ]);
@@ -432,31 +566,5 @@ describe("the change of a path as a plain function", () => {
     expect(pathChangeText(0, 5)).toBe("-100.0%");
     expect(pathChangeText(15, 5)).toBe("+200.0%");
     expect(pathChangeText(0, 0)).toBe("n/a");
-  });
-
-  test("R62: the order is the largest difference, then the larger figure, then site, then path", () => {
-    const e = (site: string, path: string, now: number, before: number) => ({
-      site,
-      path,
-      now,
-      before,
-    });
-    const ordered = largestChanges(
-      [
-        e("b.example.com", "/b", 10, 0),
-        e("a.example.com", "/b", 10, 0),
-        e("a.example.com", "/a", 10, 0),
-        e("a.example.com", "/big", 0, 40),
-        e("a.example.com", "/same", 7, 7),
-        e("a.example.com", "/up", 30, 0),
-      ],
-      4,
-    );
-    expect(ordered.map((r) => `${r.site} ${r.path}`)).toEqual([
-      "a.example.com /big",
-      "a.example.com /up",
-      "a.example.com /a",
-      "a.example.com /b",
-    ]);
   });
 });

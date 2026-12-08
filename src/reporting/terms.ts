@@ -428,9 +428,13 @@ export const TERMS = {
     explanation: "Visits and page views added up over every site Vigia watches.",
   },
   sites: { name: "Sites", explanation: "Every site Vigia watches, one row each." },
-  largestChanges: {
-    name: "Pages that changed most",
-    explanation: "The pages whose page views changed most against the period before.",
+  rising: {
+    name: "Rising",
+    explanation: "The pages whose page views grew more than their site's own page views did.",
+  },
+  falling: {
+    name: "Falling",
+    explanation: "The pages whose page views fell more than their site's own page views did.",
   },
   checks: {
     name: "Checks",

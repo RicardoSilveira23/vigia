@@ -231,11 +231,11 @@ describe("the likeness check", () => {
       { claim: ".bar.partial | dashes", checked: 0 },
       { claim: "html | scrollbar gutter", checked: 1 },
       // A floor is counted the same way: one that read no element is reported.
-      { claim: ".change-row | padding above", checked: 0 },
+      { claim: ".mover-row | padding above", checked: 0 },
       { claim: ".overview-header | height", checked: 0 },
       { claim: ".overview-header | height", checked: 3 },
     ];
-    expect(vacuousClaims(counts)).toEqual([".bar.partial | dashes", ".change-row | padding above"]);
+    expect(vacuousClaims(counts)).toEqual([".bar.partial | dashes", ".mover-row | padding above"]);
     expect(vacuousClaims(counts.slice(0, 2))).toEqual([]);
     expect(vacuousClaims([])).toEqual([]);
   });

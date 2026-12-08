@@ -119,7 +119,7 @@ async function readingsOnDrag(page: Page, drawing: string, readout: string): Pro
 
 /** The selectors of a list row, as the style sheet names them; a column head is not a row. */
 const ROW_SELECTOR =
-  ":is(.site-row, .change-row, .top-row, .page-row, .hl-row, .status .rows li):not(.col-head)";
+  ":is(.site-row, .mover-row, .top-row, .page-row, .hl-row, .status .rows li):not(.col-head)";
 
 /**
  * The computed style of the elements of every role on the page in view (R256), as records without

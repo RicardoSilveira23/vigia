@@ -138,7 +138,7 @@ describe("counts up to 9,999,999 keep their layout", () => {
   test("R171: the rows of a list share the list's tracks: the container holds the template, the rows are subgrids", () => {
     const CONTAINERS = [
       ".sites",
-      ".changes",
+      ".movers",
       ".card:has(> .top-row)",
       ".card:has(> .share-row)",
       ".card.pages",
@@ -146,7 +146,7 @@ describe("counts up to 9,999,999 keep their layout", () => {
       ".hl-rows:has(> .hl-wrow)",
     ];
     // The trend (96 by 20 px) and the rank (one or two digits) are fixed; every figure is content-sized.
-    const FIXED = new Set(["28px", "96px"]);
+    const FIXED = new Set(["28px", "80px", "96px", "120px"]);
     for (const container of CONTAINERS) {
       const templates = declared(container, "grid-template-columns");
       expect(templates.length).toBeGreaterThan(0);
@@ -166,13 +166,13 @@ describe("counts up to 9,999,999 keep their layout", () => {
     // Every level between the container and a figure is a subgrid on the container's lines.
     const ROWS = [
       ".site-row",
-      ".change-row",
+      ".mover-row",
       ".top-row",
       ".share-row",
       ".page-row",
       ".hl-row",
       ".sites > li",
-      ".changes > li",
+      ".movers > li",
       ".page-rows",
       ".page-rows > li",
     ];

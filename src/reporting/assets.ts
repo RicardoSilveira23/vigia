@@ -26,7 +26,7 @@ export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"
 `;
 
 /** The lists whose rows are subgrid lines of their card: one row rule for all of them. */
-const ROWS = ".site-row, .change-row, .top-row, .page-row, .hl-row";
+const ROWS = ".site-row, .mover-row, .top-row, .page-row, .hl-row";
 
 const SANS = `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 
@@ -263,9 +263,9 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 #banners details { margin-top: var(--sp-8); }
 #banners summary { display: flex; align-items: center; min-height: var(--target); padding: 0 var(--sp-16); border-radius: var(--radius-inner); cursor: pointer; }
 @media (hover: hover) { #banners summary:hover { background: var(--hover); } }
-.sites, .changes { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: var(--sp-12); margin: 0; padding: 0; list-style: none; }
+.sites { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: var(--sp-12); margin: 0; padding: 0; list-style: none; }
 /* R171: the rows of a list share its column tracks, so a figure that outgrows its floor moves the column in every row. */
-.sites > li, .changes > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
+.sites > li, .movers > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .sites > .site-head { display: none; }
 .num { white-space: nowrap; }
 /* R170, R171: a count is never broken; the figure columns below are auto tracks with a floor, so a long number widens its column and the name column, which can shrink, takes the loss. */
@@ -283,23 +283,32 @@ ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; ma
 /* One column-head row: 12/400 capitals in muted, one height; the rows under it carry the divider. */
 .col-head { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
 .col-head :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-regular); }
-@media (hover: hover) { a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover { background: var(--hover); } }
+@media (hover: hover) { a.site-row:hover, a.mover-row:hover, a.top-row:hover, a.page-row:hover { background: var(--hover); } }
 .site-row .c-name { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c-change { text-align: right; }
-.site-row .c-series, .change-row .c-series { display: none; }
+.site-row .c-series { display: none; }
 .prev { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); white-space: nowrap; }
 /* R148, R149: the one change part: arrow, sign and whole percentage; better is positive, worse negative, under 2% and words muted. */
 .chg { font-size: var(--text-meta); font-weight: var(--weight-strong); white-space: nowrap; }
 .chg-pos { color: var(--pos); }
 .chg-neg { color: var(--neg); }
 .chg-flat, .chg-word { color: var(--muted); }
-.change-row { padding-block: var(--sp-6); }
-.change-row .c-path { display: contents; }
-.change-row .c-path .trunc { grid-area: path; }
-.change-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); text-overflow: ellipsis; white-space: nowrap; }
-.change-row .c-views { grid-area: views; }
-.change-row .c-change { grid-area: delta; }
+/* R267, R268: a Rising or Falling row: path with its site and the site's change under it, the dots, page views, change; the dots keep their place below 700 px. */
+.movers { display: grid; grid-template-columns: minmax(0, 1fr) auto 80px; column-gap: var(--sp-12); margin: 0; padding: 0; list-style: none; }
+.mover-row { padding-block: var(--sp-8); grid-template-areas: "path views dots" "site delta ."; gap: var(--sp-2) var(--sp-12); }
+.mover-row .c-path { display: contents; }
+.mover-row .c-path .trunc { grid-area: path; }
+.mover-row .c-dots { grid-area: dots; align-self: center; min-width: 0; }
+svg.dots { display: block; width: 100%; height: auto; overflow: visible; }
+.dots .track { stroke: var(--row); stroke-width: 2; stroke-linecap: round; }
+.dots .join { stroke: var(--accent); stroke-width: 2; }
+.dots .was { fill: var(--card); stroke: var(--muted); stroke-width: 1.5; }
+.dots .is { fill: var(--accent); }
+.movers-pair { margin-top: var(--card-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+.mover-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); text-overflow: ellipsis; white-space: nowrap; }
+.mover-row .c-views { grid-area: views; }
+.mover-row .c-change { grid-area: delta; }
 /* R168, R169: a row's trend is bars, shown from 700 px and hidden below it. */
 svg.row-trend { display: block; width: 96px; height: 20px; }
 .row-trend .bars { fill: var(--bar); }
@@ -619,8 +628,6 @@ main:focus { outline: none; }
   nav[aria-label="Tabs"] a { flex: 1; padding: 0; }
   .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: var(--sp-14); }
   .site-header + main { padding-top: calc(var(--sp-14) + var(--target) + var(--sp-12)); }
-  .changes { grid-template-columns: minmax(0, 1fr) auto; }
-  .change-row { grid-template-areas: "path views" "site delta"; gap: var(--sp-2) var(--sp-12); padding-block: var(--sp-8); }
   /* R243: the right side of a head is context and goes; the All link, the busiest stretch and a chart's readout stay. */
   .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)) { display: none; }
   body > footer { flex-direction: column; gap: var(--sp-6); }
@@ -669,12 +676,13 @@ main:focus { outline: none; }
   .look-title::after { content: ""; }
   .look-site::after { content: ": "; }
   .look-title { margin-right: 0; }
-  .sites, .changes { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
+  .sites { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
+  .movers { grid-template-columns: minmax(0, 1fr) 120px minmax(64px, auto) minmax(64px, auto); }
   .sites > .site-head { display: grid; align-items: center; gap: var(--sp-12); }
-  .site-row .c-series, .change-row .c-series { display: block; }
-  .change-row { grid-template-areas: none; gap: var(--sp-12); padding-block: var(--sp-6); }
-  .change-row .c-path { display: flex; flex-direction: column; min-width: 0; }
-  .change-row .c-path .trunc, .change-row .c-site, .change-row .c-views, .change-row .c-change { grid-area: auto; }
+  .site-row .c-series { display: block; }
+  .mover-row { grid-template-areas: none; gap: var(--sp-12); padding-block: var(--sp-6); }
+  .mover-row .c-path { display: flex; flex-direction: column; min-width: 0; }
+  .mover-row .c-path .trunc, .mover-row .c-site, .mover-row .c-dots, .mover-row .c-views, .mover-row .c-change { grid-area: auto; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-header { padding-top: var(--sp-8); }
   /* A header without the range control (status, error pages) keeps the overview's height: the control, 42 px, with its padding and line. */
@@ -706,7 +714,7 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .card.pages > :not(.page-cap):not(.page-rows) { grid-column: 1 / -1; }
 .page-rows { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
 .page-rows > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
-.page-rows > li[hidden], .sites > li[hidden], .changes > li[hidden] { display: none; }
+.page-rows > li[hidden], .sites > li[hidden] { display: none; }
 .page-row .c-series, .page-row .c-share { display: none; }
 .page-row .c-rank { color: var(--muted); font-size: var(--text-meta); }
 .page-row .c-share { color: var(--muted); font-size: var(--text-meta); text-align: right; }
@@ -723,7 +731,7 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .chev { flex: none; margin-left: var(--sp-8); fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
 .more-toggle:checked ~ .more-row .chev { rotate: 180deg; }
 .pages.filtering .more-row { display: none; }
-a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible { outline-offset: -2px; }
+a.site-row:focus-visible, a.mover-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible { outline-offset: -2px; }
 .no-match { margin: 0; padding: var(--sp-12) 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
 /* R121, R122: one page: its figures and 240 px daily bars; a bar is drawn larger than seen, its stroke in the card colour showing as the 4 px gap and the corners. */
