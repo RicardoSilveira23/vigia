@@ -450,6 +450,17 @@ ${READ_RULES}
 .mark-incomplete path { fill: var(--muted); }
 .t-change { font-size: var(--text-meta); font-weight: var(--weight-strong); }
 .t-prev { color: var(--muted); font-size: var(--text-meta); }
+/* R264: the opening sentence of the overview, under the dates; its link is part of the sentence and keeps a 44 px hit area through its padding. R266: the Today so far card is one line of label, figure, change and the usual figure. */
+.title:has(.sentence) { flex: 1 1 60%; min-width: 0; }
+p.sentence { max-width: 46rem; margin: var(--sp-16) 0 0; color: var(--text); font-size: var(--text-title); line-height: 1.5; }
+.sentence strong, .sentence a { font-weight: var(--weight-strong); }
+.sentence a { display: inline-block; min-height: 0; padding-block: calc((var(--target) - 1lh) / 2); margin-block: calc((var(--target) - 1lh) / -2); }
+.card.today { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-12); }
+.today-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-12); max-width: none; margin: 0; }
+.card.today .t-label { margin: 0; }
+.card.today .t-figure { font-size: var(--text-figure); }
+.card.today .today-note { margin: 0; }
+@media (max-width: 699px) { .card.today { flex-direction: column; align-items: flex-start; } .today-line .t-prev { flex-basis: 100%; } }
 .t-series { grid-row: 5; align-self: end; }
 /* R157 to R160: the Traffic card: four measures in a row over one chart; the picked measure is full strength with a bar under it. */
 .chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
