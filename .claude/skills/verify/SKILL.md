@@ -47,12 +47,29 @@ else answers on that one.
 It runs until it is stopped. Open each changed page at 393 px and 1280 px, in light and dark
 where the change touches colour. Say in the report which pages were looked at and at which sizes.
 
+A resized desktop browser still sends mouse events, so it cannot show how a page behaves under a
+finger. For that:
+
+```
+VIGIA_BROWSER=<path of a local Chromium> bun run touch
+```
+
+It serves the seeded preview in-process and drives a phone-sized headless browser with real touch
+events: no stuck hover after a tap, charts that follow a sliding finger, no focus ring after a tap,
+menus that close on a tap outside. A few seconds; one line per check. Run it for any change to
+markup, styles or the client script. Pass the browser path on the command line, never in a file.
+
+Then use the changed page at 393 px, not only look at it: tap each control you changed, open and
+close its menus, slide along its charts, go back. Name in the report what was used and what was
+only looked at.
+
 A normal stop (Ctrl+C, SIGTERM) removes the store. A forced kill leaves it, and the next start
 removes it.
 
 ## Limits
 
-The preview shows made-up figures: it proves how a page looks, not that a figure is right.
+The preview shows made-up figures: it proves how a page looks, not that a figure is right; a chart
+that leaves most of its height empty above the data is still a bug.
 Figures are checked by the tests against the seed. A page that was not looked at is named as
 such in the report.
 

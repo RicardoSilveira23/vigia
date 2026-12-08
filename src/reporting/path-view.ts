@@ -305,7 +305,7 @@ ${title}
   const end = points.length > 1 ? points[points.length - 1] : undefined;
   const tick = (p: Point | undefined): SafeHtml | null =>
     p === undefined ? null : p.key.length === 10 ? timeDayShort(p.key) : timeAs(p.key, p.label);
-  const top = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)));
+  const top = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)), { whole: true });
   const estimate = sum.sampled || points.some((p) => p.estimate);
   const markup = html`<section id="traffic">
 ${back}

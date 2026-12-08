@@ -603,3 +603,39 @@ describe("the reading beside a bucket", () => {
     expect(second?.attributes.display).toBe("none");
   });
 });
+
+describe("touch screens", () => {
+  test("R237: the bars of one path follow a finger that goes down or slides across them", () => {
+    expect(SCRIPT).toContain('svg.addEventListener("pointerdown", follow)');
+    expect(SCRIPT).toContain('svg.addEventListener("pointermove", follow)');
+    expect(SCRIPT).toContain('svg.querySelectorAll(".hit")');
+    expect(SCRIPT).toContain("getBoundingClientRect()");
+    expect(CSS).toContain("svg.day-bars { touch-action: pan-y; }");
+    // Mouse leave, the arrow keys and Escape stay.
+    expect(SCRIPT).toContain('if (event.pointerType === "mouse") restore();');
+    expect(SCRIPT).toContain('event.key === "ArrowRight"');
+  });
+
+  test("R239: a navigation moves focus to the same link only after the keyboard, and main never shows a ring", () => {
+    expect(SCRIPT).toContain(
+      'document.addEventListener("keydown", () => { lastInput = "keyboard"; }, true);',
+    );
+    expect(SCRIPT).toContain(
+      'document.addEventListener("pointerdown", () => { lastInput = "pointer"; }, true);',
+    );
+    expect(SCRIPT).toContain('const was = lastInput === "keyboard" && document.activeElement');
+    // A click says itself: detail 0 is the keyboard or assistive technology; any tap or click has a count.
+    expect(SCRIPT).toContain('lastInput = event.detail === 0 ? "keyboard" : "pointer";');
+    expect(CSS).toContain("main:focus { outline: none; }");
+  });
+
+  test("R240: the range menu closes on a tap outside it and on Escape, which returns focus to its summary", () => {
+    expect(SCRIPT).toContain("details.range-menu[open]");
+    expect(SCRIPT).toContain('document.addEventListener("pointerdown", closeMenus);');
+    expect(SCRIPT).toContain('document.addEventListener("click", closeMenus);');
+    expect(SCRIPT).toContain("menu.open = false;");
+    expect(SCRIPT).toMatch(
+      /event\.key !== "Escape"[\s\S]*?menu\.open = false;[\s\S]*?summary\.focus\(\)/,
+    );
+  });
+});

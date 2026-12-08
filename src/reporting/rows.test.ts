@@ -7,7 +7,7 @@ import { DARK, LIGHT } from "./tokens";
 /** Every line of the style sheet that is a rule starting with `selector`, joined. */
 function rule(selector: string): string {
   const found = CSS.split(String.fromCharCode(10))
-    .map((line) => line.trim())
+    .map((line) => line.trim().replace(/^@media \(hover: hover\) \{ (.*) \}$/, "$1"))
     .filter((line) => line.startsWith(`${selector} {`));
   expect(found.length).toBeGreaterThan(0);
   return found.join(String.fromCharCode(10));

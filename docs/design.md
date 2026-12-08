@@ -280,7 +280,7 @@ column and header, its notices are banners like the overview's, and the folded k
 - `grid` lines at each quarter, a `line2` baseline, no frame. Labels at 12 px: on the value axis
   one on every grid line, from zero to the top; on the bucket axis the first, middle and last
   bucket. Labels sit outside the scaled drawing, so the plot scales with the card and the labels
-  do not. The value axis is four equal steps of 1, 2, 2.5 or 5 times a power of ten, the fewest
+  do not. The value axis is four equal steps of 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, the fewest
   that reach the largest drawn value, so every line reads as a round figure (3,482 against 0,
   1,000, 2,000, 3,000 and 4,000). Every
   chart has its value labels, the Traffic and page charts included (R232); a value is written

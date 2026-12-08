@@ -14,7 +14,7 @@ import {
   renderStackedChart,
   renderTable,
 } from "./chart";
-import type { Point } from "./series";
+import { formatNumber, type Point } from "./series";
 import { exact } from "./traffic";
 
 const point = (label: string, value: number | null, estimate = false): Point => ({
@@ -216,7 +216,7 @@ describe("line chart", () => {
     const xs = [...vertices(pathOf(svg, "now")), ...vertices(pathOf(svg, "then"))].map((v) => v[0]);
     expect(Math.max(...xs)).toBeLessThanOrEqual(632);
     expect(vertices(pathOf(svg, "then"))).toHaveLength(2);
-    expect(svg).toContain("<span>10</span>");
+    expect(svg).toContain("<span>12</span>");
     expect(lineItems([full("a", 1)], [full("a", null), full("b", 3)]).map((i) => i.label)).toEqual([
       "This period",
     ]);
@@ -343,18 +343,20 @@ describe("labels, axis and unfinished bucket", () => {
     expect(labels).not.toContain("style=");
   });
 
-  test("R103 (amended): the value axis is four steps of 1, 2, 2.5 or 5 times a power of ten, with a label on every grid line", () => {
+  test("R236: the value axis is four steps of 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, with a label on every grid line", () => {
     expect(axisTop(349)).toBe(400);
     expect(axisTop(3482)).toBe(4000);
-    expect(axisTop(5034)).toBe(8000);
+    expect(axisTop(5034)).toBe(6000);
+    expect(axisTop(1020)).toBe(1200);
+    expect(axisTop(5900)).toBe(6000);
     for (const [largest, top] of [
-      [500, 800],
+      [500, 600],
       [1, 1],
       [2, 2],
-      [2.2, 4],
+      [2.2, 2.4],
       [10, 10],
-      [11, 20],
-      [0.3, 0.4],
+      [11, 12],
+      [0.3, 0.32],
       [0.07, 0.08],
       [0, 4],
       [-4, 4],
@@ -380,12 +382,12 @@ describe("labels, axis and unfinished bucket", () => {
       ...(/<g class="grid">([\s\S]*?)<\/g>/.exec(markup)?.[1] ?? "").matchAll(/y1="([\d.]+)"/g),
     ];
     expect(lines.map((m) => Number(m[1]))).toEqual([138, 92, 46, 0]);
-    // Nothing drawn still has an axis from zero; a quarter of 1 is not cut to 0.
+    // Nothing drawn still has an axis from zero; a count is never a fraction, so 1 gets whole steps.
     expect(chart([point("a", 0)])).toContain(
       "<span>4</span><span>3</span><span>2</span><span>1</span><span>0</span>",
     );
     expect(chart([point("a", 1)])).toContain(
-      "<span>1</span><span>0.75</span><span>0.5</span><span>0.25</span><span>0</span>",
+      "<span>4</span><span>3</span><span>2</span><span>1</span><span>0</span>",
     );
   });
 
@@ -523,6 +525,40 @@ describe("the Traffic chart", () => {
     expect(svg).not.toMatch(/\sstyle=|<script/);
   });
 
+  test("R236: an axis of counts has whole-number steps", () => {
+    expect(axisTop(3, { whole: true })).toBe(4);
+    expect(axisTop(5, { whole: true })).toBe(8);
+    expect(axisTop(1020, { whole: true })).toBe(1200);
+    expect(axisTop(3)).toBe(3.2);
+    for (let largest = 1; largest <= 50; largest++) {
+      const top = axisTop(largest, { whole: true });
+      expect(top).toBeGreaterThanOrEqual(largest);
+      for (const k of [1, 2, 3, 4]) expect(Number.isInteger((top * k) / 4)).toBe(true);
+    }
+    expect(axisTop(0.05, { whole: true })).toBe(4);
+  });
+
+  test("R236: the Traffic chart of visits or page views writes whole labels on whole steps for a small peak", () => {
+    const labels = (peak: number) => {
+      const svg = renderMeasureChart({
+        title: "t",
+        description: "d",
+        current: [full("a", 1), full("b", peak)],
+        previous: null,
+        format: (p) => String(p.value),
+        axis: formatNumber,
+        open: -1,
+      }).toString();
+      return [
+        ...(/<div class="y-axis">(.*?)<\/div>/s.exec(svg)?.[1] ?? "").matchAll(
+          /<span>([^<]*)<\/span>/g,
+        ),
+      ].map((m) => m[1]);
+    };
+    expect(labels(3)).toEqual(["4", "3", "2", "1", "0"]);
+    expect(labels(5)).toEqual(["8", "6", "4", "2", "0"]);
+  });
+
   test("R232: a measure that is not a count writes its axis values exactly, however small", () => {
     expect(exact(1.25)).toBe("1.25");
     expect(exact(0.0025)).toBe("0.0025");
@@ -537,7 +573,7 @@ describe("the Traffic chart", () => {
       open: -1,
     }).toString();
     expect(svg).toContain(
-      '<div class="y-axis"><span>4 s</span><span>3 s</span><span>2 s</span><span>1 s</span><span>0</span></div>',
+      '<div class="y-axis"><span>2.4 s</span><span>1.8 s</span><span>1.2 s</span><span>0.6 s</span><span>0</span></div>',
     );
     const small = renderMeasureChart({
       title: "t",

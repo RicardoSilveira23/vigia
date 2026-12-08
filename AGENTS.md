@@ -12,6 +12,7 @@ hourly and serves a private server-rendered dashboard.
 - `bun run perf` - seeds five years for two sites in a large temporary store, serves it with the reporting side only and times every page (exits 1 when a page at 30 or 90 days, or a page without a range, is above 300 ms at p95); needs no token and removes the store afterwards.
 - `bun run snapshot <dir>` - crawls the seeded preview in-process and writes every view, in three theme variants, with a `manifest.json` written last; exits 1 on a bad status or past the file limits (R183 to R190); with `VIGIA_DEMO_HOST` the pages get the demo's link preview (R228 to R230).
 - `bun scripts/social-card.ts [out.png]` - redraws the link preview image (`src/demo/social-card.png`) from the seeded overview, served in-process; `VIGIA_BROWSER` names a local Chromium browser.
+- `bun run touch` - drives the seeded preview in a touch-emulating headless Chromium (`VIGIA_BROWSER` names it; exits 2 when unset) and prints one PASS or FAIL line per touch behaviour (R237 to R240); exits 1 on a FAIL, takes a few seconds.
 - `bun run explain <text>... | -` - looks up the error codes (`V` and three digits) in its arguments, or in standard input for `-`, in the catalogue (`src/errors/catalogue.ts`); needs no settings, store or network.
 - `bun run start` - run the program (needs `VIGIA_CONFIG`, `VIGIA_DATA` and a token variable).
 

@@ -579,3 +579,21 @@ describe("states on served pages", () => {
     }
   });
 });
+
+describe("touch screens", () => {
+  test("R238: every :hover rule sits inside an @media (hover: hover) block", () => {
+    const lines = CSS.split("\n");
+    const found = lines.filter((line) => line.includes(":hover"));
+    expect(found.length).toBeGreaterThan(0);
+    let depth = 0;
+    let hover = -1;
+    for (const line of lines) {
+      if (/^@media \(hover: hover\) \{/.test(line) && hover < 0) hover = depth;
+      if (line.includes(":hover")) expect(hover).toBeGreaterThanOrEqual(0);
+      for (const c of line) depth += c === "{" ? 1 : c === "}" ? -1 : 0;
+      if (hover >= 0 && depth <= hover) hover = -1;
+    }
+    // Rules that decide each other by order keep it.
+    expect(CSS.indexOf(".tile:hover {")).toBeLessThan(CSS.indexOf("div.tile:hover {"));
+  });
+});
