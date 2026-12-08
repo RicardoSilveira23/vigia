@@ -878,7 +878,7 @@ ${cells}</ul>
 }
 
 /** R266: the card of today's visits so far, against the usual figure when there is one. */
-function renderToday(figures: TodaySoFar | null): SafeHtml {
+function renderToday(figures: TodaySoFar | null, now: Date): SafeHtml {
   const body =
     figures === null
       ? html`<p class="today-note">No hour of today has ended yet.</p>
@@ -890,7 +890,7 @@ function renderToday(figures: TodaySoFar | null): SafeHtml {
         }${
           figures.usual === null
             ? null
-            : html`<span class="t-prev">usually ${formatNumber(figures.usual)} by ${hourLabel(figures.hour)}</span>`
+            : html`<span class="t-prev">usually ${formatNumber(figures.usual)} by <time datetime="${`${now.toISOString().slice(0, 10)}T${String(figures.hour).padStart(2, "0")}:00Z`}">${hourLabel(figures.hour)}</time></span>`
         }</p>
 `;
   // The frame shows the label as plain muted text, not as a card head, so this is not a titled card (R243, R256).
@@ -936,7 +936,7 @@ export function renderOverview(
     ),
     needing,
   });
-  const today = rows.length === 0 ? null : renderToday(readTodaySoFar(store, sites, now));
+  const today = rows.length === 0 ? null : renderToday(readTodaySoFar(store, sites, now), now);
   const incomplete = incompleteNote(
     html`${totals?.markup ?? null}${rows.map((r) => r.markup)}${changes?.markup ?? null}`,
     hoursNotCollected(store, sites, range, now),
