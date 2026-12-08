@@ -96,7 +96,9 @@ export type QueryParameter =
   | "measure"
   | "grain"
   | "page"
-  | "order";
+  | "order"
+  | "more"
+  | "filter";
 
 /** R165: the Pages list is ordered by page views unless the address says `order=changed`. */
 export type PageOrder = "changed";
@@ -123,6 +125,10 @@ export type Query =
       readonly page: string | undefined;
       /** R165: the order of the Pages list; undefined is most viewed first. */
       readonly order?: PageOrder | undefined;
+      /** R287: `more=1` asks for every row of the Pages list, not the first ten. */
+      readonly more?: boolean | undefined;
+      /** R287: the text the Pages list is narrowed to, trimmed; undefined when the address has none. */
+      readonly filter?: string | undefined;
     }
   | { readonly ok: false; readonly parameter: QueryParameter };
 
@@ -169,7 +175,7 @@ function isRange(value: string): value is RangeName {
 
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
- * duplicates, then `range`, `from`, `to`, `end`, `tab`, `page`, `order`. Other parameters are ignored. An unknown
+ * duplicates, then `range`, `from`, `to`, `end`, `tab`, `page`, `order`, `more`, `filter`. Other parameters are ignored. An unknown
  * `measure` or `grain` is not an error: it reads as the default, visits and per day.
  * `end` must be before the current UTC day, which `now` says; without `now` only its form is checked.
  */
@@ -184,6 +190,8 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
     "grain",
     "page",
     "order",
+    "more",
+    "filter",
   ] as const) {
     if (params.getAll(name).length > 1) return { ok: false, parameter: name };
   }
@@ -216,11 +224,34 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
   if (order !== undefined && (order !== "changed" || tab !== "pages")) {
     return { ok: false, parameter: "order" };
   }
-  return { ...dates, end, tab, measure, grain, page, order };
+  // R287: the rest of the Pages list, and the text that narrows it; both belong to that tab.
+  const more = params.get("more") ?? undefined;
+  if (more !== undefined && (more !== "1" || tab !== "pages")) {
+    return { ok: false, parameter: "more" };
+  }
+  const typed = params.get("filter") ?? undefined;
+  if (typed !== undefined && (typed.length > MAX_PAGE_LENGTH || tab !== "pages")) {
+    return { ok: false, parameter: "filter" };
+  }
+  const filter = typed === undefined || typed.trim() === "" ? undefined : typed.trim();
+  return {
+    ...dates,
+    end,
+    tab,
+    measure,
+    grain,
+    page,
+    order,
+    more: more === undefined ? undefined : true,
+    filter,
+  };
 }
 
 type RangeQuery =
-  | Omit<Extract<Query, { ok: true }>, "end" | "tab" | "measure" | "grain" | "page" | "order">
+  | Omit<
+      Extract<Query, { ok: true }>,
+      "end" | "tab" | "measure" | "grain" | "page" | "order" | "more" | "filter"
+    >
   | { readonly ok: false; readonly parameter: QueryParameter };
 
 function parseRange(params: URLSearchParams): RangeQuery {

@@ -114,7 +114,8 @@ describe("Pages, referrers and countries", () => {
       perDay: 100 - i,
     }));
     seed("path", values, { otherPerDay: 7 });
-    const { body } = await get();
+    // R287: every row comes with more=1.
+    const { body } = await getTabs(fx.handler(), `/site/${SITE}?more=1`, ["pages"]);
     const list = pageListRows(body);
     expect(list).toHaveLength(55);
     expect(list[0]).toMatchObject({ path: "/p00", views: total(100) });
@@ -469,7 +470,7 @@ describe("ranked lists", () => {
     expect(card((await get()).body, "referrers")).toContain("Show 1 more<");
   });
 
-  test("R107: the Pages list shows ten rows and the rest behind a control naming their count", async () => {
+  test("R107 (amended by R287): the Pages list sends ten rows and a link naming the count of the rest", async () => {
     const values = Array.from({ length: 50 }, (_, i) => ({
       value: `/p${String(i).padStart(2, "0")}`,
       perDay: 100 - i,
@@ -478,13 +479,18 @@ describe("ranked lists", () => {
     seed("browser_path", values);
     const { body } = await get();
     const pages = section(body, "pages");
-    const [shown = "", rest = ""] = pages.split('<ol class="page-rows page-rest">');
-    expect(rest).not.toBe("");
-    expect(pageListRows(`${shown}</section>`)).toHaveLength(10);
-    expect(pageListRows(`<section id="pages">${rest}`)).toHaveLength(40);
-    // The control names the count and opens the rest without script; it also says how to close it.
-    expect(rest).toContain(
-      '<label class="more-row" for="more-pages"><span class="when-closed">Show 40 more pages</span><span class="when-open">Show fewer</span><svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></label>',
+    expect(pageListRows(pages)).toHaveLength(10);
+    // The link names the count and asks for the rest without script; the page it asks for links back.
+    expect(pages).toContain(
+      '<a class="more-row" href="/site/example.com?tab=pages&amp;more=1#pages">Show 40 more pages<svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></a>',
+    );
+    const open = section(
+      (await getTabs(fx.handler(), `/site/${SITE}?more=1`, ["pages"])).body,
+      "pages",
+    );
+    expect(pageListRows(open)).toHaveLength(50);
+    expect(open).toContain(
+      '<a class="more-row open" href="/site/example.com?tab=pages#pages">Show fewer<',
     );
     expect(pages).toContain('<div class="card pages rows-end" data-pages>');
     expect(pages).not.toMatch(/tablebox|scroll|<table/);
@@ -495,7 +501,7 @@ describe("ranked lists", () => {
     seed("path", values.slice(0, 10));
     seed("browser_path", values.slice(0, 10));
     const small = section((await get()).body, "pages");
-    expect(small).not.toContain("more-toggle");
+    expect(small).not.toContain("more-row");
     expect(pageListRows(small)).toHaveLength(10);
     fx.close();
     fx = fixture();

@@ -204,24 +204,29 @@ describe("the readout, the filter and the range script", () => {
     expect(stacked).toBe(0);
   });
 
-  test("R86 (amended by R165): a list of more than 10 pages has its rest in a disclosure the filter opens, and a shorter one has none", async () => {
+  test("R86 (amended by R165, R287): a list of more than 10 pages links to its rest and has the filter form, and a shorter one has no link", async () => {
     seedAll(FILTER_ROWS + 1);
     const long = await body();
     expect(count(long, /<div class="card pages rows-end" data-pages>/g)).toBe(1);
-    expect(count(long, /<input type="checkbox" id="more-pages"/g)).toBe(1);
+    expect(count(long, /<a class="more-row" href="[^"]*more=1#pages">/g)).toBe(1);
+    expect(count(long, /<form class="field" role="search" method="get"[^>]*data-filter>/g)).toBe(1);
     fx.close();
     fx = fixture();
     seedAll(FILTER_ROWS);
     const short = await body();
     expect(short).toContain("data-pages>");
-    expect(short).not.toContain("more-toggle");
+    expect(short).not.toContain("more-row");
   });
 
-  test("R87: without the script the site switcher has its button, no field is served and the served lines and tables are in the page", async () => {
+  test("R87 (amended by R287): without the script the site switcher has its button, the only field served is the Pages filter, a form the server answers, and the served lines and tables are in the page", async () => {
     seedAll(FILTER_ROWS + 1);
     const markup = await body();
     expect(markup).toContain('<button type="submit">Show</button>');
-    expect(markup).not.toMatch(/<input[^>]*type="search"|class="filter|No row matches/);
+    expect(count(markup, /<input[^>]*type="search"/g)).toBe(1);
+    expect(markup).toMatch(
+      /<form class="field" role="search" method="get" action="\/site\/[^"]+" data-filter>/,
+    );
+    expect(markup).not.toMatch(/class="filter|No row matches/);
     expect(markup).not.toMatch(/<(?:tr|button|input)[^>]* hidden/);
     // R165: the Pages tab is a list of links now, so each readout has its table and no more.
     expect(count(markup, /<table>/g)).toBeGreaterThanOrEqual(

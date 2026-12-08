@@ -165,7 +165,7 @@ describe("the Pages list", () => {
     expect(body).toContain("v5h-2.43z");
   });
 
-  test("R165: ten rows are shown, then a control that names how many more there are and opens them without script", async () => {
+  test("R287: the list sends its first ten rows and a link that asks for the rest, which come with more=1 and a link back", async () => {
     seedPages(
       Array.from({ length: 25 }, (_, i) => ({
         path: `/p${String(i).padStart(2, "0")}`,
@@ -176,34 +176,115 @@ describe("the Pages list", () => {
     const body = await pages();
     expect(SHOWN_PAGES).toBe(10);
     expect(scripts(body)).toBe(1);
-    expect(list(body)).not.toMatch(/<(?:input|button)[^>]* hidden/);
-    const [before = "", after = ""] = list(body).split('<ol class="page-rows page-rest">');
-    expect(pageListRows(`${before}</section>`)).toHaveLength(10);
-    expect(pageListRows(`<section id="pages">${after}`)).toHaveLength(15);
-    expect(after).toContain(
-      '<label class="more-row" for="more-pages"><span class="when-closed">Show 15 more pages</span><span class="when-open">Show fewer</span><svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></label>',
+    expect(list(body)).not.toMatch(/<(?:input|button)[^>]* hidden|more-toggle/);
+    expect(paths(body)).toEqual(Array.from({ length: 10 }, (_, i) => `/p0${i}`));
+    // A link, so it works without script; the page it asks for keeps the range and the order.
+    expect(list(body)).toContain(
+      '<a class="more-row" href="/site/example.com?tab=pages&amp;more=1#pages">Show 15 more pages<svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></a>',
     );
-    expect(after.indexOf('<label class="more-row"')).toBeGreaterThan(after.indexOf("</ol>"));
-    // Every page is in the document, so the list is whole without script.
-    expect(paths(body)).toHaveLength(25);
+    const more = await fx
+      .handler()(request(`/site/${SITE}?tab=pages&more=1`))
+      .text();
+    expect(paths(more)).toHaveLength(25);
+    expect(list(more)).toContain(
+      '<a class="more-row open" href="/site/example.com?tab=pages#pages">Show fewer<svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></a>',
+    );
+    const changed = await fx
+      .handler()(request(`/site/${SITE}?range=90d&tab=pages&order=changed`))
+      .text();
+    expect(list(changed)).toContain(
+      'href="/site/example.com?range=90d&amp;tab=pages&amp;order=changed&amp;more=1#pages"',
+    );
+  });
+
+  test("R287: at every range the list sends ten rows and names the rest", async () => {
+    // "all" starts at the site's first stored hour.
+    seedTraffic(fx.store, { sites: [SITE], from: BEFORE, to: new Date("2024-01-15T12:00:00Z") });
+    seedPages(Array.from({ length: 25 }, (_, i) => ({ path: `/p${i}`, now: 100 - i, before: 50 })));
+    for (const range of ["7d", "30d", "90d", "12m", "all"]) {
+      const body = await fx
+        .handler()(request(`/site/${SITE}?range=${range}&tab=pages`))
+        .text();
+      expect([range, paths(body).length]).toEqual([range, 10]);
+      expect(list(body)).toContain(">Show 15 more pages<");
+      const more = await fx
+        .handler()(request(`/site/${SITE}?range=${range}&tab=pages&more=1`))
+        .text();
+      expect([range, paths(more).length]).toEqual([range, 25]);
+    }
   });
 
   test("R165: ten pages or fewer have no control, and one page more says page, not pages", async () => {
     seedPages(Array.from({ length: 10 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
-    expect(list(await pages())).not.toContain("more-toggle");
+    expect(list(await pages())).not.toContain("more-row");
     fx.close();
     fx = fixture();
     seedPages(Array.from({ length: 11 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
     expect(list(await pages())).toContain("Show 1 more page<");
   });
 
-  test("R165: the filter is made by the script; without it no field is served and the whole list opens", async () => {
-    seedPages(Array.from({ length: 12 }, (_, i) => ({ path: `/p${i}`, now: 10 + i, before: 5 })));
-    const body = await pages();
-    expect(list(body)).not.toMatch(/type="search"|Filter pages/);
-    // Each row names its path in a cell the script reads; a line for no match is served hidden.
-    expect(body.match(/<span class="c-path share-name">/g)).toHaveLength(12);
+  test("R287: the filter is a form the server answers with every page of the range that holds the text, past the first ten and in any case", async () => {
+    seedPages(
+      Array.from({ length: 25 }, (_, i) => ({
+        path: `/p${String(i).padStart(2, "0")}`,
+        now: 100 - i,
+        before: 5,
+      })),
+    );
+    const body = await pages("?order=changed");
+    // The form works without script: GET to the site page, the tab and order as fields, the text named.
+    const form = /<form class="field" role="search"[\s\S]*?<\/form>/.exec(list(body))?.[0] ?? "";
+    expect(form).toContain('method="get" action="/site/example.com" data-filter>');
+    expect(form).toContain('<input type="hidden" name="tab" value="pages">');
+    expect(form).toContain('<input type="hidden" name="order" value="changed">');
+    // The field takes no more than the server accepts, so a long paste is cut, not refused.
+    expect(form).toContain(
+      '<label class="visually-hidden" for="page-filter">Filter pages</label><input type="search" id="page-filter" name="filter" placeholder="Filter pages" autocomplete="off" maxlength="1024" value="">',
+    );
     expect(body).toContain('<p class="no-match" role="status" hidden>No page matches</p>');
+    const filtered = async (query: string) =>
+      fx
+        .handler()(request(`/site/${SITE}?tab=pages&${query}`))
+        .text();
+    // /p24 is the last row, past the ten sent without a filter.
+    const last = await filtered("filter=P24");
+    expect(paths(last)).toEqual(["/p24"]);
+    expect(list(last)).toContain('value="P24">');
+    expect(list(last)).not.toContain("more-row");
+    // Every match is sent, even past ten, and no Show more row.
+    const many = await filtered("filter=%2Fp1");
+    expect(paths(many)).toEqual(Array.from({ length: 10 }, (_, i) => `/p1${i}`));
+    const all = await filtered("filter=p");
+    expect(paths(all)).toHaveLength(25);
+    expect(list(all)).not.toContain("more-row");
+    // No match: no row, and the line says so without script.
+    const none = await filtered("filter=nothing+here");
+    expect(paths(none)).toEqual([]);
+    expect(none).toContain('<p class="no-match" role="status">No page matches</p>');
+    // An empty or blank text is no filter.
+    expect(paths(await filtered("filter=+"))).toHaveLength(10);
+    // The order and range links keep the text.
+    expect(list(last)).toContain(
+      'href="/site/example.com?tab=pages&amp;order=changed&amp;filter=P24"',
+    );
+  });
+
+  test("R287: more and filter belong to the Pages tab; another value, a repeat or a text too long is a bad parameter", () => {
+    const q = (query: string) => parseQuery(new URLSearchParams(query));
+    expect(q("tab=pages&more=1")).toMatchObject({ ok: true, more: true });
+    expect(q("tab=pages&filter=%20Blog%20")).toMatchObject({ ok: true, filter: "Blog" });
+    expect(q("tab=pages&filter=")).toMatchObject({ ok: true, filter: undefined });
+    for (const [query, parameter] of [
+      ["tab=pages&more=0", "more"],
+      ["more=1", "more"],
+      ["tab=pages&more=1&more=1", "more"],
+      ["filter=a", "filter"],
+      ["tab=health&filter=a", "filter"],
+      ["tab=pages&filter=a&filter=b", "filter"],
+      [`tab=pages&filter=${"a".repeat(1025)}`, "filter"],
+    ] as const) {
+      expect(q(query)).toEqual({ ok: false, parameter });
+    }
   });
 
   test("R165: most changed ranks by the size of the change among pages in both ranges, the others last, and the rank in the CSV stays the views rank", async () => {
@@ -294,7 +375,7 @@ describe("the Pages list", () => {
       perDay: 300 - i,
     }));
     seed(START, DUE, values);
-    const body = await pages();
+    const body = await pages("?more=1");
     const rows = pageListRows(body);
     expect(rows).toHaveLength(200);
     expect(rows[199]?.path).toBe("/p199");

@@ -54,6 +54,8 @@ export interface GapReport {
 export interface ReportingStore {
   /** When the latest successful run of the dataset ended, or null when there is none. */
   lastSuccessfulRun(dataset: string): string | null;
+  /** R286: the id of the newest run log line of any dataset and outcome, or null when there is none. */
+  lastRunId(): number | null;
   runSummary(dataset: string): RunSummary;
   /** The run log lines that ended at or after `since` (ISO), oldest first, the newest `MAX_RUN_ROWS` at most. */
   runsSince(since: string): RunEntry[];
@@ -778,6 +780,11 @@ export function openReadStore(dataDir: string): ReportingStore {
         )
         .get(dataset) as { ended_at: string } | null;
       return row === null ? null : row.ended_at;
+    },
+
+    lastRunId() {
+      const row = db.query("SELECT MAX(id) AS v FROM run_log").get() as { v: number | null };
+      return row.v;
     },
 
     runSummary(dataset) {

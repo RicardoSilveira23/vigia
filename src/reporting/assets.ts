@@ -801,16 +801,15 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .marks { display: block; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); white-space: nowrap; }
 .page-cap > span { white-space: nowrap; }
 .page-cap .c-views, .page-cap .c-change { text-align: right; }
-.page-rest { display: none; }
-.more-toggle:checked ~ .page-rest { display: grid; }
 .more-row { display: flex; color: var(--muted); cursor: pointer; }
 @media (hover: hover) { .more-row:hover { background: var(--hover); } }
 .more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent); outline-offset: -2px; }
 .more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
 .more-toggle:checked ~ .more-row .when-open { display: inline; }
 .chev { flex: none; margin-left: var(--sp-8); fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
-.more-toggle:checked ~ .more-row .chev { rotate: 180deg; }
-.pages.filtering .more-row { display: none; }
+.more-toggle:checked ~ .more-row .chev, .more-row.open .chev { rotate: 180deg; }
+a.more-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+form.field { margin: 0; }
 a.site-row:focus-visible, a.mover-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible { outline-offset: -2px; }
 .no-match { margin: 0; padding: var(--sp-12) 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
@@ -916,7 +915,7 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   .measure-chart path.soft, .line-chart path.area { animation: fade 400ms ease-out backwards; }
   .bar, rect.pv-bar, .row-trend .bars, .row-trend .last, .row-trend .cut { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
   .share-bar > div, .share-name i { transform-origin: left; animation: grow-x 240ms ease-out backwards; }
-  details[open] > :not(summary), .more-toggle:checked ~ .page-rest { animation: rise 160ms ease-out; }
+  details[open] > :not(summary) { animation: rise 160ms ease-out; }
   .reading { animation: fade 120ms ease-out; }
   .presets a, .segmented a, .grains a { transition: background-color 120ms ease-out; }
   nav[aria-label="Tabs"] a { transition: background-color 120ms ease-out; }
@@ -1034,50 +1033,18 @@ const setup = () => {
     });
   }
 
-  for (const card of document.querySelectorAll("[data-pages]")) {
-    const tools = card.closest("section").querySelector(".page-tools");
-    const more = card.querySelector(".more-toggle");
-    const none = card.querySelector(".no-match");
-    if (!tools) continue;
-    /* The field is made here: without the script the full list opens and no field is served. */
-    const field = document.createElement("label");
-    field.className = "field";
-    /* The drawing namespace is read from a trend the server drew, so no address is written here. */
-    const sample = card.querySelector("svg");
-    const svgNS = sample ? sample.namespaceURI : null;
-    const make = (tag, attributes) => {
-      const node = document.createElementNS(svgNS, tag);
-      for (const key in attributes) node.setAttribute(key, attributes[key]);
-      return node;
-    };
-    const icon = make("svg", { viewBox: "0 0 14 14", width: "14", height: "14", "aria-hidden": "true", focusable: "false" });
-    const drawing = make("g", { fill: "none", stroke: "currentColor", "stroke-width": "1.4" });
-    drawing.append(make("circle", { cx: "6", cy: "6", r: "4.2" }), make("path", { d: "M9.2 9.2 12.5 12.5" }));
-    icon.append(drawing);
-    if (svgNS) field.append(icon);
-    const name = document.createElement("span");
-    name.className = "visually-hidden";
-    name.textContent = "Filter pages";
-    const input = document.createElement("input");
-    input.type = "search";
-    input.placeholder = "Filter pages";
-    input.autocomplete = "off";
-    field.append(name, input);
-    tools.prepend(field);
-    const rows = Array.from(card.querySelectorAll("li")).filter((item) => item.querySelector(".c-path"));
-    let wasOpen = more ? more.checked : false;
+  /* R287: the filter is a form the server answers. Here it is sent as the text is typed; the
+     navigation below puts the answer's list in place of this one. The list is busy until then. */
+  for (const form of document.querySelectorAll("form[data-filter]")) {
+    const input = form.querySelector('input[type="search"]');
+    const section = form.closest("section");
+    if (!input || !section || typeof form.requestSubmit !== "function") continue;
+    let timer = 0;
     input.addEventListener("input", () => {
-      const typed = input.value.trim().toLowerCase();
-      if (more && typed !== "" && !card.classList.contains("filtering")) wasOpen = more.checked;
-      card.classList.toggle("filtering", typed !== "");
-      if (more) more.checked = typed !== "" || wasOpen;
-      let shown = 0;
-      for (const item of rows) {
-        const match = typed === "" || text(item.querySelector(".c-path")).toLowerCase().includes(typed);
-        item.hidden = !match;
-        if (match) shown++;
-      }
-      if (none) none.hidden = shown > 0;
+      const card = section.querySelector("[data-pages]");
+      if (card) card.setAttribute("aria-busy", "true");
+      clearTimeout(timer);
+      timer = setTimeout(() => form.requestSubmit(), 120);
     });
   }
 
@@ -1222,7 +1189,8 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
   /* The tab and the page a view belongs to: a change within them keeps the reader's place. */
   const view = (url) => url.pathname + " " + (url.searchParams.get("tab") || "") + " " + (url.searchParams.get("page") || "");
   const ours = (url) => url.origin === location.origin && !url.pathname.startsWith("/assets/") && !url.searchParams.has("format");
-  const go = async (url, push, y) => {
+  /* A part (R287, the filter's list) puts only that element of the answer in place and keeps the reader's place and focus. */
+  const go = async (url, push, y, part) => {
     if (pending) pending.abort();
     const control = new AbortController();
     pending = control;
@@ -1244,6 +1212,14 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     const page = new DOMParser().parseFromString(await response.text(), "text/html");
     if (pending !== null) return;
     const landed = new URL(response.url || url.href);
+    const fresh = part && page.querySelector(part);
+    const old = part && document.querySelector(part);
+    if (fresh && old) {
+      history.replaceState(history.state, "", landed.pathname + landed.search);
+      old.replaceWith(document.adoptNode(fresh));
+      document.body.removeAttribute("aria-busy");
+      return;
+    }
     const keep = view(landed) === view(new URL(location.href));
     const place = scrollY;
     if (push) {
@@ -1286,9 +1262,13 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     if (event.defaultPrevented || (form.method || "get").toLowerCase() !== "get") return;
     const url = new URL(form.action || location.href);
     if (!ours(url)) return;
-    url.search = new URLSearchParams(event.submitter ? new FormData(form, event.submitter) : new FormData(form)).toString();
+    const params = new URLSearchParams(event.submitter ? new FormData(form, event.submitter) : new FormData(form));
+    const filter = form.hasAttribute("data-filter");
+    if (filter && (params.get("filter") || "").trim() === "") params.delete("filter");
+    url.search = params.toString();
     event.preventDefault();
-    go(url, true);
+    if (filter) go(url, false, undefined, "[data-pages]");
+    else go(url, true);
   });
   addEventListener("popstate", (event) => go(new URL(location.href), false, event.state && event.state.y));
 }

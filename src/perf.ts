@@ -1,7 +1,10 @@
 // R46: `bun run perf`. Seeds five years for two sites in a temporary directory, serves them with
 // the real reporting side only (never the collector) and times every page. Exits 1 when a page at
-// 30 or 90 days, or a page without a range, is above 300 ms at p95 in CI or with `--gate`
-// (VIGIA_PERF_GATE=1); elsewhere it reports and exits 0. Longer ranges are timed only.
+// any range (R288) is above 300 ms at p95 in CI or with `--gate` (VIGIA_PERF_GATE=1); elsewhere it
+// reports and exits 0. The pages are kept as the program keeps them (R286), so the samples after the
+// first are served from memory; the first request of each page, which renders it, is shown as "first ms".
+// Pages at 30 and 90 days and without a range are also timed rendered, with no page kept, and held to
+// the same budget (R46), so a slower render still fails the run.
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,15 +12,16 @@ import { DATASETS } from "./collection";
 import { dayIso, openStore, type Store } from "./collection/store";
 import { DAY_MS, HOUR_MS } from "./collection/window";
 import {
-  BUDGETED_RANGES,
   exitCode,
   type Measured,
   overBudget,
   P95_BUDGET_MS,
   percentile,
+  RENDER_RANGES,
+  renderOverBudget,
   shouldGate,
 } from "./perf-stats";
-import { createHandler, openReadStore, startServer } from "./reporting";
+import { createHandler, createPageCache, openReadStore, startServer } from "./reporting";
 import {
   seedBreakdown,
   seedRules,
@@ -230,6 +234,7 @@ async function main(): Promise<number> {
   process.once("SIGINT", interrupted);
   process.once("SIGTERM", interrupted);
   let server: ReturnType<typeof startServer> | undefined;
+  let rendering: ReturnType<typeof startServer> | undefined;
   let reading: ReturnType<typeof openReadStore> | undefined;
   try {
     const now = new Date();
@@ -253,29 +258,41 @@ async function main(): Promise<number> {
     console.log(`seeded ${YEARS} years for ${SITES.length} sites in ${seconds} s`);
 
     reading = openReadStore(dir);
-    server = startServer({
-      address: "127.0.0.1",
-      port: 0,
-      log: () => {},
-      handler: createHandler({
-        sites: SITES,
-        allowedHosts: [HOST],
-        datasets: DATASETS.map((dataset) => dataset.name),
-        watchedScopes: watched.map((w) => `${w.site} ${w.path}`),
-        watchedPaths: watched,
-        store: reading,
-        clock: {
-          now: () => new Date(),
-          sleep: () => Promise.resolve(),
-          after: () => () => {},
-        },
+    const readStore = reading;
+    // One server keeps pages as the program does (R286); the other renders every request, so a
+    // slower render still shows at the ranges R46 gates.
+    const serve = (keep: boolean) =>
+      startServer({
+        address: "127.0.0.1",
+        port: 0,
         log: () => {},
-      }),
-    });
+        handler: createHandler({
+          sites: SITES,
+          allowedHosts: [HOST],
+          datasets: DATASETS.map((dataset) => dataset.name),
+          watchedScopes: watched.map((w) => `${w.site} ${w.path}`),
+          watchedPaths: watched,
+          store: readStore,
+          clock: {
+            now: () => new Date(),
+            sleep: () => Promise.resolve(),
+            after: () => () => {},
+          },
+          log: () => {},
+          ...(keep ? { pages: createPageCache() } : {}),
+        }),
+      });
+    server = serve(true);
+    rendering = serve(false);
     const base = `http://127.0.0.1:${server.port}`;
-    const results: Measured[] = [];
+    const renderBase = `http://127.0.0.1:${rendering.port}`;
+    const results: (Measured & { readonly first: number })[] = [];
     for (const page of plan()) {
-      for (let i = 0; i < WARMUPS; i++) await timeOne(base, page.path);
+      let first = Number.NaN;
+      for (let i = 0; i < WARMUPS; i++) {
+        const one = await timeOne(base, page.path);
+        if (i === 0) first = one.ms;
+      }
       const samples: number[] = [];
       let bytes = 0;
       for (let i = 0; i < REQUESTS; i++) {
@@ -283,12 +300,47 @@ async function main(): Promise<number> {
         samples.push(one.ms);
         bytes = one.bytes;
       }
-      results.push({ route: page.route, range: page.range, samples, bytes });
+      results.push({ route: page.route, range: page.range, samples, bytes, first });
+    }
+    const rendered: Measured[] = [];
+    for (const page of plan().filter((p) => RENDER_RANGES.includes(p.range))) {
+      for (let i = 0; i < WARMUPS; i++) await timeOne(renderBase, page.path);
+      const samples: number[] = [];
+      let bytes = 0;
+      for (let i = 0; i < REQUESTS; i++) {
+        const one = await timeOne(renderBase, page.path);
+        samples.push(one.ms);
+        bytes = one.bytes;
+      }
+      rendered.push({ route: page.route, range: page.range, samples, bytes });
     }
 
-    const widths = [38, 5, 8, 8, 8, 9];
-    console.log(row(["route", "range", "p50 ms", "p95 ms", "max ms", "bytes"], widths));
+    const widths = [38, 5, 8, 8, 8, 9, 9];
+    console.log(row(["route", "range", "p50 ms", "p95 ms", "max ms", "first ms", "bytes"], widths));
     for (const r of results) {
+      console.log(
+        row(
+          [
+            r.route,
+            r.range,
+            percentile(r.samples, 50).toFixed(1),
+            percentile(r.samples, 95).toFixed(1),
+            Math.max(...r.samples).toFixed(1),
+            r.first.toFixed(1),
+            String(r.bytes),
+          ],
+          widths,
+        ),
+      );
+    }
+    console.log(
+      `limit ${P95_BUDGET_MS} ms at p95 at every range (R288); first ms is the request that rendered the page, before it was kept (R286)`,
+    );
+    console.log("");
+    console.log("rendered, no page kept (R46)");
+    const renderWidths = [38, 5, 8, 8, 8, 9];
+    console.log(row(["route", "range", "p50 ms", "p95 ms", "max ms", "bytes"], renderWidths));
+    for (const r of rendered) {
       console.log(
         row(
           [
@@ -299,17 +351,20 @@ async function main(): Promise<number> {
             Math.max(...r.samples).toFixed(1),
             String(r.bytes),
           ],
-          widths,
+          renderWidths,
         ),
       );
     }
     console.log(
-      `limit ${P95_BUDGET_MS} ms at p95 for ranges ${BUDGETED_RANGES.filter((r) => r !== "-").join(", ")} and pages without a range; the others are timed only`,
+      `limit ${P95_BUDGET_MS} ms at p95 for rendered pages at ${RENDER_RANGES.filter((r) => r !== "-").join(", ")} and pages without a range`,
     );
-    const failed = overBudget(results);
+    const failed = [
+      ...overBudget(results).map((r) => ({ ...r, how: "kept" })),
+      ...renderOverBudget(rendered).map((r) => ({ ...r, how: "rendered" })),
+    ];
     const gate = shouldGate(process.env, process.argv.slice(2));
     for (const r of failed) {
-      const line = `over ${P95_BUDGET_MS} ms at p95: ${r.route} (${r.range})`;
+      const line = `over ${P95_BUDGET_MS} ms at p95: ${r.route} (${r.range}, ${r.how})`;
       if (gate) console.error(line);
       else console.log(line);
     }
@@ -322,6 +377,7 @@ async function main(): Promise<number> {
   } finally {
     try {
       await server?.stop();
+      await rendering?.stop();
     } finally {
       try {
         reading?.close();
