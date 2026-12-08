@@ -1,12 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  BUDGETED_RANGES,
-  exitCode,
-  overBudget,
-  P95_BUDGET_MS,
-  percentile,
-  shouldGate,
-} from "./perf-stats";
+import { exitCode, overBudget, P95_BUDGET_MS, percentile, shouldGate } from "./perf-stats";
 import { compareBytes } from "./reporting/read-store";
 
 describe("perf harness", () => {
@@ -30,15 +23,11 @@ describe("perf harness", () => {
     expect(overBudget([page("/empty", [])]).length).toBe(1);
   });
 
-  test("R46: only 30 and 90 days and pages without a range are held to the budget", () => {
+  test("R288: every range the run measures is held to the budget, 12 months and all included", () => {
     const slow = Array.from({ length: 50 }, () => 900);
     const at = (range: string) => ({ route: "/site/example.com", range, samples: slow, bytes: 1 });
-    expect(BUDGETED_RANGES).toEqual(["30d", "90d", "-"]);
-    expect(overBudget(["30d", "90d", "-", "12m", "all"].map(at)).map((r) => r.range)).toEqual([
-      "30d",
-      "90d",
-      "-",
-    ]);
+    const ranges = ["7d", "30d", "90d", "-", "12m", "all"];
+    expect(overBudget(ranges.map(at)).map((r) => r.range)).toEqual(ranges);
   });
 
   test("R46: the budget gates in CI, with --gate or with VIGIA_PERF_GATE=1, and only reports elsewhere", () => {

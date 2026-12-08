@@ -17,7 +17,7 @@ import { DATASETS } from "./collection";
 import { openStore } from "./collection/store";
 import { errorLine } from "./errors/catalogue";
 import { PREVIEW_DAYS, PREVIEW_SITES, PREVIEW_WATCHED, seedPreview } from "./preview-seed";
-import { createHandler, openReadStore, startServer } from "./reporting";
+import { createHandler, createPageCache, openReadStore, startServer } from "./reporting";
 
 const ADDRESS = "127.0.0.1";
 const DEFAULT_PORT = 4173;
@@ -191,6 +191,7 @@ export async function startPreview(options: {
         after: () => () => {},
       },
       log: (line) => console.error(line),
+      pages: createPageCache(),
     });
     try {
       server = startServer({

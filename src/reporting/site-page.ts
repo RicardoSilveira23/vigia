@@ -132,10 +132,18 @@ function renderTab(
       const pagesHref = (order: PageOrder | undefined) => {
         return tabHref(sitePath(site), { ...query, order }, "pages");
       };
-      return renderPagesTab(store, site, range, now, query.order, {
+      // R287: the filter form carries the range and the order; the typed text is its own field.
+      const unfiltered = tabHref(sitePath(site), { ...query, filter: undefined }, "pages");
+      const fields = [...new URLSearchParams(unfiltered.split("?")[1] ?? "")].map(
+        ([name, value]) => [name, value] as const,
+      );
+      const ask = { order: query.order, more: query.more === true, filter: query.filter };
+      return renderPagesTab(store, site, range, now, ask, {
         // R32, R72: the path view of the site with the range kept; a path goes with no measure.
         path: (path) => tabHref(sitePath(site), query, "traffic", DEFAULT_MEASURE, query, path),
         order: pagesHref,
+        more: (open) => (open ? `${unfiltered}&more=1#pages` : `${unfiltered}#pages`),
+        form: { action: sitePath(site), fields },
       });
     }
     case "health":

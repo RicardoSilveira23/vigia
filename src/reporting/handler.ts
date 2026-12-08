@@ -1,11 +1,13 @@
 import type { Clock } from "../collection/clock";
 import { hourlyTotals } from "../collection/hourly";
+import { floorHour } from "../collection/window";
 import { type ErrorCode, errorLine } from "../errors/catalogue";
 import { CSS, MARK, SCRIPT } from "./assets";
 import { formatCsv } from "./csv";
 import { formatTime, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { ROOT_OPEN, renderPage, type Theme } from "./layout";
+import { type PageCache, stringBytes } from "./page-cache";
 import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
 import { SECURITY_HEADERS } from "./security-headers";
@@ -31,10 +33,15 @@ export interface HandlerDeps {
   readonly clock: Clock;
   /** R219: receives the one coded line of a 500; it names neither the request nor the exception. */
   readonly log: (line: string) => void;
+  /** R286: where rendered pages are kept until the next run; none keeps nothing. */
+  readonly pages?: PageCache<CachedPage>;
 }
 
 /** R48: the last successful hourly run must have ended less than this long ago. */
 export const HEALTH_MAX_AGE_MS = 3 * 3_600_000;
+
+/** R286: a page as kept: a 200 that sets nothing, before the reader's theme is put in. */
+export type CachedPage = Page;
 
 interface Page {
   readonly status: number;
@@ -236,6 +243,33 @@ function withTheme(page: Page, theme: Theme | null): Page {
   return { ...page, body: page.body.replace(ROOT_OPEN, `<html lang="en" class="${theme}">`) };
 }
 
+/**
+ * R286: what a kept page rests on: the newest run log line and the current UTC hour. Every page
+ * reads the clock to the hour at most (ranges, due hours and days, "today so far"), so a page
+ * rendered in the same generation is the same page.
+ */
+function generationOf(deps: HandlerDeps): string {
+  return `${deps.store.lastRunId() ?? "none"} ${floorHour(deps.clock.now()).toISOString()}`;
+}
+
+/**
+ * R286: the overview and the site pages, kept by path and query until the generation changes. Only a
+ * 200 that sets no cookie and moves nowhere is kept; an error or a redirect is rendered each time.
+ */
+function remembered(deps: HandlerDeps, url: URL, render: () => Page): Page {
+  const cache = deps.pages;
+  if (cache === undefined) return render();
+  const key = `${url.pathname}${url.search}`;
+  const before = generationOf(deps);
+  const kept = cache.get(before, key);
+  if (kept !== null) return kept;
+  const page = render();
+  const keep = page.status === 200 && page.location === undefined && page.setCookie === undefined;
+  // A page rendered across a new run or hour is served once but not kept.
+  if (keep && generationOf(deps) === before) cache.set(before, key, page, stringBytes(page.body));
+  return page;
+}
+
 function health(deps: HandlerDeps): Page {
   const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
   const age = last === null ? Number.NaN : deps.clock.now().getTime() - Date.parse(last);
@@ -265,9 +299,9 @@ function route(deps: HandlerDeps, request: Request): Page {
   const found = matchRoute(url.pathname);
   switch (found.kind) {
     case "overview":
-      return overview(deps, url);
+      return remembered(deps, url, () => overview(deps, url));
     case "site":
-      return sitePage(deps, found.host, url);
+      return remembered(deps, url, () => sitePage(deps, found.host, url));
     case "status":
       return {
         status: 200,

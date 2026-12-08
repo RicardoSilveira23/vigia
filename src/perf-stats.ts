@@ -3,9 +3,6 @@
 /** R46: the budget for the 95th percentile of a page. */
 export const P95_BUDGET_MS = 300;
 
-/** R46: the ranges held to the budget; "-" is a page without a range. Longer ranges are timed only. */
-export const BUDGETED_RANGES: readonly string[] = ["30d", "90d", "-"];
-
 /**
  * R46: whether the budget gates the exit code. It does in CI (`CI` set to `true` or `1`) and when asked for with
  * `--gate` or `VIGIA_PERF_GATE=1`; elsewhere the run only reports, as timings on a busy machine
@@ -41,11 +38,9 @@ export interface Measured {
 }
 
 /**
- * The measurements at a budgeted range whose 95th percentile is above the budget; a sample
- * without figures also fails.
+ * R288 (widens R46): the measurements whose 95th percentile is above the budget, at every range the
+ * run measures; a sample without figures also fails.
  */
 export function overBudget(results: readonly Measured[], budgetMs = P95_BUDGET_MS): Measured[] {
-  return results.filter(
-    (r) => BUDGETED_RANGES.includes(r.range) && !(percentile(r.samples, 95) <= budgetMs),
-  );
+  return results.filter((r) => !(percentile(r.samples, 95) <= budgetMs));
 }

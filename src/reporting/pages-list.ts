@@ -1,5 +1,5 @@
-// The Pages tab (R278, R107): every page ranked, 10 rows and a control for the rest, a filter and a
-// choice of order. Rank and share are not columns: the share is the bar behind the name (R278) and both stay in the CSV. Only reads.
+// The Pages tab (R278, R107): every page ranked, 10 rows and a link to the rest (R287), a filter the
+// server answers and a choice of order. Rank and share are not columns: the share is the bar behind the name (R278) and both stay in the CSV. Only reads.
 
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
@@ -108,6 +108,43 @@ export interface PagesLinks {
   readonly path: (path: string) => string;
   /** The Pages tab in an order, the range kept. */
   readonly order: (order: PageOrder | undefined) => string;
+  /** R287: the Pages tab with every row (true) or the first ten (false), order and range kept. */
+  readonly more: (open: boolean) => string;
+  /** R287: where the filter form goes, and the parameters it carries besides the typed text. */
+  readonly form: {
+    readonly action: string;
+    readonly fields: readonly (readonly [string, string])[];
+  };
+}
+
+/** R287: what the address asks of the list: its order, every row or the first ten, and a text that narrows it. */
+export interface PagesAsk {
+  readonly order: PageOrder | undefined;
+  readonly more: boolean;
+  readonly filter: string | undefined;
+}
+
+/** R287: the rows whose path holds the text, in any case; every row without a text. */
+export function matching<T extends { readonly path: string }>(
+  rows: readonly T[],
+  filter: string | undefined,
+): readonly T[] {
+  if (filter === undefined) return rows;
+  const needle = filter.toLowerCase();
+  return rows.filter((r) => r.path.toLowerCase().includes(needle));
+}
+
+const SEARCH_ICON = html`<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="6" cy="6" r="4.2"/><path d="M9.2 9.2 12.5 12.5"/></g></svg>`;
+
+/** R287: the filter, a form the server answers; the script sends it as the text is typed. */
+function filterForm(filter: string | undefined, links: PagesLinks): SafeHtml {
+  return html`<form class="field" role="search" method="get" action="${links.form.action}" data-filter>
+${links.form.fields.map(
+  ([name, value]) => html`<input type="hidden" name="${name}" value="${value}">
+`,
+)}${SEARCH_ICON}<label class="visually-hidden" for="page-filter">Filter pages</label><input type="search" id="page-filter" name="filter" placeholder="Filter pages" autocomplete="off" value="${filter ?? ""}">
+</form>
+`;
 }
 
 interface Row {
@@ -119,7 +156,6 @@ interface Row {
   readonly change: SafeHtml;
   /** The size of the change for the "most changed" order; null when the page is in one range only. */
   readonly size: number | null;
-  readonly trend: SafeHtml;
 }
 
 /** R168: the row's trend: one point per whole day of the window, from the ranking list's stored days. */
@@ -183,20 +219,7 @@ function rowsOf(
   const { comparison, sums } = changesOf(store, site, range, window, listing);
   // R263: a row takes a colour only when it differs from its site's own change in page views.
   const siteChange = siteChangeOf(store, site, range, clock);
-  // One read of the days of every listed page, whatever the number of pages.
-  const daysOf =
-    listing.source === null
-      ? new Map<string, Map<string, number>>()
-      : store.valueDaysMany(
-          site,
-          listing.source,
-          listing.rows.map((r) => r.path),
-          window.from,
-          window.to,
-        );
-  const unit: TrendUnit = trendUnit(range) === "hour" ? "day" : trendUnit(range);
   const rows = listing.rows.map((r, i) => {
-    const trend = trendOf(daysOf.get(r.path), r.path, window, unit);
     if (typeof comparison === "string") {
       const words = comparison === "no-preceding" ? NO_PRECEDING : "no earlier data";
       return {
@@ -207,7 +230,6 @@ function rowsOf(
         before: 0,
         change: renderChange(words),
         size: null,
-        trend,
       };
     }
     const sum = sums.get(r.path);
@@ -222,10 +244,26 @@ function rowsOf(
       before,
       change,
       size: both ? Math.abs(((now - before) / before) * 100) : null,
-      trend,
     };
   });
   return { rows, comparison };
+}
+
+/** R168, R287: the trends of the rows sent, from one read of their days, whatever their number. */
+function trendsOf(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  window: { readonly from: string; readonly to: string },
+  listing: Listing,
+  paths: readonly string[],
+): ReadonlyMap<string, SafeHtml> {
+  const daysOf =
+    listing.source === null || paths.length === 0
+      ? new Map<string, Map<string, number>>()
+      : store.valueDaysMany(site, listing.source, paths, window.from, window.to);
+  const unit: TrendUnit = trendUnit(range) === "hour" ? "day" : trendUnit(range);
+  return new Map(paths.map((path) => [path, trendOf(daysOf.get(path), path, window, unit)]));
 }
 
 /** R165: "most changed": the largest absolute change first among pages in both ranges, the rest after in view order. */
@@ -271,10 +309,16 @@ export function pagesHeading(
   };
 }
 
-function renderRow(row: Row, listing: Listing, largest: number, links: PagesLinks): SafeHtml {
+function renderRow(
+  row: Row,
+  trend: SafeHtml | undefined,
+  listing: Listing,
+  largest: number,
+  links: PagesLinks,
+): SafeHtml {
   // R278: the share of the site is the bar behind the name, as wide as the row's share of the top row.
   const inner = html`<span class="c-path share-name"><i class="${widthClass(row.views, largest)}"></i><span class="trunc">${row.path}</span></span>
-<span class="c-series">${row.trend}</span>
+<span class="c-series">${trend ?? null}</span>
 ${rowFigure({ cls: "c-views", label: plain("pageViews"), value: row.views, estimate: listing.estimate, partial: listing.partial })}
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${row.change}</span>
 `;
@@ -298,18 +342,19 @@ ${choices.map((c) => html`<a href="${links.order(c.value)}"${c.value === order ?
 }
 
 /**
- * R165, R107: the Pages tab. The first ten rows are always shown; the others are behind a
- * hidden checkbox and a label row that names their count and opens them without script. The filter field is served hidden and
- * shown by the script, which narrows the rows by the typed text.
+ * R165, R107, R287: the Pages tab. The first ten rows are sent; a link row names the count of the
+ * others and asks for them (`more=1`), and a link back asks for ten again. The filter is a form the
+ * server answers with every matching row; the script sends it as the text is typed.
  */
 export function renderPagesTab(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
   now: Date,
-  order: PageOrder | undefined,
+  ask: PagesAsk,
   links: PagesLinks,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const { order } = ask;
   const window = dayWindow(range, now);
   const wrap = (body: SafeHtml | readonly SafeHtml[]) =>
     html`<section id="pages">
@@ -358,11 +403,23 @@ ${body}</section>`;
   }
   const { rows, comparison } = rowsOf(store, site, range, window, listing, now);
   const estimate = listing.estimate || (typeof comparison !== "string" && estimateOf(comparison));
-  const shown = order === "changed" ? byChange(rows) : rows;
-  const rest = shown.length - SHOWN_PAGES;
+  const ordered = order === "changed" ? byChange(rows) : rows;
+  const found = matching(ordered, ask.filter);
+  // R287: a narrowed list shows every match; otherwise ten rows, or every row when asked.
+  const shown = ask.filter !== undefined || ask.more ? found : found.slice(0, SHOWN_PAGES);
+  const rest = ask.filter === undefined ? ordered.length - SHOWN_PAGES : 0;
   const heading = pagesHeading(store, site, window, listing);
   const largest = Math.max(...rows.map((r) => r.views));
-  const draw = (list: readonly Row[]) => list.map((r) => renderRow(r, listing, largest, links));
+  const trends = trendsOf(
+    store,
+    site,
+    range,
+    window,
+    listing,
+    shown.map((r) => r.path),
+  );
+  const draw = (list: readonly Row[]) =>
+    list.map((r) => renderRow(r, trends.get(r.path), listing, largest, links));
   const tilde = listing.estimate ? "~" : "";
   const unit = html`<span class="unit">${tilde}${formatNumber(heading.views)} page views on listed pages</span>`;
   const own =
@@ -375,21 +432,21 @@ ${body}</section>`;
 <p class="meta">Complete days only, to ${timeDay(heading.lastDay)}${own}</p>
 </div>
 <div class="page-tools">
-${orderControl(order, links)}</div>
+${filterForm(ask.filter, links)}${orderControl(order, links)}</div>
 </div>
 ${notes.map((n) => html`<p>${n}</p>\n`)}<div class="card pages rows-end" data-pages>
-${rest > 0 ? html`<input type="checkbox" id="more-pages" class="more-toggle visually-hidden">\n` : null}<div class="page-row page-cap col-head" aria-hidden="true"><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-change">${plain("change")}</span></div>
+<div class="page-row page-cap col-head" aria-hidden="true"><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-change">${plain("change")}</span></div>
 <ol class="page-rows">
-${draw(shown.slice(0, SHOWN_PAGES))}${
-  rest > 0
-    ? html`</ol>
-<ol class="page-rows page-rest">
-${draw(shown.slice(SHOWN_PAGES))}</ol>
-<label class="more-row" for="more-pages"><span class="when-closed">Show ${formatNumber(rest)} more ${rest === 1 ? "page" : "pages"}</span><span class="when-open">Show fewer</span>${CHEVRON}</label>
+${draw(shown)}</ol>
+${
+  rest <= 0
+    ? null
+    : ask.more
+      ? html`<a class="more-row open" href="${links.more(false)}">Show fewer${CHEVRON}</a>
 `
-    : html`</ol>
+      : html`<a class="more-row" href="${links.more(true)}">Show ${formatNumber(rest)} more ${rest === 1 ? "page" : "pages"}${CHEVRON}</a>
 `
-}<p class="no-match" role="status" hidden>${NO_PAGE_MATCH}</p>
+}<p class="no-match" role="status"${found.length > 0 ? html` hidden` : null}>${NO_PAGE_MATCH}</p>
 </div>
 `;
   return { estimate, markup: wrap(body) };

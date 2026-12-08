@@ -1021,31 +1021,34 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R86",
-    what: "typing in the page filter opens the rest of the list and shows the matching rows only; clearing puts the list back",
+    what: "typing in the page filter asks the server for the matching rows of the whole range, past the ten sent, and shows them only; clearing puts the list back (R287)",
     async run(page, base) {
-      await page.navigate(`${base}site/${SITE}?tab=pages`);
-      await page.waitFor(`document.querySelector('input[type="search"]')`, "the filter field");
       const rows = `[...document.querySelectorAll("[data-pages] li")].filter((li) => li.querySelector(".c-path"))`;
-      // The page gives back the paths; matching runs here, so no page text is built into code.
-      const state = `({
-        shown: ${rows}.filter((li) => li.checkVisibility() && li.getBoundingClientRect().height > 0).length,
-        open: document.querySelector(".more-toggle").checked,
-        paths: ${rows}.map((li) => li.querySelector(".c-path").textContent),
-        last: ${rows}.at(-1).checkVisibility() && ${rows}.at(-1).getBoundingClientRect().height > 0,
-      })`;
+      // A page past the ten sent: the last row of the whole list.
+      await page.navigate(`${base}site/${SITE}?tab=pages&more=1`);
+      await page.waitFor(`document.querySelector("a.more-row.open")`, "the whole list");
       const target = await page.evaluate<string>(
         `${rows}.at(-1).querySelector(".c-path").textContent.trim()`,
       );
+      await page.navigate(`${base}site/${SITE}?tab=pages`);
+      await page.waitFor(`document.querySelector('input[type="search"]')`, "the filter field");
+      const answered = () =>
+        page.waitFor(
+          `!document.querySelector("[data-pages][aria-busy]") && !document.body.hasAttribute("aria-busy")`,
+          "the filtered list",
+        );
+      // The page gives back the paths; matching runs here, so no page text is built into code.
+      const state = `({
+        shown: ${rows}.filter((li) => li.checkVisibility() && li.getBoundingClientRect().height > 0).length,
+        open: !document.querySelector("[data-pages] .more-row:not(.open)"),
+        paths: ${rows}.filter((li) => li.checkVisibility() && li.getBoundingClientRect().height > 0).map((li) => li.querySelector(".c-path").textContent.trim()),
+      })`;
       const first = await page.evaluate<{ shown: number; open: boolean }>(state);
       await page.evaluate(`document.querySelector('input[type="search"]').focus()`);
       await page.type(target);
       await pause(150);
-      const typed = await page.evaluate<{
-        shown: number;
-        open: boolean;
-        paths: string[];
-        last: boolean;
-      }>(state);
+      await answered();
+      const typed = await page.evaluate<{ shown: number; open: boolean; paths: string[] }>(state);
       const needle = target.toLowerCase();
       const matches = typed.paths.filter((path) => path.toLowerCase().includes(needle)).length;
       await page.evaluate(`(() => {
@@ -1054,6 +1057,7 @@ const scenarios: Scenario[] = [
         field.dispatchEvent(new Event("input", { bubbles: true }));
       })()`);
       await pause(150);
+      await answered();
       const cleared = await page.evaluate<{ shown: number; open: boolean }>(state);
       const sample: FilterSample = {
         shownAtFirst: first.shown,
@@ -1063,14 +1067,14 @@ const scenarios: Scenario[] = [
         openedByTyping: typed.open,
         openAfterClear: cleared.open,
         firstOpen: first.open,
-        hiddenRowFound: typed.last,
+        hiddenRowFound: typed.paths.includes(target),
       };
       return failureText(filterFailures(sample));
     },
   },
   {
     id: "R165",
-    what: "the Pages filter is named and says when nothing matches, and a Show more row opens and closes the rest of its list and takes the keyboard's ring, on the Pages tab and in the Referrers list (R162)",
+    what: "the Pages filter is named and says when nothing matches, and a Show more row opens and closes the rest of its list and takes the keyboard's ring, on the Pages tab (a link, R287) and in the Referrers list (R162)",
     async run(page, base) {
       const accent = await page.evaluate<string>(TOKEN("accent"));
       await page.navigate(`${base}site/${SITE}?tab=pages`);
@@ -1092,6 +1096,10 @@ const scenarios: Scenario[] = [
         await page.evaluate(`${field}.focus()`);
         await page.type(text);
         await pause(150);
+        await page.waitFor(
+          `!document.querySelector("[data-pages][aria-busy]") && !document.body.hasAttribute("aria-busy")`,
+          "the filtered list",
+        );
         return page.evaluate<{ miss: boolean; missText: string; rows: number; more: boolean }>(
           state,
         );
@@ -1102,6 +1110,10 @@ const scenarios: Scenario[] = [
           ${field}.dispatchEvent(new Event("input", { bubbles: true }));
         })()`);
         await pause(150);
+        await page.waitFor(
+          `!document.querySelector("[data-pages][aria-busy]") && !document.body.hasAttribute("aria-busy")`,
+          "the list back",
+        );
         return page.evaluate<{ miss: boolean }>(state);
       };
       const missed = await typeInto("no page has this text");
@@ -1121,8 +1133,47 @@ const scenarios: Scenario[] = [
         rowsOnMiss: missed.rows,
         moreRowWhileFiltering: narrowed.more,
       });
+      // R287: the Pages list's row is a link that asks for the rest and one that asks for ten again.
+      {
+        await page.navigate(`${base}site/${SITE}?tab=pages`);
+        const count = () => page.evaluate<number>(`${rows}.filter(${SHOWN}).length`);
+        const closedRows = await count();
+        const offersMoreWhenClosed = await page.evaluate<boolean>(
+          `${SHOWN}(document.querySelector("a.more-row:not(.open)")) && document.querySelector("a.more-row").textContent.startsWith("Show ")`,
+        );
+        await page.tapOn("a.more-row");
+        await page.waitFor(`document.querySelector("a.more-row.open")`, "the rest of the list");
+        const openRows = await count();
+        const offersFewerWhenOpen = await page.evaluate<boolean>(
+          `${SHOWN}(document.querySelector("a.more-row.open")) && document.querySelector("a.more-row.open").textContent.trim() === "Show fewer"`,
+        );
+        await page.tapOn("a.more-row.open");
+        await page.waitFor(`document.querySelector("a.more-row:not(.open)")`, "the first ten rows");
+        const closedAgainRows = await count();
+        await page.press("Tab", 9);
+        await page.evaluate(`document.querySelector("a.more-row").focus()`);
+        const ring = await page.evaluate<Ring | null>(`(() => {
+          const link = document.querySelector("a.more-row");
+          if (!link.matches(":focus-visible")) return null;
+          const s = getComputedStyle(link);
+          return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor };
+        })()`);
+        faults.push(
+          ...moreFailures(
+            {
+              list: "Pages",
+              closedRows,
+              openRows,
+              closedAgainRows,
+              offersMoreWhenClosed,
+              offersFewerWhenOpen,
+              ring,
+            },
+            accent,
+          ),
+        );
+      }
       const lists = [
-        { url: `${base}site/${SITE}?tab=pages`, list: "Pages", rows, toggle: "more-pages" },
         {
           url: `${base}site/${SITE}`,
           list: "Referrers",

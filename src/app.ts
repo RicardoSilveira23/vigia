@@ -13,7 +13,13 @@ import {
 import { type Env, loadConfig, type ReadTextFile } from "./config";
 import { errorLine } from "./errors/catalogue";
 import { splitCode } from "./errors/reason";
-import { createHandler, openReadStore, type ReportingStore, startServer } from "./reporting";
+import {
+  createHandler,
+  createPageCache,
+  openReadStore,
+  type ReportingStore,
+  startServer,
+} from "./reporting";
 
 export interface AppDeps {
   readonly env: Env;
@@ -82,6 +88,8 @@ export function startApp(deps: AppDeps): StartResult {
         store: reading,
         clock: deps.clock,
         log: deps.log,
+        // R286: rendered pages are kept until the next run.
+        pages: createPageCache(),
       }),
       log: deps.log,
     });
