@@ -634,6 +634,16 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 /* The other class would share the redirect colour; it takes the muted one here. */
 .hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
 .hl .hl-chart .legend { min-height: 0; margin: var(--sp-8) 0 0; }
+/* R283: the worst day above a share chart; each chart's bars take the colour of its check and its limits are dashed lines in the limit's colour. */
+.hl .hl-worst { margin-bottom: var(--sp-8); color: var(--text); font-size: var(--text-body); line-height: var(--leading-line); }
+.hl .hl-chart svg.tone-warn .bar { fill: var(--c4xx); }
+.hl .hl-chart svg.tone-bad .bar { fill: var(--c5xx); }
+.hl .hl-chart .limit { stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.hl .hl-chart .limit-warn { stroke: var(--warn); }
+.hl .hl-chart .limit-bad { stroke: var(--bad); }
+.dot.k-lim-warn, .dot.k-lim-bad { width: 16px; height: 0; background: none; border-radius: 0; }
+.dot.k-lim-warn { border-top: 2px dashed var(--warn); }
+.dot.k-lim-bad { border-top: 2px dashed var(--bad); }
 .hl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: stretch; gap: var(--card-gap); }
 /* R281: the line, the Good band and the Bad limit share one plot; their names sit in a gutter beside it, never over the line. */
 .hl-plot { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--sp-40) * 3); align-items: start; align-self: stretch; gap: var(--sp-8); margin-top: var(--sp-8); }

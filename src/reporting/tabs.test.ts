@@ -138,7 +138,7 @@ const VIEWS: Readonly<Record<(typeof TABS)[number], readonly string[]>> = {
   // R161, R162, R164: the lists under the Traffic chart.
   traffic: ["traffic", "top-pages", "referrers", "countries", "hours"],
   pages: ["pages"],
-  health: ["errors", "watched", "blocked", "served"],
+  health: ["watched", "blocked", "served"],
 };
 
 test("R64: each tab renders its own views and only those, and Traffic is the default", async () => {
@@ -236,9 +236,9 @@ test("R167 (amended): the sections follow the cards in one order, most telling f
   const order = [
     'class="hl-checks"',
     'id="checks-good"',
-    'id="errors"',
-    "Paths not found",
-    "Paths with server errors",
+    "requests in the range",
+    "<h2>Pages not found",
+    "<h2>Server errors",
     'id="watched"',
     'id="blocked"',
     "Who is asking",

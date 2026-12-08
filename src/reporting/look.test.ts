@@ -372,22 +372,14 @@ describe("states on served pages", () => {
       (await handler(request("/site/example.com?range=30d&tab=health")).text()) +
       (await handler(request("/site/example.com?range=30d&tab=pages")).text());
     for (const section of [
-      // R74 (amended by I6, R165): the Pages tab no longer holds the watched-paths chart, so only the Health chart's legend is read.
-      /<section id="errors"[^>]*>[\s\S]*?<\/section>/,
+      // R74 (amended by I6, R165, R283): only the Health charts hold a legend; it names each limit with the dashed swatch of its line.
+      /<section class="card hl-chart[^"]*">[\s\S]*?<\/section>/,
     ]) {
       const markup = section.exec(body)?.[0] ?? "";
       const legend = /<ul class="legend">[\s\S]*?<\/ul>/.exec(markup)?.[0] ?? "";
       expect(legend).not.toBe("");
-      if (markup.includes('id="errors"')) {
-        // R74 (amended): the Health chart's legend has a square in each class's bar colour, each with its word.
-        for (const [cls, word] of [
-          ["c2xx", "Successful \\(2xx\\)"],
-          ["c3xx", "Redirected \\(3xx\\)"],
-          ["c4xx", "Not found and other client errors \\(4xx\\)"],
-          ["c5xx", "Server errors \\(5xx\\)"],
-        ] as const) {
-          expect(legend).toMatch(new RegExp(`<span class="dot sq ${cls}"></span>${word}</li>`));
-        }
+      if (markup.includes("hl-chart")) {
+        expect(legend).toMatch(/<span class="dot k-lim-warn"><\/span>Warning from [\d.]+%<\/li>/);
         continue;
       }
       // Good, warning and bad each carry their shape and a visible word.

@@ -73,9 +73,9 @@ describe("the readout, the filter and the range script", () => {
     const markup = await body();
     const found = cards(markup);
     // One card per chart: every chart that is not a sparkline.
-    // R84 (amended by I6): the Health chart reads the latest day by default, not the peak; health.test.ts covers it.
+    // R84 (amended by I6, R283): the Health share charts name the worst day above them, not the peak; health.test.ts covers them.
     const charts = count(
-      markup.replace(/<section id="errors"[\s\S]*?<\/section>/g, ""),
+      markup.replace(/<section class="card hl-chart[^"]*">[\s\S]*?<\/section>/g, ""),
       /<svg (?:class="(?:line|measure)-chart" )?role="img"/g,
     );
     // R84 (amended by I6, R165): the Pages tab no longer serves the watched-paths chart.

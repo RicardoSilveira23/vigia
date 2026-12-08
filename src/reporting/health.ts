@@ -7,13 +7,7 @@ import { floorDay } from "../collection/window";
 import { dayWindow, NO_DATA_NOTE } from "./breakdowns";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
-import {
-  type ClassPoints,
-  renderClassTable,
-  renderStackedChart,
-  STATUS_CLASSES,
-  statusLabel,
-} from "./chart";
+import { renderChart, renderTable, STATUS_CLASSES } from "./chart";
 import {
   type Check,
   type CheckId,
@@ -33,7 +27,15 @@ import { roundBase } from "./explain";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, VitalsDay } from "./read-store";
 import { limitScale } from "./scale";
-import { buildPoints, changeValue, formatNumber, NOT_LISTED, NOT_YET, type Point } from "./series";
+import {
+  buildPoints,
+  changeValue,
+  formatNumber,
+  formatPointWith,
+  NOT_LISTED,
+  type Point,
+} from "./series";
+import { type ShareLimit, shareOfDay, sharePercent, shareScale, worstDay } from "./share";
 import { formatBytes, METRICS, median } from "./speed";
 import { renderState, renderStateMark, type State } from "./state-mark";
 import { periodHead } from "./terms";
@@ -495,111 +497,151 @@ function empty(note: string): SafeHtml {
 `;
 }
 
-/** R74: the legend of the chart: a square in each class's bar colour, each with its word. */
-function answersLegend(other: boolean, pending: boolean): SafeHtml {
-  const item = (cls: string, label: string) =>
-    html`<li><span class="dot sq ${cls}"></span>${label}</li>
-`;
-  return html`<ul class="legend">
-${item("c2xx", "Successful (2xx)")}${item("c3xx", "Redirected (3xx)")}${item("c4xx", "Not found and other client errors (4xx)")}${item("c5xx", "Server errors (5xx)")}${
-  other
-    ? html`<li><span class="dot cother"></span>${statusLabel("other")}</li>
-`
-    : null
-}${
-  pending
-    ? html`<li><span class="dot k-pending"></span>${NOT_YET}</li>
-`
-    : null
-}</ul>`;
-}
-
 /** "1 server error", "2 server errors". */
 function count(n: number, noun: string): string {
   return `${formatNumber(n)} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-function answersPerDay(
+/** The checks drawn as a share of requests per day, with the limits each is rated by. */
+const SHARE_CHECKS = {
+  notFound: {
+    title: "Pages not found",
+    warn: THRESHOLDS.notFound.warnShare,
+    bad: THRESHOLDS.notFound.badShare,
+    tone: "tone-warn",
+  },
+  errors: {
+    title: "Server errors",
+    warn: THRESHOLDS.serverErrors.warnShare,
+    bad: THRESHOLDS.serverErrors.badShare,
+    tone: "tone-bad",
+  },
+} as const;
+
+/** The requests and the count of one check on each stored day of the window, oldest first. */
+function shareDays(
+  store: ReportingStore,
+  site: string,
+  window: Window,
+  id: keyof typeof SHARE_CHECKS,
+): { readonly day: string; readonly requests: number; readonly count: number }[] {
+  const days = store.checkFigures(site, window.from, window.to).days;
+  const missing =
+    id === "notFound"
+      ? new Map(
+          store
+            .valueDays(site, "status", "404", window.from, window.to)
+            .map((d) => [d.day, d.n ?? 0]),
+        )
+      : null;
+  return days.map((d) => ({
+    day: d.day,
+    requests: d.requests,
+    count: missing === null ? d.serverErrors : (missing.get(d.day) ?? 0),
+  }));
+}
+
+/** A day's share as text, with the estimate mark of a sampled day. */
+const shareText = (p: Point): string => formatPointWith(p, (v) => `${sharePercent(v)}%`);
+
+/** R283: the legend under a chart: each limit that is drawn, in its line's style, with its value. */
+function limitLegend(limits: readonly ShareLimit[]): SafeHtml | null {
+  if (limits.length === 0) return null;
+  return html`<ul class="legend">
+${limits.map((l) => html`<li><span class="dot k-lim-${l.name === "Bad" ? "bad" : "warn"}"></span>${l.name} from ${sharePercent(l.value)}%</li>\n`)}</ul>
+`;
+}
+
+/**
+ * R283: the share of requests per day of a check as one chart, the worst day stated above it, the Warning
+ * and Bad limits drawn when they are within the scale and named in a legend under it.
+ */
+function shareChart(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
   now: Date,
   window: Window,
-): Section {
-  const resolution = range.resolution === "month" ? "month" : "day";
-  const noun = resolution;
-  const title = "Answers per day";
-  const unit = "requests by status class";
-  const rows = store.statusSeries(site, window.from, window.to, resolution === "month" ? 7 : 10);
-  if (rows.length === 0) {
-    return {
-      estimate: false,
-      markup: card({
-        id: "errors",
-        title,
-        unit,
-        body: empty(emptyNote(store, "daily_statuses", site, window.due)),
-      }),
-    };
-  }
-  const points: ClassPoints = statusPoints(rows, range, now);
-  // The date ticks under the axis read "27 Oct", without the weekday.
-  const ticked = (list: readonly Point[]) =>
-    resolution === "day" ? list.map((p) => ({ ...p, tick: formatDayShort(p.key) })) : list;
-  const tickedPoints = Object.fromEntries(
-    STATUS_CLASSES.map((c) => [c, ticked(points[c])]),
-  ) as unknown as ClassPoints;
-  // The latest bucket with figures, as the reading until the pointer reads another.
-  const heads = points["2xx"];
-  let at = heads.length - 1;
-  while (at > 0 && (heads[at]?.pending === true || heads[at]?.value === null)) at--;
-  const sum = (c: (typeof STATUS_CLASSES)[number]) => points[c][at]?.value ?? 0;
-  const head = heads[at];
-  const total = STATUS_CLASSES.reduce((n, c) => n + sum(c), 0);
-  const readout =
-    head === undefined || head.value === null
-      ? html`No data in this range`
-      : html`${timeAs(head.key, head.label)}: ${count(total, "request")}, ${count(sum("4xx"), "client error")}, ${count(sum("5xx"), "server error")}`;
-  const other = rows.some((r) => r.sOther > 0);
-  const chart = renderStackedChart({
-    title: `Requests by outcome, ${site}, per ${noun}`,
-    description: `Stacked bar chart of requests by outcome for ${site}, one bar per ${noun}. The same figures follow as a table.`,
-    points: tickedPoints,
-    stretch: true,
-  });
-  return {
-    estimate: rows.some((r) => r.sampled),
-    markup: card({
-      id: "errors",
-      cls: "chart-card hl-chart",
-      title,
-      unit,
-      aside: readout,
-      asideCls: "chart-readout",
-      live: true,
-      body: html`${chart}
-${answersLegend(
-  other,
-  heads.some((p) => p.pending),
-)}
-<details class="visually-hidden">
-<summary>Figures</summary>
-${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodHead(resolution), points })}
-</details>
-`,
-    }),
+  id: keyof typeof SHARE_CHECKS,
+): SafeHtml {
+  const check = SHARE_CHECKS[id];
+  const stored = shareDays(store, site, window, id);
+  if (stored.length === 0) return empty(emptyNote(store, "daily_statuses", site, window.due));
+  const span = {
+    start: floorDay(range.start),
+    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
   };
+  const values = new Map(
+    stored.flatMap((d) => {
+      const share = shareOfDay(d);
+      return share === null ? [] : [[d.day, share] as const];
+    }),
+  );
+  const hours = new Map(stored.map((d) => [d.day, 24]));
+  // R41: a day built from sampled rows is an estimate.
+  const sampled = new Set(
+    store
+      .statusSeries(site, window.from, window.to, 10)
+      .filter((r) => r.sampled)
+      .map((r) => r.key),
+  );
+  const points = buildPoints(span, "day", values, sampled, hours, dueEnd(now, "day")).map((p) => ({
+    ...p,
+    tick: formatDayShort(p.key),
+  }));
+  const label = new Map(points.map((p) => [p.key, p.label]));
+  const worst = worstDay(
+    stored.map((d) => ({ ...d, key: d.day, label: label.get(d.day) ?? d.day })),
+  );
+  const scale = shareScale(values.values(), [
+    { name: "Warning", value: check.warn },
+    { name: "Bad", value: check.bad },
+  ]);
+  const lead =
+    worst === null
+      ? html`No day in this range had requests`
+      : html`Worst day: <strong>${timeAs(worst.day.key, worst.day.label)}</strong>, ${sampled.has(worst.day.key) ? "~" : ""}${sharePercent(worst.share)}% of ${count(worst.day.requests, "request")}`;
+  const chart = renderChart({
+    title: `${check.title} as a share of requests, ${site}, per day`,
+    description: `Bar chart of the share of requests that were ${id === "errors" ? "server errors" : "not found"} for ${site}, one bar per day. The same figures follow as a table.`,
+    points,
+    axis: (v) => `${v}%`,
+    zero: "0%",
+    axisMax: scale.top,
+    limits: scale.limits.map((l) => ({
+      value: l.value,
+      cls: l.name === "Bad" ? "limit-bad" : "limit-warn",
+    })),
+    tone: check.tone,
+    stretch: true,
+    format: shareText,
+  });
+  return html`<p class="hl-worst">${lead}</p>
+${chart}
+${limitLegend(scale.limits)}<details class="visually-hidden">
+<summary>Figures</summary>
+${renderTable({ caption: `${check.title} as a share of requests per day`, period: periodHead("day"), measure: "Share of requests", points, format: shareText })}
+</details>
+`;
 }
 
 const row = (head: SafeHtml | string, figure: SafeHtml, mono = false): SafeHtml =>
   html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}"${mono && typeof head === "string" ? html` title="${head}"` : null}>${head}</span>${figure}</li>
 `;
 
+/** R283: a card of one check: its share chart, then the list of its paths under it. */
 function pathCard(
   store: ReportingStore,
   site: string,
   window: Window,
-  list: { title: string; name: string; dataset: string; empty: string },
+  list: {
+    title: string;
+    head: string;
+    name: string;
+    dataset: string;
+    empty: string;
+    chart: SafeHtml;
+  },
 ): Section {
   const result = store.breakdown(site, window.from, window.to, {
     edge: list.name,
@@ -608,13 +650,15 @@ function pathCard(
     limit: HEALTH_ROWS,
   });
   const days = result.edge.complete;
+  const unit = "share of requests per day";
   if (days === 0) {
     return {
       estimate: false,
       markup: card({
+        cls: "hl-chart",
         title: list.title,
-        unit: "requests",
-        body: empty(emptyNote(store, list.dataset, site, window.due)),
+        unit,
+        body: html`${list.chart}${empty(emptyNote(store, list.dataset, site, window.due))}`,
       }),
     };
   }
@@ -624,14 +668,16 @@ function pathCard(
     result.rows.length === 0
       ? empty(list.empty)
       : html`<ul class="hl-rows">
+<li class="hl-row hl-cap col-head"><span>${list.head}</span><span>Requests</span></li>
 ${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, rowFigure({ cls: "hl-num", value: r.edge, estimate, partial, word: NOT_LISTED })))}</ul>
 `;
   return {
     estimate,
     markup: card({
+      cls: "hl-chart",
       title: list.title,
-      unit: "requests",
-      body,
+      unit,
+      body: html`${list.chart}${body}`,
       endsWithRows: result.rows.length > 0,
     }),
   };
@@ -966,15 +1012,21 @@ export function renderHealthTab(
   const cards = healthCards(store, site, range, now, figures, checks);
   const { attention, good } = splitCards(cards);
   const days = dayStates(store, site, window);
-  const answers = answersPerDay(store, site, range, now, window);
+  const requests = store
+    .checkFigures(site, window.from, window.to)
+    .days.reduce((n, d) => n + d.requests, 0);
   const notFound = pathCard(store, site, window, {
-    title: "Paths not found",
+    title: SHARE_CHECKS.notFound.title,
+    head: "Paths not found",
+    chart: shareChart(store, site, range, now, window, "notFound"),
     name: "path_404",
     dataset: "daily_paths_404",
     empty: NO_404_ROWS_NOTE,
   });
   const failing = pathCard(store, site, window, {
-    title: "Paths with server errors",
+    title: SHARE_CHECKS.errors.title,
+    head: "Paths with server errors",
+    chart: shareChart(store, site, range, now, window, "errors"),
     name: "path_5xx",
     dataset: "daily_paths_5xx",
     empty: NO_5XX_ROWS_NOTE,
@@ -983,7 +1035,7 @@ export function renderHealthTab(
   const agents = agentsCard(store, site, window);
   const served = servedCard(store, range, now, site);
   const watched = watchedCard(store, site, window, watchedPaths);
-  const parts = [answers, notFound, failing, blocked, agents, served, watched];
+  const parts = [notFound, failing, blocked, agents, served, watched];
   return {
     estimate: parts.some((p) => p.estimate),
     markup: html`<div class="hl">
@@ -995,7 +1047,12 @@ ${attention.map((c) =>
   renderCard(c, c.rating === "none" ? null : vitalChart(store, site, range, window, now, c.id)),
 )}</div>
 `
-}${renderGoodList(good, days)}${answers.markup}<div class="hl-pair">
+}${renderGoodList(good, days)}${
+  requests > 0
+    ? html`<p class="hl-muted">${formatNumber(requests)} requests in the range · every count per day is in the figures table</p>
+`
+    : null
+}<div class="hl-pair">
 ${notFound.markup}${failing.markup}</div>
 ${watched.markup}${blocked.markup}${agents.markup}${served.markup}</div>`,
   };
