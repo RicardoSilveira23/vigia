@@ -16,7 +16,7 @@ import { type CsvBlock, safeFileName } from "./csv";
 import { timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { healthBlocks, renderHealthTab, shareWords } from "./health";
-import { brand, themeButton } from "./layout";
+import { brand, themeLink } from "./layout";
 import { PAGES_FOOT, pagesBlocks, renderPagesTab } from "./pages-list";
 import { renderPathView } from "./path-view";
 import { resolveRange } from "./range";
@@ -73,19 +73,15 @@ function renderTabBar(
 ${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), { ...query, page: undefined }, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateShape(worst, STATE_WORD[worst]) : null}</a>\n`)}</nav>`;
 }
 
-const SHARE_ICON = html`<svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.2"><path d="M5.5 7.5l3.5-3M5.5 6.5l3.5 3"/><circle cx="4" cy="7" r="1.8"/><circle cx="10.5" cy="3.8" r="1.8"/><circle cx="10.5" cy="10.2" r="1.8"/></g></svg>`;
-
 /** Share view: a link to the address of this page; with script it copies the address instead. */
 function renderShare(path: string, query: OkQuery): SafeHtml {
-  return html`<a class="btn share" href="${tabHref(path, query, query.tab)}" data-share>${SHARE_ICON}<span aria-live="polite">Share view</span></a>`;
+  return html`<a class="share" href="${tabHref(path, query, query.tab)}" data-share><span aria-live="polite">Share view</span></a>`;
 }
-
-const CSV_ICON = html`<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M7 2v7M4 6.5L7 9.5l3-3M2.5 12h9" fill="none" stroke-width="1.3"/></svg>`;
 
 /** R172: the same address with `format=csv`; a plain link, so it needs no script. Not offered on a path view. */
 function renderCsv(path: string, query: OkQuery): SafeHtml {
   const href = tabHref(path, query, query.tab);
-  return html`<a class="btn csv" href="${href}${href.includes("?") ? "&" : "?"}format=csv" download aria-label="Download CSV">${CSV_ICON}<span class="csv-text">CSV</span></a>`;
+  return html`<a class="csv" href="${href}${href.includes("?") ? "&" : "?"}format=csv" download aria-label="Download CSV">CSV</a>`;
 }
 
 /** R153: the banner of the Traffic tab: the worst check, only when one is rated warning or bad. */
@@ -210,6 +206,8 @@ export function renderSitePage(
 ): {
   readonly main: SafeHtml;
   readonly header: SafeHtml;
+  /** R258: the footer row. */
+  readonly controls: SafeHtml;
   readonly script: boolean;
   readonly title: string;
   /** The note the Pages tab adds to the page footer. */
@@ -228,23 +226,18 @@ export function renderSitePage(
 `
   }<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
 ${estimateNote(tab.estimate)}${incompleteNote(tab.markup)}${tab.markup}`;
-  // R152: row one holds the mark, the switcher and the range; row two the tabs and Share view.
+  // R152: row one holds the mark, the switcher and the range; row two the tabs. R258: the theme, CSV and Share view are in the footer.
   const header = html`<header class="site-header">
 ${brand(`/${rangeQuery(query)}`)}
 <svg class="slash" viewBox="0 0 8 16" aria-hidden="true" focusable="false"><path d="M7 1 1 15"/></svg>
 ${renderSiteSwitcher(site, sites, query, query.tab)}
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
-${themeButton(tabHref(here, query, query.tab))}${renderTabBar(checks, site, query, query.page === undefined ? query.tab : "pages")}
-${
-  query.page === undefined
-    ? html`<div class="header-actions">
-${renderShare(here, query)}
-${renderCsv(here, query)}
-</div>`
-    : renderShare(here, query)
-}
+${renderTabBar(checks, site, query, query.page === undefined ? query.tab : "pages")}
 </header>`;
+  const controls = html`${themeLink(tabHref(here, query, query.tab))}${query.page === undefined ? renderCsv(here, query) : null}
+${renderShare(here, query)}
+`;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;
   const onList = query.tab === "pages" && query.page === undefined;
-  return { main, header, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
+  return { main, header, controls, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
 }

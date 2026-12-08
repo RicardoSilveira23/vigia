@@ -216,8 +216,9 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
 ### Header and footer
 
 - Overview header: the mark, "All sites", then at the right the earlier step, the five presets
-  (24h, 7d, 30d, 90d, 12m) as a segmented control and the later step. Below 700 px: the mark and
-  one button naming the range, on the right, with no steps.
+  (24h, 7d, 30d, 90d, 12m) as a segmented control and the later step, then the theme control, an
+  icon button. Below 700 px: the mark, the theme control and one button naming the range, on the
+  right, with no steps. The overview keeps its theme control in the header, as does the status page.
 - Site header, two rows. Row one: the mark (a link to the overview), a slash, the site switcher
   (the site's name at 16/600 with a caret and no box: a select in a form whose button hides when
   script runs) and, at the right, the same earlier step, presets and later step (R152). Row two:
@@ -226,7 +227,8 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   opens the page at every width (R257). When the worst check is
   not Good, the Health tab carries that check's dot. `?tab=visitors` redirects to
   `?tab=traffic` with the other parameters kept. The two rows are 8 px apart; the tabs sit on the
-  header's bottom line and the buttons beside them 10 px above it.
+  header's bottom line. The header holds no theme control, CSV link or Share view; they are in the
+  footer.
 - Below 700 px the site header is the mark alone, the switcher and the tabs spread across the
   width; under it, between the two steps, one button names the range ("Last 30 days") with its
   dates under it and opens the named ranges as links (a disclosure, so it needs no script); the
@@ -234,10 +236,14 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   nowhere to go keeps its box, its arrow in `line2`, without an address.
 - There is no custom-dates control; an address with custom dates still answers.
 - Footer: "Every day is a UTC day.", on the overview "Updated hourly, last at HH:MM UTC." (below
-  700 px "Updated hourly.") and the link "Collection status". On one wrapping row it also holds the
-  theme control and, on a site page, the CSV link and Share view, which copies the page's address
-  with script and is a link to the same address without it (R172, R258). It follows the content,
-  32 px under it, and keeps to the column of its page.
+  700 px "Updated hourly.") and the link "Collection status". On a site page the footer row is the
+  note followed by four plain muted underlined text links, no boxes and no icons: the theme the
+  page switches to ("Dark theme" in light, "Light theme" in dark; a link, so it works without
+  script), "CSV", "Share view" (copies the page's address with script, a link to the same address
+  without it) and "Collection status" (R172, R258). At 1280 px they share one line with the note;
+  below 700 px the note has its own line and the links wrap in a row under it, each with a hit
+  area at least 44 px tall (padding, not a visible box). The footer follows the content, 32 px
+  under it, and keeps to the column of its page.
 - Each page has one `h1`: the site name, hidden, on a site page; the visible "Health" heading on
   the Health tab.
 

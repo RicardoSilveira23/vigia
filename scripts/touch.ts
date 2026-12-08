@@ -19,15 +19,19 @@ import {
   type ClaimCount,
   type ClickCase,
   CONTRAST_EXCEPTIONS,
+  type ControlsSample,
   chartFailures,
   clickFailures,
   contrastFailures,
+  type DatesSample,
+  datesFailures,
   dragPoints,
   type FilterSample,
   failureText,
   filterFailures,
   filterNameFailures,
   followedFinger,
+  footerControlFailures,
   type LayoutRecord,
   layoutFailures,
   mismatchText,
@@ -561,6 +565,51 @@ const scenarios: Scenario[] = [
       })`);
       if (after.open) return "the menu is still open after Escape";
       return after.onSummary ? null : "focus does not return to the summary after Escape";
+    },
+  },
+  {
+    id: "R257",
+    what: "the dates of the range and of the range it is set against are shown at 375 px and wrap inside the window",
+    async run(page, base) {
+      await useWindow(page, "narrow");
+      try {
+        await page.navigate(`${base}site/${SITE}`);
+        const sample = await page.evaluate<DatesSample>(`(() => {
+          const el = document.querySelector("main p.dates");
+          const box = el.getBoundingClientRect();
+          return {
+            shown: getComputedStyle(el).display !== "none" && box.height > 0,
+            text: el.innerText,
+            width: Math.round(box.width),
+            scrollWidth: el.scrollWidth,
+            window: innerWidth,
+          };
+        })()`);
+        return failureText(datesFailures("375 px", sample));
+      } finally {
+        await useWindow(page, "phone");
+      }
+    },
+  },
+  {
+    id: "R258",
+    what: "on a site page the theme, CSV and Share view links are in the footer row, none in the header, each at least 44 px tall at 375 px (the overview is not part of it)",
+    async run(page, base) {
+      await useWindow(page, "narrow");
+      try {
+        await page.navigate(`${base}site/${SITE}`);
+        const sample = await page.evaluate<ControlsSample>(`(() => {
+          const kind = (el) => (el.matches("a.theme") ? "theme" : el.matches("a.csv") ? "csv" : el.matches("a.share") ? "share" : null);
+          const pick = (root) => [...root.querySelectorAll("a")].filter((el) => kind(el) !== null && getComputedStyle(el).display !== "none");
+          return {
+            inHeader: document.querySelectorAll("body > header a.theme, body > header a.csv, body > header a.share").length,
+            inFooter: pick(document.querySelector("body > footer")).map((el) => ({ name: kind(el), height: Math.round(el.getBoundingClientRect().height), top: Math.round(el.getBoundingClientRect().top) })),
+          };
+        })()`);
+        return failureText(footerControlFailures("375 px", sample, 44));
+      } finally {
+        await useWindow(page, "phone");
+      }
     },
   },
   {

@@ -14,6 +14,7 @@ import {
   clickFailures,
   contrastFailures,
   contrastRatio,
+  datesFailures,
   debuggingPort,
   dragPoints,
   type FilterNameSample,
@@ -23,6 +24,7 @@ import {
   filterFailures,
   filterNameFailures,
   followedFinger,
+  footerControlFailures,
   isHoverCondition,
   type LayoutRecord,
   layoutFailures,
@@ -738,5 +740,36 @@ describe("what the page shows: motion, focus, readings and the script", () => {
     expect(clickFailures([{ name: "a page", expected: true, intercepted: false }])[0]).toBe(
       "a page was left to load, expected the other",
     );
+  });
+
+  test("R257: a hidden dates line, one without the comparison and one wider than the window are reported", () => {
+    const ok = {
+      shown: true,
+      text: "1 to 30 Nov · against 1 to 30 Oct",
+      width: 343,
+      scrollWidth: 343,
+      window: 375,
+    };
+    expect(datesFailures("375 px", ok)).toEqual([]);
+    expect(datesFailures("375 px", { ...ok, shown: false })).toHaveLength(1);
+    expect(datesFailures("375 px", { ...ok, text: "1 to 30 Nov" })).toHaveLength(1);
+    expect(datesFailures("375 px", { ...ok, scrollWidth: 500 })).toHaveLength(1);
+  });
+
+  test("R258: a control left in the header, a missing one and one under 44 px are reported", () => {
+    const row = (name: string, height = 44) => ({ name, height, top: 0 });
+    const ok = { inHeader: 0, inFooter: [row("theme"), row("csv"), row("share")] };
+    expect(footerControlFailures("375 px", ok, 44)).toEqual([]);
+    expect(footerControlFailures("375 px", { ...ok, inHeader: 1 }, 44)).toHaveLength(1);
+    expect(footerControlFailures("375 px", { ...ok, inFooter: [row("theme")] }, 44)).toHaveLength(
+      1,
+    );
+    expect(
+      footerControlFailures(
+        "375 px",
+        { ...ok, inFooter: [row("theme", 36), row("csv"), row("share")] },
+        44,
+      ),
+    ).toHaveLength(1);
   });
 });

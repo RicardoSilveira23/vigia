@@ -168,7 +168,6 @@ export const SWEEP = `((cfg) => {
   value(".card-head", "minimum height", (el) => getComputedStyle(el).minHeight, "28px");
   value(".all-link", "overlay", (el) => getComputedStyle(el, "::after").content, "none");
   value(".site-header", "gap between its rows", (el) => getComputedStyle(el).rowGap, "8px");
-  value(".site-header > .header-actions", "margin below", (el) => getComputedStyle(el).marginBottom, "10px");
   value(".path-head", "alignment", (el) => getComputedStyle(el).alignItems, "baseline");
   value("body > footer", "alignment", (el) => getComputedStyle(el).alignItems, "baseline");
   for (const link of document.querySelectorAll(".all-link")) {
@@ -220,12 +219,11 @@ export const SWEEP = `((cfg) => {
     [".totals", "gap", css("rowGap"), (narrow) => (narrow ? gap : null)],
     ["html", "scrollbar gutter", css("scrollbarGutter"), () => "stable"],
     ['.site-header > nav[aria-label="Tabs"]', "alignment", css("alignSelf"), () => "end"],
-    [".site-header > .share", "margin below", css("marginBottom"), () => "10px"],
     ["main > section:has(> .back)", "space above", css("marginTop"), () => "12px"],
     ["body > footer", "space above", css("marginTop"), () => "8px"],
     [".hl-trunc.hl-mono", "wrapping", css("whiteSpace"), (narrow) => (narrow ? "normal" : "nowrap")],
     [".list-pair > .card, .share-pair > .card, .hl-pair > *", "content alignment", css("alignContent"), () => "start"],
-    [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link)), .against", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
+    [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link))", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".page-row > .c-rank, .page-cap > :first-child", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".grains", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".y-axis span, .x-axis span", "size", css("fontSize"), () => "12px"],
@@ -239,8 +237,6 @@ export const SWEEP = `((cfg) => {
     [stacked, "display", css("display"), (narrow) => (narrow ? "block" : "table"), true],
     [stacked + " tr", "display", css("display"), (narrow) => (narrow ? "grid" : "table-row"), true],
     [stacked + " td", "label before its figure", (el) => (getComputedStyle(el, "::before").content === '"' + el.dataset.label + '"' ? "its data-label" : getComputedStyle(el, "::before").content), (narrow) => (narrow ? "its data-label" : null), true],
-    /* R172: the phone header's actions sit in the header's own grid. */
-    [".site-header > .header-actions", "display", css("display"), (narrow) => (narrow ? "contents" : null), true],
     /* R122: the day bars. */
     ['svg.day-bars[role="img"]', "height", css("height"), () => "240px"],
     [".day-bars .pv-bar", "gap stroke", (el) => getComputedStyle(el).stroke + " " + getComputedStyle(el).strokeWidth, () => probe("card") + " 4px"],

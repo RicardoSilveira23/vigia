@@ -106,17 +106,13 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .overview-header .range-control { margin-left: auto; }
 /* A page with only the mark and the theme switch (an error page) keeps the switch at the right. */
 .overview-header > a.brand + a.theme, .overview-header > a.brand + a.theme + a.theme { margin-left: auto; }
-/* R152: two rows. The first holds the mark, the switcher and the range, the second the tabs and Share view. */
-.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto; align-items: center; column-gap: var(--sp-10); row-gap: var(--sp-8); padding-top: var(--sp-4); }
+/* R152: two rows. The first holds the mark, the switcher and the range, the second the tabs. */
+.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-10); row-gap: var(--sp-8); padding-top: var(--sp-4); }
 .site-header > .brand { grid-area: 1 / 1; }
 .site-header > .slash { grid-area: 1 / 2; }
 .site-header > .switcher { grid-area: 1 / 3; }
 .site-header > .range-control { grid-area: 1 / 4; justify-self: end; }
 .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; align-self: end; }
-.site-header > .header-actions { grid-area: 2 / 4 / 3 / 7; justify-self: end; align-self: end; margin-bottom: var(--sp-10); display: flex; align-items: center; gap: var(--sp-10); }
-.site-header > .share { grid-area: 2 / 4 / 3 / 7; justify-self: end; align-self: end; margin-bottom: var(--sp-10); }
-.site-header > .theme-sep { grid-area: 1 / 5; margin: 0 calc(-1 * var(--sp-2)); }
-.site-header > a.theme { grid-area: 1 / 6; }
 /* The switcher is a select with no box of its own: the name of the site, a caret, and for pages without script a button. */
 .switcher { display: flex; align-items: center; gap: var(--sp-8); margin: 0; }
 .pick { position: relative; display: inline-flex; align-items: center; }
@@ -133,7 +129,6 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .btn { gap: var(--sp-6); min-height: 36px; padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--text-meta); text-decoration: none; }
 @media (hover: hover) { .btn:hover { background: var(--hover); } }
 .btn svg { flex: none; color: var(--muted); }
-.csv path { stroke: var(--muted); }
 /* R178: the theme button. Both links are served; the one that switches to the other theme is shown, by the class on the root or, with none, by the system. */
 a.theme { display: none; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; }
 a.theme svg { color: var(--text); }
@@ -148,6 +143,10 @@ a.theme.to-dark { display: inline-flex; }
 .status-header a.theme { margin-left: auto; }
 body > footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8) var(--sp-20); width: 100%; max-width: var(--page-max); margin: var(--sp-8) auto 0; padding: 0 var(--gutter) var(--sp-40); color: var(--muted); font-size: var(--text-meta); }
 body > footer p { margin: 0; }
+/* R258: on a site page the theme, CSV and Share view are plain text links in one wrapping row with Collection status; each is 44 px tall below 700 px by the rule for links, with padding and no box. */
+.footer-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-4); margin-left: calc(-1 * var(--sp-8)); }
+.footer-links a { padding: 0 var(--sp-8); }
+.footer-links a.theme { width: auto; }
 body > footer a { color: var(--muted); }
 main { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--sp-20) var(--gutter) var(--sp-24); }
 /* The dates line: one line of the range and, when there is one, the range it is set against. */
@@ -592,29 +591,23 @@ main:focus { outline: none; }
   /* The phone board lists 6 pages; the two lists keep their 6 rows and their "Show N more" row. */
   .traffic-lists #top-pages > :nth-child(n+8) { display: none; }
   /* R152, R169: the phone header is the mark and the name; a site page keeps the mark alone, the switcher and the tabs, and the range button sits under it, between the steps. */
-  .where, .slash, .share, .presets { display: none; }
+  .where, .slash, .presets { display: none; }
   /* R178: below 700 px the button is 44 px and comes before the range button. */
   .overview-header > a.theme { order: 1; margin-left: auto; }
   .overview-header > .range-control { order: 2; margin-left: 0; }
-  .site-header > a.theme { grid-area: 1 / 3; }
-  /* R172: below 700 px the CSV link is an icon-only square after the theme button, at the far right of row one. */
-  .site-header > .header-actions { display: contents; }
-  .site-header > .header-actions > .csv { grid-area: 1 / 4; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; }
-  .csv-text { display: none; }
   .overview-header .step { display: none; }
-  .site-header { grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .site-header { grid-template-columns: auto minmax(0, 1fr); }
   .site-header > .brand { min-width: 32px; }
   .site-header .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .site-header > .switcher { grid-area: 1 / 2; }
-  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 5; justify-self: stretch; }
+  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 3; justify-self: stretch; }
   nav[aria-label="Tabs"] a { flex: 1; padding: 0; }
   .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: var(--sp-14); }
-  .site-header + main > p.dates { display: none; }
   .site-header + main { padding-top: calc(var(--sp-14) + var(--target) + var(--sp-12)); }
   .changes { grid-template-columns: minmax(0, 1fr) auto; }
   .change-row { grid-template-areas: "path views" "site delta"; gap: var(--sp-2) var(--sp-12); padding-block: var(--sp-8); }
   /* R243: the right side of a head is context and goes; the All link, the busiest stretch and a chart's readout stay. */
-  .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)), .against { display: none; }
+  .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)) { display: none; }
   body > footer { flex-direction: column; gap: var(--sp-6); }
   body > footer .last { display: none; }
   /* R157: below 700 px the four measures form two rows of two, the change under the figure, and the chart is lower. */

@@ -338,12 +338,12 @@ test("R76: the tab bar is the same markup on every tab and range but for the cur
   }
 });
 
-test("R152: the header holds mark, switcher, presets, steps, tabs and Share view; presets collapse below 700 px into one button", async () => {
+test("R152, R258: the header holds mark, switcher, presets, steps and tabs, and the footer the theme, CSV and Share view; presets collapse below 700 px into one button", async () => {
   seedAll();
   const body = await get(A, "?range=7d&tab=pages");
   const header = /<header class="site-header">[\s\S]*?<\/header>/.exec(body)?.[0] ?? "";
   expect(body.match(/<header/g)).toHaveLength(1);
-  // In order: the mark linking to the overview, the switcher, the range with its steps, the tabs, Share view.
+  // In order: the mark linking to the overview, the switcher, the range with its steps, the tabs.
   const at = (needle: string) => header.indexOf(needle);
   expect(header).toStartWith(
     '<header class="site-header">\n<a class="brand" href="/?range=7d"><svg class="mark"',
@@ -351,7 +351,9 @@ test("R152: the header holds mark, switcher, presets, steps, tabs and Share view
   expect(at('class="switcher"')).toBeGreaterThan(at('<svg class="mark"'));
   expect(at('<nav aria-label="Range">')).toBeGreaterThan(at('class="switcher"'));
   expect(at('<nav aria-label="Tabs">')).toBeGreaterThan(at('<nav aria-label="Range">'));
-  expect(at("data-share")).toBeGreaterThan(at('<nav aria-label="Tabs">'));
+  expect(header).not.toContain("data-share");
+  expect(header).not.toContain("theme");
+  expect(header).not.toContain("format=csv");
   // The title is not above the tabs: the dates line opens the page.
   expect(body).toMatch(/<main>\n<h1 class="visually-hidden">example.com<\/h1>\n<p class="dates">/);
   // The switcher lists every configured site and marks the current one; a button serves pages without script.
@@ -390,8 +392,15 @@ test("R152: the header holds mark, switcher, presets, steps, tabs and Share view
   expect(header).not.toContain("Custom");
   expect(header).not.toContain('type="date"');
   // Share view is a link to the page's own address; with script it copies the address instead.
-  expect(header).toContain(
-    '<a class="btn share" href="/site/example.com?range=7d&amp;tab=pages" data-share>',
+  const footer = /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
+  expect(footer).toContain('<a class="theme to-dark"');
+  expect(footer).toContain(">Dark theme</a>");
+  expect(footer).toContain(">Light theme</a>");
+  expect(footer).not.toContain("<svg");
+  expect(footer.indexOf("Collection status")).toBeGreaterThan(footer.indexOf("Share view"));
+  expect(footer).toContain('&amp;format=csv"');
+  expect(footer).toContain(
+    '<a class="share" href="/site/example.com?range=7d&amp;tab=pages" data-share>',
   );
   // The switcher sends the site; the answer is the chosen site with the range and tab kept.
   const handler = fx.handler({ sites: [A, B, CLEAN] });

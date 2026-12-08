@@ -44,7 +44,7 @@ const titlesOf = (text: string) => text.split("\r\n\r\n").map((b) => b.split("\r
 
 describe("the link", () => {
   test("R172: Traffic, Pages and Health offer a CSV link with the same address and format=csv; no other page does", async () => {
-    const link = (body: string) => /<a class="btn csv" href="([^"]*)"/.exec(body)?.[1];
+    const link = (body: string) => /<a class="csv" href="([^"]*)"/.exec(body)?.[1];
     const base = `/site/${SITE}`;
     const cases = [
       [
@@ -59,19 +59,19 @@ describe("the link", () => {
       const body = await page(path);
       expect(link(body)).toBe(href);
       expect(body).toContain('aria-label="Download CSV"');
-      expect(body).toContain('stroke-width="1.3"/></svg><span class="csv-text">CSV</span></a>');
+      expect(body).toContain('aria-label="Download CSV">CSV</a>');
       expect(body).not.toContain('style="stroke');
     }
     for (const path of ["/", "/status", `${base}?page=%2Fa`, "/nothing-here"]) {
       const body = await page(path);
       expect(body).not.toContain("format=csv");
-      expect(body).not.toContain('class="btn csv"');
+      expect(body).not.toContain('class="csv"');
     }
   });
 
   test("R172: the link is a plain anchor with no script of its own", async () => {
     const body = await page(`/site/${SITE}`);
-    const anchor = /<a class="btn csv"[^>]*>/.exec(body)?.[0] ?? "";
+    const anchor = /<a class="csv"[^>]*>/.exec(body)?.[0] ?? "";
     expect(anchor).not.toBe("");
     expect(anchor).not.toMatch(/ on\w+=|data-/);
   });
