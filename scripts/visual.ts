@@ -1,4 +1,4 @@
-// Compares the pages with reference images (R246 to R250): the seeded preview, served in-process at a
+// Compares the pages with reference images (R251 to R255): the seeded preview, served in-process at a
 // fixed time, is drawn in a headless Chromium at the frame sizes, in both themes, and every full-page
 // screenshot is compared pixel by pixel with tests/visual/<view>-<size>-<theme>.png.
 //
@@ -15,13 +15,13 @@ import { launch, type Page } from "./browser";
 import {
   type Comparison,
   countDifferences,
+  MAX_DIFFERING,
   parseArguments,
   referenceName,
   resultLine,
   SIZES,
   type SizeName,
   THEMES,
-  THRESHOLD,
   type ThemeName,
   TOLERANCE,
   VIEWS,
@@ -116,7 +116,7 @@ async function compareInBrowser(
       }
       const differing = count(a.data, b.data, ${TOLERANCE});
       let diff = null;
-      if (differing / (a.width * a.height) > ${THRESHOLD}) {
+      if (differing > ${MAX_DIFFERING}) {
         const out = new ImageData(a.width, a.height);
         for (let i = 0; i < a.data.length; i += 4) {
           const far = [0, 1, 2, 3].some((k) => Math.abs(a.data[i + k] - b.data[i + k]) > ${TOLERANCE});
@@ -242,7 +242,7 @@ try {
             if (diff !== null) writeFileSync(where, diff);
             writeFileSync(join(diffs, name), render);
           }
-          console.log(resultLine(name, comparison, THRESHOLD, diff === null ? null : where));
+          console.log(resultLine(name, comparison, MAX_DIFFERING, diff === null ? null : where));
         } catch (error) {
           failed = true;
           console.log(`FAIL ${name}: ${error instanceof Error ? error.message : "failed"}`);

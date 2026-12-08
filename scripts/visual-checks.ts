@@ -1,4 +1,4 @@
-// The parts of `bun run visual` that need no browser, so that tests can cover them (R246 to R250).
+// The parts of `bun run visual` that need no browser, so that tests can cover them (R251 to R255).
 
 export type SizeName = "desktop" | "phone";
 export type ThemeName = "light" | "dark";
@@ -19,12 +19,12 @@ export const VIEWS: readonly { name: string; path: string | null }[] = [
   { name: "status", path: "/status" },
 ];
 
-/** The share of pixels that may differ before a view fails, as a fraction (0.1 %). */
-export const THRESHOLD = 0.001;
+/** How many pixels may differ (beyond the tolerance) before a view fails; clean runs differ by none. */
+export const MAX_DIFFERING = 8;
 /** How far one colour channel may move, of 255, before a pixel counts as different (anti-aliasing). */
 export const TOLERANCE = 16;
 
-/** R246: the reference file of a render, `<view>-<size>-<theme>.png`. */
+/** R251: the reference file of a render, `<view>-<size>-<theme>.png`. */
 export function referenceName(view: string, size: SizeName, theme: ThemeName): string {
   return `${view}-${size}-${theme}.png`;
 }
@@ -38,7 +38,7 @@ export type Comparison = {
 };
 
 /**
- * R247: compares two RGBA buffers of the same size and counts the pixels where some channel moved by
+ * R252: compares two RGBA buffers of the same size and counts the pixels where some channel moved by
  * more than `tolerance`. It runs in the page, so it uses nothing outside itself.
  */
 export function countDifferences(
@@ -62,34 +62,34 @@ export function countDifferences(
 
 export type Verdict = { ok: boolean; share: number; sizeChanged: boolean };
 
-/** R248: a view passes when its size is unchanged and no more than `threshold` of its pixels differ. */
-export function verdict(comparison: Comparison, threshold = THRESHOLD): Verdict {
+/** R253: a view passes when its size is unchanged and no more than `limit` pixels differ. */
+export function verdict(comparison: Comparison, limit = MAX_DIFFERING): Verdict {
   const { reference, render, differing } = comparison;
   const sizeChanged = reference.width !== render.width || reference.height !== render.height;
   const total = Math.max(1, reference.width * reference.height);
   const share = sizeChanged ? 1 : differing / total;
-  return { ok: !sizeChanged && share <= threshold, share, sizeChanged };
+  return { ok: !sizeChanged && differing <= limit, share, sizeChanged };
 }
 
-/** R249: one view's line: `PASS overview-desktop-light 0.000 %`, or `FAIL ...` with the size or the diff file. */
+/** R254: one view's line: `PASS overview-desktop-light 0.000 %`, or `FAIL ...` with the size or the diff file. */
 export function resultLine(
   name: string,
   comparison: Comparison | null,
-  threshold = THRESHOLD,
+  limit = MAX_DIFFERING,
   diffFile: string | null = null,
 ): string {
   if (comparison === null) return `FAIL ${name}: no reference (run bun run visual --update)`;
-  const result = verdict(comparison, threshold);
+  const result = verdict(comparison, limit);
   const { reference, render } = comparison;
   if (result.sizeChanged) {
     return `FAIL ${name}: size ${render.width}x${render.height}, reference ${reference.width}x${reference.height}`;
   }
   const percent = `${(result.share * 100).toFixed(3)} %`;
   if (result.ok) return `PASS ${name}: ${percent} differ`;
-  return `FAIL ${name}: ${percent} differ (${comparison.differing} px, limit ${(threshold * 100).toFixed(3)} %)${diffFile === null ? "" : `, diff ${diffFile}`}`;
+  return `FAIL ${name}: ${percent} differ (${comparison.differing} px, limit ${limit} px)${diffFile === null ? "" : `, diff ${diffFile}`}`;
 }
 
-/** R250: the arguments of the run: `--update` writes the references; anything else is refused. */
+/** R255: the arguments of the run: `--update` writes the references; anything else is refused. */
 export function parseArguments(args: readonly string[]): { update: boolean } | null {
   if (args.length === 0) return { update: false };
   if (args.length === 1 && args[0] === "--update") return { update: true };
