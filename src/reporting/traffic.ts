@@ -33,9 +33,11 @@ import { html, type SafeHtml } from "./escape";
 import { shareWords } from "./health";
 import { type HoursNotCollected, hoursNotCollected } from "./incomplete-hours";
 import { brand, themeButton } from "./layout";
-import { chartResolution, notFoundFigures, offersHour, speedFigures } from "./measures";
+import { chartResolution, isCount, notFoundFigures, offersHour, speedFigures } from "./measures";
 import { renderMovers } from "./movers-card";
 import { earlierName, renderSentence } from "./overview-sentence";
+import { findPeak, renderPeakLine } from "./peak";
+import { readPeakDetail } from "./peak-read";
 import {
   type Direction,
   type RangeTarget,
@@ -90,7 +92,7 @@ type OkQuery = Extract<Query, { ok: true }>;
 
 export const ESTIMATE_NOTE = "Estimates are marked ~ and (estimate).";
 
-/** R157: the four measures, in order. `name` is the measure in the address. */
+/** R157, R270: the measures, in order: the two the page shows as tiles, then the two the CSV file keeps. `name` is the measure in the address. */
 interface Measure {
   readonly name: MeasureName;
   readonly label: string;
@@ -98,7 +100,7 @@ interface Measure {
   readonly key?: MeasureKey;
   /** What one unit is called in the reading line; a figure that carries its own unit has none. */
   readonly noun: string;
-  /** R157: for loading speed and the not-found share, a fall is the better change. */
+  /** For loading speed and the not-found share, a fall is the better change. */
   readonly fallIsBetter: boolean;
   /** One figure as text. */
   readonly text: (value: number) => string;
@@ -943,7 +945,7 @@ function renderGrains(path: string, query: OkQuery, measure: MeasureName): SafeH
 ${link("day", "Per day")}${link("hour", "Per hour")}</div>`;
 }
 
-/** R157: one measure of the row: its name, figure, change and the figure it is compared with, as a link. */
+/** R270: one measure of the row: its name, figure, change and the figure it is compared with, as a link. */
 function renderMeasure(f: MeasureFigures, href: string, current: boolean, none: boolean): SafeHtml {
   const total = shownFigure(f.measure, f.total, f.estimate, f.partial);
   const earlier = shownFigure(f.measure, f.earlier, f.earlierEstimate, f.earlierPartial);
@@ -960,7 +962,7 @@ ${!none && f.earlier !== null ? html`<span class="m-vs">vs <span class="m-num">$
 `;
 }
 
-/** What the Traffic chart and its four measures rest on: read once, drawn by the page and written by the CSV. */
+/** What the Traffic chart and its measures rest on: read once, drawn by the page and written by the CSV; the page shows the two counts. */
 export interface TrafficChart {
   readonly figures: readonly MeasureFigures[];
   readonly chosen: MeasureFigures;
@@ -1061,10 +1063,31 @@ export function readTrafficChart(
   return { figures, chosen, resolution, open, totals: t, estimate: estimate || chosen.estimate };
 }
 
+/** R271: the peak of the chosen count, its bucket and what the stored days say of it; pages and referrers are stored per day, so a month has none to name. */
+function readPeak(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  chosen: MeasureFigures,
+  resolution: Resolution,
+  open: number,
+) {
+  const peak = isCount(chosen.measure.name) ? findPeak(chosen.points, open) : null;
+  const peakPoint = peak === null ? undefined : chosen.points[peak.index];
+  const detail =
+    peak === null || peakPoint === undefined || resolution === "month"
+      ? { page: null, referrer: null }
+      : readPeakDetail(store, site, range, now, peakPoint.key.slice(0, 10));
+  return { peak, peakPoint, detail };
+}
+
 /**
- * R157 to R160: the Traffic tab: one card with four measures in a row, each a link that sets the
+ * R270, R158 to R160: the Traffic tab: one card with two measures (visits and page views) as tiles, each a link that sets the
  * measure; under them the reading line, the per day / per hour control where hours are offered, the
- * chosen measure as a line over the range before, the marks it uses and its figures.
+ * chosen measure as a line over the range before, the marks it uses and its figures. R271: a peak
+ * is tagged on the chart and explained by the line under it. Loading speed and the not-found share
+ * are Health figures and stay in the CSV file; an address that names one reads as visits.
  */
 export function renderTrafficTab(
   store: ReportingStore,
@@ -1073,12 +1096,13 @@ export function renderTrafficTab(
   now: Date,
   query: OkQuery,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
+  const shown = isCount(query.measure) ? query : { ...query, measure: DEFAULT_MEASURE };
   const { figures, chosen, resolution, open, estimate } = readTrafficChart(
     store,
     site,
     range,
     now,
-    query,
+    shown,
   );
   const path = sitePath(site);
   const none = range.previous === null;
@@ -1088,14 +1112,28 @@ export function renderTrafficTab(
   const text = chosen.measure.text;
   const format = (p: Point) => formatPointWith(p, text);
   const words = { noun: chosen.measure.noun, same: noun };
-  const measures = figures.map((f) =>
-    renderMeasure(
-      f,
-      tabHref(path, query, query.tab, f.measure.name),
-      f.measure.name === chosen.measure.name,
-      none,
-    ),
-  );
+  const measures = figures
+    .filter((f) => isCount(f.measure.name))
+    .map((f) =>
+      renderMeasure(
+        f,
+        tabHref(path, query, query.tab, f.measure.name),
+        f.measure.name === chosen.measure.name,
+        none,
+      ),
+    );
+  const { peak, peakPoint, detail } = readPeak(store, site, range, now, chosen, resolution, open);
+  const peakLine =
+    peak === null || peakPoint === undefined
+      ? null
+      : renderPeakLine({
+          point: peakPoint,
+          peak,
+          noun: chosen.measure.noun,
+          unit: noun,
+          page: detail.page,
+          referrer: resolution === "hour" ? null : detail.referrer,
+        });
   const markup = html`<section id="traffic">
 <div class="card chart-card measure-card${resolution === "hour" ? " per-hour" : ""}">
 <h2 class="visually-hidden">${title}</h2>
@@ -1113,8 +1151,11 @@ ${renderMeasureChart({
   format,
   axis: chosen.measure.axis,
   open,
+  ...(peak === null
+    ? {}
+    : { tag: { index: peak.index, text: `${peak.multiple}× a usual ${noun}` } }),
 })}
-<div class="visually-hidden">
+${peakLine}<div class="visually-hidden">
 ${renderComparisonTable({
   caption: `${title} for ${site}`,
   period: PERIOD[resolution],
@@ -1164,6 +1205,38 @@ export function trafficBlocks(
     const p = list[i];
     return p === undefined ? [null, null] : [p.key, p.pending ? null : round(p.value, digits)];
   };
+  // R271: the peak the line under the chart names, with the figures it states.
+  const { peak, peakPoint, detail } = readPeak(store, site, range, now, chosen, resolution, open);
+  const peakBlocks: CsvBlock[] =
+    peak === null || peakPoint === undefined
+      ? []
+      : [
+          {
+            title: `Peak ${NOUN[resolution]}`,
+            header: [
+              "bucket",
+              CSV_UNITS[chosen.measure.name].unit,
+              "usual",
+              "multiple",
+              "page",
+              "page_views",
+              "page_usual",
+              "referrer",
+            ],
+            rows: [
+              [
+                peakPoint.key,
+                peak.value,
+                peak.median,
+                peak.multiple,
+                detail.page?.path ?? null,
+                detail.page?.now ?? null,
+                detail.page?.usual ?? null,
+                resolution === "hour" ? null : detail.referrer,
+              ],
+            ],
+          },
+        ];
   return [
     {
       title: "Measures",
@@ -1211,5 +1284,6 @@ export function trafficBlocks(
         ];
       }),
     },
+    ...peakBlocks,
   ];
 }

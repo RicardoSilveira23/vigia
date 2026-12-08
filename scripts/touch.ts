@@ -801,7 +801,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R243",
-    what: "units, state marks, the mark, measures, figures, card heads, the All link, the site header and paired cards are set as the look doc says (R152, R157, R162, R166, R244)",
+    what: "units, state marks, the mark, measures, figures, card heads, the All link, the site header and paired cards are set as the look doc says (R152, R270, R162, R166, R244)",
     run: over(
       50,
       (f) => f.styles.length,
@@ -1105,7 +1105,66 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    id: "R157",
+    id: "R271",
+    what: "the seeded spike is tagged with its multiple beside its point (read as rendered text, inside the plot) and the line under the chart gives figures that agree with it, at 375 and 1280 px; Traffic offers two measures (R270)",
+    async run(page, base) {
+      const failures: string[] = [];
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          const size = kind === "narrow" ? 375 : 1280;
+          await useWindow(page, kind, true);
+          await page.navigate(`${base}site/${SITE}`);
+          await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
+          const seen = await page.evaluate<{
+            tag: string;
+            line: string;
+            tiles: string[];
+            drawn: boolean;
+            inside: boolean;
+          }>(`(() => {
+            const tag = document.querySelector(".peak-tag span");
+            const area = document.querySelector(".measure-card .plot").getBoundingClientRect();
+            const box = tag ? tag.getBoundingClientRect() : null;
+            const line = document.querySelector(".peak-line");
+            return {
+              tag: tag ? tag.innerText.trim() : "",
+              line: line ? line.innerText.trim() : "",
+              tiles: [...document.querySelectorAll("a.measure .m-label")].map((el) => el.innerText.trim()),
+              drawn: box !== null && box.width > 0 && box.height > 0,
+              inside: box !== null && box.left >= area.left - 1 && box.right <= area.right + 1,
+            };
+          })()`);
+          if (seen.tiles.join(",") !== "Visits,Page views")
+            failures.push(`${size} px: the measures are ${seen.tiles.join(", ")}`);
+          const multiple = /^(\d+)× a usual day$/.exec(seen.tag)?.[1];
+          if (multiple === undefined) {
+            failures.push(`${size} px: the tag reads "${seen.tag}", not "N× a usual day"`);
+            continue;
+          }
+          if (!seen.drawn || !seen.inside)
+            failures.push(`${size} px: the tag is not drawn inside the plot`);
+          const figures = /: ([\d,]+) visits against a usual ([\d,]+)\./.exec(seen.line);
+          if (figures === null) {
+            failures.push(`${size} px: the line reads "${seen.line}"`);
+            continue;
+          }
+          const peak = Number((figures[1] ?? "").replace(/,/g, ""));
+          const usual = Number((figures[2] ?? "").replace(/,/g, ""));
+          if (Math.round(peak / usual) !== Number(multiple))
+            failures.push(
+              `${size} px: the tag says ${multiple}x but the line gives ${peak} against ${usual}`,
+            );
+          if (!/Most of the rise went to \/\S* \(/.test(seen.line) || !/came from /.test(seen.line))
+            failures.push(`${size} px: the line names no page or referrer: "${seen.line}"`);
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R270",
     what: "with a mouse a row and a measure light up in the hover colour, and a measure not picked keeps its muted figure until then (R155)",
     async run(page, base) {
       await useWindow(page, "desktop");
