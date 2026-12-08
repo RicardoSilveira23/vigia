@@ -44,3 +44,20 @@ export interface Measured {
 export function overBudget(results: readonly Measured[], budgetMs = P95_BUDGET_MS): Measured[] {
   return results.filter((r) => !(percentile(r.samples, 95) <= budgetMs));
 }
+
+/**
+ * R46: the ranges whose pages are also timed as rendered, with no page kept (R286), so a slower
+ * render still fails the run; "-" is a page without a range.
+ */
+export const RENDER_RANGES: readonly string[] = ["30d", "90d", "-"];
+
+/** R46: the rendered measurements (no page kept) at a render-gated range above the budget at p95. */
+export function renderOverBudget(
+  results: readonly Measured[],
+  budgetMs = P95_BUDGET_MS,
+): Measured[] {
+  return overBudget(
+    results.filter((r) => RENDER_RANGES.includes(r.range)),
+    budgetMs,
+  );
+}

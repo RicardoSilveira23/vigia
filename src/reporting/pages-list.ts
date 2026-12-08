@@ -33,7 +33,7 @@ import {
   rankingSource,
 } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
-import { isPagePath, type PageOrder } from "./rules";
+import { isPagePath, MAX_PAGE_LENGTH, type PageOrder } from "./rules";
 import { formatNumber, type Point } from "./series";
 import { plain } from "./terms";
 import { siteChangeOf } from "./traffic";
@@ -142,7 +142,7 @@ function filterForm(filter: string | undefined, links: PagesLinks): SafeHtml {
 ${links.form.fields.map(
   ([name, value]) => html`<input type="hidden" name="${name}" value="${value}">
 `,
-)}${SEARCH_ICON}<label class="visually-hidden" for="page-filter">Filter pages</label><input type="search" id="page-filter" name="filter" placeholder="Filter pages" autocomplete="off" value="${filter ?? ""}">
+)}${SEARCH_ICON}<label class="visually-hidden" for="page-filter">Filter pages</label><input type="search" id="page-filter" name="filter" placeholder="Filter pages" autocomplete="off" maxlength="${String(MAX_PAGE_LENGTH)}" value="${filter ?? ""}">
 </form>
 `;
 }

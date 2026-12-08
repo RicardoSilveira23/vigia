@@ -237,8 +237,9 @@ describe("the Pages list", () => {
     expect(form).toContain('method="get" action="/site/example.com" data-filter>');
     expect(form).toContain('<input type="hidden" name="tab" value="pages">');
     expect(form).toContain('<input type="hidden" name="order" value="changed">');
+    // The field takes no more than the server accepts, so a long paste is cut, not refused.
     expect(form).toContain(
-      '<label class="visually-hidden" for="page-filter">Filter pages</label><input type="search" id="page-filter" name="filter" placeholder="Filter pages" autocomplete="off" value="">',
+      '<label class="visually-hidden" for="page-filter">Filter pages</label><input type="search" id="page-filter" name="filter" placeholder="Filter pages" autocomplete="off" maxlength="1024" value="">',
     );
     expect(body).toContain('<p class="no-match" role="status" hidden>No page matches</p>');
     const filtered = async (query: string) =>
