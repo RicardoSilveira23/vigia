@@ -260,7 +260,7 @@ describe("links and forms", () => {
       undefined,
     );
     const overview = (await get("/?range=90d&end=2023-12-20&measure=speed")).body;
-    const entries = /<section id="banners"[\s\S]*?<\/section>/.exec(overview)?.[0] ?? "";
+    const entries = /<p class="sentence">[\s\S]*?<\/p>/.exec(overview)?.[0] ?? "";
     const entryLinks = hrefs(entries);
     expect(entryLinks.length).toBeGreaterThan(0);
     for (const href of entryLinks) {

@@ -2,7 +2,6 @@
 
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
-import { renderBanner } from "./banner";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
@@ -23,10 +22,8 @@ import { readFigures } from "./check-figures";
 import {
   bannerEntries,
   type Check,
-  type Entry,
   type RangeFigures,
   rateChecks,
-  SHOWN_ENTRIES,
   STATE_WORD,
   siteStatus,
 } from "./checks";
@@ -38,6 +35,7 @@ import { shareWords } from "./health";
 import { type HoursNotCollected, hoursNotCollected } from "./incomplete-hours";
 import { brand, themeButton } from "./layout";
 import { chartResolution, notFoundFigures, offersHour, speedFigures } from "./measures";
+import { earlierName, renderSentence } from "./overview-sentence";
 import {
   candidates,
   compareSite,
@@ -97,6 +95,7 @@ import {
 import { formatBytes } from "./speed";
 import { renderStateShape } from "./state-mark";
 import { periodHead, plain, type TermKey } from "./terms";
+import { hourLabel, readTodaySoFar, type TodaySoFar } from "./today-so-far";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -550,35 +549,6 @@ export function earliestOf(
   return present.length === 0 ? null : new Date(Math.min(...present));
 }
 
-const NEEDS_A_LOOK = "Needs a look";
-
-/** R153: the banners of the overview: one per site with a warning or bad check, at most three, the rest behind a disclosure naming their count (R82); none when no check needs a look. */
-function renderBanners(
-  entries: readonly (Entry & { readonly count: string | null })[],
-  query: OkQuery,
-): SafeHtml | null {
-  if (entries.length === 0) return null;
-  const one = (e: Entry & { readonly count: string | null }) =>
-    html`<li>${renderBanner({ ...e, title: NEEDS_A_LOOK, href: tabHref(sitePath(e.site), query, "health") })}</li>
-`;
-  const shown = entries.slice(0, SHOWN_ENTRIES);
-  const rest = entries.slice(SHOWN_ENTRIES);
-  return html`<section id="banners" aria-label="Attention">
-<ul class="looks">
-${shown.map(one)}</ul>
-${
-  rest.length === 0
-    ? null
-    : html`<details>
-<summary>${formatNumber(rest.length)} more</summary>
-<ul class="looks">
-${rest.map(one)}</ul>
-</details>
-`
-}</section>
-`;
-}
-
 interface SiteRow {
   readonly site: string;
   readonly estimate: boolean;
@@ -833,9 +803,15 @@ ${rows}</ul>
 function renderTotals(
   rows: readonly SiteRow[],
   range: ResolvedRange,
-): { readonly markup: SafeHtml; readonly estimate: boolean } {
+): {
+  readonly markup: SafeHtml;
+  readonly estimate: boolean;
+  /** R264: the visits sum and its change, which the opening sentence states. */
+  readonly visits: { readonly now: number | null; readonly change: ChangeValue };
+} {
   const none = range.previous === null;
   let estimate = false;
+  let visitsFigure: { now: number | null; change: ChangeValue } = { now: null, change: "" };
   const cell = (key: "visits" | "pageViews", term: "visits" | "pageViews") => {
     // The figures and the change rest on one set: the sites whose own change is a figure. A site
     // with data that is left out marks them partial.
@@ -874,21 +850,53 @@ function renderTotals(
         ? firstWord
         : changeValue(paired("current"), paired("previous"));
     estimate ||= marked || markedBefore;
+    if (key === "visits") visitsFigure = { now, change: value };
+    // R265: the preceding range's figure of the same sites, under the total.
+    const before =
+      none || usable.length === 0 ? null : sum(usable, (r) => r.t.previous?.[key] ?? null);
     const total = figureOf(key, now, marked, partial);
     return html`<li class="card total">
 <span class="t-label">${plain(term)}</span>
 <span class="t-line"><span class="t-figure"><span class="num">${total.number}</span>${marksOf(total.marks)}</span>
 <span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${renderChange(value, { estimate: marked || markedBefore, partial: changePartial, figurePartial: partial })}</span></span>
-</li>
+${
+  before === null
+    ? null
+    : html`<span class="t-prev">vs ${formatNumber(before)}</span>
+`
+}</li>
 `;
   };
   const cells = [cell("visits", "visits"), cell("pageViews", "pageViews")];
   return {
     estimate,
+    visits: visitsFigure,
     markup: html`<ul class="totals" aria-label="${plain("allSitesTotal")}">
 ${cells}</ul>
 `,
   };
+}
+
+/** R266: the card of today's visits so far, against the usual figure when there is one. */
+function renderToday(figures: TodaySoFar | null, now: Date): SafeHtml {
+  const body =
+    figures === null
+      ? html`<p class="today-note">No hour of today has ended yet.</p>
+`
+      : html`<p class="today-line"><span class="t-figure">${formatNumber(figures.visits)} ${figures.visits === 1 ? "visit" : "visits"}</span> ${
+          figures.change === null
+            ? null
+            : html`<span class="t-change">${renderChange(figures.change)}</span> `
+        }${
+          figures.usual === null
+            ? null
+            : html`<span class="t-prev">usually ${formatNumber(figures.usual)} by <time datetime="${`${now.toISOString().slice(0, 10)}T${String(figures.hour).padStart(2, "0")}:00Z`}">${hourLabel(figures.hour)}</time></span>`
+        }</p>
+`;
+  // The frame shows the label as plain muted text, not as a card head, so this is not a titled card (R243, R256).
+  return html`<div id="today" class="card today" role="group" aria-labelledby="today-label"><p id="today-label" class="t-label">Today so far</p>
+${body}</div>
+`;
 }
 
 export function renderOverview(
@@ -910,12 +918,25 @@ export function renderOverview(
   const totals = rows.length === 0 ? null : renderTotals(rows, range);
   const estimate =
     rows.some((r) => r.estimate) || (changes?.estimate ?? false) || (totals?.estimate ?? false);
-  const banners = bannerEntries(built.map((r) => ({ site: r.site, checks: r.checks }))).map(
+  // R264: the sentence names the worst site first and counts the others.
+  const needing = bannerEntries(built.map((r) => ({ site: r.site, checks: r.checks }))).map(
     (e) => ({
       ...e,
       count: built.find((r) => r.site === e.site)?.count(e.check) ?? null,
+      href: tabHref(sitePath(e.site), query, "health"),
     }),
   );
+  const sentence = renderSentence({
+    sites: rows.length,
+    visits: totals?.visits.now ?? null,
+    change: totals?.visits.change ?? "no earlier data",
+    earlier: earlierName(
+      Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS),
+      query.range,
+    ),
+    needing,
+  });
+  const today = rows.length === 0 ? null : renderToday(readTodaySoFar(store, sites, now), now);
   const incomplete = incompleteNote(
     html`${totals?.markup ?? null}${rows.map((r) => r.markup)}${changes?.markup ?? null}`,
     hoursNotCollected(store, sites, range, now),
@@ -923,9 +944,15 @@ export function renderOverview(
   const trendName = RANGE_LINKS.find((r) => r.range === query.range && query.end === undefined);
   const main = html`<div class="title-row">
 <div class="title"><h1>${plain("allSites")}</h1>
-<p class="dates">${rangeDates(range)}</p></div>
+<p class="dates">${rangeDates(range)}</p>
+${
+  sentence === null
+    ? null
+    : html`<p class="sentence">${sentence}</p>
+`
+}</div>
 ${totals?.markup ?? null}</div>
-${estimateNote(estimate)}${incomplete}${renderBanners(banners, query)}${
+${today}${estimateNote(estimate)}${incomplete}${
   rows.length === 0
     ? null
     : card({

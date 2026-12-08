@@ -304,6 +304,8 @@ ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; ma
 svg.row-trend { display: block; width: 96px; height: 20px; }
 .row-trend .bars { fill: var(--bar); }
 .row-trend .last { fill: var(--accent); }
+.row-trend .cut { fill: var(--card); }
+@media (hover: hover) { a:hover .row-trend .cut { fill: var(--hover); } }
 /* R161, R162, R164: the lists under the Traffic chart, on the Final board. */
 .traffic-lists { display: flex; flex-direction: column; gap: var(--card-gap); margin-top: var(--card-gap); }
 .all-link { position: relative; align-self: center; z-index: 1; display: inline-flex; align-items: center; min-height: 44px; margin-block: calc(-1 * var(--sp-12)); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; gap: var(--sp-4); }
@@ -448,6 +450,17 @@ ${READ_RULES}
 .mark-incomplete path { fill: var(--muted); }
 .t-change { font-size: var(--text-meta); font-weight: var(--weight-strong); }
 .t-prev { color: var(--muted); font-size: var(--text-meta); }
+/* R264: the opening sentence of the overview, under the dates; its link is part of the sentence and keeps a 44 px hit area through its padding. R266: the Today so far card is one line of label, figure, change and the usual figure. */
+.title:has(.sentence) { flex: 1 1 60%; min-width: 0; }
+p.sentence { max-width: 46rem; margin: var(--sp-16) 0 0; color: var(--text); font-size: var(--text-title); line-height: 1.5; }
+.sentence strong, .sentence a { font-weight: var(--weight-strong); }
+.sentence a { display: inline-block; min-height: 0; padding-block: calc((var(--target) - 1lh) / 2); margin-block: calc((var(--target) - 1lh) / -2); }
+.card.today { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-12); }
+.today-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-12); max-width: none; margin: 0; }
+.card.today .t-label { margin: 0; }
+.card.today .t-figure { font-size: var(--text-figure); }
+.card.today .today-note { margin: 0; }
+@media (max-width: 699px) { .card.today { flex-direction: column; align-items: flex-start; } .today-line .t-prev { flex-basis: 100%; } }
 .t-series { grid-row: 5; align-self: end; }
 /* R157 to R160: the Traffic card: four measures in a row over one chart; the picked measure is full strength with a bar under it. */
 .chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
@@ -802,13 +815,13 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   @keyframes draw { from { clip-path: inset(calc(-1 * var(--sp-4)) 100% calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4))); } to { clip-path: inset(calc(-1 * var(--sp-4))); } }
   .card { animation: rise 200ms ease-out backwards; }
   /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
-  html.swapped :is(.card, .row-trend .bars, .row-trend .last, .share-bar > div, .share-name i) { animation: none; }
+  html.swapped :is(.card, .row-trend .bars, .row-trend .last, .row-trend .cut, .share-bar > div, .share-name i) { animation: none; }
   .card:nth-child(2) { animation-delay: 30ms; }
   .card:nth-child(3) { animation-delay: 60ms; }
   .card:nth-child(n+4) { animation-delay: 90ms; }
   .measure-chart path.now, .line-chart path.now { animation: draw 400ms ease-out backwards; }
   .measure-chart path.soft, .line-chart path.area { animation: fade 400ms ease-out backwards; }
-  .bar, rect.pv-bar, .row-trend .bars, .row-trend .last { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
+  .bar, rect.pv-bar, .row-trend .bars, .row-trend .last, .row-trend .cut { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
   .share-bar > div, .share-name i { transform-origin: left; animation: grow-x 240ms ease-out backwards; }
   details[open] > :not(summary), .more-toggle:checked ~ .page-rest { animation: rise 160ms ease-out; }
   .reading { animation: fade 120ms ease-out; }

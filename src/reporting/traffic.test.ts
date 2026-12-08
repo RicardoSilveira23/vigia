@@ -134,7 +134,7 @@ function tileOf(m: { key: Measure; label: string }, now: number | null, prev: nu
 }
 
 describe("overview figures", () => {
-  test("R154: the overview shows visits and page views summed over all sites, each with its change and preceding sum", async () => {
+  test("R154, R265: the overview shows visits and page views summed over all sites, each with its change and, under it, the preceding sum", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
@@ -151,15 +151,15 @@ describe("overview figures", () => {
     ] as const) {
       const now = sum(key, start, DUE);
       const prev = sum(key, before, new Date(start.getTime() - HOUR_MS));
-      expect(text).toContain(`${label} ${fmt(now)} Change: ${shown(now, prev)}`);
+      expect(text).toContain(`${label} ${fmt(now)} Change: ${shown(now, prev)} vs ${fmt(prev)}`);
     }
     // The totals come before the site rows.
     expect(body.indexOf('<section id="totals">')).toBeLessThan(
       body.indexOf('<section id="sites" class="card rows-end">'),
     );
-    // The totals carry no explanation block and no preceding figure.
+    // R265: the preceding figure is its own muted line; there is no explanation block.
     expect(section(body, "totals")).not.toContain("<dt>");
-    expect(section(body, "totals")).not.toContain("t-prev");
+    expect(section(body, "totals").match(/class="t-prev"/g)).toHaveLength(2);
   });
 
   test("R154: a site new within the range is left out of the figures and the change alike, and the figures say so", async () => {

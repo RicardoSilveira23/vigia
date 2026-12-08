@@ -1,4 +1,4 @@
-// Plain functions: no I/O. R168: a row's trend as bars, two SVG paths (the last bar apart), on the row's own scale from zero.
+// Plain functions: no I/O. R168, R262: a row's trend as bars, two SVG paths (the last bar apart), on the row's own scale from zero up to its usual day.
 
 import { html, type SafeHtml } from "./escape";
 import { scaleTop } from "./scale";
@@ -43,6 +43,24 @@ export function trendBars(points: readonly Point[], unit: TrendUnit): (number | 
   return weeks;
 }
 
+/** R262: a scale of fewer non-empty buckets than this ends at the largest. */
+export const CUT_MIN_BUCKETS = 5;
+/** R262: a cut bar has a gap this tall, this far below its tip. */
+export const CUT_GAP = 2;
+export const CUT_GAP_AT = 3;
+
+/**
+ * R262: the value the scale of a row trend is fitted to: the nearest-rank 90th percentile of the
+ * non-empty buckets (above zero), or the largest when there are fewer than five. 0 when none.
+ */
+export function usualDay(values: readonly (number | null)[]): number {
+  const filled = values.flatMap((v) => (v !== null && Number.isFinite(v) && v > 0 ? [v] : []));
+  if (filled.length === 0) return 0;
+  filled.sort((a, b) => a - b);
+  const rank = filled.length < CUT_MIN_BUCKETS ? filled.length : Math.ceil(0.9 * filled.length);
+  return filled[rank - 1] ?? 0;
+}
+
 function barPath(bars: readonly [number, number][], width: number): string {
   return bars
     .map(([x, h]) => `M${n(x)} ${n(TREND_H - h)}h${n(width)}v${n(h)}h${n(-width)}z`)
@@ -50,9 +68,12 @@ function barPath(bars: readonly [number, number][], width: number): string {
 }
 
 /**
- * R168, R169, R242: one bar per hour, day or week (see `trendUnit`), 96 by 20 px, on the row's
- * own count axis (`scaleTop` with whole steps, so a row of ones stays low instead of filling the box). A day with no figure or not listed has no bar. The svg names the count at its top in `data-top`, so the touch run can check it against the bars (R256). The last bar drawn is in the
- * accent. The style sheet hides the part below 700 px; the markup is the same at every width.
+ * R168, R169, R262: one bar per hour, day or week (see `trendUnit`), 96 by 20 px, on the row's
+ * own count axis: `scaleTop` of the row's usual day (`usualDay`) with whole steps, so a row of ones
+ * stays low instead of filling the box. A bar above the top is cut: full height, with a gap of
+ * `CUT_GAP` px `CUT_GAP_AT` px below its tip, drawn in the card colour (path `cut`). A day with no
+ * figure or not listed has no bar. The svg names the count at its top in `data-top`, so the touch
+ * run can check it against the bars (R256). The last bar drawn is in the accent. The style sheet hides the part below 700 px; the markup is the same at every width.
  */
 export function renderRowTrend(input: {
   readonly title: string;
@@ -60,14 +81,18 @@ export function renderRowTrend(input: {
   readonly unit: TrendUnit;
 }): SafeHtml {
   const values = trendBars(input.points, input.unit);
-  const max = scaleTop(values, { whole: true });
+  const max = scaleTop([usualDay(values)], { whole: true });
   const slot = TREND_W / Math.max(1, values.length);
   const width = slot > 2 ? slot - 1 : slot * 0.8;
   const drawn: [number, number][] = [];
+  const cuts: number[] = [];
   values.forEach((v, i) => {
     if (v === null || v <= 0) return;
-    drawn.push([i * slot + (slot - width) / 2, Math.max(1, (v / max) * TREND_H)]);
+    const x = i * slot + (slot - width) / 2;
+    const cut = v > max;
+    drawn.push([x, cut ? TREND_H : Math.max(1, (v / max) * TREND_H)]);
+    if (cut) cuts.push(x);
   });
   const last = drawn.pop();
-  return html`<svg class="row-trend" role="img" viewBox="0 0 ${TREND_W} ${TREND_H}" width="${TREND_W}" height="${TREND_H}" data-top="${max}"><title>${input.title}</title><path class="bars" d="${barPath(drawn, width)}" /><path class="last" d="${last === undefined ? "" : barPath([last], width)}" /></svg>`;
+  return html`<svg class="row-trend" role="img" viewBox="0 0 ${TREND_W} ${TREND_H}" width="${TREND_W}" height="${TREND_H}" data-top="${max}"><title>${input.title}</title><path class="bars" d="${barPath(drawn, width)}" /><path class="last" d="${last === undefined ? "" : barPath([last], width)}" /><path class="cut" d="${cuts.map((x) => `M${n(x)} ${CUT_GAP_AT}h${n(width)}v${CUT_GAP}h${n(-width)}z`).join("")}" /></svg>`;
 }
