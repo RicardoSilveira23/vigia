@@ -51,7 +51,7 @@ function barPath(bars: readonly [number, number][], width: number): string {
 
 /**
  * R168, R169, R242: one bar per hour, day or week (see `trendUnit`), 96 by 20 px, on the row's
- * own count axis (`scaleTop` with whole steps, so a row of ones stays low instead of filling the box). A day with no figure or not listed has no bar. The last bar drawn is in the
+ * own count axis (`scaleTop` with whole steps, so a row of ones stays low instead of filling the box). A day with no figure or not listed has no bar. The svg names the count at its top in `data-top`, so the touch run can check it against the bars (R256). The last bar drawn is in the
  * accent. The style sheet hides the part below 700 px; the markup is the same at every width.
  */
 export function renderRowTrend(input: {
@@ -69,5 +69,5 @@ export function renderRowTrend(input: {
     drawn.push([i * slot + (slot - width) / 2, Math.max(1, (v / max) * TREND_H)]);
   });
   const last = drawn.pop();
-  return html`<svg class="row-trend" role="img" viewBox="0 0 ${TREND_W} ${TREND_H}" width="${TREND_W}" height="${TREND_H}"><title>${input.title}</title><path class="bars" d="${barPath(drawn, width)}" /><path class="last" d="${last === undefined ? "" : barPath([last], width)}" /></svg>`;
+  return html`<svg class="row-trend" role="img" viewBox="0 0 ${TREND_W} ${TREND_H}" width="${TREND_W}" height="${TREND_H}" data-top="${max}"><title>${input.title}</title><path class="bars" d="${barPath(drawn, width)}" /><path class="last" d="${last === undefined ? "" : barPath([last], width)}" /></svg>`;
 }

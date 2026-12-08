@@ -119,9 +119,11 @@ never the only key.
   type sizes and weights above, a spacing scale of 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32 and 40 px,
   the radii above, and the card padding and gap. A value off the scale takes the nearest step, unless
   it makes up for a border, which is written beside it with an `allow` comment (ten at most).
-- `bun run check` rejects a raw size in type, spacing or radius outside those tokens (R247).
-  Border and outline widths up to 3 px, box and chart dimensions and media query breakpoints are
-  exempt.
+- `bun run check` reads every declaration of the sheet, a custom property included, and rejects a raw
+  length (px, rem, em) or a numeric font weight outside the token block, the first `:root` rule (R247).
+  Line heights and letter spacing have tokens too (`--leading-*`, `--tracking-*`). Border and outline
+  widths up to 3 px, box and chart dimensions and media query breakpoints are exempt, and so is a
+  declaration with an `allow` comment (ten at most).
 - The page keeps its scrollbar gutter (`scrollbar-gutter: stable`), so the column is the same width on a short page, the status page included, as on a long one.
 - Motion is short and only on arrival or a state change (R146): a hover is a background change
   within 120 ms; an entrance (cards, bars, sparklines, share bars, a chart line, an opened
@@ -195,7 +197,8 @@ incomplete marks after it. The top of every value axis, row trend and sparkline 
 four steps of a round size that reach the largest value, and for counts whole steps with four as the
 lowest top, so a few small counts sit low in their box. `bun run touch` measures the elements of
 each role (cards, card heads, titles and units, column heads, rows, row figures, row trends) on every
-page, at the phone size and at 1280 px, and fails when two of one role look unlike (R256); the cards it
+page, at the phone size and at 1280 px, and fails when two of one role look unlike (R256), or when a
+row trend's `data-top` is not the `scaleTop` of the peak its tallest bar shows; the cards it
 leaves out are the ones with no title and the Traffic measure card, named in `scripts/touch-checks.ts`.
 
 Counts are written in full with a thousands separator, never in a short form (R170). With counts
@@ -418,7 +421,7 @@ the contract (below).
 - R143: every token resolves to its table value in light, in dark, and when a theme is picked.
 - R144, R145: only the six sizes and two weights, only the card, control, inner and mark radii (a tab on its
   top corners), and no shadow but the selected segment's.
-- R147: a link or control is 44 px tall below 700 px and 36 px from it; the named exception is `TARGET_EXCEPTIONS`.
+- R78, R147: a link or control is 44 px tall below 700 px and 36 px from it; the named exception is `TARGET_EXCEPTIONS`.
 - R155, R244, R245: a row runs the card's full width and is tall enough; nothing leaves its card or overlaps
   its neighbour, also with every figure at 9,999,999 and every disclosure open; figures stay on one line and
   end in one column; a Health head shows its short word below 700 px.
@@ -433,7 +436,8 @@ the contract (below).
 
 The text is the contract, and still asserted by string, for: no external URL or font file (R81), every colour
 a token and none in the code (R73, R142, R143's table), the token table and its contrast pairs (R75), the
-style lint (R246, R247), the security headers, the error codes, the token never in output, and a script
+style lint (R246, R247), the dashed outline of an unfinished bar (R104) and the width of a sparkline
+(R106), which no view of the seeded preview draws, the security headers, the error codes, the token never in output, and a script
 that never builds markup from text (`innerHTML`) or runs a fetched script (R160, R231).
 
 ## The visual run

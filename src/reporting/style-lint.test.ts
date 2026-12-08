@@ -28,6 +28,12 @@ describe("the style sheet and its tokens", () => {
       "--radius-control: 10px",
       "--radius-inner: 8px",
       "--radius-mark: 2px",
+      "--leading-axis: 16px",
+      "--leading-meta: 18px",
+      "--leading-line: 20px",
+      "--tracking-caps: 0.72px",
+      "--tracking-key: -0.24px",
+      "--page-max: 1120px",
     ]) {
       expect(root).toContain(token);
     }
@@ -67,6 +73,44 @@ describe("the style sheet and its tokens", () => {
     expect(reasons(".a { border-top-left-radius: 4px; }")).toHaveLength(1);
     expect(reasons(".a { border-radius: var(--radius-card); }")).toEqual([]);
     expect(reasons(".a { border-radius: 50%; }")).toEqual([]);
+  });
+
+  test("R247: a raw line height, letter spacing or transform offset is rejected", () => {
+    expect(reasons(".a { line-height: 22px; }")).toHaveLength(1);
+    expect(reasons(".a { letter-spacing: 2px; }")).toHaveLength(1);
+    expect(reasons(".a { transform: translateY(6px); }")).toHaveLength(1);
+    expect(
+      reasons(".a { line-height: var(--leading-axis); letter-spacing: var(--tracking-caps); }"),
+    ).toEqual([]);
+  });
+
+  test("R247: a raw length in a custom property outside the token block is rejected", () => {
+    const found = lintStyle(".x { --pad: 9px; padding: var(--pad); }");
+    expect(found.map((f) => f.text)).toEqual(["--pad: 9px"]);
+    expect(reasons(":root { --sp-9: 9px; }\n.x { --pad: 9px; }")).toHaveLength(1);
+    expect(reasons(":root { --a: 1px; }\n:root { --b: 2px; }")).toHaveLength(1);
+    expect(
+      reasons(":root { --a: 0; }\n@media (min-width: 700px) { :root { --pad: 9px; } }"),
+    ).toHaveLength(1);
+  });
+
+  test("R247: a property name in capitals is read like one in lower case", () => {
+    const found = lintStyle(".a { PADDING: 9px; Font-Weight: 700; }");
+    expect(found.map((f) => f.text)).toEqual(["PADDING: 9px", "Font-Weight: 700"]);
+    expect(reasons(".a { padding: 9PX; }")).toHaveLength(1);
+  });
+
+  test("R247: a comment or an allow marker before a declaration does not hide it", () => {
+    expect(reasons(".a { /* allow: nothing follows */ padding: 7px; }")).toHaveLength(1);
+    expect(reasons(".a { /* note */ padding: 7px; }")).toHaveLength(1);
+  });
+
+  test("R247: a raw length in any other property is rejected, in a nested rule too", () => {
+    expect(reasons(".a { text-underline-offset: 4px; }")).toHaveLength(1);
+    expect(reasons(".a { vertical-align: 1px; }")).toHaveLength(1);
+    expect(reasons(".a { box-shadow: 0 1px 2px red; }")).toHaveLength(1);
+    expect(reasons("@keyframes k { from { transform: translateY(4px); } }")).toHaveLength(1);
+    expect(reasons("@media (min-width: 700px) { .a { clip-path: inset(-4px); } }")).toHaveLength(1);
   });
 
   test("R247: a finding names the line of the declaration", () => {

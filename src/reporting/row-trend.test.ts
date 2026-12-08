@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
 import { renderRowTrend, TREND_H, type TrendUnit, trendUnit } from "./row-trend";
+import { scaleTop } from "./scale";
 import type { Point } from "./series";
 
 function day(i: number, value: number | null): Point {
@@ -46,6 +47,21 @@ describe("row trend", () => {
     // The last bar draws in the accent, the rest in the bar token.
     expect(CSS).toContain(".row-trend .bars { fill: var(--bar); }");
     expect(CSS).toContain(".row-trend .last { fill: var(--accent); }");
+  });
+
+  test("R256: the svg names the count at its top, the scale top of its peak, and its tallest bar is that share of the box", () => {
+    for (const values of [
+      [2, 4, 8, 6, 1, 3, 5],
+      [130, 20, 5],
+      [1, 1, 1],
+      [3_000_000, 40],
+    ]) {
+      const markup = draw(values);
+      const top = Number(/ data-top="([\d.]+)"/.exec(markup)?.[1]);
+      expect(top).toBe(scaleTop(values, { whole: true }));
+      const tallest = Math.max(...all(markup).map((b) => b[2]));
+      expect(tallest).toBeCloseTo((Math.max(...values) / top) * TREND_H, 1);
+    }
   });
 
   test("R168: a day with no figure or not listed leaves a gap and no bar", () => {

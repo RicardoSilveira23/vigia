@@ -1,6 +1,8 @@
 // R247: the style sheet may set type, spacing and radius only through the tokens of its `:root`
-// block (R246). This reads the sheet as text and lists each declaration that writes a raw size
-// instead. A custom property is a token or a local value and is not read here.
+// block (R246). This reads the sheet as text and lists each declaration that writes a raw length
+// (px, rem or em) or a numeric font weight instead. Every declaration is read, whatever its
+// property (the name is lower-cased first) and whether it sets a custom property or not; only the
+// token block, the first `:root` rule, may hold raw values, because it is where the scales are written.
 
 export type StyleFinding = { line: number; text: string; reason: string };
 
@@ -34,8 +36,10 @@ const SPACING_PROPERTY =
   /^((scroll-)?(padding|margin)(-[a-z]+)*|gap|row-gap|column-gap|inset(-[a-z]+)*|top|left|right|bottom)$/;
 const RADIUS_PROPERTY = /^border(-[a-z]+)*-radius$/;
 const BORDER_PROPERTY = /^(border|outline)(-[a-z]+)*(-width)?$|^outline-offset$/;
-const RAW_LENGTH = /(?<![\w.-])-?(\d*\.)?\d+(px|rem|em)\b/g;
-const ALLOW_COMMENT = /\/\*\s*allow:\s*[^*\s][^*]*\*\//;
+const RAW_LENGTH = /(?<![\w.-])-?(\d*\.)?\d+(px|rem|em)\b/gi;
+const ALLOW_SOURCE = String.raw`\/\*\s*allow:\s*[^*\s][^*]*\*\/`;
+const ALLOW_COMMENT = new RegExp(ALLOW_SOURCE);
+const ALLOW_AFTER = new RegExp(String.raw`\s*${ALLOW_SOURCE}`, "y");
 
 /** The comments other than an allow marker, blanked out so the lines keep their numbers. */
 function withoutComments(css: string): string {
@@ -44,14 +48,19 @@ function withoutComments(css: string): string {
   );
 }
 
+function blank(text: string): string {
+  return text.replace(/[^\n]/g, " ");
+}
+
 function rawLengths(value: string): { text: string; px: number | null }[] {
   return [...value.matchAll(RAW_LENGTH)].map((m) => ({
     text: m[0],
-    px: m[2] === "px" ? Math.abs(Number.parseFloat(m[0])) : null,
+    px: m[2]?.toLowerCase() === "px" ? Math.abs(Number.parseFloat(m[0])) : null,
   }));
 }
 
-function reasonFor(property: string, value: string): string | null {
+function reasonFor(property: string, value: string, inTokenBlock: boolean): string | null {
+  if (inTokenBlock && property.startsWith("--")) return null;
   if (DIMENSION_PROPERTY.test(property)) return null;
   if (property === "font-size") {
     return TEXT_SIZE.test(value) ? null : "font size outside the type tokens";
@@ -68,36 +77,76 @@ function reasonFor(property: string, value: string): string | null {
   if (RADIUS_PROPERTY.test(property)) {
     return rawLengths(value).length > 0 ? "raw radius, use a radius token" : null;
   }
-  if (SPACING_PROPERTY.test(property)) {
-    return rawLengths(value).length > 0 ? "raw spacing, use a spacing token" : null;
-  }
   if (BORDER_PROPERTY.test(property)) {
     const over = rawLengths(value).some((l) => l.px === null || l.px > BORDER_MAX_PX);
     return over ? `border or outline over ${BORDER_MAX_PX}px` : null;
   }
-  return null;
+  if (rawLengths(value).length === 0) return null;
+  if (SPACING_PROPERTY.test(property)) return "raw spacing, use a spacing token";
+  if (property.startsWith("--")) return "raw length in a custom property outside the token block";
+  return "raw length, use a token";
 }
 
-/** Every declaration of `css` that writes a raw size where a token is required. */
+/** Every declaration of `css` that writes a raw length or a numeric font weight where a token is required. */
 export function lintStyle(css: string): StyleFinding[] {
   const text = withoutComments(css);
   const findings: StyleFinding[] = [];
   const lineAt = (index: number) => text.slice(0, index).split("\n").length;
-  const declaration =
-    /(?<![-\w])([a-z][a-z-]*)\s*:\s*([^;{}]+?)\s*(?:;|(?=\}))(\s*\/\*\s*allow:\s*[^*\s][^*]*\*\/)?/g;
-  for (const m of text.matchAll(declaration)) {
-    const [, property, value, allowed] = m;
-    if (allowed) continue;
-    const reason = reasonFor(property as string, (value as string).trim());
+  // One entry per open block: whether it is the token block, the first rule whose selector is `:root`.
+  const blocks: boolean[] = [];
+  let tokenBlockSeen = false;
+  let start = 0;
+  let parens = 0;
+  let quote: string | null = null;
+
+  const declare = (end: number, allowed: boolean) => {
+    const chunk = text.slice(start, end).replace(new RegExp(ALLOW_SOURCE, "g"), blank);
+    const m = /^(\s*)(-{0,2}[a-z_][\w-]*)\s*:\s*([\s\S]*?)\s*$/i.exec(chunk);
+    if (!m || allowed || blocks.length === 0) return;
+    const property = (m[2] as string).toLowerCase();
+    const value = m[3] as string;
+    const reason = reasonFor(property, value, blocks.at(-1) === true);
     if (reason) {
       findings.push({
-        line: lineAt(m.index),
-        text: `${property}: ${(value as string).trim().replace(/\s+/g, " ")}`,
+        line: lineAt(start + (m[1] as string).length),
+        text: `${m[2]}: ${value.replace(/\s+/g, " ")}`,
         reason,
       });
     }
+  };
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i] as string;
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'") quote = ch;
+    else if (ch === "(") parens++;
+    else if (ch === ")") parens = Math.max(0, parens - 1);
+    else if (parens > 0) continue;
+    else if (ch === "{") {
+      const token = !tokenBlockSeen && text.slice(start, i).trim() === ":root";
+      if (token) tokenBlockSeen = true;
+      blocks.push(token);
+      start = i + 1;
+    } else if (ch === ";" || ch === "}") {
+      let next = i + 1;
+      let allowed = false;
+      if (ch === ";") {
+        ALLOW_AFTER.lastIndex = next;
+        const after = ALLOW_AFTER.exec(text);
+        if (after) {
+          allowed = true;
+          next += after[0].length;
+        }
+      }
+      declare(i, allowed);
+      if (ch === "}") blocks.pop();
+      start = next;
+    }
   }
-  const allows = [...text.matchAll(new RegExp(ALLOW_COMMENT.source, "g"))];
+  const allows = [...text.matchAll(new RegExp(ALLOW_SOURCE, "g"))];
   for (const extra of allows.slice(ALLOW_LIMIT)) {
     findings.push({
       line: lineAt(extra.index),

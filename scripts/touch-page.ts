@@ -8,7 +8,7 @@
  * `cfg.textExceptions` and `cfg.targetExceptions` are left out.
  */
 export const SWEEP = `((cfg) => {
-  const out = { texts: [], targets: [], layout: [], styles: [], charts: [] };
+  const out = { texts: [], targets: [], layout: [], styles: [], charts: [], claims: [] };
   const name = (el) =>
     el.id ? el.tagName.toLowerCase() + "#" + el.id : el.tagName.toLowerCase() + [...el.classList].slice(0, 3).map((c) => "." + c).join("");
   const box = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
@@ -227,10 +227,7 @@ export const SWEEP = `((cfg) => {
     [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link)), .against", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".page-row > .c-rank, .page-cap > :first-child", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".grains", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
-    ["rect.bar.seg", "display", css("display"), () => null, true],
-    [".bar.partial", "dashes", (el) => (getComputedStyle(el).strokeDasharray === "none" ? "none" : "dashed"), () => "dashed"],
     [".y-axis span, .x-axis span", "size", css("fontSize"), () => "12px"],
-    ["svg.spark:not(.tile svg.spark)", "width", css("width"), () => "128px"],
     [".chev", "rotation", css("rotate"), () => (cfg.stress ? "180deg" : "none")],
     ["time", "wrapping", css("whiteSpace"), () => "nowrap"],
   ];
@@ -248,13 +245,17 @@ export const SWEEP = `((cfg) => {
       if (min !== null && drawn(el)) S.push({ kind: "atleast", item: name(el), what, value: read(el, cfg.narrow), min });
     }
   }
+  /* Each claim says how many elements it checked on this page, so the run can fail one that never checked any. */
   for (const [selector, what, read, expected, any] of claims) {
+    let checked = 0;
     for (const el of document.querySelectorAll(selector)) {
       if (!any && !drawn(el)) continue;
       const want = expected(cfg.narrow);
       if (want === null) continue;
+      checked++;
       S.push({ kind: "value", item: name(el), what, value: read(el), expected: want });
     }
+    out.claims.push({ claim: selector + " | " + what, checked });
   }
   /* A card's padding below is 0 where a list ends it; a field fills the phone's width; tracks of the Pages list. */
   for (const field of document.querySelectorAll(".page-tools .field")) {

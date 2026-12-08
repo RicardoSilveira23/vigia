@@ -8,13 +8,26 @@ import { mkdirSync } from "node:fs";
 
 // Rule file -> the tests that cover it directly.
 const RULES: Record<string, string[]> = {
-  "src/collection/daily-rules.ts": ["src/collection/daily-rules.test.ts"],
-  "src/collection/watched-rules.ts": ["src/collection/watched-rules.test.ts"],
-  "src/collection/zone-daily-rules.ts": ["src/collection/zone-daily-rules.test.ts"],
+  "src/collection/daily-rules.ts": [
+    "src/collection/daily-rules.test.ts",
+    "src/collection/rules.props.test.ts",
+  ],
+  "src/collection/watched-rules.ts": [
+    "src/collection/watched-rules.test.ts",
+    "src/collection/rules.props.test.ts",
+  ],
+  "src/collection/zone-daily-rules.ts": [
+    "src/collection/zone-daily-rules.test.ts",
+    "src/collection/rules.props.test.ts",
+  ],
   "src/reporting/dates.ts": ["src/reporting/dates.test.ts"],
-  "src/reporting/range.ts": ["src/reporting/range.test.ts", "src/reporting/step.test.ts"],
+  "src/reporting/range.ts": [
+    "src/reporting/range.test.ts",
+    "src/reporting/step.test.ts",
+    "src/reporting/range.props.test.ts",
+  ],
   "src/reporting/rules.ts": ["src/reporting/rules.test.ts"],
-  "src/reporting/series.ts": ["src/reporting/series.test.ts"],
+  "src/reporting/series.ts": ["src/reporting/series.test.ts", "src/reporting/series.props.test.ts"],
   "src/reporting/checks.ts": ["src/reporting/checks.test.ts"],
   "src/reporting/shares.ts": ["src/reporting/shares.test.ts"],
   "src/reporting/hours.ts": ["src/reporting/hours.test.ts"],

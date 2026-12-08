@@ -54,13 +54,15 @@ export const CSS = `:root {
 ${declarations(LIGHT, "  ")}
   --font: ${SANS};
   --gutter: var(--sp-16);
-  --target: 44px;
+  --target: 44px; --target-wide: 36px; --page-max: 1120px;
   /* R246: type, spacing and radius come from these tokens only; R247 makes the check fail on a raw size. */
   --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-title: 16px; --text-figure: 20px; --text-key: 24px;
   --weight-regular: 400; --weight-strong: 600;
   --sp-2: 2px; --sp-4: 4px; --sp-6: 6px; --sp-8: 8px; --sp-10: 10px; --sp-12: 12px; --sp-14: 14px; --sp-16: 16px; --sp-20: 20px; --sp-24: 24px; --sp-32: 32px; --sp-40: 40px;
   --card-pad-y: var(--sp-16); --card-pad-x: var(--sp-16); --card-gap: var(--sp-16);
   --radius-card: 14px; --radius-control: 10px; --radius-inner: 8px; --radius-mark: 2px;
+  --leading-axis: 16px; --leading-meta: 18px; --leading-line: 20px;
+  --tracking-caps: 0.72px; --tracking-key: -0.24px;
 }
 /* R177, R179: with no class on the root the system decides; a pick is a class the server wrote. */
 @media (prefers-color-scheme: dark) {
@@ -74,13 +76,13 @@ ${declarations(DARK, "  ")}
 }
 :root.light { color-scheme: light; }
 @media (min-width: 700px) {
-  :root { --target: 36px; --card-pad-x: var(--sp-20); }
+  :root { --target: var(--target-wide); --card-pad-x: var(--sp-20); }
 }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
 body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--bg); color: var(--text); font: var(--weight-regular) var(--text-body)/1.5 var(--font); font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
-a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; transition: background-color 120ms ease-out; }
+a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: var(--sp-4); transition: background-color 120ms ease-out; }
 @media (hover: hover) { a:hover { text-decoration-color: var(--text); } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -92,7 +94,7 @@ h3 { font-size: var(--text-title); }
 em.own { font-style: italic; }
 
 body > header { background: var(--card); border-bottom: 1px solid var(--line); }
-body > header, body > footer { --edge: max(var(--gutter), calc((100% - 1120px) / 2 + var(--gutter))); }
+body > header, body > footer { --edge: max(var(--gutter), calc((100% - var(--page-max)) / 2 + var(--gutter))); }
 body > header { padding: 0 var(--edge); }
 /* The mark and the name: one link; the site header keeps the mark alone on a phone. */
 a.brand { gap: var(--sp-8); font-size: var(--text-title); font-weight: var(--weight-strong); text-decoration: none; }
@@ -127,7 +129,7 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .presets, .segmented { gap: var(--sp-2); padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
 .presets a, .segmented a { min-height: 36px; padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .presets a:hover, .segmented a:hover { background: var(--hover); } }
-.grains a[aria-current], .segmented a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: var(--weight-strong); }
+.grains a[aria-current], .segmented a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); /* allow: the one 1px shadow of the selected segment */ color: var(--text); font-weight: var(--weight-strong); }
 .btn { gap: var(--sp-6); min-height: 36px; padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--text-meta); text-decoration: none; }
 @media (hover: hover) { .btn:hover { background: var(--hover); } }
 .btn svg { flex: none; color: var(--muted); }
@@ -144,10 +146,10 @@ a.theme.to-dark { display: inline-flex; }
 :root.dark a.theme.to-light { display: inline-flex; }
 .theme-sep { display: none; flex: none; width: 1px; height: 24px; margin: 0 calc(-1 * var(--sp-4)); background: var(--line); }
 .status-header a.theme { margin-left: auto; }
-body > footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8) var(--sp-20); width: 100%; max-width: 1120px; margin: var(--sp-8) auto 0; padding: 0 var(--gutter) var(--sp-40); color: var(--muted); font-size: var(--text-meta); }
+body > footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8) var(--sp-20); width: 100%; max-width: var(--page-max); margin: var(--sp-8) auto 0; padding: 0 var(--gutter) var(--sp-40); color: var(--muted); font-size: var(--text-meta); }
 body > footer p { margin: 0; }
 body > footer a { color: var(--muted); }
-main { width: 100%; max-width: 1120px; margin: 0 auto; padding: var(--sp-20) var(--gutter) var(--sp-24); }
+main { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--sp-20) var(--gutter) var(--sp-24); }
 /* The dates line: one line of the range and, when there is one, the range it is set against. */
 p.dates { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--text-meta); }
 main > p.dates { margin-top: 0; }
@@ -278,7 +280,7 @@ ${ROWS} { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; ga
 ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
 :is(${ROWS}) :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-strong); text-align: right; }
 /* One column-head row: 12/400 capitals in muted, one height; the rows under it carry the divider. */
-.col-head { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: 0.72px; text-transform: uppercase; }
+.col-head { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
 .col-head :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-regular); }
 @media (hover: hover) { a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover { background: var(--hover); } }
 .site-row .c-name { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
@@ -377,7 +379,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
 .spark .then { stroke: var(--previous); stroke-dasharray: 3 3; }
 .state, svg.state[role="img"] { display: inline-block; flex: none; width: 8px; height: 8px; max-width: none; }
 /* A dot sits on the middle of the lowercase letters beside it, a little below the line's middle. */
-.state { translate: 0 1.5px; }
+.state { translate: 0 1.5px; /* allow: optical nudge of the state mark onto the text line */ }
 .state-none { color: var(--muted); }
 .state.good { fill: var(--good); }
 .state.warn { fill: var(--warn); }
@@ -392,7 +394,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 .y-axis { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; justify-content: space-between; margin: calc(-1 * var(--sp-8)) 0; text-align: right; }
 .plot { grid-column: 2; grid-row: 1; position: relative; min-width: 0; }
 .x-axis { grid-column: 2; grid-row: 2; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--sp-8); margin-top: var(--sp-4); }
-.y-axis span, .x-axis span, .threshold-label { color: var(--muted); font-size: var(--text-axis); line-height: 16px; }
+.y-axis span, .x-axis span, .threshold-label { color: var(--muted); font-size: var(--text-axis); line-height: var(--leading-axis); }
 .y-axis span { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .x-axis > span:nth-child(2) { text-align: center; }
 .x-axis .tick-date, .x-axis .tick-time { display: block; white-space: nowrap; }
@@ -401,7 +403,7 @@ svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; o
 ${AT_RULES}
 ${READ_RULES}
 /* R105: the reading beside the bucket read, placed by the script; it never takes a hit from the pointer. */
-.reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: var(--sp-4) var(--sp-8); background: var(--card); border: 1px solid var(--line2); border-radius: var(--radius-control); color: var(--text); font-size: var(--text-meta); line-height: 18px; pointer-events: none; }
+.reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: var(--sp-4) var(--sp-8); background: var(--card); border: 1px solid var(--line2); border-radius: var(--radius-control); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); pointer-events: none; }
 .read { fill: var(--card); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .read.now { stroke: var(--accent); }
 .read.then { stroke: var(--previous); }
@@ -471,7 +473,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 @media (hover: hover) { a.measure:hover .m-value { color: var(--text); } }
 .m-label { color: var(--muted); font-size: var(--text-meta); }
 .m-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-8); }
-.m-value { font-size: var(--text-key); font-weight: var(--weight-strong); letter-spacing: -0.24px; }
+.m-value { font-size: var(--text-key); font-weight: var(--weight-strong); letter-spacing: var(--tracking-key); }
 .m-change { font-size: var(--text-meta); font-weight: var(--weight-strong); white-space: nowrap; }
 .m-vs { color: var(--muted); font-size: var(--text-axis); }
 .measure-body { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--card-pad-x) var(--card-pad-y); }
@@ -508,7 +510,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 }
 .chart-card h3 { margin: 0; }
 /* R83, R105: the readout line is the peak as served and keeps its own height; the reading of a bucket is beside the bucket. */
-section .chart-readout { max-width: none; height: 20px; margin: var(--sp-4) 0 var(--sp-8); overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
+section .chart-readout { max-width: none; height: 20px; margin: var(--sp-4) 0 var(--sp-8); overflow: hidden; line-height: var(--leading-line); text-overflow: ellipsis; white-space: nowrap; }
 .plot > svg[role="img"] { max-width: none; }
 /* R83: a vertical swipe on a plot still scrolls the page; the guide line is shown by the script through its display attribute. */
 .plot > svg { touch-action: pan-y; }
@@ -544,7 +546,7 @@ main:focus { outline: none; }
 .hl-title .hl-muted { font-size: var(--text-body); }
 /* The label keeps its text baseline, so it lines up with the text beside it; the dot sits 1 px up from the baseline, centred on the figures and capitals. */
 .hl-state { display: inline-block; font-weight: var(--weight-strong); white-space: nowrap; }
-.hl-state > .state { vertical-align: 1px; translate: none; margin-right: var(--sp-6); }
+.hl-state > .state { vertical-align: 1px; /* allow: optical nudge of the state mark onto the text baseline */ translate: none; margin-right: var(--sp-6); }
 .hl-s-good { color: var(--good); }
 .hl-s-warn { color: var(--warn); }
 .hl-s-bad { color: var(--bad); }
@@ -815,11 +817,11 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 }
 /* Motion (R146): short entrances and state changes on transform, opacity and a clip, never looping, none under reduced motion; nothing here moves the layout. */
 @media (prefers-reduced-motion: no-preference) {
-  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes rise { from { opacity: 0; transform: translateY(var(--sp-4)); } }
   @keyframes fade { from { opacity: 0; } }
   @keyframes grow-y { from { transform: scaleY(0); } }
   @keyframes grow-x { from { transform: scaleX(0); } }
-  @keyframes draw { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px); } }
+  @keyframes draw { from { clip-path: inset(calc(-1 * var(--sp-4)) 100% calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4))); } to { clip-path: inset(calc(-1 * var(--sp-4))); } }
   .card, .tile { animation: rise 200ms ease-out backwards; }
   /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
   html.swapped :is(.card, .tile, .row-trend .bars, .row-trend .last, .share-bar > div, .share-name i) { animation: none; }

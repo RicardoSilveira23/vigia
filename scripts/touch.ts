@@ -15,6 +15,7 @@ import {
   animationFailures,
   CARD_EXCEPTIONS,
   type ChartSample,
+  type ClaimCount,
   type ClickCase,
   CONTRAST_EXCEPTIONS,
   chartFailures,
@@ -45,11 +46,14 @@ import {
   type TargetSample,
   type TextSample,
   type TransitionRecord,
+  type TrendSample,
   targetFailures,
   transitionFailures,
+  trendScaleFailures,
   typeFailures,
   unguardedHoverRules,
   unmeasuredRoles,
+  vacuousClaims,
 } from "./touch-checks";
 import { CLICKS, FOCUS, MOVING, RECORD_ANIMATIONS, SWEEP, TRANSITIONS } from "./touch-page";
 
@@ -108,6 +112,7 @@ const ROW_SELECTOR =
  */
 const COLLECT = `((exceptions, rowSelector) => {
   const out = [];
+  const trends = [];
   const round = (value) => Math.round(value * 2) / 2 + "px";
   const name = (el) =>
     el.id ? el.tagName.toLowerCase() + "#" + el.id : el.tagName.toLowerCase() + [...el.classList].slice(0, 3).map((c) => "." + c).join("");
@@ -158,13 +163,18 @@ const COLLECT = `((exceptions, rowSelector) => {
     add("row trends", "height attribute", trend.getAttribute("height"), trend);
     add("row trends", "viewBox", trend.getAttribute("viewBox").split(" ").slice(2).join(" "), trend);
     if (trend.getClientRects().length > 0) add("row trends", "drawn height", round(trend.getBoundingClientRect().height), trend);
+    // The bars come from the paths, which are served at every width; the tallest is read from them and the top from data-top.
+    const heights = [...trend.querySelectorAll("path")].flatMap((path) => [...(path.getAttribute("d") ?? "").matchAll(/v([\\d.]+)/g)].map((m) => Number(m[1])));
+    const top = trend.getAttribute("data-top");
+    trends.push({ item: name(trend), top: top === null ? null : Number(top), tallest: heights.length === 0 ? 0 : Math.max(...heights) });
   }
-  return out;
+  return { styles: out, trends };
 })(${JSON.stringify(CARD_EXCEPTIONS.map((x) => x.selector))}, ${JSON.stringify(ROW_SELECTOR)})`;
 
 /** Every page whose elements of one role must look alike, at the phone size and at a desktop one. */
 async function likeness(page: Page, base: string): Promise<string | null> {
   const records: StyleRecord[] = [];
+  const trends: TrendSample[] = [];
   const sizes = [
     { viewport: "phone", size: PHONE, mobile: true, scale: 3 },
     { viewport: "desktop", size: DESKTOP, mobile: false, scale: 1 },
@@ -190,11 +200,14 @@ async function likeness(page: Page, base: string): Promise<string | null> {
       ].map((path) => new URL(path, base).href);
       for (const address of [...addresses, new URL(href, base).href]) {
         await page.navigate(address);
-        const seen = await page.evaluate<Omit<StyleRecord, "viewport" | "page">[]>(COLLECT);
+        const seen = await page.evaluate<{
+          styles: Omit<StyleRecord, "viewport" | "page">[];
+          trends: Omit<TrendSample, "viewport" | "page">[];
+        }>(COLLECT);
         const at = new URL(address);
-        for (const record of seen) {
-          records.push({ ...record, viewport, page: `${at.pathname}${at.search}` });
-        }
+        const where = { viewport, page: `${at.pathname}${at.search}` };
+        for (const record of seen.styles) records.push({ ...record, ...where });
+        for (const trend of seen.trends) trends.push({ ...trend, ...where });
       }
     }
   } finally {
@@ -209,8 +222,14 @@ async function likeness(page: Page, base: string): Promise<string | null> {
     sizes.map((s) => s.viewport),
   );
   if (stale.length > 0) return `nothing to compare for ${stale.join(", ")}`;
+  if (trends.filter((t) => t.tallest > 0).length < 2)
+    return "no row trend with a bar to read the scale of";
   const found = styleMismatches(records);
-  return found.length === 0 ? null : mismatchText(found);
+  const scale = trendScaleFailures(trends);
+  const faults = [...(found.length === 0 ? [] : [mismatchText(found)]), ...scale.slice(0, 3)];
+  return faults.length === 0
+    ? null
+    : `${faults.join("; ")}${scale.length > 3 ? `; and ${scale.length - 3} more scales` : ""}`;
 }
 
 const NARROW = { width: 375, height: 812 };
@@ -253,6 +272,7 @@ type Swept = {
   layout: LayoutRecord[];
   styles: StyleCheck[];
   charts: ChartSample[];
+  claims: ClaimCount[];
 };
 type Raw = {
   texts: Omit<TextSample, "where">[];
@@ -260,6 +280,7 @@ type Raw = {
   layout: Record<string, unknown>[];
   styles: Record<string, unknown>[];
   charts: Omit<ChartSample, "where">[];
+  claims: ClaimCount[];
 };
 
 /** The six views the sweep reads: the overview, the three tabs of a site, a page of the site, the status page. */
@@ -290,7 +311,7 @@ let sweeping: Promise<Swept> | undefined;
  */
 function sweep(page: Page, base: string): Promise<Swept> {
   sweeping ??= (async () => {
-    const found: Swept = { texts: [], targets: [], layout: [], styles: [], charts: [] };
+    const found: Swept = { texts: [], targets: [], layout: [], styles: [], charts: [], claims: [] };
     const cfg = {
       rowSelector: ROW_SELECTOR,
       textExceptions: CONTRAST_EXCEPTIONS.map((x) => x.selector),
@@ -319,6 +340,7 @@ function sweep(page: Page, base: string): Promise<Swept> {
           );
           found.styles.push(...(light.styles.map((r) => ({ ...r, ...geometry })) as StyleCheck[]));
           found.charts.push(...light.charts.map((c) => ({ ...c, where: place })));
+          found.claims.push(...light.claims);
           await useMedia(page, "dark");
           const dark = await read({ texts: true, geometry: false });
           for (const t of dark.texts) found.texts.push({ ...t, where: `dark ${place}` });
@@ -603,7 +625,7 @@ const scenarios: Scenario[] = [
     ),
   },
   {
-    id: "R147",
+    id: "R78, R147",
     what: "links and controls are 44 px tall below 700 px and 36 px from it",
     run: over(
       100,
@@ -626,7 +648,10 @@ const scenarios: Scenario[] = [
     run: over(
       50,
       (f) => f.styles.length,
-      (f) => styleFailures(f.styles.filter((s) => s.kind !== "radius" && s.kind !== "shadow")),
+      (f) => [
+        ...styleFailures(f.styles.filter((s) => s.kind !== "radius" && s.kind !== "shadow")),
+        ...vacuousClaims(f.claims).map((c) => `the claim ${c} checked no element on any view`),
+      ],
     ),
   },
   {

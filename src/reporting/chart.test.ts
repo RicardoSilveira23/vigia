@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { CSS } from "./assets";
 import {
   lineItems,
   readingLines,
@@ -406,6 +407,8 @@ describe("labels, axis and unfinished bucket", () => {
     expect(before.toString()).toContain('<path class="now partial"');
     // A bar chart keeps its lighter bar with a dashed outline.
     expect(chart([full("a", 5, { partial: true })])).toContain('<rect class="bar partial"');
+    // No view of the seeded preview draws an unfinished single-series bar, so the touch run cannot read it: the sheet text is the contract.
+    expect(CSS).toMatch(/\.bar\.partial \{[^}]*stroke-dasharray/);
   });
 
   test("R105: each chart serves a hidden circle per drawn series with its height at every bucket, and a hidden reading", () => {
@@ -437,6 +440,16 @@ describe("labels, axis and unfinished bucket", () => {
       expect(Math.min(...xs)).toBe(0);
       expect(Math.max(...xs)).toBe(160);
     }
+    // No view of the seeded preview draws a sparkline (a row draws a trend instead, R168), so the touch run cannot read its width: the sheet text is the contract.
+    // The drawing fills the width the box gives it in a tile, at every width.
+    const scoped = CSS.match(/\.tile svg\.spark\[role="img"\] \{[^}]*\}/g) ?? [];
+    // One rule outside every width query and one in the widest, after the fixed widths, so none of them wins.
+    expect(scoped).toHaveLength(2);
+    for (const rule of scoped) expect(rule).toContain("width: 100%");
+    expect(CSS.indexOf(scoped[0] ?? "")).toBeGreaterThan(CSS.indexOf("width: 128px"));
+    expect(CSS.lastIndexOf(scoped[1] ?? "")).toBeGreaterThan(CSS.indexOf("width: 120px"));
+    // A check card is not a tile and keeps the size it had.
+    expect(CSS).toContain('svg.spark[role="img"] { display: block; width: 128px;');
   });
 });
 
