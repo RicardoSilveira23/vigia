@@ -390,7 +390,12 @@ interface Totals {
 }
 
 /** R29, R39: what the totals, the preceding figure and the change of one site rest on. */
-function readTotals(store: ReportingStore, site: string, range: ResolvedRange, now: Date): Totals {
+export function readTotals(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): Totals {
   // The totals, the preceding figure and the change all cover the hours that are due (R29, R39):
   // the current range and the preceding one, of equal length, are cut at the same point.
   const dueHour = dueEnd(now, "hour");

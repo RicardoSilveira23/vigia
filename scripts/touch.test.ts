@@ -27,6 +27,7 @@ import {
   filterNameFailures,
   followedFinger,
   footerControlFailures,
+  hoursGridFailures,
   hoursViewFailures,
   incompleteNoteFailures,
   isHoverCondition,
@@ -860,6 +861,25 @@ describe("the band and the 24 hours view", () => {
     expect(
       bandFailures("site", { ...band, labels: [{ text: "no data", shown: true }] }),
     ).toHaveLength(1);
+  });
+
+  test("R276: a phone grid names the weekdays in two letters and states the busiest weekday and hour", () => {
+    const grid = {
+      days: ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"],
+      busiest: "Busiest: Mon, 10:00",
+      busiestShown: true,
+      cells: 168,
+    };
+    expect(hoursGridFailures("375 px", grid)).toEqual([]);
+    expect(
+      hoursGridFailures("375 px", {
+        ...grid,
+        days: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+      }),
+    ).toHaveLength(1);
+    expect(hoursGridFailures("375 px", { ...grid, busiestShown: false })).toHaveLength(1);
+    expect(hoursGridFailures("375 px", { ...grid, busiest: "Busiest:" })).toHaveLength(1);
+    expect(hoursGridFailures("375 px", { ...grid, cells: 0 })).toHaveLength(1);
   });
 
   const view = {

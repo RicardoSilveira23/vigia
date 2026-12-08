@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { busiest, busiestText, type Grid, hoursGrid, stepOf, WEEKDAYS } from "./hours";
+import {
+  busiest,
+  busiestText,
+  type Grid,
+  hoursGrid,
+  median,
+  stepOf,
+  WEEKDAYS,
+  WEEKDAYS_SHORT,
+} from "./hours";
 
 /** A grid of zeros with `cells` set: [weekday (Mon = 0), hour, visits]. */
 function grid(cells: readonly [number, number, number][]): Grid {
@@ -9,18 +18,47 @@ function grid(cells: readonly [number, number, number][]): Grid {
 }
 
 describe("the hours grid", () => {
-  test("R119: each cell is the average of the stored hours on its weekday (Monday first) and UTC hour", () => {
+  test("R276: each cell is the median of the stored hours on its weekday (Monday first) and UTC hour", () => {
     const g = hoursGrid([
       { key: "2024-01-15T09", visits: 4 }, // a Monday
       { key: "2024-01-22T09", visits: 6 }, // the next Monday
+      { key: "2024-01-29T09", visits: 100 }, // a third Monday, a spike
       { key: "2024-01-21T23", visits: 1 }, // a Sunday
     ]);
-    expect(g[0]?.[9]).toBe(5);
+    expect(g[0]?.[9]).toBe(6);
     expect(g[6]?.[23]).toBe(1);
-    expect(g.flat().reduce((a, b) => a + b, 0)).toBe(6);
+    expect(g.flat().reduce((a, b) => a + b, 0)).toBe(7);
   });
 
-  test("R119: a weekday that occurs more often in the range does not weigh more", () => {
+  test("R276: one day gives its own figure and two days give the mean of the two", () => {
+    const g = hoursGrid([
+      { key: "2024-01-15T09", visits: 4 }, // the only Monday
+      { key: "2024-01-16T09", visits: 4 }, // two Tuesdays
+      { key: "2024-01-23T09", visits: 9 },
+    ]);
+    expect(g[0]?.[9]).toBe(4);
+    expect(g[1]?.[9]).toBe(6.5);
+  });
+
+  test("R276: a day with no stored hour adds no value, and a cell with none is 0", () => {
+    const g = hoursGrid([
+      { key: "2024-01-15T09", visits: 10 }, // Monday 09: stored
+      { key: "2024-01-22T10", visits: 8 }, // the next Monday has only hour 10 stored
+      { key: "2024-01-29T09", visits: 20 },
+    ]);
+    // The middle Monday has no 09:00 row: the median is over the two days that have one.
+    expect(g[0]?.[9]).toBe(15);
+    expect(g[0]?.[10]).toBe(8);
+    expect(g[0]?.[11]).toBe(0);
+    expect(median([])).toBe(0);
+    expect(median([3, 1, 2])).toBe(2);
+  });
+
+  test("R276: the weekday names have a two-letter form for a phone", () => {
+    expect(WEEKDAYS_SHORT).toEqual(["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]);
+  });
+
+  test("R276: a weekday that occurs more often in the range does not weigh more", () => {
     // Five Mondays and four Tuesdays of the same 10 visits at 09:00.
     const rows = [
       ...[1, 8, 15, 22, 29].map((d) => ({
@@ -37,7 +75,7 @@ describe("the hours grid", () => {
     expect(g[1]?.[9]).toBe(10);
   });
 
-  test("R119: five steps, the lowest for no visits and the top one from four fifths of the largest cell", () => {
+  test("R276: five steps, the lowest for no visits and the top one from four fifths of the largest cell", () => {
     expect([0, 1, 19, 20, 39, 40, 59, 60, 79, 80, 100].map((v) => stepOf(v, 100))).toEqual([
       0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4,
     ]);

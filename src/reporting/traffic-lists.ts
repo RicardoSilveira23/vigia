@@ -10,17 +10,26 @@ import { type CsvBlock, round } from "./csv";
 import { dueEnd } from "./due";
 import { emptyCardNote, emptyCause } from "./empty-card";
 import { html, type SafeHtml } from "./escape";
-import { busiest, busiestText, type Grid, hoursGrid, largestCell, stepOf, WEEKDAYS } from "./hours";
+import {
+  busiest,
+  busiestText,
+  type Grid,
+  hoursGrid,
+  largestCell,
+  stepOf,
+  WEEKDAYS,
+  WEEKDAYS_SHORT,
+} from "./hours";
 import { CHEVRON, readListing } from "./pages-list";
 import { compareSite, markedChange, sumsOf } from "./path-changes";
 import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
-import { formatNumber, NOT_LISTED, type Point } from "./series";
+import { formatNumber, NOT_LISTED, type Point, pairedChange } from "./series";
 import { toShares } from "./shares";
 import { deviceWord, plain, statusWord } from "./terms";
-import { sitePath, tabHref } from "./traffic";
+import { readTotals, sitePath, tabHref } from "./traffic";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -143,6 +152,8 @@ function renderPages(
         );
   const partial = days.complete < window.due;
   let estimate = days.sampled;
+  // R263: a row takes a colour only when it differs from its site's own change in page views.
+  const siteChange = siteChangeOf(store, site, range, now);
   const rows = shown.map((r) => {
     const figure = figureOf(r.edge, r.browser);
     let change: SafeHtml;
@@ -154,7 +165,7 @@ function renderPages(
       change =
         figure === null && before === 0
           ? renderChange(NOT_LISTED)
-          : markedChange(comparison, current, before, partial && figure !== null);
+          : markedChange(comparison, current, before, partial && figure !== null, siteChange);
       if (comparison.sampled) estimate = true;
     }
     const inner = html`<span class="trunc">${r.value}</span>
@@ -182,6 +193,18 @@ ${rowFigure({ cls: "c-views", label: plain("pageViews"), value: figure, estimate
       endsWithRows: true,
     }),
   };
+}
+
+/** R263: the site's own change in page views over the range, in percent, or undefined when it has no figure. */
+function siteChangeOf(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): number | undefined {
+  const t = readTotals(store, site, range, now);
+  const value = pairedChange(t.paired, "pageViews", t.current !== null, t.previous !== null).value;
+  return typeof value === "number" ? value : undefined;
 }
 
 const LISTS: readonly {
@@ -296,7 +319,7 @@ function renderList(
   };
 }
 
-/** R119: an average to one decimal place, with thousands grouped and no trailing ".0". */
+/** R276: a median to one decimal place, with thousands grouped and no trailing ".0". */
 export function formatAverage(value: number): string {
   const [whole = "0", tenth = "0"] = (Math.round(value * 10) / 10).toFixed(1).split(".");
   const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
@@ -332,8 +355,8 @@ function sharesOf(result: BreakdownResult, spec: (typeof SHARE_CARDS)[number]) {
   ]);
 }
 
-/** R163: one card of page views split into shares: one bar, and a legend that names each share and gives its percentage. */
-function renderShareCard(
+/** R163, R275: one share column of the Devices and browsers card: a subhead, one bar and a legend that names each share and gives its percentage. */
+function renderShareColumn(
   store: ReportingStore,
   site: string,
   spec: (typeof SHARE_CARDS)[number],
@@ -341,26 +364,17 @@ function renderShareCard(
   now: Date,
 ): SafeHtml {
   const title = statusWord(spec.dataset);
-  const unit = plain("pageViews").toLowerCase();
   const window = dayWindow(range, now);
   const result = store.breakdown(site, window.from, window.to, spec.spec);
   const shares = sharesOf(result, spec);
   if (result.edge.complete === 0 || shares.length === 0) {
     const cause = emptyCause(store, site, [spec.dataset], window.due, false);
-    return card({
-      id: spec.id,
-      cls: "share-card",
-      title,
-      unit,
-      body: emptyCardNote(cause),
-    });
+    return html`<div class="share-col" id="${spec.id}"><h3>${title}</h3>
+${emptyCardNote(cause)}</div>
+`;
   }
-  return card({
-    id: spec.id,
-    cls: "share-card",
-    title,
-    unit,
-    body: html`<div class="share-bar" aria-hidden="true">${shares.map((p, i) => html`<div class="fg${String(p.pct)} sh${String(i + 1)}"></div>`)}</div>
+  return html`<div class="share-col" id="${spec.id}"><h3>${title}</h3>
+<div class="share-bar" aria-hidden="true">${shares.map((p, i) => html`<div class="fg${String(p.pct)} sh${String(i + 1)}"></div>`)}</div>
 <ul class="share-legend">
 ${shares.map(
   (
@@ -369,21 +383,39 @@ ${shares.map(
   ) => html`<li><span class="sw sh${String(i + 1)}"></span>${p.label} <strong>${String(p.pct)}%</strong></li>
 `,
 )}</ul>
+</div>
+`;
+}
+
+/** R275: devices and browsers share one card, each with its own subhead. */
+function renderDevicesBrowsers(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+): SafeHtml {
+  return card({
+    id: "devices-browsers",
+    cls: "share-card",
+    title: "Devices and browsers",
+    unit: plain("pageViews").toLowerCase(),
+    body: html`<div class="share-cols">
+${SHARE_CARDS.map((c) => renderShareColumn(store, site, c, range, now))}</div>
 `,
   });
 }
 
-/** R119: the visually hidden table of the figures behind the grid. */
+/** R276: the visually hidden table of the figures behind the grid. */
 function hoursTable(grid: Grid): SafeHtml {
   return html`<div class="visually-hidden"><table>
-<caption>Average visits per hour, by weekday and UTC hour</caption>
+<caption>Median visits per hour, by weekday and UTC hour</caption>
 <thead><tr><th scope="col">Weekday</th>${Array.from({ length: 24 }, (_, h) => html`<th scope="col">${String(h).padStart(2, "0")}:00</th>`)}</tr></thead>
 <tbody>
 ${grid.map((day, d) => html`<tr><th scope="row">${WEEKDAYS[d] ?? ""}</th>${day.map((v) => html`<td>${formatAverage(v)}</td>`)}</tr>\n`)}</tbody>
 </table></div>`;
 }
 
-/** R119, R164: the hours grid card and the sentence naming the busiest stretch. */
+/** R276, R164: the hours grid card and the sentence naming the busiest stretch. */
 function renderHours(
   store: ReportingStore,
   site: string,
@@ -413,12 +445,13 @@ function renderHours(
     cls: "hours",
     title,
     unit,
+    asideCls: "busiest",
     aside: html`Busiest: <strong>${busiestText(found)}</strong>`,
     body: html`<div class="hours-body" aria-hidden="true">
-<div class="hours-days">${WEEKDAYS.map((d) => html`<span>${d}</span>`)}</div>
+<div class="hours-days">${WEEKDAYS.map((d, i) => html`<span><span class="day-long">${d}</span><span class="day-short">${WEEKDAYS_SHORT[i] ?? ""}</span></span>`)}</div>
 <div class="hours-grid">${cells}</div>
 </div>
-<div class="hours-axis" aria-hidden="true"><span class="axis-wide">00:00</span><span class="axis-wide">12:00</span><span class="axis-wide">23:00</span><span class="axis-phone">Mon 00:00</span><span class="axis-phone">Sun 23:00</span></div>
+<div class="hours-axis" aria-hidden="true"><span>00:00</span><span class="axis-wide">12:00</span><span>23:00</span></div>
 ${hoursTable(grid)}`,
   });
 }
@@ -459,11 +492,7 @@ export function renderTrafficLists(
 ${pages.markup}
 <div class="list-pair">
 ${lists.map((l) => html`${l.markup}\n`)}</div>
-<div class="share-pair">
-${SHARE_CARDS.map(
-  (c) => html`${renderShareCard(store, site, c, range, now)}
-`,
-)}</div>
+${renderDevicesBrowsers(store, site, range, now)}
 ${hours}</div>`,
   };
 }

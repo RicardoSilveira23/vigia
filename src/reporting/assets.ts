@@ -344,18 +344,24 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 .share-row.share-rest { display: none; }
 .more-toggle:checked ~ .share-row.share-rest { display: grid; }
 /* The busiest stretch is a sentence of the card, not context: it keeps its place on a phone, under the title. */
-section .card-head .aside.busiest { flex: 1 1 100%; color: var(--text); font-size: var(--text-body); line-height: 1.5; text-align: left; }
-.hours-body { display: block; }
-.hours-days { display: none; }
-.hours-grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-8); }
+section .card-head .aside.busiest { flex: 1 1 100%; color: var(--muted); font-size: var(--text-meta); line-height: 1.5; text-align: left; }
+section .card-head .aside.busiest strong { color: var(--text); }
+/* R276: the weekday names sit left of the grid at every width: two letters on a phone, three from 700 px. */
+.hours { --hours-days: var(--sp-24); }
+.hours-body { display: grid; grid-template-columns: var(--hours-days) minmax(0, 1fr); gap: var(--sp-8); margin-top: var(--sp-8); }
+.hours-days { display: grid; grid-template-rows: repeat(7, 1fr); gap: var(--sp-2); align-items: center; color: var(--muted); font-size: var(--text-axis); }
+.day-long { display: none; }
+.hours-grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: var(--sp-2); }
 .hc { aspect-ratio: 1; border-radius: var(--radius-mark); }
 .hc.s1 { background: var(--hours1); }
 .hc.s2 { background: var(--hours2); }
 .hc.s3 { background: var(--hours3); }
 .hc.s4 { background: var(--hours4); }
 .hc.s5 { background: var(--hours5); }
-.hours-axis { display: flex; justify-content: space-between; padding: var(--sp-8) 0; color: var(--muted); font-size: var(--text-axis); }
+.hours-axis { display: flex; justify-content: space-between; padding: var(--sp-8) 0 var(--sp-8) calc(var(--hours-days) + var(--sp-8)); color: var(--muted); font-size: var(--text-axis); }
 .axis-wide { display: none; }
+.share-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
+.share-col h3 { margin: 0 0 var(--sp-8); color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
 .share-card .share-bar { margin-bottom: var(--sp-10); }
 .share-bar { display: flex; gap: var(--sp-2); height: 10px; overflow: hidden; border-radius: var(--radius-inner); }
 .share-bar > div { flex-basis: 0; min-width: 0; }
@@ -380,14 +386,15 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .card:has(> .share-row) { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(40px, auto); column-gap: var(--sp-12); }
   .share-row { gap: var(--sp-12); }
   .share-name .trunc { padding: var(--sp-6) var(--sp-10); }
-  section .card-head .aside.busiest { flex: 0 1 auto; text-align: right; }
-  .hours-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--sp-8); align-items: center; }
-  .hours-days { display: grid; grid-template-rows: repeat(7, 1fr); gap: var(--sp-4); height: 150px; color: var(--muted); font-size: var(--text-axis); }
-  .hours-grid { grid-template-rows: repeat(7, 1fr); gap: var(--sp-4); height: 150px; margin-top: 0; }
+  .share-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-32); }
+  section .card-head .aside.busiest { flex: 0 1 auto; color: var(--muted); font-size: var(--text-meta); line-height: 1.25; text-align: right; }
+  .hours { --hours-days: var(--sp-32); }
+  .day-long { display: inline; }
+  .day-short { display: none; }
+  .hours-days { gap: var(--sp-4); height: 150px; }
+  .hours-grid { grid-template-rows: repeat(7, 1fr); gap: var(--sp-4); height: 150px; }
   .hc { aspect-ratio: auto; border-radius: var(--radius-mark); }
-  .hours-axis { padding-left: var(--sp-40); }
   .axis-wide { display: inline; }
-  .axis-phone { display: none; }
 }
 .state, svg.state[role="img"] { display: inline-block; flex: none; width: 8px; height: 8px; max-width: none; }
 /* A dot sits on the middle of the lowercase letters beside it, a little below the line's middle. */

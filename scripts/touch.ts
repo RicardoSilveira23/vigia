@@ -36,7 +36,9 @@ import {
   filterNameFailures,
   followedFinger,
   footerControlFailures,
+  type HoursGridSample,
   type HoursViewSample,
+  hoursGridFailures,
   hoursViewFailures,
   type IncompleteNoteSample,
   incompleteNoteFailures,
@@ -742,7 +744,7 @@ const scenarios: Scenario[] = [
           const sample = await page.evaluate<HoursViewSample>(`(() => {
             const note = document.querySelector("#whole-days p.note");
             return {
-              listCards: ["top-pages", "referrers", "countries", "devices", "browsers", "hours"].filter((id) => document.getElementById(id) !== null),
+              listCards: ["top-pages", "referrers", "countries", "devices-browsers", "hours"].filter((id) => document.getElementById(id) !== null),
               emptyCards: [...document.querySelectorAll(".card")].filter((c) => c.id !== "whole-days" && c.querySelector(":scope > p.note") !== null && c.children.length <= 2).length,
               note: note === null ? null : { text: note.innerText.trim(), links: [...note.querySelectorAll("a")].map((a) => ({ href: a.getAttribute("href"), text: a.innerText.trim() })) },
               ticks: [...document.querySelectorAll(".measure-card .x-axis time")].map((t) => ({ text: t.innerText.trim(), shown: t.getBoundingClientRect().width > 0 })),
@@ -760,6 +762,29 @@ const scenarios: Scenario[] = [
         await useWindow(page, "phone");
       }
       return failureText(found);
+    },
+  },
+  {
+    id: "R276",
+    what: "at 375 px the hours grid names the weekdays in two letters and states the busiest weekday and hour",
+    async run(page, base) {
+      await useWindow(page, "narrow");
+      try {
+        await page.navigate(`${base}site/${SITE}?range=30d`);
+        const sample = await page.evaluate<HoursGridSample>(`(() => {
+          const card = document.getElementById("hours");
+          const aside = card === null ? null : card.querySelector(".aside.busiest");
+          return {
+            days: card === null ? [] : [...card.querySelectorAll(".hours-days > span")].map((d) => d.innerText.trim()),
+            busiest: aside === null ? "" : aside.innerText.trim(),
+            busiestShown: aside !== null && aside.getBoundingClientRect().height > 0,
+            cells: card === null ? 0 : card.querySelectorAll(".hours-grid > .hc").length,
+          };
+        })()`);
+        return failureText(hoursGridFailures("375 px", sample));
+      } finally {
+        await useWindow(page, "phone");
+      }
     },
   },
   {

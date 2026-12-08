@@ -19,7 +19,7 @@ function grid(cells: readonly [number, number, number][]): Grid {
 }
 
 describe("the hours grid, mutants", () => {
-  test("R119: with no rows the grid is seven weekdays of 24 zero hours", () => {
+  test("R276: with no rows the grid is seven weekdays of 24 zero hours", () => {
     const g = hoursGrid([]);
     expect(g.length).toBe(7);
     for (const day of g) {
@@ -28,7 +28,7 @@ describe("the hours grid, mutants", () => {
     }
   });
 
-  test("R119: a key that is no date, or whose hour is out of range, is left out", () => {
+  test("R276: a key that is no date, or whose hour is out of range, is left out", () => {
     const g = hoursGrid([
       { key: "garbage", visits: 5 },
       { key: "2024-13-15T09", visits: 5 },
@@ -38,7 +38,7 @@ describe("the hours grid, mutants", () => {
     expect(g.every((day) => day.length === 24 && day.every((v) => v === 0))).toBe(true);
   });
 
-  test("R119: hour 00 and hour 23 are cells like any other", () => {
+  test("R276: hour 00 and hour 23 are cells like any other", () => {
     const g = hoursGrid([
       { key: "2024-01-15T00", visits: 3 },
       { key: "2024-01-15T23", visits: 7 },
@@ -47,7 +47,7 @@ describe("the hours grid, mutants", () => {
     expect(g[0]?.[23]).toBe(7);
   });
 
-  test("R119: a negative value is step 0", () => {
+  test("R276: a negative value is step 0", () => {
     expect(stepOf(-1, 10)).toBe(0);
     expect(stepOf(5, 0)).toBe(0);
   });

@@ -1,7 +1,7 @@
-// Plain functions: no I/O. R119, R164: visits by weekday and UTC hour as a 7 by 24 grid in five
-// steps, and the one sentence naming the busiest stretch of it.
+// Plain functions: no I/O. R276, R164: visits by weekday and UTC hour as a 7 by 24 grid in five
+// steps (each cell the median over the range), and the one sentence naming the busiest stretch.
 
-/** R119: the number of steps a cell is drawn in. */
+/** R276: the number of steps a cell is drawn in. */
 export const STEPS = 5;
 /** R164: a stretch needs at least this many adjacent hours. */
 export const MIN_HOURS = 3;
@@ -9,6 +9,8 @@ export const MIN_HOURS = 3;
 export const MIN_DAYS = 3;
 
 export const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] as const;
+/** R276: the two-letter names a phone shows. */
+export const WEEKDAYS_SHORT = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"] as const;
 
 /** Visits per weekday (Monday first) and UTC hour. */
 export type Grid = readonly (readonly number[])[];
@@ -19,27 +21,34 @@ export interface HourVisits {
   readonly visits: number;
 }
 
+/** The median of a list: the middle value, or the mean of the two middle ones; 0 for an empty list. */
+export function median(values: readonly number[]): number {
+  if (values.length === 0) return 0;
+  const sorted = [...values].sort((x, y) => x - y);
+  const mid = sorted.length >> 1;
+  return sorted.length % 2 === 1
+    ? (sorted[mid] ?? 0)
+    : ((sorted[mid - 1] ?? 0) + (sorted[mid] ?? 0)) / 2;
+}
+
 /**
- * R119: each cell is the average visits of the stored hours that fall on its weekday and hour of
- * day, so that a weekday the range holds five times weighs no more than one it holds four times.
+ * R276: each cell is the median visits of the stored hours that fall on its weekday and hour of
+ * day, one per day of that weekday in the range. A day with no stored hour adds no value; a cell
+ * with no stored hour is 0.
  */
 export function hoursGrid(rows: readonly HourVisits[]): Grid {
-  const sums = WEEKDAYS.map(() => Array.from({ length: 24 }, () => 0));
-  const counts = WEEKDAYS.map(() => Array.from({ length: 24 }, () => 0));
+  const values = WEEKDAYS.map(() => Array.from({ length: 24 }, () => [] as number[]));
   for (const row of rows) {
     const at = Date.parse(`${row.key}:00:00Z`);
     const hour = Number(row.key.slice(11, 13));
     if (Number.isNaN(at) || !(hour >= 0 && hour < 24)) continue;
     const day = (new Date(at).getUTCDay() + 6) % 7;
-    (sums[day] as number[])[hour] = (sums[day]?.[hour] ?? 0) + row.visits;
-    (counts[day] as number[])[hour] = (counts[day]?.[hour] ?? 0) + 1;
+    values[day]?.[hour]?.push(row.visits);
   }
-  return sums.map((day, d) =>
-    day.map((v, hr) => (counts[d]?.[hr] ? v / (counts[d]?.[hr] ?? 1) : 0)),
-  );
+  return values.map((day) => day.map(median));
 }
 
-/** R119: the step of a cell, 0 (lowest, and every cell with no visits) to 4 (top), in fifths of the largest cell. */
+/** R276: the step of a cell, 0 (lowest, and every cell with no visits) to 4 (top), in fifths of the largest cell. */
 export function stepOf(value: number, largest: number): number {
   if (value <= 0 || largest <= 0) return 0;
   return Math.min(STEPS - 1, Math.floor((value / largest) * STEPS));
