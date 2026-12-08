@@ -36,6 +36,30 @@ function card(markup: string, id: string): string {
 const PAGES = Array.from({ length: 10 }, (_, i) => ({ value: `/p${i}`, perDay: 100 - i * 5 }));
 
 describe("pages under the chart", () => {
+  test("R263: a row takes the positive or negative colour only past 5 points from its site, and keeps its arrow and sign", async () => {
+    seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
+    seed("browser_path", [
+      { value: "/up", perDay: 500 },
+      { value: "/down", perDay: 10 },
+    ]);
+    seed(
+      "browser_path",
+      [
+        { value: "/up", perDay: 10 },
+        { value: "/down", perDay: 500 },
+      ],
+      new Date(FROM.getTime() - 28 * DAY_MS),
+    );
+    const pages = card(await get(), "top-pages");
+    const change = (path: string) =>
+      new RegExp(
+        `href="[^"]*page=${encodeURIComponent(path)}">.*?(<span class="chg [^"]*">[^<]*)`,
+        "s",
+      ).exec(pages)?.[1] ?? "";
+    expect(change("/up")).toMatch(/chg chg-pos">↗ +/);
+    expect(change("/down")).toMatch(/chg chg-neg">↘ -/);
+  });
+
   test("R161: the 8 pages with the most page views follow the chart, each a link with its trend, figure and change", async () => {
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
     seed("browser_path", PAGES);
@@ -101,14 +125,15 @@ describe("referrers and countries", () => {
 });
 
 describe("the hours grid", () => {
-  test("R119: for a range of 7 to 90 days a 7 by 24 grid in five steps with its figures in a table; other ranges have none", async () => {
+  test("R276: for a range of 7 to 90 days a 7 by 24 grid in five steps with its figures in a table; other ranges have none", async () => {
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
     for (const range of ["7d", "30d", "90d"]) {
       const hours = card(await get(`?range=${range}`), "hours");
       expect([...hours.matchAll(/<div class="hc s[1-5]"><\/div>/g)]).toHaveLength(168);
       expect(hours).toContain('<div class="visually-hidden"><table>');
       expect(hours).toContain("visits, UTC");
-      expect(hours).toContain("Mon 00:00");
+      expect(hours).toContain("Mon");
+      expect(hours).toContain(">Mo<");
     }
     expect(card(await get("?range=24h"), "hours")).toBe("");
     expect(card(await get("?range=12m"), "hours")).toBe("");
@@ -123,7 +148,7 @@ describe("the hours grid", () => {
   });
 });
 
-test("R119: the hidden table gives each average to one decimal place", () => {
+test("R276: the hidden table gives each median to one decimal place", () => {
   expect([0, 0.5, 1.94, 1.96, 12.04, 1234.5].map(formatAverage)).toEqual([
     "0",
     "0.5",
@@ -188,7 +213,7 @@ describe("the 24 hours view and a site that is new", () => {
     seed("browser_path", PAGES);
     const day = await get("?range=24h");
     expect(cardIds(day)).not.toContain("top-pages");
-    for (const id of ["referrers", "countries", "devices", "browsers", "hours"])
+    for (const id of ["referrers", "countries", "devices-browsers", "hours"])
       expect(cardIds(day)).not.toContain(id);
     expect(day).toContain(
       `<p class="note">Pages, referrers, countries, devices and browsers are counted per whole UTC day, and no day of this range has ended yet. <a href="/site/${SITE}?range=7d">See the last 7 days →</a></p>`,

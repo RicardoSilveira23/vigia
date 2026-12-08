@@ -81,7 +81,9 @@ describe("agreement with the page", () => {
       ["devices", "Devices"],
       ["browsers", "Browsers"],
     ] as const) {
-      const section = new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(body)?.[0] ?? "";
+      const section =
+        new RegExp(`<div class="share-col" id="${id}">[\\s\\S]*?\\n</div>\\n`).exec(body)?.[0] ??
+        "";
       const legend = [...section.matchAll(/<\/span>([^<]*?) <strong>(\d+)%<\/strong>/g)].map(
         (m) => [m[1] ?? "", m[2] ?? ""],
       );

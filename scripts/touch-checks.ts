@@ -964,3 +964,28 @@ export function hoursViewFailures(what: string, s: HoursViewSample, wide: boolea
     found.push(`${what}: the middle label reads "${middle.text}", not midnight`);
   return found;
 }
+
+/** "When visitors come" as rendered at one width (R276). */
+export type HoursGridSample = {
+  /** The weekday names as they read (innerText), top to bottom. */
+  days: string[];
+  /** The busiest line as it reads, "" when there is none. */
+  busiest: string;
+  /** Whether the busiest line is on screen. */
+  busiestShown: boolean;
+  /** The number of cells drawn. */
+  cells: number;
+};
+
+/** What is wrong with the hours grid on a phone: two-letter weekday names in the week's order, 168 cells, and the busiest weekday and hour in view. */
+export function hoursGridFailures(what: string, s: HoursGridSample): string[] {
+  const found: string[] = [];
+  const want = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+  if (s.days.join(",") !== want.join(","))
+    found.push(`${what}: the weekday names read "${s.days.join(" ")}", not "${want.join(" ")}"`);
+  if (s.cells !== 168) found.push(`${what}: ${s.cells} cells, not 168`);
+  if (!s.busiestShown) found.push(`${what}: the busiest weekday and hour are not shown`);
+  else if (!/^Busiest: .*\d\d:00/.test(s.busiest))
+    found.push(`${what}: the busiest line reads "${s.busiest}", not a weekday and an hour`);
+  return found;
+}

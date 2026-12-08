@@ -74,8 +74,10 @@ export function markedChange(
   now: number,
   before: number,
   figurePartial = false,
+  siteChange?: number,
 ): SafeHtml {
   return renderChange(pathChangeValue(now, before), {
+    ...(siteChange === undefined ? {} : { siteChange }),
     estimate: estimateOf(c),
     partial: partialOf(c),
     figurePartial,

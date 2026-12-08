@@ -32,6 +32,13 @@ function card(markup: string, id: string): string {
   );
 }
 
+/** One share column (Devices or Browsers) of the one card they share. */
+function column(markup: string, id: string): string {
+  return (
+    new RegExp(`<div class="share-col" id="${id}">[\\s\\S]*?\\n</div>\\n`).exec(markup)?.[0] ?? ""
+  );
+}
+
 /** The legend of a card: label and percentage of each item. */
 function legend(markup: string): [string, number][] {
   return [
@@ -40,6 +47,19 @@ function legend(markup: string): [string, number][] {
 }
 
 describe("devices and browsers", () => {
+  test("R275: devices and browsers share one card, each under its own subhead", async () => {
+    seed("device_type", [{ value: "desktop", perDay: 10 }]);
+    seed("browser_family", [{ value: "Chrome", perDay: 10 }]);
+    const body = await get();
+    expect(body.match(/<section id="devices-browsers" class="card/g)).toHaveLength(1);
+    expect(body).not.toContain('<section id="devices"');
+    expect(body).not.toContain('<section id="browsers"');
+    const shared = card(body, "devices-browsers");
+    expect(shared).toContain("<h2>Devices and browsers");
+    expect(shared).toContain("<h3>Devices</h3>");
+    expect(shared).toContain("<h3>Browsers</h3>");
+  });
+
   test("R163: device classes and browsers show as one bar split into shares with a legend; missing data says not collected", async () => {
     seed("device_type", [
       { value: "desktop", perDay: 58 },
@@ -55,8 +75,8 @@ describe("devices and browsers", () => {
       { value: "Opera", perDay: 3 },
     ]);
     const body = await get();
-    const devices = card(body, "devices");
-    expect(devices).toContain('<span class="unit">page views</span>');
+    expect(card(body, "devices-browsers")).toContain('<span class="unit">page views</span>');
+    const devices = column(body, "devices");
     expect(legend(devices)).toEqual([
       ["Desktop", 58],
       ["Phone", 38],
@@ -71,7 +91,7 @@ describe("devices and browsers", () => {
       [38, 2],
       [4, 3],
     ]);
-    const browsers = card(body, "browsers");
+    const browsers = column(body, "browsers");
     expect(legend(browsers)).toEqual([
       ["Chrome", 47],
       ["Safari", 25],
@@ -91,8 +111,8 @@ describe("devices and browsers", () => {
       seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
       return await get();
     })();
-    expect(card(bare, "devices")).toContain("Needs collected data for this range.");
-    expect(card(bare, "browsers")).toContain("Needs collected data for this range.");
+    expect(column(bare, "devices")).toContain("Needs collected data for this range.");
+    expect(column(bare, "browsers")).toContain("Needs collected data for this range.");
     expect(bare).toContain('id="hours"');
   });
 
@@ -105,8 +125,8 @@ describe("devices and browsers", () => {
       reason: "x cannot be queried: disabled",
     });
     const body = await get();
-    expect(card(body, "devices")).toContain(UNAVAILABLE_NOTE);
-    expect(legend(card(body, "browsers"))).toEqual([["Chrome", 100]]);
+    expect(column(body, "devices")).toContain(UNAVAILABLE_NOTE);
+    expect(legend(column(body, "browsers"))).toEqual([["Chrome", 100]]);
     expect(body).toContain('id="countries"');
   });
 
@@ -115,7 +135,7 @@ describe("devices and browsers", () => {
       { value: "Chrome", perDay: 30 },
       { value: "", perDay: 10 },
     ]);
-    expect(legend(card(await get(), "browsers"))).toEqual([
+    expect(legend(column(await get(), "browsers"))).toEqual([
       ["Chrome", 75],
       ["Other", 25],
     ]);
@@ -125,6 +145,6 @@ describe("devices and browsers", () => {
     seed("browser_family", [{ value: "<script>alert(1)</script>", perDay: 10 }]);
     const body = await get();
     expect(body).not.toContain("<script>alert(1)");
-    expect(card(body, "browsers")).toContain("&lt;script&gt;");
+    expect(column(body, "browsers")).toContain("&lt;script&gt;");
   });
 });
