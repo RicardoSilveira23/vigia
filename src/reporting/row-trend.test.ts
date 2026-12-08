@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { renderRowTrend, TREND_H, type TrendUnit, trendUnit } from "./row-trend";
+import { renderRowTrend, TREND_H, type TrendUnit, trendUnit, usualDay } from "./row-trend";
 import { scaleTop } from "./scale";
 import type { Point } from "./series";
 
@@ -31,7 +31,7 @@ describe("row trend", () => {
     const markup = draw([2, 4, 8, 6, 1, 3, 5]);
     expect(markup).toContain('width="96" height="20"');
     expect(markup).toContain('<svg class="row-trend" role="img"');
-    expect(markup.match(/<path /g)).toHaveLength(2);
+    expect(markup.match(/<path /g)).toHaveLength(3);
     // One bar per day: six in the bar colour, the last one in its own path.
     expect(bars(path(markup, "bars"))).toHaveLength(6);
     expect(bars(path(markup, "last"))).toHaveLength(1);
@@ -99,12 +99,70 @@ describe("row trend", () => {
     expect(all(draw(none, "week"))).toHaveLength(13);
   });
 
-  test("R242: a row of small counts sits on a whole-step axis, not stretched to the full height", () => {
+  test("R262: a row of small counts sits on a whole-step axis, not stretched to the full height", () => {
     // A page seen once a day: the axis top is 4, so each bar is a quarter of the box.
     expect(all(draw([1, 1, 1, 1, 1])).map(([, , h]) => h)).toEqual([5, 5, 5, 5, 5]);
     expect(all(draw([1, 2, 1])).map(([, , h]) => h)).toEqual([5, 10, 5]);
     // A busy row keeps its peak near the top (1,020 on an axis of 1,200).
     expect(Math.max(...all(draw([500, 1020])).map(([, , h]) => h))).toBe(17);
+  });
+
+  test("R262: the usual day is the nearest-rank 90th percentile of the non-empty buckets", () => {
+    // Ten buckets: rank ceil(9) = 9, the ninth smallest.
+    expect(usualDay([1, 2, 3, 4, 5, 6, 7, 8, 9, 100])).toBe(9);
+    // Eleven: rank ceil(9.9) = 10.
+    expect(usualDay([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 100])).toBe(10);
+    // Order does not matter.
+    expect(usualDay([100, 5, 1, 9, 3, 7, 2, 8, 4, 6])).toBe(9);
+    // Empty buckets (null, zero) are not counted.
+    expect(usualDay([null, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 100, null, 0])).toBe(9);
+    expect(usualDay([null, 0])).toBe(0);
+    expect(usualDay([])).toBe(0);
+  });
+
+  test("R262: fewer than five non-empty buckets use the largest, and nothing is cut", () => {
+    expect(usualDay([1, 2, 3, 100])).toBe(100);
+    expect(usualDay([null, null, 1, 1, 1, 50, null])).toBe(50);
+    expect(usualDay([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 50])).toBe(1);
+    const markup = draw([1, 2, 3, 100]);
+    expect(path(markup, "cut")).toBe("");
+    expect(Math.max(...all(markup).map((b) => b[2]))).toBe(TREND_H);
+    expect(all(markup).map((b) => b[2])[0]).toBeLessThan(2);
+  });
+
+  test("R262: a bar above the scale top is full height with a 2 px gap 3 px below its tip", () => {
+    // Ten days of 2 and one of 90: the usual day is 2, the axis top 4, the 90 is cut.
+    const markup = draw([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 90, 2]);
+    expect(markup).toContain('data-top="4"');
+    const drawn = all(markup);
+    expect(drawn.map(([, , h]) => h)).toEqual([
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      10,
+      TREND_H,
+      10,
+    ]);
+    // The gap path holds one rectangle: x of the cut bar, y 3, height 2.
+    const gap = path(markup, "cut");
+    expect(gap.match(/M/g)).toHaveLength(1);
+    const [, x = "", y = "", h = ""] = /^M([\d.]+) (\d+)h[\d.]+v(\d+)h/.exec(gap) ?? [];
+    expect(Number(x)).toBe(drawn[10]?.[0] ?? -1);
+    expect([Number(y), Number(h)]).toEqual([3, 2]);
+    // The gap is in the card colour, the style sheet draws it so.
+    expect(markup).toContain('<path class="cut" d="M');
+  });
+
+  test("R262: the last bar can be the cut one, and rows with no big bar have no gap", () => {
+    expect(path(draw([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 90]), "cut")).not.toBe("");
+    expect(bars(path(draw([2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 90]), "last"))[0]?.[2]).toBe(TREND_H);
+    expect(path(draw([2, 3, 2, 3, 2, 3, 2, 3, 2, 3]), "cut")).toBe("");
   });
 
   test("R168: the unit is an hour for one day, a week past 90 days, else a day", () => {

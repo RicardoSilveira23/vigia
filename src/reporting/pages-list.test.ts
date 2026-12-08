@@ -105,7 +105,7 @@ describe("the Pages list", () => {
     seed(START, third, [{ value: "/a", perDay: 9 }]);
     seed(third, DUE, [{ value: "/a", perDay: 3 }]);
     const body = await pages();
-    // 28 bars on 96 px on a count axis of 12 (R242): the first three days 15 high, the rest a third of it.
+    // 28 bars on 96 px: the usual day is 3 (R262), so the axis top is 4; the first three days (9) are cut at full height, the rest are 15 high.
     expect(body).toMatch(/<path class="bars" d="M0\.5 5h2\.43v15h-2\.43z/);
     expect(body).toContain("v5h-2.43z");
   });

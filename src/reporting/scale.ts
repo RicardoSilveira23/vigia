@@ -8,7 +8,7 @@ export const AXIS_STEPS = 4;
 const AXIS_FACTORS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
 
 /**
- * R103, R236, R242: the top of the value axis for the values drawn on it: four steps of the smallest
+ * R103, R236, R262: the top of the value axis for the values drawn on it: four steps of the smallest
  * of 1, 1.5, 2, 2.5, 3, 4, 5, 6 and 8 times a power of ten that reach the largest value, so every
  * grid line reads as a round figure. A gap (null or undefined) and a negative value draw nothing.
  * Nothing drawn (no value above zero, or not a figure) gives 4. With `whole` (a scale of counts) a
