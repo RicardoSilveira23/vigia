@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { card, cardHead } from "./card";
+import { card, cardHead, widthClass } from "./card";
 import { html } from "./escape";
 
 describe("the card part", () => {
@@ -42,5 +42,21 @@ describe("the card part", () => {
     }).toString();
     expect(markup).not.toContain("<script>");
     expect(markup).toContain('<p class="aside chart-readout" aria-live="polite">&lt;script&gt;');
+  });
+});
+
+describe("the share bar", () => {
+  test("R278: a bar is as wide as the row's figure is of the largest, in steps of 5%, and never past the whole", () => {
+    expect(widthClass(100, 100)).toBe("pw100");
+    expect(widthClass(40, 100)).toBe("pw40");
+    expect(widthClass(2382, 5926)).toBe("pw40");
+    expect(widthClass(3, 100)).toBe("pw5");
+    expect(widthClass(2, 100)).toBe("pw0");
+    expect(widthClass(150, 100)).toBe("pw100");
+  });
+
+  test("R278: a row with no figure, or a list with no largest figure, has an empty bar", () => {
+    expect(widthClass(null, 100)).toBe("pw0");
+    expect(widthClass(5, 0)).toBe("pw0");
   });
 });

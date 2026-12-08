@@ -113,7 +113,18 @@ describe("the file", () => {
     seedPaths([{ value: "/a", perDay: 7 }]);
     const pages = await page(`/site/${SITE}?tab=pages`);
     const { text } = await csv("?tab=pages&format=csv");
-    expect(block(text, "Pages")[1]).toEqual(["1", "/a", String(7 * DAYS), "", "", "", "", "", ""]);
+    expect(block(text, "Pages")[1]).toEqual([
+      "1",
+      "/a",
+      String(7 * DAYS),
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "100",
+    ]);
     expect(pages).toContain(`<span class="num">${String(7 * DAYS)}</span>`);
     const traffic = await csv("?format=csv");
     const visits = block(traffic.text, "Measures")[1];

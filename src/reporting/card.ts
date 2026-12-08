@@ -75,3 +75,9 @@ export function rowFigure(input: {
   const marks = estimate ? html` <span class="marks">(${plain("estimate")})</span>` : null;
   return html`<span class="${input.cls}">${name}<span class="num">${text}</span>${marks}${input.partial === true ? INCOMPLETE_MARK : null}</span>`;
 }
+
+/** The width class of a share bar: the figure's share of the largest figure of its list, in steps of 5%. */
+export function widthClass(figure: number | null, largest: number): string {
+  const pct = figure === null || largest <= 0 ? 0 : Math.min(100, (figure / largest) * 100);
+  return `pw${Math.round(pct / 5) * 5}`;
+}

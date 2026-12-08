@@ -4,7 +4,7 @@
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
 import { dayWindow, displayValue, PAGES_SPEC, TOP_LIMIT } from "./breakdowns";
-import { card, rowFigure } from "./card";
+import { card, rowFigure, widthClass } from "./card";
 import { renderChange } from "./change-mark";
 import { type CsvBlock, round } from "./csv";
 import { dueEnd } from "./due";
@@ -26,10 +26,10 @@ import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
 import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
-import { formatNumber, NOT_LISTED, type Point, pairedChange } from "./series";
+import { formatNumber, NOT_LISTED, type Point } from "./series";
 import { toShares } from "./shares";
 import { deviceWord, plain, statusWord } from "./terms";
-import { readTotals, sitePath, tabHref } from "./traffic";
+import { siteChangeOf, sitePath, tabHref } from "./traffic";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -195,18 +195,6 @@ ${rowFigure({ cls: "c-views", label: plain("pageViews"), value: figure, estimate
   };
 }
 
-/** R263: the site's own change in page views over the range, in percent, or undefined when it has no figure. */
-function siteChangeOf(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  now: Date,
-): number | undefined {
-  const t = readTotals(store, site, range, now);
-  const value = pairedChange(t.paired, "pageViews", t.current !== null, t.previous !== null).value;
-  return typeof value === "number" ? value : undefined;
-}
-
 const LISTS: readonly {
   readonly id: "referrers" | "countries";
   readonly title: string;
@@ -229,12 +217,6 @@ const LISTS: readonly {
     datasets: ["browser_countries", "daily_countries"],
   },
 ];
-
-/** The share bar's width class: the share of the top row, in steps of 5%. */
-function widthClass(figure: number | null, largest: number): string {
-  const pct = figure === null || largest <= 0 ? 0 : Math.min(100, (figure / largest) * 100);
-  return `pw${Math.round(pct / 5) * 5}`;
-}
 
 /** R162: one list card: 6 rows with a soft share bar behind the name, the figure and the share; the rest of the list opens in place below them (R107). */
 function renderList(

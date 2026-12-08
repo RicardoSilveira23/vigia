@@ -250,8 +250,8 @@ describe("the lines of a site page", () => {
     expect(textOf(await get("/site/example.com?range=30d"))).not.toContain("Lists cover");
     // R97 (amended by R165): the Pages board puts it in the meta line under the page count.
     const pages = await get("/site/example.com?range=30d&tab=pages");
-    expect(count(textOf(pages), /lists cover complete days/g)).toBe(1);
-    expect(textOf(pages)).toContain("17 Dec 2023 to 13 Jan 2024 · lists cover complete days");
+    expect(count(textOf(pages), /Complete days only/g)).toBe(1);
+    expect(textOf(pages)).toContain("Complete days only, to 13 Jan 2024");
     expect(textOf(pages)).not.toContain("Lists cover complete days:");
     // A path view holds no list.
     const path = await get("/site/example.com?range=30d&page=/a");
