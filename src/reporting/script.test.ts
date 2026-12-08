@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { CSS, SCRIPT, SCRIPT_PATH } from "./assets";
+import { SCRIPT, SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
 import { peakOf, peakOfSeries, READ_NAME } from "./chart";
 import type { SafeHtml } from "./escape";
@@ -150,13 +150,6 @@ describe("the readout, the filter and the range script", () => {
   });
 
   test("R83 (amended by I6): the reading names the drawn series in legend order and the total, and stays short enough for its place at 393 px and 1280 px", async () => {
-    // The readout line is one fixed line cut with an ellipsis; the whole reading is in the element and beside the bucket.
-    const rule = /section .chart-readout {([^}]*)}/.exec(CSS)?.[1] ?? "";
-    expect(rule).toContain("height: 20px");
-    expect(rule).toMatch(/white-space: nowrap/);
-    expect(rule).toMatch(/text-overflow: ellipsis/);
-    expect(rule).toMatch(/overflow: hidden/);
-    expect(CSS).not.toContain("height: 80px");
     seedAll(4, LONG_RULES);
     // The reading beside the bucket wraps in half the plot; its length bounds its height: 40 characters a line at 393 px for 4 lines, 140 at 1280 px for 2.
     const budget = { phone: 4 * 40, desktop: 2 * 140 };
@@ -216,9 +209,6 @@ describe("the readout, the filter and the range script", () => {
     const long = await body();
     expect(count(long, /<div class="card pages rows-end" data-pages>/g)).toBe(1);
     expect(count(long, /<input type="checkbox" id="more-pages"/g)).toBe(1);
-    // The script makes the field, opens the disclosure while text is typed and puts it back when the text is cleared.
-    expect(SCRIPT).toContain('document.querySelectorAll("[data-pages]")');
-    expect(SCRIPT).toContain('more.checked = typed !== "" || wasOpen');
     fx.close();
     fx = fixture();
     seedAll(FILTER_ROWS);
@@ -407,29 +397,12 @@ describe("share view", () => {
     return { copied, prevented, label };
   }
 
-  test("R231: with script a link or GET form of this origin swaps the page in without a reload, and everything else loads as before", () => {
-    // It only runs where the browser can fetch and parse a page; elsewhere the links load as they are.
-    expect(SCRIPT).toContain('typeof fetch === "function" && typeof DOMParser === "function"');
-    // The bindings run again on the swapped page.
-    expect(SCRIPT).toContain("const setup = () => {");
-    expect(SCRIPT.split("setup();")).toHaveLength(3);
-    // Only pages of this origin, never a CSV or an asset, and never with a modifier, another window or a download.
-    expect(SCRIPT).toContain("url.origin === location.origin");
-    expect(SCRIPT).toContain('!url.searchParams.has("format")');
-    expect(SCRIPT).toContain('!url.pathname.startsWith("/assets/")');
-    expect(SCRIPT).toContain("event.ctrlKey || event.metaKey || event.shiftKey || event.altKey");
-    expect(SCRIPT).toContain('link.target || link.hasAttribute("download")');
-    // A failed or non-page answer falls back to the ordinary load; no fetched script ever runs.
-    expect(SCRIPT).toContain('!type.startsWith("text/html")');
+  test("R231: the script never builds markup from fetched text and never runs a fetched script", () => {
+    // The swap uses the fetched page's nodes, not strings, and drops its scripts before putting it in place.
     expect(SCRIPT).toContain(
       'for (const script of page.querySelectorAll("script")) script.remove();',
     );
     expect(SCRIPT).not.toContain("innerHTML");
-    // The theme and the address follow the page; back and forward return to where the reader was.
-    expect(SCRIPT).toContain("document.documentElement.className = page.documentElement.className");
-    expect(SCRIPT).toContain('addEventListener("popstate"');
-    // A swapped view does not replay the cards' entrance.
-    expect(CSS).toContain("html.swapped :is(.card,");
   });
 
   test("R152: Share view copies the address of the page with script and stays a link when the copy is refused", () => {
@@ -545,11 +518,8 @@ describe("the reading beside a bucket", () => {
     expect(readout.textContent).toBe("Peak: Day 10, 10 visits");
   });
 
-  test("R160: the script asks the reading line for its parts and the row for what to say, and writes them with textContent", () => {
-    expect(SCRIPT).toContain('readout.querySelector(".r-name")');
-    expect(SCRIPT).toContain("rows[i].dataset.now");
-    expect(SCRIPT).toContain("rows[i].dataset.before");
-    expect(SCRIPT).not.toMatch(/\.r-name"\)\.innerHTML|innerHTML/);
+  test("R160: the script writes the reading with textContent, never as markup", () => {
+    expect(SCRIPT).not.toContain("innerHTML");
   });
 
   test("R105: the script marks the bucket read on each series and places its reading beside it", () => {
@@ -588,12 +558,6 @@ describe("the reading beside a bucket", () => {
         const here = ((b + 0.5) / 10) * 100;
         expect(place.startsWith("after-") ? edge >= here : edge <= here).toBe(true);
       }
-      const at = Number(place.replace(/\D/g, ""));
-      expect(CSS).toContain(
-        place.startsWith("after-")
-          ? `.${place} { left: ${at}%; margin-left: var(--sp-12); max-width: calc(100% - ${at}% - var(--sp-12)); }`
-          : `.${place} { right: ${100 - at}%; margin-right: var(--sp-12); max-width: calc(${at}% - var(--sp-12)); }`,
-      );
     }
     // Leaving the chart hides the circles and the reading.
     leave();
@@ -601,41 +565,5 @@ describe("the reading beside a bucket", () => {
     expect(readout.textContent).toBe("Peak: Day 10, 10 visits");
     expect(first?.attributes.display).toBe("none");
     expect(second?.attributes.display).toBe("none");
-  });
-});
-
-describe("touch screens", () => {
-  test("R237: the bars of one path follow a finger that goes down or slides across them", () => {
-    expect(SCRIPT).toContain('svg.addEventListener("pointerdown", follow)');
-    expect(SCRIPT).toContain('svg.addEventListener("pointermove", follow)');
-    expect(SCRIPT).toContain('svg.querySelectorAll(".hit")');
-    expect(SCRIPT).toContain("getBoundingClientRect()");
-    expect(CSS).toContain("svg.day-bars { touch-action: pan-y; }");
-    // Mouse leave, the arrow keys and Escape stay.
-    expect(SCRIPT).toContain('if (event.pointerType === "mouse") restore();');
-    expect(SCRIPT).toContain('event.key === "ArrowRight"');
-  });
-
-  test("R239: a navigation moves focus to the same link only after the keyboard, and main never shows a ring", () => {
-    expect(SCRIPT).toContain(
-      'document.addEventListener("keydown", () => { lastInput = "keyboard"; }, true);',
-    );
-    expect(SCRIPT).toContain(
-      'document.addEventListener("pointerdown", () => { lastInput = "pointer"; }, true);',
-    );
-    expect(SCRIPT).toContain('const was = lastInput === "keyboard" && document.activeElement');
-    // A click says itself: detail 0 is the keyboard or assistive technology; any tap or click has a count.
-    expect(SCRIPT).toContain('lastInput = event.detail === 0 ? "keyboard" : "pointer";');
-    expect(CSS).toContain("main:focus { outline: none; }");
-  });
-
-  test("R240: the range menu closes on a tap outside it and on Escape, which returns focus to its summary", () => {
-    expect(SCRIPT).toContain("details.range-menu[open]");
-    expect(SCRIPT).toContain('document.addEventListener("pointerdown", closeMenus);');
-    expect(SCRIPT).toContain('document.addEventListener("click", closeMenus);');
-    expect(SCRIPT).toContain("menu.open = false;");
-    expect(SCRIPT).toMatch(
-      /event\.key !== "Escape"[\s\S]*?menu\.open = false;[\s\S]*?summary\.focus\(\)/,
-    );
   });
 });

@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
-import { CSS } from "./assets";
 import { changeParts, renderChange } from "./change-mark";
 import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
@@ -1331,13 +1330,6 @@ describe("traffic tab chart", () => {
     // Neither is offered per hour.
     expect(speed.body).not.toContain('class="grains"');
     expect(missing.body).not.toContain('class="grains"');
-  });
-
-  test("R159: the phone rule that hides the per day / per hour control leaves the stacked chart's bars alone", () => {
-    const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    const hidden = [...phone.matchAll(/([^{}]+)\{\s*display:\s*none;/g)].map((m) => m[1] ?? "");
-    for (const selector of hidden) expect(selector).not.toMatch(/(^|[\s,])\.seg\b/);
-    expect(hidden.some((selector) => selector.includes(".grains"))).toBe(true);
   });
 
   test("R157: the requests tile is gone from Traffic, and an old measure reads as visits", async () => {

@@ -140,6 +140,27 @@ export class Page {
     await this.tap(box.x + box.width / 2, box.y + box.height / 2);
   }
 
+  /** The mouse pointer moved to a point, as a mouse does before a hover rule applies. */
+  async hover(x: number, y: number): Promise<void> {
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  }
+
+  /** One key pressed and released; `text` is what the key types, as for Enter. */
+  async press(key: string, code: number, text?: string): Promise<void> {
+    const event = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
+    await this.send("Input.dispatchKeyEvent", {
+      type: text === undefined ? "rawKeyDown" : "keyDown",
+      ...event,
+      ...(text === undefined ? {} : { text }),
+    });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  }
+
+  /** Text typed into the focused field. */
+  async type(text: string): Promise<void> {
+    await this.send("Input.insertText", { text });
+  }
+
   /** A finger down at the first point, along the rest, up at the last; `each` runs after every move. */
   async drag(points: { x: number; y: number }[], each: () => Promise<void>): Promise<void> {
     const [first, ...rest] = points;

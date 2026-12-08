@@ -626,7 +626,6 @@ main:focus { outline: none; }
   /* R243: the right side of a head is context and goes; the All link, the busiest stretch and a chart's readout stay. */
   .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)), .against { display: none; }
   body > footer { flex-direction: column; gap: var(--sp-6); }
-  body > footer a { min-height: 32px; }
   body > footer .last { display: none; }
   /* R157: below 700 px the four measures form two rows of two, the change under the figure, and the chart is lower. */
   .measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -703,9 +702,10 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .page-title .unit { margin-left: var(--sp-4); color: var(--muted); font-size: var(--text-body); font-weight: var(--weight-regular); }
 .page-title .meta { margin: 0; color: var(--muted); font-size: var(--text-meta); }
 .page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
-.field { display: flex; align-items: center; gap: var(--sp-8); min-height: 36px; padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.field { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); }
 .field svg { flex: none; color: var(--muted); }
 .field input { width: 180px; min-width: 0; min-height: 0; padding: 0; background: transparent; border: 0; border-radius: 0; outline: 0; }
+.field input::placeholder { color: var(--muted); opacity: 1; }
 .field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .segmented { display: flex; }
 .card.pages { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: var(--sp-12); }
@@ -734,7 +734,7 @@ a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a
 .no-match { margin: 0; padding: var(--sp-12) 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
 /* R121, R122: one page: its figures and 240 px daily bars; a bar is drawn larger than seen, its stroke in the card colour showing as the 4 px gap and the corners. */
-.back { min-height: 36px; color: var(--muted); font-size: var(--text-body); text-decoration: none; }
+.back { min-height: var(--target); color: var(--muted); font-size: var(--text-body); text-decoration: none; }
 .path-head { margin: var(--sp-4) 0 var(--sp-16); }
 h2.page-name { overflow-wrap: anywhere; }
 .path-figures { display: flex; flex-wrap: wrap; gap: var(--sp-32); }

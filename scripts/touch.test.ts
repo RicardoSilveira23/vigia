@@ -4,16 +4,47 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tailOf } from "./browser";
 import {
+  type AnimationRecord,
+  animationFailures,
+  type Box,
+  blend,
   CARD_EXCEPTIONS,
+  type ChartSample,
+  chartFailures,
+  clickFailures,
+  contrastFailures,
+  contrastRatio,
   debuggingPort,
   dragPoints,
+  type FilterSample,
+  failureText,
+  figureValue,
+  filterFailures,
   followedFinger,
   isHoverCondition,
+  type LayoutRecord,
+  layoutFailures,
   mismatchText,
+  neededContrast,
+  parseColour,
+  type ReadingSample,
+  readingFailures,
+  reducedFailures,
   resultLine,
+  ringFault,
   STYLE_ROLES,
+  type StyleCheck,
   type StyleRecord,
+  sameColour,
+  styleFailures,
   styleMismatches,
+  type TargetSample,
+  type TextSample,
+  targetFailures,
+  targetNeed,
+  textContrast,
+  transitionFailures,
+  typeFailures,
   unguardedHoverRules,
   unmeasuredRoles,
 } from "./touch-checks";
@@ -180,5 +211,419 @@ describe("a failed browser start", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+const box = (left: number, right: number, top = 0, bottom = 44): Box => ({
+  left,
+  right,
+  top,
+  bottom,
+});
+const at = { where: "375 /", narrow: true };
+const card = box(0, 300, 0, 400);
+
+describe("what the page shows: colour, type and targets", () => {
+  test("R241: failureText is null for none, else the first few with a count of the rest", () => {
+    expect(failureText([])).toBeNull();
+    expect(failureText(["a", "b"], 3)).toBe("a; b");
+    expect(failureText(["a", "b", "c", "d", "e"], 3)).toBe("a; b; c; and 2 more");
+  });
+
+  test("R75: a computed colour is read as rgb, rgba, color(srgb) or transparent, and nothing else", () => {
+    expect(parseColour("rgb(20, 25, 32)")).toEqual([20, 25, 32, 1]);
+    expect(parseColour("rgba(0, 0, 0, 0.5)")).toEqual([0, 0, 0, 0.5]);
+    expect(parseColour("rgb(0 0 0 / 50%)")).toEqual([0, 0, 0, 0.5]);
+    expect(parseColour("color(srgb 1 0.5 0 / 0.2)")).toEqual([255, 127.5, 0, 0.2]);
+    expect(parseColour("transparent")).toEqual([0, 0, 0, 0]);
+    expect(parseColour("oklch(0.5 0.1 20)")).toBeNull();
+    expect(sameColour("rgb(1, 2, 3)", "rgb(1, 2, 4)")).toBe(true);
+    expect(sameColour("rgb(1, 2, 3)", "rgb(1, 2, 9)")).toBe(false);
+    expect(sameColour("rgb(1, 2, 3)", "nonsense")).toBe(false);
+  });
+
+  test("R75: contrast is computed from known pairs, with the ground blended and the opacity counted", () => {
+    expect(contrastRatio([0, 0, 0, 1], [255, 255, 255, 1])).toBeCloseTo(21, 5);
+    expect(contrastRatio([0x76, 0x76, 0x76, 1], [255, 255, 255, 1])).toBeCloseTo(4.54, 2);
+    expect(blend([0, 0, 0, 0.5], [255, 255, 255, 1])).toEqual([127.5, 127.5, 127.5, 1]);
+    const text = (patch: Partial<TextSample> = {}): TextSample => ({
+      where: "light 375 /",
+      item: "p",
+      text: "Visits",
+      // The muted token on the card token, from docs/design.md.
+      color: "rgb(91, 100, 115)",
+      layers: ["rgb(255, 255, 255)"],
+      opacity: 1,
+      size: 14,
+      weight: 400,
+      ...patch,
+    });
+    expect(textContrast(text())).toBeGreaterThanOrEqual(4.5);
+    // The same text with half its opacity, or on a ground that is almost its colour, fails.
+    expect(textContrast(text({ opacity: 0.5 }))).toBeLessThan(4.5);
+    expect(textContrast(text({ layers: ["rgb(140, 148, 161)"] }))).toBeLessThan(4.5);
+    // A translucent layer is blended over the opaque one below it.
+    expect(
+      textContrast(
+        text({ color: "rgb(20, 25, 32)", layers: ["rgba(0, 0, 0, 0.9)", "rgb(255, 255, 255)"] }),
+      ),
+    ).toBeLessThan(2);
+    expect(textContrast(text({ color: "oklch(0 0 0)" }))).toBeNull();
+    expect(contrastFailures([text()])).toEqual([]);
+    expect(contrastFailures([text({ opacity: 0.5 })])[0]).toMatch(
+      /^light 375 \/ p "Visits" is \d\.\d\d:1, needs 4\.5:1$/,
+    );
+    expect(contrastFailures([text({ color: "oklch(0 0 0)" })])[0]).toContain("cannot be read");
+    // Large text needs 3:1: the previous-range grey on white is 3.0 and passes at 24 px only.
+    const grey = text({ color: "rgb(140, 148, 161)", size: 24, weight: 600 });
+    expect(contrastFailures([grey])).toEqual([]);
+    expect(contrastFailures([{ ...grey, size: 20 }])).toHaveLength(1);
+    expect(neededContrast(18.66, 700)).toBe(3);
+    expect(neededContrast(18.66, 600)).toBe(4.5);
+    expect(neededContrast(14, 700)).toBe(4.5);
+  });
+
+  test("R144: a size or weight off the scale is reported", () => {
+    const text = (size: number, weight: number): TextSample => ({
+      where: "light 375 /",
+      item: "p",
+      text: "x",
+      color: "rgb(0, 0, 0)",
+      layers: [],
+      opacity: 1,
+      size,
+      weight,
+    });
+    expect(typeFailures([text(12, 400), text(13, 600), text(24, 600)])).toEqual([]);
+    expect(typeFailures([text(15, 400), text(14, 700)])).toHaveLength(2);
+  });
+
+  test("R147: a target is 44 px below 700 px and 36 px from it", () => {
+    expect([targetNeed(375), targetNeed(699), targetNeed(700), targetNeed(1280)]).toEqual([
+      44, 44, 36, 36,
+    ]);
+    const target = (window: number, height: number): TargetSample => ({
+      where: "w",
+      window,
+      item: "a",
+      height,
+    });
+    expect(targetFailures([target(375, 44), target(1280, 36), target(1280, 44)])).toEqual([]);
+    expect(targetFailures([target(375, 36), target(1280, 32)])).toHaveLength(2);
+  });
+});
+
+describe("what the page shows: layout and styles", () => {
+  const row = (patch: object = {}): LayoutRecord =>
+    ({
+      ...at,
+      kind: "row",
+      item: "li",
+      box: box(1, 299),
+      card,
+      head: false,
+      last: false,
+      endsCard: false,
+      ...patch,
+    }) as LayoutRecord;
+
+  test("R155: a page that scrolls sideways, and a text that leaves its card, are reported", () => {
+    expect(layoutFailures([{ ...at, kind: "page", scrollWidth: 375, clientWidth: 375 }])).toEqual(
+      [],
+    );
+    expect(
+      layoutFailures([{ ...at, kind: "page", scrollWidth: 420, clientWidth: 375 }]),
+    ).toHaveLength(1);
+    const inside = (patch: object): LayoutRecord =>
+      ({
+        ...at,
+        kind: "inside",
+        item: "span",
+        box: box(20, 280),
+        card,
+        spill: 0,
+        ...patch,
+      }) as LayoutRecord;
+    expect(layoutFailures([inside({})])).toEqual([]);
+    expect(layoutFailures([inside({ box: box(20, 320) })])[0]).toContain(
+      "sticks out of its card by 20 px",
+    );
+    expect(layoutFailures([inside({ spill: 40 })])[0]).toContain("text 40 px past its box");
+  });
+
+  test("R155: a row runs the card's full width, is tall enough and meets the bottom of a card a list ends", () => {
+    expect(layoutFailures([row()])).toEqual([]);
+    expect(layoutFailures([row({ box: box(21, 279) })])[0]).toContain("not full width");
+    // A column head is no row: it keeps the card's padding and may be shorter, to 36 px.
+    expect(layoutFailures([row({ head: true, box: box(21, 279, 0, 36) })])).toEqual([]);
+    expect(layoutFailures([row({ head: true, box: box(21, 279, 0, 30) })])[0]).toContain(
+      "needs 36",
+    );
+    expect(layoutFailures([row({ box: box(1, 299, 0, 40) })])[0]).toContain("needs 44");
+    const ending = (top: number, bottom: number) =>
+      row({ last: true, endsCard: true, box: box(1, 299, top, bottom) });
+    expect(layoutFailures([ending(355, 399)])).toEqual([]);
+    expect(layoutFailures([ending(336, 380)])[0]).toContain("above its card's bottom edge");
+  });
+
+  test("R244: cells that overlap, a figure that wraps and figures that do not end in one column are reported", () => {
+    const cells = (second: Box): LayoutRecord => ({
+      ...at,
+      kind: "cells",
+      item: "li",
+      cells: [
+        { item: "name", box: box(0, 100) },
+        { item: "figure", box: second },
+      ],
+    });
+    expect(layoutFailures([cells(box(100, 200))])).toEqual([]);
+    expect(layoutFailures([cells(box(60, 200))])[0]).toContain("name and figure overlap");
+    const figure = (right: number, height = 20): LayoutRecord => ({
+      ...at,
+      kind: "figure",
+      item: "span",
+      column: "c-views#3 in card 1",
+      right,
+      height,
+      lineHeight: 20,
+    });
+    expect(layoutFailures([figure(200), figure(200.4)])).toEqual([]);
+    expect(layoutFailures([figure(200), figure(190)])[0]).toContain("not in one column");
+    expect(layoutFailures([figure(200, 40)])[0]).toContain("wraps");
+  });
+
+  test("R245: a head shows one short word on a phone and the long words from 700 px, each on one line", () => {
+    const cap = (
+      narrow: boolean,
+      long: boolean,
+      short: boolean,
+      wrapped = false,
+    ): LayoutRecord => ({ where: "w", narrow, kind: "cap", item: "span", long, short, wrapped });
+    expect(layoutFailures([cap(true, false, true), cap(false, true, false)])).toEqual([]);
+    expect(layoutFailures([cap(true, true, false)])).toHaveLength(1);
+    expect(layoutFailures([cap(false, true, true)])).toHaveLength(1);
+    expect(layoutFailures([cap(false, true, false, true)])[0]).toContain("wraps");
+  });
+
+  test("R145: a corner off the five radii, a card or control with another radius and a stray shadow are reported", () => {
+    const radius = (
+      value: string,
+      role: "card" | "control" | "tab" | "inner" | "" = "",
+    ): StyleCheck => ({
+      ...at,
+      kind: "radius",
+      item: "x",
+      value,
+      role,
+    });
+    expect(
+      styleFailures([
+        radius("14px 14px 14px 14px", "card"),
+        radius("10px 10px 10px 10px", "control"),
+        radius("8px 8px 0px 0px"),
+        radius("50% 50% 50% 50%"),
+      ]),
+    ).toEqual([]);
+    expect(styleFailures([radius("12px 12px 12px 12px")])[0]).toContain("not one of");
+    expect(styleFailures([radius("10px 10px 10px 10px", "card")])[0]).toContain(
+      "not 14px 14px 14px 14px",
+    );
+    expect(
+      styleFailures([radius("8px 8px 0px 0px", "tab"), radius("8px 8px 8px 8px", "inner")]),
+    ).toEqual([]);
+    expect(styleFailures([radius("8px 8px 8px 8px", "tab")])).toHaveLength(1);
+    expect(styleFailures([{ ...at, kind: "shadow", item: "a", current: true }])).toEqual([]);
+    expect(
+      styleFailures([{ ...at, kind: "shadow", item: "div.card", current: false }]),
+    ).toHaveLength(1);
+  });
+
+  test("R243: a colour, a value, a minimum and a pair of equal sizes are compared with what the design says", () => {
+    expect(
+      styleFailures([
+        {
+          ...at,
+          kind: "colour",
+          item: "span.unit",
+          what: "colour",
+          value: "rgb(91, 100, 115)",
+          expected: "rgb(91, 100, 115)",
+        },
+      ]),
+    ).toEqual([]);
+    expect(
+      styleFailures([
+        {
+          ...at,
+          kind: "colour",
+          item: "span.unit",
+          what: "colour",
+          value: "rgb(0, 0, 0)",
+          expected: "rgb(91, 100, 115)",
+        },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      styleFailures([
+        { ...at, kind: "value", item: "a", what: "overlay", value: "none", expected: "none" },
+      ]),
+    ).toEqual([]);
+    expect(
+      styleFailures([
+        { ...at, kind: "value", item: "a", what: "overlay", value: '""', expected: "none" },
+      ]),
+    ).toHaveLength(1);
+    expect(
+      styleFailures([{ ...at, kind: "atleast", item: "a", what: "height", value: 44, min: 44 }]),
+    ).toEqual([]);
+    expect(
+      styleFailures([{ ...at, kind: "atleast", item: "a", what: "height", value: 40, min: 44 }]),
+    ).toHaveLength(1);
+    expect(
+      styleFailures([
+        { ...at, kind: "equal", item: "pair", what: "heights", values: [100, 100.5] },
+      ]),
+    ).toEqual([]);
+    expect(
+      styleFailures([{ ...at, kind: "equal", item: "pair", what: "heights", values: [100, 130] }]),
+    ).toHaveLength(1);
+  });
+});
+
+describe("what the page shows: motion, focus, readings and the script", () => {
+  const entrance = (patch: Partial<AnimationRecord> = {}): AnimationRecord => ({
+    item: "section.card",
+    name: "rise",
+    duration: 200,
+    delay: 30,
+    easing: ["ease-out"],
+    iterations: 1,
+    properties: ["opacity", "transform"],
+    ...patch,
+  });
+
+  test("R146: an entrance is 120 to 400 ms, ease-out, once, on opacity, transform or a clip", () => {
+    expect(
+      animationFailures([entrance(), entrance({ properties: ["clipPath"], duration: 400 })]),
+    ).toEqual([]);
+    expect(animationFailures([])[0]).toContain("nothing to read");
+    expect(animationFailures([entrance({ duration: 100 })])[0]).toContain("100 ms");
+    expect(animationFailures([entrance({ duration: 500 })])[0]).toContain("500 ms");
+    expect(animationFailures([entrance({ easing: ["linear"] })])[0]).toContain("not ease-out");
+    expect(animationFailures([entrance({ iterations: Number.POSITIVE_INFINITY })])[0]).toContain(
+      "repeats",
+    );
+    expect(animationFailures([entrance({ properties: ["opacity", "height"] })])[0]).toContain(
+      "changes height",
+    );
+    expect(animationFailures([entrance({ delay: 300 })])[0]).toContain("starts after 300 ms");
+  });
+
+  test("R77: a transition within 120 ms on a colour passes; a slower or layout one, and any movement under reduced motion, fail", () => {
+    expect(
+      transitionFailures([{ item: "a", properties: ["background-color"], durations: [120] }]),
+    ).toEqual([]);
+    expect(
+      transitionFailures([{ item: "a", properties: ["background-color"], durations: [300] }])[0],
+    ).toContain("300 ms");
+    expect(
+      transitionFailures([{ item: "a", properties: ["width"], durations: [100] }])[0],
+    ).toContain("changes width");
+    expect(reducedFailures([])).toEqual([]);
+    expect(
+      reducedFailures([{ item: "div.card", animation: "rise", transition: "0s" }])[0],
+    ).toContain("the animation rise");
+    expect(reducedFailures([{ item: "a", animation: "none", transition: "0.12s" }])[0]).toContain(
+      "a transition of 0.12s",
+    );
+  });
+
+  test("R239: an outline is the focus ring only when it is 2 px, drawn and in the accent colour", () => {
+    const accent = "rgb(194, 106, 0)";
+    expect(ringFault({ style: "solid", width: 2, colour: accent }, accent)).toBeNull();
+    expect(ringFault({ style: "none", width: 0, colour: accent }, accent)).toContain(
+      "no focus ring",
+    );
+    expect(ringFault({ style: "solid", width: 1, colour: accent }, accent)).toContain(
+      "no focus ring",
+    );
+    expect(ringFault({ style: "solid", width: 2, colour: "rgb(0, 0, 0)" }, accent)).toContain(
+      "not the accent",
+    );
+  });
+
+  test("R83: a tap fills the readout, and a reading that is shown stays inside the plot", () => {
+    const sample = (patch: Partial<ReadingSample> = {}): ReadingSample => ({
+      where: "w",
+      text: "Peak: Day 3",
+      reading: null,
+      plot: box(0, 300),
+      ...patch,
+    });
+    expect(readingFailures([sample(), sample({ reading: box(20, 200) })])).toEqual([]);
+    expect(readingFailures([sample({ text: " " })])[0]).toContain("empty");
+    expect(readingFailures([sample({ reading: box(200, 340) })])[0]).toContain(
+      "40 px out of the plot",
+    );
+  });
+
+  test("R236: a figure reads as a number, and a mark outside its plot or an axis below the peak is reported", () => {
+    expect([
+      figureValue("4,000"),
+      figureValue("1.2K"),
+      figureValue("3,482 visits"),
+      figureValue("0.004%"),
+      figureValue("none"),
+    ]).toEqual([4000, 1200, 3482, 0.004, null]);
+    const chart = (patch: Partial<ChartSample> = {}): ChartSample => ({
+      where: "w",
+      item: "svg",
+      boxTop: 0,
+      boxBottom: 260,
+      markTop: 10,
+      markBottom: 259.5,
+      topLabel: "4,000",
+      peak: "3,482 visits",
+      ...patch,
+    });
+    expect(chartFailures([chart(), chart({ peak: null })])).toEqual([]);
+    expect(chartFailures([chart({ markTop: -5 })])[0]).toContain("above the plot");
+    expect(chartFailures([chart({ markBottom: 270 })])[0]).toContain("below the plot");
+    expect(chartFailures([chart({ topLabel: "3,000" })])[0]).toContain("below the peak");
+    expect(chartFailures([chart({ topLabel: "" })])[0]).toContain("not a figure");
+  });
+
+  test("R86: the filter finds a row past the ten shown, opens the list, shows matches only and puts it back", () => {
+    const filter = (patch: Partial<FilterSample> = {}): FilterSample => ({
+      shownAtFirst: 10,
+      shownTyped: 3,
+      matches: 3,
+      shownCleared: 10,
+      openedByTyping: true,
+      openAfterClear: false,
+      firstOpen: false,
+      hiddenRowFound: true,
+      ...patch,
+    });
+    expect(filterFailures(filter())).toEqual([]);
+    expect(filterFailures(filter({ hiddenRowFound: false }))[0]).toContain("past the first ten");
+    expect(filterFailures(filter({ openedByTyping: false }))[0]).toContain("does not open");
+    expect(filterFailures(filter({ shownTyped: 43 }))[0]).toContain("43 rows shown for 3 matches");
+    expect(filterFailures(filter({ shownCleared: 43, openAfterClear: true }))).toHaveLength(2);
+  });
+
+  test("R231: only a page of this origin without a modifier, window or download is taken by the script", () => {
+    expect(
+      clickFailures([
+        { name: "a page", expected: true, intercepted: true },
+        { name: "a CSV", expected: false, intercepted: false },
+      ]),
+    ).toEqual([]);
+    expect(clickFailures([{ name: "a CSV", expected: false, intercepted: true }])[0]).toBe(
+      "a CSV was swapped in, expected the other",
+    );
+    expect(clickFailures([{ name: "a page", expected: true, intercepted: false }])[0]).toBe(
+      "a page was left to load, expected the other",
+    );
   });
 });

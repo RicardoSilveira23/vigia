@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATASETS } from "../collection";
 import { HOUR_MS } from "../collection/window";
-import { CSS } from "./assets";
 import { escapeHtml } from "./escape";
 import { UTC_NOTE } from "./layout";
 import { GAP_SOURCES, type ReportingStore } from "./read-store";
@@ -381,8 +380,6 @@ describe("status page", () => {
     expect(notice).toContain("<p>Pages: not collected yet.</p>");
     expect(body).not.toContain('class="card notice"');
     expect(body).not.toMatch(/<a [^>]*class="banner/);
-    expect(CSS).toContain(".banner { display: flex;");
-    expect(CSS).toContain(".look-title, .notice-title { font-weight: var(--weight-strong); }");
   });
 
   test("R235: the up-to-date fold is a details whose summary is the shared more-row with a chevron", async () => {
@@ -391,14 +388,9 @@ describe("status page", () => {
     expect(body).toMatch(
       /<details>\s*<summary class="more-row"><svg class="state good"[^>]*>.*?<\/svg><b>[^<]*<\/b><span class="more">Show each<svg class="chev" viewBox="0 0 10 10"[^>]*><path d="M2 3.5l3 3 3-3"\/><\/svg><\/span><\/summary>/s,
     );
-    expect(CSS).toContain("details[open] > summary .chev { rotate: 180deg; }");
-    expect(CSS).not.toContain(".status summary .more { color: var(--muted); text-decoration");
   });
 
   test("R235: the status page keeps the board's column and header: no 880 px rules", async () => {
-    expect(CSS).not.toContain("880px");
-    expect(CSS).not.toContain("main:has(> .status)");
-    expect(CSS).not.toContain("body:has(> main > .status) > footer");
     const body = await status();
     expect(body).toContain('<header class="overview-header status-header">');
     expect(body).toMatch(
@@ -407,17 +399,6 @@ describe("status page", () => {
     expect(body).toContain('<a class="btn theme to-light"');
     expect(body).not.toContain("switcher");
     expect(body).not.toContain("range-control");
-  });
-
-  test("R235: a header without the range control keeps the overview's height, the facts sit two by two on a phone, and a notice is not drawn as a link", () => {
-    expect(CSS).toContain(".overview-header { min-height: 59px;");
-    expect(CSS).toContain(
-      "@media (max-width: 699px) { .status dl.facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }",
-    );
-    expect(CSS).toContain("a.banner:hover {");
-    expect(CSS).not.toMatch(/^\.banner:hover/m);
-    expect(CSS).toContain(".status summary { align-items: flex-start;");
-    expect(CSS).toContain(".status details[open] > summary .chev");
   });
 
   test("R129: no notice when nothing is unavailable", async () => {

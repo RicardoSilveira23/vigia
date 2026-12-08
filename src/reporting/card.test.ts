@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { CSS } from "./assets";
 import { card, cardHead } from "./card";
 import { html } from "./escape";
 
@@ -43,21 +42,5 @@ describe("the card part", () => {
     }).toString();
     expect(markup).not.toContain("<script>");
     expect(markup).toContain('<p class="aside chart-readout" aria-live="polite">&lt;script&gt;');
-  });
-
-  test("R243: the head keeps one height with or without an aside, and a phone keeps only the readings", () => {
-    expect(CSS).toMatch(/\.card-head \{[^}]*min-height: 28px/);
-    expect(CSS).toContain(
-      ".card-head .aside:not(.chart-readout, .busiest, :has(.all-link)), .against { display: none; }",
-    );
-  });
-
-  test("R155: every stack of cards is one card gap apart and every page keeps its scrollbar gutter", () => {
-    expect(CSS).toContain("main > .card, #zone > .card { margin-top: var(--card-gap); }");
-    expect(CSS).toContain("scrollbar-gutter: stable");
-    for (const stack of [".status", ".traffic-lists", ".hl", ".hl-checks", ".totals"]) {
-      const line = CSS.split(String.fromCharCode(10)).find((l) => l.startsWith(`${stack} {`)) ?? "";
-      expect(line, stack).toContain("gap: var(--card-gap)");
-    }
   });
 });

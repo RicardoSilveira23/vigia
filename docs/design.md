@@ -399,6 +399,43 @@ roof (`M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z`); a beam to each side at h
 It is served from the dashboard's origin as an SVG page icon with the light accent, and drawn
 inline in the header in the `accent` token.
 
+## The touch run
+
+`bun run touch` drives the seeded preview in a headless browser and checks what the pages do and how they
+are drawn, not what the style sheet says. A requirement that claims a look or a behaviour is checked
+there, on every view, at 375 and 1280 px, in light and dark where colour counts. Its unit tests are in
+`scripts/touch.test.ts`; the text of the style sheet and the script is asserted only where the text is
+the contract (below).
+
+- R75: every text reaches 4.5:1 (3:1 from 24 px) against the colour it is drawn on, counting translucent
+  grounds and ancestor opacity. The list of texts left out is `CONTRAST_EXCEPTIONS` (empty).
+- R77 and R146: nothing animates or transitions under `prefers-reduced-motion: reduce`; otherwise every
+  entrance lasts 120 to 400 ms, eases out, runs once, changes only opacity, transform or a clip, and a
+  state change fades a colour within 120 ms.
+- R83 and R105: a tap at the first, middle and last bucket of the main chart changes the readout, and a
+  reading that is shown stays inside the plot.
+- R86: typing in the Pages filter opens the rest of the list and shows the matching rows only; clearing puts it back.
+- R143: every token resolves to its table value in light, in dark, and when a theme is picked.
+- R144, R145: only the six sizes and two weights, only the card, control, inner and mark radii (a tab on its
+  top corners), and no shadow but the selected segment's.
+- R147: a link or control is 44 px tall below 700 px and 36 px from it; the named exception is `TARGET_EXCEPTIONS`.
+- R155, R244, R245: a row runs the card's full width and is tall enough; nothing leaves its card or overlaps
+  its neighbour, also with every figure at 9,999,999 and every disclosure open; figures stay on one line and
+  end in one column; a Health head shows its short word below 700 px.
+- R157 and the hover rows: with a mouse a row and a measure light up in `hover`; a measure not picked is in `muted`.
+- R231: the script takes a click on a page of this origin and nothing else (not a file, another origin, a
+  modifier, another window, a download), swaps without a reload and does not replay the entrance.
+- R236 and R232: no chart mark is drawn outside its plot, and the value axis ends at or above the peak.
+- R237 to R240, R256: touch behaviour and likeness, as before; also the keyboard: Tab and Enter keep a ring
+  on the link, `main` never shows one, Escape closes the range menu and returns focus to its summary.
+- R243: units, state marks, the mark, card heads, the All link, the site header, the footer and paired cards
+  are set as this file says.
+
+The text is the contract, and still asserted by string, for: no external URL or font file (R81), every colour
+a token and none in the code (R73, R142, R143's table), the token table and its contrast pairs (R75), the
+style lint (R246, R247), the security headers, the error codes, the token never in output, and a script
+that never builds markup from text (`innerHTML`) or runs a fetched script (R160, R231).
+
 ## The visual run
 
 `bun run visual` draws the seeded preview, at a fixed time with motion reduced, in a headless

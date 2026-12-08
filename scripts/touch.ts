@@ -8,19 +8,50 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../src/preview";
+import { DARK, LIGHT, TOKEN_NAMES } from "../src/reporting/tokens";
 import { launch, type Page, pause } from "./browser";
 import {
+  type AnimationRecord,
+  animationFailures,
   CARD_EXCEPTIONS,
+  type ChartSample,
+  type ClickCase,
+  CONTRAST_EXCEPTIONS,
+  chartFailures,
+  clickFailures,
+  contrastFailures,
   dragPoints,
+  type FilterSample,
+  failureText,
+  filterFailures,
   followedFinger,
+  type LayoutRecord,
+  layoutFailures,
   mismatchText,
+  type ReadingSample,
+  type ReducedRecord,
+  type Ring,
   type RuleInfo,
+  readingFailures,
+  reducedFailures,
   resultLine,
+  ringFault,
+  type StyleCheck,
   type StyleRecord,
+  sameColour,
+  styleFailures,
   styleMismatches,
+  TARGET_EXCEPTIONS,
+  type TargetSample,
+  type TextSample,
+  type TransitionRecord,
+  targetFailures,
+  transitionFailures,
+  typeFailures,
   unguardedHoverRules,
   unmeasuredRoles,
 } from "./touch-checks";
+import { CLICKS, FOCUS, MOVING, RECORD_ANIMATIONS, SWEEP, TRANSITIONS } from "./touch-page";
 
 const browser = process.env.VIGIA_BROWSER;
 if (browser === undefined || browser === "") {
@@ -182,6 +213,183 @@ async function likeness(page: Page, base: string): Promise<string | null> {
   return found.length === 0 ? null : mismatchText(found);
 }
 
+const NARROW = { width: 375, height: 812 };
+
+/** The window of a size: the phone with touch (the run's own), or a desktop with a mouse. */
+async function useWindow(
+  page: Page,
+  kind: "phone" | "narrow" | "desktop",
+  touch = kind !== "desktop",
+): Promise<void> {
+  const size = kind === "phone" ? PHONE : kind === "narrow" ? NARROW : DESKTOP;
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    ...size,
+    deviceScaleFactor: kind === "desktop" ? 1 : 3,
+    mobile: kind !== "desktop",
+  });
+  await page.send("Emulation.setTouchEmulationEnabled", {
+    enabled: touch,
+    maxTouchPoints: 5,
+  });
+}
+
+/** The colour scheme and the motion preference the page is drawn with. */
+async function useMedia(
+  page: Page,
+  scheme: "light" | "dark",
+  motion: "reduce" | "no-preference" = "reduce",
+): Promise<void> {
+  await page.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-color-scheme", value: scheme },
+      { name: "prefers-reduced-motion", value: motion },
+    ],
+  });
+}
+
+type Swept = {
+  texts: TextSample[];
+  targets: TargetSample[];
+  layout: LayoutRecord[];
+  styles: StyleCheck[];
+  charts: ChartSample[];
+};
+type Raw = {
+  texts: Omit<TextSample, "where">[];
+  targets: Omit<TargetSample, "where" | "window">[];
+  layout: Record<string, unknown>[];
+  styles: Record<string, unknown>[];
+  charts: Omit<ChartSample, "where">[];
+};
+
+/** The six views the sweep reads: the overview, the three tabs of a site, a page of the site, the status page. */
+async function views(page: Page, base: string): Promise<string[]> {
+  await page.navigate(`${base}site/${SITE}?tab=pages`);
+  const href = await page.evaluate<string | null>(
+    `document.querySelector("a.page-row")?.getAttribute("href") ?? null`,
+  );
+  if (href === null) throw new Error("the pages tab has no link to a page");
+  return [
+    "",
+    `site/${SITE}`,
+    `site/${SITE}?tab=pages`,
+    `site/${SITE}?tab=health`,
+    `site/${SITE}?grain=hour`,
+    "status",
+  ]
+    .map((path) => new URL(path, base).href)
+    .concat(new URL(href, base).href);
+}
+
+let sweeping: Promise<Swept> | undefined;
+
+/**
+ * Every view at 375 and at 1280 px, light and dark: the texts with their colours, and (in light)
+ * the targets, layout and styles, then the layout again with every figure at 9,999,999. Read once
+ * and shared by the lines that judge it.
+ */
+function sweep(page: Page, base: string): Promise<Swept> {
+  sweeping ??= (async () => {
+    const found: Swept = { texts: [], targets: [], layout: [], styles: [], charts: [] };
+    const cfg = {
+      rowSelector: ROW_SELECTOR,
+      textExceptions: CONTRAST_EXCEPTIONS.map((x) => x.selector),
+      targetExceptions: TARGET_EXCEPTIONS.map((x) => x.selector),
+    };
+    const read = (extra: object) =>
+      page.evaluate<Raw>(`${SWEEP}(${JSON.stringify({ ...cfg, narrow, ...extra })})`, 15_000);
+    let narrow = false;
+    try {
+      const addresses = await views(page, base);
+      for (const kind of ["narrow", "desktop"] as const) {
+        await useWindow(page, kind);
+        const window = kind === "narrow" ? NARROW.width : DESKTOP.width;
+        narrow = window < 700;
+        for (const address of addresses) {
+          const at = new URL(address);
+          const place = `${kind === "narrow" ? "375" : "1280"} ${at.pathname}${at.search}`;
+          const geometry = { where: place, narrow: window < 700 };
+          await useMedia(page, "light");
+          await page.navigate(address);
+          const light = await read({ texts: true, geometry: true });
+          for (const t of light.texts) found.texts.push({ ...t, where: `light ${place}` });
+          for (const t of light.targets) found.targets.push({ ...t, where: place, window });
+          found.layout.push(
+            ...(light.layout.map((r) => ({ ...r, ...geometry })) as LayoutRecord[]),
+          );
+          found.styles.push(...(light.styles.map((r) => ({ ...r, ...geometry })) as StyleCheck[]));
+          found.charts.push(...light.charts.map((c) => ({ ...c, where: place })));
+          await useMedia(page, "dark");
+          const dark = await read({ texts: true, geometry: false });
+          for (const t of dark.texts) found.texts.push({ ...t, where: `dark ${place}` });
+          await useMedia(page, "light");
+          const stress = await read({ texts: false, geometry: true, stress: true });
+          const stressed = { ...geometry, where: `${place} at 9,999,999` };
+          found.layout.push(
+            ...(stress.layout.map((r) => ({ ...r, ...stressed })) as LayoutRecord[]),
+          );
+        }
+      }
+    } finally {
+      await useMedia(page, "light");
+      await useWindow(page, "phone");
+    }
+    return found;
+  })();
+  return sweeping;
+}
+
+/** A line over the sweep: the failures it finds, and a failure when there was nothing to read. */
+function over(
+  least: number,
+  count: (found: Swept) => number,
+  failures: (found: Swept) => string[],
+): Scenario["run"] {
+  return async (page, base) => {
+    const found = await sweep(page, base);
+    if (count(found) < least)
+      return `only ${count(found)} readings, the selectors may have gone stale`;
+    return failureText(failures(found));
+  };
+}
+
+/** The ring of the element in focus, or why there is none. */
+async function focused(page: Page): Promise<{
+  item: string;
+  href: string | null;
+  visible: boolean;
+  ring: Ring;
+} | null> {
+  return page.evaluate(FOCUS);
+}
+
+/** What the page tokens draw for a colour. */
+const TOKEN = (token: string) => `(() => {
+  const probe = document.createElement("div");
+  probe.style.color = "var(--${token})";
+  document.body.append(probe);
+  const colour = getComputedStyle(probe).color;
+  probe.remove();
+  return colour;
+})()`;
+
+/** The reading of a chart after a tap at a fraction of its width, with the plot it sits in. */
+async function readingAfterTap(page: Page, where: string, at: number): Promise<ReadingSample> {
+  const box = await page.box(".plot > svg");
+  await page.tap(box.x + box.width * at, box.y + box.height / 2);
+  const seen = await page.evaluate<Omit<ReadingSample, "where">>(`(() => {
+    const reading = document.querySelector(".plot .reading");
+    const rect = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+    const shown = reading && !reading.hidden && reading.getBoundingClientRect().width > 0;
+    return {
+      text: document.querySelector(".chart-readout").textContent,
+      reading: shown ? rect(reading.getBoundingClientRect()) : null,
+      plot: rect(document.querySelector(".plot").getBoundingClientRect()),
+    };
+  })()`);
+  return { ...seen, where: `${where} at ${Math.round(at * 100)} % of the chart` };
+}
+
 const scenarios: Scenario[] = [
   {
     id: "R238",
@@ -224,10 +432,27 @@ const scenarios: Scenario[] = [
       await page.navigate(new URL(href, base).href);
       await page.waitFor(`document.querySelector("svg.day-bars")`, "the path's bars");
       const readings = await readingsOnDrag(page, "svg.day-bars", ".path-readout");
-      const different = new Set(readings).size;
-      return followedFinger(readings)
-        ? null
-        : `${different} different readings over ${readings.length}, first "${readings[0]}", last "${readings[readings.length - 1]}"`;
+      if (!followedFinger(readings)) {
+        return `${new Set(readings).size} different readings over ${readings.length}, first "${readings[0]}", last "${readings[readings.length - 1]}"`;
+      }
+      const action = await page.evaluate<string>(
+        `getComputedStyle(document.querySelector("svg.day-bars")).touchAction`,
+      );
+      if (!action.includes("pan-y"))
+        return `the bars have touch-action ${action}: a slide would scroll the page`;
+      // The keys: Escape puts the served reading back, the arrows move off it.
+      const read = () =>
+        page.evaluate<string>(`document.querySelector(".path-readout").textContent`);
+      await page.evaluate(`document.querySelector("svg.day-bars").focus()`);
+      await page.press("Escape", 27);
+      const served = await read();
+      if (served !== readings[0]) return `Escape leaves "${served}", not the served reading`;
+      await page.press("ArrowLeft", 37);
+      const left = await read();
+      await page.press("ArrowRight", 39);
+      await page.press("ArrowRight", 39);
+      const right = await read();
+      return left !== served || right !== served ? null : "the arrow keys do not move the reading";
     },
   },
   {
@@ -291,13 +516,346 @@ const scenarios: Scenario[] = [
       const open = await page.evaluate<boolean>(
         `document.querySelector("details.range-menu").open`,
       );
-      return open ? "the menu is still open after a tap on the heading" : null;
+      if (open) return "the menu is still open after a tap on the heading";
+      await page.tapOn("details.range-menu > summary");
+      await page.waitFor(
+        `document.querySelector("details.range-menu").open`,
+        "the menu to open again",
+      );
+      await page.press("Escape", 27);
+      await pause(100);
+      const after = await page.evaluate<{ open: boolean; onSummary: boolean }>(`({
+        open: document.querySelector("details.range-menu").open,
+        onSummary: document.activeElement === document.querySelector("details.range-menu > summary"),
+      })`);
+      if (after.open) return "the menu is still open after Escape";
+      return after.onSummary ? null : "focus does not return to the summary after Escape";
     },
   },
   {
     id: "R256",
     what: "elements of one role look alike",
     run: likeness,
+  },
+  {
+    id: "R143",
+    what: "every token resolves to its light value, and to its dark value under prefers-color-scheme: dark or a picked dark theme (R177)",
+    async run(page, base) {
+      await page.navigate(base);
+      const read = () =>
+        page.evaluate<Record<string, string>>(`(() => {
+          const style = getComputedStyle(document.documentElement);
+          return Object.fromEntries(${JSON.stringify(TOKEN_NAMES)}.map((name) => [name, style.getPropertyValue("--" + name).trim()]));
+        })()`);
+      const faults: string[] = [];
+      const compare = (
+        what: string,
+        seen: Record<string, string>,
+        want: Record<string, string>,
+      ) => {
+        for (const name of TOKEN_NAMES) {
+          if (seen[name] !== want[name])
+            faults.push(`${what}: --${name} is ${seen[name]}, not ${want[name]}`);
+        }
+      };
+      try {
+        await useMedia(page, "light");
+        compare("light", await read(), LIGHT);
+        await useMedia(page, "dark");
+        compare("dark", await read(), DARK);
+        // A theme the reader picked wins over the browser's: the root's class is set by the server.
+        await page.evaluate(`document.documentElement.className = "light"`);
+        compare("light picked in a dark browser", await read(), LIGHT);
+        await useMedia(page, "light");
+        await page.evaluate(`document.documentElement.className = "dark"`);
+        compare("dark picked in a light browser", await read(), DARK);
+      } finally {
+        await useMedia(page, "light");
+      }
+      return failureText(faults);
+    },
+  },
+  {
+    id: "R75",
+    what: "every text on every view reaches 4.5:1 (3:1 when large) against what it sits on, light and dark, at 375 and 1280 px",
+    run: over(
+      1000,
+      (f) => f.texts.length,
+      (f) => contrastFailures(f.texts),
+    ),
+  },
+  {
+    id: "R144",
+    what: "every text is one of the six sizes and the two weights",
+    run: over(
+      1000,
+      (f) => f.texts.length,
+      (f) => typeFailures(f.texts),
+    ),
+  },
+  {
+    id: "R145",
+    what: "every corner is the card's, the control's, the inner or the mark's radius, and only the selected segment has a shadow",
+    run: over(
+      50,
+      (f) => f.styles.length,
+      (f) => styleFailures(f.styles.filter((s) => s.kind === "radius" || s.kind === "shadow")),
+    ),
+  },
+  {
+    id: "R147",
+    what: "links and controls are 44 px tall below 700 px and 36 px from it",
+    run: over(
+      100,
+      (f) => f.targets.length,
+      (f) => targetFailures(f.targets),
+    ),
+  },
+  {
+    id: "R155",
+    what: "rows run the card's full width and keep their height, nothing leaves or overlaps in its card, figures stay on one line in one column (also at 9,999,999) and Health heads follow the width (R244, R245)",
+    run: over(
+      1000,
+      (f) => f.layout.length,
+      (f) => layoutFailures(f.layout),
+    ),
+  },
+  {
+    id: "R243",
+    what: "units, state marks, the mark, measures, figures, card heads, the All link, the site header and paired cards are set as the design says (R152, R157, R162, R166, R244)",
+    run: over(
+      50,
+      (f) => f.styles.length,
+      (f) => styleFailures(f.styles.filter((s) => s.kind !== "radius" && s.kind !== "shadow")),
+    ),
+  },
+  {
+    id: "R236",
+    what: "no chart mark is drawn outside its plot and the value axis ends at or above the peak (R232)",
+    run: over(
+      4,
+      (f) => f.charts.length,
+      (f) => chartFailures(f.charts),
+    ),
+  },
+  {
+    id: "R77",
+    what: "nothing moves under reduced motion; otherwise entrances last 120 to 400 ms, ease out, once, on opacity, transform or a clip, and a state change fades a colour within 120 ms (R146)",
+    async run(page, base) {
+      const reduced: ReducedRecord[] = [];
+      let running = 0;
+      for (const path of ["", `site/${SITE}`, `site/${SITE}?tab=health`]) {
+        await page.navigate(new URL(path, base).href);
+        const seen = await page.evaluate<{ found: ReducedRecord[]; running: number }>(MOVING);
+        reduced.push(...seen.found);
+        running += seen.running;
+      }
+      if (reduced.length > 0) return failureText(reducedFailures(reduced));
+      if (running > 0) return `${running} animations run under reduced motion`;
+      await useMedia(page, "light", "no-preference");
+      const added = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: RECORD_ANIMATIONS,
+      });
+      try {
+        const animations = new Map<string, AnimationRecord>();
+        const transitions = new Map<string, TransitionRecord>();
+        for (const path of ["", `site/${SITE}`, `site/${SITE}?tab=pages`]) {
+          await page.navigate(new URL(path, base).href);
+          await page.waitFor(`window.__animations !== undefined`, "the animations to be read");
+          for (const a of await page.evaluate<AnimationRecord[]>(`window.__animations`))
+            animations.set(`${a.item} ${a.name}`, a);
+          for (const t of await page.evaluate<TransitionRecord[]>(TRANSITIONS))
+            transitions.set(t.item, t);
+        }
+        return failureText([
+          ...animationFailures([...animations.values()]),
+          ...transitionFailures([...transitions.values()]),
+        ]);
+      } finally {
+        await page.send("Page.removeScriptToEvaluateOnNewDocument", {
+          identifier: String(added.identifier),
+        });
+        await useMedia(page, "light");
+      }
+    },
+  },
+  {
+    id: "R231",
+    what: "a link of this origin swaps the page in without a reload or a replayed entrance; a file, another origin, a modifier or another window loads as before",
+    async run(page, base) {
+      await page.navigate(`${base}site/${SITE}`);
+      const failures = clickFailures(await page.evaluate<ClickCase[]>(CLICKS));
+      await useMedia(page, "light", "no-preference");
+      try {
+        // The clicks above may have started a swap; a fresh load clears it.
+        await page.navigate(`${base}site/${SITE}`);
+        await page.evaluate(`window.__kept = 1`);
+        await page.tapOn('nav[aria-label="Tabs"] a[href*="tab=pages"]');
+        await page.waitFor(
+          `location.search.includes("tab=pages") && document.documentElement.classList.contains("swapped")`,
+          "the page to be swapped in",
+        );
+        const seen = await page.evaluate<{ kept: boolean; cards: number }>(`({
+          kept: window.__kept === 1,
+          cards: document.getAnimations().filter((a) => a.effect?.target?.matches(".card, .tile")).length,
+        })`);
+        if (!seen.kept) failures.push("a tap on a tab reloaded the page");
+        if (seen.cards > 0) failures.push(`${seen.cards} entrances replay on the swapped page`);
+        await page.evaluate(`history.back()`);
+        await page.waitFor(`!location.search.includes("tab=pages")`, "going back");
+        await pause(100);
+        if (!(await page.evaluate<boolean>(`window.__kept === 1`)))
+          failures.push("going back reloaded the page");
+      } finally {
+        await useMedia(page, "light");
+      }
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R239",
+    what: "after the keyboard focus stays on the link with its ring; Tab shows the accent ring; after a tap main takes focus and shows no ring",
+    async run(page, base) {
+      await page.navigate(`${base}site/${SITE}`);
+      const accent = await page.evaluate<string>(TOKEN("accent"));
+      await page.press("Tab", 9);
+      const first = await focused(page);
+      if (first === null) return "Tab moved focus nowhere";
+      const start = first.visible ? ringFault(first.ring, accent) : "no :focus-visible";
+      if (start !== null) return `${first.item} after Tab: ${start}`;
+      const link = 'nav[aria-label="Range"] a.step.earlier';
+      await page.waitFor(`document.querySelector(${JSON.stringify(link)})`, "the earlier link");
+      await page.evaluate(`document.querySelector(${JSON.stringify(link)}).focus()`);
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(
+        `location.search.includes("end=") && document.documentElement.classList.contains("swapped")`,
+        "the period to change",
+      );
+      await pause(300);
+      const kept = await focused(page);
+      if (kept === null || kept.href === null) return "focus left the links after Enter on one";
+      const lost = kept.visible ? ringFault(kept.ring, accent) : "no :focus-visible";
+      if (lost !== null) return `${kept.item} after Enter: ${lost}`;
+      await page.tapOn('nav[aria-label="Tabs"] a[href*="tab=pages"]');
+      await page.waitFor(`location.search.includes("tab=pages")`, "the tab to change");
+      await pause(300);
+      const main = await focused(page);
+      if (main === null || !main.item.startsWith("main"))
+        return `after a tap focus is on ${main?.item ?? "nothing"}, not main`;
+      return main.ring.style === "none" ? null : `main shows a ring (outline ${main.ring.style})`;
+    },
+  },
+  {
+    id: "R86",
+    what: "typing in the page filter opens the rest of the list and shows the matching rows only; clearing puts the list back",
+    async run(page, base) {
+      await page.navigate(`${base}site/${SITE}?tab=pages`);
+      await page.waitFor(`document.querySelector('input[type="search"]')`, "the filter field");
+      const rows = `[...document.querySelectorAll("[data-pages] li")].filter((li) => li.querySelector(".c-path"))`;
+      const state = (text: string) => `({
+        shown: ${rows}.filter((li) => li.checkVisibility() && li.getBoundingClientRect().height > 0).length,
+        open: document.querySelector(".more-toggle").checked,
+        matches: ${rows}.filter((li) => li.querySelector(".c-path").textContent.toLowerCase().includes(${JSON.stringify(text.toLowerCase())})).length,
+        last: ${rows}.at(-1).checkVisibility() && ${rows}.at(-1).getBoundingClientRect().height > 0,
+      })`;
+      const target = await page.evaluate<string>(
+        `${rows}.at(-1).querySelector(".c-path").textContent.trim()`,
+      );
+      const first = await page.evaluate<{ shown: number; open: boolean }>(state(target));
+      await page.evaluate(`document.querySelector('input[type="search"]').focus()`);
+      await page.type(target);
+      await pause(150);
+      const typed = await page.evaluate<{
+        shown: number;
+        open: boolean;
+        matches: number;
+        last: boolean;
+      }>(state(target));
+      await page.evaluate(`(() => {
+        const field = document.querySelector('input[type="search"]');
+        field.value = "";
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      })()`);
+      await pause(150);
+      const cleared = await page.evaluate<{ shown: number; open: boolean }>(state(target));
+      const sample: FilterSample = {
+        shownAtFirst: first.shown,
+        shownTyped: typed.shown,
+        matches: typed.matches,
+        shownCleared: cleared.shown,
+        openedByTyping: typed.open,
+        openAfterClear: cleared.open,
+        firstOpen: first.open,
+        hiddenRowFound: typed.last,
+      };
+      return failureText(filterFailures(sample));
+    },
+  },
+  {
+    id: "R83",
+    what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px (R105)",
+    async run(page, base) {
+      const samples: ReadingSample[] = [];
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          await useWindow(page, kind, true);
+          await page.navigate(`${base}site/${SITE}`);
+          await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
+          for (const at of [0.02, 0.5, 0.98])
+            samples.push(await readingAfterTap(page, `${kind === "narrow" ? 375 : 1280} px`, at));
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      const texts = samples.map((s) => s.text);
+      const moved = followedFinger(texts.slice(0, 3)) && followedFinger(texts.slice(3));
+      const failures = readingFailures(samples);
+      if (!moved) failures.push("the readout does not follow taps at three places of the chart");
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R157",
+    what: "with a mouse a row and a measure light up in the hover colour, and a measure not picked keeps its muted figure until then (R155)",
+    async run(page, base) {
+      await useWindow(page, "desktop");
+      try {
+        await page.navigate(base);
+        if (!(await page.evaluate<boolean>(`matchMedia("(hover: hover)").matches`)))
+          return "the emulated desktop reports no (hover: hover)";
+        const hover = await page.evaluate<string>(TOKEN("hover"));
+        const row = await page.box("a.site-row");
+        await page.hover(row.x + 20, row.y + row.height / 2);
+        await pause(50);
+        const lit = await page.evaluate<string>(
+          `getComputedStyle(document.querySelector("a.site-row")).backgroundColor`,
+        );
+        if (!sameColour(lit, hover)) return `a row under the mouse is ${lit}, not ${hover}`;
+        await page.navigate(`${base}site/${SITE}`);
+        const measure = 'a.measure:not([aria-current="true"])';
+        const before = await page.evaluate<string>(
+          `getComputedStyle(document.querySelector(${JSON.stringify(`${measure} .m-value`)})).color`,
+        );
+        const muted = await page.evaluate<string>(TOKEN("muted"));
+        if (!sameColour(before, muted))
+          return `a measure not picked shows its figure in ${before}, not muted`;
+        const box = await page.box(measure);
+        await page.hover(box.x + 10, box.y + box.height / 2);
+        await pause(50);
+        const seen = await page.evaluate<{ ground: string; figure: string }>(`(() => {
+          const el = document.querySelector(${JSON.stringify(measure)});
+          return { ground: getComputedStyle(el).backgroundColor, figure: getComputedStyle(el.querySelector(".m-value")).color };
+        })()`);
+        if (!sameColour(seen.ground, hover))
+          return `a measure under the mouse is ${seen.ground}, not ${hover}`;
+        const text = await page.evaluate<string>(TOKEN("text"));
+        return sameColour(seen.figure, text)
+          ? null
+          : `its figure is ${seen.figure}, not the text colour`;
+      } finally {
+        await useWindow(page, "phone");
+      }
+    },
   },
 ];
 
