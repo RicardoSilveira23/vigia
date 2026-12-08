@@ -4,12 +4,12 @@
 //
 //   VIGIA_BROWSER=<path of the browser> bun run touch
 
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../src/preview";
+import { launch, type Page, pause } from "./browser";
 import {
-  debuggingPort,
   dragPoints,
   followedFinger,
   type RuleInfo,
@@ -23,220 +23,8 @@ if (browser === undefined || browser === "") {
   process.exit(2);
 }
 
-const STEP_MS = 5_000;
 const SITE = "example.com";
 const PHONE = { width: 393, height: 852 };
-
-const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
-
-/** The promise, or a failure with this message when it takes longer than `ms`. */
-async function within<T>(work: Promise<T>, what: string, ms = STEP_MS): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`timed out: ${what}`)), ms);
-  });
-  try {
-    return await Promise.race([work, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-type Box = { x: number; y: number; width: number; height: number };
-
-/** One page of the browser, driven over its DevTools socket. */
-class Page {
-  private next = 0;
-  private readonly waiting = new Map<number, (message: Record<string, unknown>) => void>();
-  private readonly events = new Map<string, (() => void)[]>();
-
-  private constructor(private readonly socket: WebSocket) {
-    socket.addEventListener("message", (event) => {
-      const message = JSON.parse(String(event.data)) as Record<string, unknown>;
-      if (typeof message.id === "number") {
-        const reply = this.waiting.get(message.id);
-        if (typeof reply === "function") reply(message);
-      } else if (typeof message.method === "string") {
-        for (const listener of this.events.get(message.method) ?? []) listener();
-      }
-    });
-  }
-
-  static async open(url: string): Promise<Page> {
-    const socket = new WebSocket(url);
-    await within(
-      new Promise<void>((done, fail) => {
-        socket.addEventListener("open", () => done());
-        socket.addEventListener("error", () => fail(new Error("the browser's socket failed")));
-      }),
-      "connecting to the browser",
-    );
-    return new Page(socket);
-  }
-
-  send(method: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    const id = ++this.next;
-    const answer = new Promise<Record<string, unknown>>((done, fail) => {
-      this.waiting.set(id, (message) => {
-        this.waiting.delete(id);
-        if (message.error !== undefined) fail(new Error(`${method} failed`));
-        else done((message.result ?? {}) as Record<string, unknown>);
-      });
-    });
-    this.socket.send(JSON.stringify({ id, method, params }));
-    return within(answer, method).finally(() => this.waiting.delete(id));
-  }
-
-  /** The value of an expression run in the page; a promise is awaited. */
-  async evaluate<T = unknown>(expression: string): Promise<T> {
-    const result = (await this.send("Runtime.evaluate", {
-      expression,
-      returnByValue: true,
-      awaitPromise: true,
-    })) as { result?: { value?: T }; exceptionDetails?: { exception?: { description?: string } } };
-    if (result.exceptionDetails !== undefined) {
-      throw new Error(
-        `the page threw: ${result.exceptionDetails.exception?.description?.split("\n")[0] ?? "?"}`,
-      );
-    }
-    return result.result?.value as T;
-  }
-
-  /** Waits until an expression is truthy in the page, polling every 50 ms. */
-  async waitFor(expression: string, what: string, ms = STEP_MS): Promise<void> {
-    const until = Date.now() + ms;
-    while (Date.now() < until) {
-      if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
-      await pause(50);
-    }
-    throw new Error(`timed out: ${what}`);
-  }
-
-  async navigate(url: string): Promise<void> {
-    const loaded = new Promise<void>((done) => {
-      const listeners = this.events.get("Page.loadEventFired") ?? [];
-      listeners.push(done);
-      this.events.set("Page.loadEventFired", listeners);
-    });
-    await this.send("Page.navigate", { url });
-    await within(loaded, `loading ${url}`);
-    await this.waitFor(`document.readyState === "complete"`, "the page to settle");
-  }
-
-  /** A point of an element, scrolled into the middle of the view first. */
-  async box(selector: string): Promise<Box> {
-    const box = await this.evaluate<Box | null>(`(() => {
-      const el = document.querySelector(${JSON.stringify(selector)});
-      if (!el) return null;
-      el.scrollIntoView({ block: "center", inline: "nearest" });
-      const r = el.getBoundingClientRect();
-      return { x: r.x, y: r.y, width: r.width, height: r.height };
-    })()`);
-    if (box === null) throw new Error(`nothing matches ${selector}`);
-    if (box.width === 0 || box.height === 0) throw new Error(`${selector} is not shown`);
-    return box;
-  }
-
-  private touch(type: string, points: { x: number; y: number }[]): Promise<unknown> {
-    return this.send("Input.dispatchTouchEvent", { type, touchPoints: points });
-  }
-
-  async tap(x: number, y: number): Promise<void> {
-    await this.touch("touchStart", [{ x, y }]);
-    await this.touch("touchEnd", []);
-  }
-
-  async tapOn(selector: string): Promise<void> {
-    const box = await this.box(selector);
-    await this.tap(box.x + box.width / 2, box.y + box.height / 2);
-  }
-
-  /** A finger down at the first point, along the rest, up at the last; `each` runs after every move. */
-  async drag(points: { x: number; y: number }[], each: () => Promise<void>): Promise<void> {
-    const [first, ...rest] = points;
-    if (first === undefined) return;
-    await this.touch("touchStart", [first]);
-    for (const point of rest) {
-      await this.touch("touchMove", [point]);
-      await each();
-    }
-    await this.touch("touchEnd", []);
-  }
-
-  close(): void {
-    this.socket.close();
-  }
-}
-
-/** The browser, started with a profile of its own; `stop` ends it and is handed to `started` as soon as the process exists. */
-async function launch(
-  profile: string,
-  started: (stop: () => Promise<void>) => void,
-): Promise<{ page: Page; stop: () => Promise<void> }> {
-  const run = Bun.spawn(
-    [
-      browser as string,
-      "--headless",
-      "--disable-gpu",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--remote-debugging-port=0",
-      "--force-prefers-reduced-motion",
-      `--user-data-dir=${profile}`,
-      "about:blank",
-    ],
-    { stdout: "ignore", stderr: "ignore" },
-  );
-  const stop = async () => {
-    run.kill();
-    const gone = await Promise.race([run.exited.then(() => true), pause(2_000).then(() => false)]);
-    if (!gone) {
-      run.kill("SIGKILL");
-      await Promise.race([run.exited, pause(2_000)]);
-    }
-  };
-  started(stop);
-  try {
-    let port: number | null = null;
-    // A first start on a fresh CI runner can take over 10 s; the wait ends as soon as the port is written.
-    const until = Date.now() + 30_000;
-    while (port === null && Date.now() < until) {
-      try {
-        port = debuggingPort(readFileSync(join(profile, "DevToolsActivePort"), "utf8"));
-      } catch {
-        // Not written yet.
-      }
-      if (port === null) await pause(50);
-    }
-    if (port === null) throw new Error("the browser did not start within 30 s");
-    const list = await within(
-      fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json() as Promise<unknown[]>),
-      "listing the browser's pages",
-    );
-    const target = (list as { type: string; webSocketDebuggerUrl?: string }[]).find(
-      (t) => t.type === "page" && t.webSocketDebuggerUrl !== undefined,
-    );
-    if (target?.webSocketDebuggerUrl === undefined) throw new Error("the browser has no page");
-    const page = await Page.open(target.webSocketDebuggerUrl);
-    await page.send("Page.enable");
-    await page.send("Emulation.setDeviceMetricsOverride", {
-      ...PHONE,
-      deviceScaleFactor: 3,
-      mobile: true,
-    });
-    await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
-    return {
-      page,
-      stop: async () => {
-        page.close();
-        await stop();
-      },
-    };
-  } catch (error) {
-    await stop();
-    throw error;
-  }
-}
 
 type Scenario = {
   id: string;
@@ -418,8 +206,17 @@ try {
   mkdirSync(join(profile, "browser"));
   mkdirSync(join(profile, "store"));
   preview = await startPreview({ port: 0, root: join(profile, "store") });
-  driver = await launch(join(profile, "browser"), (stop) => {
+  driver = await launch(browser, join(profile, "browser"), (stop) => {
     stopBrowser = stop;
+  });
+  await driver.page.send("Emulation.setDeviceMetricsOverride", {
+    ...PHONE,
+    deviceScaleFactor: 3,
+    mobile: true,
+  });
+  await driver.page.send("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 5,
   });
   for (const scenario of scenarios) {
     let seen: string | null;
