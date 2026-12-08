@@ -36,3 +36,44 @@ export function scaleTop(
   }
   return AXIS_STEPS * 10 ** (power + 1);
 }
+
+/** R281: where the Good limit, the Bad limit and their labels sit in a plot of one height. */
+export interface LimitScale {
+  /** The top of the value axis, which fits the line, the Good limit and the Bad limit. */
+  readonly top: number;
+  /** Distance of each limit from the top of the plot, in the units of `height`. */
+  readonly goodY: number;
+  readonly badY: number;
+  /** The middle of each label's box, kept `gap` apart and inside the plot. */
+  readonly goodLabelY: number;
+  readonly badLabelY: number;
+}
+
+/**
+ * R281: one scale for a check's line, its Good limit and its Bad limit (the Bad limit is the higher).
+ * The labels are centred on their limits; where the limits sit too close for two labels of height
+ * `gap`, the labels move apart, the Bad one up and the Good one down, and stay inside `height`.
+ */
+export function limitScale(
+  values: Iterable<number | null | undefined>,
+  good: number,
+  bad: number,
+  height: number,
+  gap: number,
+): LimitScale {
+  const top = scaleTop([bad * 1.1, good, ...[...values].map((v) => (v == null ? null : v * 1.05))]);
+  const at = (v: number) => height - (Math.min(v, top) / top) * height;
+  const goodY = at(good);
+  const badY = at(bad);
+  const half = gap / 2;
+  let goodLabelY = Math.min(Math.max(goodY, half), height - half);
+  let badLabelY = Math.min(Math.max(badY, half), height - half);
+  const short = gap - (goodLabelY - badLabelY);
+  if (short > 0) {
+    const up = Math.min(short / 2, badLabelY - half);
+    badLabelY -= up;
+    goodLabelY = Math.min(goodLabelY + (short - up), height - half);
+    badLabelY = Math.min(badLabelY, goodLabelY - gap);
+  }
+  return { top, goodY, badY, goodLabelY, badLabelY };
+}

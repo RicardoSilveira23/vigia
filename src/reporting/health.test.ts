@@ -37,8 +37,36 @@ async function health(
   return (await getTabs(fx.handler({ watchedPaths }), path, ["health"])).body;
 }
 
+/** One figure for every day: LCP in seconds, INP in milliseconds, CLS as stored; null is not measured. */
+function seedFixed(v: { lcp: number | null; inp: number | null; cls: number | null }) {
+  const rows = [];
+  const days = [];
+  for (let t = FROM.getTime(); t < TO.getTime(); t += 86_400_000) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    rows.push({
+      site: SITE,
+      day,
+      lcpP75UsUnconfirmed: v.lcp === null ? null : v.lcp * 1_000_000,
+      inpP75UsUnconfirmed: v.inp === null ? null : v.inp * 1_000,
+      clsP75: v.cls,
+      pageLoadP75UsUnconfirmed: null,
+      sampled: false,
+    });
+    days.push({ site: SITE, day, total: 0, sampled: false, complete: true });
+  }
+  fx.store.writeBrowserVitals("browser_vitals", rows, days, undefined);
+}
+
 const section = (body: string, id: string): string =>
   new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(body)?.[0] ?? "";
+
+/** A card of the checks that are not Good, from its opening tag to the next card or the end of the row. */
+const check = (body: string, id: string): string => {
+  const start = body.indexOf(`<div id="check-${id}"`);
+  if (start < 0) return "";
+  const next = body.slice(start + 1).search(/<div id="check-|<section|id="checks-good"/);
+  return next < 0 ? body.slice(start) : body.slice(start, start + 1 + next);
+};
 
 const list = (body: string, title: string): string =>
   new RegExp(
@@ -103,17 +131,35 @@ describe("the served Health tab", () => {
     expect(list(body, "Who is asking")).toContain("No data is stored for this range.");
   });
 
-  test("R37: speed shows each vital with the line where Good ends", async () => {
-    seedVitals(fx.store, { site: SITE, from: FROM, to: TO });
-    const speed = section(await health(), "speed");
-    for (const good of ["2.5 s", "200 ms", "0.1"]) {
-      expect(speed).toContain(`Dashed: where Good ends, ${good}`);
+  test("R281: a vital that is not Good has its line with the Good band and the Bad limit named beside the plot; the Speed card is gone", async () => {
+    seedFixed({ lcp: 4.8, inp: 420, cls: 0.17 });
+    const body = await health();
+    expect(body).not.toContain('id="speed"');
+    for (const [id, bad, good] of [
+      ["speed", "4 s", "2.5 s"],
+      ["responsiveness", "500 ms", "200 ms"],
+      ["visualStability", "0.25", "0.1"],
+    ] as const) {
+      const card = check(body, id);
+      expect(card).toContain('class="hl-spark"');
+      expect(card).toContain(`>Bad above ${bad}</text>`);
+      expect(card).toContain(`>Good up to ${good}</text>`);
+      expect(card).toContain('class="hl-band"');
+      expect(card).toContain('class="hl-limit"');
     }
-    expect(speed.match(/<svg class="hl-spark"/g)).toHaveLength(3);
   });
 
-  test("R42: a site without browser data says so in the speed section", async () => {
-    expect(section(await health(), "speed")).toContain("No browser-measured data");
+  test("R281: a Good check in the Good list has no line", async () => {
+    seedFixed({ lcp: 1.2, inp: 90, cls: 0.02 });
+    const body = await health();
+    expect(body).not.toContain("hl-spark");
+    expect(body).not.toContain("hl-gutter");
+  });
+
+  test("R42: a site without browser data has no line and no Speed card", async () => {
+    const body = await health();
+    expect(body).not.toContain('id="speed"');
+    expect(body).not.toContain("hl-spark");
   });
 
   test("R36: blocked rules, user agents and watched paths are listed", async () => {
@@ -234,25 +280,13 @@ describe("the served Health tab", () => {
     expect(plain).not.toContain('class="dot cother"');
   });
 
-  test("R42: a refused metric says so in its own block and the others keep their line", async () => {
-    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["inp"] });
+  test("R42: a refused metric has no line and the others keep theirs", async () => {
+    seedFixed({ lcp: 4.8, inp: null, cls: 0.17 });
     fx.run({ dataset: "browser_vitals", reason: "INP unavailable: field not offered" });
-    const blocks = section(await health(), "speed")
-      .split('<div class="hl-vital">')
-      .slice(1);
-    expect(blocks.map((b) => b.includes(UNAVAILABLE_NOTE))).toEqual([false, true, false]);
-    expect(blocks.filter((b) => b.includes("<svg"))).toHaveLength(2);
-  });
-
-  test("R42: when every metric is refused the section says the plan does not provide them", async () => {
-    seedVitals(fx.store, { site: SITE, from: FROM, to: TO, nullMetrics: ["lcp", "inp", "cls"] });
-    fx.run({
-      dataset: "browser_vitals",
-      reason: `${SITE}: LCP, INP, CLS unavailable (no access)`,
-    });
-    const speed = section(await health(), "speed");
-    expect(speed).toContain(UNAVAILABLE_NOTE);
-    expect(speed).not.toContain("hl-vital");
+    const body = await health();
+    expect(check(body, "responsiveness")).not.toContain("hl-spark");
+    expect(check(body, "speed")).toContain("hl-spark");
+    expect(check(body, "visualStability")).toContain("hl-spark");
   });
 
   test("R52: a hostile watched label and pattern are text in the served table", async () => {

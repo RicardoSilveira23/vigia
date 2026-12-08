@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AXIS_STEPS, scaleTop } from "./scale";
+import { AXIS_STEPS, limitScale, scaleTop } from "./scale";
 
 /** A small seeded generator, so a failure repeats. */
 function seeded(seed: number): () => number {
@@ -76,5 +76,46 @@ describe("one chart scale", () => {
   test("R256: a gap, a negative value and a value that is not a figure draw nothing", () => {
     expect(scaleTop([null, undefined, -5, Number.NaN, Number.POSITIVE_INFINITY])).toBe(AXIS_STEPS);
     expect(scaleTop([null, 349, undefined])).toBe(400);
+  });
+});
+
+describe("the scale of a check with limits", () => {
+  const HEIGHT = 70;
+  const GAP = 16;
+
+  test("R281: one top fits the line, the Good limit and the Bad limit", () => {
+    for (const [values, good, bad] of [
+      [[1.2, 4.8, null], 2.5, 4],
+      [[100, 420, 90], 200, 500],
+      [[0.02, 0.17], 0.1, 0.25],
+      [[], 2.5, 4],
+    ] as const) {
+      const s = limitScale(values, good, bad, HEIGHT, GAP);
+      expect(s.top).toBeGreaterThanOrEqual(bad);
+      expect(s.top).toBeGreaterThanOrEqual(Math.max(0, ...values.map((v) => v ?? 0)));
+      expect(s.badY).toBeLessThan(s.goodY);
+      expect(s.goodY).toBeLessThan(HEIGHT);
+      expect(s.badY).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  test("R281: the labels sit on their limits when there is room", () => {
+    const s = limitScale([1, 2], 2.5, 4, HEIGHT, GAP);
+    expect(s.goodLabelY).toBe(s.goodY);
+    expect(s.badLabelY).toBe(s.badY);
+  });
+
+  test("R281: the labels stay a label apart and inside the plot, whatever the limits and the line", () => {
+    const next = seeded(281);
+    for (let i = 0; i < 300; i++) {
+      const good = 0.01 + next() * 10;
+      const bad = good * (1.01 + next() * 3);
+      const peak = next() * bad * 3;
+      const s = limitScale([peak], good, bad, HEIGHT, GAP);
+      expect(s.goodLabelY - s.badLabelY).toBeGreaterThanOrEqual(GAP - 1e-9);
+      expect(s.badLabelY).toBeGreaterThanOrEqual(GAP / 2 - 1e-9);
+      expect(s.goodLabelY).toBeLessThanOrEqual(HEIGHT - GAP / 2 + 1e-9);
+      expect(s.top).toBeGreaterThanOrEqual(Math.max(bad, peak));
+    }
   });
 });

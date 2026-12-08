@@ -4,7 +4,7 @@
 import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
-import { datasetUnavailable, dayWindow, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
+import { dayWindow, NO_DATA_NOTE } from "./breakdowns";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
@@ -32,9 +32,9 @@ import { html, type SafeHtml } from "./escape";
 import { roundBase } from "./explain";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, VitalsDay } from "./read-store";
-import { scaleTop } from "./scale";
+import { limitScale } from "./scale";
 import { buildPoints, changeValue, formatNumber, NOT_LISTED, NOT_YET, type Point } from "./series";
-import { formatBytes, METRICS, median, metricRefused, NO_VITALS_NOTE } from "./speed";
+import { formatBytes, METRICS, median } from "./speed";
 import { renderState, renderStateMark, type State } from "./state-mark";
 import { periodHead } from "./terms";
 import { NO_LONGER_WATCHED, NO_WATCHED_NOTE, type WatchedConfig } from "./watched";
@@ -445,14 +445,14 @@ ${rows}</ul>
   });
 }
 
-function renderCard(card: HealthCard): SafeHtml {
+function renderCard(card: HealthCard, chart: SafeHtml | null = null): SafeHtml {
   // R166: a card is not a link: everything about the check is already on this page.
   return html`<div id="check-${card.id}" class="card hl-check hl-${card.rating}">
 <span class="hl-state hl-s-${card.rating}">${renderState(card.rating, card.word)}</span>
 <span class="hl-name">${card.name}${card.term === "" ? null : html` <span class="unit">${card.term}</span>`}</span>
 <span class="hl-value">${card.value}</span>
 <span class="hl-muted check-note">${card.note}</span>
-</div>
+${chart}</div>
 `;
 }
 
@@ -637,7 +637,7 @@ ${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, rowFigure({ cls: "hl
   };
 }
 
-/** The label, unit and good end of each vital in the Speed section. */
+/** The label, unit, Good end and Bad limit of each vital. */
 const VITALS = [
   {
     id: "lcp",
@@ -645,6 +645,8 @@ const VITALS = [
     term: "(LCP)",
     good: THRESHOLDS.speed.warnSeconds,
     goodText: `${THRESHOLDS.speed.warnSeconds} s`,
+    bad: THRESHOLDS.speed.badSeconds,
+    badText: `${THRESHOLDS.speed.badSeconds} s`,
     text: (v: number) => `${v.toFixed(1)} s`,
   },
   {
@@ -653,6 +655,8 @@ const VITALS = [
     term: "(INP)",
     good: THRESHOLDS.inp.warnMs,
     goodText: `${THRESHOLDS.inp.warnMs} ms`,
+    bad: THRESHOLDS.inp.badMs,
+    badText: `${THRESHOLDS.inp.badMs} ms`,
     text: (v: number) => `${Math.round(v)} ms`,
   },
   {
@@ -661,12 +665,17 @@ const VITALS = [
     term: "(CLS)",
     good: THRESHOLDS.cls.warn,
     goodText: `${THRESHOLDS.cls.warn}`,
+    bad: THRESHOLDS.cls.bad,
+    badText: `${THRESHOLDS.cls.bad}`,
     text: (v: number) => v.toFixed(2),
   },
 ] as const;
 
 const SPARK_W = 300;
 const SPARK_H = 70;
+/** The gutter beside the plot: its width and the height of one label (R281). */
+const GUTTER_W = 120;
+const LABEL_H = 16;
 
 /** A line through the points, broken at every gap; a lone point is a dot (a zero-length stroke with round caps). */
 function linePath(points: readonly Point[], top: number): string {
@@ -709,99 +718,40 @@ function vitalPoints(
   return buildPoints(span, resolution, values, new Set(), undefined, dueDay);
 }
 
-function speedCard(
+/** R281: a vital's line per day with the Good range as a band and the Bad limit as a line, each named in a gutter beside the plot. */
+function vitalChart(
   store: ReportingStore,
   site: string,
   range: ResolvedRange,
-  now: Date,
   window: Window,
-): Section {
-  const title = "Speed";
-  const unit = "measured in visitors' browsers, 75th percentile per day";
-  const days = window.due === 0 ? [] : store.vitalsDays(site, window.from, window.to);
-  const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
-  const metrics = VITALS.map((v) => ({ v, metric: METRICS.find((m) => m.id === v.id) }));
-  const refused = (id: string) => {
-    const label = METRICS.find((m) => m.id === id)?.runLabel;
-    return label !== undefined && metricRefused(runNotes, site, label);
-  };
-  const hasValue = metrics.some(
-    ({ metric }) => metric !== undefined && days.some((d) => metric.pick(d) !== null),
-  );
-  if (!hasValue) {
-    const note =
-      window.due === 0
-        ? NOT_DUE_NOTE
-        : datasetUnavailable(store, "browser_vitals", site, true) ||
-            metrics.every(({ v }) => refused(v.id))
-          ? UNAVAILABLE_NOTE
-          : store.hasBreakdown(site, "browser_vitals")
-            ? NO_DATA_NOTE
-            : NO_VITALS_NOTE;
-    return {
-      estimate: false,
-      markup: card({ id: "speed", title, unit, body: empty(note) }),
-    };
-  }
+  now: Date,
+  id: CheckId,
+): SafeHtml | null {
+  const metricId = VITAL_OF[id];
+  const v = VITALS.find((x) => x.id === metricId);
+  const metric = METRICS.find((m) => m.id === metricId);
+  if (v === undefined || metric === undefined || window.due === 0) return null;
+  const days = store.vitalsDays(site, window.from, window.to);
+  if (!days.some((d) => metric.pick(d) !== null)) return null;
   const resolution = range.resolution === "month" ? "month" : "day";
   const span = {
     start: floorDay(range.start),
     end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
   };
-  const earlierWindow =
-    range.previous === null
-      ? null
-      : dayWindow({ ...range, ...range.previous, previous: null }, now);
-  const earlierDays =
-    earlierWindow === null || earlierWindow.due === 0
-      ? []
-      : store.vitalsDays(site, earlierWindow.from, earlierWindow.to);
-  const middle = (
-    list: typeof days,
-    pick: (d: (typeof days)[number]) => number | null,
-    convert: (n: number) => number,
-  ) => {
-    const values: number[] = [];
-    for (const d of list) {
-      const stored = pick(d);
-      if (stored !== null) values.push(convert(stored));
-    }
-    return median(values);
-  };
-  const dueDay = dueEnd(now, "day");
-  const blocks = metrics.map(({ v, metric }) => {
-    const title = html`<span class="hl-bold">${v.name} <span class="unit">${v.term}</span></span>`;
-    if (metric === undefined || !days.some((d) => metric.pick(d) !== null)) {
-      return html`<div class="hl-vital">${title}<span class="hl-muted">${refused(v.id) ? UNAVAILABLE_NOTE : NO_DATA_NOTE}</span></div>
-`;
-    }
-    const points = vitalPoints(days, metric, span, resolution, dueDay);
-    const now_ = middle(days, metric.pick, metric.convert);
-    const before = earlierWindow === null ? null : middle(earlierDays, metric.pick, metric.convert);
-    const top = scaleTop([
-      v.good * 1.6,
-      ...points.map((p) => (p.value === null ? null : p.value * 1.1)),
-    ]);
-    const limitY = (SPARK_H - (v.good / top) * SPARK_H).toFixed(1);
-    return html`<div class="hl-vital">
-${title}
-<span class="hl-figure"><span class="hl-value">${now_ === null ? "" : v.text(now_)}</span>${range.previous === null || now_ === null ? null : renderChange(changeValue(now_, before), { fallIsBetter: true })}</span>
-<svg class="hl-spark" viewBox="0 0 ${SPARK_W} ${SPARK_H}" preserveAspectRatio="none" aria-hidden="true"><path class="hl-limit" d="M0 ${limitY}H${SPARK_W}"/><path class="hl-line" d="${linePath(points, top)}"/></svg>
-<span class="hl-muted hl-small">Dashed: where Good ends, ${v.goodText}</span>
+  const points = vitalPoints(days, metric, span, resolution, dueEnd(now, "day"));
+  const scale = limitScale(
+    points.map((p) => p.value),
+    v.good,
+    v.bad,
+    SPARK_H,
+    LABEL_H,
+  );
+  const y = (n: number) => n.toFixed(1);
+  return html`<div class="hl-plot">
+<svg class="hl-spark" viewBox="0 0 ${SPARK_W} ${SPARK_H}" preserveAspectRatio="none" aria-hidden="true"><rect class="hl-band" x="0" y="${y(scale.goodY)}" width="${SPARK_W}" height="${y(SPARK_H - scale.goodY)}"/><path class="hl-good" d="M0 ${y(scale.goodY)}H${SPARK_W}"/><path class="hl-limit" d="M0 ${y(scale.badY)}H${SPARK_W}"/><path class="hl-line" d="${linePath(points, scale.top)}"/></svg>
+<svg class="hl-gutter" viewBox="0 0 ${GUTTER_W} ${SPARK_H}"><text class="hl-lim" x="${GUTTER_W}" y="${y(scale.badLabelY)}" text-anchor="end" dominant-baseline="central">Bad above ${v.badText}</text><text class="hl-lim" x="${GUTTER_W}" y="${y(scale.goodLabelY)}" text-anchor="end" dominant-baseline="central">Good up to ${v.goodText}</text></svg>
 </div>
 `;
-  });
-  return {
-    estimate: false,
-    markup: card({
-      id: "speed",
-      title,
-      unit,
-      body: html`<div class="hl-vitals">
-${blocks}</div>
-`,
-    }),
-  };
 }
 
 const ACTIONS: Readonly<Record<string, string>> = {
@@ -1000,7 +950,7 @@ ${body}</ul>
 
 /**
  * R280: the cards, the Good list, then the sections in one fixed order, most telling first: the answers, the
- * two path lists side by side at one height, speed, the watched paths, what was blocked, who asks,
+ * two path lists side by side at one height, the watched paths, what was blocked, who asks,
  * and the data served. Every other section spans the row, so no layout leaves a hole.
  */
 export function renderHealthTab(
@@ -1029,12 +979,11 @@ export function renderHealthTab(
     dataset: "daily_paths_5xx",
     empty: NO_5XX_ROWS_NOTE,
   });
-  const speed = speedCard(store, site, range, now, window);
   const blocked = blockedCard(store, site, window);
   const agents = agentsCard(store, site, window);
   const served = servedCard(store, range, now, site);
   const watched = watchedCard(store, site, window, watchedPaths);
-  const parts = [answers, notFound, failing, speed, blocked, agents, served, watched];
+  const parts = [answers, notFound, failing, blocked, agents, served, watched];
   return {
     estimate: parts.some((p) => p.estimate),
     markup: html`<div class="hl">
@@ -1042,11 +991,13 @@ ${renderHeading(cards)}${
   attention.length === 0
     ? null
     : html`<div class="hl-checks">
-${attention.map(renderCard)}</div>
+${attention.map((c) =>
+  renderCard(c, c.rating === "none" ? null : vitalChart(store, site, range, window, now, c.id)),
+)}</div>
 `
 }${renderGoodList(good, days)}${answers.markup}<div class="hl-pair">
 ${notFound.markup}${failing.markup}</div>
-${speed.markup}${watched.markup}${blocked.markup}${agents.markup}${served.markup}</div>`,
+${watched.markup}${blocked.markup}${agents.markup}${served.markup}</div>`,
   };
 }
 

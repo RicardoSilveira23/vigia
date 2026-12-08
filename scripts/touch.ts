@@ -1328,6 +1328,81 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    id: "R281",
+    what: "a card for loading speed, responsiveness or layout shift has its line, the Good band and the Bad limit, each named in a gutter beside the plot: no label box meets the line, the other label or the card's sentence, and the Speed card is gone, at 375 and 1280 px",
+    async run(page, base) {
+      const failures: string[] = [];
+      type Box = [number, number, number, number];
+      type Seen = {
+        speedCard: boolean;
+        cards: {
+          id: string;
+          band: boolean;
+          limit: boolean;
+          labels: { text: string; box: Box }[];
+          line: Box;
+          plot: Box;
+          sentence: Box;
+          card: Box;
+        }[];
+      };
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          const size = kind === "narrow" ? 375 : 1280;
+          await useWindow(page, kind, true);
+          await page.navigate(`${base}site/tool.example.com?tab=health`);
+          await page.waitFor(`document.querySelector(".hl-plot")`, "a speed line");
+          const seen = await page.evaluate<Seen>(`(() => {
+            const rect = (r) => [r.left, r.top, r.right, r.bottom];
+            const ink = (el) => { const r = document.createRange(); r.selectNodeContents(el); return rect(r.getBoundingClientRect()); };
+            return {
+              speedCard: document.querySelector("#speed") !== null,
+              cards: [...document.querySelectorAll(".hl-check")].filter((c) => c.querySelector(".hl-plot")).map((c) => ({
+                id: c.id,
+                band: c.querySelector(".hl-band") !== null,
+                limit: c.querySelector(".hl-limit") !== null,
+                labels: [...c.querySelectorAll(".hl-gutter text")].map((t) => ({ text: t.textContent, box: rect(t.getBoundingClientRect()) })),
+                line: rect(c.querySelector(".hl-line").getBoundingClientRect()),
+                plot: rect(c.querySelector(".hl-spark").getBoundingClientRect()),
+                sentence: ink(c.querySelector(".check-note")),
+                card: rect(c.getBoundingClientRect()),
+              })),
+            };
+          })()`);
+          const meets = (a: Box, b: Box) =>
+            a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+          if (seen.speedCard) failures.push(`${size} px: the Speed card is shown`);
+          if (seen.cards.length !== 3)
+            failures.push(`${size} px: ${seen.cards.length} cards with a line, not 3`);
+          for (const c of seen.cards) {
+            const where = `${size} px, ${c.id}`;
+            if (!c.band || !c.limit)
+              failures.push(`${where}: the Good band or the Bad limit is not drawn`);
+            if (
+              c.labels.length !== 2 ||
+              !/^Bad above /.test(c.labels[0]?.text ?? "") ||
+              !/^Good up to /.test(c.labels[1]?.text ?? "")
+            )
+              failures.push(`${where}: the labels read ${c.labels.map((l) => l.text).join(" | ")}`);
+            for (const l of c.labels) {
+              if (meets(l.box, c.line)) failures.push(`${where}: "${l.text}" meets the line`);
+              if (meets(l.box, c.plot)) failures.push(`${where}: "${l.text}" is over the plot`);
+              if (meets(l.box, c.sentence))
+                failures.push(`${where}: "${l.text}" meets the sentence`);
+              if (l.box[0] < c.card[0] || l.box[2] > c.card[2])
+                failures.push(`${where}: "${l.text}" leaves the card`);
+            }
+            if (c.labels[0] && c.labels[1] && meets(c.labels[0].box, c.labels[1].box))
+              failures.push(`${where}: the two labels meet`);
+          }
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(failures);
+    },
+  },
+  {
     id: "R270",
     what: "with a mouse a row and a measure light up in the hover colour, and a measure not picked keeps its muted figure until then (R155)",
     async run(page, base) {

@@ -304,8 +304,9 @@ export const SWEEP = `((cfg) => {
   for (const tile of document.querySelectorAll("svg.hl-spark")) {
     if (!drawn(tile)) continue;
     const parent = tile.parentElement;
-    const inner = parent.clientWidth - parseFloat(getComputedStyle(parent).paddingLeft) - parseFloat(getComputedStyle(parent).paddingRight);
-    S.push({ kind: "equal", item: name(tile), what: "width against its box", values: [tile.getBoundingClientRect().width, inner] });
+    const gutter = parent.querySelector("svg.hl-gutter");
+    const inner = parent.clientWidth - parseFloat(getComputedStyle(parent).paddingLeft) - parseFloat(getComputedStyle(parent).paddingRight) - (gutter ? gutter.getBoundingClientRect().width + parseFloat(getComputedStyle(parent).columnGap) : 0);
+    S.push({ kind: "equal", item: name(tile), what: "width against its box less the gutter", values: [tile.getBoundingClientRect().width, inner] });
   }
   for (const chart of document.querySelectorAll(".chart")) {
     const plot = chart.querySelector(".plot");
