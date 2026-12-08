@@ -14,6 +14,7 @@ hourly and serves a private server-rendered dashboard.
 - `bun scripts/social-card.ts [out.png]` - redraws the link preview image (`src/demo/social-card.png`) from the seeded overview, served in-process; `VIGIA_BROWSER` names a local Chromium browser.
 - `bun run touch` - drives the seeded preview in a touch-emulating headless Chromium (`VIGIA_BROWSER` names it; exits 2 when unset) and prints one PASS or FAIL line per touch behaviour (R237 to R240); exits 1 on a FAIL, takes a few seconds.
 - `bun run visual [--update]` - draws the seeded preview at 1280x900 and 393x852, light and dark, in a headless Chromium (`VIGIA_BROWSER`; exits 2 when unset) and compares each view with `tests/visual/`; exits 1 above 8 differing pixels or on a size change; `--update` rewrites the references (R251 to R255).
+- `bun run mutation [--incremental] [rule-file ...]` - StrykerJS mutation run of the pure rule files listed in `scripts/mutation.ts`, each judged by its own tests; writes HTML and JSON reports to the ignored `reports/mutation/`; reporting only, never fails on the score; runs nightly in `mutation.yml` (about 1.5 minutes for `src/reporting/dates.ts`).
 - `bun run explain <text>... | -` - looks up the error codes (`V` and three digits) in its arguments, or in standard input for `-`, in the catalogue (`src/errors/catalogue.ts`); needs no settings, store or network.
 - `bun run start` - run the program (needs `VIGIA_CONFIG`, `VIGIA_DATA` and a token variable).
 

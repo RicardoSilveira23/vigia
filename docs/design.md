@@ -384,3 +384,12 @@ that wrote them, so it is not run in CI.
 - R254: each view has one line, `PASS` or `FAIL` with the share that differs and, for a failure,
   the folder of the diff image; the run exits 1 on any failure.
 - R255: the run takes no argument but `--update`, and exits 2 without `VIGIA_BROWSER`.
+
+## The mutation run
+
+`bun run mutation` changes the rule modules one small step at a time (StrykerJS, the command runner,
+`bun test` on the tests of that file) and reports which changes no test noticed. It covers the pure
+rule files listed in `scripts/mutation.ts`, not the stylesheet, handlers or scripts. It runs nightly
+and by hand in `.github/workflows/mutation.yml`, uploads the HTML and JSON reports, and never fails on
+the score. A surviving mutant is either a missing test, which becomes an issue, or an equivalent
+change, which is skipped.
