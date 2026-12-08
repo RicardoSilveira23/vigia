@@ -140,6 +140,27 @@ export class Page {
     await this.tap(box.x + box.width / 2, box.y + box.height / 2);
   }
 
+  /** The mouse pointer moved to a point, as a mouse does before a hover rule applies. */
+  async hover(x: number, y: number): Promise<void> {
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+  }
+
+  /** One key pressed and released; `text` is what the key types, as for Enter. */
+  async press(key: string, code: number, text?: string): Promise<void> {
+    const event = { key, code: key, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code };
+    await this.send("Input.dispatchKeyEvent", {
+      type: text === undefined ? "rawKeyDown" : "keyDown",
+      ...event,
+      ...(text === undefined ? {} : { text }),
+    });
+    await this.send("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+  }
+
+  /** Text typed into the focused field. */
+  async type(text: string): Promise<void> {
+    await this.send("Input.insertText", { text });
+  }
+
   /** A finger down at the first point, along the rest, up at the last; `each` runs after every move. */
   async drag(points: { x: number; y: number }[], each: () => Promise<void>): Promise<void> {
     const [first, ...rest] = points;
@@ -157,6 +178,20 @@ export class Page {
   }
 }
 
+const STDERR_FILE = "browser-stderr.log";
+
+/** The last lines the browser wrote to stderr, as a block to append to an error; empty when there are none. */
+export function tailOf(path: string, lines = 15): string {
+  let text = "";
+  try {
+    text = readFileSync(path, "utf8");
+  } catch {
+    return "";
+  }
+  const last = text.trimEnd().split(/\r?\n/).slice(-lines).join("\n");
+  return last === "" ? "" : `; its last output:\n${last}`;
+}
+
 /** The browser, started with a profile of its own; `stop` ends it and is handed to `started` as soon as the process exists. */
 export async function launch(
   browser: string,
@@ -172,11 +207,19 @@ export async function launch(
       "--no-default-browser-check",
       "--remote-debugging-port=0",
       "--force-prefers-reduced-motion",
+      // A headless browser on a server has no mouse, so it would report (hover: none) even where no
+      // touch is emulated; this gives it the mouse a desktop has. Touch emulation still overrides it.
+      "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
       `--user-data-dir=${profile}`,
       "about:blank",
     ],
-    { stdout: "ignore", stderr: "ignore" },
+    // The browser writes why it failed to stderr; it goes to a file in its profile, read on a failed start.
+    { stdout: "ignore", stderr: Bun.file(join(profile, STDERR_FILE)) },
   );
+  let exitedWith: number | null = null;
+  void run.exited.then((code) => {
+    exitedWith = code;
+  });
   const stop = async () => {
     run.kill();
     const gone = await Promise.race([run.exited.then(() => true), pause(2_000).then(() => false)]);
@@ -190,7 +233,7 @@ export async function launch(
     let port: number | null = null;
     // A first start on a fresh CI runner can take over 10 s; the wait ends as soon as the port is written.
     const until = Date.now() + 30_000;
-    while (port === null && Date.now() < until) {
+    while (port === null && exitedWith === null && Date.now() < until) {
       try {
         port = debuggingPort(readFileSync(join(profile, "DevToolsActivePort"), "utf8"));
       } catch {
@@ -198,7 +241,11 @@ export async function launch(
       }
       if (port === null) await pause(50);
     }
-    if (port === null) throw new Error("the browser did not start within 30 s");
+    if (port === null) {
+      const why =
+        exitedWith === null ? "did not start within 30 s" : `exited with code ${exitedWith}`;
+      throw new Error(`the browser ${why}${tailOf(join(profile, STDERR_FILE))}`);
+    }
     const list = await within(
       fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json() as Promise<unknown[]>),
       "listing the browser's pages",

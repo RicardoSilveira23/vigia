@@ -14,11 +14,13 @@
     "preview": "bun src/preview.ts",
     "touch": "bun scripts/touch.ts",
     "visual": "bun scripts/visual.ts",
+    "mutation": "bun scripts/mutation.ts",
     "snapshot": "bun src/demo/snapshot.ts",
     "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@stryker-mutator/core": "10.1.1",
     "@types/bun": "1.4.5",
     "typescript": "7.0.2"
   }

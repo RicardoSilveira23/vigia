@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../preview";
 import { PREVIEW_SITES } from "../preview-seed";
-import { ALL_CLEAR, NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
-import { seedBreakdown, seedTraffic } from "./seed";
+import { NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
+import { seedTraffic } from "./seed";
 import { codeLabel, TERMS, type TermKey, withTerm } from "./terms";
 import { type Fixture, fixture, request } from "./test-support";
 
@@ -155,7 +155,7 @@ describe("states", () => {
       const checks = preview.pages.flatMap((p) =>
         [
           ...p.matchAll(
-            /<div id="check-\w+" class="hl-check[^"]*">\s*<span class="hl-state[^"]*">([\s\S]*?)<\/span>/g,
+            /<div id="check-\w+" class="card hl-check[^"]*">\s*<span class="hl-state[^"]*">([\s\S]*?)<\/span>/g,
           ),
         ].map((m) => textOf(m[1] ?? "")),
       );

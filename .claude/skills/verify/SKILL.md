@@ -22,7 +22,7 @@ bun run perf
 ```
 
 It seeds five years for two sites in a temporary store, serves it with the real reporting side
-and requests every page. Pass: exit 0. The limit it prints applies to the 30-day and 90-day
+and requests every page. Pass: no line starting `over 300 ms` (run locally it exits 0 even then; `--gate` makes it exit 1, and CI always gates). The limit it prints applies to the 30-day and 90-day
 pages and to pages without a range; the longer ranges are timed only, so a slow one there is
 not a failure. It needs no token and removes the store afterwards.
 
@@ -58,6 +58,16 @@ It serves the seeded preview in-process and drives a phone-sized headless browse
 events: no stuck hover after a tap, charts that follow a sliding finger, no focus ring after a tap,
 menus that close on a tap outside. A few seconds; one line per check. Run it for any change to
 markup, styles or the client script. Pass the browser path on the command line, never in a file.
+
+Before review, compare every view with its reference image:
+
+```
+VIGIA_BROWSER=<path of a local Chromium> bun run visual
+```
+
+A FAIL on a view the change was not meant to touch is drift: fix it. When the change is meant
+to alter the look, open the diff images it names, then rewrite the references with `--update`
+and commit them with the change.
 
 Then use the changed page at 393 px, not only look at it: tap each control you changed, open and
 close its menus, slide along its charts, go back. Name in the report what was used and what was

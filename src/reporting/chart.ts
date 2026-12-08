@@ -3,6 +3,7 @@ import { renderChange } from "./change-mark";
 import { formatDayShort, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
+import { AXIS_STEPS, scaleTop } from "./scale";
 import {
   changeValue,
   formatNumber,
@@ -39,34 +40,6 @@ const PLOT = html`data-plot-left="${LEFT}" data-plot-width="${PLOT_W}"`;
 
 const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
-
-/** R236: the step sizes the value axis may take, as multiples of a power of ten. */
-const AXIS_FACTORS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
-
-/** R103: the value axis has four equal steps, one per grid line. */
-export const AXIS_STEPS = 4;
-
-/**
- * R103, R236: the top of the value axis: four steps of the smallest of 1, 1.5, 2, 2.5, 3, 4, 5, 6 and 8
- * times a power of ten that reach the largest drawn value, so every grid line reads as a round figure. Nothing drawn
- * (zero, or not a figure) gives 4. With `whole` (an axis of counts) a step is a whole number, so
- * a count never reads as 0.8 or 1.5.
- */
-export function axisTop(largest: number, options: { readonly whole?: boolean } = {}): number {
-  if (!Number.isFinite(largest) || largest <= 0) return AXIS_STEPS;
-  // A count's smallest step is one, so four steps of one is its lowest top.
-  if (options.whole === true && largest <= AXIS_STEPS) return AXIS_STEPS;
-  const need = largest / AXIS_STEPS;
-  const power = Math.floor(Math.log10(need));
-  for (const exponent of [power, power + 1]) {
-    for (const factor of AXIS_FACTORS) {
-      const step = Number((factor * 10 ** exponent).toPrecision(12));
-      if (options.whole === true && !Number.isInteger(step)) continue;
-      if (step * AXIS_STEPS >= largest) return Number((step * AXIS_STEPS).toPrecision(12));
-    }
-  }
-  return AXIS_STEPS * 10 ** (power + 1);
-}
 
 /** R103: a label on every grid line, from the top down to zero. */
 export function axisLabels(top: number, write: (value: number) => string): SafeHtml {
@@ -232,12 +205,14 @@ export function renderChart(input: {
   readonly axisMax?: number;
 }): SafeHtml {
   const { points } = input;
-  const largest = Math.max(0, ...points.map((p) => p.value ?? 0));
   // Headroom above the threshold keeps its line and label inside the chart when no bar reaches it.
   const max =
     input.axisMax ??
-    axisTop(
-      input.threshold === undefined ? largest : Math.max(input.threshold.value * 1.15, largest),
+    scaleTop(
+      [
+        ...points.map((p) => p.value),
+        input.threshold === undefined ? null : input.threshold.value * 1.15,
+      ],
       { whole: input.axis === undefined || input.axis === formatNumber },
     );
   const lineY =
@@ -328,7 +303,7 @@ export function renderSeriesChart(input: {
   const sums = first.map((_, i) =>
     input.series.reduce((sum, s) => sum + (s.points[i]?.value ?? 0), 0),
   );
-  const max = axisTop(Math.max(0, ...sums), { whole: true });
+  const max = scaleTop(sums, { whole: true });
   const step = PLOT_W / Math.max(first.length, 1);
   const width = n(Math.max(step * 0.8, 0.5));
   const bars = first.map((head, i) => {
@@ -464,44 +439,6 @@ export function renderClassTable(input: {
   });
 }
 
-const SPARK_W = 160;
-const SPARK_H = 40;
-const SPARK_PAD = 2;
-
-/** A line through the values, broken at every gap; a lone value is a dot. */
-function sparkPath(values: readonly (number | null)[], max: number, count: number): string {
-  const x = (i: number) => n(count < 2 ? SPARK_W / 2 : (i / (count - 1)) * SPARK_W);
-  const y = (v: number) =>
-    n(
-      max === 0 ? SPARK_H - SPARK_PAD : SPARK_H - SPARK_PAD - (v / max) * (SPARK_H - 2 * SPARK_PAD),
-    );
-  const parts: string[] = [];
-  for (let i = 0; i < values.length; i++) {
-    const v = values[i];
-    if (v === null || v === undefined) continue;
-    const joined = i > 0 && values[i - 1] != null;
-    const alone = !joined && (i + 1 >= values.length || values[i + 1] == null);
-    parts.push(`${joined ? "L" : "M"}${x(i)} ${y(v)}${alone ? "h.01" : ""}`);
-  }
-  return parts.join(" ");
-}
-
-/**
- * R29: a series of the range as a solid line over the preceding range as a dashed one, on one
- * scale and without an axis. A missing bucket breaks a line; the figures are the site page's.
- */
-export function renderSparkline(input: {
-  readonly title: string;
-  readonly current: readonly Point[];
-  readonly previous: readonly Point[];
-}): SafeHtml {
-  const now = input.current.map((p) => p.value);
-  const then = input.previous.map((p) => p.value);
-  const max = Math.max(0, ...now.map((v) => v ?? 0), ...then.map((v) => v ?? 0));
-  const count = Math.max(now.length, then.length);
-  return html`<svg class="spark" role="img" viewBox="0 0 ${SPARK_W} ${SPARK_H}" width="${SPARK_W}" height="${SPARK_H}"><title>${input.title}</title><path class="then" d="${sparkPath(then, max, count)}" /><path class="now" d="${sparkPath(now, max, count)}" /></svg>`;
-}
-
 /** A partial bucket with no bucket with data before it has no segment into it: it gets a marker. */
 function isLone(points: readonly Point[], i: number): boolean {
   return points[i]?.partial === true && points[i - 1]?.value == null;
@@ -621,12 +558,12 @@ export function renderLineChart(input: {
   };
   // Buckets are paired by index: a preceding bucket past the last current one is not drawn.
   const previous = (input.previous ?? []).slice(0, current.length);
-  const largest = Math.max(
-    0,
-    ...current.map((p) => p.value ?? 0),
-    ...previous.map((p) => p.value ?? 0),
+  const max = scaleTop(
+    [...current, ...previous].map((p) => p.value),
+    {
+      whole: input.axis === undefined || input.axis === formatNumber,
+    },
   );
-  const max = axisTop(largest, { whole: input.axis === undefined || input.axis === formatNumber });
   const step = PLOT_W / Math.max(current.length, 1);
   const x = (i: number) => n(LEFT + (i + 0.5) * step);
   const y = (value: number) => (max === 0 ? BASE : n(BASE - (value / max) * PLOT_H));
@@ -724,12 +661,12 @@ export function renderMeasureChart(input: {
     return i === input.open && point !== undefined && !point.pending && point.value !== null;
   };
   const previous = (input.previous ?? []).slice(0, current.length);
-  const largest = Math.max(
-    0,
-    ...current.map((p) => p.value ?? 0),
-    ...previous.map((p) => p.value ?? 0),
+  const top = scaleTop(
+    [...current, ...previous].map((p) => p.value),
+    {
+      whole: input.axis === undefined || input.axis === formatNumber,
+    },
   );
-  const top = axisTop(largest, { whole: input.axis === undefined || input.axis === formatNumber });
   const step = M_W / Math.max(current.length, 1);
   const x = (i: number) => n((i + 0.5) * step);
   const y = (value: number) => n(M_H - (value / top) * M_H);
@@ -958,7 +895,7 @@ export function renderChartCard(input: {
           notes: input.explain.notes ?? [],
           scan: `${input.chart}${input.table}`,
         });
-  return html`<div class="chart-card">
+  return html`<div class="card chart-card">
 ${input.heading ?? null}<p class="chart-readout" aria-live="polite">${input.readout}</p>
 ${input.chart}
 ${input.legend ?? null}<details>

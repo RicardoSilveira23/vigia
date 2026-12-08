@@ -106,7 +106,7 @@ never the only key.
   a change; 12/400 axis labels and column heads, in capitals. A column head is one line that sizes
   its column; below 700 px a head too wide for its figures shows one short plain word, the full
   words kept for screen readers (R245). Every figure of a table row is 14/600 (R244).
-- Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
+- Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px (16 by 16 below 700 px), 16 px between cards (Parts, Card). Controls:
   10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
   of a segmented control (R145). A list row runs the card's full width: its divider and its
   `hover` ground meet both edges, its text keeps the card's padding, and a list that ends its card
@@ -115,6 +115,16 @@ never the only key.
   underline stays straight. A Traffic measure lights up on `hover`.
   Nothing is dimmed with opacity: a measure not picked shows its figure in `muted`, which keeps
   4.5:1, and the picked one in `text` over the `accent` bar.
+- The tokens of the style sheet are the only source of type, spacing and radius (R246): the
+  type sizes and weights above, a spacing scale of 2, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32 and 40 px,
+  the radii above, and the card padding and gap. A value off the scale takes the nearest step, unless
+  it makes up for a border, which is written beside it with an `allow` comment (ten at most).
+- `bun run check` reads every declaration of the sheet, a custom property included, and rejects a raw
+  length (px, rem, em) or a numeric font weight outside the token block, the first `:root` rule (R247).
+  Line heights and letter spacing have tokens too (`--leading-*`, `--tracking-*`). Border and outline
+  widths up to 3 px, box and chart dimensions and media query breakpoints are exempt, and so is a
+  declaration with an `allow` comment (ten at most).
+- The page keeps its scrollbar gutter (`scrollbar-gutter: stable`), so the column is the same width on a short page, the status page included, as on a long one.
 - Motion is short and only on arrival or a state change (R146): a hover is a background change
   within 120 ms; an entrance (cards, bars, sparklines, share bars, a chart line, an opened
   disclosure) is 120 to 400 ms, ease-out, on transform, opacity or a clip, and never on a
@@ -128,11 +138,25 @@ never the only key.
 
 Each part is one function in `src/reporting` that returns markup; a page is built from them.
 
-- Card: a box on `card` with a hairline border and a 14 px radius. A card of rows always shows its
-  title at 16/600, its unit inline after it at 13/400 `muted` ("Pages page views"), and any context
-  or link on the right at 13 px `muted`; below 700 px the right side goes (R243). Rows inside a
-  card are separated by a `row` hairline; they are not cards themselves.
-- Row: name, then (from 700 px) the row trend, then the figure and the change, right-aligned in
+- Card: one part, `card({ id, cls, title, unit, aside, body, endsWithRows })` in `card.ts`, and one
+  rule, `.card`: a box on `card` with a 1 px `line` border, the card radius and the padding
+  `--card-pad-y` by `--card-pad-x` (16 by 20 px, 16 by 16 below 700 px); stacked cards are
+  `--card-gap` apart on every page, the overview's sections and the Health check cards included.
+  Every card with a title is built by the function and opens with `cardHead(title, unit, aside)`,
+  one `card-head` on every page: the title at 16/600, its unit inline after it at 13/400 `muted`
+  ("Pages page views"), any context or link on the right at 13 px `muted`, 28 px tall with or
+  without an aside, so the title sits 17 px under the card's top edge in every card. Below 700 px
+  the right side goes (R243), except the All link, the busiest stretch and a chart's reading. A card
+  whose list ends it passes `endsWithRows` and takes `rows-end`: no bottom padding, the card clips
+  the last row to its corners. A card with no title (the check cards, the totals below 700 px, the Traffic
+  measure card, the Pages list, a path's chart) keeps its own markup and takes the `card` class;
+  no other rule sets a card's padding. Rows inside a card are separated by a `row` hairline; they
+  are not cards themselves.
+- Column head: one row for a table's head, on every page (`col-head`): 12/400 capitals in `muted`,
+  36 px tall, no divider of its own; the row under it carries the hairline.
+- Row: one rule for every list: at least 44 px tall, a `row` hairline above it, running the card's
+  full width with its text on the card's padding. Name, then (from 700 px) the row trend, then
+  the figure (14/600) and the change, right-aligned in
   columns sized to their content; a long name ends in an ellipsis. Hover tints the row with
   `hover`; figures keep their colour. A row that leads somewhere is one link.
 - Change: an arrow (↗, ↘ or →), a sign and a whole percentage, 13/600 (R148). Under 2%, on the
@@ -166,6 +190,16 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   and the figures as a table inside a disclosure.
 - Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend
   that names each share and gives its percentage (R163).
+
+One scale and one figure: every count shown is written by `formatNumber` (series.ts), and a row's figure
+by `rowFigure` (card.ts), the cell its column names with the number whole in `num` and its estimate and
+incomplete marks after it. The top of every value axis, row trend and sparkline is `scaleTop` (scale.ts):
+four steps of a round size that reach the largest value, and for counts whole steps with four as the
+lowest top, so a few small counts sit low in their box. `bun run touch` measures the elements of
+each role (cards, card heads, titles and units, column heads, rows, row figures, row trends) on every
+page, at the phone size and at 1280 px, and fails when two of one role look unlike (R256), or when a
+row trend's `data-top` is not the `scaleTop` of the peak its tallest bar shows; the cards it
+leaves out are the ones with no title and the Traffic measure card, named in `scripts/touch-checks.ts`.
 
 Counts are written in full with a thousands separator, never in a short form (R170). With counts
 up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps its neighbour, at
@@ -368,11 +402,49 @@ roof (`M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z`); a beam to each side at h
 It is served from the dashboard's origin as an SVG page icon with the light accent, and drawn
 inline in the header in the `accent` token.
 
+## The touch run
+
+`bun run touch` drives the seeded preview in a headless browser and checks what the pages do and how they
+are drawn, not what the style sheet says. A requirement that claims a look or a behaviour is checked
+there, on every view, at 375 and 1280 px, in light and dark where colour counts. Its unit tests are in
+`scripts/touch.test.ts`; the text of the style sheet and the script is asserted only where the text is
+the contract (below).
+
+- R75: every text reaches 4.5:1 (3:1 from 24 px) against the colour it is drawn on, counting translucent
+  grounds and ancestor opacity. The list of texts left out is `CONTRAST_EXCEPTIONS` (empty).
+- R77 and R146: nothing animates or transitions under `prefers-reduced-motion: reduce`; otherwise every
+  entrance lasts 120 to 400 ms, eases out, runs once, changes only opacity, transform or a clip, and a
+  state change fades a colour within 120 ms.
+- R83 and R105: a tap at the first, middle and last bucket of the main chart changes the readout, and a
+  reading that is shown stays inside the plot.
+- R86: typing in the Pages filter opens the rest of the list and shows the matching rows only; clearing puts it back.
+- R143: every token resolves to its table value in light, in dark, and when a theme is picked.
+- R144, R145: only the six sizes and two weights, only the card, control, inner and mark radii (a tab on its
+  top corners), and no shadow but the selected segment's.
+- R78, R147: a link or control is 44 px tall below 700 px and 36 px from it; the named exception is `TARGET_EXCEPTIONS`.
+- R155, R244, R245: a row runs the card's full width and is tall enough; nothing leaves its card or overlaps
+  its neighbour, also with every figure at 9,999,999 and every disclosure open; figures stay on one line and
+  end in one column; a Health head shows its short word below 700 px.
+- R157 and the hover rows: with a mouse a row and a measure light up in `hover`; a measure not picked is in `muted`.
+- R231: the script takes a click on a page of this origin and nothing else (not a file, another origin, a
+  modifier, another window, a download), swaps without a reload and does not replay the entrance.
+- R236 and R232: no chart mark is drawn outside its plot, and the value axis ends at or above the peak.
+- R237 to R240, R256: touch behaviour and likeness, as before; also the keyboard: Tab and Enter keep a ring
+  on the link, `main` never shows one, Escape closes the range menu and returns focus to its summary.
+- R243: units, state marks, the mark, card heads, the All link, the site header, the footer and paired cards
+  are set as this file says.
+
+The text is the contract, and still asserted by string, for: no external URL or font file (R81), every colour
+a token and none in the code (R73, R142, R143's table), the token table and its contrast pairs (R75), the
+style lint (R246, R247), the dashed outline of an unfinished bar (R104), which no view of the seeded preview draws, the
+security headers, the error codes, the token never in output, and a script
+that never builds markup from text (`innerHTML`) or runs a fetched script (R160, R231).
+
 ## The visual run
 
 `bun run visual` draws the seeded preview, at a fixed time with motion reduced, in a headless
 browser: the overview, a site's traffic, pages, one page, health and status, at 1280x900 and
-393x852, in light and dark, as full-page screenshots, and compares each with its reference in
+375x812, in light and dark, as full-page screenshots, and compares each with its reference in
 `tests/visual/` (R251 to R255). It is a local check only: the references are drawn by the Chrome of the machine
 that wrote them, so it is not run in CI.
 
@@ -384,3 +456,12 @@ that wrote them, so it is not run in CI.
 - R254: each view has one line, `PASS` or `FAIL` with the share that differs and, for a failure,
   the folder of the diff image; the run exits 1 on any failure.
 - R255: the run takes no argument but `--update`, and exits 2 without `VIGIA_BROWSER`.
+
+## The mutation run
+
+`bun run mutation` changes the rule modules one small step at a time (StrykerJS, the command runner,
+`bun test` on the tests of that file) and reports which changes no test noticed. It covers the pure
+rule files listed in `scripts/mutation.ts`, not the stylesheet, handlers or scripts. It runs nightly
+and by hand in `.github/workflows/mutation.yml`, uploads the HTML and JSON reports, and never fails on
+the score. A surviving mutant is either a missing test, which becomes an issue, or an equivalent
+change, which is skipped.

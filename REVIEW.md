@@ -12,7 +12,7 @@ here.
 | A query against Cloudflare                                              | It stays inside the plan's limits recorded in `docs/`.                                                                                         |
 | Hours, days or time ranges                                              | Tests on the fake clock cover the hour and day boundaries and a missed run.                                                                    |
 | The store's schema                                                      | A store written by the previous version still opens, and a test proves it.                                                                     |
-| A SQL query or a dashboard page                                         | `bun run perf` passes.                                                                                                                         |
+| A SQL query or a dashboard page                                         | `bun run perf` prints no page over budget (locally it exits 0 either way).                                                                     |
 | Error messages or log lines                                             | They name a setting, never its value. The token appears in no output.                                                                          |
 | Fixtures, examples, `config.example.json`, `compose.example.yaml`, docs | Only `example.com` and obvious placeholder tags: no identifier, hostname or secret.                                                            |
 | `package.json`                                                          | `dependencies` stays empty, development dependencies use exact versions, and `bun.lock` matches.                                               |
@@ -24,5 +24,6 @@ here.
 | A dropdown or menu                                                      | It closes on a tap outside it and on Escape.                                                                                                   |
 | A chart's value axis                                                    | With seeded data the top grid line sits near the largest value, not far above it.                                                              |
 | Dashboard markup, styles or the client script                           | `bun run touch` passes.                                                                                                                        |
+| `page.evaluate` or `waitFor` in `scripts/`                              | The code string builds in no text read from the page; the page returns it and the runner compares.                                             |
 | A new card, table or row trend                                          | It reads like its siblings (R243 to R245): visible title, unit inline, figures 14/600, heads on one line; small counts look small (R242).      |
 | `Dockerfile` or the compose example                                     | Settings come from the environment at run time. Nothing secret is built into the image.                                                        |

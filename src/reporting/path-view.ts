@@ -4,13 +4,14 @@ import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
-import { axisLabels, axisTop, countAxis } from "./chart";
+import { axisLabels, countAxis } from "./chart";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { readListing } from "./pages-list";
 import { pathChangeValue } from "./path-changes";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, ValueDay } from "./read-store";
+import { scaleTop } from "./scale";
 import {
   bucketKeys,
   formatNumber,
@@ -292,7 +293,7 @@ ${title}
         : listing.total === 0
           ? "n/a"
           : `${sum.sampled ? "~" : ""}${((sum.total / listing.total) * 100).toFixed(1)}%`;
-  const pages = `${listing.rows.length} ${listing.rows.length === 1 ? "page" : "pages"}`;
+  const pages = `${formatNumber(listing.rows.length)} ${listing.rows.length === 1 ? "page" : "pages"}`;
 
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
   const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
@@ -305,7 +306,10 @@ ${title}
   const end = points.length > 1 ? points[points.length - 1] : undefined;
   const tick = (p: Point | undefined): SafeHtml | null =>
     p === undefined ? null : p.key.length === 10 ? timeDayShort(p.key) : timeAs(p.key, p.label);
-  const top = axisTop(Math.max(0, ...points.map((p) => p.value ?? 0)), { whole: true });
+  const top = scaleTop(
+    points.map((p) => p.value),
+    { whole: true },
+  );
   const estimate = sum.sampled || points.some((p) => p.estimate);
   const markup = html`<section id="traffic">
 ${back}

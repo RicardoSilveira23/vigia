@@ -4,6 +4,7 @@ import { truncate } from "../collection/daily-rules";
 import { WATCHED_DATASET } from "../collection/watched";
 import { floorDay } from "../collection/window";
 import { datasetUnavailable, dayWindow, NO_DATA_NOTE, UNAVAILABLE_NOTE } from "./breakdowns";
+import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
   type ClassPoints,
@@ -29,15 +30,8 @@ import { html, type SafeHtml } from "./escape";
 import { roundBase } from "./explain";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, VitalsDay } from "./read-store";
-import {
-  buildPoints,
-  changeValue,
-  formatNumber,
-  formatValueHtml,
-  NOT_LISTED,
-  NOT_YET,
-  type Point,
-} from "./series";
+import { scaleTop } from "./scale";
+import { buildPoints, changeValue, formatNumber, NOT_LISTED, NOT_YET, type Point } from "./series";
 import { formatBytes, METRICS, median, metricRefused, NO_VITALS_NOTE } from "./speed";
 import { renderState, renderStateMark, type State } from "./state-mark";
 import { periodHead } from "./terms";
@@ -153,7 +147,7 @@ function withEarlier(words: string, earlier: number | null): string {
   ];
   const before = Math.round((earlier / 100) * per);
   if (before === now) return words;
-  return `${words}, ${before > now ? "down" : "up"} from ${before.toLocaleString("en-US")}`;
+  return `${words}, ${before > now ? "down" : "up"} from ${formatNumber(before)}`;
 }
 
 /** The rating a figure of the check would get: the check's own rater, fed the figure alone. */
@@ -319,9 +313,9 @@ export function healthCards(
 
 function renderCard(card: HealthCard): SafeHtml {
   // R166: a card is not a link: everything about the check is already on this page.
-  return html`<div id="check-${card.id}" class="hl-check hl-${card.rating}">
+  return html`<div id="check-${card.id}" class="card hl-check hl-${card.rating}">
 <span class="hl-state hl-s-${card.rating}">${renderState(card.rating, card.word)}</span>
-<span class="hl-name">${card.name}${card.term === "" ? null : html` <span class="hl-unit">${card.term}</span>`}</span>
+<span class="hl-name">${card.name}${card.term === "" ? null : html` <span class="unit">${card.term}</span>`}</span>
 <span class="hl-value">${card.value}</span>
 <span class="hl-muted check-note">${card.note}</span>
 </div>
@@ -330,16 +324,15 @@ function renderCard(card: HealthCard): SafeHtml {
 
 /** Every state that has cards, worst first, the mark on the worst: "2 bad · 2 warnings · 4 good". */
 export function renderHeading(cards: readonly HealthCard[], range: ResolvedRange): SafeHtml {
-  const count = (state: State) => cards.filter((c) => c.rating === state).length;
-  const worst: State | null = count("bad") > 0 ? "bad" : count("warn") > 0 ? "warn" : null;
-  const bad = count("bad");
-  const warn = count("warn");
-  const text = worst === "bad" ? `${bad} bad` : `${warn} warning${warn === 1 ? "" : "s"}`;
+  const inState = (state: State) => cards.filter((c) => c.rating === state).length;
+  const [bad, warn, good] = [inState("bad"), inState("warn"), inState("good")];
+  const worst: State | null = bad > 0 ? "bad" : warn > 0 ? "warn" : null;
+  const text = worst === "bad" ? `${formatNumber(bad)} bad` : `${count(warn, "warning")}`;
   const first = range.start.toISOString().slice(0, 10);
   const last = new Date(range.end.getTime() - 1).toISOString().slice(0, 10);
   const counts = [
-    worst === "bad" && warn > 0 ? `${warn} warning${warn === 1 ? "" : "s"}` : null,
-    count("good") > 0 ? `${count("good")} good` : null,
+    worst === "bad" && warn > 0 ? `${count(warn, "warning")}` : null,
+    good > 0 ? `${formatNumber(good)} good` : null,
   ].filter((p) => p !== null);
   return html`<div class="hl-title">
 <h1>Health</h1>
@@ -353,14 +346,8 @@ ${worst === null ? null : html`<span class="hl-state hl-s-${worst}">${renderStat
 
 type Window = { from: string; to: string; due: number };
 
-function card(id: string | null, cls: string, body: SafeHtml): SafeHtml {
-  return html`<section${id === null ? null : html` id="${id}"`} class="hl-card ${cls}">
-${body}</section>
-`;
-}
-
 function empty(note: string): SafeHtml {
-  return html`<p class="hl-note">${note}</p>
+  return html`<p class="note">${note}</p>
 `;
 }
 
@@ -397,17 +384,18 @@ function answersPerDay(
 ): Section {
   const resolution = range.resolution === "month" ? "month" : "day";
   const noun = resolution;
-  const heading = html`<h2>Answers per day <span class="hl-unit">requests by status class</span></h2>`;
+  const title = "Answers per day";
+  const unit = "requests by status class";
   const rows = store.statusSeries(site, window.from, window.to, resolution === "month" ? 7 : 10);
   if (rows.length === 0) {
     return {
       estimate: false,
-      markup: card(
-        "errors",
-        "hl-flow",
-        html`<div class="hl-head">${heading}</div>
-${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
-      ),
+      markup: card({
+        id: "errors",
+        title,
+        unit,
+        body: empty(emptyNote(store, "daily_statuses", site, window.due)),
+      }),
     };
   }
   const points: ClassPoints = statusPoints(rows, range, now);
@@ -437,12 +425,15 @@ ${empty(emptyNote(store, "daily_statuses", site, window.due))}`,
   });
   return {
     estimate: rows.some((r) => r.sampled),
-    markup: card(
-      "errors",
-      "hl-flow",
-      html`<div class="chart-card hl-chart">
-<div class="hl-head">${heading}<p class="chart-readout" aria-live="polite">${readout}</p></div>
-${chart}
+    markup: card({
+      id: "errors",
+      cls: "chart-card hl-chart",
+      title,
+      unit,
+      aside: readout,
+      asideCls: "chart-readout",
+      live: true,
+      body: html`${chart}
 ${answersLegend(
   other,
   heads.some((p) => p.pending),
@@ -451,14 +442,13 @@ ${answersLegend(
 <summary>Figures</summary>
 ${renderClassTable({ caption: `Requests by outcome per ${noun}`, period: periodHead(resolution), points })}
 </details>
-</div>
 `,
-    ),
+    }),
   };
 }
 
-const row = (head: SafeHtml | string, count: SafeHtml | string, mono = false): SafeHtml =>
-  html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}"${mono && typeof head === "string" ? html` title="${head}"` : null}>${head}</span><span class="hl-num">${count}</span></li>
+const row = (head: SafeHtml | string, figure: SafeHtml, mono = false): SafeHtml =>
+  html`<li class="hl-row"><span class="hl-trunc${mono ? " hl-mono" : ""}"${mono && typeof head === "string" ? html` title="${head}"` : null}>${head}</span>${figure}</li>
 `;
 
 function pathCard(
@@ -467,7 +457,6 @@ function pathCard(
   window: Window,
   list: { title: string; name: string; dataset: string; empty: string },
 ): Section {
-  const heading = html`<h2>${list.title} <span class="hl-unit">requests</span></h2>`;
   const result = store.breakdown(site, window.from, window.to, {
     edge: list.name,
     browser: null,
@@ -478,11 +467,11 @@ function pathCard(
   if (days === 0) {
     return {
       estimate: false,
-      markup: card(
-        null,
-        "hl-list",
-        html`${heading}${empty(emptyNote(store, list.dataset, site, window.due))}`,
-      ),
+      markup: card({
+        title: list.title,
+        unit: "requests",
+        body: empty(emptyNote(store, list.dataset, site, window.due)),
+      }),
     };
   }
   const partial = days < window.due;
@@ -491,9 +480,17 @@ function pathCard(
     result.rows.length === 0
       ? empty(list.empty)
       : html`<ul class="hl-rows">
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, r.edge === null ? NOT_LISTED : formatValueHtml(r.edge, estimate, partial)))}</ul>
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, rowFigure({ cls: "hl-num", value: r.edge, estimate, partial, word: NOT_LISTED })))}</ul>
 `;
-  return { estimate, markup: card(null, "hl-list", html`${heading}${body}`) };
+  return {
+    estimate,
+    markup: card({
+      title: list.title,
+      unit: "requests",
+      body,
+      endsWithRows: result.rows.length > 0,
+    }),
+  };
 }
 
 /** The label, unit and good end of each vital in the Speed section. */
@@ -575,7 +572,8 @@ function speedCard(
   now: Date,
   window: Window,
 ): Section {
-  const heading = html`<h2>Speed <span class="hl-unit">measured in visitors' browsers, 75th percentile per day</span></h2>`;
+  const title = "Speed";
+  const unit = "measured in visitors' browsers, 75th percentile per day";
   const days = window.due === 0 ? [] : store.vitalsDays(site, window.from, window.to);
   const runNotes = store.runSummary("browser_vitals").lastSuccess?.unavailable ?? null;
   const metrics = VITALS.map((v) => ({ v, metric: METRICS.find((m) => m.id === v.id) }));
@@ -596,7 +594,10 @@ function speedCard(
           : store.hasBreakdown(site, "browser_vitals")
             ? NO_DATA_NOTE
             : NO_VITALS_NOTE;
-    return { estimate: false, markup: card("speed", "hl-flow", html`${heading}${empty(note)}`) };
+    return {
+      estimate: false,
+      markup: card({ id: "speed", title, unit, body: empty(note) }),
+    };
   }
   const resolution = range.resolution === "month" ? "month" : "day";
   const span = {
@@ -625,7 +626,7 @@ function speedCard(
   };
   const dueDay = dueEnd(now, "day");
   const blocks = metrics.map(({ v, metric }) => {
-    const title = html`<span class="hl-bold">${v.name} <span class="hl-unit">${v.term}</span></span>`;
+    const title = html`<span class="hl-bold">${v.name} <span class="unit">${v.term}</span></span>`;
     if (metric === undefined || !days.some((d) => metric.pick(d) !== null)) {
       return html`<div class="hl-vital">${title}<span class="hl-muted">${refused(v.id) ? UNAVAILABLE_NOTE : NO_DATA_NOTE}</span></div>
 `;
@@ -633,7 +634,10 @@ function speedCard(
     const points = vitalPoints(days, metric, span, resolution, dueDay);
     const now_ = middle(days, metric.pick, metric.convert);
     const before = earlierWindow === null ? null : middle(earlierDays, metric.pick, metric.convert);
-    const top = Math.max(v.good * 1.6, Math.max(0, ...points.map((p) => p.value ?? 0)) * 1.1);
+    const top = scaleTop([
+      v.good * 1.6,
+      ...points.map((p) => (p.value === null ? null : p.value * 1.1)),
+    ]);
     const limitY = (SPARK_H - (v.good / top) * SPARK_H).toFixed(1);
     return html`<div class="hl-vital">
 ${title}
@@ -645,13 +649,14 @@ ${title}
   });
   return {
     estimate: false,
-    markup: card(
-      "speed",
-      "hl-flow",
-      html`${heading}<div class="hl-vitals">
+    markup: card({
+      id: "speed",
+      title,
+      unit,
+      body: html`<div class="hl-vitals">
 ${blocks}</div>
 `,
-    ),
+    }),
   };
 }
 
@@ -665,16 +670,18 @@ const ACTIONS: Readonly<Record<string, string>> = {
 };
 
 function blockedCard(store: ReportingStore, site: string, window: Window): Section {
-  const heading = html`<h2>Blocked or challenged <span class="hl-unit">requests</span></h2>`;
+  const title = "Blocked or challenged";
+  const unit = "requests";
   const found = store.securityRuleSeries(site, window.from, window.to, 10);
   if (found.buckets.length === 0) {
     return {
       estimate: false,
-      markup: card(
-        "blocked",
-        "hl-list",
-        html`${heading}${empty(emptyNote(store, "security_rules", site, window.due))}`,
-      ),
+      markup: card({
+        id: "blocked",
+        title,
+        unit,
+        body: empty(emptyNote(store, "security_rules", site, window.due)),
+      }),
     };
   }
   const estimate = found.buckets.some((b) => b.sampled);
@@ -687,15 +694,19 @@ function blockedCard(store: ReportingStore, site: string, window: Window): Secti
 ${totals.map(
   (
     t,
-  ) => html`<li class="hl-row"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span><span class="hl-num">${formatValueHtml(t.requests, estimate, partial)}</span></li>
+  ) => html`<li class="hl-row"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span>${rowFigure({ cls: "hl-num", value: t.requests, estimate, partial })}</li>
 `,
 )}</ul>
 `;
-  return { estimate, markup: card("blocked", "hl-list", html`${heading}${body}`) };
+  return {
+    estimate,
+    markup: card({ id: "blocked", title, unit, body, endsWithRows: totals.length > 0 }),
+  };
 }
 
 function agentsCard(store: ReportingStore, site: string, window: Window): Section {
-  const heading = html`<h2>Who is asking <span class="hl-unit">most frequent user agents</span></h2>`;
+  const title = "Who is asking";
+  const unit = "most frequent user agents";
   const result = store.breakdown(site, window.from, window.to, {
     edge: "user_agent",
     browser: null,
@@ -706,11 +717,11 @@ function agentsCard(store: ReportingStore, site: string, window: Window): Sectio
   if (days === 0) {
     return {
       estimate: false,
-      markup: card(
-        null,
-        "hl-list",
-        html`${heading}${empty(emptyNote(store, "daily_user_agents", site, window.due))}`,
-      ),
+      markup: card({
+        title,
+        unit,
+        body: empty(emptyNote(store, "daily_user_agents", site, window.due)),
+      }),
     };
   }
   const partial = days < window.due;
@@ -719,13 +730,16 @@ function agentsCard(store: ReportingStore, site: string, window: Window): Sectio
     result.rows.length === 0
       ? empty(NO_AGENTS_NOTE)
       : html`<ul class="hl-rows">
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, formatValueHtml(r.edge ?? 0, estimate, partial), true))}</ul>
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value === "" ? NO_AGENT_NAME : r.value, rowFigure({ cls: "hl-num", value: r.edge ?? 0, estimate, partial }), true))}</ul>
 `;
-  return { estimate, markup: card(null, "hl-list", html`${heading}${body}`) };
+  return {
+    estimate,
+    markup: card({ title, unit, body, endsWithRows: result.rows.length > 0 }),
+  };
 }
 
 function servedCard(store: ReportingStore, range: ResolvedRange, now: Date, site: string): Section {
-  const heading = html`<h2>Data served</h2>`;
+  const title = "Data served";
   const limit = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
   const bytesOf = (from: Date, to: Date): number | null => {
     if (to.getTime() <= from.getTime()) return null;
@@ -736,24 +750,25 @@ function servedCard(store: ReportingStore, range: ResolvedRange, now: Date, site
   if (current === null) {
     return {
       estimate: false,
-      markup: card(
-        "served",
-        "hl-flow hl-tight",
-        html`${heading}${empty(limit.getTime() <= range.start.getTime() ? NOT_DUE_NOTE : NO_DATA_NOTE)}`,
-      ),
+      markup: card({
+        id: "served",
+        title,
+        body: empty(limit.getTime() <= range.start.getTime() ? NOT_DUE_NOTE : NO_DATA_NOTE),
+      }),
     };
   }
   const before = range.previous === null ? null : bytesOf(range.previous.start, range.previous.end);
   const parts = [...(before === null ? [] : [`vs ${formatBytes(before)}`])];
   return {
     estimate: false,
-    markup: card(
-      "served",
-      "hl-flow hl-tight",
-      html`${heading}
+    markup: card({
+      id: "served",
+      title,
+      body: html`<div class="hl-served">
 <span class="hl-figure"><span class="hl-value">${formatBytes(current)}</span>${range.previous === null ? null : renderChange(changeValue(current, before))}</span>
-${parts.length === 0 ? null : html`<span class="hl-muted">${parts.join(" · ")}</span>\n`}`,
-    ),
+${parts.length === 0 ? null : html`<span class="hl-muted">${parts.join(" · ")}</span>\n`}</div>
+`,
+    }),
   };
 }
 
@@ -786,7 +801,8 @@ function watchedCard(
   window: Window,
   configured: readonly WatchedConfig[],
 ): Section {
-  const heading = html`<h2>Watched paths <span class="hl-unit">requests</span></h2>`;
+  const title = "Watched paths";
+  const unit = "requests";
   const own = configured
     .filter((w) => w.site === site)
     .map((w) => ({ ...w, path: truncate(w.path) }));
@@ -796,42 +812,45 @@ function watchedCard(
   if (own.length === 0 && removed.length === 0) {
     return {
       estimate: false,
-      markup: card("watched", "hl-list", html`${heading}${empty(NO_WATCHED_NOTE)}`),
+      markup: card({ id: "watched", title, unit, body: empty(NO_WATCHED_NOTE) }),
     };
   }
   if (stored.length === 0) {
     return {
       estimate: false,
-      markup: card(
-        "watched",
-        "hl-list",
-        html`${heading}${empty(emptyNote(store, WATCHED_DATASET, site, window.due))}`,
-      ),
+      markup: card({
+        id: "watched",
+        title,
+        unit,
+        body: empty(emptyNote(store, WATCHED_DATASET, site, window.due)),
+      }),
     };
   }
   const byPattern = new Map(stored.map((t) => [t.pattern, t]));
   const lines = watchedLines(own, removed, byPattern).map((l) => ({
     // The path as configured, never its label: the reader knows the address, not the name.
     head: l.removed
-      ? html`${l.pattern} <span class="hl-unit">${NO_LONGER_WATCHED}</span>`
+      ? html`${l.pattern} <span class="unit">${NO_LONGER_WATCHED}</span>`
       : html`${l.pattern}`,
     pattern: l.pattern,
   }));
   const body = lines.map((l) => {
     const t = byPattern.get(l.pattern);
-    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span><span class="hl-num">${formatNumber(t?.s2xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s3xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s4xx ?? 0)}</span><span class="hl-num">${formatNumber(t?.s5xx ?? 0)}</span></li>
+    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span>${[t?.s2xx, t?.s3xx, t?.s4xx, t?.s5xx].map((n) => rowFigure({ cls: "hl-num", value: n ?? 0 }))}</li>
 `;
   });
   return {
     estimate: false,
-    markup: card(
-      "watched",
-      "hl-list",
-      html`${heading}<ul class="hl-rows">
-<li class="hl-row hl-wrow hl-cap"><span>Path</span>${WATCHED_HEADS.map(([long, short]) => html`<span><span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span></span>`)}</li>
+    markup: card({
+      id: "watched",
+      title,
+      unit,
+      endsWithRows: true,
+      body: html`<ul class="hl-rows">
+<li class="hl-row hl-wrow hl-cap col-head"><span>Path</span>${WATCHED_HEADS.map(([long, short]) => html`<span><span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span></span>`)}</li>
 ${body}</ul>
 `,
-    ),
+    }),
   };
 }
 

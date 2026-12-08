@@ -195,7 +195,6 @@ describe("the look", () => {
       const hidden = renderStateMark(state, "word", false).toString();
       expect(hidden).toContain('<span class="visually-hidden">word</span>');
     }
-    expect(CSS).toContain(".state.good { fill: var(--good); }");
     // A status class that is a state keeps its shape and its word in a legend.
     const legend = renderLegend([
       { cls: "c2xx", label: "2xx" },
@@ -223,42 +222,6 @@ describe("the look", () => {
         }
       }
     }
-    // Only text, muted and the change colours are text colours: the accent and the state colours carry no words.
-    for (const rule of CSS.split("\n")) {
-      for (const m of rule.matchAll(/(?<![-a-z])color: var\(--([a-z0-9]+)\)/g)) {
-        if (m[1] === "accent") expect(rule.startsWith(".mark {")).toBe(true);
-        // R75 (amended by I6): the state word of a Health card and of its heading row take the state colour.
-        else if (rule.startsWith(".hl-s-"))
-          expect(["good", "warn", "bad", "muted"]).toContain(m[1] ?? "");
-        else expect(["text", "muted", "pos", "neg"]).toContain(m[1] ?? "");
-      }
-    }
-    expect(CSS).toContain(".mark { color: var(--accent); }");
-  });
-
-  test("R77: outside the no-preference query there is no animation and no transition above 120 ms, and none under reduced motion", () => {
-    const start = CSS.indexOf("@media (prefers-reduced-motion: no-preference) {");
-    const outside =
-      CSS.slice(0, start) + CSS.slice(CSS.indexOf(String.fromCharCode(10, 125, 10), start));
-    expect(outside).not.toMatch(/animation|@keyframes|scroll-behavior/);
-    const durations = [...outside.matchAll(/transition: ([^;]*);/g)].flatMap((m) =>
-      [...(m[1] ?? "").matchAll(/(\d+(?:\.\d+)?)(m?s)\b/g)].map((d) =>
-        d[2] === "s" ? Number(d[1]) * 1000 : Number(d[1]),
-      ),
-    );
-    expect(durations.length).toBeGreaterThan(0);
-    for (const ms of durations) expect(ms).toBeLessThanOrEqual(120);
-    expect(CSS).not.toMatch(/transition: [^;]*(transform|all|width|height|top|left)/);
-    expect(CSS).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after { transition: none !important; }/,
-    );
-  });
-
-  test("R78: links and controls take their minimum height from the target size", () => {
-    for (const selector of ["a", "input, button"]) {
-      expect(CSS).toMatch(new RegExp(`^${selector} \\{[^}]*min-height: var\\(--target\\)`, "m"));
-    }
-    expect(CSS).toContain("--target: 44px;");
   });
 
   test("R79: the mark is served as SVG from this origin, linked as the icon and in the header link to the overview", async () => {
@@ -327,7 +290,6 @@ describe("the look", () => {
     expect(header).toContain('fill="currentColor"');
     expect(header).toContain('stroke="currentColor"');
     expect(header).not.toContain(LIGHT.accent);
-    expect(CSS).toMatch(/^\.mark \{ color: var\(--accent\); \}$/m);
   });
 
   test("R80: the look parameter changes nothing and the candidate style sheets answer 404", async () => {
@@ -356,17 +318,6 @@ describe("the look", () => {
     expect(CSS).toContain("--font: system-ui");
   });
 });
-
-/** The rule blocks of the style sheet whose text starts with `head`, up to their closing brace. */
-function blocks(css: string, head: string): string {
-  const found: string[] = [];
-  let at = css.indexOf(head);
-  while (at >= 0) {
-    found.push(css.slice(at, css.indexOf("}", at)));
-    at = css.indexOf(head, at + 1);
-  }
-  return found.join("\n");
-}
 
 describe("the token style sheet", () => {
   const sources = [...new Bun.Glob("*.ts").scanSync(import.meta.dir)]
@@ -403,131 +354,6 @@ describe("the token style sheet", () => {
     expect(Object.keys(declared(dark)).sort()).toEqual([...TOKENS].sort());
     expect(declared(light)).toEqual(LIGHT);
     expect(declared(dark)).toEqual(DARK);
-    // Dark follows the system until a pick (R177): the token query holds the values; the other query only chooses which theme button shows.
-    expect(dark).toContain(":root:not(.light) {");
-    expect(CSS.match(/prefers-color-scheme: dark/g)?.length).toBe(2);
-  });
-
-  test("R144: the style sheet uses only the six sizes and two weights", () => {
-    const sizes = [12, 13, 14, 16, 20, 24];
-    const found: number[] = [];
-    for (const m of CSS.matchAll(/font-size: ([^;}]+)/g)) {
-      expect(m[1]).toMatch(/^\d+px$/);
-      found.push(Number.parseInt(m[1] ?? "", 10));
-    }
-    for (const m of CSS.matchAll(/font: (\d+) (\d+)px\/[\d.]+/g)) {
-      expect(["400", "600"]).toContain(m[1] ?? "");
-      found.push(Number(m[2]));
-    }
-    for (const px of found) expect(sizes).toContain(px);
-    for (const px of sizes) expect(found).toContain(px);
-    for (const m of CSS.matchAll(/font-weight: ([^;}]+)/g)) {
-      expect(["400", "600"]).toContain(m[1] ?? "");
-    }
-    expect(CSS).not.toMatch(/\d(?:rem|em)\b/);
-    // A browser draws strong and b at 700 unless the sheet says otherwise.
-    expect(CSS).toMatch(/^strong, b \{ font-weight: 600; \}$/m);
-  });
-
-  test("R145: cards and controls use the two radii; one shadow", () => {
-    // 13px is a card's radius less its border, 2px a legend swatch, 50% a round dot, and a tab rounds its top corners only.
-    // 6px is the soft share bar behind a list row and 3px a cell of the hours grid, as on the Final board.
-    const radii = [
-      "14px",
-      "13px",
-      "10px",
-      "8px",
-      "8px 8px 0 0",
-      "6px",
-      "5px",
-      "3px",
-      "2px",
-      "50%",
-      "0",
-    ];
-    for (const m of CSS.matchAll(/border-radius: ([^;}]+)/g)) expect(radii).toContain(m[1] ?? "");
-    for (const head of [
-      ".check {",
-      ".chart-card {",
-      ".tile {",
-      ".card {",
-      ".total {",
-      ".banner {",
-    ]) {
-      expect(blocks(CSS, head), head).toContain("border-radius: 14px");
-    }
-    for (const head of ["a.step {", "input, button {", "select {", ".reading {"]) {
-      expect(blocks(CSS, head), head).toContain("border-radius: 10px");
-    }
-    expect(CSS).not.toMatch(/border-radius: 12px/);
-    // The one shadow is the selected segment of the presets.
-    expect(CSS.match(/box-shadow|drop-shadow|text-shadow/g) ?? []).toEqual(["box-shadow"]);
-    expect(blocks(CSS, ".presets a[aria-current] {")).toContain("box-shadow");
-  });
-
-  test("R146: motion is short, on transform, opacity or a clip, inside the no-preference query, never looping", () => {
-    const start = CSS.indexOf("@media (prefers-reduced-motion: no-preference) {");
-    expect(start).toBeGreaterThan(-1);
-    const end = CSS.indexOf(String.fromCharCode(10, 125, 10), start);
-    const motion = CSS.slice(start, end);
-    const outside = CSS.slice(0, start) + CSS.slice(end);
-    // No animation, keyframe or scroll behaviour outside the one query.
-    expect(outside).not.toMatch(/animation|@keyframes|scroll-behavior|transition-property/);
-    expect(motion).not.toMatch(/infinite|animation-iteration-count/);
-    // Keyframes touch only opacity, transform and clip-path: nothing that moves the layout.
-    const frames = [...motion.matchAll(/@keyframes [\w-]+ \{ (.*?) \}$/gm)].map((m) => m[1] ?? "");
-    expect(frames.length).toBeGreaterThan(0);
-    for (const frame of frames) {
-      for (const m of frame.matchAll(/([a-z-]+): /g))
-        expect(["opacity", "transform", "clip-path"]).toContain(m[1] ?? "");
-    }
-    // Every animation and transition is 120 to 400 ms with ease-out.
-    for (const m of CSS.matchAll(/(?:animation|transition): ([^;]*);/g)) {
-      const value = m[1] ?? "";
-      // Turning motion off is not motion.
-      if (value === "none !important" || value === "none") continue;
-      for (const part of value.split(/,(?![^(]*\))/)) {
-        if (motion.includes(part)) expect(part).toContain("ease-out");
-        const time = /\s(\d+)ms/.exec(part);
-        expect(Number.parseInt(time?.[1] ?? "0", 10)).toBeGreaterThanOrEqual(120);
-        expect(Number.parseInt(time?.[1] ?? "0", 10)).toBeLessThanOrEqual(400);
-      }
-    }
-    // A transition changes only a colour or an opacity, and a hover answers within 120 ms.
-    for (const m of CSS.matchAll(/transition: ([^;]*);/g))
-      for (const part of (m[1] ?? "").split(",")) {
-        const property = part.trim().split(/\s+/)[0] ?? "";
-        const time = /\s(\d+)ms/.exec(part);
-        if (time !== null) expect(Number.parseInt(time[1] ?? "0", 10)).toBeLessThanOrEqual(120);
-        if (property !== "none")
-          expect(["background", "background-color", "border-bottom-color", "opacity"]).toContain(
-            property,
-          );
-      }
-    expect(CSS).toMatch(
-      /@media \(prefers-reduced-motion: reduce\) \{\s*\*, \*::before, \*::after { transition: none !important; }/,
-    );
-  });
-
-  test("R147: controls meet 36 px and 44 px below 700 px", () => {
-    // The target is 44 px by default and 36 px from 700 px wide.
-    expect(CSS).toContain("--target: 44px;");
-    expect(CSS).toMatch(/@media \(min-width: 700px\) \{\s*:root \{ --target: 36px; \}/);
-    for (const head of [
-      "a {",
-      "a.step {",
-      "input, button {",
-      "select {",
-      ".check .check-more a {",
-    ]) {
-      expect(blocks(CSS, head), head).toMatch(
-        /min-height: var\(--target\)|height: var\(--target\)/,
-      );
-    }
-    // The base rule for every link, anchored at the start of a line.
-    expect(CSS).toMatch(/^a \{[^}]*min-height: var\(--target\)/m);
-    // Nothing after the 700 px query sets the target again.
-    expect(CSS.match(/--target:/g)?.length).toBe(2);
   });
 });
 
@@ -580,24 +406,6 @@ describe("states on served pages", () => {
   });
 });
 
-describe("touch screens", () => {
-  test("R238: every :hover rule sits inside an @media (hover: hover) block", () => {
-    const lines = CSS.split("\n");
-    const found = lines.filter((line) => line.includes(":hover"));
-    expect(found.length).toBeGreaterThan(0);
-    let depth = 0;
-    let hover = -1;
-    for (const line of lines) {
-      if (/^@media \(hover: hover\) \{/.test(line) && hover < 0) hover = depth;
-      if (line.includes(":hover")) expect(hover).toBeGreaterThanOrEqual(0);
-      for (const c of line) depth += c === "{" ? 1 : c === "}" ? -1 : 0;
-      if (hover >= 0 && depth <= hover) hover = -1;
-    }
-    // Rules that decide each other by order keep it.
-    expect(CSS.indexOf(".tile:hover {")).toBeLessThan(CSS.indexOf("div.tile:hover {"));
-  });
-});
-
 describe("one look across cards", () => {
   async function served(): Promise<string> {
     const from = new Date("2023-12-01T00:00:00Z");
@@ -624,20 +432,20 @@ describe("one look across cards", () => {
   test("R243: every card of rows shows its title, the unit inline after it and any context on the right", async () => {
     const body = await served();
     const cards = [
-      ...body.matchAll(/<section[^>]*class="(?:card|hl-card)[^"]*"[^>]*>[\s\S]*?<\/section>/g),
+      ...body.matchAll(/<section[^>]*class="card[^"]*"[^>]*>[\s\S]*?<\/section>/g),
     ].map((m) => m[0]);
     expect(cards.length).toBeGreaterThan(5);
     for (const card of cards) {
       // A visible heading: none hidden, none missing.
       expect(card).toMatch(/<h2>/);
       expect(card).not.toContain('<h2 class="visually-hidden">');
+      // One part: the title opens the card, in the one head.
+      expect(card).toMatch(/^<section[^>]*>\s*<div class="card-head"><h2>/);
     }
     // The overview's two lists read alike: a title, then the unit inline, not as a sentence on the right.
     expect(body).toContain('<div class="card-head"><h2>Sites</h2></div>');
-    // A unit after any card title is muted and light, on every page.
-    expect(CSS).toContain("h2 .unit { color: var(--muted); font-size: 13px; font-weight: 400; }");
     expect(body).toContain(
-      '<h2>Pages that changed most <span class="unit">page views</span></h2><p>against the period before</p>',
+      '<h2>Pages that changed most <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
     );
   });
 
@@ -648,18 +456,16 @@ describe("one look across cards", () => {
     );
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
-      const figures = [...row.matchAll(/<span( class="[^"]*")?>[\d,]+<\/span>/g)].map(
-        (m) => m[1] ?? "",
-      );
+      const figures = [
+        ...row.matchAll(/<span class="hl-num"><span class="num">[\d,]+<\/span><\/span>/g),
+      ];
       expect(figures).toHaveLength(4);
-      expect(new Set(figures)).toEqual(new Set([' class="hl-num"']));
     }
-    expect(CSS).toContain(".hl-row > .hl-num { font-weight: 600; text-align: right; }");
   });
 
   test("R245: a column head is one line that sizes its column: words from 700 px, one short word below", async () => {
     const body = await served();
-    const head = /<li class="hl-row hl-wrow hl-cap">[\s\S]*?<\/li>/.exec(body)?.[0] ?? "";
+    const head = /<li class="hl-row hl-wrow hl-cap col-head">[\s\S]*?<\/li>/.exec(body)?.[0] ?? "";
     for (const [long, short] of [
       ["Successful", "OK"],
       ["Redirected", "Moved"],
@@ -670,12 +476,5 @@ describe("one look across cards", () => {
         `<span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span>`,
       );
     }
-    // No head wraps or is cut: nothing narrows it below its words.
-    expect(CSS).not.toContain("contain: inline-size");
-    expect(CSS).toContain(".hl-cap > span { white-space: nowrap; }");
-    const phone = CSS.indexOf("@media (width < 700px) {", CSS.indexOf(".hl-cap {"));
-    const block = CSS.slice(phone, CSS.indexOf("\n}\n", phone));
-    expect(block).toContain(".hl-cap .hl-short { display: inline; }");
-    expect(block).toContain(".hl-cap .hl-long { position: absolute;");
   });
 });

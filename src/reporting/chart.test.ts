@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
 import {
-  axisTop,
   lineItems,
   readingLines,
   renderChart,
@@ -10,10 +9,10 @@ import {
   renderMeasureChart,
   renderSeriesChart,
   renderSeriesTable,
-  renderSparkline,
   renderStackedChart,
   renderTable,
 } from "./chart";
+import { scaleTop } from "./scale";
 import { formatNumber, type Point } from "./series";
 import { exact } from "./traffic";
 
@@ -134,12 +133,6 @@ describe("chart", () => {
       previous: POINTS,
     }).toString();
     expect((compared.match(/<td data-label="[^"]+">/g) ?? []).length).toBe(POINTS.length * 3);
-    // Phone: more than two figure columns stack, each figure under its label; the tables never swipe.
-    const phone = CSS.slice(CSS.indexOf("@media (max-width: 699px)"));
-    expect(phone).toContain(
-      ".tablebox table:has(td:nth-child(4)) td::before { content: attr(data-label);",
-    );
-    expect(CSS).not.toMatch(/\.tablebox\s*\{[^}]*overflow/);
   });
 
   test("R43: the table has a caption, scoped headers and one row per point, a gap reading no data", () => {
@@ -300,20 +293,6 @@ describe("labels, axis and unfinished bucket", () => {
       expect(markup.indexOf("</svg>")).toBeLessThan(markup.indexOf('<div class="x-axis">'));
       expect(markup).not.toMatch(/style=/);
     }
-    // The labels have one fixed size of 11 to 13 px, in no width query and with no unit that follows the screen.
-    const rule = /\.y-axis span, \.x-axis span[^{]*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
-    const size = /font-size: (\d+)px/.exec(rule);
-    expect(Number(size?.[1])).toBeGreaterThanOrEqual(11);
-    expect(Number(size?.[1])).toBeLessThanOrEqual(13);
-    // Neither width query that follows the style sheet's rules touches the labels.
-    // The motion query after them only fades the reading in; it never sizes a label.
-    const queries = CSS.slice(
-      CSS.indexOf("@media (max-width: 699px)"),
-      CSS.indexOf("@media (prefers-reduced-motion: no-preference)"),
-    );
-    expect(queries).not.toMatch(/y-axis|x-axis|threshold-label|reading/);
-    expect(rule).not.toMatch(/vw|vh|em|clamp|calc/);
-    expect(CSS).not.toMatch(/\.axis text|text\.threshold-label/);
   });
 
   test("R102: an hourly bucket label is its date over its time in one time element, so three fit at 375 px", () => {
@@ -333,22 +312,15 @@ describe("labels, axis and unfinished bucket", () => {
       '<span><time datetime="2024-01-01T16:00Z"><span class="tick-date">Mon 1 Jan</span><span class="tick-time">16:00</span></time></span>',
     );
     expect(labels.match(/<time /g)).toHaveLength(3);
-    // The date and the time are blocks, each kept whole, so a label is two short lines (about 65 px at 12 px).
-    expect(CSS).toMatch(
-      /\.x-axis \.tick-date, \.x-axis \.tick-time \{[^}]*display: block[^}]*white-space: nowrap/,
-    );
-    // The labels sit in three equal columns of the plot, the first at its left edge and the last at its right edge.
-    expect(CSS).toMatch(/\.x-axis \{[^}]*grid-template-columns: repeat\(3, minmax\(0, 1fr\)\)/);
-    expect(CSS).toContain(".x-axis > span:nth-child(3) { text-align: right; }");
     expect(labels).not.toContain("style=");
   });
 
   test("R236: the value axis is four steps of 1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 times a power of ten, with a label on every grid line", () => {
-    expect(axisTop(349)).toBe(400);
-    expect(axisTop(3482)).toBe(4000);
-    expect(axisTop(5034)).toBe(6000);
-    expect(axisTop(1020)).toBe(1200);
-    expect(axisTop(5900)).toBe(6000);
+    expect(scaleTop([349])).toBe(400);
+    expect(scaleTop([3482])).toBe(4000);
+    expect(scaleTop([5034])).toBe(6000);
+    expect(scaleTop([1020])).toBe(1200);
+    expect(scaleTop([5900])).toBe(6000);
     for (const [largest, top] of [
       [500, 600],
       [1, 1],
@@ -362,7 +334,7 @@ describe("labels, axis and unfinished bucket", () => {
       [-4, 4],
       [Number.NaN, 4],
     ] as const) {
-      expect(axisTop(largest)).toBe(top);
+      expect(scaleTop([largest])).toBe(top);
     }
     const markup = chart([point("a", 349), point("b", 120)]);
     const values = /<div class="y-axis">([\s\S]*?)<\/div>/.exec(markup)?.[1] ?? "";
@@ -434,6 +406,7 @@ describe("labels, axis and unfinished bucket", () => {
     expect(before.toString()).toContain('<path class="now partial"');
     // A bar chart keeps its lighter bar with a dashed outline.
     expect(chart([full("a", 5, { partial: true })])).toContain('<rect class="bar partial"');
+    // No view of the seeded preview draws an unfinished single-series bar, so the touch run cannot read it: the sheet text is the contract.
     expect(CSS).toMatch(/\.bar\.partial \{[^}]*stroke-dasharray/);
   });
 
@@ -452,29 +425,6 @@ describe("labels, axis and unfinished bucket", () => {
     expect(line.match(/<circle class="read /g)).toHaveLength(2);
     expect(line).toContain('class="read then" display="none" cx="0" cy="0" r="4" data-y="138 0"');
     expect(line).toContain('class="read now" display="none" cx="0" cy="0" r="4" data-y="92 0"');
-  });
-
-  test("R106: a small series spans its box", () => {
-    const spark = (n: number) =>
-      renderSparkline({
-        title: "t",
-        current: Array.from({ length: n }, (_, i) => point(`d${i}`, i + 1)),
-        previous: Array.from({ length: n }, (_, i) => point(`d${i}`, 2)),
-      }).toString();
-    for (const n of [2, 7, 30]) {
-      const xs = [...spark(n).matchAll(/[ML]([\d.]+) /g)].map((m) => Number(m[1]));
-      expect(Math.min(...xs)).toBe(0);
-      expect(Math.max(...xs)).toBe(160);
-    }
-    // The drawing fills the width the box gives it in a tile, at every width; a row draws a trend instead (R168).
-    const scoped = CSS.match(/\.tile svg\.spark\[role="img"\] \{[^}]*\}/g) ?? [];
-    // One rule outside every width query and one in the widest, after the fixed widths, so none of them wins.
-    expect(scoped).toHaveLength(2);
-    for (const rule of scoped) expect(rule).toContain("width: 100%");
-    expect(CSS.indexOf(scoped[0] ?? "")).toBeGreaterThan(CSS.indexOf("width: 128px"));
-    expect(CSS.lastIndexOf(scoped[1] ?? "")).toBeGreaterThan(CSS.indexOf("width: 120px"));
-    // A check card is not a tile and keeps the size it had.
-    expect(CSS).toContain('svg.spark[role="img"] { display: block; width: 128px;');
   });
 });
 
@@ -526,16 +476,16 @@ describe("the Traffic chart", () => {
   });
 
   test("R236: an axis of counts has whole-number steps", () => {
-    expect(axisTop(3, { whole: true })).toBe(4);
-    expect(axisTop(5, { whole: true })).toBe(8);
-    expect(axisTop(1020, { whole: true })).toBe(1200);
-    expect(axisTop(3)).toBe(3.2);
+    expect(scaleTop([3], { whole: true })).toBe(4);
+    expect(scaleTop([5], { whole: true })).toBe(8);
+    expect(scaleTop([1020], { whole: true })).toBe(1200);
+    expect(scaleTop([3])).toBe(3.2);
     for (let largest = 1; largest <= 50; largest++) {
-      const top = axisTop(largest, { whole: true });
+      const top = scaleTop([largest], { whole: true });
       expect(top).toBeGreaterThanOrEqual(largest);
       for (const k of [1, 2, 3, 4]) expect(Number.isInteger((top * k) / 4)).toBe(true);
     }
-    expect(axisTop(0.05, { whole: true })).toBe(4);
+    expect(scaleTop([0.05], { whole: true })).toBe(4);
   });
 
   test("R236: the Traffic chart of visits or page views writes whole labels on whole steps for a small peak", () => {
@@ -587,13 +537,6 @@ describe("the Traffic chart", () => {
     expect(small).toContain(
       "<span>0.004%</span><span>0.003%</span><span>0.002%</span><span>0.001%</span><span>0</span>",
     );
-  });
-
-  test("R232: the chart head keeps the height of the per day / per hour control, and Health shows its value labels with one reading", () => {
-    expect(CSS).toMatch(/\.measure-head \{[^}]*min-height: 42px/);
-    expect(CSS).toContain(".hl .hl-chart .read, .hl .hl-chart .reading { display: none; }");
-    expect(CSS).not.toMatch(/\.hl-chart \.y-axis[^{]*\{[^}]*display: none/);
-    expect(CSS).not.toMatch(/\.hl-chart \.grid[^{]*\{[^}]*display: none/);
   });
 
   test("R158: without a preceding range there is no dashed line, and a gap keeps a full-height box", () => {

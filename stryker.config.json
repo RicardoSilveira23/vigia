@@ -1,0 +1,28 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "command",
+  "commandRunner": { "command": "bun test" },
+  "coverageAnalysis": "off",
+  "mutate": [],
+  "reporters": ["clear-text", "html", "json"],
+  "htmlReporter": { "fileName": "reports/mutation/mutation.html" },
+  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
+  "tsconfigFile": "reports/mutation/none.tsconfig.json",
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "timeoutMS": 10000,
+  "ignorePatterns": [
+    "reports",
+    ".claude",
+    "node_modules",
+    "cf-token.txt",
+    "*.token",
+    ".env*",
+    "compose.yaml",
+    "config.json",
+    "data",
+    ".stryker-tmp",
+    "tests/visual"
+  ],
+  "thresholds": { "high": 80, "low": 60, "break": null }
+}
