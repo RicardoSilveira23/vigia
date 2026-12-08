@@ -15,7 +15,6 @@ export { NOT_LISTED };
 export const TOP_LIMIT = 50;
 
 export const UNAVAILABLE_NOTE = "The plan does not provide this view for this site.";
-export const NO_REFERRERS_NOTE = "The figures counted by Cloudflare hold no referrers.";
 export const NO_DATA_NOTE = "No data is stored for this range.";
 
 /** The stored lists the Pages list is built from, and the one that ranks it. */

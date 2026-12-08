@@ -35,6 +35,7 @@ import { daySpan, momentSpan, timeAs, timeDayShort } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { shareWords } from "./health";
+import { type HoursNotCollected, hoursNotCollected } from "./incomplete-hours";
 import { brand, themeButton } from "./layout";
 import { chartResolution, notFoundFigures, offersHour, speedFigures } from "./measures";
 import {
@@ -513,15 +514,23 @@ function zoneSection(
 ${charts}</section>`;
 }
 
-export const INCOMPLETE_NOTE = "Incomplete: some hours in this range were not collected.";
+/** R259: the note when no hour is counted (the incomplete figure rests on days or lists, not hours). */
+export const INCOMPLETE_NOTE = "Incomplete: some data in this range was not collected.";
+
+/** R259: "Incomplete: 5 of 720 hours in this range were not collected." */
+export function incompleteSentence(count: HoursNotCollected): string {
+  if (count.missing === 0) return INCOMPLETE_NOTE;
+  const [n, of] = [formatNumber(count.missing), formatNumber(count.of)];
+  return `Incomplete: ${n} of ${of} hours in this range ${count.missing === 1 ? "was" : "were"} not collected.`;
+}
 
 /**
  * One line for a page where some figure carries the incomplete mark: the icon and what it means;
  * the footer already links the collection status. `markup` is what the page shows besides this note.
  */
-export function incompleteNote(markup: SafeHtml): SafeHtml | null {
+export function incompleteNote(markup: SafeHtml, count: HoursNotCollected): SafeHtml | null {
   if (!markup.toString().includes(`class="${INCOMPLETE_CLASS}"`)) return null;
-  return html`<p class="incomplete-note">${INCOMPLETE_ICON_ONLY} ${INCOMPLETE_NOTE}</p>
+  return html`<p class="incomplete-note">${INCOMPLETE_ICON_ONLY} ${incompleteSentence(count)} <a href="/status">Collection status →</a></p>
 `;
 }
 
@@ -909,6 +918,7 @@ export function renderOverview(
   );
   const incomplete = incompleteNote(
     html`${totals?.markup ?? null}${rows.map((r) => r.markup)}${changes?.markup ?? null}`,
+    hoursNotCollected(store, sites, range, now),
   );
   const trendName = RANGE_LINKS.find((r) => r.range === query.range && query.end === undefined);
   const main = html`<div class="title-row">
@@ -1040,7 +1050,7 @@ function renderMeasure(f: MeasureFigures, href: string, current: boolean, none: 
   });
   return html`<li><a class="measure" href="${href}"${current ? html` aria-current="true"` : null}>
 <span class="m-label">${f.measure.label}</span>
-<span class="m-line"><span class="m-value">${total.number}</span>${marksOf(total.marks)}<span class="m-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span></span>
+<span class="m-line"><span class="m-figure"><span class="m-value">${total.number}</span>${marksOf(total.marks)}</span><span class="m-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span></span>
 ${!none && f.earlier !== null ? html`<span class="m-vs">vs <span class="m-num">${earlier.number}</span>${marksOf(earlier.marks)}</span>\n` : null}</a></li>
 `;
 }

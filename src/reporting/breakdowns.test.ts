@@ -3,11 +3,11 @@ import { DAY_MS } from "../collection/window";
 import {
   countryName,
   NO_DATA_NOTE,
-  NO_REFERRERS_NOTE,
   NOT_LISTED,
   referrerHost,
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
+import { EMPTY_SENTENCES } from "./empty-card";
 import { escapeHtml } from "./escape";
 import { type BreakdownSeed, seedBreakdown, seedTraffic } from "./seed";
 import { formatNumber } from "./series";
@@ -154,7 +154,7 @@ describe("Pages, referrers and countries", () => {
       ["other", total(1), "3%"],
     ]);
     expect(referrers).not.toContain("(none)");
-    expect(referrers).not.toContain(escapeHtml(NO_REFERRERS_NOTE));
+    expect(referrers).not.toContain(EMPTY_SENTENCES["no referrers"]);
   });
 
   test("R33: a site without browser analytics says that the edge data holds no referrers", async () => {
@@ -162,7 +162,7 @@ describe("Pages, referrers and countries", () => {
     const { response, body } = await get();
     expect(response.status).toBe(200);
     const referrers = card(body, "referrers");
-    expect(referrers).toContain(escapeHtml(NO_REFERRERS_NOTE));
+    expect(referrers).toContain(EMPTY_SENTENCES["no referrers"]);
     expect(referrers).not.toContain("<table>");
   });
 
@@ -173,8 +173,8 @@ describe("Pages, referrers and countries", () => {
     });
     const { body } = await get();
     const referrers = card(body, "referrers");
-    expect(referrers).toContain(NO_DATA_NOTE);
-    expect(referrers).not.toContain(escapeHtml(NO_REFERRERS_NOTE));
+    expect(referrers).toContain(EMPTY_SENTENCES["not stored"]);
+    expect(referrers).not.toContain(EMPTY_SENTENCES["no referrers"]);
   });
 
   test("R34: countries list requests and browser page views, other last", async () => {
@@ -223,7 +223,7 @@ describe("Pages, referrers and countries", () => {
     });
     const { response, body } = await get();
     expect(response.status).toBe(200);
-    expect(card(body, "referrers")).toContain(UNAVAILABLE_NOTE);
+    expect(card(body, "referrers")).toContain(EMPTY_SENTENCES["no referrers"]);
     expect(card(body, "countries")).toContain(UNAVAILABLE_NOTE);
     expect(section(body, "pages")).not.toContain(UNAVAILABLE_NOTE);
     expect(pageRows(body)).toEqual([["/a", total(10), "100.0%", NO_EARLIER]]);
@@ -246,10 +246,12 @@ describe("Pages, referrers and countries", () => {
     }
     const { response, body } = await get();
     expect(response.status).toBe(200);
-    for (const part of [section(body, "pages"), card(body, "referrers"), card(body, "countries")]) {
+    for (const part of [section(body, "pages"), card(body, "countries")]) {
       expect(part).toContain(UNAVAILABLE_NOTE);
       expect(part).not.toContain(NO_DATA_NOTE);
     }
+    // R261: a site without browser analytics is told what it needs.
+    expect(card(body, "referrers")).toContain(EMPTY_SENTENCES["no referrers"]);
     expect(section(body, "traffic")).toContain("<table>");
   });
 

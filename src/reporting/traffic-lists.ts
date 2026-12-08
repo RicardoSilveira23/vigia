@@ -3,21 +3,12 @@
 
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
-import {
-  datasetUnavailable,
-  dayWindow,
-  displayValue,
-  NO_DATA_NOTE,
-  NO_REFERRERS_NOTE,
-  PAGES_SPEC,
-  TOP_LIMIT,
-  UNAVAILABLE_NOTE,
-} from "./breakdowns";
+import { dayWindow, displayValue, PAGES_SPEC, TOP_LIMIT } from "./breakdowns";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import { type CsvBlock, round } from "./csv";
 import { dueEnd } from "./due";
-import { emptyNote as datasetNote } from "./errors";
+import { emptyCardNote, emptyCause } from "./empty-card";
 import { html, type SafeHtml } from "./escape";
 import { busiest, busiestText, type Grid, hoursGrid, largestCell, stepOf, WEEKDAYS } from "./hours";
 import { CHEVRON, readListing } from "./pages-list";
@@ -41,7 +32,6 @@ export const SHOWN_ROWS = 6;
 export const HOURS_FROM_DAYS = 7;
 export const HOURS_TO_DAYS = 90;
 const NO_EARLIER = "no earlier data";
-const NO_WHOLE_DAY = "No whole UTC day of this range has ended yet.";
 
 interface Built {
   readonly markup: SafeHtml;
@@ -60,19 +50,6 @@ export function dataStartsOn(
   // At the hour: a range that starts mid-day (24h, 7d) can hold the first stored hour late on its first day.
   const at = Date.parse(first);
   return at > range.start.getTime() && at < range.end.getTime() ? first.slice(0, 10) : null;
-}
-
-/** The wording of an empty card: why no row is listed. */
-function emptyNote(
-  store: ReportingStore,
-  site: string,
-  datasets: readonly string[],
-  due: number,
-  noReferrers: boolean,
-): string {
-  if (due === 0) return NO_WHOLE_DAY;
-  if (datasets.some((d) => datasetUnavailable(store, d, site, true))) return UNAVAILABLE_NOTE;
-  return noReferrers ? NO_REFERRERS_NOTE : NO_DATA_NOTE;
 }
 
 /** The figure that ranks the rows and the days it rests on. */
@@ -134,15 +111,14 @@ function renderPages(
   const unit = plain("pageViews").toLowerCase();
   const shown = result.rows.slice(0, SHOWN_PAGES);
   if (shown.length === 0) {
-    const note = emptyNote(store, site, ["browser_paths", "daily_paths"], window.due, false);
+    const cause = emptyCause(store, site, ["browser_paths", "daily_paths"], window.due, false);
     return {
       estimate: false,
       markup: card({
         id: "top-pages",
         title,
         unit,
-        body: html`<p class="note">${note}</p>
-`,
+        body: emptyCardNote(cause),
       }),
     };
   }
@@ -250,15 +226,14 @@ function renderList(
   if (result.rows.length === 0 && result.other === null) {
     const noReferrers =
       list.id === "referrers" && !store.hasBreakdown(site, list.spec.browser ?? "");
-    const note = emptyNote(store, site, list.datasets, window.due, noReferrers);
+    const cause = emptyCause(store, site, list.datasets, window.due, noReferrers);
     return {
       estimate: false,
       markup: card({
         id: list.id,
         title: list.title,
         unit: plain("pageViews").toLowerCase(),
-        body: html`<p class="note">${note}</p>
-`,
+        body: emptyCardNote(cause),
       }),
     };
   }
@@ -371,16 +346,13 @@ function renderShareCard(
   const result = store.breakdown(site, window.from, window.to, spec.spec);
   const shares = sharesOf(result, spec);
   if (result.edge.complete === 0 || shares.length === 0) {
-    const note = datasetNote(store, spec.dataset, site, window.due);
-    // R42: "not collected" only where a whole day has ended and none is stored.
-    const collected = window.due === 0 || result.edge.complete > 0;
+    const cause = emptyCause(store, site, [spec.dataset], window.due, false);
     return card({
       id: spec.id,
       cls: "share-card",
       title,
       unit,
-      body: html`<p class="note">${collected ? "" : "Not collected. "}${note}</p>
-`,
+      body: emptyCardNote(cause),
     });
   }
   return card({
@@ -429,8 +401,7 @@ function renderHours(
       id: "hours",
       title,
       unit,
-      body: html`<p class="note">${NO_DATA_NOTE}</p>
-`,
+      body: emptyCardNote("not stored"),
     });
   }
   const largest = largestCell(grid);
