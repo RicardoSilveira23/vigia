@@ -66,7 +66,7 @@ describe("row trend", () => {
   });
 
   test("R168: a weekly bar is the average per day of its days, the last the latest seven days", () => {
-    // 365 days at one figure: 53 bars, all as tall as the scale, the last included.
+    // 365 days at one figure: 53 bars, all the same height, the last included.
     const year = all(
       draw(
         Array.from({ length: 365 }, () => 10),
@@ -74,17 +74,25 @@ describe("row trend", () => {
       ),
     );
     expect(year).toHaveLength(53);
-    expect(year.every(([, , h]) => h === TREND_H)).toBe(true);
+    expect(new Set(year.map(([, , h]) => h)).size).toBe(1);
     // A week with two days missing is as tall as a full week at the same figure.
     const values = Array.from({ length: 98 }, () => 10 as number | null);
     values[50] = null;
     values[51] = null;
     const gap = all(draw(values, "week"));
     expect(gap).toHaveLength(14);
-    expect(gap.every(([, , h]) => h === TREND_H)).toBe(true);
+    expect(new Set(gap.map(([, , h]) => h)).size).toBe(1);
     // A week with no figure at all is a gap.
     const none = Array.from({ length: 98 }, (_, i) => (i >= 42 && i < 49 ? null : 10));
     expect(all(draw(none, "week"))).toHaveLength(13);
+  });
+
+  test("R242: a row of small counts sits on a whole-step axis, not stretched to the full height", () => {
+    // A page seen once a day: the axis top is 4, so each bar is a quarter of the box.
+    expect(all(draw([1, 1, 1, 1, 1])).map(([, , h]) => h)).toEqual([5, 5, 5, 5, 5]);
+    expect(all(draw([1, 2, 1])).map(([, , h]) => h)).toEqual([5, 10, 5]);
+    // A busy row keeps its peak near the top (1,020 on an axis of 1,200).
+    expect(Math.max(...all(draw([500, 1020])).map(([, , h]) => h))).toBe(17);
   });
 
   test("R168: the unit is an hour for one day, a week past 90 days, else a day", () => {

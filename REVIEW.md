@@ -24,4 +24,5 @@ here.
 | A dropdown or menu                                                      | It closes on a tap outside it and on Escape.                                                                                                   |
 | A chart's value axis                                                    | With seeded data the top grid line sits near the largest value, not far above it.                                                              |
 | Dashboard markup, styles or the client script                           | `bun run touch` passes.                                                                                                                        |
+| A new card, table or row trend                                          | It reads like its siblings (R243 to R245): visible title, unit inline, figures 14/600, heads on one line; small counts look small (R242).      |
 | `Dockerfile` or the compose example                                     | Settings come from the environment at run time. Nothing secret is built into the image.                                                        |

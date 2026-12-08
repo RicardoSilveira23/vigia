@@ -1,4 +1,5 @@
 // Plain functions: no I/O. R168: a row's trend as bars, two SVG paths (the last bar apart), on the row's own scale from zero.
+import { axisTop } from "./chart";
 import { html, type SafeHtml } from "./escape";
 import type { Point } from "./series";
 
@@ -48,8 +49,8 @@ function barPath(bars: readonly [number, number][], width: number): string {
 }
 
 /**
- * R168, R169: one bar per hour, day or week (see `trendUnit`), 96 by 20 px, on the largest
- * bar of the row. A day with no figure or not listed has no bar. The last bar drawn is in the
+ * R168, R169, R242: one bar per hour, day or week (see `trendUnit`), 96 by 20 px, on the row's
+ * own count axis (`axisTop` with whole steps, so a row of ones stays low instead of filling the box). A day with no figure or not listed has no bar. The last bar drawn is in the
  * accent. The style sheet hides the part below 700 px; the markup is the same at every width.
  */
 export function renderRowTrend(input: {
@@ -58,7 +59,8 @@ export function renderRowTrend(input: {
   readonly unit: TrendUnit;
 }): SafeHtml {
   const values = trendBars(input.points, input.unit);
-  const max = Math.max(0, ...values.map((v) => v ?? 0));
+  const peak = Math.max(0, ...values.map((v) => v ?? 0));
+  const max = peak === 0 ? 0 : axisTop(peak, { whole: true });
   const slot = TREND_W / Math.max(1, values.length);
   const width = slot > 2 ? slot - 1 : slot * 0.8;
   const drawn: [number, number][] = [];

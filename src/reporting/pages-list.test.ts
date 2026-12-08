@@ -106,9 +106,9 @@ describe("the Pages list", () => {
     seed(START, third, [{ value: "/a", perDay: 9 }]);
     seed(third, DUE, [{ value: "/a", perDay: 3 }]);
     const body = await pages();
-    // 28 bars on 96 px: the first three days are the tallest (20 high), the rest a third of it.
-    expect(body).toMatch(/<path class="bars" d="M0\.5 0h2\.43v20h-2\.43z/);
-    expect(body).toContain("v6.67h-2.43z");
+    // 28 bars on 96 px on a count axis of 12 (R242): the first three days 15 high, the rest a third of it.
+    expect(body).toMatch(/<path class="bars" d="M0\.5 5h2\.43v15h-2\.43z/);
+    expect(body).toContain("v5h-2.43z");
   });
 
   test("R165: ten rows are shown, then a control that names how many more there are and opens them without script", async () => {

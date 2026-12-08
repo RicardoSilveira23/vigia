@@ -287,7 +287,7 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 .traffic-lists { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .traffic-lists .card { padding: 12px 16px 8px; }
 .traffic-lists .card-head { flex-wrap: nowrap; padding-bottom: 6px; }
-.traffic-lists .unit { color: var(--muted); font-size: 13px; font-weight: 400; }
+h2 .unit { color: var(--muted); font-size: 13px; font-weight: 400; }
 .traffic-lists .note { margin: 0 0 8px; color: var(--muted); }
 .all-link { position: relative; z-index: 1; display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; gap: 4px; }
 @media (hover: hover) { .all-link:hover { text-decoration: underline; } }
@@ -589,11 +589,13 @@ main:focus { outline: none; }
 .hl-trunc.hl-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-wrow > span:not(:first-child) { text-align: right; white-space: nowrap; }
 .hl-cap > span { white-space: nowrap; }
-/* A header never widens a column: it wraps at its spaces, and a single word too long for its figure column is cut with an ellipsis. */
-.hl-cap > span:not(:first-child) { contain: inline-size; overflow: hidden; text-overflow: ellipsis; white-space: normal; }
 .hl-cap { min-height: 32px; border-top: 0; color: var(--muted); font-size: 12px; letter-spacing: 1px; text-transform: uppercase; }
+/* A column head is one line that sizes its column: in words from 700 px, in one short word below, where the words stay for screen readers. */
+.hl-cap .hl-short { display: none; }
 @media (width < 700px) {
-  .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(56px, auto)); column-gap: 6px; font-size: 13px; }
+  .hl-cap .hl-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .hl-cap .hl-short { display: inline; }
+  .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(40px, auto)); column-gap: 6px; font-size: 13px; }
   .hl-wrow { gap: 6px; }
   .hl-cap { letter-spacing: 0; }
 }

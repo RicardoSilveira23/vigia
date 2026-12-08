@@ -103,7 +103,9 @@ never the only key.
   are 12, 13, 14, 16, 20 and 24 px only, weights 400 and 600 only (R144):
   24/600 a key figure; 20/600 the page title and a card's figure; 16/600 a card title and the
   site name; 14/400 body and rows, 14/600 a row's figure; 13 meta, units, legends and, in 600,
-  a change; 12/400 axis labels and column heads, in capitals.
+  a change; 12/400 axis labels and column heads, in capitals. A column head is one line that sizes
+  its column; below 700 px a head too wide for its figures shows one short plain word, the full
+  words kept for screen readers (R245). Every figure of a table row is 14/600 (R244).
 - Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
   10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
   of a segmented control (R145). A list row runs the card's full width: its divider and its
@@ -126,8 +128,9 @@ never the only key.
 
 Each part is one function in `src/reporting` that returns markup; a page is built from them.
 
-- Card: a box on `card` with a hairline border and a 14 px radius; a titled card has its title at
-  16/600 and, on the right, a 13 px `muted` subtitle (below 700 px the title alone). Rows inside a
+- Card: a box on `card` with a hairline border and a 14 px radius. A card of rows always shows its
+  title at 16/600, its unit inline after it at 13/400 `muted` ("Pages page views"), and any context
+  or link on the right at 13 px `muted`; below 700 px the right side goes (R243). Rows inside a
   card are separated by a `row` hairline; they are not cards themselves.
 - Row: name, then (from 700 px) the row trend, then the figure and the change, right-aligned in
   columns sized to their content; a long name ends in an ellipsis. Hover tints the row with
@@ -154,7 +157,9 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
 - Share bar: a `soft` bar behind a row's name, its length the row's figure against the list's
   largest row; the share of the list total is given as text.
 - Row trend: a bar per whole UTC day (per hour on 24 hours; past 90 days per week back from the
-  last day, as a daily average), 96 by 20 px, two paths, own scale from zero; last bar `accent`,
+  last day, as a daily average), 96 by 20 px, two paths, own scale from zero up to the row's
+  whole-step axis top (the chart rule below), so a row of ones sits low and does not fill the box
+  (R242); last bar `accent`,
   the rest `bar` (R168). A day with no figure or not listed leaves a gap. Below 700 px CSS hides
   it and the row shows only its name, figure and change (R169).
 - Chart card: title, a reading line of fixed height, the chart, a legend of fixed minimum height,
