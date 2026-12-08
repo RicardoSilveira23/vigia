@@ -135,11 +135,11 @@ describe("the pages that changed most", () => {
     });
     expect(rows[1]?.change).toBe("↗ +200%");
     expect(section(body)).toContain(
-      '<h2>Pages that changed most <span class="unit">page views</span></h2><p>against the period before</p>',
+      '<h2>Pages that changed most <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
     );
     // Under the site rows.
-    expect(body.indexOf('<section id="sites" class="card">')).toBeLessThan(
-      body.indexOf('<section id="path-changes" class="card">'),
+    expect(body.indexOf('<section id="sites" class="card rows-end">')).toBeLessThan(
+      body.indexOf('<section id="path-changes"'),
     );
   });
 
@@ -202,7 +202,7 @@ describe("the pages that changed most", () => {
     expect(all).toContain("no preceding range");
     expect(changeRows(all)).toEqual([]);
     // The card's subtitle and the one line.
-    expect(all.match(/<p>/g)).toHaveLength(2);
+    expect(all.match(/<p[ >]/g)).toHaveLength(2);
     expect(all).not.toContain("<li>");
     // A site with no stored path list: the section says so, and the overview still renders.
     fx.close();
@@ -211,7 +211,7 @@ describe("the pages that changed most", () => {
     expect(none.response.status).toBe(200);
     const line = section(none.body);
     expect(line).toContain("no path data");
-    expect(line.match(/<p>/g)).toHaveLength(2);
+    expect(line.match(/<p[ >]/g)).toHaveLength(2);
     expect(line).not.toContain("<li>");
   });
 
@@ -395,7 +395,7 @@ describe("the days that are compared", () => {
     expect(await pagesChange("/a", `/site/${SITE}`)).toBe("no earlier data");
     const part = section((await overview()).body);
     expect(changeRows(part)).toEqual([]);
-    expect(part.match(/<p>/g)).toHaveLength(2);
+    expect(part.match(/<p[ >]/g)).toHaveLength(2);
   });
 
   test("R165: a path the ranking list holds only before the range is no row of the Pages list, and is down 100% on the overview", async () => {

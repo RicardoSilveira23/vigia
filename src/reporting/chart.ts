@@ -958,7 +958,7 @@ export function renderChartCard(input: {
           notes: input.explain.notes ?? [],
           scan: `${input.chart}${input.table}`,
         });
-  return html`<div class="chart-card">
+  return html`<div class="card chart-card">
 ${input.heading ?? null}<p class="chart-readout" aria-live="polite">${input.readout}</p>
 ${input.chart}
 ${input.legend ?? null}<details>

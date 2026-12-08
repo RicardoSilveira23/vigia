@@ -156,7 +156,7 @@ describe("overview figures", () => {
     }
     // The totals come before the site rows.
     expect(body.indexOf('<section id="totals">')).toBeLessThan(
-      body.indexOf('<section id="sites" class="card">'),
+      body.indexOf('<section id="sites" class="card rows-end">'),
     );
     // The totals carry no explanation block and no preceding figure.
     expect(section(body, "totals")).not.toContain("<dt>");
@@ -1231,7 +1231,7 @@ describe("traffic tab chart", () => {
     const day = (await get("/site/example.com?range=30d")).body;
     const hour = (await get("/site/example.com?range=7d&grain=hour")).body;
     expect(day).not.toContain("per-hour");
-    expect(hour).toContain('<div class="chart-card measure-card per-hour">');
+    expect(hour).toContain('<div class="card chart-card measure-card per-hour">');
   });
 
   test("R157: loading speed and the not-found share are read from the stored days and drawn per day", async () => {

@@ -450,14 +450,7 @@ describe("the token style sheet", () => {
       "0",
     ];
     for (const m of CSS.matchAll(/border-radius: ([^;}]+)/g)) expect(radii).toContain(m[1] ?? "");
-    for (const head of [
-      ".check {",
-      ".chart-card {",
-      ".tile {",
-      ".card {",
-      ".total {",
-      ".banner {",
-    ]) {
+    for (const head of [".card, .tile {", ".banner {"]) {
       expect(blocks(CSS, head), head).toContain("border-radius: var(--radius-card)");
     }
     for (const head of ["a.step {", "input, button {", "select {", ".reading {"]) {
@@ -630,22 +623,24 @@ describe("one look across cards", () => {
   test("R243: every card of rows shows its title, the unit inline after it and any context on the right", async () => {
     const body = await served();
     const cards = [
-      ...body.matchAll(/<section[^>]*class="(?:card|hl-card)[^"]*"[^>]*>[\s\S]*?<\/section>/g),
+      ...body.matchAll(/<section[^>]*class="card[^"]*"[^>]*>[\s\S]*?<\/section>/g),
     ].map((m) => m[0]);
     expect(cards.length).toBeGreaterThan(5);
     for (const card of cards) {
       // A visible heading: none hidden, none missing.
       expect(card).toMatch(/<h2>/);
       expect(card).not.toContain('<h2 class="visually-hidden">');
+      // One part: the title opens the card, in the one head.
+      expect(card).toMatch(/^<section[^>]*>\s*<div class="card-head"><h2>/);
     }
     // The overview's two lists read alike: a title, then the unit inline, not as a sentence on the right.
     expect(body).toContain('<div class="card-head"><h2>Sites</h2></div>');
     // A unit after any card title is muted and light, on every page.
     expect(CSS).toContain(
-      "h2 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }",
+      ".unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }",
     );
     expect(body).toContain(
-      '<h2>Pages that changed most <span class="unit">page views</span></h2><p>against the period before</p>',
+      '<h2>Pages that changed most <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
     );
   });
 
@@ -663,13 +658,13 @@ describe("one look across cards", () => {
       expect(new Set(figures)).toEqual(new Set([' class="hl-num"']));
     }
     expect(CSS).toContain(
-      ".hl-row > .hl-num { font-weight: var(--weight-strong); text-align: right; }",
+      ":is(.site-row, .change-row, .top-row, .page-row, .hl-row) :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-strong); text-align: right; }",
     );
   });
 
   test("R245: a column head is one line that sizes its column: words from 700 px, one short word below", async () => {
     const body = await served();
-    const head = /<li class="hl-row hl-wrow hl-cap">[\s\S]*?<\/li>/.exec(body)?.[0] ?? "";
+    const head = /<li class="hl-row hl-wrow hl-cap col-head">[\s\S]*?<\/li>/.exec(body)?.[0] ?? "";
     for (const [long, short] of [
       ["Successful", "OK"],
       ["Redirected", "Moved"],
@@ -683,7 +678,10 @@ describe("one look across cards", () => {
     // No head wraps or is cut: nothing narrows it below its words.
     expect(CSS).not.toContain("contain: inline-size");
     expect(CSS).toContain(".hl-cap > span { white-space: nowrap; }");
-    const phone = CSS.indexOf("@media (width < 700px) {", CSS.indexOf(".hl-cap {"));
+    const phone = CSS.indexOf(
+      "@media (width < 700px) {",
+      CSS.indexOf(".hl-cap .hl-short { display: none; }"),
+    );
     const block = CSS.slice(phone, CSS.indexOf("\n}\n", phone));
     expect(block).toContain(".hl-cap .hl-short { display: inline; }");
     expect(block).toContain(".hl-cap .hl-long { position: absolute;");

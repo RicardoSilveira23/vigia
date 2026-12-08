@@ -3,6 +3,7 @@ import { isPlanRefusal } from "../collection/limits";
 import { RUN_INTERVAL_MS } from "../collection/scheduler";
 import { DAY_MS } from "../collection/window";
 import { datasetUnavailable } from "./breakdowns";
+import { card } from "./card";
 import { formatTime, formatWeekday, timeAs, timeDay, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { brand, renderPage, themeButton } from "./layout";
@@ -419,7 +420,7 @@ function foldView(reading: Reading): SafeHtml | null {
     reading.problems.length === 0
       ? `${n} ${n === 1 ? "kind" : "kinds"} of data, all up to date, no gaps`
       : `${n} of ${n + reading.problems.length} kinds of data up to date`;
-  return html`<section class="card">
+  return html`<section class="card rows-only">
 <details>
 <summary class="more-row">${renderStateMark("good", html`<b>${title}</b>`)}<span class="more">Show each${CHEVRON}</span></summary>
 <ul class="rows kinds">
@@ -450,9 +451,10 @@ function failuresView(model: StatusModel): SafeHtml | null {
     if (row.retriedAt === null) return html`Not retried yet`;
     return html`Retried ${sameDay(row.retriedAt, row.at) ? timeAs(row.retriedAt, formatTime(row.retriedAt).replace(" UTC", "")) : withDay(row.retriedAt)}`;
   };
-  return html`<section class="card tight">
-<h2>Recent failures</h2>
-<ul class="rows failures">
+  return card({
+    title: "Recent failures",
+    endsWithRows: true,
+    body: html`<ul class="rows failures">
 ${model.failures.map(
   (row) =>
     html`<li><span>${withDay(row.at)}</span><span>${datasetsIn(row)}: ${truncateReason(row.reason ?? "no reason recorded")}</span><span class="retried">${retried(row)}</span></li>\n`,
@@ -461,8 +463,8 @@ ${model.failures.map(
     ? html`<li><span class="quiet">and ${model.moreFailures} earlier in the last ${RUN_WINDOW_DAYS} days</span></li>\n`
     : null
 }</ul>
-</section>
-`;
+`,
+  });
 }
 
 /** R47, R129, R130, R140: the state, the facts, what is wrong, and the rest folded; times in UTC with the ISO form in `datetime`. */

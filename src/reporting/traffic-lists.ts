@@ -13,6 +13,7 @@ import {
   TOP_LIMIT,
   UNAVAILABLE_NOTE,
 } from "./breakdowns";
+import { card } from "./card";
 import { renderChange } from "./change-mark";
 import { type CsvBlock, round } from "./csv";
 import { dueEnd } from "./due";
@@ -79,11 +80,6 @@ function emptyNote(
   return noReferrers ? NO_REFERRERS_NOTE : NO_DATA_NOTE;
 }
 
-function head(title: string, unit: string, link: SafeHtml | null): SafeHtml {
-  return html`<div class="card-head"><h2>${title} <span class="unit">${unit}</span></h2>${link}</div>
-`;
-}
-
 /** The figure that ranks the rows and the days it rests on. */
 function ranking(result: BreakdownResult, spec: BreakdownSpec) {
   const hasEdge = result.edge.complete > 0;
@@ -146,9 +142,13 @@ function renderPages(
     const note = emptyNote(store, site, ["browser_paths", "daily_paths"], window.due, false);
     return {
       estimate: false,
-      markup: html`<section id="top-pages" class="card">
-${head(title, unit, null)}<p class="note">${note}</p>
-</section>`,
+      markup: card({
+        id: "top-pages",
+        title,
+        unit,
+        body: html`<p class="note">${note}</p>
+`,
+      }),
     };
   }
   const { byEdge, days, figureOf } = ranking(result, PAGES_SPEC);
@@ -202,8 +202,14 @@ ${head(title, unit, null)}<p class="note">${note}</p>
   const link = html`<a class="all-link" href="${tabHref(sitePath(site), { ...query, page: undefined }, "pages")}">All ${count}<span class="all-long"> ${count === "1" ? "page" : "pages"}</span> →</a>`;
   return {
     estimate,
-    markup: html`<section id="top-pages" class="card">
-${head(title, unit, link)}${rows}</section>`,
+    markup: card({
+      id: "top-pages",
+      title,
+      unit,
+      aside: link,
+      body: html`${rows}`,
+      endsWithRows: true,
+    }),
   };
 }
 
@@ -252,9 +258,13 @@ function renderList(
     const note = emptyNote(store, site, list.datasets, window.due, noReferrers);
     return {
       estimate: false,
-      markup: html`<section id="${list.id}" class="card">
-${head(list.title, plain("pageViews").toLowerCase(), null)}<p class="note">${note}</p>
-</section>`,
+      markup: card({
+        id: list.id,
+        title: list.title,
+        unit: plain("pageViews").toLowerCase(),
+        body: html`<p class="note">${note}</p>
+`,
+      }),
     };
   }
   const { byEdge, days, figureOf } = ranking(result, list.spec);
@@ -295,18 +305,24 @@ ${head(list.title, plain("pageViews").toLowerCase(), null)}<p class="note">${not
   const toggle = `more-${list.id}`;
   return {
     estimate: days.sampled,
-    markup: html`<section id="${list.id}" class="card list-card">
-${head(list.title, unit, null)}${
-  rest > 0
-    ? html`<input type="checkbox" id="${toggle}" class="more-toggle visually-hidden">
+    markup: card({
+      id: list.id,
+      cls: "list-card",
+      title: list.title,
+      unit,
+      endsWithRows: rest > 0,
+      body: html`${
+        rest > 0
+          ? html`<input type="checkbox" id="${toggle}" class="more-toggle visually-hidden">
 `
-    : null
-}${rows}${
-  rest > 0
-    ? html`<label class="more-row" for="${toggle}"><span class="when-closed">Show ${String(rest)} more</span><span class="when-open">Show fewer</span>${CHEVRON}</label>
+          : null
+      }${rows}${
+        rest > 0
+          ? html`<label class="more-row" for="${toggle}"><span class="when-closed">Show ${String(rest)} more</span><span class="when-open">Show fewer</span>${CHEVRON}</label>
 `
-    : null
-}</section>`,
+          : null
+      }`,
+    }),
   };
 }
 
@@ -339,9 +355,9 @@ const SHARE_CARDS: readonly {
 ];
 
 /** R163: the parts of a share card as the bar shows them: the largest named, the rest as Other, no 0%. */
-function sharesOf(result: BreakdownResult, card: (typeof SHARE_CARDS)[number]) {
+function sharesOf(result: BreakdownResult, spec: (typeof SHARE_CARDS)[number]) {
   return toShares([
-    ...result.rows.map((r) => ({ label: card.label(r.value), n: r.edge ?? 0 })),
+    ...result.rows.map((r) => ({ label: spec.label(r.value), n: r.edge ?? 0 })),
     ...(result.other === null ? [] : [{ label: "Other", n: result.other.edge ?? 0 }]),
   ]);
 }
@@ -350,25 +366,34 @@ function sharesOf(result: BreakdownResult, card: (typeof SHARE_CARDS)[number]) {
 function renderShareCard(
   store: ReportingStore,
   site: string,
-  card: (typeof SHARE_CARDS)[number],
+  spec: (typeof SHARE_CARDS)[number],
   range: ResolvedRange,
   now: Date,
 ): SafeHtml {
-  const title = statusWord(card.dataset);
+  const title = statusWord(spec.dataset);
   const unit = plain("pageViews").toLowerCase();
   const window = dayWindow(range, now);
-  const result = store.breakdown(site, window.from, window.to, card.spec);
-  const shares = sharesOf(result, card);
+  const result = store.breakdown(site, window.from, window.to, spec.spec);
+  const shares = sharesOf(result, spec);
   if (result.edge.complete === 0 || shares.length === 0) {
-    const note = datasetNote(store, card.dataset, site, window.due);
+    const note = datasetNote(store, spec.dataset, site, window.due);
     // R42: "not collected" only where a whole day has ended and none is stored.
     const collected = window.due === 0 || result.edge.complete > 0;
-    return html`<section id="${card.id}" class="card share-card">
-${head(title, unit, null)}<p class="note">${collected ? "" : "Not collected. "}${note}</p>
-</section>`;
+    return card({
+      id: spec.id,
+      cls: "share-card",
+      title,
+      unit,
+      body: html`<p class="note">${collected ? "" : "Not collected. "}${note}</p>
+`,
+    });
   }
-  return html`<section id="${card.id}" class="card share-card">
-${head(title, unit, null)}<div class="share-bar" aria-hidden="true">${shares.map((p, i) => html`<div class="fg${String(p.pct)} sh${String(i + 1)}"></div>`)}</div>
+  return card({
+    id: spec.id,
+    cls: "share-card",
+    title,
+    unit,
+    body: html`<div class="share-bar" aria-hidden="true">${shares.map((p, i) => html`<div class="fg${String(p.pct)} sh${String(i + 1)}"></div>`)}</div>
 <ul class="share-legend">
 ${shares.map(
   (
@@ -377,7 +402,8 @@ ${shares.map(
   ) => html`<li><span class="sw sh${String(i + 1)}"></span>${p.label} <strong>${String(p.pct)}%</strong></li>
 `,
 )}</ul>
-</section>`;
+`,
+  });
 }
 
 /** R119: the visually hidden table of the figures behind the grid. */
@@ -397,28 +423,38 @@ function renderHours(
   range: ResolvedRange,
   now: Date,
 ): SafeHtml {
-  const title = html`<h2>When visitors come <span class="unit">visits, UTC</span></h2>`;
+  const title = "When visitors come";
+  const unit = "visits, UTC";
   const end = new Date(Math.min(range.end.getTime(), dueEnd(now, "hour").getTime()));
   const rows = end > range.start ? store.hourlySeries(site, range.start, end, 13) : [];
   const grid = hoursGrid(rows);
   const found = busiest(grid);
   if (found === null) {
-    return html`<section id="hours" class="card">
-<div class="card-head">${title}</div><p class="note">${NO_DATA_NOTE}</p>
-</section>`;
+    return card({
+      id: "hours",
+      title,
+      unit,
+      body: html`<p class="note">${NO_DATA_NOTE}</p>
+`,
+    });
   }
   const largest = largestCell(grid);
   const cells = grid.flatMap((day) =>
     day.map((v) => html`<div class="hc s${String(stepOf(v, largest) + 1)}"></div>`),
   );
-  return html`<section id="hours" class="card hours">
-<div class="card-head">${title}<p class="busiest">Busiest: <strong>${busiestText(found)}</strong></p></div>
-<div class="hours-body" aria-hidden="true">
+  return card({
+    id: "hours",
+    cls: "hours",
+    title,
+    unit,
+    aside: html`Busiest: <strong>${busiestText(found)}</strong>`,
+    body: html`<div class="hours-body" aria-hidden="true">
 <div class="hours-days">${WEEKDAYS.map((d) => html`<span>${d}</span>`)}</div>
 <div class="hours-grid">${cells}</div>
 </div>
 <div class="hours-axis" aria-hidden="true"><span class="axis-wide">00:00</span><span class="axis-wide">12:00</span><span class="axis-wide">23:00</span><span class="axis-phone">Mon 00:00</span><span class="axis-phone">Sun 23:00</span></div>
-${hoursTable(grid)}</section>`;
+${hoursTable(grid)}`,
+  });
 }
 
 /** R161, R162, R164: the lists under the Traffic chart. */

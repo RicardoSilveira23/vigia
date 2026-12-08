@@ -25,6 +25,9 @@ export function markShapes(paint: string): string {
 export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Vigia</title>${markShapes(LIGHT.accent)}</svg>
 `;
 
+/** The lists whose rows are subgrid lines of their card: one row rule for all of them. */
+const ROWS = ".site-row, .change-row, .top-row, .page-row, .hl-row";
+
 const SANS = `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 
 /**
@@ -75,7 +78,7 @@ ${declarations(DARK, "  ")}
 }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
 body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--bg); color: var(--text); font: var(--weight-regular) var(--text-body)/1.5 var(--font); font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
 a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; transition: background-color 120ms ease-out; }
 @media (hover: hover) { a:hover { text-decoration-color: var(--text); } }
@@ -188,8 +191,8 @@ nav[aria-label="Tabs"] { display: flex; gap: var(--sp-2); }
 nav[aria-label="Tabs"] a { justify-content: center; gap: var(--sp-6); padding: 0 var(--sp-12); border-bottom: 2px solid transparent; border-radius: var(--radius-inner) var(--radius-inner) 0 0; color: var(--muted); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { nav[aria-label="Tabs"] a:hover { background: var(--hover); } }
 nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); color: var(--text); font-weight: var(--weight-strong); }
-.checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-8); margin: var(--sp-8) 0 0; padding: 0; list-style: none; }
-.check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: var(--sp-4) var(--sp-12); padding: var(--sp-12) var(--sp-16); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); margin: var(--sp-8) 0 0; padding: 0; list-style: none; }
+.check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: var(--sp-4) var(--sp-12); }
 .check h3 { grid-area: 1 / 1; margin: 0; }
 section .check p { max-width: none; margin: 0; }
 .check .check-state { grid-area: 1 / 2; display: flex; align-items: center; gap: var(--sp-8); color: var(--text); }
@@ -199,14 +202,13 @@ section .check p { max-width: none; margin: 0; }
 .check .check-more a { min-height: var(--target); }
 
 main > section { margin-top: var(--sp-32); }
+/* Every stack of cards is one --card-gap apart, on every page. */
+main > .card, #zone > .card { margin-top: var(--card-gap); }
 main > section > h2:has(a) { margin-bottom: var(--sp-4); }
 h2 a { color: inherit; text-decoration: none; }
 @media (hover: hover) { h2 a:hover { text-decoration: underline; } }
 h3 { margin: var(--sp-16) 0 var(--sp-4); }
 section p { max-width: 704px; margin: var(--sp-4) 0 var(--sp-8); color: var(--muted); font-size: var(--text-meta); }
-section section { margin-top: var(--sp-16); padding: var(--sp-16); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
-section section h2 { margin-bottom: var(--sp-4); font-size: var(--text-title); }
-section section section { margin-top: var(--sp-24); padding: 0; border: 0; }
 dl { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; margin: 0; font-size: var(--text-meta); }
 dt { margin-top: var(--sp-12); color: var(--muted); }
 dd { margin: 0; }
@@ -232,9 +234,17 @@ th, td { overflow-wrap: normal; word-break: keep-all; }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: var(--radius-mark); }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: var(--radius-mark); }
 .dot.k-partial { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dashed var(--accent); border-radius: var(--radius-mark); }
-.card { --pad: var(--sp-16); padding: var(--sp-12) var(--pad); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
-.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-8); padding-bottom: var(--sp-8); }
-section .card-head p { margin: 0; color: var(--muted); font-size: var(--text-meta); }
+/* One card, styled by this one rule: every box on every page takes it (the part is card.ts). A card whose list ends it reaches the bottom edge, and the card clips the last row to its corners. */
+.card, .tile { padding: var(--card-pad-y) var(--card-pad-x); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.card.rows-end { padding-bottom: 0; overflow: clip; }
+.card.rows-only { padding-block: 0; overflow: clip; }
+.card .note { margin: 0; color: var(--muted); }
+/* The head of a card: title 16/600, its unit inline, context or a link at the right; one height whether or not there is an aside. */
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-8); min-height: 28px; padding-bottom: var(--sp-8); }
+.card-head h2 { min-width: 0; }
+.unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
+section .card-head .aside { margin: 0; color: var(--muted); font-size: var(--text-meta); line-height: 1.25; text-align: right; }
+.card-head .aside:has(.all-link) { display: flex; align-self: center; }
 .looks { margin: 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: var(--sp-8); }
 .banner { display: flex; align-items: flex-start; gap: var(--sp-10); width: 100%; min-height: var(--target); padding: var(--sp-12) var(--sp-16); background: var(--warnbg); border: 1px solid var(--warnline); border-radius: var(--radius-card); text-decoration: none; }
@@ -258,16 +268,21 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 /* R170, R171: a count is never broken; the figure columns below are auto tracks with a floor, so a long number widens its column and the name column, which can shrink, takes the loss. */
 .c-visits, .c-views, .c-change, .c-share, .t-figure, .m-value, .big, .hl-num { white-space: nowrap; }
 /* R154: visits and page views summed over all sites; two small cards on a phone, a line beside the title from 700 px. */
-.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-10); width: 100%; margin: 0; padding: 0; list-style: none; }
-.total { display: flex; flex-direction: column; gap: var(--sp-2); padding: var(--sp-12) var(--sp-16); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); width: 100%; margin: 0; padding: 0; list-style: none; }
+.total { display: flex; flex-direction: column; gap: var(--sp-2); }
 .t-line { display: flex; flex-direction: column; align-items: flex-start; }
 .totals .t-figure { font-size: var(--text-figure); font-weight: var(--weight-strong); line-height: 1.25; }
 /* R155: one site, one row of its card: state shape, name, trend, visits, change. */
-.site-row, .change-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: var(--sp-12); width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
-@media (hover: hover) { a.site-row:hover, a.change-row:hover { background: var(--hover); } }
+/* One row: a subgrid line of its list, at least 44 px, a row divider above it; it runs the card's full width and its text keeps the card's padding. A figure is 14/600 and right-aligned. */
+${ROWS} { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: var(--sp-12); }
+${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
+:is(${ROWS}) :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-strong); text-align: right; }
+/* One column-head row: 12/400 capitals in muted, one height; the rows under it carry the divider. */
+.col-head { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: 0.72px; text-transform: uppercase; }
+.col-head :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-regular); }
+@media (hover: hover) { a.site-row:hover, a.change-row:hover, a.top-row:hover, a.page-row:hover { background: var(--hover); } }
 .site-row .c-name { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.site-row .c-visits, .change-row .c-views { font-weight: var(--weight-strong); text-align: right; }
 .c-change { text-align: right; }
 .site-row .c-series, .change-row .c-series { display: none; }
 .prev { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); white-space: nowrap; }
@@ -276,7 +291,7 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 .chg-pos { color: var(--pos); }
 .chg-neg { color: var(--neg); }
 .chg-flat, .chg-word { color: var(--muted); }
-.change-row { padding: var(--sp-6) 0; }
+.change-row { padding-block: var(--sp-6); }
 .change-row .c-path { display: contents; }
 .change-row .c-path .trunc { grid-area: path; }
 .change-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); text-overflow: ellipsis; white-space: nowrap; }
@@ -290,18 +305,12 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 .row-trend .bars { fill: var(--bar); }
 .row-trend .last { fill: var(--accent); }
 /* R161, R162, R164: the lists under the Traffic chart, on the Final board. */
-.traffic-lists { display: flex; flex-direction: column; gap: var(--card-gap); margin-top: var(--sp-16); }
-.traffic-lists .card { padding: var(--sp-12) var(--sp-16) var(--sp-8); }
-.traffic-lists .card-head { flex-wrap: nowrap; padding-bottom: var(--sp-6); }
-h2 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
-.traffic-lists .note { margin: 0 0 var(--sp-8); color: var(--muted); }
-.all-link { position: relative; z-index: 1; display: inline-flex; align-items: center; min-height: 44px; margin-block: calc(-1 * var(--sp-12)); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; gap: var(--sp-4); }
+.traffic-lists { display: flex; flex-direction: column; gap: var(--card-gap); margin-top: var(--card-gap); }
+.all-link { position: relative; align-self: center; z-index: 1; display: inline-flex; align-items: center; min-height: 44px; margin-block: calc(-1 * var(--sp-12)); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; gap: var(--sp-4); }
 @media (hover: hover) { .all-link:hover { text-decoration: underline; } }
 .all-long { display: none; }
-.top-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: var(--sp-12); min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
-@media (hover: hover) { a.top-row:hover { background: var(--hover); } }
 .top-row .c-series { display: none; }
-.top-row .c-views, .share-row .c-views { font-weight: var(--weight-strong); text-align: right; }
+.share-row .c-views { font-weight: var(--weight-strong); text-align: right; }
 .card:has(> .top-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: var(--sp-12); }
 .card:has(> .share-row) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(36px, auto); column-gap: var(--sp-8); }
 .card:has(> .top-row) > :not(.top-row), .card:has(> .share-row) > :not(.share-row) { grid-column: 1 / -1; }
@@ -309,7 +318,7 @@ h2 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--
 .list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: stretch; gap: var(--card-gap); }
 .list-pair > .card, .share-pair > .card, .hl-pair > * { align-content: start; }
 .list-card { position: relative; }
-.share-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: var(--sp-8); min-height: 40px; }
+.share-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: var(--sp-8); min-height: 44px; }
 .share-name { position: relative; display: block; min-width: 0; }
 .share-name i { position: absolute; top: var(--sp-4); bottom: var(--sp-4); left: 0; background: var(--soft); border-radius: var(--radius-inner); }
 .share-name .trunc { position: relative; display: block; padding: var(--sp-6) var(--sp-8); }
@@ -317,8 +326,8 @@ h2 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--
 /* R162: the rows past the sixth open in place, in the same rows, under one "Show N more" row. */
 .share-row.share-rest { display: none; }
 .more-toggle:checked ~ .share-row.share-rest { display: grid; }
-.hours .card-head { flex-wrap: wrap; }
-.hours .card-head p.busiest { flex: 1 1 100%; margin: 0; color: var(--text); font-size: var(--text-body); }
+/* The busiest stretch is a sentence of the card, not context: it keeps its place on a phone, under the title. */
+section .card-head .aside.busiest { flex: 1 1 100%; color: var(--text); font-size: var(--text-body); line-height: 1.5; text-align: left; }
 .hours-body { display: block; }
 .hours-days { display: none; }
 .hours-grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: var(--sp-2); margin-top: var(--sp-8); }
@@ -330,8 +339,7 @@ h2 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--
 .hc.s5 { background: var(--hours5); }
 .hours-axis { display: flex; justify-content: space-between; padding: var(--sp-8) 0; color: var(--muted); font-size: var(--text-axis); }
 .axis-wide { display: none; }
-.traffic-lists .card.share-card { display: flex; flex-direction: column; gap: var(--sp-10); padding-bottom: var(--sp-12); }
-.traffic-lists .share-card .card-head { padding-bottom: 0; }
+.share-card .share-bar { margin-bottom: var(--sp-10); }
 .share-bar { display: flex; gap: var(--sp-2); height: 10px; overflow: hidden; border-radius: var(--radius-inner); }
 .share-bar > div { flex-basis: 0; min-width: 0; }
 .share-legend { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-14); margin: 0; padding: 0; color: var(--text); font-size: var(--text-meta); list-style: none; }
@@ -345,11 +353,9 @@ h2 .unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--
 ${Array.from({ length: 100 }, (_, i) => `.fg${i + 1} { flex-grow: ${i + 1}; }`).join("\n")}
 ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join("\n")}
 @media (min-width: 700px) {
-  .traffic-lists .card.share-card { gap: var(--sp-12); padding-bottom: var(--sp-16); }
+  .share-card .share-bar { margin-bottom: var(--sp-12); }
   .share-legend { gap: var(--sp-6) var(--sp-16); }
   .sw { width: 10px; height: 10px; border-radius: var(--radius-mark); }
-  .traffic-lists .card { --pad: var(--card-pad-x); padding: var(--card-pad-y) var(--card-pad-x) var(--sp-8); }
-  .traffic-lists .card-head { padding-bottom: var(--sp-8); }
   .all-long { display: inline; }
   .all-link { font-size: var(--text-body); }
   .card:has(> .top-row) { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
@@ -357,7 +363,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .card:has(> .share-row) { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(40px, auto); column-gap: var(--sp-12); }
   .share-row { gap: var(--sp-12); }
   .share-name .trunc { padding: var(--sp-6) var(--sp-10); }
-  .hours .card-head p.busiest { flex: 0 1 auto; }
+  section .card-head .aside.busiest { flex: 0 1 auto; text-align: right; }
   .hours-body { display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--sp-8); align-items: center; }
   .hours-days { display: grid; grid-template-rows: repeat(7, 1fr); gap: var(--sp-4); height: 150px; color: var(--muted); font-size: var(--text-axis); }
   .hours-grid { grid-template-rows: repeat(7, 1fr); gap: var(--sp-4); height: 150px; margin-top: 0; }
@@ -435,9 +441,9 @@ ${READ_RULES}
 .bar.seg.estimate.partial { stroke-dasharray: 4 2 1 2; }
 
 /* R65, R72, R76: four tiles of one size; picking one changes only the underline of the picked tile. */
-.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-8); margin: var(--sp-8) 0 0; padding: 0; list-style: none; }
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); margin: var(--sp-8) 0 0; padding: 0; list-style: none; }
 .tiles li { display: grid; }
-.tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: var(--sp-4); min-height: 176px; padding: var(--sp-12) var(--sp-12) var(--sp-10); background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: var(--radius-card); text-decoration: none; }
+.tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: var(--sp-4); min-height: 176px; border-bottom: 2px solid var(--line); text-decoration: none; }
 @media (hover: hover) { .tile:hover { background: var(--hover); } }
 div.tile { min-height: 0; grid-template-rows: none; }
 @media (hover: hover) { div.tile:hover { background: var(--card); } }
@@ -456,7 +462,7 @@ div.tile { min-height: 0; grid-template-rows: none; }
 .chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
 .measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
 .measures li { display: grid; }
-a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-14) var(--sp-20) calc(var(--sp-14) - 3px); /* allow: the 3px bottom border is part of the 14 px */ background: var(--card); border-bottom: 3px solid transparent; text-decoration: none; transition: background-color 120ms ease-out; }
+a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-14) var(--card-pad-x) calc(var(--sp-14) - 3px); /* allow: the 3px bottom border is part of the 14 px */ background: var(--card); border-bottom: 3px solid transparent; text-decoration: none; transition: background-color 120ms ease-out; }
 a.measure[aria-current="true"] { border-bottom-color: var(--accent); }
 /* A measure not picked is told by its figure in muted, a colour that keeps 4.5:1, never by opacity; the picked one is in text with the accent bar under it. */
 a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
@@ -468,7 +474,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .m-value { font-size: var(--text-key); font-weight: var(--weight-strong); letter-spacing: -0.24px; }
 .m-change { font-size: var(--text-meta); font-weight: var(--weight-strong); white-space: nowrap; }
 .m-vs { color: var(--muted); font-size: var(--text-axis); }
-.measure-body { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--sp-20) var(--sp-16); }
+.measure-body { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--card-pad-x) var(--card-pad-y); }
 /* R159: the head keeps the height of Per day / Per hour (36 px links in 3 px of padding) where they are absent, so the chart does not move. */
 .measure-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); min-height: 42px; }
 .measure-card .chart-readout { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-16); min-width: 0; height: auto; margin: 0; overflow: visible; line-height: 1.5; white-space: normal; }
@@ -500,7 +506,6 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
   .measure-card .x-axis { display: flex; justify-content: space-between; }
   .measure-card .x-axis > span:nth-child(2) { display: none; }
 }
-.chart-card { margin-top: var(--sp-12); padding: var(--sp-16); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .chart-card h3 { margin: 0; }
 /* R83, R105: the readout line is the peak as served and keeps its own height; the reading of a bucket is beside the bucket. */
 section .chart-readout { max-width: none; height: 20px; margin: var(--sp-4) 0 var(--sp-8); overflow: hidden; line-height: 20px; text-overflow: ellipsis; white-space: nowrap; }
@@ -547,27 +552,17 @@ main:focus { outline: none; }
 .hl-title h1 { font-size: var(--text-figure); }
 .hl-muted { color: var(--muted); font-size: var(--text-meta); }
 .hl-small { font-size: var(--text-axis); }
-.hl-unit { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); }
 .hl-bold { font-weight: var(--weight-strong); }
-.hl-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--sp-12); }
-.hl .hl-check { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); min-height: 0; padding: var(--sp-14) var(--sp-16); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.hl-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--card-gap); }
+.hl .hl-check { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); min-height: 0; }
 .hl .hl-check.hl-warn { border-color: var(--warnline); }
 .hl .hl-check.hl-bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
 .hl-check .hl-state { font-size: var(--text-meta); }
 .hl-name { font-weight: var(--weight-strong); }
 .hl-value { font-size: var(--text-figure); font-weight: var(--weight-strong); }
 .hl-figure { display: flex; align-items: baseline; gap: var(--sp-8); }
-.hl .hl-card { display: block; padding: var(--sp-16) var(--sp-20); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
-.hl .hl-card h2 { padding-bottom: var(--sp-8); }
-.hl .hl-flow { display: flex; flex-direction: column; gap: var(--sp-10); }
-.hl .hl-flow h2 { padding-bottom: 0; }
-.hl .hl-tight { gap: var(--sp-4); }
-.hl .hl-tight h2 { padding-bottom: var(--sp-4); }
-.hl .hl-list { padding-bottom: var(--sp-4); }
-.hl .hl-note { padding-bottom: var(--sp-12); color: var(--muted); font-size: var(--text-meta); }
-.hl-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--sp-8); }
-.hl .hl-chart { margin: 0; padding: 0; background: none; border: 0; }
-.hl .hl-chart .chart-readout { height: auto; margin: 0; overflow: visible; color: var(--text); font-size: var(--text-body); line-height: 1.45; white-space: normal; }
+.hl .hl-served { display: flex; flex-direction: column; gap: var(--sp-4); }
+.hl .hl-chart .chart-readout { height: auto; margin: 0; overflow: visible; color: var(--text); font-size: var(--text-body); line-height: 1.25; text-align: left; white-space: normal; }
 .hl .hl-chart .read, .hl .hl-chart .reading { display: none; }
 .hl .hl-chart .plot > svg { width: 100%; height: 200px; }
 .hl .hl-chart .axis line { stroke: var(--line2); vector-effect: non-scaling-stroke; }
@@ -587,15 +582,12 @@ main:focus { outline: none; }
 .hl-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .hl-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, auto); column-gap: var(--sp-12); }
 .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(88px, auto)); }
-.hl-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: var(--sp-12); min-height: 44px; border-top: 1px solid var(--row); }
-.hl-row > .hl-num { font-weight: var(--weight-strong); text-align: right; }
 .hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--text-meta); }
 /* A user agent is one line across the card, cut at its end with the whole text as its tooltip; a phone wraps it. */
 .hl-trunc.hl-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-wrow > span:not(:first-child) { text-align: right; white-space: nowrap; }
 .hl-cap > span { white-space: nowrap; }
-.hl-cap { min-height: 32px; border-top: 0; color: var(--muted); font-size: var(--text-axis); letter-spacing: 1px; text-transform: uppercase; }
 /* A column head is one line that sizes its column: in words from 700 px, in one short word below, where the words stay for screen readers. */
 .hl-cap .hl-short { display: none; }
 @media (width < 700px) {
@@ -603,7 +595,6 @@ main:focus { outline: none; }
   .hl-cap .hl-short { display: inline; }
   .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(40px, auto)); column-gap: var(--sp-6); font-size: var(--text-meta); }
   .hl-wrow { gap: var(--sp-6); }
-  .hl-cap { letter-spacing: 0; }
 }
 @media (max-width: 699px) {
   .hl-trunc.hl-mono { white-space: normal; overflow-wrap: anywhere; }
@@ -630,12 +621,10 @@ main:focus { outline: none; }
   .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: var(--sp-14); }
   .site-header + main > p.dates { display: none; }
   .site-header + main { padding-top: calc(var(--sp-14) + var(--target) + var(--sp-12)); }
-  .site-head + li > .site-row { border-top: 0; }
-  #sites.card { padding-top: var(--sp-4); padding-bottom: var(--sp-4); }
   .changes { grid-template-columns: minmax(0, 1fr) auto; }
-  .change-row { grid-template-areas: "path views" "site delta"; gap: var(--sp-2) var(--sp-12); padding: var(--sp-8) 0; }
-  .card-head p, .against { display: none; }
-  .hours .card-head p.busiest { display: block; }
+  .change-row { grid-template-areas: "path views" "site delta"; gap: var(--sp-2) var(--sp-12); padding-block: var(--sp-8); }
+  /* R243: the right side of a head is context and goes; the All link, the busiest stretch and a chart's readout stay. */
+  .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)), .against { display: none; }
   body > footer { flex-direction: column; gap: var(--sp-6); }
   body > footer a { min-height: 32px; }
   body > footer .last { display: none; }
@@ -685,15 +674,13 @@ main:focus { outline: none; }
   .look-title::after { content: ""; }
   .look-site::after { content: ": "; }
   .look-title { margin-right: 0; }
-  #sites.card { --pad: var(--card-pad-x); padding: var(--sp-8) var(--card-pad-x) var(--sp-4); }
-  #path-changes.card { --pad: var(--card-pad-x); padding: var(--card-pad-y) var(--card-pad-x) var(--sp-4); }
   .sites, .changes { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
-  .sites > .site-head { display: grid; align-items: center; gap: var(--sp-12); min-height: 36px; color: var(--muted); font-size: var(--text-axis); letter-spacing: 0.72px; text-transform: uppercase; }
+  .sites > .site-head { display: grid; align-items: center; gap: var(--sp-12); }
   .site-row .c-series, .change-row .c-series { display: block; }
-  .change-row { grid-template-areas: none; gap: var(--sp-12); padding: var(--sp-6) 0; }
+  .change-row { grid-template-areas: none; gap: var(--sp-12); padding-block: var(--sp-6); }
   .change-row .c-path { display: flex; flex-direction: column; min-width: 0; }
   .change-row .c-path .trunc, .change-row .c-site, .change-row .c-views, .change-row .c-change { grid-area: auto; }
-  .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-12); }
+  .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-header { padding-top: var(--sp-8); }
   /* A header without the range control (status, error pages) keeps the overview's height: the control, 42 px, with its padding and line. */
   .overview-header { min-height: 59px; padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
@@ -702,7 +689,7 @@ main:focus { outline: none; }
 @media (min-width: 1000px) {
   svg.spark[role="img"] { width: 120px; }
   .tile svg.spark[role="img"] { width: 100%; }
-  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--sp-12); }
+  .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .chart-card .legend { min-height: 24px; }
 }
 /* R165: the Pages tab: a ranked list of links on a six-column grid; the trend and the share are left out below 700 px (R169). */
@@ -721,26 +708,21 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .field input { width: 180px; min-width: 0; min-height: 0; padding: 0; background: transparent; border: 0; border-radius: 0; outline: 0; }
 .field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .segmented { display: flex; }
-.card.pages { padding: var(--sp-8) var(--sp-16) var(--sp-4); }
 .card.pages { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: var(--sp-12); }
 .page-row > .c-rank, .page-cap > :first-child { display: none; }
 .card.pages > :not(.page-cap):not(.page-rows) { grid-column: 1 / -1; }
 .page-rows { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
 .page-rows > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .page-rows > li[hidden], .sites > li[hidden], .changes > li[hidden] { display: none; }
-.page-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: var(--sp-12); width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
-@media (hover: hover) { a.page-row:hover { background: var(--hover); } }
 .page-row .c-series, .page-row .c-share { display: none; }
 .page-row .c-rank { color: var(--muted); font-size: var(--text-meta); }
-.page-rows .c-views { font-weight: var(--weight-strong); text-align: right; }
 .page-row .c-share { color: var(--muted); font-size: var(--text-meta); text-align: right; }
 .marks { display: block; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); white-space: nowrap; }
 .page-cap > span { white-space: nowrap; }
-.page-cap { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); letter-spacing: 0.72px; text-transform: uppercase; }
 .page-cap .c-views, .page-cap .c-share, .page-cap .c-change { text-align: right; }
 .page-rest { display: none; }
 .more-toggle:checked ~ .page-rest { display: grid; }
-.more-row { display: flex; align-items: center; width: 100%; min-height: 44px; border-top: 1px solid var(--row); color: var(--muted); cursor: pointer; }
+.more-row { display: flex; color: var(--muted); cursor: pointer; }
 @media (hover: hover) { .more-row:hover { background: var(--hover); } }
 .more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent); outline-offset: -2px; }
 .more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
@@ -748,9 +730,6 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .chev { flex: none; margin-left: var(--sp-8); fill: none; stroke: currentColor; stroke-width: 1.5px; stroke-linecap: round; stroke-linejoin: round; }
 .more-toggle:checked ~ .more-row .chev { rotate: 180deg; }
 .pages.filtering .more-row { display: none; }
-/* A row runs the card's full width, its divider and hover edge to edge; its text keeps the card's padding, and the card clips the last row to its rounded corners. */
-.site-row, .change-row, .top-row, .page-row, .more-row { width: auto; margin-inline: calc(-1 * var(--pad, var(--sp-16))); padding-inline: var(--pad, var(--sp-16)); }
-.card:has(.site-row, .change-row, .top-row, .page-row, .more-row) { overflow: clip; }
 a.site-row:focus-visible, a.change-row:focus-visible, a.top-row:focus-visible, a.page-row:focus-visible { outline-offset: -2px; }
 .no-match { margin: 0; padding: var(--sp-12) 0; border-top: 1px solid var(--row); color: var(--muted); }
 .no-match[hidden] { display: none; }
@@ -763,7 +742,7 @@ h2.page-name { overflow-wrap: anywhere; }
 .figure-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-8); }
 .big { font-size: var(--text-key); font-weight: var(--weight-strong); }
 .small { font-size: var(--text-axis); }
-.path-card { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-16) var(--sp-20); }
+.path-card { display: flex; flex-direction: column; gap: var(--sp-10); }
 .path-readout { display: flex; flex-wrap: wrap; gap: 0 var(--sp-16); min-height: 22px; margin: 0; }
 .path-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4) var(--sp-8); padding-top: var(--sp-8); }
 .day-plot { border-bottom: 1px solid var(--line2); grid-column: 2; grid-row: 1; }
@@ -790,18 +769,16 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 }
 @media (min-width: 700px) {
   .page-row > .c-rank, .page-cap > :first-child { display: block; }
-  .card.pages { --pad: var(--card-pad-x); padding: var(--sp-8) var(--card-pad-x) var(--sp-4); }
   .card.pages { grid-template-columns: 28px minmax(0, 1fr) 96px minmax(80px, auto) minmax(52px, auto) minmax(64px, auto); }
   .page-row .c-series, .page-row .c-share { display: block; }
 }
 /* The collection status page: one column of cards in the board's column, each fact and row on the same grid as the board. */
 .status-header .where { color: var(--muted); }
-.status { display: flex; flex-direction: column; gap: var(--sp-16); }
+.status { display: flex; flex-direction: column; gap: var(--card-gap); }
 .status-lead { display: flex; flex-direction: column; gap: var(--sp-2); }
 .status-lead h1 { display: flex; align-items: center; gap: var(--sp-10); }
 .status-lead h1 .state { width: 12px; height: 12px; }
 .status-lead p, .status .meta { margin: 0; color: var(--muted); }
-.status .card { --pad: var(--sp-20); padding: var(--sp-16) var(--sp-20); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-card); }
 .status .notice-body { flex: 1 1 0; min-width: 0; }
 /* Below 700 px the facts sit two by two, as the overview's figures do. */
 @media (max-width: 699px) { .status dl.facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -815,7 +792,6 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 .status .facts dd { margin: 0; }
 .status .facts .big { font-size: var(--text-figure); font-weight: var(--weight-strong); }
 .status .facts .note { color: var(--muted); }
-.status .card:has(> details) { padding-block: 0; }
 /* The title may wrap on a phone: the row keeps its padding, the dot and "Show each" keep to the first line. */
 .status summary { align-items: flex-start; gap: var(--sp-10); padding-block: var(--sp-12); list-style: none; border-top: 0; color: var(--text); }
 .status summary > .state { margin-top: var(--sp-6); }
@@ -823,11 +799,8 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 .status summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .status summary .more { display: inline-flex; flex: none; align-items: center; margin-left: auto; color: var(--muted); white-space: nowrap; }
 .status details[open] > summary .chev { rotate: 180deg; }
-.status .card h2 { padding-bottom: var(--sp-8); }
-.status .card.tight { padding-bottom: var(--sp-4); }
 .status .rows { margin: 0; padding: 0; list-style: none; }
-.status details .rows { padding-bottom: var(--sp-4); }
-.status .rows li { display: grid; align-items: center; gap: var(--sp-4) var(--sp-12); min-height: 44px; padding: var(--sp-8) 0; border-top: 1px solid var(--row); }
+.status .rows li { display: grid; gap: var(--sp-4) var(--sp-12); padding-block: var(--sp-8); }
 .status .rows .quiet { color: var(--muted); }
 .status .kinds li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "grain last"; }
 .status .kinds .name { grid-area: name; }
@@ -847,12 +820,12 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   @keyframes grow-y { from { transform: scaleY(0); } }
   @keyframes grow-x { from { transform: scaleX(0); } }
   @keyframes draw { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px); } }
-  .card, .tile, .total, .chart-card, .hl-card, .hl-check { animation: rise 200ms ease-out backwards; }
+  .card, .tile { animation: rise 200ms ease-out backwards; }
   /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
-  html.swapped :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check, .row-trend .bars, .row-trend .last, .share-bar > div, .share-name i) { animation: none; }
-  :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check):nth-child(2) { animation-delay: 30ms; }
-  :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check):nth-child(3) { animation-delay: 60ms; }
-  :is(.card, .tile, .total, .chart-card, .hl-card, .hl-check):nth-child(n+4) { animation-delay: 90ms; }
+  html.swapped :is(.card, .tile, .row-trend .bars, .row-trend .last, .share-bar > div, .share-name i) { animation: none; }
+  :is(.card, .tile):nth-child(2) { animation-delay: 30ms; }
+  :is(.card, .tile):nth-child(3) { animation-delay: 60ms; }
+  :is(.card, .tile):nth-child(n+4) { animation-delay: 90ms; }
   .measure-chart path.now, .line-chart path.now { animation: draw 400ms ease-out backwards; }
   .measure-chart path.soft, .line-chart path.area { animation: fade 400ms ease-out backwards; }
   .bar, rect.pv-bar, .row-trend .bars, .row-trend .last { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
@@ -865,8 +838,6 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
-/* R155: a list that ends its card reaches the bottom edge, so the last row's hover fills the clipped corner. */
-:is(#sites, #path-changes).card, #top-pages.card:has(> .top-row:last-child), .card.pages, .card.list-card:has(> .more-row:last-child) { padding-bottom: 0; }
 `;
 
 /**

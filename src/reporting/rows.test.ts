@@ -15,24 +15,22 @@ function rule(selector: string): string {
 
 describe("rows and layout", () => {
   test("R155: a row runs the card's full width, its text on the card's padding, clipped to the card's corners", () => {
-    const shared = rule(".site-row, .change-row, .top-row, .page-row, .more-row");
-    expect(shared).toContain("margin-inline: calc(-1 * var(--pad, var(--sp-16)))");
-    expect(shared).toContain("padding-inline: var(--pad, var(--sp-16))");
-    expect(rule(".card")).toContain("--pad: var(--sp-16); padding: var(--sp-12) var(--pad)");
-    expect(rule(".card:has(.site-row, .change-row, .top-row, .page-row, .more-row)")).toContain(
-      "overflow: clip",
+    const shared = rule(
+      ".site-row, .change-row, .top-row, .page-row, .hl-row, .more-row, .status .rows li",
     );
-    // Every card that widens its padding widens --pad with it, so rows still meet both edges.
-    let widened = 0;
-    for (const line of CSS.split(String.fromCharCode(10))) {
-      const wide = /\.card[^{]*\{[^}]*padding: var\(--[\w-]+\) var\((--sp-20|--card-pad-x)\)/.exec(
-        line,
-      );
-      if (wide === null) continue;
-      widened += 1;
-      expect(line).toContain(`--pad: var(${wide[1]})`);
-    }
-    expect(widened).toBeGreaterThan(0);
+    expect(shared).toContain("min-height: 44px");
+    expect(shared).toContain("margin-inline: calc(-1 * var(--card-pad-x))");
+    expect(shared).toContain("padding-inline: var(--card-pad-x)");
+    expect(shared).toContain("border-top: 1px solid var(--row)");
+    expect(rule(".card, .tile")).toContain("padding: var(--card-pad-y) var(--card-pad-x)");
+    // A list that ends its card meets the bottom edge, and the card clips the last row to its corners.
+    expect(rule(".card.rows-end")).toContain("padding-bottom: 0; overflow: clip");
+    expect(rule(".card.rows-only")).toContain("padding-block: 0; overflow: clip");
+    // One rule gives a card its padding: no other rule sets it (a rule for a part inside a card is not a card's).
+    const setters = CSS.split(String.fromCharCode(10))
+      .filter((line) => /^[^@{]*\.card(?![-\w])[^{]*\{[^}]*\bpadding/.test(line.trim()))
+      .map((line) => line.trim().split(" {")[0]);
+    expect(setters).toEqual([".card, .tile", ".card.rows-end", ".card.rows-only"]);
   });
 
   test("R155: every control that lights up on hover is rounded, the tabs on their top corners", () => {
@@ -44,7 +42,9 @@ describe("rows and layout", () => {
   });
 
   test("R147: the Show more row and the phone range button meet their target heights", () => {
-    expect(rule(".more-row")).toContain("min-height: 44px");
+    expect(
+      rule(".site-row, .change-row, .top-row, .page-row, .hl-row, .more-row, .status .rows li"),
+    ).toContain("min-height: 44px");
     expect(rule(".range-menu summary")).toContain("min-height: var(--target)");
   });
 
@@ -76,7 +76,7 @@ describe("rows and layout", () => {
   });
 
   test("R155: a two-line row keeps 6 px above and below, so its lines do not touch the dividers", () => {
-    expect(rule(".change-row")).toContain("padding: var(--sp-6) 0");
+    expect(rule(".change-row")).toContain("padding-block: var(--sp-6)");
   });
 
   test("R121: the path view sits close under the dates and its title starts on the first line of the figures", () => {

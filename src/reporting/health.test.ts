@@ -41,9 +41,9 @@ const section = (body: string, id: string): string =>
   new RegExp(`<section id="${id}"[\\s\\S]*?</section>`).exec(body)?.[0] ?? "";
 
 const list = (body: string, title: string): string =>
-  new RegExp(`<section class="hl-card hl-list">\\s*<h2>${title}[\\s\\S]*?</section>`).exec(
-    body,
-  )?.[0] ?? "";
+  new RegExp(
+    `<section class="card[^"]*">\\s*<div class="card-head"><h2>${title}[\\s\\S]*?</section>`,
+  ).exec(body)?.[0] ?? "";
 
 const rowTexts = (markup: string): string[] =>
   [...markup.matchAll(/<li class="hl-row[^"]*">([\s\S]*?)<\/li>/g)].map((m) =>
@@ -66,7 +66,7 @@ describe("the served Health tab", () => {
       expect(errors).toContain(label);
     }
     expect(errors).toMatch(
-      /<p class="chart-readout"[^>]*><time datetime="2024-01-13">[^<]*<\/time>: [\d,]+ requests/,
+      /<p class="aside chart-readout"[^>]*><time datetime="2024-01-13">[^<]*<\/time>: [\d,]+ requests/,
     );
     // The ticks: the first, middle and last day, without the weekday.
     const ticks = /<div class="x-axis">([\s\S]*?)<\/div>/.exec(errors)?.[1] ?? "";

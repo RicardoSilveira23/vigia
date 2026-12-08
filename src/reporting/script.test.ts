@@ -63,7 +63,7 @@ async function body(extra = ""): Promise<string> {
 
 const cards = (markup: string): string[] =>
   markup.match(
-    /<div class="chart-card">[\s\S]*?<\/details>\n(?:<p class="note">[\s\S]*?<\/p>\n)*\n?<\/div>|<div class="chart-card measure-card(?: per-hour)?">[\s\S]*?<\/table>\n<\/div>\n<\/div>\n<\/div>\n<\/div>/g,
+    /<div class="card chart-card">[\s\S]*?<\/details>\n(?:<p class="note">[\s\S]*?<\/p>\n)*\n?<\/div>|<div class="card chart-card measure-card(?: per-hour)?">[\s\S]*?<\/table>\n<\/div>\n<\/div>\n<\/div>\n<\/div>/g,
   ) ?? [];
 const count = (markup: string, pattern: RegExp): number => markup.match(pattern)?.length ?? 0;
 
@@ -214,7 +214,7 @@ describe("the readout, the filter and the range script", () => {
   test("R86 (amended by R165): a list of more than 10 pages has its rest in a disclosure the filter opens, and a shorter one has none", async () => {
     seedAll(FILTER_ROWS + 1);
     const long = await body();
-    expect(count(long, /<div class="card pages" data-pages>/g)).toBe(1);
+    expect(count(long, /<div class="card pages rows-end" data-pages>/g)).toBe(1);
     expect(count(long, /<input type="checkbox" id="more-pages"/g)).toBe(1);
     // The script makes the field, opens the disclosure while text is typed and puts it back when the text is cleared.
     expect(SCRIPT).toContain('document.querySelectorAll("[data-pages]")');

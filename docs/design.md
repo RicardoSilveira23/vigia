@@ -106,7 +106,7 @@ never the only key.
   a change; 12/400 axis labels and column heads, in capitals. A column head is one line that sizes
   its column; below 700 px a head too wide for its figures shows one short plain word, the full
   words kept for screen readers (R245). Every figure of a table row is 14/600 (R244).
-- Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px, 16 px between cards. Controls:
+- Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px (16 by 16 below 700 px), 16 px between cards (Parts, Card). Controls:
   10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
   of a segmented control (R145). A list row runs the card's full width: its divider and its
   `hover` ground meet both edges, its text keeps the card's padding, and a list that ends its card
@@ -122,6 +122,7 @@ never the only key.
 - `bun run check` rejects a raw size in type, spacing or radius outside those tokens (R247).
   Border and outline widths up to 3 px, box and chart dimensions and media query breakpoints are
   exempt.
+- The page keeps its scrollbar gutter (`scrollbar-gutter: stable`), so the column is the same width on a short page, the status page included, as on a long one.
 - Motion is short and only on arrival or a state change (R146): a hover is a background change
   within 120 ms; an entrance (cards, bars, sparklines, share bars, a chart line, an opened
   disclosure) is 120 to 400 ms, ease-out, on transform, opacity or a clip, and never on a
@@ -135,11 +136,25 @@ never the only key.
 
 Each part is one function in `src/reporting` that returns markup; a page is built from them.
 
-- Card: a box on `card` with a hairline border and a 14 px radius. A card of rows always shows its
-  title at 16/600, its unit inline after it at 13/400 `muted` ("Pages page views"), and any context
-  or link on the right at 13 px `muted`; below 700 px the right side goes (R243). Rows inside a
-  card are separated by a `row` hairline; they are not cards themselves.
-- Row: name, then (from 700 px) the row trend, then the figure and the change, right-aligned in
+- Card: one part, `card({ id, cls, title, unit, aside, body, endsWithRows })` in `card.ts`, and one
+  rule, `.card`: a box on `card` with a 1 px `line` border, the card radius and the padding
+  `--card-pad-y` by `--card-pad-x` (16 by 20 px, 16 by 16 below 700 px); stacked cards are
+  `--card-gap` apart on every page, the overview's sections and the Health check cards included.
+  Every card with a title is built by the function and opens with `cardHead(title, unit, aside)`,
+  one `card-head` on every page: the title at 16/600, its unit inline after it at 13/400 `muted`
+  ("Pages page views"), any context or link on the right at 13 px `muted`, 28 px tall with or
+  without an aside, so the title sits 17 px under the card's top edge in every card. Below 700 px
+  the right side goes (R243), except the All link, the busiest stretch and a chart's reading. A card
+  whose list ends it passes `endsWithRows` and takes `rows-end`: no bottom padding, the card clips
+  the last row to its corners. A card with no title (the check cards, the totals below 700 px, the Traffic
+  measure card, the Pages list, a path's chart) keeps its own markup and takes the `card` class;
+  no other rule sets a card's padding. Rows inside a card are separated by a `row` hairline; they
+  are not cards themselves.
+- Column head: one row for a table's head, on every page (`col-head`): 12/400 capitals in `muted`,
+  36 px tall, no divider of its own; the row under it carries the hairline.
+- Row: one rule for every list: at least 44 px tall, a `row` hairline above it, running the card's
+  full width with its text on the card's padding. Name, then (from 700 px) the row trend, then
+  the figure (14/600) and the change, right-aligned in
   columns sized to their content; a long name ends in an ellipsis. Hover tints the row with
   `hover`; figures keep their colour. A row that leads somewhere is one link.
 - Change: an arrow (↗, ↘ or →), a sign and a whole percentage, 13/600 (R148). Under 2%, on the

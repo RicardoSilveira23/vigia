@@ -130,7 +130,7 @@ test("R153: a Warning check shows one banner on Traffic and the overview; all Go
   const body = await overview("/", [A, B, "c.example.com"]);
   const section = looks(body);
   expect(body.indexOf('id="banners"')).toBeLessThan(
-    body.indexOf('<section id="sites" class="card">'),
+    body.indexOf('<section id="sites" class="card rows-end">'),
   );
   // One banner per site with a problem, bad first, each naming its worst check and its share in words.
   const entries = [

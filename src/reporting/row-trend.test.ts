@@ -124,7 +124,7 @@ describe("row trend width", () => {
     expect(block).not.toContain(".c-status");
     expect(block).not.toMatch(/.state[^{]*{ display: none/);
     expect(CSS.slice(0, CSS.indexOf("@media (max-width: 699px) {"))).toContain(
-      ".site-row, .change-row { display: grid; grid-template-columns: subgrid;",
+      ".site-row, .change-row, .top-row, .page-row, .hl-row { display: grid; grid-template-columns: subgrid;",
     );
     // From 700 px the base rule shows it.
     expect(CSS.slice(0, CSS.indexOf("@media (max-width: 699px) {"))).not.toContain(

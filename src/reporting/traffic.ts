@@ -1,8 +1,10 @@
 // The Traffic views: the overview and a site's Traffic section (R29 to R31, R39 to R41, R43).
+
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import { renderBanner } from "./banner";
 import { dayWindow, PAGES_SPEC } from "./breakdowns";
+import { card } from "./card";
 import { renderChange } from "./change-mark";
 import {
   NO_RANGE_DATA,
@@ -750,13 +752,21 @@ function renderPathChanges(
   now: Date,
   query: OkQuery,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const heading = html`<div class="card-head"><h2>${plain("largestChanges")} <span class="unit">page views</span></h2><p>against the period before</p></div>
-`;
+  const changesCard = (body: SafeHtml, endsWithRows: boolean) =>
+    card({
+      id: "path-changes",
+      title: plain("largestChanges"),
+      unit: "page views",
+      aside: "against the period before",
+      body,
+      endsWithRows,
+    });
   const line = (text: string) => ({
-    markup: html`<section id="path-changes" class="card">
-${heading}<p>${text}</p>
-</section>
+    markup: changesCard(
+      html`<p class="note">${text}</p>
 `,
+      false,
+    ),
     estimate: false,
   });
   if (range.previous === null) return line(NO_PRECEDING_LINE);
@@ -797,11 +807,12 @@ ${inner}</div></li>
   });
   return {
     estimate: shown.some((e) => estimateOf(e.comparison)),
-    markup: html`<section id="path-changes" class="card">
-${heading}<ul class="changes">
+    markup: changesCard(
+      html`<ul class="changes">
 ${rows}</ul>
-</section>
 `,
+      true,
+    ),
   };
 }
 
@@ -851,7 +862,7 @@ function renderTotals(
         : changeValue(paired("current"), paired("previous"));
     estimate ||= marked || markedBefore;
     const total = figureOf(key, now, marked, partial);
-    return html`<li class="total">
+    return html`<li class="card total">
 <span class="t-label">${plain(term)}</span>
 <span class="t-line"><span class="t-figure"><span class="num">${total.number}</span>${marksOf(total.marks)}</span>
 <span class="t-change"><span class="visually-hidden">${plain("change")}: </span>${renderChange(value, { estimate: marked || markedBefore, partial: changePartial, figurePartial: partial })}</span></span>
@@ -903,13 +914,15 @@ ${totals?.markup ?? null}</div>
 ${estimateNote(estimate)}${incomplete}${renderBanners(banners, query)}${
   rows.length === 0
     ? null
-    : html`<section id="sites" class="card">
-<div class="card-head"><h2>${plain("sites")}</h2></div>
-<ul class="sites">
-<li class="site-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-series">${trendName?.label ?? "Trend"}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
+    : card({
+        id: "sites",
+        title: plain("sites"),
+        endsWithRows: true,
+        body: html`<ul class="sites">
+<li class="site-head col-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-series">${trendName?.label ?? "Trend"}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
-</section>
-`
+`,
+      })
 }${changes?.markup ?? null}${zone}`;
   // R152: the mark, the page's name and the range: presets between the steps, one button below 700 px.
   const header = html`<header class="overview-header">
@@ -1165,7 +1178,7 @@ export function renderTrafficTab(
     ),
   );
   const markup = html`<section id="traffic">
-<div class="chart-card measure-card${resolution === "hour" ? " per-hour" : ""}">
+<div class="card chart-card measure-card${resolution === "hour" ? " per-hour" : ""}">
 <h2 class="visually-hidden">${title}</h2>
 <ul class="measures">
 ${measures}</ul>

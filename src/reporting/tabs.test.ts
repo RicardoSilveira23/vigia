@@ -163,7 +163,7 @@ test("R64: each tab renders its own views and only those, and Traffic is the def
 });
 
 const hlCards = (body: string) =>
-  [...body.matchAll(/<div id="check-(\w+)" class="hl-check hl-(\w+)">([\s\S]*?)<\/div>/g)].map(
+  [...body.matchAll(/<div id="check-(\w+)" class="card hl-check hl-(\w+)">([\s\S]*?)<\/div>/g)].map(
     (c) => ({ id: c[1], rating: c[2], text: text(c[3] ?? "") }),
   );
 

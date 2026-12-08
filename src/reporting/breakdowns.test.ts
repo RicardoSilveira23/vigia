@@ -481,7 +481,7 @@ describe("ranked lists", () => {
     expect(rest).toContain(
       '<label class="more-row" for="more-pages"><span class="when-closed">Show 40 more pages</span><span class="when-open">Show fewer</span><svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg></label>',
     );
-    expect(pages).toContain('<div class="card pages" data-pages>');
+    expect(pages).toContain('<div class="card pages rows-end" data-pages>');
     expect(pages).not.toMatch(/tablebox|scroll|<table/);
     expect(scriptElements(body)).toBe(0);
     // A list of ten rows has no disclosure, and a list of eleven names its one page.

@@ -195,11 +195,11 @@ describe("counts up to 9,999,999 keep their layout", () => {
     expect(watched.length).toBe(1);
     const list = watched[0] ?? "";
     expect(list).not.toContain("<ul");
-    expect((list.match(/<li class="hl-row hl-wrow hl-cap"/g) ?? []).length).toBe(1);
+    expect((list.match(/<li class="hl-row hl-wrow hl-cap col-head"/g) ?? []).length).toBe(1);
     expect((list.match(/<li class="hl-row hl-wrow"/g) ?? []).length).toBeGreaterThan(0);
     // The pages tab: its header and its rows are children of the one card that holds the template.
     const tab = pages.get("site/example.com?tab=pages") ?? "";
-    const card = tab.slice(tab.indexOf('<div class="card pages"'));
+    const card = tab.slice(tab.indexOf('<div class="card pages '));
     expect(card.indexOf("page-cap")).toBeGreaterThan(0);
     expect(card.indexOf("page-cap")).toBeLessThan(card.indexOf('<ol class="page-rows">'));
   });

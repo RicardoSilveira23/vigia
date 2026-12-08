@@ -347,8 +347,8 @@ ${body}</section>`;
 <div class="page-tools">
 ${orderControl(order, links)}</div>
 </div>
-${notes.map((n) => html`<p>${n}</p>\n`)}<div class="card pages" data-pages>
-${rest > 0 ? html`<input type="checkbox" id="more-pages" class="more-toggle visually-hidden">\n` : null}<div class="page-row page-cap" aria-hidden="true"><span>#</span><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-share">${plain("share")}</span><span class="c-change">${plain("change")}</span></div>
+${notes.map((n) => html`<p>${n}</p>\n`)}<div class="card pages rows-end" data-pages>
+${rest > 0 ? html`<input type="checkbox" id="more-pages" class="more-toggle visually-hidden">\n` : null}<div class="page-row page-cap col-head" aria-hidden="true"><span>#</span><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-share">${plain("share")}</span><span class="c-change">${plain("change")}</span></div>
 <ol class="page-rows">
 ${draw(shown.slice(0, SHOWN_PAGES))}${
   rest > 0
