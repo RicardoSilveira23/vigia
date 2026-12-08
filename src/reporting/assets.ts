@@ -635,11 +635,15 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 .hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
 .hl .hl-chart .legend { min-height: 0; margin: var(--sp-8) 0 0; }
 .hl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: stretch; gap: var(--card-gap); }
-.hl-vitals { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--card-gap); }
-.hl-vital { display: flex; flex-direction: column; gap: var(--sp-4); }
-.hl-spark { display: block; width: 100%; height: 70px; }
-.hl-limit { fill: none; stroke: var(--warn); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
-.hl-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* R281: the line, the Good band and the Bad limit share one plot; their names sit in a gutter beside it, never over the line. */
+.hl-plot { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--sp-40) * 3); align-items: start; align-self: stretch; gap: var(--sp-8); margin-top: var(--sp-8); }
+.hl-spark { display: block; width: 100%; height: 70px; overflow: hidden; }
+.hl-gutter { display: block; width: 100%; height: 70px; overflow: visible; }
+.hl-lim { fill: var(--muted); font-size: var(--text-axis); }
+.hl-band { fill: color-mix(in srgb, var(--good) 14%, transparent); }
+.hl-good { fill: none; stroke: var(--good); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hl-limit { fill: none; stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.hl-line { fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .hl-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, auto); column-gap: var(--sp-12); }
 .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(88px, auto)); }
 .hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
