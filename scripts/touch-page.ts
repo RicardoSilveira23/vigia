@@ -205,6 +205,7 @@ export const SWEEP = `((cfg) => {
   /* What the old string tests claimed of the sheet, read from the page: [selector, what, read, expected(narrow)]. */
   const css = (property, pseudo) => (el) => getComputedStyle(el, pseudo)[property];
   const gap = "16px";
+  const stacked = ".tablebox table:has(td:nth-child(4))";
   const claims = [
     [".hl .hl-chart .read, .hl .hl-chart .reading", "display", css("display"), () => "none", true],
     ["a.measure", "opacity", css("opacity"), () => "1"],
@@ -230,6 +231,43 @@ export const SWEEP = `((cfg) => {
     [".y-axis span, .x-axis span", "size", css("fontSize"), () => "12px"],
     [".chev", "rotation", css("rotate"), () => (cfg.stress ? "180deg" : "none")],
     ["time", "wrapping", css("whiteSpace"), () => "nowrap"],
+    /* R111: words and figures stay whole, a share row's name is cut with an ellipsis, a figures table never scrolls sideways and stacks below 700 px. */
+    ["th, td", "words kept whole", (el) => { const s = getComputedStyle(el); return s.wordBreak + " / " + s.overflowWrap + " / " + s.hyphens; }, () => "keep-all / normal / manual", true],
+    [".share-row, .share-name, .c-views, .c-share", "no break inside a word", css("wordBreak"), () => "normal"],
+    [".trunc", "cut with an ellipsis on one line", (el) => { const s = getComputedStyle(el); return s.textOverflow + " / " + s.whiteSpace; }, () => "ellipsis / nowrap"],
+    [".tablebox", "no sideways scroll", css("overflowX"), () => "visible", true],
+    [stacked, "display", css("display"), (narrow) => (narrow ? "block" : "table"), true],
+    [stacked + " tr", "display", css("display"), (narrow) => (narrow ? "grid" : "table-row"), true],
+    [stacked + " td", "label before its figure", (el) => (getComputedStyle(el, "::before").content === '"' + el.dataset.label + '"' ? "its data-label" : getComputedStyle(el, "::before").content), (narrow) => (narrow ? "its data-label" : null), true],
+    /* R172: the phone header's actions sit in the header's own grid. */
+    [".site-header > .header-actions", "display", css("display"), (narrow) => (narrow ? "contents" : null), true],
+    /* R122: the day bars. */
+    ['svg.day-bars[role="img"]', "height", css("height"), () => "240px"],
+    [".day-bars .pv-bar", "gap stroke", (el) => getComputedStyle(el).stroke + " " + getComputedStyle(el).strokeWidth, () => probe("card") + " 4px"],
+    [".day-bars .pv-box", "fill", css("fill"), () => probe("line2")],
+    [".day-bars .slot.on .pv-bar", "fill", css("fill"), () => probe("accent")],
+    [".day-plot", "bottom border", (el) => getComputedStyle(el).borderBottomWidth + " " + getComputedStyle(el).borderBottomColor, () => "1px " + probe("line2")],
+    /* R169, R256: the row trend shows from 700 px in the bar and accent colours; a row keeps its name, figure and change below. */
+    ["svg.row-trend", "display", css("display"), (narrow) => (narrow ? "none" : "block"), true],
+    ["svg.row-trend", "size", (el) => { const r = el.getBoundingClientRect(); return r.width + " x " + r.height; }, (narrow) => (narrow ? null : "96 x 20")],
+    [".row-trend .bars", "fill", css("fill"), () => probe("bar"), true],
+    [".row-trend .last", "fill", css("fill"), () => probe("accent"), true],
+    [".site-row, .change-row, .top-row, .page-row, .hl-row", "display", css("display"), () => "grid"],
+    [".site-row > .c-name, .site-row > .c-visits, .site-row > .c-change", "shown", (el) => (drawn(el) ? "drawn" : "hidden"), () => "drawn", true],
+    /* R100, R78: the range row is one flex row at every width; the presets and the range button take turns at 700 px. */
+    ['nav[aria-label="Range"]', "one flex row", (el) => { const s = getComputedStyle(el); const mids = [...el.children].filter(drawn).map((c) => { const r = c.getBoundingClientRect(); return (r.top + r.bottom) / 2; }); return s.display + " / " + s.flexWrap + " / " + s.flexDirection + " / " + (Math.max(...mids) - Math.min(...mids) <= 1 ? "one row" : "wrapped"); }, () => "flex / nowrap / row / one row"],
+    ["a.step", "size", (el) => { const r = el.getBoundingClientRect(); return Math.round(r.width) + " x " + Math.round(r.height); }, (narrow) => (narrow ? "44 x 44" : "36 x 36")],
+    ["a.step:not([href]) svg", "stroke", css("stroke"), () => probe("line2")],
+    [".presets", "display", css("display"), (narrow) => (narrow ? "none" : "flex"), true],
+    [".range-menu", "display", css("display"), (narrow) => (narrow ? "block" : "none"), true],
+    /* R119, R162: the hours grid's five steps, the share bar's parts, the full bar, the phone list's six rows. */
+    ...[1, 2, 3, 4, 5].map((n) => [".hc.s" + n, "ground", css("backgroundColor"), () => probe("hours" + n)]),
+    [".share-bar > div", "basis and floor", (el) => getComputedStyle(el).flexBasis + " / " + getComputedStyle(el).minWidth, () => "0px / 0px"],
+    [".share-bar > div", "grow and colour of its share", (el) => { const s = getComputedStyle(el); const grow = /fg(\\d+)/.exec(el.className)[1]; const step = /sh(\\d)/.exec(el.className)[1]; return s.flexGrow === grow && s.backgroundColor === probe("share" + step) ? "its share" : s.flexGrow + " " + s.backgroundColor; }, () => "its share"],
+    [".share-name > i.pw100", "full width", (el) => (Math.abs(el.getBoundingClientRect().width - el.parentElement.getBoundingClientRect().width) < 1 ? "full" : "short"), () => "full"],
+    [".list-pair, .share-pair", "columns", (el) => String(getComputedStyle(el).gridTemplateColumns.split(" ").length), (narrow) => (narrow ? "1" : "2")],
+    ["#referrers", "rows shown", (el) => String([...el.querySelectorAll(".share-row")].filter(drawn).length), (narrow) => (narrow ? "6" : null)],
+    [".traffic-lists #top-pages", "rows shown", (el) => String([...el.querySelectorAll(".top-row:not(.col-head)")].filter(drawn).length), (narrow) => (narrow ? "6" : null)],
   ];
   /* Sizes that must reach a floor: [selector, what, read, floor(narrow)]; a null floor leaves the width out. */
   const rect = (el) => el.getBoundingClientRect();

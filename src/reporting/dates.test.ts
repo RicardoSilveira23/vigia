@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../preview";
 import { PREVIEW_SITES } from "../preview-seed";
-import { CSS } from "./assets";
 import { renderChart, renderTable } from "./chart";
 import {
   daySpan,
@@ -191,10 +190,6 @@ describe("the formatter", () => {
     expect(String(table)).toMatch(
       /<th scope="row"><time [^>]*>Sun 28 Dec 2025, 00:00<\/time><\/th>/,
     );
-  });
-
-  test("R140: a date never breaks across lines", () => {
-    expect(CSS).toContain("time { white-space: nowrap; }");
   });
 });
 

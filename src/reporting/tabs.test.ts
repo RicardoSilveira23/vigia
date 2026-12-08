@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { dayIso, hourIso } from "../collection/store";
 import { DAY_MS, HOUR_MS } from "../collection/window";
-import { CSS } from "./assets";
 import { type Fixture, fixture, request } from "./test-support";
 
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range is 30 days to the end of today;
@@ -387,10 +386,6 @@ test("R152: the header holds mark, switcher, presets, steps, tabs and Share view
   expect(range).toContain('<details class="range-menu">');
   expect(range).toContain('<span class="range-name">Last 7 days');
   expect(range).toContain('<span class="range-dates">');
-  expect(CSS).toMatch(/^\.presets \{ display: none;/m);
-  expect(CSS).toMatch(
-    /@media \(min-width: 700px\) \{[\s\S]*\.presets \{ display: flex;[\s\S]*\.range-menu \{ display: none; \}/,
-  );
   // No custom-dates control.
   expect(header).not.toContain("Custom");
   expect(header).not.toContain('type="date"');

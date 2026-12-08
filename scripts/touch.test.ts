@@ -16,15 +16,19 @@ import {
   contrastRatio,
   debuggingPort,
   dragPoints,
+  type FilterNameSample,
   type FilterSample,
   failureText,
   figureValue,
   filterFailures,
+  filterNameFailures,
   followedFinger,
   isHoverCondition,
   type LayoutRecord,
   layoutFailures,
+  type MoreSample,
   mismatchText,
+  moreFailures,
   neededContrast,
   parseColour,
   type ReadingSample,
@@ -44,6 +48,7 @@ import {
   targetFailures,
   targetNeed,
   textContrast,
+  themeButtonFailures,
   transitionFailures,
   trendScaleFailures,
   typeFailures,
@@ -654,6 +659,70 @@ describe("what the page shows: motion, focus, readings and the script", () => {
     expect(filterFailures(filter({ openedByTyping: false }))[0]).toContain("does not open");
     expect(filterFailures(filter({ shownTyped: 43 }))[0]).toContain("43 rows shown for 3 matches");
     expect(filterFailures(filter({ shownCleared: 43, openAfterClear: true }))).toHaveLength(2);
+  });
+
+  test("R165: the filter is named, says when nothing matches and hides the Show more row while it narrows", () => {
+    const named = (patch: Partial<FilterNameSample> = {}): FilterNameSample => ({
+      label: "Filter pages",
+      placeholder: "Filter pages",
+      missShownAtFirst: false,
+      missShownAfterClear: false,
+      missShown: true,
+      missText: " No page matches ",
+      rowsOnMiss: 0,
+      moreRowWhileFiltering: false,
+      ...patch,
+    });
+    expect(filterNameFailures(named())).toEqual([]);
+    expect(filterNameFailures(named({ label: "Search" }))[0]).toContain("label");
+    expect(filterNameFailures(named({ placeholder: "" }))[0]).toContain("placeholder");
+    expect(filterNameFailures(named({ missShown: false }))[0]).toContain("no no-match line");
+    expect(filterNameFailures(named({ missText: "None" }))[0]).toContain("None");
+    expect(filterNameFailures(named({ rowsOnMiss: 2 }))[0]).toContain("2 rows shown");
+    expect(filterNameFailures(named({ missShownAtFirst: true }))).toHaveLength(1);
+    expect(filterNameFailures(named({ missShownAfterClear: true }))).toHaveLength(1);
+    expect(filterNameFailures(named({ moreRowWhileFiltering: true }))[0]).toContain("Show more");
+  });
+
+  test("R165, R162: a Show more row opens and closes the rest, names what it does and rings on the keyboard's focus", () => {
+    const accent = "rgb(0, 100, 200)";
+    const ring = { style: "solid", width: 2, colour: accent };
+    const list = (patch: Partial<MoreSample> = {}): MoreSample => ({
+      list: "Pages",
+      closedRows: 10,
+      openRows: 25,
+      closedAgainRows: 10,
+      offersMoreWhenClosed: true,
+      offersFewerWhenOpen: true,
+      ring,
+      ...patch,
+    });
+    expect(moreFailures(list(), accent)).toEqual([]);
+    expect(moreFailures(list({ openRows: 10 }), accent)[0]).toContain("opens no rows");
+    expect(moreFailures(list({ closedAgainRows: 25 }), accent)[0]).toContain("after closing");
+    expect(moreFailures(list({ offersMoreWhenClosed: false }), accent)[0]).toContain("offer more");
+    expect(moreFailures(list({ offersFewerWhenOpen: false }), accent)[0]).toContain("offer fewer");
+    expect(moreFailures(list({ ring: null }), accent)[0]).toContain("no checkbox");
+    expect(moreFailures(list({ ring: { ...ring, style: "none" } }), accent)[0]).toContain(
+      "no focus ring",
+    );
+  });
+
+  test("R178, R179: the header offers only the link to the other theme, and a picked theme sets the colour scheme", () => {
+    const light = { dark: "inline-flex", light: "none", scheme: "light" };
+    const dark = { dark: "none", light: "inline-flex", scheme: "dark" };
+    expect(themeButtonFailures("light", light, "light", true)).toEqual([]);
+    expect(themeButtonFailures("dark", dark, "dark", true)).toEqual([]);
+    expect(
+      themeButtonFailures("system", { ...light, scheme: "light dark" }, "light", false),
+    ).toEqual([]);
+    expect(themeButtonFailures("light", dark, "light", false)).toHaveLength(2);
+    expect(themeButtonFailures("light", { ...light, dark: "none" }, "light", false)[0]).toContain(
+      "not shown",
+    );
+    expect(themeButtonFailures("light", { ...light, scheme: "dark" }, "light", true)[0]).toContain(
+      "colour scheme",
+    );
   });
 
   test("R231: only a page of this origin without a modifier, window or download is taken by the script", () => {

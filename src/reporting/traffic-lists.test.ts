@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS } from "../collection/window";
-import { CSS } from "./assets";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, request } from "./test-support";
 import { formatAverage } from "./traffic-lists";
@@ -92,17 +91,6 @@ describe("referrers and countries", () => {
     expect(countries).toContain('<i class="pw50"></i>');
     expect(countries).toContain('<span class="c-share">67%</span>');
     expect(countries).toContain("page views");
-    // Side by side from 700 px, stacked below.
-    expect(CSS).toContain(
-      ".list-pair, .share-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr))",
-    );
-    expect(CSS).toContain(".pw100 { width: 100%; }");
-    // The rest stays hidden until the checkbox is checked.
-    expect(CSS).toContain(".share-row.share-rest { display: none; }");
-    expect(CSS).toContain(".more-toggle:checked ~ .share-row.share-rest { display: grid; }");
-    // The phone board: 6 pages; the lists keep their 6 rows and the Show more row.
-    expect(CSS).toContain(".traffic-lists #top-pages > :nth-child(n+8)");
-    expect(CSS).not.toContain(".share-row:nth-child(n+7)");
   });
 
   test("R162: a site with no browser country figures counts requests and says so", async () => {
@@ -124,7 +112,6 @@ describe("the hours grid", () => {
     }
     expect(card(await get("?range=24h"), "hours")).toBe("");
     expect(card(await get("?range=12m"), "hours")).toBe("");
-    expect(CSS).toContain(".hc.s5 { background: var(--hours5); }");
   });
 
   test("R164: the grid ends the tab with one sentence naming the busiest stretch", async () => {

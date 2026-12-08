@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { CSS } from "./assets";
 import { openReadDatabase, VALUE_DAYS_SQL } from "./read-store";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, readMarks, request } from "./test-support";
@@ -300,15 +299,6 @@ describe("a site narrowed to one path", () => {
       "";
     expect(line).toContain("(incomplete)");
     expect(line.match(/class="mark-incomplete"/g)).toHaveLength(1);
-  });
-
-  test("R122: the bars are 240 px tall with 4 px gaps and 4 px top corners, the pale box has a border and no bottom border", () => {
-    expect(CSS).toMatch(/svg\.day-bars\[role="img"\] \{[^}]*height: 240px/);
-    // A bar is drawn larger than seen: its 4 px stroke in the card colour is the gap and the corners.
-    expect(CSS).toMatch(/\.day-bars \.pv-bar \{[^}]*stroke: var\(--card\); stroke-width: 4px/);
-    expect(CSS).toMatch(/\.day-bars \.pv-box \{[^}]*fill: var\(--line2\)/);
-    expect(CSS).toMatch(/\.day-bars \.slot\.on \.pv-bar \{ fill: var\(--accent\)/);
-    expect(CSS).toMatch(/\.day-plot \{ border-bottom: 1px solid var\(--line2\)/);
   });
 
   test("R232: the page chart has a value label on every grid line up to a rounded top, and its bars reach that scale", async () => {
