@@ -12,6 +12,7 @@
     "perf": "bun src/perf.ts",
     "explain": "bun src/main.ts explain",
     "preview": "bun src/preview.ts",
+    "touch": "bun scripts/touch.ts",
     "snapshot": "bun src/demo/snapshot.ts",
     "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts"
   },

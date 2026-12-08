@@ -40,21 +40,28 @@ const PLOT = html`data-plot-left="${LEFT}" data-plot-width="${PLOT_W}"`;
 const GRID = html`<g class="grid">
 ${[0.25, 0.5, 0.75, 1].map((f) => html`<line x1="${LEFT}" y1="${n(BASE - f * PLOT_H)}" x2="${WIDTH - RIGHT}" y2="${n(BASE - f * PLOT_H)}" />\n`)}</g>`;
 
+/** R236: the step sizes the value axis may take, as multiples of a power of ten. */
+const AXIS_FACTORS = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8];
+
 /** R103: the value axis has four equal steps, one per grid line. */
 export const AXIS_STEPS = 4;
 
 /**
- * R103: the top of the value axis: four steps of the smallest of 1, 2, 2.5 and 5 times a power of
- * ten that reach the largest drawn value, so every grid line reads as a round figure. Nothing drawn
- * (zero, or not a figure) gives 4.
+ * R103, R236: the top of the value axis: four steps of the smallest of 1, 1.5, 2, 2.5, 3, 4, 5, 6 and 8
+ * times a power of ten that reach the largest drawn value, so every grid line reads as a round figure. Nothing drawn
+ * (zero, or not a figure) gives 4. With `whole` (an axis of counts) a step is a whole number, so
+ * a count never reads as 0.8 or 1.5.
  */
-export function axisTop(largest: number): number {
+export function axisTop(largest: number, options: { readonly whole?: boolean } = {}): number {
   if (!Number.isFinite(largest) || largest <= 0) return AXIS_STEPS;
+  // A count's smallest step is one, so four steps of one is its lowest top.
+  if (options.whole === true && largest <= AXIS_STEPS) return AXIS_STEPS;
   const need = largest / AXIS_STEPS;
   const power = Math.floor(Math.log10(need));
   for (const exponent of [power, power + 1]) {
-    for (const factor of [1, 2, 2.5, 5]) {
+    for (const factor of AXIS_FACTORS) {
       const step = Number((factor * 10 ** exponent).toPrecision(12));
+      if (options.whole === true && !Number.isInteger(step)) continue;
       if (step * AXIS_STEPS >= largest) return Number((step * AXIS_STEPS).toPrecision(12));
     }
   }
@@ -231,6 +238,7 @@ export function renderChart(input: {
     input.axisMax ??
     axisTop(
       input.threshold === undefined ? largest : Math.max(input.threshold.value * 1.15, largest),
+      { whole: input.axis === undefined || input.axis === formatNumber },
     );
   const lineY =
     input.threshold === undefined || max === 0
@@ -320,7 +328,7 @@ export function renderSeriesChart(input: {
   const sums = first.map((_, i) =>
     input.series.reduce((sum, s) => sum + (s.points[i]?.value ?? 0), 0),
   );
-  const max = axisTop(Math.max(0, ...sums));
+  const max = axisTop(Math.max(0, ...sums), { whole: true });
   const step = PLOT_W / Math.max(first.length, 1);
   const width = n(Math.max(step * 0.8, 0.5));
   const bars = first.map((head, i) => {
@@ -618,7 +626,7 @@ export function renderLineChart(input: {
     ...current.map((p) => p.value ?? 0),
     ...previous.map((p) => p.value ?? 0),
   );
-  const max = axisTop(largest);
+  const max = axisTop(largest, { whole: input.axis === undefined || input.axis === formatNumber });
   const step = PLOT_W / Math.max(current.length, 1);
   const x = (i: number) => n(LEFT + (i + 0.5) * step);
   const y = (value: number) => (max === 0 ? BASE : n(BASE - (value / max) * PLOT_H));
@@ -721,7 +729,7 @@ export function renderMeasureChart(input: {
     ...current.map((p) => p.value ?? 0),
     ...previous.map((p) => p.value ?? 0),
   );
-  const top = axisTop(largest);
+  const top = axisTop(largest, { whole: input.axis === undefined || input.axis === formatNumber });
   const step = M_W / Math.max(current.length, 1);
   const x = (i: number) => n((i + 0.5) * step);
   const y = (value: number) => n(M_H - (value / top) * M_H);

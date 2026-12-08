@@ -72,7 +72,7 @@ ${declarations(DARK, "  ")}
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--bg); color: var(--text); font: 400 14px/1.5 var(--font); font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
 a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: 4px; transition: background-color 120ms ease-out; }
-a:hover { text-decoration-color: var(--text); }
+@media (hover: hover) { a:hover { text-decoration-color: var(--text); } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 h1, h2, h3 { margin: 0; font-weight: 600; line-height: 1.25; }
@@ -110,17 +110,17 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 .switcher { display: flex; align-items: center; gap: 8px; margin: 0; }
 .pick { position: relative; display: inline-flex; align-items: center; }
 .switcher select { appearance: none; min-height: var(--target); padding: 0 22px 0 6px; background: transparent; border: 0; border-radius: 8px; font: 600 16px/1.25 var(--font); field-sizing: content; cursor: pointer; }
-.switcher select:hover { background: var(--hover); }
+@media (hover: hover) { .switcher select:hover { background: var(--hover); } }
 .caret { position: absolute; right: 6px; width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; pointer-events: none; }
 .switcher button { font-size: 13px; }
 /* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. */
 .presets { display: none; }
 .presets, .segmented { gap: 2px; padding: 3px; background: var(--seg); border-radius: 10px; }
 .presets a, .segmented a { min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.presets a:hover, .segmented a:hover { background: var(--hover); }
+@media (hover: hover) { .presets a:hover, .segmented a:hover { background: var(--hover); } }
 .grains a[aria-current], .segmented a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); color: var(--text); font-weight: 600; }
 .btn { gap: 6px; min-height: 36px; padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; font-size: 13px; text-decoration: none; }
-.btn:hover { background: var(--hover); }
+@media (hover: hover) { .btn:hover { background: var(--hover); } }
 .btn svg { flex: none; color: var(--muted); }
 .csv path { stroke: var(--muted); }
 /* R178: the theme button. Both links are served; the one that switches to the other theme is shown, by the class on the root or, with none, by the system. */
@@ -156,20 +156,20 @@ main > section ~ p + p { margin-top: 4px; }
 nav[aria-label="Range"] { display: flex; align-items: center; gap: 6px; }
 a.step { flex: none; justify-content: center; box-sizing: border-box; width: var(--target); height: var(--target); padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; text-decoration: none; }
 a.step svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
-a.step[href]:hover { background: var(--hover); }
+@media (hover: hover) { a.step[href]:hover { background: var(--hover); } }
 a.step:not([href]) { cursor: default; }
 a.step:not([href]) svg { stroke: var(--line2); }
 /* R152: below 700 px one button names the range, with its dates under it; it opens the named ranges as links, with or without script. */
 .range-menu { position: relative; flex: 1 1 0; min-width: 0; }
 .range-menu summary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--target); padding: 0 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; list-style: none; }
 .range-menu summary::-webkit-details-marker { display: none; }
-.range-menu summary:hover { background: var(--hover); }
+@media (hover: hover) { .range-menu summary:hover { background: var(--hover); } }
 .range-name { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
 .range-name .caret { position: static; }
 .range-dates { color: var(--muted); font-size: 12px; line-height: 1.25; }
 .range-menu ul { position: absolute; top: 100%; right: 0; left: 0; z-index: 2; margin: 4px 0 0; padding: 4px; list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .range-menu li a { display: flex; padding: 0 12px; border-radius: 8px; text-decoration: none; }
-.range-menu li a:hover { background: var(--hover); }
+@media (hover: hover) { .range-menu li a:hover { background: var(--hover); } }
 .range-menu li a[aria-current] { background: var(--seg); font-weight: 600; }
 .range-control.overview .range-menu { flex: none; }
 .range-control.overview .range-menu ul { left: auto; min-width: 160px; }
@@ -177,10 +177,10 @@ input, button { min-height: var(--target); padding: 0 12px; background: var(--ca
 select { min-height: var(--target); padding: 0 12px; background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: 10px; }
 input { width: 100%; }
 button { font-weight: 600; cursor: pointer; }
-button:hover { background: var(--hover); }
+@media (hover: hover) { button:hover { background: var(--hover); } }
 nav[aria-label="Tabs"] { display: flex; gap: 2px; }
 nav[aria-label="Tabs"] a { justify-content: center; gap: 6px; padding: 0 12px; border-bottom: 2px solid transparent; border-radius: 8px 8px 0 0; color: var(--muted); text-decoration: none; white-space: nowrap; }
-nav[aria-label="Tabs"] a:hover { background: var(--hover); }
+@media (hover: hover) { nav[aria-label="Tabs"] a:hover { background: var(--hover); } }
 nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); color: var(--text); font-weight: 600; }
 .checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: 4px 12px; padding: 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
@@ -195,7 +195,7 @@ section .check p { max-width: none; margin: 0; }
 main > section { margin-top: 32px; }
 main > section > h2:has(a) { margin-bottom: 4px; }
 h2 a { color: inherit; text-decoration: none; }
-h2 a:hover { text-decoration: underline; }
+@media (hover: hover) { h2 a:hover { text-decoration: underline; } }
 h3 { margin: 16px 0 4px; }
 section p { max-width: 704px; margin: 4px 0 8px; color: var(--muted); font-size: 13px; }
 section section { margin-top: 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
@@ -232,7 +232,7 @@ section .card-head p { margin: 0; color: var(--muted); font-size: 13px; }
 .looks { margin: 0; padding: 0; list-style: none; }
 .looks li + li { margin-top: 8px; }
 .banner { display: flex; align-items: flex-start; gap: 10px; width: 100%; min-height: var(--target); padding: 12px 16px; background: var(--warnbg); border: 1px solid var(--warnline); border-radius: 14px; text-decoration: none; }
-a.banner:hover { border-color: var(--warn); }
+@media (hover: hover) { a.banner:hover { border-color: var(--warn); } }
 .banner .state { display: inline-block; flex: none; width: 8px; height: 8px; margin-top: 6px; }
 .look-body { flex: 1 1 0; min-width: 0; }
 .look-title, .notice-title { font-weight: 600; }
@@ -243,7 +243,7 @@ a.banner:hover { border-color: var(--warn); }
 main > a.banner, main > section#banners { margin-top: 16px; }
 #banners details { margin-top: 8px; }
 #banners summary { display: flex; align-items: center; min-height: var(--target); padding: 0 16px; border-radius: 8px; cursor: pointer; }
-#banners summary:hover { background: var(--hover); }
+@media (hover: hover) { #banners summary:hover { background: var(--hover); } }
 .sites, .changes { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; margin: 0; padding: 0; list-style: none; }
 /* R171: the rows of a list share its column tracks, so a figure that outgrows its floor moves the column in every row. */
 .sites > li, .changes > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
@@ -258,7 +258,7 @@ main > a.banner, main > section#banners { margin-top: 16px; }
 .totals .t-figure { font-size: 20px; font-weight: 600; line-height: 1.25; }
 /* R155: one site, one row of its card: state shape, name, trend, visits, change. */
 .site-row, .change-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
-a.site-row:hover, a.change-row:hover { background: var(--hover); }
+@media (hover: hover) { a.site-row:hover, a.change-row:hover { background: var(--hover); } }
 .site-row .c-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .site-row .c-visits, .change-row .c-views { font-weight: 600; text-align: right; }
@@ -290,10 +290,10 @@ svg.row-trend { display: block; width: 96px; height: 20px; }
 .traffic-lists .unit { color: var(--muted); font-size: 13px; font-weight: 400; }
 .traffic-lists .note { margin: 0 0 8px; color: var(--muted); }
 .all-link { position: relative; z-index: 1; display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; gap: 4px; }
-.all-link:hover { text-decoration: underline; }
+@media (hover: hover) { .all-link:hover { text-decoration: underline; } }
 .all-long { display: none; }
 .top-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
-a.top-row:hover { background: var(--hover); }
+@media (hover: hover) { a.top-row:hover { background: var(--hover); } }
 .top-row .c-series { display: none; }
 .top-row .c-views, .share-row .c-views { font-weight: 600; text-align: right; }
 .card:has(> .top-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: 12px; }
@@ -432,9 +432,9 @@ ${READ_RULES}
 .tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
 .tiles li { display: grid; }
 .tile { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto 1fr; align-items: start; gap: 4px; min-height: 176px; padding: 12px 12px 10px; background: var(--card); border: 1px solid var(--line); border-bottom: 2px solid var(--line); border-radius: 14px; text-decoration: none; }
-.tile:hover { background: var(--hover); }
+@media (hover: hover) { .tile:hover { background: var(--hover); } }
 div.tile { min-height: 0; grid-template-rows: none; }
-div.tile:hover { background: var(--card); }
+@media (hover: hover) { div.tile:hover { background: var(--card); } }
 .tile[aria-current="true"] { border-bottom-color: var(--accent); }
 .t-label { color: var(--muted); font-size: 13px; }
 .t-figure { font-size: 24px; font-weight: 600; line-height: 1.25; }
@@ -455,8 +455,8 @@ a.measure[aria-current="true"] { border-bottom-color: var(--accent); }
 /* A measure not picked is told by its figure in muted, a colour that keeps 4.5:1, never by opacity; the picked one is in text with the accent bar under it. */
 a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 /* A measure lights up on hover like every control: the hover ground and its figure in text. */
-a.measure:hover { background: var(--hover); }
-a.measure:hover .m-value { color: var(--text); }
+@media (hover: hover) { a.measure:hover { background: var(--hover); } }
+@media (hover: hover) { a.measure:hover .m-value { color: var(--text); } }
 .m-label { color: var(--muted); font-size: 13px; }
 .m-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .m-value { font-size: 24px; font-weight: 600; letter-spacing: -0.24px; }
@@ -475,7 +475,7 @@ a.measure:hover .m-value { color: var(--text); }
 .sw-then { fill: none; stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .grains { display: flex; gap: 2px; margin-left: auto; padding: 3px; background: var(--seg); border-radius: 10px; }
 .grains a { min-height: 36px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 13px; text-decoration: none; white-space: nowrap; }
-.grains a:hover { background: var(--hover); }
+@media (hover: hover) { .grains a:hover { background: var(--hover); } }
 .measure-card .plot > svg { width: 100%; height: 260px; }
 .measure-card .guides, .measure-card .baseline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .measure-card .guides { stroke: var(--grid); }
@@ -501,11 +501,13 @@ section .chart-readout { max-width: none; height: 20px; margin: 4px 0 8px; overf
 .plot > svg[role="img"] { max-width: none; }
 /* R83: a vertical swipe on a plot still scrolls the page; the guide line is shown by the script through its display attribute. */
 .plot > svg { touch-action: pan-y; }
+svg.day-bars { touch-action: pan-y; }
+main:focus { outline: none; }
 .guide { stroke: var(--text); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 /* R86: the field and the empty row are made by the script; the status is read aloud, not seen. */
 .chart-card .legend { min-height: 48px; }
 .chart-card summary { display: flex; align-items: center; min-height: var(--target); margin-inline: -12px; padding-inline: 12px; border-radius: 8px; cursor: pointer; }
-.chart-card summary:hover { background: var(--hover); }
+@media (hover: hover) { .chart-card summary:hover { background: var(--hover); } }
 .chart-card summary::before { content: "\\25B8"; width: 16px; color: var(--muted); }
 .chart-card details[open] summary::before { content: "\\25BE"; }
 .chart-card details .tablebox { border-top: 1px solid var(--line); }
@@ -719,7 +721,7 @@ main > section:has(> .back) { margin-top: 12px; }
 .page-rows > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .page-rows > li[hidden], .sites > li[hidden], .changes > li[hidden] { display: none; }
 .page-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: 12px; width: 100%; min-height: 44px; border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
-a.page-row:hover { background: var(--hover); }
+@media (hover: hover) { a.page-row:hover { background: var(--hover); } }
 .page-row .c-series, .page-row .c-share { display: none; }
 .page-row .c-rank { color: var(--muted); font-size: 13px; }
 .page-rows .c-views { font-weight: 600; text-align: right; }
@@ -731,7 +733,7 @@ a.page-row:hover { background: var(--hover); }
 .page-rest { display: none; }
 .more-toggle:checked ~ .page-rest { display: grid; }
 .more-row { display: flex; align-items: center; width: 100%; min-height: 44px; border-top: 1px solid var(--row); color: var(--muted); cursor: pointer; }
-.more-row:hover { background: var(--hover); }
+@media (hover: hover) { .more-row:hover { background: var(--hover); } }
 .more-toggle:focus-visible ~ .more-row { outline: 2px solid var(--accent); outline-offset: -2px; }
 .more-row .when-open, .more-toggle:checked ~ .more-row .when-closed { display: none; }
 .more-toggle:checked ~ .more-row .when-open { display: inline; }
@@ -1037,6 +1039,17 @@ const setup = () => {
       at = servedAt;
     };
     slots.forEach((slot, i) => slot.addEventListener("pointerenter", () => show(i)));
+    /* R237: a finger sliding across the bars follows them, as on the main charts. */
+    const follow = (event) => {
+      const hits = Array.from(svg.querySelectorAll(".hit"));
+      const i = hits.findIndex((hit) => {
+        const box = hit.getBoundingClientRect();
+        return event.clientX >= box.left && event.clientX <= box.right;
+      });
+      if (i >= 0 && i < slots.length) show(i);
+    };
+    svg.addEventListener("pointerdown", follow);
+    svg.addEventListener("pointermove", follow);
     svg.addEventListener("pointerleave", (event) => {
       if (event.pointerType === "mouse") restore();
     });
@@ -1081,6 +1094,23 @@ const setup = () => {
 };
 setup();
 
+/* R240: a dropdown menu (the range menu) closes on a tap outside it, and on Escape. */
+const closeMenus = (event) => {
+  for (const menu of document.querySelectorAll("details.range-menu[open]")) {
+    if (!event.target || !menu.contains(event.target)) menu.open = false;
+  }
+};
+document.addEventListener("pointerdown", closeMenus);
+document.addEventListener("click", closeMenus);
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape") return;
+  for (const menu of document.querySelectorAll("details.range-menu[open]")) {
+    menu.open = false;
+    const summary = menu.querySelector("summary");
+    if (summary) summary.focus();
+  }
+});
+
 document.addEventListener("keydown", (event) => {
   if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const where = event.target ?? document.activeElement;
@@ -1112,6 +1142,12 @@ document.addEventListener("keydown", (event) => {
 if (typeof fetch === "function" && typeof DOMParser === "function" && typeof history === "object") {
   history.scrollRestoration = "manual";
   let pending = null;
+  /* R239: focus follows a navigation to the same link only for keyboard users; a tap leaves no ring.
+     A click says itself: a click count of 0 (detail 0) is the keyboard or assistive technology.
+     The last input is the fallback for a form submit. */
+  let lastInput = "pointer";
+  document.addEventListener("keydown", () => { lastInput = "keyboard"; }, true);
+  document.addEventListener("pointerdown", () => { lastInput = "pointer"; }, true);
   /* The tab and the page a view belongs to: a change within them keeps the reader's place. */
   const view = (url) => url.pathname + " " + (url.searchParams.get("tab") || "") + " " + (url.searchParams.get("page") || "");
   const ours = (url) => url.origin === location.origin && !url.pathname.startsWith("/assets/") && !url.searchParams.has("format");
@@ -1147,7 +1183,7 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     document.title = page.title;
     document.documentElement.className = page.documentElement.className;
     document.documentElement.classList.add("swapped");
-    const was = document.activeElement && document.activeElement.getAttribute("href");
+    const was = lastInput === "keyboard" && document.activeElement && document.activeElement.getAttribute("href");
     document.body.replaceChildren(...page.body.childNodes);
     document.body.removeAttribute("aria-busy");
     setup();
@@ -1171,6 +1207,7 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     if (!ours(url)) return;
     if (url.pathname === location.pathname && url.search === location.search && url.hash !== "") return;
     event.preventDefault();
+    lastInput = event.detail === 0 ? "keyboard" : "pointer";
     go(url, true);
   });
   document.addEventListener("submit", (event) => {

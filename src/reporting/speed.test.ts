@@ -63,6 +63,6 @@ describe("Speed units and notes", () => {
       Number(m[1]),
     );
     expect(heights.length).toBe(3);
-    expect(Math.max(...heights)).toBeLessThan(184 * (3 / 20) + 0.1);
+    expect(Math.max(...heights)).toBeLessThan(184 * (3 / 12) + 0.1);
   });
 });
