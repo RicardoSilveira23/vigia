@@ -14,7 +14,8 @@ export interface HoursNotCollected {
 
 /**
  * R259: the hours of `[start, limit)` without a completed run. Hours before the first stored hour
- * are not counted: the site had no collection then, and the page says that in its own words.
+ * are not counted: the site had no collection then, and the dates line says so ("no earlier data
+ * before …"). With no gap after it the count is 0 and the note keeps its general sentence.
  * `of` is every hour of `[start, end)`. `stored` is how many hours are stored from the later of
  * `start` and `firstStored` up to `limit`, the end of the hours that are due.
  */
@@ -58,21 +59,5 @@ export function hoursNotCollected(
     });
     if (worst === null || found.missing > worst.missing) worst = found;
   }
-  if (worst !== null && worst.missing === 0) {
-    // No gap after the first stored hour: the hours not collected are those before it.
-    let before = 0;
-    for (const site of sites) {
-      const first = store.earliestHour(site);
-      if (first === null) continue;
-      before = Math.max(before, hoursBefore(range.start, new Date(Date.parse(first)), limit));
-    }
-    return { missing: before, of: worst.of };
-  }
   return worst ?? countHoursNotCollected({ ...range, limit, firstStored: null, stored: 0 });
-}
-
-/** R259: the due hours of a range that lie before a site's first stored hour. */
-export function hoursBefore(start: Date, firstStored: Date, limit: Date): number {
-  const until = Math.min(firstStored.getTime(), limit.getTime());
-  return Math.max(0, Math.round((until - start.getTime()) / HOUR_MS));
 }

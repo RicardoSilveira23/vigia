@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { HOUR_MS } from "../collection/window";
-import { countHoursNotCollected, hoursBefore, hoursNotCollected } from "./incomplete-hours";
+import { countHoursNotCollected, hoursNotCollected } from "./incomplete-hours";
 import { resolveRange } from "./range";
 import { seedTraffic } from "./seed";
 import { type Fixture, fixture, SITES } from "./test-support";
@@ -33,13 +33,6 @@ describe("hours not collected", () => {
       missing: 2,
       of: WHOLE,
     });
-  });
-
-  test("R259: with no gap after the first stored hour, the due hours before it are the ones not collected", () => {
-    const first = new Date(START.getTime() + 30 * HOUR_MS);
-    expect(hoursBefore(START, first, LIMIT)).toBe(30);
-    expect(hoursBefore(START, START, LIMIT)).toBe(0);
-    expect(hoursBefore(START, new Date(LIMIT.getTime() + HOUR_MS), LIMIT)).toBe(DUE);
   });
 
   test("R259: a site with nothing stored, or a range with no due hour, counts none", () => {
@@ -85,5 +78,24 @@ describe("hours not collected, from the store", () => {
     });
     const range = resolveRange({ ok: true, range: "30d" } as never, NOW, null);
     expect(hoursNotCollected(fx.reading, [...SITES], range, NOW)).toEqual({ missing: 2, of: 720 });
+  });
+
+  test("R259: a site added inside the range with no gap since counts no hour, so the note keeps its general sentence", () => {
+    // Three days stored, all of them: the 27 days before were never due for this site.
+    seedTraffic(fx.store, { sites: SITES, from: new Date(NOW.getTime() - 72 * HOUR_MS), to: NOW });
+    const range = resolveRange({ ok: true, range: "30d" } as never, NOW, null);
+    const count = hoursNotCollected(fx.reading, [...SITES], range, NOW);
+    expect(count).toEqual({ missing: 0, of: 720 });
+    expect(incompleteSentence(count)).toBe(INCOMPLETE_NOTE);
+    // A gap after the first stored hour is counted alone, not the days before it.
+    fx.close();
+    fx = fixture();
+    seedTraffic(fx.store, {
+      sites: SITES,
+      from: new Date(NOW.getTime() - 72 * HOUR_MS),
+      to: NOW,
+      missingHours: ["2024-01-14T05:00:00Z"],
+    });
+    expect(hoursNotCollected(fx.reading, [...SITES], range, NOW)).toEqual({ missing: 1, of: 720 });
   });
 });
