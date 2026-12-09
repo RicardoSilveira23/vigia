@@ -232,7 +232,6 @@ function dayOf(point: Point): string {
 function renderBars(
   points: readonly Point[],
   earlier: readonly Point[],
-  resolution: "day" | "month",
   path: string,
   last: number,
   top: number,
@@ -518,7 +517,7 @@ ${control}</div>
 <div class="path-plot">
 ${axisLabels(top, countAxis)}
 <div class="day-plot">
-${renderBars(points, prior, resolution, path, last, top, type)}${peakOf}</div>
+${renderBars(points, prior, path, last, top, type)}${peakOf}</div>
 <ul class="visually-hidden">
 ${points.map(
   (p) => html`<li>${timeAs(p.key, dayOf(p))}: ${readingOf(p)}</li>
