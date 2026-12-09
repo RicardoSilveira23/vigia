@@ -530,18 +530,20 @@ describe("a value's days", () => {
 });
 
 describe("the line of the preceding range", () => {
-  test("R279: a run of buckets is one stroke through the first point, the midpoints and the last point, on the scale of the bars", () => {
+  test("R295: a run of buckets is one straight stroke through every bucket centre, on the scale of the bars", () => {
     // Four buckets: centres at 12.5, 37.5, 62.5 and 87.5 of 100; a value of the top is at height 0.
-    expect(beforeLine([10, 20, 10, 0], 20, 100)).toBe(
-      "M12.5 50L25 25Q37.5 0 50 25Q62.5 50 75 75L87.5 100",
-    );
+    expect(beforeLine([10, 20, 10, 0], 20, 100)).toEqual({
+      line: "M12.5 50L37.5 0L62.5 50L87.5 100",
+      dots: "",
+    });
   });
 
-  test("R279: a bucket with no figure ends the stroke, and a run of one is a dot", () => {
-    expect(beforeLine([5, null, 5, null, 5, 5], 10, 10)).toBe(
-      "M8.333 5h.01 M41.667 5h.01 M75 5L83.334 5L91.667 5",
-    );
-    expect(beforeLine([null, null], 10, 10)).toBe("");
+  test("R296: a bucket with no figure ends the stroke, and a run of one is a dot", () => {
+    expect(beforeLine([5, null, 5, null, 5, 5], 10, 10)).toEqual({
+      line: "M75 5L91.667 5",
+      dots: "M8.333 5h.01 M41.667 5h.01",
+    });
+    expect(beforeLine([null, null], 10, 10)).toEqual({ line: "", dots: "" });
   });
 
   test("R279: the reading names the same day, or the same month, before; a bucket with no figure reads nothing", () => {

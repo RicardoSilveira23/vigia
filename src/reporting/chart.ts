@@ -1,5 +1,6 @@
 // Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
 import { renderChange } from "./change-mark";
+import { comparisonPath } from "./comparison-line";
 import { formatDayShort, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
@@ -642,9 +643,8 @@ export function renderLineChart(input: {
     x,
     y,
   );
-  const then = strokes(
+  const then = comparisonPath(
     previous.map((p) => p.value),
-    [],
     x,
     y,
   );
@@ -661,7 +661,7 @@ ${GRID}
 ${GUIDE}<g class="axis">
 <line x1="${LEFT}" y1="${BASE}" x2="${WIDTH - RIGHT}" y2="${BASE}" />
 </g>
-${boxes}${path("area", now.area)}${path("then", then.solid)}${path("now", now.solid)}${path("now partial", now.dashed)}${markers}${marks}</svg>`;
+${boxes}${path("area", now.area)}${path("then", then.line)}${path("then dot", then.dots)}${path("now", now.solid)}${path("now partial", now.dashed)}${markers}${marks}</svg>`;
   return frame({ plot: svg, max, axis: input.axis, points: current });
 }
 
@@ -748,12 +748,10 @@ export function renderMeasureChart(input: {
     y,
     M_H,
   );
-  const then = strokes(
+  const then = comparisonPath(
     previous.map((p) => p.value),
-    [],
     x,
     y,
-    M_H,
   );
   const path = (cls: string, d: string) =>
     d === ""
@@ -766,7 +764,7 @@ export function renderMeasureChart(input: {
 <defs><linearGradient id="measure-area" x1="0" y1="0" x2="0" y2="1"><stop class="area-top" offset="0" /><stop class="area-bottom" offset="1" /></linearGradient></defs>
 <path class="guides" d="M0 ${M_H / 4}H${M_W}M0 ${M_H / 2}H${M_W}M0 ${(M_H * 3) / 4}H${M_W}" />
 <path class="baseline" d="M0 ${M_H - 0.5}H${M_W}" />
-${boxes}${path("then", then.solid)}${
+${boxes}${path("then", then.line)}${path("then dot", then.dots)}${
   now.area === ""
     ? null
     : html`<path class="soft" fill="url(#measure-area)" d="${now.area}" />

@@ -6,6 +6,7 @@ import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
 import { axisLabels, countAxis } from "./chart";
+import { comparisonPath } from "./comparison-line";
 import type { CsvBlock } from "./csv";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
@@ -184,45 +185,20 @@ export function beforeReading(
 /**
  * R279: the path of the preceding range's line over the plot, in a box 100 wide and `height` high that
  * the page stretches to the plot: one stroke per run of buckets with a figure, drawn through the
- * midpoints of the segments so it bends without leaving the points' hull. A run of one is a dot.
+ * centres of the buckets with straight segments (R295 to R297, `comparisonPath`).
  */
 export function beforeLine(
   values: readonly (number | null)[],
   top: number,
   height: number,
-): string {
+): { line: string; dots: string } {
   const n = Math.max(1, values.length);
   const num = (v: number) => Number(v.toFixed(3));
-  const at = (i: number): [number, number] => [
-    num(((i + 0.5) * 100) / n),
-    num(height - ((values[i] ?? 0) / top) * height),
-  ];
-  let d = "";
-  let i = 0;
-  while (i < values.length) {
-    if (values[i] == null) {
-      i++;
-      continue;
-    }
-    const start = i;
-    while (i + 1 < values.length && values[i + 1] != null) i++;
-    const end = i++;
-    const [x0, y0] = at(start);
-    if (end === start) {
-      d += `M${x0} ${y0}h.01 `;
-      continue;
-    }
-    d += `M${x0} ${y0}`;
-    for (let k = start; k < end; k++) {
-      const [x, y] = at(k);
-      const [nx, ny] = at(k + 1);
-      const mid = `${num((x + nx) / 2)} ${num((y + ny) / 2)}`;
-      d += k === start ? `L${mid}` : `Q${x} ${y} ${mid}`;
-    }
-    const [x1, y1] = at(end);
-    d += `L${x1} ${y1} `;
-  }
-  return d.trim();
+  return comparisonPath(
+    values,
+    (i) => num(((i + 0.5) * 100) / n),
+    (v) => num(height - (v / top) * height),
+  );
 }
 
 /** The readout's second clause: the preceding range's figure for the bucket shown, or nothing. */
@@ -264,9 +240,9 @@ function renderBars(
     BARS_HEIGHT,
   );
   const line =
-    beforePath === ""
+    beforePath.line === "" && beforePath.dots === ""
       ? null
-      : html`<svg class="pv-before" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true"><path d="${beforePath}"/></svg>`;
+      : html`<svg class="pv-before" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true">${beforePath.line === "" ? null : html`<path d="${beforePath.line}"/>`}${beforePath.dots === "" ? null : html`<path class="then dot" d="${beforePath.dots}"/>`}</svg>`;
   const slot = (p: Point, i: number): SafeHtml => {
     const x = `${Number((i * pitch).toFixed(4))}%`;
     const width = `${Number(pitch.toFixed(4))}%`;

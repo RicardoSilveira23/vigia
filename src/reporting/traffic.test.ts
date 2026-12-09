@@ -1179,7 +1179,7 @@ describe("traffic tab chart", () => {
   test("R158: the previous line is dashed in the previous token, the range is solid in the accent and thinner per hour", async () => {
     const css = (await get("/assets/vigia.css")).body;
     expect(css).toMatch(
-      /\.measure-chart path\.then \{[^}]*stroke: var\(--previous\);[^}]*stroke-width: 1\.4;[^}]*stroke-dasharray: 5 5/,
+      /\.measure-chart path\.then \{[^}]*stroke: var\(--previous\);[^}]*stroke-width: 1.5;[^}]*stroke-dasharray: 5 5/,
     );
     expect(css).toMatch(
       /\.measure-chart path\.now \{[^}]*stroke: var\(--accent\);[^}]*stroke-width: 2\.5/,

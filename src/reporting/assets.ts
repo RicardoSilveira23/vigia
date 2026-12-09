@@ -508,7 +508,8 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-chart path.soft { stroke: none; }
 .area-top { stop-color: var(--accent); stop-opacity: 0.2; }
 .area-bottom { stop-color: var(--accent); stop-opacity: 0; }
-.measure-chart path.then { stroke: var(--previous); stroke-width: 1.4; stroke-dasharray: 5 5; }
+.measure-chart path.then { stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 5 5; }
+.measure-chart path.then.dot, .line-chart path.then.dot { fill: none; stroke-width: 3; stroke-dasharray: none; stroke-linecap: round; }
 .measure-chart path.now { stroke: var(--accent); stroke-width: 2.5; }
 .measure-card.per-hour .measure-chart path.now { stroke-width: 1.5; }
 .measure-chart path.now.partial { stroke-dasharray: 2 4; }
@@ -824,6 +825,7 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 .day-bars .hit { fill: none; pointer-events: all; }
 /* R279: the preceding range is a dashed line over the bars; a day not collected yet is a dotted box. */
 .day-bars .pv-before { pointer-events: none; }
+.day-bars .pv-before path.then.dot { stroke-width: 3px; stroke-dasharray: none; stroke-linecap: round; }
 .day-bars .pv-before path { fill: none; stroke: var(--previous); stroke-width: 1.5px; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; }
 .day-bars .pv-wait rect { x: var(--sp-2); y: var(--sp-2); width: calc(100% - var(--sp-4)); height: calc(100% - var(--sp-2)); rx: var(--radius-inner); fill: none; stroke: var(--muted); stroke-width: 1px; stroke-dasharray: 1 3; }
 .path-axis { display: flex; justify-content: space-between; color: var(--muted); font-size: var(--text-axis); }
