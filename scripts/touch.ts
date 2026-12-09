@@ -31,6 +31,7 @@ import {
   type EmptyCardSample,
   emptyCardFailures,
   type FilterSample,
+  type FooterLineSample,
   failureText,
   filterFailures,
   filterNameFailures,
@@ -48,6 +49,7 @@ import {
   markFailures,
   mismatchText,
   moreFailures,
+  overviewFooterFailures,
   type ReadingSample,
   type ReducedRecord,
   type Ring,
@@ -65,10 +67,12 @@ import {
   type TargetSample,
   type TextSample,
   type ThemeSample,
+  type TodaySample,
   type TransitionRecord,
   type TrendSample,
   targetFailures,
   themeButtonFailures,
+  todayFailures,
   transitionFailures,
   trendScaleFailures,
   typeFailures,
@@ -253,6 +257,8 @@ async function likeness(page: Page, base: string): Promise<string | null> {
     : `${faults.join("; ")}${scale.length > 3 ? `; and ${scale.length - 3} more scales` : ""}`;
 }
 
+/** The instant the seed and the server clock stand at. */
+const SEED_NOW = new Date("2026-06-15T15:00:00Z");
 const NARROW = { width: 375, height: 812 };
 const SMALL = { width: 320, height: 640 };
 
@@ -720,7 +726,11 @@ const scenarios: Scenario[] = [
               return {
                 bands: svg.querySelectorAll("rect.band").length,
                 boxesInBand: [...svg.querySelectorAll("rect.gap")].filter((r) => Number(r.getAttribute("x")) < edge).length,
-                labels: [...document.querySelectorAll(".measure-card .band-label")].map((el) => ({ text: el.innerText.trim(), shown: el.getBoundingClientRect().width > 0 })),
+                labels: [...document.querySelectorAll(".measure-card .band-label")].map((el) => {
+                  const box = el.getBoundingClientRect();
+                  const band = el.closest(".band-box").getBoundingClientRect();
+                  return { text: el.innerText.trim(), shown: box.width > 0, width: Math.round(box.width), room: Math.round(band.width), inside: box.left >= band.left - 0.5 && box.right <= band.right + 0.5 && box.top >= band.top - 0.5 && box.bottom <= band.bottom + 0.5 };
+                }),
               };
             })()`);
             found.push(...bandFailures(`${kind === "narrow" ? 375 : 1280} px ${path}`, sample));
@@ -730,6 +740,50 @@ const scenarios: Scenario[] = [
         await useWindow(page, "phone");
       }
       return failureText(found);
+    },
+  },
+  {
+    id: "R266",
+    what: "at 375 px the Today so far card keeps its label, figure and change on one line with the usual figure under the label, and the overview footer keeps its sentence and Collection status link on one line (frame M1)",
+    async run(page, base) {
+      try {
+        await useWindow(page, "narrow");
+        await page.navigate(base);
+        const sample = await page.evaluate<{
+          today: TodaySample;
+          footer: FooterLineSample;
+        }>(`(() => {
+          const edges = (el) => {
+            if (el === null) return null;
+            const r = el.getBoundingClientRect();
+            return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left) };
+          };
+          const card = document.getElementById("today");
+          const pick = (selector) => (card === null ? null : edges(card.querySelector(selector)));
+          return {
+            today: { label: pick(".t-label"), figure: pick(".t-figure"), change: pick(".t-change"), usual: pick(".t-prev") },
+            footer: (() => {
+              const foot = document.querySelector("body > footer");
+              const p = foot?.querySelector("p") ?? null;
+              const a = foot?.querySelector(":scope > a") ?? null;
+              const style = foot === null ? null : getComputedStyle(foot);
+              const width = (el) => (el === null ? 0 : el.getBoundingClientRect().width);
+              return {
+                sentence: edges(p),
+                link: edges(a),
+                needed: Math.ceil(width(p) + width(a) + (style === null ? 0 : parseFloat(style.columnGap) || 0)),
+                room: style === null ? 0 : Math.floor(foot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+              };
+            })(),
+          };
+        })()`);
+        return failureText([
+          ...todayFailures("375 px", sample.today),
+          ...overviewFooterFailures("375 px", sample.footer),
+        ]);
+      } finally {
+        await useWindow(page, "phone");
+      }
     },
   },
   {
@@ -1641,7 +1695,9 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] as const) {
 try {
   mkdirSync(join(profile, "browser"));
   mkdirSync(join(profile, "store"));
-  preview = await startPreview({ port: 0, root: join(profile, "store") });
+  // A fixed instant, mid-afternoon UTC, so that checks of today and of the last 24 hours do not
+  // depend on the hour the run starts (past midnight no hour of today has ended).
+  preview = await startPreview({ port: 0, root: join(profile, "store"), now: SEED_NOW });
   driver = await launch(browser, join(profile, "browser"), (stop) => {
     stopBrowser = stop;
   });

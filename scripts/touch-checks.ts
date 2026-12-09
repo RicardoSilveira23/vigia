@@ -900,9 +900,12 @@ export type BandSample = {
   bands: number;
   /** `rect.gap` elements that start inside the band's width: a box per bucket drawn in the band. */
   boxesInBand: number;
-  /** The elements of the label, each with its rendered text and whether it is shown. */
-  labels: { text: string; shown: boolean }[];
+  /** The elements of the label: rendered text, whether it is shown, its width, the band's width, and whether it sits inside the band. */
+  labels: { text: string; shown: boolean; width: number; room: number; inside: boolean }[];
 };
+
+/** Room the band label needs on each side before it must sit in the band (R272, frame M9). */
+export const BAND_LABEL_MARGIN = 8;
 
 /** What is wrong with the band: it is one element with one shown label "No data before" and a date, and no box is drawn in it. */
 export function bandFailures(what: string, s: BandSample): string[] {
@@ -914,6 +917,10 @@ export function bandFailures(what: string, s: BandSample): string[] {
     if (!l.shown) found.push(`${what}: the band label is not shown`);
     else if (!/^No data before \d{1,2} [A-Z][a-z]{2}$/.test(l.text))
       found.push(`${what}: the band label reads "${l.text}", not "No data before" and a date`);
+    else if (!l.inside && l.room >= l.width + 2 * BAND_LABEL_MARGIN)
+      found.push(
+        `${what}: the band label sits outside a band ${l.room} px wide that holds its ${l.width} px`,
+      );
   }
   return found;
 }
@@ -988,4 +995,53 @@ export function hoursGridFailures(what: string, s: HoursGridSample): string[] {
   else if (!/^Busiest: .*\d\d:00/.test(s.busiest))
     found.push(`${what}: the busiest line reads "${s.busiest}", not a weekday and an hour`);
   return found;
+}
+
+/** A rendered box, rounded: its top, bottom and left edges. */
+export type Edges = { top: number; bottom: number; left: number };
+
+const sameLine = (a: Edges, b: Edges) => a.top < b.bottom && b.top < a.bottom;
+
+/** The Today so far card as rendered (R266): its label, figure, change and usual figure; null where absent. */
+export type TodaySample = {
+  label: Edges | null;
+  figure: Edges | null;
+  change: Edges | null;
+  usual: Edges | null;
+};
+
+/** What is wrong with the card on a phone (frame M1): label, figure and change share a line; the usual figure is on the next one, under the label. */
+export function todayFailures(what: string, s: TodaySample): string[] {
+  if (s.label === null || s.figure === null) return [`${what}: the Today so far card is not drawn`];
+  const found: string[] = [];
+  if (!sameLine(s.label, s.figure)) found.push(`${what}: the figure is not on the label's line`);
+  if (s.change !== null && !sameLine(s.figure, s.change))
+    found.push(`${what}: the change is not on the figure's line`);
+  if (s.usual !== null) {
+    if (s.usual.top < s.figure.bottom - 1)
+      found.push(`${what}: the usual figure is not on a line under the figure`);
+    if (Math.abs(s.usual.left - s.label.left) > 1)
+      found.push(
+        `${what}: the usual figure starts at ${s.usual.left} px, not under the label at ${s.label.left} px`,
+      );
+  }
+  return found;
+}
+
+/** The overview footer as rendered: its sentence and its link, the width both need on one line (with the gap) and the footer's inner width. */
+export type FooterLineSample = {
+  sentence: Edges | null;
+  link: Edges | null;
+  needed: number;
+  room: number;
+};
+
+/** What is wrong with the overview footer (frame M1): where the footer holds both, the sentence and the link share a line; with wider fonts the link may wrap. */
+export function overviewFooterFailures(what: string, s: FooterLineSample): string[] {
+  if (s.sentence === null || s.link === null)
+    return [`${what}: the footer sentence or its link is missing`];
+  if (sameLine(s.sentence, s.link) || s.needed > s.room) return [];
+  return [
+    `${what}: the Collection status link is on a line of its own, though both fit (${s.needed} px in ${s.room} px)`,
+  ];
 }
