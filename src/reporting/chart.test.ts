@@ -9,7 +9,6 @@ import {
   renderMeasureChart,
   renderSeriesChart,
   renderSeriesTable,
-  renderStackedChart,
   renderTable,
 } from "./chart";
 import { scaleTop } from "./scale";
@@ -262,11 +261,6 @@ describe("labels, axis and unfinished bucket", () => {
     return [
       renderChart({ title: "t", description: "d", points }).toString(),
       renderSeriesChart({ title: "t", description: "d", series }).toString(),
-      renderStackedChart({
-        title: "t",
-        description: "d",
-        points: { "2xx": points, "3xx": points, "4xx": points, "5xx": points, other: points },
-      }).toString(),
       renderLineChart({
         title: "t",
         description: "d",

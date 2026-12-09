@@ -15,7 +15,7 @@ import {
   type Point,
 } from "./series";
 import { renderStateMark, stateOfClass } from "./state-mark";
-import { codeLabel, plain, statusClassName, type TermKey } from "./terms";
+import { plain, type TermKey } from "./terms";
 
 // R102: the drawing is the plot alone. Axis and bucket labels are text around it, laid out by the style sheet.
 const WIDTH = 640;
@@ -459,48 +459,6 @@ export function renderSeriesTable(input: {
 ${first.map((p, i) => html`<tr><th scope="row">${timeAs(p.key, p.label)}</th>${input.series.map((s) => html`<td data-label="${s.name}">${s.points[i] === undefined ? NO_DATA : formatPoint(s.points[i])}</td>`)}<td data-label="${plain("total")}">${total(i)}</td></tr>\n`)}</tbody>
 </table>
 </div>`;
-}
-
-/** R139: a status class as a plain word with the code in brackets. */
-export const statusLabel = (c: StatusClass): string => codeLabel("status-class", c);
-
-/** The status class's plain name alone, for the reading of a chart. */
-const statusReading = (c: StatusClass): string => statusClassName(c);
-
-const statusSeries = (points: ClassPoints): NamedSeries[] =>
-  STATUS_CLASSES.map((c) => ({
-    name: statusLabel(c),
-    short: statusReading(c),
-    cls: `c${c}`,
-    points: points[c],
-  }));
-
-/** One `<svg>` of stacked bars, one segment per status class; gaps and pending buckets as in `renderChart`. */
-export function renderStackedChart(input: {
-  readonly title: string;
-  readonly description: string;
-  readonly points: ClassPoints;
-  readonly stretch?: boolean;
-}): SafeHtml {
-  return renderSeriesChart({
-    title: input.title,
-    description: input.description,
-    series: statusSeries(input.points),
-    ...(input.stretch === true ? { stretch: true } : {}),
-  });
-}
-
-/** The figures of the stacked chart as text: one row per bucket, one column per class. */
-export function renderClassTable(input: {
-  readonly caption: string;
-  readonly period: string;
-  readonly points: ClassPoints;
-}): SafeHtml {
-  return renderSeriesTable({
-    caption: input.caption,
-    period: input.period,
-    series: statusSeries(input.points),
-  });
 }
 
 /** A partial bucket with no bucket with data before it has no segment into it: it gets a marker. */

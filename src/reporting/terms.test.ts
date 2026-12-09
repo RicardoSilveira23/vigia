@@ -4,7 +4,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../preview";
 import { PREVIEW_SITES } from "../preview-seed";
-import { type ClassPoints, renderClassTable, STATUS_CLASSES } from "./chart";
 import { NOT_MEASURED, rateChecks, STATE_WORD, siteStatus } from "./checks";
 import { seedTraffic } from "./seed";
 import { codeLabel, TERMS, type TermKey, withTerm } from "./terms";
@@ -287,29 +286,6 @@ describe("where a technical term shows", () => {
       await preview.stop();
     }
   }, 180_000);
-
-  test("R83: the readout names of the status classes are whole", () => {
-    // R283: no page draws the stacked chart of all answers any more; its table keeps the names whole.
-    const point = {
-      key: "2024-01-01",
-      label: "1 Jan",
-      value: 1,
-      estimate: false,
-      partial: false,
-      pending: false,
-    };
-    const points = Object.fromEntries(
-      STATUS_CLASSES.map((c) => [c, [point]]),
-    ) as unknown as ClassPoints;
-    const table = String(renderClassTable({ caption: "Answers", period: "Day", points }));
-    const names = new Set(
-      [...table.matchAll(/data-read="([^"]*)"/g)].map((m) => decode(m[1] ?? "")),
-    );
-    for (const name of names) expect(name).not.toContain("…");
-    for (const whole of ["OK", "Redirected", "Not found or refused", "Server error", "Other"]) {
-      expect(names.has(whole)).toBe(true);
-    }
-  });
 });
 
 // ---------------------------------------------------------------------------------------------
