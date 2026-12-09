@@ -491,9 +491,12 @@ ${
     extra: html`${lead > 0 ? bandMark(lead / Math.max(current.length, 1), before) : null}${
       input.tag === undefined
         ? null
-        : layer === null
-          ? peakTag(input.tag, current, y(current[input.tag.index]?.value ?? 0))
-          : barTag(input.tag, current, top, layer.half)
+        : peakMark(
+            input.tag,
+            current.length,
+            peakHeight(current[input.tag.index]?.value ?? 0, top),
+            PLOT_HEIGHTS,
+          )
     }${layer === null ? null : layer.marks}`,
   });
 }
@@ -510,8 +513,7 @@ function pc(value: number): string {
  * R289, R291, R292, R293, R294: the bars of the Traffic chart, drawn in an svg of their own laid
  * under the chart's, in percent of the plot, so that a bar's corners stay round whatever the
  * stretch of the chart. Every bucket is one rect (a bucket with no figure is the full-height box of
- * its state, as in `bar()`); the bucket not over yet is an incomplete bar. `half` is half a bar's
- * width in percent of the plot, from which the peak tag finds its place. `marks` is the dot the
+ * its state, as in `bar()`); the bucket not over yet is an incomplete bar. `marks` is the dot the
  * script moves along the comparison line, over the chart.
  */
 function barLayer(
@@ -524,7 +526,7 @@ function barLayer(
   lead: number,
   top: number,
   thin: boolean,
-): { readonly svg: SafeHtml; readonly marks: SafeHtml; readonly half: number } {
+): { readonly svg: SafeHtml; readonly marks: SafeHtml } {
   const { current } = input;
   const cell = 100 / Math.max(current.length, 1);
   const touching = current.length > GAP_LIMIT;
@@ -577,27 +579,7 @@ ${guides}${rects}<line class="baseline" x1="0" x2="100%" y1="100%" y2="100%" />
     ? html`<svg class="read-marks" aria-hidden="true" focusable="false"><circle class="read then" data-pct="" display="none" cx="0" cy="0" r="4" data-y="${ys.map((v) => (v === null ? "-" : String(v))).join(" ")}" /></svg>
 `
     : html``;
-  return { svg, marks, half: width / 2 };
-}
-
-/**
- * R306: the multiple of the peak with bars: no dot; the tag sits at the top of the peak bar, 6 px
- * clear of its edge, on the right of it, or on its left past the middle of the plot.
- */
-function barTag(
-  tag: { readonly index: number; readonly text: string },
-  points: readonly Point[],
-  top: number,
-  half: number,
-): SafeHtml {
-  const centre = ((tag.index + 0.5) / Math.max(points.length, 1)) * 100;
-  const value = points[tag.index]?.value ?? 0;
-  const y = pc(top === 0 ? 100 : 100 - (value / top) * 100);
-  // Past the middle of the plot the tag is on the left of the bar, at every width (the frames).
-  const side = centre > 50 ? "l" : "r";
-  const boxes = html`<foreignObject class="peak-box edge-${side}" x="${pc(side === "r" ? centre + half : centre - half)}" y="${y}" width="432" height="24"><div class="peak-tag"><span>${tag.text}</span></div></foreignObject>`;
-  return html`<svg class="peak-mark" aria-hidden="true" focusable="false">${boxes}</svg>
-`;
+  return { svg, marks };
 }
 
 /** R272: "No data before" and the date, the words written once. */
@@ -625,21 +607,39 @@ function bandMark(share: number, day: string): SafeHtml {
 `;
 }
 
+/** The height of a value on the plot, in percent from its top. */
+export function peakHeight(value: number, top: number): number {
+  return top === 0 ? 100 : 100 - (value / top) * 100;
+}
+
+/** The heights in px the Traffic plot is drawn at: 260 from 700 px, 180 below it (the style sheet). */
+const PLOT_HEIGHTS: readonly number[] = [260, 180];
+
+/** R320: the tag's box is 24 px high; its top is never above the plot's top edge. */
+const TAG_HALF = 12;
+
 /**
- * R271: the mark of the peak: a ring on its point and the multiple beside it, drawn over the plot in
- * percentages of it so no style or script is needed. The text is HTML, so it takes the page font and
- * is read as text; it sits beside the point, to its left where the plot ends.
+ * R316, R317, R320: the mark of a peak, one drawing for both chart types and both charts: a ring at
+ * the bucket's centre on the bar's top or the line's point, and the multiple beside it, drawn over
+ * the plot in percentages of it so no style or script is needed. The tag is level with the ring,
+ * 6 px clear of it, on its right up to the middle of the plot and on its left past it. `y` is the
+ * ring's height in percent of the plot, from the top; `heights` the heights in px the plot is drawn
+ * at. A ring less than 12 px below the top puts the tag's top on that edge instead: `peak-top` at
+ * every height, `peak-top-narrow` where only the phone's (the shortest) height does.
  */
-function peakTag(
+export function peakMark(
   tag: { readonly index: number; readonly text: string },
-  points: readonly Point[],
-  height: number,
+  count: number,
+  y: number,
+  heights: readonly number[],
 ): SafeHtml {
-  const at = (tag.index + 0.5) / Math.max(points.length, 1);
-  // The multiple sits right of the point; left of it past 85% of the plot, and on a narrow screen past the middle.
-  const side = at > 0.85 ? " peak-left" : at > 0.5 ? " peak-flip" : "";
-  const [x, y] = [`${n(at * 100)}%`, `${n((height / M_H) * 100)}%`];
-  return html`<svg class="peak-mark" aria-hidden="true" focusable="false"><circle class="peak-dot" cx="${x}" cy="${y}" r="4" /><foreignObject class="peak-box" x="${x}" y="${y}" width="432" height="24"><div class="peak-tag${side}"><span>${tag.text}</span></div></foreignObject></svg>
+  const at = (tag.index + 0.5) / Math.max(count, 1);
+  const side = at > 0.5 ? "l" : "r";
+  const near = heights.map((h) => (y / 100) * h < TAG_HALF);
+  const clamp = near.every(Boolean) ? " peak-top" : near.some(Boolean) ? " peak-top-narrow" : "";
+  const [cx, cy] = [pc(at * 100), pc(y)];
+  const top = clamp === " peak-top" ? "0" : cy;
+  return html`<svg class="peak-mark" aria-hidden="true" focusable="false"><circle class="peak-dot" cx="${cx}" cy="${cy}" r="4" /><foreignObject class="peak-box edge-${side}${clamp}" x="${cx}" y="${top}" width="432" height="24"><div class="peak-tag"><span>${tag.text}</span></div></foreignObject></svg>
 `;
 }
 

@@ -523,8 +523,18 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-card .x-axis span { font-size: var(--text-axis); }
 /* R271: the peak ring and its multiple sit over the plot and take no pointer; the line under the chart is the reading. */
 .measure-card .plot > svg.peak-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.peak-box { overflow: visible; transform-box: fill-box; transform: translate(-50%, -50%); }
+/* R316, R317, R320: the ring is at the bucket's centre; the tag is level with it (the box is 24 px, centred on the ring), 6 px clear of the ring's edge (10 px from its centre), on its right or its left; at the plot's top its top sits on the edge. */
+.peak-box { overflow: visible; transform-box: fill-box; }
+.peak-box.edge-r { transform: translate(0, -50%); }
+.peak-box.edge-l { transform: translate(-100%, -50%); }
+.peak-box.peak-top.edge-r { transform: none; }
+.peak-box.peak-top.edge-l { transform: translate(-100%, 0); }
 .peak-dot { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+@media (max-width: 699px) {
+  .peak-box.peak-top-narrow { y: 0; }
+  .peak-box.peak-top-narrow.edge-r { transform: none; }
+  .peak-box.peak-top-narrow.edge-l { transform: translate(-100%, 0); }
+}
 /* R289, R291, R306: the bars are an svg of their own under the chart's, in percent of the plot so their corners stay round; the chart's svg (the comparison line, the pointer rule) lies over them. */
 .measure-card .plot > svg.bars { position: absolute; inset: 0 auto auto 0; overflow: visible; pointer-events: none; }
 .measure-card .plot > svg.measure-chart { position: relative; }
@@ -532,15 +542,10 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .bars rect.bar { rx: var(--sp-4); }
 .bars.touching rect.bar { rx: 0; }
 .bars rect.bar.on { fill: color-mix(in srgb, var(--accent) 80%, var(--text)); }
-.peak-box.edge-r, .peak-box.edge-l { transform: none; }
-.peak-box.edge-l { transform: translate(-100%, 0); }
-.peak-box.edge-r .peak-tag span { margin-left: var(--sp-6); }
-.peak-box.edge-l .peak-tag span { margin: 0 var(--sp-6) 0 auto; }
+.peak-box.edge-r .peak-tag span { margin-left: calc(var(--sp-4) + var(--sp-6)); }
+.peak-box.edge-l .peak-tag span { margin: 0 calc(var(--sp-4) + var(--sp-6)) 0 auto; }
 .peak-tag { display: flex; align-items: center; height: 100%; }
-.peak-tag span { margin-left: calc(50% + var(--sp-10)); }
-.peak-tag.peak-left span { margin: 0 calc(50% + var(--sp-10)) 0 auto; }
-@media (width < 700px) { .peak-tag.peak-flip span { margin: 0 calc(50% + var(--sp-10)) 0 auto; } }
-.peak-tag span { padding: var(--sp-2) var(--sp-8); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-inner); color: var(--text); font-size: var(--text-meta); line-height: 1.5; white-space: nowrap; }
+.peak-tag span { padding: var(--sp-2) var(--sp-8); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-inner); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); white-space: nowrap; }
 /* R272: the buckets before the first stored hour are one band with its edge; its label sits in it, or above the plot where it is narrower than the text with room either side (the longest label is about 8.5rem). */
 .measure-chart rect.band { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: none; }
 .measure-chart path.band-edge { fill: none; stroke: var(--line2); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
@@ -818,7 +823,9 @@ h2.page-name { overflow-wrap: anywhere; }
 /* The separator ends the clause before it, so a wrapped line never starts with one. */
 .path-readout > span:has(+ span)::after { content: "\\00a0·"; }
 .path-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4) var(--sp-8); padding-top: var(--sp-8); }
-.day-plot { border-bottom: 1px solid var(--line2); grid-column: 2; grid-row: 1; }
+.day-plot { position: relative; border-bottom: 1px solid var(--line2); grid-column: 2; grid-row: 1; }
+/* R318: the one-page chart's peak ring and tag lie over the bars in percent of the plot and take no pointer. */
+.day-plot > svg.peak-mark { position: absolute; inset: 0 0 auto 0; width: 100%; height: 240px; overflow: visible; pointer-events: none; }
 .path-plot .path-axis { grid-column: 2; grid-row: 2; }
 .day-bars .pv-grid { stroke: var(--grid); stroke-width: 1px; }
 svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }

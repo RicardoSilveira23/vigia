@@ -422,3 +422,22 @@ export const CLICKS = `(() => {
   window.removeEventListener("click", listener);
   return out;
 })()`;
+
+/** R316 to R320: the peak mark of a one-page view as drawn, or null where the view has none. */
+export const PEAK_SEEN = `(() => {
+  const ring = document.querySelector(".day-plot .peak-dot");
+  const tag = document.querySelector(".day-plot .peak-tag span");
+  const plot = document.querySelector(".day-plot");
+  const card = document.querySelector(".path-card");
+  if (!ring || !tag || !plot || !card) return null;
+  const r = ring.getBoundingClientRect();
+  const t = tag.getBoundingClientRect();
+  const p = plot.getBoundingClientRect();
+  const c = card.getBoundingClientRect();
+  return {
+    ringX: r.left + r.width / 2, ringY: r.top + r.height / 2, ringR: r.width / 2,
+    tagLeft: t.left, tagRight: t.right, tagTop: t.top, tagBottom: t.bottom,
+    plotLeft: p.left, plotRight: p.right, plotTop: p.top, plotBottom: p.bottom,
+    cardLeft: c.left, cardRight: c.right, cardTop: c.top, cardBottom: c.bottom,
+  };
+})()`;

@@ -5,7 +5,7 @@ import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
-import { axisLabels, type ChartType, countAxis } from "./chart";
+import { axisLabels, type ChartType, countAxis, peakHeight, peakMark } from "./chart";
 import { comparisonPath } from "./comparison-line";
 import type { CsvBlock } from "./csv";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
@@ -13,6 +13,7 @@ import { html, type SafeHtml } from "./escape";
 import { linePaths } from "./line-drawing";
 import { readListing } from "./pages-list";
 import { pathChangeValue } from "./path-changes";
+import { findPeak } from "./peak";
 import type { ResolvedRange, Span } from "./range";
 import type { ReportingStore, ValueDay } from "./read-store";
 import { scaleTop } from "./scale";
@@ -478,6 +479,21 @@ ${title}
     [...points, ...prior.slice(0, points.length)].map((p) => (p.pending ? null : p.value)),
     { whole: true },
   );
+  // R318, R319: the largest complete day, by the rule of the Traffic chart (every day here is over), marked as on Traffic.
+  // A month cut by the span or missing a day is not complete, so it is neither the peak nor in the median.
+  const peak = findPeak(
+    points.map((p) => (p.partial ? { ...p, pending: true } : p)),
+    -1,
+  );
+  const peakOf =
+    peak === null
+      ? null
+      : peakMark(
+          { index: peak.index, text: `${peak.multiple}× a usual ${resolution}` },
+          points.length,
+          peakHeight(peak.value, top),
+          [BARS_HEIGHT],
+        );
   const estimate = sum.sampled || points.some((p) => p.estimate);
   const markup = html`<section id="traffic">
 ${back}
@@ -494,7 +510,7 @@ ${control}</div>
 <div class="path-plot">
 ${axisLabels(top, countAxis)}
 <div class="day-plot">
-${renderBars(points, prior, resolution, path, last, top, type)}</div>
+${renderBars(points, prior, resolution, path, last, top, type)}${peakOf}</div>
 <ul class="visually-hidden">
 ${points.map(
   (p) => html`<li>${timeAs(p.key, dayOf(p))}: ${readingOf(p)}</li>

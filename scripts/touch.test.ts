@@ -40,7 +40,9 @@ import {
   moreFailures,
   neededContrast,
   overviewFooterFailures,
+  type PeakSeen,
   parseColour,
+  peakMarkFailures,
   type ReadingSample,
   readingFailures,
   reducedFailures,
@@ -985,5 +987,47 @@ describe("the band and the 24 hours view", () => {
     expect(
       hoursViewFailures("375 px", { ...view, ticks: wrong as typeof view.ticks }, false),
     ).toHaveLength(1);
+  });
+});
+
+describe("the peak mark check", () => {
+  const seen = (over: Partial<PeakSeen> = {}): PeakSeen => ({
+    ringX: 200,
+    ringY: 150,
+    ringR: 4,
+    tagLeft: 210,
+    tagRight: 290,
+    tagTop: 138,
+    tagBottom: 162,
+    plotLeft: 100,
+    plotRight: 600,
+    plotTop: 100,
+    plotBottom: 340,
+    cardLeft: 80,
+    cardRight: 620,
+    cardTop: 60,
+    cardBottom: 400,
+    ...over,
+  });
+
+  test("R317: a tag level with the ring and 10 px from its centre passes, on either side", () => {
+    expect(peakMarkFailures(seen())).toEqual([]);
+    expect(peakMarkFailures(seen({ tagLeft: 110, tagRight: 190 }))).toEqual([]);
+  });
+
+  test("R320: near the plot's top the tag's top is on the edge; above it, outside the plot or off its place are reported", () => {
+    const top = { ringY: 102, tagTop: 100, tagBottom: 124 };
+    expect(peakMarkFailures(seen(top))).toEqual([]);
+    expect(peakMarkFailures(seen({ ...top, tagTop: 90, tagBottom: 114 }))[0]).toContain(
+      "not inside the plot",
+    );
+    expect(peakMarkFailures(seen({ ringY: 150, tagTop: 100, tagBottom: 124 }))[0]).toContain(
+      "not level",
+    );
+    expect(peakMarkFailures(seen({ ringY: 63 })).join()).toContain("ring is not inside the card");
+    expect(peakMarkFailures(seen({ tagLeft: 230, tagRight: 310 })).join()).toContain(
+      "from the ring's centre",
+    );
+    expect(peakMarkFailures(seen({ tagRight: 640 })).join()).toContain("not inside the plot");
   });
 });
