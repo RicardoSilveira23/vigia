@@ -34,6 +34,7 @@ const NAMES = [
   "accent",
   "soft",
   "bar",
+  "barread",
   "pos",
   "neg",
   "good",
@@ -72,6 +73,7 @@ muted 5b6473 8f98a7
 accent c26a00 f2b33d
 soft f3eee6 2b2417
 bar cc7d22 a8781f
+barread 854e0b f2b33d
 pos 157a4c 4cc38a
 neg bf2f2a f26b63
 good 157a4c 4cc38a
