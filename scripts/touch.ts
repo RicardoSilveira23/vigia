@@ -51,6 +51,8 @@ import {
   mismatchText,
   moreFailures,
   overviewFooterFailures,
+  type PeakSeen,
+  peakMarkFailures,
   type ReadingSample,
   type ReducedRecord,
   type Ring,
@@ -80,7 +82,15 @@ import {
   unmeasuredRoles,
   vacuousClaims,
 } from "./touch-checks";
-import { CLICKS, FOCUS, MOVING, RECORD_ANIMATIONS, SWEEP, TRANSITIONS } from "./touch-page";
+import {
+  CLICKS,
+  FOCUS,
+  MOVING,
+  PEAK_SEEN,
+  RECORD_ANIMATIONS,
+  SWEEP,
+  TRANSITIONS,
+} from "./touch-page";
 
 const browser = process.env.VIGIA_BROWSER;
 if (browser === undefined || browser === "") {
@@ -1561,6 +1571,41 @@ const scenarios: Scenario[] = [
       } finally {
         await useWindow(page, "phone");
       }
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R316 to R320",
+    what: "on every one-page view of the seeded pages that has a peak, the ring is inside the card and the tag inside the plot, level with the ring or, where the ring is within 12 px of the plot's top, with its top on that edge, at 375 and 1280 px; at least one such view has its peak within 12 px of the top",
+    async run(page, base) {
+      const failures: string[] = [];
+      let marked = 0;
+      let clamped = 0;
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          const size = kind === "narrow" ? 375 : 1280;
+          await useWindow(page, kind, true);
+          await page.navigate(`${base}site/${SITE}?tab=pages`);
+          const hrefs = await page.evaluate<string[]>(
+            `[...document.querySelectorAll("a.page-row")].map((a) => a.getAttribute("href") || "")`,
+          );
+          for (const href of hrefs.filter((h) => h !== "")) {
+            await page.navigate(new URL(href, base).href);
+            await page.waitFor(`document.querySelector("svg.day-bars")`, "the path's bars");
+            const seen = await page.evaluate<PeakSeen | null>(PEAK_SEEN);
+            if (seen === null) continue;
+            marked++;
+            if (seen.ringY - seen.plotTop < 12) clamped++;
+            const here = `${size} px ${href}`;
+            for (const found of peakMarkFailures(seen)) failures.push(`${here}: ${found}`);
+          }
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      if (marked === 0) failures.push("no seeded one-page view has a peak to check");
+      else if (clamped === 0)
+        failures.push(`${marked} peaks checked, none within 12 px of the plot's top`);
       return failureText(failures);
     },
   },

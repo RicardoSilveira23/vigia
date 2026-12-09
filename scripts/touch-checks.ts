@@ -1035,3 +1035,52 @@ export function overviewFooterFailures(what: string, s: FooterLineSample): strin
     `${what}: the Collection status link is on a line of its own, though both fit (${s.needed} px in ${s.room} px)`,
   ];
 }
+
+/** R316 to R320: the boxes (viewport px) of a one-page view's peak ring, tag, plot and card. */
+export type PeakSeen = {
+  ringX: number;
+  ringY: number;
+  ringR: number;
+  tagLeft: number;
+  tagRight: number;
+  tagTop: number;
+  tagBottom: number;
+  plotLeft: number;
+  plotRight: number;
+  plotTop: number;
+  plotBottom: number;
+  cardLeft: number;
+  cardRight: number;
+  cardTop: number;
+  cardBottom: number;
+};
+
+/** What is wrong with a peak mark: a ring outside the card, a tag outside the plot or off its place beside the ring. */
+export function peakMarkFailures(s: PeakSeen): string[] {
+  const found: string[] = [];
+  const reach = s.ringR + 1;
+  if (
+    s.ringX - reach < s.cardLeft - 0.5 ||
+    s.ringX + reach > s.cardRight + 0.5 ||
+    s.ringY - reach < s.cardTop - 0.5 ||
+    s.ringY + reach > s.cardBottom + 0.5
+  )
+    found.push("the ring is not inside the card");
+  if (
+    s.tagLeft < s.plotLeft - 0.5 ||
+    s.tagRight > s.plotRight + 0.5 ||
+    s.tagTop < s.plotTop - 0.5 ||
+    s.tagBottom > s.plotBottom + 0.5
+  )
+    found.push("the tag is not inside the plot");
+  const middle = (s.tagTop + s.tagBottom) / 2;
+  if (s.ringY - s.plotTop >= 12) {
+    if (Math.abs(middle - s.ringY) > 1) found.push("the tag is not level with the ring");
+  } else if (Math.abs(s.tagTop - s.plotTop) > 1) {
+    found.push("the tag's top is not on the plot's top edge");
+  }
+  const beside = Math.min(Math.abs(s.tagLeft - s.ringX), Math.abs(s.ringX - s.tagRight));
+  if (Math.abs(beside - (s.ringR + 6)) > 1.5)
+    found.push(`the tag is ${beside.toFixed(1)} px from the ring's centre, not ${s.ringR + 6}`);
+  return found;
+}

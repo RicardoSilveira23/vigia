@@ -131,29 +131,6 @@ describe("the Traffic chart as bars", () => {
     expect(Number(open?.[1])).toBeCloseTo(25, 1);
   });
 
-  test("R306: the peak tag has no dot and sits 6 px clear of the peak bar's edge, on its right up to the middle of the plot and its left past it", () => {
-    const peakAt = (at: number) => many(20).map((p, i) => (i === at ? { ...p, value: 40 } : p));
-    const tag = (index: number) => ({ index, text: "4× a usual day" });
-    const svg = draw(peakAt(3), { tag: tag(3) });
-    expect(svg).not.toContain("peak-dot");
-    expect(svg).not.toContain("<circle");
-    const bar = rects(svg).find((r) => r.i === 3);
-    const box = /<foreignObject class="peak-box edge-r" x="([\d.]+)%"/.exec(svg);
-    // The tag starts at the bar's right edge; the style sheet adds the 6 px.
-    expect(Number(box?.[1])).toBeCloseTo((bar?.x ?? 0) + (bar?.width ?? 0), 2);
-    expect(CSS).toMatch(/\.peak-box\.edge-r \.peak-tag span \{ margin-left: var\(--sp-6\); \}/);
-    // Past the middle of the plot the tag is on the left, from the bar's left edge, at every width: one box.
-    for (const at of [10, 18]) {
-      const left = draw(peakAt(at), { tag: tag(at) });
-      const edge = rects(left).find((r) => r.i === at);
-      const lbox = /<foreignObject class="peak-box edge-l" x="([\d.]+)%"/.exec(left);
-      expect(Number(lbox?.[1])).toBeCloseTo(edge?.x ?? 0, 2);
-      expect(left.match(/<foreignObject/g)).toHaveLength(1);
-      expect(left).not.toContain("edge-r");
-    }
-    expect(draw(peakAt(9), { tag: tag(9) })).toContain("peak-box edge-r");
-  });
-
   test("R294: a dot for the comparison line is served hidden, with the height of the preceding bucket", () => {
     const svg = draw([full("a", 10), full("b", 20)], {
       previous: [full("p", 20), full("q", null)],
