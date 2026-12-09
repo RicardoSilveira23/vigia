@@ -1967,6 +1967,67 @@ const scenarios: Scenario[] = [
       }
     },
   },
+  {
+    id: "R152, R243",
+    what: "on a site page and its one-page view, with the longest seeded site name, the mark, the switcher, the range control and the tools (CSV, Share view, theme) overlap in no pair, the mark, switcher and tools stay on one line and the range control stays inside the window, at every width from 700 to 1440 px in 20 px steps (R152)",
+    async run(page, base) {
+      type Box = { left: number; right: number; top: number; bottom: number };
+      const probe = `(() => {
+        const box = (sel) => {
+          const el = document.querySelector(".site-header > " + sel);
+          if (!el || !el.checkVisibility()) return null;
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        };
+        const parts = [".brand", ".switcher", ".range-control", "a.csv", "a.share", "a.theme"];
+        return parts.map((sel) => [sel, box(sel)]);
+      })()`;
+      const failures: string[] = [];
+      try {
+        for (const path of [
+          "site/tool.example.com",
+          "site/new.example.com",
+          "site/tool.example.com?page=%2F",
+        ]) {
+          for (let width = 700; width <= 1440; width += 20) {
+            await page.send("Emulation.setDeviceMetricsOverride", {
+              width,
+              height: 900,
+              deviceScaleFactor: 1,
+              mobile: false,
+            });
+            await page.navigate(`${base}${path}`);
+            const found = await page.evaluate<[string, Box | null][]>(probe);
+            const shown = found.filter((f): f is [string, Box] => f[1] !== null);
+            for (let i = 0; i < shown.length; i++) {
+              for (let j = i + 1; j < shown.length; j++) {
+                const first = shown[i];
+                const second = shown[j];
+                if (first === undefined || second === undefined) continue;
+                const [an, a] = first;
+                const [bn, b] = second;
+                const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+                const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+                if (across > 0.5 && down > 0.5)
+                  failures.push(
+                    `${path} at ${width} px: ${an} and ${bn} overlap by ${Math.round(across)} px`,
+                  );
+              }
+            }
+            for (const [n, r] of shown)
+              if (r.left < 0 || r.right > width)
+                failures.push(`${path} at ${width} px: ${n} leaves the window`);
+            const tops = shown.filter(([n]) => n !== ".range-control").map(([, r]) => r.top);
+            if (tops.length > 0 && Math.max(...tops) - Math.min(...tops) > 24)
+              failures.push(`${path} at ${width} px: row one wraps`);
+          }
+        }
+        return failureText(failures);
+      } finally {
+        await useWindow(page, "phone");
+      }
+    },
+  },
 ];
 
 const started = performance.now();
