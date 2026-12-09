@@ -892,9 +892,7 @@ ${guides}${rects}<line class="baseline" x1="0" x2="100%" y1="100%" y2="100%" />
 
 /**
  * R306: the multiple of the peak with bars: no dot; the tag sits at the top of the peak bar, 6 px
- * clear of its edge, on the right of it, or on its left where the right has no room (past 85% of
- * the plot, and on a narrow screen past the middle). Both boxes are written where the side depends
- * on the screen; the style sheet shows one.
+ * clear of its edge, on the right of it, or on its left past the middle of the plot.
  */
 function barTag(
   tag: { readonly index: number; readonly text: string },
@@ -905,15 +903,9 @@ function barTag(
   const centre = ((tag.index + 0.5) / Math.max(points.length, 1)) * 100;
   const value = points[tag.index]?.value ?? 0;
   const y = pc(top === 0 ? 100 : 100 - (value / top) * 100);
-  const box = (side: "r" | "l", extra: string) =>
-    html`<foreignObject class="peak-box edge-${side}${extra}" x="${pc(side === "r" ? centre + half : centre - half)}" y="${y}" width="432" height="24"><div class="peak-tag"><span>${tag.text}</span></div></foreignObject>`;
-  const at = centre / 100;
-  const boxes =
-    at > 0.85
-      ? box("l", "")
-      : at > 0.5
-        ? html`${box("r", " wide")}${box("l", " narrow")}`
-        : box("r", "");
+  // Past the middle of the plot the tag is on the left of the bar, at every width (the frames).
+  const side = centre > 50 ? "l" : "r";
+  const boxes = html`<foreignObject class="peak-box edge-${side}" x="${pc(side === "r" ? centre + half : centre - half)}" y="${y}" width="432" height="24"><div class="peak-tag"><span>${tag.text}</span></div></foreignObject>`;
   return html`<svg class="peak-mark" aria-hidden="true" focusable="false">${boxes}</svg>
 `;
 }

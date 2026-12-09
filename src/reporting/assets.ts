@@ -530,8 +530,6 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .peak-box.edge-l { transform: translate(-100%, 0); }
 .peak-box.edge-r .peak-tag span { margin-left: var(--sp-6); }
 .peak-box.edge-l .peak-tag span { margin: 0 var(--sp-6) 0 auto; }
-.peak-box.narrow { display: none; }
-@media (width < 700px) { .peak-box.wide { display: none; } .peak-box.narrow { display: inline; } }
 .peak-tag { display: flex; align-items: center; height: 100%; }
 .peak-tag span { margin-left: calc(50% + var(--sp-10)); }
 .peak-tag.peak-left span { margin: 0 calc(50% + var(--sp-10)) 0 auto; }
