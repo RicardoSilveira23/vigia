@@ -761,8 +761,8 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .mover-row .c-path .trunc, .mover-row .c-site, .mover-row .c-views, .mover-row .c-change { grid-area: auto; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-header { padding-top: var(--sp-8); }
-  /* A header without the range control (status, error pages) keeps the overview's height: the control, 42 px, with its padding and line. */
-  .overview-header { min-height: 59px; padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
+  /* A header without the range control (status, error pages) keeps the overview's height: its row is as tall as the presets group, a 36 px segment in its padding. */
+  .overview-header { box-sizing: content-box; min-height: calc(var(--target-wide) + 2 * var(--sp-4)); padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
   input { width: auto; }
 }
 @media (min-width: 1000px) {

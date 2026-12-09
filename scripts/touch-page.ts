@@ -253,6 +253,8 @@ export const SWEEP = `((cfg) => {
     [".site-row > .c-name, .site-row > .c-visits, .site-row > .c-change", "shown", (el) => (drawn(el) ? "drawn" : "hidden"), () => "drawn", true],
     /* R100, R78: the range row is one flex row at every width; the presets and the range button take turns at 700 px. */
     ['nav[aria-label="Range"]', "one flex row", (el) => { const s = getComputedStyle(el); const mids = [...el.children].filter(drawn).map((c) => { const r = c.getBoundingClientRect(); return (r.top + r.bottom) / 2; }); return s.display + " / " + s.flexWrap + " / " + s.flexDirection + " / " + (Math.max(...mids) - Math.min(...mids) <= 1 ? "one row" : "wrapped"); }, () => "flex / nowrap / row / one row"],
+    /* The bar header of the overview, status and error pages is one height on every page. */
+    [".overview-header", "height", (el) => String(Math.round(el.getBoundingClientRect().height)), (narrow) => (narrow ? "57" : "61")],
     ["a.step", "size", (el) => { const r = el.getBoundingClientRect(); return Math.round(r.width) + " x " + Math.round(r.height); }, (narrow) => (narrow ? "44 x 44" : "36 x 36")],
     ["a.step:not([href]) svg", "stroke", css("stroke"), () => probe("line2")],
     [".presets", "display", css("display"), (narrow) => (narrow ? "none" : "flex"), true],
@@ -272,7 +274,6 @@ export const SWEEP = `((cfg) => {
     [".mover-row", "padding above", (el) => parseFloat(getComputedStyle(el).paddingTop), () => 6],
     [".measure-head", "height", (el) => rect(el).height, (narrow) => (narrow ? null : 42)],
     ["section .chart-readout", "room under the line limit (two lines on a phone, one from 700 px)", (el, narrow) => (narrow ? 48 : 26) - rect(el).height, () => 0],
-    [".overview-header", "height", (el) => rect(el).height, (narrow) => (narrow ? null : 59)],
   ];
   /* Each floor is counted like a claim: the run fails one that read no element on any view. */
   for (const [selector, what, read, floor] of floors) {
