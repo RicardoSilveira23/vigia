@@ -22,6 +22,7 @@ import {
   shouldGate,
 } from "./perf-stats";
 import { createHandler, createPageCache, openReadStore, startServer } from "./reporting";
+import { CHART_COOKIE } from "./reporting/chart-type";
 import {
   seedBreakdown,
   seedRules,
@@ -152,17 +153,23 @@ export function seedAll(store: Store, from: Date, to: Date): void {
   }
 }
 
-async function timeOne(base: string, path: string): Promise<{ ms: number; bytes: number }> {
+async function timeOne(
+  base: string,
+  path: string,
+  line = false,
+): Promise<{ ms: number; bytes: number }> {
   const start = performance.now();
-  const response = await fetch(`${base}${path}`, { headers: { Host: HOST } });
+  const response = await fetch(`${base}${path}`, {
+    headers: { Host: HOST, ...(line ? { Cookie: `${CHART_COOKIE}=line` } : {}) },
+  });
   const body = await response.arrayBuffer();
   const ms = performance.now() - start;
   if (response.status !== 200) throw new Error(`${path}: status ${response.status}`);
   return { ms, bytes: body.byteLength };
 }
 
-function plan(): { route: string; range: string; path: string }[] {
-  const pages: { route: string; range: string; path: string }[] = [];
+function plan(): { route: string; range: string; path: string; line?: true }[] {
+  const pages: { route: string; range: string; path: string; line?: true }[] = [];
   for (const range of ["30d", "90d", "12m", "all"]) {
     pages.push({ route: "/", range, path: `/?range=${range}` });
     for (const site of SITES) {
@@ -191,6 +198,21 @@ function plan(): { route: string; range: string; path: string }[] {
         route: `/site/${site}?grain=hour`,
         range,
         path: `/site/${site}?range=${range}&grain=hour`,
+      });
+    }
+  }
+  // R305: the same count charts with the line type: Traffic per day and per hour, and one page.
+  for (const site of SITES) {
+    for (const [label, query] of [
+      ["chart=line", "range=30d"],
+      ["grain=hour&chart=line", "range=30d&grain=hour"],
+      ["page&chart=line", `range=30d&page=${encodeURIComponent(PATH)}`],
+    ] as const) {
+      pages.push({
+        route: `/site/${site}?${label}`,
+        range: "30d",
+        path: `/site/${site}?${query}`,
+        line: true,
       });
     }
   }
@@ -290,13 +312,13 @@ async function main(): Promise<number> {
     for (const page of plan()) {
       let first = Number.NaN;
       for (let i = 0; i < WARMUPS; i++) {
-        const one = await timeOne(base, page.path);
+        const one = await timeOne(base, page.path, page.line === true);
         if (i === 0) first = one.ms;
       }
       const samples: number[] = [];
       let bytes = 0;
       for (let i = 0; i < REQUESTS; i++) {
-        const one = await timeOne(base, page.path);
+        const one = await timeOne(base, page.path, page.line === true);
         samples.push(one.ms);
         bytes = one.bytes;
       }
@@ -304,11 +326,11 @@ async function main(): Promise<number> {
     }
     const rendered: Measured[] = [];
     for (const page of plan().filter((p) => RENDER_RANGES.includes(p.range))) {
-      for (let i = 0; i < WARMUPS; i++) await timeOne(renderBase, page.path);
+      for (let i = 0; i < WARMUPS; i++) await timeOne(renderBase, page.path, page.line === true);
       const samples: number[] = [];
       let bytes = 0;
       for (let i = 0; i < REQUESTS; i++) {
-        const one = await timeOne(renderBase, page.path);
+        const one = await timeOne(renderBase, page.path, page.line === true);
         samples.push(one.ms);
         bytes = one.bytes;
       }

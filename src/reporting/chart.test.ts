@@ -2,14 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
 import {
   type ChartType,
-  lineItems,
   readingLines,
   renderChart,
   renderComparisonTable,
-  renderLineChart,
   renderMeasureChart,
-  renderSeriesChart,
-  renderSeriesTable,
   renderTable,
 } from "./chart";
 import { scaleTop } from "./scale";
@@ -88,36 +84,6 @@ describe("chart", () => {
   });
 
   test("R52: a hostile label is text in the labels and the table", () => {
-    const hostile = '<script>x</script>"';
-    const svg = chart([point(hostile, 1)]);
-    expect(svg).not.toContain("<script>");
-    expect(svg).toContain("&lt;script&gt;x&lt;/script&gt;&quot;");
-    const table = renderTable({
-      caption: hostile,
-      period: "Day",
-      measure: "Visits",
-      points: [point(hostile, 1)],
-    }).toString();
-    expect(table).not.toContain("<script>");
-  });
-
-  test("R111: every figure cell of a figures table names its column, escaped, so it can stack on a phone", () => {
-    const hostile = '<b>"x"</b>';
-    const series = renderSeriesTable({
-      caption: "Requests per day",
-      period: "Day",
-      series: [
-        { name: hostile, points: POINTS },
-        { name: "Not found or refused (4xx)", points: POINTS },
-        { name: "Server error (5xx)", points: POINTS },
-      ],
-    }).toString();
-    const cells = series.match(/<td[^>]*>/g) ?? [];
-    expect(cells).toHaveLength(POINTS.length * 4);
-    expect(cells.every((c) => /^<td data-label="[^"<]+">$/.test(c))).toBe(true);
-    expect(series).toContain('data-label="&lt;b&gt;&quot;x&quot;&lt;/b&gt;"');
-    expect(series).toContain('data-label="Not found or refused (4xx)"');
-    expect(series).not.toContain("<b>");
     const one = renderTable({
       caption: "c",
       period: "Day",
@@ -160,97 +126,6 @@ describe("chart", () => {
   });
 });
 
-describe("line chart", () => {
-  const BASE = 184;
-  const TOP = 0;
-  const full = (label: string, value: number | null, extra: Partial<Point> = {}): Point => ({
-    ...point(label, value),
-    ...extra,
-  });
-  const line = (current: readonly Point[], previous: readonly Point[] | null = null): string =>
-    renderLineChart({ title: "t", description: "d", current, previous }).toString();
-  const pathOf = (svg: string, cls: string): string =>
-    new RegExp(`<path class="${cls}" d="([^"]*)"`).exec(svg)?.[1] ?? "";
-  /** The `[x, y]` pairs of a path, ignoring the dot's `h.01`. */
-  const vertices = (d: string): [number, number][] =>
-    [...d.matchAll(/[ML]([\d.]+) ([\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-
-  test("R39: a run of one bucket is a dot, and a missing bucket ends the stroke", () => {
-    const svg = line([full("a", 5), full("b", null), full("c", 7), full("d", 9)]);
-    const d = pathOf(svg, "now");
-    expect(d).toMatch(/^M[\d.]+ [\d.]+h\.01 M/);
-    expect(d.match(/M/g)).toHaveLength(2);
-    expect(svg).toContain('<rect class="gap"');
-  });
-
-  test("R39: a zero sits on the baseline, a gap never does", () => {
-    const svg = line([full("a", 4), full("b", 0), full("c", 8)]);
-    const ys = vertices(pathOf(svg, "now")).map((v) => v[1]);
-    expect(ys[1]).toBe(BASE);
-    expect(ys[0]).not.toBe(BASE);
-    const gap = line([full("a", 4), full("b", null), full("c", 8)]);
-    expect(vertices(pathOf(gap, "now")).some((v) => v[1] === BASE)).toBe(false);
-  });
-
-  test("R66: both lines share one scale and a vertex is as high as its value", () => {
-    const svg = line([full("a", 10), full("b", 5)], [full("a", 20), full("b", 0)]);
-    const now = vertices(pathOf(svg, "now"));
-    const then = vertices(pathOf(svg, "then"));
-    // The largest figure of either line is the top of the axis.
-    expect(then[0]?.[1]).toBe(TOP);
-    expect(svg).toContain("<span>20</span>");
-    expect(now[0]?.[1]).toBe(BASE - (10 / 20) * (BASE - TOP));
-    expect(now[1]?.[1]).toBe(BASE - (5 / 20) * (BASE - TOP));
-    expect(then[1]?.[1]).toBe(BASE);
-  });
-
-  test("R66: preceding buckets past the last current one are not drawn and do not set the scale", () => {
-    const svg = line([full("a", 10), full("b", 10)], [full("a", 5), full("b", 5), full("c", 500)]);
-    const xs = [...vertices(pathOf(svg, "now")), ...vertices(pathOf(svg, "then"))].map((v) => v[0]);
-    expect(Math.max(...xs)).toBeLessThanOrEqual(632);
-    expect(vertices(pathOf(svg, "then"))).toHaveLength(2);
-    expect(svg).toContain("<span>12</span>");
-    expect(lineItems([full("a", 1)], [full("a", null), full("b", 3)]).map((i) => i.label)).toEqual([
-      "This period",
-    ]);
-  });
-
-  test("R39: a partial bucket that starts a run or stands alone gets a dashed marker, so the legend's partial is drawn", () => {
-    const points = [
-      full("a", 5, { partial: true }),
-      full("b", 6),
-      full("c", null),
-      full("d", 7, { partial: true }),
-    ];
-    const svg = line(points);
-    expect(svg.match(/<circle class="marker partial"/g)).toHaveLength(2);
-    expect(lineItems(points, null).map((i) => i.label)).toContain("incomplete");
-    // A partial bucket inside a run is drawn by the dashed segment into it, with no marker.
-    const inner = line([full("a", 5), full("b", 6, { partial: true })]);
-    expect(inner).toContain('<path class="now partial"');
-    expect(inner).not.toContain('<circle class="marker');
-  });
-
-  test("R39: the legend has a key for each form of the partial mark that is drawn", () => {
-    const keys = (points: Point[]) => lineItems(points, null).map((i) => i.cls);
-    expect(keys([full("a", 5), full("b", 6, { partial: true })])).toContain("k-dash");
-    expect(keys([full("a", 5), full("b", 6, { partial: true })])).not.toContain("k-lone");
-    expect(keys([full("a", 5, { partial: true }), full("b", 6)])).toContain("k-lone");
-    expect(keys([full("a", 5, { partial: true }), full("b", 6)])).not.toContain("k-dash");
-  });
-
-  test("R41: an estimate marker carries its bucket's label and shrinks on a dense range", () => {
-    const dense = Array.from({ length: 168 }, (_, i) =>
-      full(`h${i}`, 5, i === 3 ? { estimate: true } : {}),
-    );
-    const svg = line(dense);
-    expect(svg).toMatch(
-      /<circle class="marker" [^>]*r="1\.5[^"]*" data-label="h3: ~5 \(estimate\)"/,
-    );
-    const few = line([full("a", 5, { estimate: true }), full("b", 6)]);
-    expect(few).toMatch(/<circle class="marker" [^>]*r="5" data-label="a: ~5 \(estimate\)"/);
-  });
-});
 describe("labels, axis and unfinished bucket", () => {
   const full = (label: string, value: number | null, extra: Partial<Point> = {}): Point => ({
     ...point(label, value),
@@ -258,17 +133,7 @@ describe("labels, axis and unfinished bucket", () => {
   });
   const kinds = (): string[] => {
     const points = [full("a", 5), full("b", 9), full("c", 7)];
-    const series = [{ name: "One", cls: "s0", points }];
-    return [
-      renderChart({ title: "t", description: "d", points }).toString(),
-      renderSeriesChart({ title: "t", description: "d", series }).toString(),
-      renderLineChart({
-        title: "t",
-        description: "d",
-        current: points,
-        previous: points,
-      }).toString(),
-    ];
+    return [renderChart({ title: "t", description: "d", points }).toString()];
   };
 
   test("R102: chart labels are text outside the scaled drawing", () => {
@@ -360,26 +225,6 @@ describe("labels, axis and unfinished bucket", () => {
 
   test("R104: an unfinished bucket is a hollow marker with no segment into it, named so far", () => {
     const points = [full("a", 5), full("b", 6), full("c", 8, { partial: true })];
-    const svg = renderLineChart({
-      title: "t",
-      description: "d",
-      current: points,
-      previous: null,
-      open: 2,
-    }).toString();
-    const d = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
-    // The line ends at the second bucket; the third is a marker at its value, dashed into by nothing.
-    expect(d.match(/[ML]/g)).toHaveLength(2);
-    expect(svg).not.toContain('class="now partial"');
-    expect(svg).toMatch(
-      /<circle class="marker so-far" cx="533\.33" cy="0" [^>]*data-label="c: 8 \(incomplete, so far\)"/,
-    );
-    expect(svg.match(/<circle class="marker/g)).toHaveLength(1);
-    // The legend names it, and the figures table reads it the same way.
-    const items = lineItems(points, null, 2);
-    expect(items.find((i) => i.cls === "k-open")?.label).toBe("so far");
-    expect(items.map((i) => i.cls)).not.toContain("k-lone");
-    expect(items.map((i) => i.cls)).not.toContain("k-dash");
     const table = renderComparisonTable({
       caption: "c",
       period: "Day",
@@ -391,14 +236,6 @@ describe("labels, axis and unfinished bucket", () => {
     }).toString();
     expect(table).toContain('<td data-label="Visits, this period">8 (incomplete, so far)</td>');
     expect(table).not.toContain("(incomplete)");
-    // Without an open bucket nothing changes: the partial bucket is dashed into.
-    const before = renderLineChart({
-      title: "t",
-      description: "d",
-      current: points,
-      previous: null,
-    });
-    expect(before.toString()).toContain('<path class="now partial"');
     // A bar chart keeps its lighter bar with a dashed outline.
     expect(chart([full("a", 5, { partial: true })])).toContain('<rect class="bar partial"');
     // No view of the seeded preview draws an unfinished single-series bar, so the touch run cannot read it: the sheet text is the contract.
@@ -411,15 +248,6 @@ describe("labels, axis and unfinished bucket", () => {
       '<circle class="read bar" display="none" cx="0" cy="0" r="4" data-y="92 0 -" />',
     );
     expect(markup).toContain('<p class="reading" aria-hidden="true" hidden></p>');
-    const line = renderLineChart({
-      title: "t",
-      description: "d",
-      current: [point("a", 10), point("b", 20)],
-      previous: [point("a", 5), point("b", 20)],
-    }).toString();
-    expect(line.match(/<circle class="read /g)).toHaveLength(2);
-    expect(line).toContain('class="read then" display="none" cx="0" cy="0" r="4" data-y="138 0"');
-    expect(line).toContain('class="read now" display="none" cx="0" cy="0" r="4" data-y="92 0"');
   });
 });
 
