@@ -405,7 +405,7 @@ export function renderPathView(
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const read = readPath(store, site, path, range, now);
   const { window, current, before, edge, browser, listing } = read;
-  const back = html`<a class="back" href="${backHref}">← All pages</a>`;
+  const back = html`<a class="back" href="${backHref}">← Back</a>`;
   const title = html`<h2 class="page-name">${path}</h2>`;
   const days = read.days;
   if (days === null) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { SCRIPT, SCRIPT_PATH } from "./assets";
+import { BACK_RULE, SCRIPT, SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
 import { peakOf } from "./chart";
 import type { SafeHtml } from "./escape";
@@ -557,5 +557,66 @@ describe("the reading beside a bucket", () => {
     expect(readout.textContent).toBe("Peak: Day 10, 10 visits");
     expect(first?.attributes.display).toBe("none");
     expect(second?.attributes.display).toBe("none");
+  });
+});
+
+describe("the back link of the one-page view", () => {
+  const ORIGIN = "https://vigia.example.com";
+  const goesBack = new Function(`${BACK_RULE}; return goesBack;`)() as (
+    nav: unknown,
+    origin: string,
+  ) => boolean;
+  const nav = (index: number, urls: (string | null)[]) => ({
+    currentEntry: { index },
+    entries: () => urls.map((url) => ({ url })),
+  });
+
+  test("R332: with the Navigation API it goes back only when the entry before is a page of this site", () => {
+    const here = `${ORIGIN}/site/example.com?page=%2Fa`;
+    expect(goesBack(nav(1, [`${ORIGIN}/`, here]), ORIGIN)).toBe(true);
+    expect(goesBack(nav(0, [here]), ORIGIN)).toBe(false);
+    expect(goesBack(nav(1, ["https://other.example.org/", here]), ORIGIN)).toBe(false);
+    expect(goesBack(nav(1, [null, here]), ORIGIN)).toBe(false);
+    expect(goesBack(nav(1, ["not an address", here]), ORIGIN)).toBe(false);
+  });
+
+  test("R332: without the Navigation API the link is followed", () => {
+    expect(goesBack(undefined, ORIGIN)).toBe(false);
+    expect(goesBack(null, ORIGIN)).toBe(false);
+  });
+
+  test("R332: the script only goes back or follows the link, and a modified click follows it", () => {
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const back = {
+      href: `${ORIGIN}/site/example.com?tab=pages`,
+      addEventListener: (name: string, listener: (event: unknown) => void) => {
+        listeners[name] = listener;
+      },
+    };
+    const document = {
+      querySelectorAll: (selector: string) => (selector === "a.back" ? [back] : []),
+      addEventListener: () => {},
+    };
+    let backs = 0;
+    const history = { back: () => backs++ };
+    const navigation = {
+      currentEntry: { index: 1 },
+      entries: () => [{ url: `${ORIGIN}/` }, { url: back.href }],
+    };
+    new Function("document", "history", "navigation", SCRIPT)(document, history, navigation);
+    const click = (extra: Record<string, unknown> = {}) => {
+      let prevented = false;
+      listeners.click?.({ button: 0, preventDefault: () => (prevented = true), ...extra });
+      return prevented;
+    };
+    expect(click()).toBe(true);
+    expect(backs).toBe(1);
+    for (const extra of [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }]) {
+      expect(click(extra)).toBe(false);
+    }
+    expect(backs).toBe(1);
+    navigation.currentEntry.index = 0;
+    expect(click()).toBe(false);
+    expect(backs).toBe(1);
   });
 });

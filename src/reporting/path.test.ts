@@ -149,7 +149,7 @@ describe("a site narrowed to one path", () => {
     expect(bar.match(/aria-current/g)).toHaveLength(1);
     const view = section(body);
     expect(view).toContain(
-      `<a class="back" href="/site/${SITE}?range=90d&amp;end=2023-12-31&amp;tab=pages">← All pages</a>`,
+      `<a class="back" href="/site/${SITE}?range=90d&amp;end=2023-12-31&amp;tab=pages">← Back</a>`,
     );
     expect(view).toContain('<h2 class="page-name">/a</h2>');
     for (const gone of ['class="tiles"', 'class="tile"', "Peak:", "<table", "daily points"]) {
@@ -248,7 +248,20 @@ describe("a site narrowed to one path", () => {
     const { response, body } = await get(`/site/${SITE}?page=/nothing`);
     expect(response.status).toBe(200);
     expect(section(body)).toContain("This path has no data. It is not listed on any day");
-    expect(section(body)).toContain("← All pages");
+    expect(section(body)).toContain("← Back");
+  });
+
+  test('R327, R328: the view holds one back link reading "← Back" to the Pages tab with the range kept, also for a path with no data', async () => {
+    seed("path", BEFORE, DUE, [{ value: "/a", perDay: 3 }]);
+    for (const page of ["/a", "/nothing"]) {
+      const { body } = await get(`/site/${SITE}?page=${page}&range=90d&end=2023-12-31`);
+      const view = section(body);
+      expect(view.match(/class="back"/g)).toHaveLength(1);
+      expect(view).toContain(
+        `<a class="back" href="/site/${SITE}?range=90d&amp;end=2023-12-31&amp;tab=pages">← Back</a>`,
+      );
+      expect(body).not.toContain("← All pages");
+    }
   });
 
   test("R68: with no complete day stored the view says no data and gives no cause about lists", async () => {
