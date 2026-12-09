@@ -225,7 +225,6 @@ export const SWEEP = `((cfg) => {
     [".hl-string", "wrapping", css("whiteSpace"), () => "normal", true],
     [".list-pair > .card, .share-pair > .card, .hl-pair > *", "content alignment", css("alignContent"), () => "start"],
     [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link))", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
-    [".page-row .c-series", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".grains", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".y-axis span, .x-axis span", "size", css("fontSize"), () => "12px"],
     [".chev", "rotation", css("rotate"), () => (cfg.stress ? "180deg" : "none")],
@@ -244,11 +243,9 @@ export const SWEEP = `((cfg) => {
     [".day-bars .pv-box", "fill", css("fill"), () => probe("line2")],
     [".day-bars .slot.on .pv-bar", "fill", css("fill"), () => probe("accent")],
     [".day-plot", "bottom border", (el) => getComputedStyle(el).borderBottomWidth + " " + getComputedStyle(el).borderBottomColor, () => "1px " + probe("line2")],
-    /* R169, R256: the row trend shows from 700 px in the bar and accent colours; a row keeps its name, figure and change below. */
-    ["svg.row-trend", "display", css("display"), (narrow) => (narrow ? "none" : "block"), true],
-    ["svg.row-trend", "size", (el) => { const r = el.getBoundingClientRect(); return r.width + " x " + r.height; }, (narrow) => (narrow ? null : "96 x 20")],
-    [".row-trend .bars", "fill", css("fill"), () => probe("bar"), true],
-    [".row-trend .last", "fill", css("fill"), () => probe("accent"), true],
+    /* R301, R299, R300, R314: a list has no row trend, and a head over a figure or change column ends where its figures end, at every width. */
+    ["main", "no row trend", (el) => String(el.querySelectorAll(".row-trend, .c-series").length), () => "0", true],
+    [".col-head", "head on the right edge of its column", (el) => { const row = el.closest("ul, ol, .card")?.querySelector(":is(.site-row, .page-row, .top-row, .hl-row):not(.col-head)"); if (!row) return "no row under it"; if (row.children.length !== el.children.length) return "columns " + el.children.length + " and " + row.children.length; const off = [...el.children].map((c, k) => (k === 0 ? 0 : Math.abs(c.getBoundingClientRect().right - row.children[k].getBoundingClientRect().right))).filter((d) => d > 1); return off.length === 0 ? "on it" : "off by " + off.map((d) => d.toFixed(1)).join(", "); }, () => "on it"],
     [".site-row, .mover-row, .top-row, .page-row, .hl-row", "display", css("display"), () => "grid"],
     [".site-row > .c-name, .site-row > .c-visits, .site-row > .c-change", "shown", (el) => (drawn(el) ? "drawn" : "hidden"), () => "drawn", true],
     /* R100, R78: the range row is one flex row at every width; the presets and the range button take turns at 700 px. */
@@ -271,6 +268,8 @@ export const SWEEP = `((cfg) => {
   /* Sizes that must reach a floor: [selector, what, read, floor(narrow)]; a null floor leaves the width out. */
   const rect = (el) => el.getBoundingClientRect();
   const floors = [
+    /* R313: from 700 px every figure and change column of a list is at least 96 px wide. */
+    [":is(.site-row, .page-row, .top-row, .mover-row, .share-row, .hl-row):not(.col-head) > :is(.c-visits, .c-views, .c-change, .c-share, .hl-num)", "figure column width", (el) => rect(el).width, (narrow) => (narrow ? null : 96)],
     [".mover-row", "padding above", (el) => parseFloat(getComputedStyle(el).paddingTop), () => 6],
     [".measure-head", "height", (el) => rect(el).height, (narrow) => (narrow ? null : 42)],
     ["section .chart-readout", "room under the line limit (two lines on a phone, one from 700 px)", (el, narrow) => (narrow ? 48 : 26) - rect(el).height, () => 0],

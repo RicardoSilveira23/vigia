@@ -258,7 +258,7 @@ describe("overview figures", () => {
     expect(text).not.toContain(" vs ");
   });
 
-  test("R155: each site is one row with its state, name, trend, visits and change, and no other column", async () => {
+  test("R301: each site is one row with its state, name, visits and change, and no other column", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
@@ -289,8 +289,7 @@ describe("overview figures", () => {
         expect(text).not.toContain(gone);
       }
       const row = rowHtml(body, site, "?range=7d");
-      expect(row).toContain('<svg class="row-trend" role="img"');
-      expect(row).toContain(`<title>Visits per day for ${site}</title>`);
+      expect(row).not.toContain("row-trend");
       expect(row).not.toContain('class="spark"');
       // The state is a shape named by its word (R150), first in the name cell; the word is not shown.
       expect(row).toContain('<span class="c-name"><svg class="state ');
@@ -348,40 +347,6 @@ describe("overview figures", () => {
     expect(rowText(body, "example.com", "?range=all")).toContain("Change: no preceding range");
     // R96: the range all names no preceding range.
     expect(body).not.toContain("compared with");
-  });
-
-  test("R29: the row's trend leaves out the unfinished day", async () => {
-    seedTraffic(fx.store, base());
-    const { body } = await get("/?range=30d");
-    const row = rowHtml(body, "example.com", "");
-    // 2023-12-17 to 2024-01-15 is 30 days; the last, 2024-01-15, is not over at 12:00.
-    expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(29);
-  });
-
-  test("R168: a row's trend has one bar per hour for 24 hours, and drops the part first day of 7 days", async () => {
-    seedTraffic(fx.store, base());
-    const bars = (row: string) => count(row, /M[\d.]+ [\d.]+h/g);
-    const day = await get("/?range=24h");
-    expect(rowHtml(day.body, "example.com", "?range=24h")).toContain(
-      "<title>Visits per hour for example.com</title>",
-    );
-    expect(bars(rowHtml(day.body, "example.com", "?range=24h"))).toBe(24);
-    // 7d runs from 2024-01-08 12:00 to 2024-01-15 12:00: the whole days are the 9th to the 14th.
-    const week = await get("/?range=7d");
-    const row = rowHtml(week.body, "example.com", "?range=7d");
-    expect(row).toContain("<title>Visits per day for example.com</title>");
-    expect(bars(row)).toBe(6);
-  });
-
-  test("R168: past 90 days a row's trend has weekly bars, named so in its title and header", async () => {
-    seedTraffic(fx.store, base());
-    const { body } = await get("/?range=12m");
-    const row = rowHtml(body, "example.com", "?range=12m");
-    expect(row).toContain("<title>Visits per week for example.com</title>");
-    // The head names the trend column after the range, as the board does.
-    expect(body).toContain('<span class="c-series">12 months</span>');
-    // 2023-06-01 to 2024-01-14 are whole days of a range that ends today: 228 days, 33 weeks.
-    expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(33);
   });
 
   test("R29: the whole-zone daily series is shown on the overview only for days before per-site data (R30)", async () => {
@@ -579,11 +544,9 @@ describe("gaps, UTC and estimates", () => {
     expect(body).toContain(`<th scope="row">2024-01-09</th><td>${fmt(day)}</td>`);
   });
 
-  test("R39: a missing day leaves a gap in the row's trend and the totals stay figures", async () => {
+  test("R39: a missing day does not show as a zero in the row", async () => {
     seedTraffic(fx.store, base({ missingDays: ["2024-01-10"] }));
     const { body } = await get("/?range=30d");
-    const row = rowHtml(body, "example.com", "");
-    expect(count(row, /M[\d.]+ [\d.]+h/g)).toBe(28);
     expect(rowText(body, "example.com", "")).not.toContain("Visits: 0 ");
   });
 
@@ -665,7 +628,8 @@ describe("without scripting", () => {
     }
 
     const overview = await get("/?range=30d");
-    expect(count(overview.body, /<svg class="row-trend" role="img"/g)).toBe(SITES.length);
+    expect(overview.body).not.toContain("row-trend");
+    expect(overview.body).not.toContain("c-series");
     expect(count(overview.body, /<svg class="spark"/g)).toBe(0);
     expect(count(overview.body, /<svg class="measure-chart"/g)).toBe(0);
     // Every figure of a row is text: the series only draws what the row's text gives.
@@ -735,7 +699,6 @@ describe("references and escaping", () => {
     const handler = fx.handler({ sites: [HOSTILE] });
     const overview = await handler(request("/")).text();
     const site = await handler(request(`/site/${encodeURIComponent(HOSTILE)}`)).text();
-    expect(overview).toContain(`<title>Visits per day for ${shown}</title>`);
     expect(overview).toContain(`<span class="trunc">${shown}</span>`);
     expect(site).toContain(`<caption>Visits per day for ${shown}</caption>`);
     expect(site).toContain(`<title>Visits per day for ${shown}</title>`);

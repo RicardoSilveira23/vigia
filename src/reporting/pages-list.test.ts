@@ -54,7 +54,7 @@ function scripts(markup: string): number {
 }
 
 describe("the Pages list", () => {
-  test("R278: every page has its trend, page views and change, and links to its path view; rank and share are not columns", async () => {
+  test("R299: every page has its page views and change, no trend, and links to its path view; rank and share are not columns", async () => {
     seedPages([
       { path: "/a", now: 30, before: 10 },
       { path: "/b", now: 10, before: 20 },
@@ -66,13 +66,9 @@ describe("the Pages list", () => {
       { path: "/b", views: String(10 * DAYS), change: "↘ -50%", href: `/site/${SITE}?page=%2Fb` },
       { path: "/c", views: String(5 * DAYS), change: "→ 0%", href: `/site/${SITE}?page=%2Fc` },
     ]);
-    // One trend of bars per row, named by its page, the last bar in the accent colour.
-    expect(body.match(/<svg class="row-trend"/g)).toHaveLength(3);
-    expect(body).toContain("<title>Page views per day for /a</title>");
-    expect(body).toContain('<path class="last"');
-    // The column heads are the four columns; the dates sit on the page's dates line, not in the head.
+    // R299: no row trend; the column heads are the three columns.
     const text = body.replace(/<[^>]*>/g, "");
-    expect(text).toContain("Page30 daysViewsChange");
+    expect(text).toContain("PageViewsChange");
     expect(text).not.toContain("lists cover complete days");
     expect(body).not.toContain("c-rank");
     expect(body).not.toContain("c-share");
@@ -153,16 +149,6 @@ describe("the Pages list", () => {
       ["↗ +200%", "chg-pos"],
       ["↘ -75%", "chg-neg"],
     ]);
-  });
-
-  test("R165: the trend of a page is on the page's own scale and the page's days are the ranking list's", async () => {
-    const third = new Date("2023-12-20T00:00:00Z");
-    seed(START, third, [{ value: "/a", perDay: 9 }]);
-    seed(third, DUE, [{ value: "/a", perDay: 3 }]);
-    const body = await pages();
-    // 28 bars on 96 px: the usual day is 3 (R262), so the axis top is 4; the first three days (9) are cut at full height, the rest are 15 high.
-    expect(body).toMatch(/<path class="bars" d="M0\.5 5h2\.43v15h-2\.43z/);
-    expect(body).toContain("v5h-2.43z");
   });
 
   test("R287: the list sends its first ten rows and a link that asks for the rest, which come with more=1 and a link back", async () => {

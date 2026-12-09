@@ -1,7 +1,6 @@
 // R161, R162, R164: what sits under the Traffic chart: the 8 pages with the most page views,
 // referrers and countries side by side, and the hours grid. Only reads.
 
-import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
 import { dayWindow, displayValue, PAGES_SPEC, TOP_LIMIT } from "./breakdowns";
 import { card, rowFigure, widthClass } from "./card";
@@ -24,9 +23,8 @@ import { CHEVRON, readListing } from "./pages-list";
 import { compareSite, markedChange, sumsOf } from "./path-changes";
 import type { ResolvedRange } from "./range";
 import type { BreakdownResult, BreakdownSpec, ReportingStore } from "./read-store";
-import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
-import { formatNumber, NOT_LISTED, type Point } from "./series";
+import { formatNumber, NOT_LISTED } from "./series";
 import { toShares } from "./shares";
 import { deviceWord, plain, statusWord } from "./terms";
 import { sitePath, tabHref } from "./traffic";
@@ -73,38 +71,6 @@ function ranking(result: BreakdownResult, spec: BreakdownSpec) {
   };
 }
 
-/** R168: one bar per day (or week) of the page's stored days of the list that ranks the page list. */
-function pageTrend(
-  store: ReportingStore,
-  site: string,
-  source: string,
-  path: string,
-  range: ResolvedRange,
-  window: { readonly from: string; readonly to: string },
-): SafeHtml {
-  const unit: TrendUnit = trendUnit(range) === "hour" ? "day" : trendUnit(range);
-  const days = new Map(
-    store.valueDays(site, source, path, window.from, window.to).map((d) => [d.day, d.n]),
-  );
-  const points: Point[] = [];
-  for (
-    let at = Date.parse(`${window.from}T00:00:00Z`);
-    at < Date.parse(`${window.to}T00:00:00Z`);
-    at += DAY_MS
-  ) {
-    const key = dayIso(new Date(at));
-    points.push({
-      key,
-      label: key,
-      value: days.get(key) ?? null,
-      estimate: false,
-      partial: false,
-      pending: false,
-    });
-  }
-  return renderRowTrend({ title: `${plain("pageViews")} per ${unit} for ${path}`, points, unit });
-}
-
 /** R161: the card of the 8 pages with the most page views. */
 function renderPages(
   store: ReportingStore,
@@ -131,16 +97,10 @@ function renderPages(
       }),
     };
   }
-  const { byEdge, days, figureOf } = ranking(result, PAGES_SPEC);
+  const { days, figureOf } = ranking(result, PAGES_SPEC);
   // R120: a site whose data begins inside the range has nothing earlier to compare with.
   const comparison =
     startsOn !== null ? "no-earlier" : compareSite(store, site, range, PAGES_SPEC, window);
-  const source =
-    typeof comparison === "string"
-      ? byEdge
-        ? PAGES_SPEC.edge
-        : PAGES_SPEC.browser
-      : comparison.source;
   const sums =
     typeof comparison === "string"
       ? null
@@ -167,7 +127,6 @@ function renderPages(
       if (comparison.sampled) estimate = true;
     }
     const inner = html`<span class="trunc">${r.value}</span>
-<span class="c-series">${source === null ? null : pageTrend(store, site, source, r.value, range, window)}</span>
 ${rowFigure({ cls: "c-views", label: plain("pageViews"), value: figure, estimate: days.sampled, partial, word: NOT_LISTED })}
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span>
 `;
