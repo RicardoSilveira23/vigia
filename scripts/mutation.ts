@@ -53,6 +53,7 @@ const RULES: Record<string, string[]> = {
     "src/reporting/change-mark.test.ts",
     "src/reporting/change-mark.mutants.test.ts",
   ],
+  "src/reporting/peak.ts": ["src/reporting/peak.test.ts", "src/reporting/peak.mutants.test.ts"],
 };
 
 const args = process.argv.slice(2);
