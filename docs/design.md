@@ -164,9 +164,9 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   `hover`; figures keep their colour. A row that leads somewhere is one link.
 - Change: an arrow (↗, ↘ or →), a sign and a whole percentage, 13/600 (R148). Under 2%, on the
   unrounded value, the arrow is → and the colour `muted`; 1.96% reads "→ +2%". A change of exactly
-  0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149); in a list row it takes that colour
-  only when it differs from its site's change by more than 5 percentage points, and always keeps its arrow
-  and sign (R263). For loading speed,
+  0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149); in a list row of a site
+  page it takes that colour only when it differs from its site's change by more than 5 percentage
+  points, and always keeps its arrow and sign (R263); Rising and Falling colour by the sign alone. For loading speed,
   responsiveness, layout shift, the not-found share and the server-error share a fall is better.
   "no earlier data" and "not listed" stand in place of a change, in `muted`.
 - State: an 8 px dot in the state colour, centred on the lowercase letters of its line (R150),
@@ -269,10 +269,10 @@ median of visits by the same hour over the preceding 28 days, with the hour name
 the range's name over the trend, visits, change) and one row per site (state dot, name, row trend,
 visits, change), sorted by visits, largest first, each linking to the site's Traffic (R155); a
 site whose data is incomplete says how many hours (R259). Two cards, "Rising" and "Falling": pages
-with at least 50 page views in the range, ranked by page views multiplied by the difference between
-the page's change and its site's change, at most 4 rows each. A row names its path and its site,
-gives the site's own change and draws the preceding and current page views as a hollow and a filled
-dot on one logarithmic scale shared by the list (R267, R268). An empty list says that no page with
+with at least 50 page views in the range, ranked by page views multiplied by the page's own change
+against the period before: Rising holds pages that grew, Falling pages that shrank, at most 4 rows
+each, both noted "against the period before". A row names its path and its site, its page views
+and its change (R267). An empty list says that no page with
 50 page views or more rose (or fell) (R269). Below 700 px the totals are two small cards, and each
 row shows the state dot, name, figure and change, without a trend (R169); a page's row shows path
 and page views, then site and change.

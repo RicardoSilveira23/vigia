@@ -301,16 +301,10 @@ ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; ma
 .chg-neg { color: var(--neg); }
 .chg-flat, .chg-word { color: var(--muted); }
 /* R267, R268: a Rising or Falling row: path with its site and the site's change under it, the dots, page views, change; the dots keep their place below 700 px. */
-.movers { display: grid; grid-template-columns: minmax(0, 1fr) auto 80px; column-gap: var(--sp-12); margin: 0; padding: 0; list-style: none; }
-.mover-row { padding-block: var(--sp-8); grid-template-areas: "path views dots" "site delta ."; gap: var(--sp-2) var(--sp-12); }
+.movers { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--sp-12); margin: 0; padding: 0; list-style: none; }
+.mover-row { padding-block: var(--sp-8); grid-template-areas: "path views" "site delta"; gap: var(--sp-2) var(--sp-12); }
 .mover-row .c-path { display: contents; }
 .mover-row .c-path .trunc { grid-area: path; }
-.mover-row .c-dots { grid-area: dots; align-self: center; min-width: 0; }
-svg.dots { display: block; width: 100%; height: auto; overflow: visible; }
-.dots .track { stroke: var(--row); stroke-width: 2; stroke-linecap: round; }
-.dots .join { stroke: var(--accent); stroke-width: 2; }
-.dots .was { fill: var(--card); stroke: var(--muted); stroke-width: 1.5; }
-.dots .is { fill: var(--accent); }
 .movers-pair { margin-top: var(--card-gap); grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
 .mover-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); text-overflow: ellipsis; white-space: nowrap; }
 .mover-row .c-views { grid-area: views; }
@@ -758,12 +752,12 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .look-site::after { content: ": "; }
   .look-title { margin-right: 0; }
   .sites { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
-  .movers { grid-template-columns: minmax(0, 1fr) 120px minmax(64px, auto) minmax(64px, auto); }
+  .movers { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(64px, auto); }
   .sites > .site-head { display: grid; align-items: center; gap: var(--sp-12); }
   .site-row .c-series { display: block; }
   .mover-row { grid-template-areas: none; gap: var(--sp-12); padding-block: var(--sp-6); }
   .mover-row .c-path { display: flex; flex-direction: column; min-width: 0; }
-  .mover-row .c-path .trunc, .mover-row .c-site, .mover-row .c-dots, .mover-row .c-views, .mover-row .c-change { grid-area: auto; }
+  .mover-row .c-path .trunc, .mover-row .c-site, .mover-row .c-views, .mover-row .c-change { grid-area: auto; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .site-header { padding-top: var(--sp-8); }
   /* A header without the range control (status, error pages) keeps the overview's height: the control, 42 px, with its padding and line. */

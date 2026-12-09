@@ -796,23 +796,10 @@ export function renderOverview(
   const built = sites.map((site) => siteRow(store, site, range, now, query));
   const rows = [...built].sort((a, b) => b.visits - a.visits || compareBytes(a.site, b.site));
   const zone = zoneSection(store, range, firstSite === null ? null : dayOf(firstSite), now);
-  // R267: each site's own change in page views is the one its totals state.
-  const siteChanges = new Map(
-    built.map((r) => {
-      const t = r.totals.t;
-      const value = pairedChange(
-        t.paired,
-        "pageViews",
-        t.current !== null,
-        t.previous !== null,
-      ).value;
-      return [r.site, typeof value === "number" ? value : null] as const;
-    }),
-  );
   const changes =
     rows.length === 0
       ? null
-      : renderMovers(store, sites, range, now, siteChanges, (site, path) =>
+      : renderMovers(store, sites, range, now, (site, path) =>
           tabHref(sitePath(site), query, DEFAULT_TAB, DEFAULT_MEASURE, query, path),
         );
   const totals = rows.length === 0 ? null : renderTotals(rows, range);

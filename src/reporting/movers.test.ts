@@ -1,22 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { logScale, MIN_VIEWS, type Mover, rankMovers, SHOWN_MOVERS } from "./movers";
+import { MIN_VIEWS, type Mover, rankMovers, SHOWN_MOVERS } from "./movers";
 
-const m = (
-  path: string,
-  now: number,
-  before: number,
-  siteChange = 0,
-  site = "a.example.com",
-): Mover => ({
+const m = (path: string, now: number, before: number, site = "a.example.com"): Mover => ({
   site,
   path,
   now,
   before,
-  siteChange,
 });
 
 describe("rising and falling pages", () => {
-  test("R267: rising ranks by page views times the change beyond the site's, falling by the most negative", () => {
+  test("R267: rising ranks by page views times the page's own change, falling by the most negative", () => {
     const pages = [
       m("/big-small-gain", 1000, 900), // +11.1% -> 11111
       m("/small-big-gain", 100, 25), // +300% -> 30000
@@ -31,15 +24,10 @@ describe("rising and falling pages", () => {
     expect(rankMovers(pages, "falling").map((r) => r.path)).toEqual(["/drop", "/slip"]);
   });
 
-  test("R267: the score is the difference from the site's change, in percentage points", () => {
-    // The site is up 100%: a page up 100% is level, up 150% rises, up 50% falls.
-    const pages = [
-      m("/level", 200, 100, 100),
-      m("/more", 250, 100, 100),
-      m("/less", 150, 100, 100),
-    ];
-    expect(rankMovers(pages, "rising").map((r) => [r.path, r.score])).toEqual([["/more", 12500]]);
-    expect(rankMovers(pages, "falling").map((r) => [r.path, r.score])).toEqual([["/less", -7500]]);
+  test("R267: only a page that grew rises and only one that shrank falls, whatever its site did", () => {
+    const pages = [m("/up", 150, 100), m("/down", 80, 100), m("/flat", 100, 100)];
+    expect(rankMovers(pages, "rising").map((r) => [r.path, r.score])).toEqual([["/up", 7500]]);
+    expect(rankMovers(pages, "falling").map((r) => [r.path, r.score])).toEqual([["/down", -1600]]);
   });
 
   test("R267: a page qualifies with 50 page views in the range, not with 49", () => {
@@ -59,7 +47,7 @@ describe("rising and falling pages", () => {
     const pages = [
       m("/small", 100, 50),
       m("/large", 200, 133.33333333333334),
-      m("/z", 100, 50, 0, "b.example.com"),
+      m("/z", 100, 50, "b.example.com"),
       m("/b", 100, 50),
       m("/a", 100, 50),
     ];
@@ -73,11 +61,11 @@ describe("rising and falling pages", () => {
       "a.example.com /small",
       "b.example.com /z",
     ]);
-    const mixed = rankMovers([m("/two", 200, 100, 50), m("/one", 100, 25, 100)], "rising");
-    // 200 x 50 = 10000, 100 x 200 = 20000: no tie, the score decides.
+    const mixed = rankMovers([m("/two", 200, 100), m("/one", 100, 25)], "rising");
+    // 200 x 100 = 20000, 100 x 300 = 30000: no tie, the score decides.
     expect(mixed.map((r) => r.path)).toEqual(["/one", "/two"]);
-    const equal = rankMovers([m("/p", 100, 50), m("/q", 200, 100, 50)], "rising");
-    // 100 x 100 = 10000 and 200 x 50 = 10000: the larger page views first.
+    const equal = rankMovers([m("/p", 100, 50), m("/q", 400, 320)], "rising");
+    // 100 x 100 = 10000 and 400 x 25 = 10000: the larger page views first.
     expect(equal.map((r) => r.path)).toEqual(["/q", "/p"]);
   });
 
@@ -90,24 +78,5 @@ describe("rising and falling pages", () => {
   test("R267: with nothing that qualifies a list is empty", () => {
     expect(rankMovers([], "rising")).toEqual([]);
     expect(rankMovers([m("/up", 100, 50)], "falling")).toEqual([]);
-  });
-});
-
-describe("the dot scale", () => {
-  test("R268: the smallest figure of the list is at 0, the largest at 1, between them on log10", () => {
-    const at = logScale([10, 100, 1000, 10_000]);
-    expect(at(10)).toBe(0);
-    expect(at(10_000)).toBe(1);
-    expect(at(100)).toBeCloseTo(1 / 3, 10);
-    expect(at(1000)).toBeCloseTo(2 / 3, 10);
-  });
-
-  test("R268: equal growth is equal length", () => {
-    const at = logScale([50, 500, 5000]);
-    expect(at(500) - at(50)).toBeCloseTo(at(5000) - at(500), 10);
-  });
-
-  test("R268: a list of one figure sits in the middle", () => {
-    expect(logScale([70, 70])(70)).toBe(0.5);
   });
 });

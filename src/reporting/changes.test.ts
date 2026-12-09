@@ -113,7 +113,7 @@ function pageRows(markup: string): string[][] {
 }
 
 describe("Rising and Falling", () => {
-  test("R267: Rising and Falling rank by page views times the change beyond the site's own, four rows at most, with page, site, figure and change, linking to the path view", async () => {
+  test("R267: Rising and Falling rank by page views times the page's own change, four rows at most, with page, site, figure and change, linking to the path view", async () => {
     totals(SITE);
     seedBoth(
       SITE,
@@ -145,7 +145,7 @@ describe("Rising and Falling", () => {
     expect(rising.map((r) => r.path)).toEqual(["/a", "/c", "/d", "/e"]);
     expect(rising[0]).toEqual({
       path: "/a",
-      site: `${SITE}, itself 0%`,
+      site: SITE,
       views: formatNumber(30 * DAYS),
       change: "↗ +200%",
       cls: "chg-pos",
@@ -157,11 +157,14 @@ describe("Rising and Falling", () => {
       ["/g", "↘ -50%"],
     ]);
     expect(section(body, "rising")).toContain(
-      '<h2>Rising <span class="unit">page views</span></h2><p class="aside">beyond the site&#39;s own change</p>',
+      '<h2>Rising <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
     );
     expect(section(body, "falling")).toContain(
       '<h2>Falling <span class="unit">page views</span></h2><p class="aside">against the period before</p>',
     );
+    // No dots and no site change: the row is its page, site, figure and change.
+    expect(body).not.toContain('class="dots"');
+    expect(body).not.toContain("itself");
     // The old section is gone, and both cards sit under the site rows.
     expect(body).not.toContain("path-changes");
     expect(body).not.toContain("changed most");
@@ -170,7 +173,7 @@ describe("Rising and Falling", () => {
     );
   });
 
-  test("R267: a page that grows with its site is neither rising nor falling; one that grows less than its site falls", async () => {
+  test("R267: a page's own change ranks it whatever its site did: every page that grew is in Rising, none in Falling", async () => {
     // The site doubles.
     totals(SITE, 1, 2);
     seedBoth(
@@ -187,12 +190,17 @@ describe("Rising and Falling", () => {
       ],
     );
     const { body } = await overview();
+    // Scores: /more 700 x 150, /same 560 x 100, /less 420 x 50.
     const rising = changeRows(section(body, "rising"));
-    expect(rising.map((r) => [r.path, r.site, r.change])).toEqual([
-      ["/more", `${SITE}, itself +100%`, "↗ +150%"],
+    expect(rising.map((r) => [r.path, r.change, r.cls])).toEqual([
+      ["/more", "↗ +150%", "chg-pos"],
+      ["/same", "↗ +100%", "chg-pos"],
+      ["/less", "↗ +50%", "chg-pos"],
     ]);
-    const falling = changeRows(section(body, "falling"));
-    expect(falling.map((r) => [r.path, r.change])).toEqual([["/less", "↗ +50%"]]);
+    expect(changeRows(section(body, "falling"))).toEqual([]);
+    expect(section(body, "falling")).toContain(
+      '<p class="note">No page with 50 page views or more fell.</p>',
+    );
   });
 
   test("R267: a page with 49 page views in the range is left out, one with 50 is listed", async () => {
@@ -221,16 +229,16 @@ describe("Rising and Falling", () => {
     expect(changeRows(section(body, "falling"))).toEqual([]);
   });
 
-  test("R267: the lists run over all sites, each page with its own site's change", async () => {
+  test("R267: the lists run over all sites, each row naming its site", async () => {
     totals(SITE);
     totals(OTHER, 1, 2);
     seedBoth(SITE, [{ value: "/one", perDay: 2 }], [{ value: "/one", perDay: 4 }]);
     seedBoth(OTHER, [{ value: "/two", perDay: 3 }], [{ value: "/two", perDay: 9 }]);
     const rows = changeRows(section((await overview()).body));
-    // /two: 252 page views, +200% against its site's +100%: 25200. /one: 112, +100% against 0: 11200.
+    // /two: 252 page views, +200%: 50400. /one: 112, +100%: 11200.
     expect(rows.map((r) => [r.path, r.site, r.href])).toEqual([
-      ["/two", `${OTHER}, itself +100%`, `/site/${OTHER}?page=%2Ftwo`],
-      ["/one", `${SITE}, itself 0%`, `/site/${SITE}?page=%2Fone`],
+      ["/two", OTHER, `/site/${OTHER}?page=%2Ftwo`],
+      ["/one", SITE, `/site/${SITE}?page=%2Fone`],
     ]);
   });
 
@@ -253,43 +261,7 @@ describe("Rising and Falling", () => {
     expect(changeRows(section(fallingOnly.body, "falling")).map((r) => r.path)).toEqual(["/a"]);
   });
 
-  test("R268: a row draws the preceding figure hollow and the current one filled on one log scale shared by the list, with both figures in its text alternative", async () => {
-    totals(SITE);
-    seedBoth(
-      SITE,
-      [
-        { value: "/a", perDay: 10 },
-        { value: "/e", perDay: 2 },
-      ],
-      [
-        { value: "/a", perDay: 30 },
-        { value: "/e", perDay: 3 },
-      ],
-    );
-    const { body } = await overview();
-    const part = section(body, "rising");
-    const dots = [
-      ...part.matchAll(/<svg class="dots"[^>]*aria-label="([^"]*)">([\s\S]*?)<\/svg>/g),
-    ];
-    expect(dots.map((d) => d[1])).toEqual([
-      "Page views: 280 before, 840 now",
-      "Page views: 56 before, 84 now",
-    ]);
-    expect(part).toContain('role="img"');
-    const x = (svg: string, cls: "was" | "is") =>
-      Number(new RegExp(`<circle class="${cls}" cx="([\\d.]+)"`).exec(svg)?.[1]);
-    // The smallest figure of the list (56) is at the left end, the largest (840) at the right end.
-    expect(x(dots[1]?.[2] ?? "", "was")).toBe(4);
-    expect(x(dots[0]?.[2] ?? "", "is")).toBe(116);
-    // Hollow is the preceding figure, left of the filled one.
-    expect(x(dots[0]?.[2] ?? "", "was")).toBeLessThan(x(dots[0]?.[2] ?? "", "is"));
-    expect(dots[0]?.[2]).toContain('<circle class="was"');
-    // 280 lies at log10(280/56) / log10(840/56) of the way.
-    const at = Math.log10(280 / 56) / Math.log10(840 / 56);
-    expect(x(dots[0]?.[2] ?? "", "was")).toBeCloseTo(4 + at * 112, 0);
-  });
-
-  test("R263: a row's change takes the positive or negative colour only beyond 5 points from its site's change, and keeps its arrow and sign", async () => {
+  test("R267: a row's change takes its colour from its own sign, and a change under 2% is flat", async () => {
     totals(SITE);
     seedBoth(
       SITE,
@@ -309,11 +281,11 @@ describe("Rising and Falling", () => {
     const { body } = await overview();
     expect(changeRows(section(body, "rising")).map((r) => [r.path, r.change, r.cls])).toEqual([
       ["/big", "↗ +200%", "chg-pos"],
-      ["/near", "↗ +4%", "chg-flat"],
+      ["/near", "↗ +4%", "chg-pos"],
     ]);
     expect(changeRows(section(body, "falling")).map((r) => [r.path, r.change, r.cls])).toEqual([
       ["/drop", "↘ -50%", "chg-neg"],
-      ["/shy", "↘ -4%", "chg-flat"],
+      ["/shy", "↘ -4%", "chg-neg"],
     ]);
     // The totals keep R149: the sites' own change is coloured whatever it is next to.
     expect(body).toContain('class="chg chg-flat"');
