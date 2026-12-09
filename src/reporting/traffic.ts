@@ -54,7 +54,6 @@ import {
   type SeriesRow,
   type TrafficFigures,
 } from "./read-store";
-import { renderRowTrend, trendUnit } from "./row-trend";
 import {
   DEFAULT_GRAIN,
   DEFAULT_MEASURE,
@@ -596,34 +595,8 @@ function siteRow(
     partial: figure.partial,
     figurePartial: t.currentPartial,
   });
-  // R168: the row's trend has its own unit, read from the stored rows of that unit.
-  const unit = trendUnit(range);
-  const trendRows =
-    keyLength(range.resolution) === keyLength(unit === "hour" ? "hour" : "day")
-      ? t.rows
-      : store.hourlySeries(site, range.start, range.end, keyLength("day"));
-  const trendResolution = unit === "hour" ? "hour" : "day";
-  const trendSpan = { ...range, resolution: trendResolution } as const;
-  const trendPoints = buildPoints(
-    range,
-    trendResolution,
-    new Map(trendRows.map((r) => [r.key, r.visits])),
-    new Set(),
-    new Map(trendRows.map((r) => [r.key, r.hours])),
-    t.dueHour,
-  );
-  // The unfinished bucket is left out, and so is a first day that is not a whole UTC day of the range.
-  const trend = renderRowTrend({
-    title: `${plain("visits")} per ${unit} for ${site}`,
-    unit,
-    points: trendPoints.slice(
-      unit === "hour" || range.start.getTime() % DAY_MS === 0 ? 0 : 1,
-      finishedCount(trendPoints, trendSpan, t.overLimit),
-    ),
-  });
   const markup = html`<li><a class="site-row" href="${tabHref(sitePath(site), { ...query, page: undefined }, DEFAULT_TAB)}">
 <span class="c-name">${statusShape(checks)}<span class="trunc">${site}</span></span>
-<span class="c-series">${trend}</span>
 ${rowFigure({ cls: "c-visits", label: plain("visits"), value: t.current?.visits ?? null, estimate, partial: t.currentPartial })}
 <span class="c-change">${labelled(plain("change"), change)}</span>
 </a></li>
@@ -811,7 +784,6 @@ export function renderOverview(
     html`${totals?.markup ?? null}${rows.map((r) => r.markup)}${changes?.markup ?? null}`,
     hoursNotCollected(store, sites, range, now),
   );
-  const trendName = RANGE_LINKS.find((r) => r.range === query.range && query.end === undefined);
   const main = html`<div class="title-row">
 <div class="title"><h1>${plain("allSites")}</h1>
 <p class="dates">${rangeDates(range)}</p>
@@ -830,7 +802,7 @@ ${today}${estimateNote(estimate)}${incomplete}${
         title: plain("sites"),
         endsWithRows: true,
         body: html`<ul class="sites">
-<li class="site-head col-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-series">${trendName?.label ?? "Trend"}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
+<li class="site-head col-head" aria-hidden="true"><span class="c-name">${plain("site")}</span><span class="c-visits">${plain("visits")}</span><span class="c-change">${plain("change")}</span></li>
 ${rows.map((r) => r.markup)}</ul>
 `,
       })

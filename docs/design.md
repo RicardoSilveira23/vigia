@@ -70,7 +70,7 @@ board's values, some of them below 3:1 against the card, as amended by I6.
 | muted    | `#5b6473` | `#8f98a7` | labels, units, secondary figures, a change under 2% |
 | accent   | `#c26a00` | `#f2b33d` | the mark, the selection, the main series, last bar  |
 | soft     | `#f3eee6` | `#2b2417` | share bars, the area under the main series          |
-| bar      | `#cc7d22` | `#a8781f` | row-trend bars before the last                      |
+| bar      | `#cc7d22` | `#a8781f` | the page view bars of a path's days                 |
 | pos      | `#157a4c` | `#4cc38a` | a better change                                     |
 | neg      | `#bf2f2a` | `#f26b63` | a worse change                                      |
 | good     | `#157a4c` | `#4cc38a` | state Good, a dot with its word                     |
@@ -158,9 +158,10 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
 - Column head: one row for a table's head, on every page (`col-head`): 12/400 capitals in `muted`,
   36 px tall, no divider of its own; the row under it carries the hairline.
 - Row: one rule for every list: at least 44 px tall, a `row` hairline above it, running the card's
-  full width with its text on the card's padding. Name, then (from 700 px) the row trend, then
-  the figure (14/600) and the change, right-aligned in
-  columns sized to their content; a long name ends in an ellipsis. Hover tints the row with
+  full width with its text on the card's padding. Name, then the figure (14/600) and the change,
+  right-aligned; from 700 px each of those columns is at least 96 px wide and sized to its content
+  beyond that, with 16 px between columns (R313), and every head over one is right-aligned with
+  its figures at every width (R314); there is no row trend (R299 to R301); a long name ends in an ellipsis. Hover tints the row with
   `hover`; figures keep their colour. A row that leads somewhere is one link.
 - Change: an arrow (↗, ↘ or →), a sign and a whole percentage, 13/600 (R148). Under 2%, on the
   unrounded value, the arrow is → and the colour `muted`; 1.96% reads "→ +2%". A change of exactly
@@ -185,12 +186,6 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
 - Share bar: a bar behind a row's name, its length the row's figure against the list's largest
   row; the share of the list total is given as text. On Traffic the bar is the neutral bar colour,
   so the accent stays on the chart (R274); elsewhere it is `soft`.
-- Row trend: a bar per whole UTC day (per hour on 24 hours; past 90 days per week back from the
-  last day, as a daily average), 96 by 20 px, two paths. Its scale is a usual day: it runs from
-  zero to the 90th percentile of the row's own non-empty buckets, so one busy day does not flatten
-  the rest; a bar above it is cut at the top and drawn with a gap below its tip (R262). Last bar `accent`,
-  the rest `bar` (R168). A day with no figure or not listed leaves a gap. Below 700 px CSS hides
-  it and the row shows only its name, figure and change (R169).
 - Chart card: title, a reading line of fixed height, the chart, a legend of fixed minimum height,
   and the figures as a table inside a disclosure.
 - Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend
@@ -198,12 +193,12 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
 
 One scale and one figure: every count shown is written by `formatNumber` (series.ts), and a row's figure
 by `rowFigure` (card.ts), the cell its column names with the number whole in `num` and its estimate and
-incomplete marks after it. The top of every value axis, row trend and sparkline is `scaleTop` (scale.ts):
+incomplete marks after it. The top of every value axis and sparkline is `scaleTop` (scale.ts):
 four steps of a round size that reach the largest value, and for counts whole steps with four as the
 lowest top, so a few small counts sit low in their box. `bun run touch` measures the elements of
-each role (cards, card heads, titles and units, column heads, rows, row figures, row trends) on every
-page, at the phone size and at 1280 px, and fails when two of one role look unlike (R256), or when a
-row trend's `data-top` is not the `scaleTop` of the peak its tallest bar shows; the cards it
+each role (cards, card heads, titles and units, column heads, rows, row figures) on every
+page, at the phone size and at 1280 px, and fails when two of one role look unlike (R256), or when a figure column is under 96 px or a head is
+off the right edge of its column (R313, R314); the cards it
 leaves out are the ones with no title, named in `scripts/touch-checks.ts`.
 
 Counts are written in full with a thousands separator, never in a short form (R170). With counts
@@ -265,7 +260,7 @@ visits and page views summed over all sites at 24 px, each with its change and, 
 preceding range's figure (R265). A card "Today so far": visits so far today (UTC) against the
 median of visits by the same hour over the preceding 28 days, with the hour named; with fewer than
 7 such days it shows today's figure alone (R266). One card of sites with a caps header row (site,
-the range's name over the trend, visits, change) and one row per site (state dot, name, row trend,
+visits, change) and one row per site (state dot, name,
 visits, change), sorted by visits, largest first, each linking to the site's Traffic (R155); a
 site whose data is incomplete says how many hours (R259). Two cards, "Rising" and "Falling": pages
 with at least 50 page views in the range, ranked by page views multiplied by the page's own change
@@ -311,7 +306,7 @@ Ranges with little history:
 A heading that gives the number of listed pages, their page views, the last complete day counted
 and the site's own page views (R277). A filter field and a segmented control, Most viewed or Most
 changed (`order=changed`), over the list of every page: the page with its share of the site as the
-bar behind its name, row trend (from 700 px, on the usual-day scale), page views and change; no
+bar behind its name, page views and change; no
 rank and no share column (R278). It shows its first 10 rows, then a control naming how many more
 there are, which opens without script; the rest is sent on request, at every range (R287). Each row
 links to its path view. Below 700 px the filter and the order control are full width and a row keeps

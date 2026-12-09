@@ -289,11 +289,12 @@ ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; ma
 /* One column-head row: 12/400 capitals in muted, one height; the rows under it carry the divider. */
 .col-head { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
 .col-head :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-regular); }
+/* R314: every head over a figure or change column is right-aligned with its figures, at every width. */
+.col-head > :not(:first-child) { justify-self: end; text-align: right; }
 @media (hover: hover) { a.site-row:hover, a.mover-row:hover, a.top-row:hover, a.page-row:hover { background: var(--hover); } }
 .site-row .c-name { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; }
 .trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c-change { text-align: right; }
-.site-row .c-series { display: none; }
 .prev { color: var(--muted); font-size: var(--text-meta); font-weight: var(--weight-regular); white-space: nowrap; }
 /* R148, R149: the one change part: arrow, sign and whole percentage; better is positive, worse negative, under 2% and words muted. */
 .chg { font-size: var(--text-meta); font-weight: var(--weight-strong); white-space: nowrap; }
@@ -309,18 +310,11 @@ ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; ma
 .mover-row .c-site { grid-area: site; min-width: 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); text-overflow: ellipsis; white-space: nowrap; }
 .mover-row .c-views { grid-area: views; }
 .mover-row .c-change { grid-area: delta; }
-/* R168, R169: a row's trend is bars, shown from 700 px and hidden below it. */
-svg.row-trend { display: block; width: 96px; height: 20px; }
-.row-trend .bars { fill: var(--bar); }
-.row-trend .last { fill: var(--accent); }
-.row-trend .cut { fill: var(--card); }
-@media (hover: hover) { a:hover .row-trend .cut { fill: var(--hover); } }
 /* R161, R162, R164: the lists under the Traffic chart, on the Final board. */
 .traffic-lists { display: flex; flex-direction: column; gap: var(--card-gap); margin-top: var(--card-gap); }
 .all-link { position: relative; align-self: center; z-index: 1; display: inline-flex; align-items: center; min-height: 44px; margin-block: calc(-1 * var(--sp-12)); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; gap: var(--sp-4); }
 @media (hover: hover) { .all-link:hover { text-decoration: underline; } }
 .all-long { display: none; }
-.top-row .c-series { display: none; }
 .share-row .c-views { font-weight: var(--weight-strong); text-align: right; }
 .card:has(> .top-row) { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(64px, auto); column-gap: var(--sp-12); }
 .card:has(> .share-row) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(56px, auto) minmax(36px, auto); column-gap: var(--sp-8); }
@@ -375,10 +369,6 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
   .sw { width: 10px; height: 10px; border-radius: var(--radius-mark); }
   .all-long { display: inline; }
   .all-link { font-size: var(--text-body); }
-  .card:has(> .top-row) { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
-  .top-row .c-series { display: block; }
-  .card:has(> .share-row) { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(40px, auto); column-gap: var(--sp-12); }
-  .share-row { gap: var(--sp-12); }
   .share-name .trunc { padding: var(--sp-6) var(--sp-10); }
   .share-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-32); }
   section .card-head .aside.busiest { flex: 0 1 auto; color: var(--muted); font-size: var(--text-meta); line-height: 1.25; text-align: right; }
@@ -693,7 +683,6 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 }
 @media (max-width: 699px) {
   .hl-trunc.hl-mono { white-space: normal; overflow-wrap: anywhere; }
-  svg.row-trend { display: none; }
   /* The phone board lists 6 pages; the two lists keep their 6 rows and their "Show N more" row. */
   .traffic-lists #top-pages > :nth-child(n+8) { display: none; }
   /* R152, R169: the phone header is the mark and the name; a site page keeps the mark alone, the switcher and the tabs, and the range button sits under it, between the steps. */
@@ -759,10 +748,6 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .look-title::after { content: ""; }
   .look-site::after { content: ": "; }
   .look-title { margin-right: 0; }
-  .sites { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
-  .movers { grid-template-columns: minmax(0, 1fr) minmax(64px, auto) minmax(64px, auto); }
-  .sites > .site-head { display: grid; align-items: center; gap: var(--sp-12); }
-  .site-row .c-series { display: block; }
   .mover-row { grid-template-areas: none; gap: var(--sp-12); padding-block: var(--sp-6); }
   .mover-row .c-path { display: flex; flex-direction: column; min-width: 0; }
   .mover-row .c-path .trunc, .mover-row .c-site, .mover-row .c-views, .mover-row .c-change { grid-area: auto; }
@@ -797,7 +782,6 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .page-rows { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; margin: 0; padding: 0; list-style: none; }
 .page-rows > li { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; }
 .page-rows > li[hidden], .sites > li[hidden] { display: none; }
-.page-row .c-series { display: none; }
 /* The bar behind a name starts in the card's padding, the text where the column head is. */
 .page-row .share-name { margin-left: calc(-1 * var(--sp-10)); }
 .page-row .share-name .trunc { padding-left: var(--sp-10); }
@@ -858,8 +842,14 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   .page-tools .segmented a { flex: 1; justify-content: center; min-height: var(--target); }
 }
 @media (min-width: 700px) {
-  .card.pages { grid-template-columns: minmax(0, 1fr) 96px minmax(80px, auto) minmax(64px, auto); }
-  .page-row .c-series { display: block; }
+}
+/* R313: from 700 px every figure or change column is at least 96 px and sized to its content beyond that, 16 px between columns; the rows keep the same gap so they sit on the list's tracks. */
+@media (min-width: 700px) {
+  .sites, .card.pages, .card:has(> .top-row), .movers, .card:has(> .share-row) { grid-template-columns: minmax(0, 1fr) minmax(96px, auto) minmax(96px, auto); column-gap: var(--sp-16); }
+  .hl-rows { grid-template-columns: minmax(0, 1fr) minmax(96px, auto); column-gap: var(--sp-16); }
+  .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(96px, auto)); }
+  .sites > .site-head { display: grid; align-items: center; gap: var(--sp-16); }
+  ${ROWS} { gap: var(--sp-16); }
 }
 /* The collection status page: one column of cards in the board's column, each fact and row on the same grid as the board. */
 .status-header .where { color: var(--muted); }
@@ -911,13 +901,13 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   @keyframes draw { from { clip-path: inset(calc(-1 * var(--sp-4)) 100% calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4))); } to { clip-path: inset(calc(-1 * var(--sp-4))); } }
   .card { animation: rise 200ms ease-out backwards; }
   /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
-  html.swapped :is(.card, .row-trend .bars, .row-trend .last, .row-trend .cut, .share-bar > div, .share-name i) { animation: none; }
+  html.swapped :is(.card, .share-bar > div, .share-name i) { animation: none; }
   .card:nth-child(2) { animation-delay: 30ms; }
   .card:nth-child(3) { animation-delay: 60ms; }
   .card:nth-child(n+4) { animation-delay: 90ms; }
   .measure-chart path.now, .line-chart path.now { animation: draw 400ms ease-out backwards; }
   .measure-chart path.soft, .line-chart path.area { animation: fade 400ms ease-out backwards; }
-  .bar, rect.pv-bar, .row-trend .bars, .row-trend .last, .row-trend .cut { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
+  .bar, rect.pv-bar { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
   .share-bar > div, .share-name i { transform-origin: left; animation: grow-x 240ms ease-out backwards; }
   details[open] > :not(summary) { animation: rise 160ms ease-out; }
   .reading { animation: fade 120ms ease-out; }

@@ -1,7 +1,5 @@
 // The parts of `bun run touch` that need no browser, so that tests can cover them (R241).
 
-import { scaleTop } from "../src/reporting/scale";
-
 /** A style rule as the page reports it: its selector and the media conditions around it. */
 export type RuleInfo = { selector: string; media: string[] };
 
@@ -60,7 +58,7 @@ export type StyleRecord = {
   page: string;
   /** The element, by its id or its tag and classes. */
   item: string;
-  /** What the element is: `cards`, `card titles`, `units`, `column heads`, `rows`, `row figures`, `row trends`. */
+  /** What the element is: `cards`, `card titles`, `units`, `column heads`, `rows`, `row figures`. */
   role: string;
   property: string;
   value: string;
@@ -83,7 +81,6 @@ export const STYLE_ROLES = [
   "column heads",
   "rows",
   "row figures",
-  "row trends",
 ] as const;
 
 /**
@@ -136,45 +133,6 @@ export function unmeasuredRoles(records: StyleRecord[], viewports: string[]): st
       (role) => records.filter((r) => r.viewport === viewport && r.role === role).length < 2,
     ).map((role) => `${role} on ${viewport}`),
   );
-}
-
-/** The height of a row trend's drawing, in the units of its viewBox (`TREND_H` of row-trend.ts). */
-export const TREND_HEIGHT = 20;
-
-/** One row trend as the page reports it (R256): the count its `data-top` says is at its top, and its tallest bar from the drawn paths. */
-export type TrendSample = {
-  viewport: string;
-  page: string;
-  item: string;
-  top: number | null;
-  tallest: number;
-};
-
-/**
- * What is wrong with the scale of the row trends (R256, R242): the count at the top of a trend must
- * be what `scaleTop` (whole steps) gives for the peak its tallest bar shows. A trend drawn to its
- * own peak says a top that no scale step gives, so it is told apart. A trend with no bar has no
- * peak and is not read.
- */
-export function trendScaleFailures(samples: TrendSample[]): string[] {
-  const found: string[] = [];
-  for (const s of samples) {
-    if (s.tallest <= 0) continue;
-    const at = `${s.viewport} ${s.page} ${s.item}`;
-    if (s.top === null || !Number.isFinite(s.top) || s.top <= 0) {
-      found.push(`${at} has no data-top`);
-      continue;
-    }
-    // The drawing is rounded to a hundredth, so the peak read back is given a tenth of a percent either way.
-    const peak = Math.min((s.tallest / TREND_HEIGHT) * s.top, s.top);
-    const allowed = [0.999, 1, 1.001].map((k) => scaleTop([peak * k], { whole: true }));
-    if (!allowed.includes(s.top)) {
-      found.push(
-        `${at} is drawn to ${s.top}, but its tallest bar (a count of about ${Math.round(peak)}) has the scale top ${allowed[1]}`,
-      );
-    }
-  }
-  return found;
 }
 
 /** One claim or floor of the sweep and how many elements it checked on one page (R243). */
