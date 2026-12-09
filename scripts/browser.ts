@@ -200,6 +200,48 @@ export function tailOf(path: string, lines = 15): string {
   return last === "" ? "" : `; its last output:\n${last}`;
 }
 
+/**
+ * The socket of the browser's page, asked of its DevTools endpoint until it names one. A browser that
+ * has just written its port may not answer yet, or answer without a page: each ask gets `stepMs`,
+ * and the asking stops at `ms` or when the browser is gone.
+ */
+export async function pageSocket(
+  origin: string,
+  {
+    ms = 30_000,
+    stepMs = STEP_MS,
+    gone = () => false,
+  }: { ms?: number; stepMs?: number; gone?: () => boolean } = {},
+): Promise<string> {
+  const until = Date.now() + ms;
+  let last = "no answer";
+  for (;;) {
+    const left = Math.max(1, Math.min(stepMs, until - Date.now()));
+    try {
+      const list = await within(
+        fetch(`${origin}/json/list`, { signal: AbortSignal.timeout(left) }).then(
+          (r) => r.json() as Promise<unknown[]>,
+        ),
+        "listing the browser's pages",
+        left,
+      );
+      const target = (list as { type: string; webSocketDebuggerUrl?: string }[]).find(
+        (t) => t.type === "page" && t.webSocketDebuggerUrl !== undefined,
+      );
+      if (target?.webSocketDebuggerUrl !== undefined) return target.webSocketDebuggerUrl;
+      last = "no page yet";
+    } catch (error) {
+      last = error instanceof Error ? error.message : String(error);
+    }
+    if (gone() || Date.now() >= until) {
+      throw new Error(
+        `the browser did not list a page within ${Math.round(ms / 1000)} s (${last})`,
+      );
+    }
+    await pause(100);
+  }
+}
+
 /** The browser, started with a profile of its own; `stop` ends it and is handed to `started` as soon as the process exists. */
 export async function launch(
   browser: string,
@@ -254,15 +296,10 @@ export async function launch(
         exitedWith === null ? "did not start within 30 s" : `exited with code ${exitedWith}`;
       throw new Error(`the browser ${why}${tailOf(join(profile, STDERR_FILE))}`);
     }
-    const list = await within(
-      fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json() as Promise<unknown[]>),
-      "listing the browser's pages",
-    );
-    const target = (list as { type: string; webSocketDebuggerUrl?: string }[]).find(
-      (t) => t.type === "page" && t.webSocketDebuggerUrl !== undefined,
-    );
-    if (target?.webSocketDebuggerUrl === undefined) throw new Error("the browser has no page");
-    const page = await Page.open(target.webSocketDebuggerUrl);
+    const socket = await pageSocket(`http://127.0.0.1:${port}`, {
+      gone: () => exitedWith !== null,
+    });
+    const page = await Page.open(socket);
     await page.send("Page.enable");
     return {
       page,
