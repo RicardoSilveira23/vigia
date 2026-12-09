@@ -16,6 +16,8 @@ import {
   renderLegend,
   renderMeasureChart,
   renderTable,
+  SWATCH_BAR,
+  SWATCH_NOW,
   stateItems,
 } from "./chart";
 import { renderChartTypes } from "./chart-type";
@@ -867,8 +869,6 @@ function shownFigure(
   return { number: value === null ? NO_DATA : m.text(value), marks: NO_MARKS };
 }
 
-const SWATCH_BAR = html`<span class="swatch pv-bar"></span>`;
-const SWATCH_NOW = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-now" d="M0 2h16"/></svg>`;
 const SWATCH_THEN = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-then" d="M0 2h16"/></svg>`;
 
 /**

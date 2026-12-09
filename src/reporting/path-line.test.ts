@@ -51,6 +51,17 @@ describe("the one-page chart as a line", () => {
     expect(markup.match(/class="slot/g)).toHaveLength(30);
   });
 
+  test("R289: the one-page legend carries the line swatch with line and the bar swatch with bars", () => {
+    seed(BEFORE, START, "/a", 5);
+    seed(START, DUE, "/a", 10);
+    const legend = (markup: string) =>
+      /<p class="path-legend">[\s\S]*?<\/p>/.exec(markup)?.[0] ?? "";
+    expect(legend(view("line"))).toContain('class="sw-now"');
+    expect(legend(view("line"))).not.toContain("swatch pv-bar");
+    expect(legend(view("bars"))).toContain('<span class="swatch pv-bar"></span>');
+    expect(legend(view("bars"))).not.toContain("sw-now");
+  });
+
   test("R290: a day not listed breaks the line and is still the pale box", () => {
     seed(BEFORE, START, "/a", 5);
     seed(START, day("2023-12-25"), "/a", 10);
