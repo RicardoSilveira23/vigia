@@ -58,7 +58,7 @@ describe("the opening of the overview", () => {
     const body = await overview("/?range=30d");
     const sentence = /<p class="sentence">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
     expect(sentence).toContain(
-      '<a class="look-link" href="/site/tool.example.com?tab=health#check-speed">tool.example.com</a> needs a look: pages are slow to load, ',
+      '<span class="look-line"><a class="look-link" href="/site/tool.example.com?tab=health#check-speed">tool.example.com</a> needs a look: pages are slow to load, ',
     );
     expect(body).not.toContain('class="banner');
   });
@@ -85,5 +85,18 @@ describe("the opening of the overview", () => {
     short.close();
     const card = words(/<div id="today"[\s\S]*?<\/div>/.exec(body)?.[0] ?? "");
     expect(card).toMatch(/^Today so far [\d,]+ visits$/);
+  });
+
+  test("R266: before an hour of today has ended the overview has no Today so far card", async () => {
+    const early = fixture();
+    seedPreview(early.store, early.clock.now(), 1, 61);
+    // From 12:00 to 00:20 the next day: no hour of that day has ended.
+    await early.clock.sleep(12 * 3_600_000 + 20 * 60_000);
+    const handler = early.handler({ sites: PREVIEW_SITES, watchedPaths: PREVIEW_WATCHED });
+    const body = await handler(request("/")).text();
+    early.close();
+    expect(body).toContain('<section id="sites"');
+    expect(body).not.toContain('id="today"');
+    expect(body).not.toContain("Today so far");
   });
 });

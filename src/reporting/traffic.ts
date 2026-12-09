@@ -757,21 +757,18 @@ ${cells}</ul>
   };
 }
 
-/** R266: the card of today's visits so far, against the usual figure when there is one. */
-function renderToday(figures: TodaySoFar | null, now: Date): SafeHtml {
-  const body =
-    figures === null
-      ? html`<p class="today-note">No hour of today has ended yet.</p>
-`
-      : html`<p class="today-line"><span class="t-figure">${formatNumber(figures.visits)} ${figures.visits === 1 ? "visit" : "visits"}</span> ${
-          figures.change === null
-            ? null
-            : html`<span class="t-change">${renderChange(figures.change)}</span> `
-        }${
-          figures.usual === null
-            ? null
-            : html`<span class="t-prev">usually ${formatNumber(figures.usual)} by <time datetime="${`${now.toISOString().slice(0, 10)}T${String(figures.hour).padStart(2, "0")}:00Z`}">${hourLabel(figures.hour)}</time></span>`
-        }</p>
+/** R266: the card of today's visits so far, against the usual figure when there is one; none before an hour of today has ended. */
+function renderToday(figures: TodaySoFar | null, now: Date): SafeHtml | null {
+  if (figures === null) return null;
+  const body = html`<p class="today-line"><span class="t-figure">${formatNumber(figures.visits)} ${figures.visits === 1 ? "visit" : "visits"}</span> ${
+    figures.change === null
+      ? null
+      : html`<span class="t-change">${renderChange(figures.change)}</span> `
+  }${
+    figures.usual === null
+      ? null
+      : html`<span class="t-prev">usually ${formatNumber(figures.usual)} by <time datetime="${`${now.toISOString().slice(0, 10)}T${String(figures.hour).padStart(2, "0")}:00Z`}">${hourLabel(figures.hour)}</time></span>`
+  }</p>
 `;
   // The frame shows the label as plain muted text, not as a card head, so this is not a titled card (R243, R256).
   return html`<div id="today" class="card today" role="group" aria-labelledby="today-label"><p id="today-label" class="t-label">Today so far</p>
