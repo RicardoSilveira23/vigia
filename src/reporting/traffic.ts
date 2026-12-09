@@ -18,6 +18,7 @@ import {
   renderTable,
   stateItems,
 } from "./chart";
+import { renderChartTypes } from "./chart-type";
 import { readFigures } from "./check-figures";
 import {
   bannerEntries,
@@ -1070,6 +1071,7 @@ export function renderTrafficTab(
   range: ResolvedRange,
   now: Date,
   query: OkQuery,
+  type: ChartType = "bars",
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const shown = isCount(query.measure) ? query : { ...query, measure: DEFAULT_MEASURE };
   const { figures, chosen, resolution, open, estimate } = readTrafficChart(
@@ -1116,16 +1118,18 @@ export function renderTrafficTab(
 ${measures}</ul>
 <div class="measure-body">
 <div class="measure-head">
-<p class="chart-readout" aria-live="polite">${peakReading(chosen.points, previous, words, text, open)}</p>
+<p class="chart-readout" aria-live="polite">${peakReading(chosen.points, previous, words, text, open, type)}</p>
+${renderChartTypes(tabHref(path, query, query.tab), type)}
 ${offersHour(range, chosen.measure.name) ? renderGrains(path, query, chosen.measure.name) : null}</div>
 ${renderMeasureChart({
   title: `${title} for ${site}`,
-  description: `Bar chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+  description: `${type === "line" ? "Line" : "Bar"} chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
   current: chosen.points,
   previous,
   format,
   axis: chosen.measure.axis,
   open,
+  type,
   storedFrom: storedFrom(store, site, chosen.points),
   ...(query.range === "24h" && resolution === "hour" ? { hours: true } : {}),
   ...(peak === null

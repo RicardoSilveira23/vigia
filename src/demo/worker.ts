@@ -3,6 +3,7 @@
 // root. It imports only pure modules, so it bundles for the Workers runtime; it makes no request
 // but the ones to its own binding.
 
+import { chartCookie, chartTypeOf, isChartType } from "../reporting/chart-type";
 import { SECURITY_HEADERS } from "../reporting/security-headers";
 import { isTheme, safeBack, themeCookie, themeOf } from "../reporting/theme";
 import { NOT_FOUND_KEY, requestKey } from "./key";
@@ -65,6 +66,17 @@ function themeAnswer(url: URL, head: boolean): Response {
   return new Response(head ? null : THEME_BODY, { status: 302, headers });
 }
 
+/** R312: `/chart?to=line&back=/path` as the server answers it: the cookie, then a 302 to a path on this origin. */
+function chartAnswer(url: URL, head: boolean): Response {
+  const to = url.searchParams.get("to");
+  const headers = new Headers(SECURITY_HEADERS);
+  headers.set("Content-Type", PLAIN_TEXT);
+  headers.set("Content-Length", String(THEME_BODY.length));
+  headers.set("Location", safeBack(url.searchParams.get("back")));
+  if (isChartType(to)) headers.set("Set-Cookie", chartCookie(to));
+  return new Response(head ? null : THEME_BODY, { status: 302, headers });
+}
+
 /** R229: `/robots.txt` is answered here, not replayed from the snapshot. */
 function robotsAnswer(head: boolean): Response {
   const headers = new Headers(SECURITY_HEADERS);
@@ -73,10 +85,16 @@ function robotsAnswer(head: boolean): Response {
   return new Response(head ? null : ROBOTS_BODY, { status: 200, headers });
 }
 
-/** R192: the reader's variant, or the one without a pick. */
+/** R192, R312: the reader's variant (theme and chart type), or the one without a pick. */
 function fileOf(entry: ManifestEntry, cookie: string | null): string {
   const theme = themeOf(cookie);
-  return (theme === null ? undefined : entry.files[theme]) ?? entry.files.none;
+  const files = entry.files;
+  if (chartTypeOf(cookie) === "line") {
+    const line =
+      theme === "light" ? files.lightLine : theme === "dark" ? files.darkLine : files.line;
+    if (line !== undefined) return line;
+  }
+  return (theme === null ? undefined : files[theme]) ?? files.none;
 }
 
 async function replay(env: Env, request: Request, url: URL, head: boolean): Promise<Response> {
@@ -106,6 +124,7 @@ export default {
       const url = new URL(request.url);
       if (url.pathname === "/robots.txt") return robotsAnswer(head);
       if (url.pathname === "/theme") return themeAnswer(url, head);
+      if (url.pathname === "/chart") return chartAnswer(url, head);
       return await replay(env, request, url, head);
     } catch {
       // Nothing of the cause leaves the function.

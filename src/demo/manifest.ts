@@ -20,8 +20,19 @@ export type RecordedHeaders = Partial<
 export interface ManifestEntry {
   readonly status: number;
   readonly headers: RecordedHeaders;
-  /** Paths relative to the snapshot directory. `light` and `dark` exist only for HTML. */
-  readonly files: { readonly none: string; readonly light?: string; readonly dark?: string };
+  /**
+   * Paths relative to the snapshot directory. `light` and `dark` exist only for HTML. The `line`
+   * files (R312) exist only for a view that draws a count chart: the same view for a reader who
+   * picked the line, with no theme pick, light and dark.
+   */
+  readonly files: {
+    readonly none: string;
+    readonly light?: string;
+    readonly dark?: string;
+    readonly line?: string;
+    readonly lightLine?: string;
+    readonly darkLine?: string;
+  };
 }
 
 export interface Manifest {

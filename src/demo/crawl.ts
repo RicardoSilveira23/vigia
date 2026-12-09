@@ -1,6 +1,7 @@
 // The crawl of the snapshot (R183 to R189): from `/`, over same-origin links, with no I/O of its
 // own. The origin is a function from a request to a response, so tests run on a small fake one.
 
+import { CHART_COOKIE } from "../reporting/chart-type";
 import { THEME_COOKIE } from "../reporting/theme";
 import { NOT_FOUND_KEY, requestKey } from "./key";
 import { CARD_PATH, withLinkPreview } from "./link-preview";
@@ -67,7 +68,7 @@ function attributes(tag: string): Map<string, string> {
   return found;
 }
 
-/** The URL of a same-origin address to follow, or null: other origins, `end`, `/theme`, no address. */
+/** The URL of a same-origin address to follow, or null: other origins, `end`, `/theme`, `/chart`, no address. */
 function followable(address: string, from: URL): URL | null {
   let url: URL;
   try {
@@ -77,9 +78,13 @@ function followable(address: string, from: URL): URL | null {
   }
   if (url.origin !== BASE) return null;
   url.hash = "";
-  if (url.pathname === "/theme" || url.searchParams.has("end")) return null;
+  if (url.pathname === "/theme" || url.pathname === "/chart" || url.searchParams.has("end"))
+    return null;
   return url;
 }
+
+/** The chart type control of a page: its views are stored for each type (R312). */
+const CHART_CONTROL = /aria-label="Chart type"/;
 
 const STEP = /<a class="step (?:earlier|later)"[^>]*>[\s\S]*?<\/a>\n?/g;
 
@@ -192,12 +197,17 @@ export async function crawl(
     files.set(name, bytes);
     return name;
   };
-  const get = (url: URL, theme?: "light" | "dark"): Promise<Response> =>
-    origin(
+  const get = (url: URL, theme?: "light" | "dark", line = false): Promise<Response> => {
+    const cookies = [
+      ...(theme === undefined ? [] : [`${THEME_COOKIE}=${theme}`]),
+      ...(line ? [`${CHART_COOKIE}=line`] : []),
+    ];
+    return origin(
       new Request(`${BASE}${url.pathname}${url.search}`, {
-        headers: theme === undefined ? {} : { cookie: `${THEME_COOKIE}=${theme}` },
+        headers: cookies.length === 0 ? {} : { cookie: cookies.join("; ") },
       }),
     );
+  };
 
   /**
    * The bytes to store for a view: an HTML page answered 200 loses its step links (R233) and gains
@@ -229,7 +239,7 @@ export async function crawl(
     const isHtml = type.split(";")[0]?.trim().toLowerCase() === "text/html";
     const keep = (name: string, bytes: Uint8Array): string =>
       store(name, tagged(bytes, key, plain.status, isHtml), url.pathname);
-    const names: { none: string; light?: string; dark?: string } = {
+    const names: { -readonly [K in keyof ManifestEntry["files"]]: string } = {
       none: keep(`${base}.${ext}`, body),
     };
     if (isHtml) {
@@ -240,6 +250,22 @@ export async function crawl(
           throw new SnapshotError(`${url.pathname} answered ${response.status}`);
         }
         names[theme] = keep(`${base}.${theme}.${ext}`, themed);
+      }
+      // R312: a view with the chart type control is stored again for a reader who picked the line.
+      if (plain.status === 200 && CHART_CONTROL.test(new TextDecoder().decode(body))) {
+        const variants = [
+          ["line", undefined],
+          ["lightLine", "light"],
+          ["darkLine", "dark"],
+        ] as const;
+        for (const [name, theme] of variants) {
+          const response = await get(url, theme, true);
+          if (response.status !== plain.status) {
+            throw new SnapshotError(`${url.pathname} answered ${response.status}`);
+          }
+          const drawn = new Uint8Array(await response.arrayBuffer());
+          names[name] = keep(`${base}.${name}.${ext}`, drawn);
+        }
       }
     }
     entries[key] = { status: plain.status, headers, files: names };
