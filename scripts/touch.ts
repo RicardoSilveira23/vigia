@@ -762,7 +762,19 @@ const scenarios: Scenario[] = [
           const pick = (selector) => (card === null ? null : edges(card.querySelector(selector)));
           return {
             today: { label: pick(".t-label"), figure: pick(".t-figure"), change: pick(".t-change"), usual: pick(".t-prev") },
-            footer: { sentence: edges(document.querySelector("body > footer p")), link: edges(document.querySelector("body > footer > a")) },
+            footer: (() => {
+              const foot = document.querySelector("body > footer");
+              const p = foot?.querySelector("p") ?? null;
+              const a = foot?.querySelector(":scope > a") ?? null;
+              const style = foot === null ? null : getComputedStyle(foot);
+              const width = (el) => (el === null ? 0 : el.getBoundingClientRect().width);
+              return {
+                sentence: edges(p),
+                link: edges(a),
+                needed: Math.ceil(width(p) + width(a) + (style === null ? 0 : parseFloat(style.columnGap) || 0)),
+                room: style === null ? 0 : Math.floor(foot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+              };
+            })(),
           };
         })()`);
         return failureText([

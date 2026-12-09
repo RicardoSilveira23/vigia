@@ -1028,14 +1028,20 @@ export function todayFailures(what: string, s: TodaySample): string[] {
   return found;
 }
 
-/** The overview footer as rendered: its sentence and its link. */
-export type FooterLineSample = { sentence: Edges | null; link: Edges | null };
+/** The overview footer as rendered: its sentence and its link, the width both need on one line (with the gap) and the footer's inner width. */
+export type FooterLineSample = {
+  sentence: Edges | null;
+  link: Edges | null;
+  needed: number;
+  room: number;
+};
 
-/** What is wrong with the overview footer at a width that holds both (frame M1): the sentence and the link share a line. */
+/** What is wrong with the overview footer (frame M1): where the footer holds both, the sentence and the link share a line; with wider fonts the link may wrap. */
 export function overviewFooterFailures(what: string, s: FooterLineSample): string[] {
   if (s.sentence === null || s.link === null)
     return [`${what}: the footer sentence or its link is missing`];
-  return sameLine(s.sentence, s.link)
-    ? []
-    : [`${what}: the Collection status link is on a line of its own`];
+  if (sameLine(s.sentence, s.link) || s.needed > s.room) return [];
+  return [
+    `${what}: the Collection status link is on a line of its own, though both fit (${s.needed} px in ${s.room} px)`,
+  ];
 }

@@ -901,15 +901,23 @@ describe("the band and the 24 hours view", () => {
     expect(todayFailures("375 px", { ...today, figure: null })).toHaveLength(1);
   });
 
-  test("R266: the overview footer's sentence and link share a line, as frame M1 draws it", () => {
+  test("R266: the overview footer's sentence and link share a line where the footer holds both, as frame M1 draws it", () => {
     const sentence = { top: 1180, bottom: 1198, left: 16 };
+    const below = { top: 1210, bottom: 1228, left: 16 };
+    const fits = { needed: 330, room: 343 };
     expect(
-      overviewFooterFailures("375 px", { sentence, link: { top: 1180, bottom: 1198, left: 262 } }),
+      overviewFooterFailures("375 px", {
+        sentence,
+        link: { top: 1180, bottom: 1198, left: 262 },
+        ...fits,
+      }),
     ).toEqual([]);
+    expect(overviewFooterFailures("375 px", { sentence, link: below, ...fits })).toHaveLength(1);
+    // Wider fonts (a Linux runner): the two do not fit, so the link may take the next line.
     expect(
-      overviewFooterFailures("375 px", { sentence, link: { top: 1210, bottom: 1228, left: 16 } }),
-    ).toHaveLength(1);
-    expect(overviewFooterFailures("375 px", { sentence, link: null })).toHaveLength(1);
+      overviewFooterFailures("375 px", { sentence, link: below, needed: 372, room: 343 }),
+    ).toEqual([]);
+    expect(overviewFooterFailures("375 px", { sentence, link: null, ...fits })).toHaveLength(1);
   });
 
   test("R276: a phone grid names the weekdays in two letters and states the busiest weekday and hour", () => {
