@@ -182,9 +182,10 @@ function readingOf(point: Point): string {
   return formatPointWith(point, formatNumber).replace(/^[^ ]+/, (number) => `${number} page views`);
 }
 
-/** R279: what the preceding range had in the same bucket, as "vs" its figure; null when it had no figure. */
+/** R279: what the preceding range had in the same bucket, as "vs" its figure or "vs no data"; null when there is no preceding range. */
 export function beforeReading(point: Point | undefined): string | null {
-  if (point === undefined || point.pending || point.value === null) return null;
+  if (point === undefined) return null;
+  if (point.pending || point.value === null) return "vs no data";
   return `vs ${formatPointWith(point, formatNumber)}`;
 }
 

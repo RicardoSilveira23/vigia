@@ -184,7 +184,7 @@ describe("a site narrowed to one path", () => {
     seed("path", START, DUE, [{ value: "/a", perDay: 7 }]);
     const { body } = await get(`/site/${SITE}?page=/a`);
     const view = section(body);
-    expect(figures(view).reading).toBe("Sat 13 Jan 7 page views");
+    expect(figures(view).reading).toBe("Sat 13 Jan 7 page views vs no data");
     const days = slots(view);
     expect(days.filter((d) => d.on).map((d) => d.day)).toEqual(["Sat 13 Jan"]);
     // R140, I3: each day is a time element in a list that only a screen reader reads.
@@ -220,7 +220,9 @@ describe("a site narrowed to one path", () => {
   test("R104: the reading of the running month puts the noun before its marks", async () => {
     seed("path", new Date("2024-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
-    expect(figures(section(body)).reading).toMatch(/^Jan 2024 [\d,]+ page views \(incomplete\)$/);
+    expect(figures(section(body)).reading).toMatch(
+      /^Jan 2024 [\d,]+ page views \(incomplete\) vs no data$/,
+    );
   });
 
   test("R68: a sampled day makes the figures estimates on both ranges", async () => {
@@ -559,7 +561,7 @@ describe("the line of the preceding range", () => {
     expect(beforeLine([null, null], 10, 10)).toEqual({ line: "", dots: "" });
   });
 
-  test("R279: the reading names the same day, or the same month, before; a bucket with no figure reads nothing", () => {
+  test("R279: the reading gives the same bucket before as 'vs' its figure, 'vs no data' without one, and nothing without a preceding range", () => {
     const point = (value: number | null, pending = false) => ({
       key: "2024-01-01",
       label: "1 Jan",
@@ -569,8 +571,8 @@ describe("the line of the preceding range", () => {
       pending,
     });
     expect(beforeReading(point(1234))).toBe("vs 1,234");
-    expect(beforeReading(point(null))).toBeNull();
-    expect(beforeReading(point(5, true))).toBeNull();
+    expect(beforeReading(point(null))).toBe("vs no data");
+    expect(beforeReading(point(5, true))).toBe("vs no data");
     expect(beforeReading(undefined)).toBeNull();
   });
 });

@@ -426,8 +426,9 @@ column and header, its notices are banners like a site page's, and the folded ki
   When the ring is less than 12 px below the plot's top the tag's top sits on that edge; neither
   is ever clipped (R316, R317, R320).
 - The reading line names the peak. With script it shows the bucket under the pointer, its value
-  and the value of the same bucket before as "vs" and the figure, at every width (R160), with a
-  marker on each drawn series.
+  and the value of the same bucket before as "vs" and the figure ("vs no data" when it has none,
+  nothing without a preceding range), at every width, on the Traffic and the one-page chart alike
+  (R160, R279), with a marker on each drawn series.
 - The hours grid shows the median visits of each weekday and UTC hour over the range, 7 by 24
   cells in the five hours steps (R276).
 - A chart that draws limits (Health) names each one in a legend; good, warning and bad take their

@@ -664,7 +664,7 @@ export function readingLines(
   const said = marked === null ? `${figure}${noun}` : `${marked[1]}${noun}${marked[2]}`;
   const written = unfinished ? soFarText(said) : said;
   let earlier: string;
-  if (!hasPrevious) earlier = "No preceding range";
+  if (!hasPrevious) earlier = "";
   else if (before === undefined || before.value === null) earlier = "vs no data";
   else earlier = `vs ${format(before)}`;
   return { now: written, before: earlier };

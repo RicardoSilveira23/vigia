@@ -1035,16 +1035,16 @@ const setup = () => {
       at = i;
       const x = left + ((i + 0.5) * width) / rows.length;
       if (readout) {
-        /* R160: a card whose readout has the three parts (bucket, figure, figure before) is written part by part, from the row's own text. */
+        /* R160: a card whose readout has its parts (bucket, figure, and "vs" the figure before when there is a preceding range) is written part by part, from the row's own text. */
         const name = readout.querySelector(".r-name");
         const now = readout.querySelector(".r-cur .r-val");
         const before = readout.querySelector(".r-prev .r-val");
-        if (name && now && before && rows[i].dataset.now !== undefined) {
+        if (name && now && rows[i].dataset.now !== undefined) {
           const tag = readout.querySelector(".r-tag");
           if (tag) tag.hidden = true;
           name.textContent = text(rows[i].querySelector("th"));
           now.textContent = rows[i].dataset.now;
-          before.textContent = rows[i].dataset.before;
+          if (before) before.textContent = rows[i].dataset.before;
         } else readout.textContent = read(rows[i]);
       }
       guide.setAttribute("x1", x);

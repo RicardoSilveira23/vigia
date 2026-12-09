@@ -1312,6 +1312,10 @@ describe("traffic tab chart", () => {
     // An hourly chart reads the same way.
     const hourly = await getTraffic("/site/example.com?range=24h");
     expect(readText(hourly.body)).toMatch(/^Peak: .* [\d,]+ visits vs [\d,]+$/);
+    // Without a preceding range the reading has no "vs" part, as on the one-page chart.
+    const all = await getTraffic("/site/example.com?range=all");
+    expect(readText(all.body)).toMatch(/^Peak: .* [\d,]+ visits$/);
+    expect(all.body).not.toContain('class="r-prev"');
   });
 
   test("R104: a peak in the unfinished bucket reads so far in the readout", async () => {

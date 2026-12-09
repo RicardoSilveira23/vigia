@@ -398,9 +398,7 @@ describe("the Traffic chart", () => {
       now: "3 visits",
       before: "vs no data",
     });
-    expect(readingLines(full("a", 3), undefined, false, show, words, false).before).toBe(
-      "No preceding range",
-    );
+    expect(readingLines(full("a", 3), undefined, false, show, words, false).before).toBe("");
     // A figure that carries its own unit has no noun, and a gap says no more than "no data".
     expect(readingLines(full("a", 2), full("p", 1), true, show, { noun: "" }, false)).toEqual({
       now: "2",
