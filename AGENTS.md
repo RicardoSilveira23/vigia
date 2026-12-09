@@ -20,8 +20,9 @@ hourly and serves a private server-rendered dashboard.
 
 ## Rules
 
-- Two top-level modules in `src/`: `collection` and `reporting`. `collection` owns every write
-  and all traffic to Cloudflare; `reporting` only reads.
+- The two domain modules in `src/` are `collection` and `reporting`; `config`, `errors`, `demo`
+  and the entry files sit beside them. `collection` owns every write and all traffic to
+  Cloudflare; `reporting` only reads.
 - Rules are plain functions with no I/O. The Cloudflare client, the SQLite store and the clock
   sit behind interfaces, so tests run on fixtures and a fake clock.
 - No runtime dependency: `dependencies` in `package.json` stays empty. Development dependencies
