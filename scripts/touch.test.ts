@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DARK, LIGHT } from "../src/reporting/tokens";
 import { tailOf } from "./browser";
 import {
   type AnimationRecord,
@@ -276,6 +277,20 @@ describe("what the page shows: colour, type and targets", () => {
     expect(sameColour("rgb(1, 2, 3)", "rgb(1, 2, 4)")).toBe(true);
     expect(sameColour("rgb(1, 2, 3)", "rgb(1, 2, 9)")).toBe(false);
     expect(sameColour("rgb(1, 2, 3)", "nonsense")).toBe(false);
+  });
+
+  test("R75: the bar read stands out from the other bars as much in light as in dark, and every bar keeps 3:1 on the card", () => {
+    const rgba = (hex: string): [number, number, number, number] => [
+      Number.parseInt(hex.slice(1, 3), 16),
+      Number.parseInt(hex.slice(3, 5), 16),
+      Number.parseInt(hex.slice(5, 7), 16),
+      1,
+    ];
+    for (const theme of [LIGHT, DARK]) {
+      expect(contrastRatio(rgba(theme.barread), rgba(theme.bar))).toBeGreaterThanOrEqual(2);
+      expect(contrastRatio(rgba(theme.bar), rgba(theme.card))).toBeGreaterThanOrEqual(3);
+      expect(contrastRatio(rgba(theme.barread), rgba(theme.card))).toBeGreaterThanOrEqual(3);
+    }
   });
 
   test("R75: contrast is computed from known pairs, with the ground blended and the opacity counted", () => {
