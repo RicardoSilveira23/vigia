@@ -225,28 +225,31 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   right, with no steps. The overview keeps its theme control in the header, as does the status page.
 - Site header, two rows. Row one: the mark (a link to the overview), a slash, the site switcher
   (the site's name at 16/600 with a caret and no box: a select in a form whose button hides when
-  script runs) and, at the right, the same earlier step, presets and later step (R152). Row two:
+  script runs) and, at the right, the same earlier step, presets and later step (R152), a divider,
+  CSV and Share view as buttons (a 16 px `muted` icon, download and link, and the word, as tall as
+  the other controls) and the overview's theme control (R321, R322). Row two:
   the tabs Traffic, Pages, Health (R151). There is no site title above the tabs; the dates line,
   the range and the one it is set against ("27 Oct to 25 Nov 2026 · against 27 Sep to 26 Oct"),
   opens the page at every width (R257). When the worst check is
   not Good, the Health tab carries that check's dot. `?tab=visitors` redirects to
   `?tab=traffic` with the other parameters kept. The two rows are 8 px apart; the tabs sit on the
-  header's bottom line. The header holds no theme control, CSV link or Share view; they are in the
-  footer.
-- Below 700 px the site header is the mark alone, the switcher and the tabs spread across the
-  width; under it, between the two steps, one button names the range ("Last 30 days") with its
+  header's bottom line.
+- Below 700 px the site header is the mark alone, the switcher and the theme control at the right
+  end of row one, and the tabs spread across the width; CSV and Share view move to the footer (R321,
+  R323); under it, between the two steps, one button names the range ("Last 30 days") with its
   dates under it and opens the named ranges as links (a disclosure, so it needs no script); the
   dates line under the button gives the range and the one it is set against (R257). A step with
   nowhere to go keeps its box, its arrow in `line2`, without an address.
 - There is no custom-dates control; an address with custom dates still answers.
 - Footer: "Every day is a UTC day.", on the overview and site pages "Updated hourly, last at HH:MM
-  UTC." (below 700 px "Updated hourly.") and the link "Collection status". On a site page the footer row is the
-  note followed by four plain muted underlined text links, no boxes and no icons: the theme the
-  page switches to ("Dark theme" in light, "Light theme" in dark; a link, so it works without
-  script), "CSV", "Share view" (copies the page's address with script, a link to the same address
-  without it) and "Collection status" (R172, R258); the one-page view carries the same four. At 1280 px they share one line with the note;
-  below 700 px the note has its own line and the links wrap in a row under it, each with a hit
-  area at least 44 px tall (padding, not a visible box). The footer follows the content, 32 px
+  UTC." (below 700 px "Updated hourly.") and the link "Collection status". No footer carries a theme link (R324).
+  Below 700 px the footer row of a site page and of the one-page view is the note, then three plain
+  muted underlined text links, no boxes and no icons, wrapping in a row under it: "CSV", "Share
+  view" (copies the page's address with script, a link to the same address without it) and
+  "Collection status" (R172, R323, R326), each with a hit area at least 44 px tall (padding, not a
+  visible box). From 700 px CSV and Share view are in the header and the footer is the note and
+  "Collection status" on one line. Each tool is served in both places and the style sheet shows one
+  copy per width, so each is exposed once (R325). The footer follows the content, 32 px
   under it, and keeps to the column of its page.
 - Each page has one `h1`: the site name, hidden, on a site page; the visible "Health" heading on
   the Health tab.
@@ -290,8 +293,8 @@ with, each a link, the chosen one underlined (R270). Loading speed and the not-f
 Health only. The chart draws the range as bars, or as an `accent` line over a `soft` area when the reader
 picks Line, and the preceding range as one straight dashed `previous` line (R158, R295); a Bars /
 Line control sits in the chart head beside a per day / per hour control for counts in a range of 30
-days or less (R159, R307). When the largest bucket is at least 3 times the median bucket, the chart tags it
-with that multiple, and one line under the chart gives the bucket's figure, the median, the page
+days or less (R159, R307). When the largest bucket is at least 3 times the median bucket, the chart marks it
+with a ring and that multiple (R316 to R320), and one line under the chart gives the bucket's figure, the median, the page
 that gained most in that bucket with its figure and its median and, per day, the top referrer of
 that day; per hour the referrer is omitted (R271). Then the 8 pages with the most page views, each
 with its page views and change, and "All N pages" to Pages (R161); referrers and countries
@@ -323,11 +326,15 @@ there are, which opens without script; the rest is sent on request, at every ran
 links to its path view. Below 700 px the filter and the order control are full width and a row keeps
 three columns: page, page views, change.
 
-Path view: the path as the title, Pages marked as the current tab, "All pages" back. Beside the title
+Path view: the path as the title, Pages marked as the current tab, and above it the link "← Back"
+(R327). It is a link to the Pages tab with the range kept; with script, when the browser's history
+shows the page before in the tab was a page of this site, a plain click goes back to it as the
+browser's back does (R328, R332). Beside the title
 two figures: page views with the preceding figure, and the share of the site with its rank. The
 chart draws each day as a bar, or as a line over an area when the reader picks Line, with the
 preceding range as one straight dashed line and the same control in its head; days not yet
-collected are marked (R279, R121, R122, R307).
+collected are marked (R279, R121, R122, R307). Its peak, by the same rule, takes the same ring and
+"N× a usual day" (R318).
 
 ### Health
 
@@ -411,6 +418,11 @@ column and header, its notices are banners like a site page's, and the folded ki
   hollow "so far" marker with no segment into it; it never draws as a fall to zero.
 - A chart can be read on its own: its scale, its limits and its missing data are named.
   A limit line sits only when it is within the scale.
+- The peak mark is one drawing on both count charts and with either type: a ring at the bucket's
+  centre, on the bar's top or the line's point, and the multiple in a tag level with it, 6 px clear
+  of the ring, on its right up to the middle of the plot and on its left past it, at every width.
+  When the ring is less than 12 px below the plot's top the tag's top sits on that edge; neither
+  is ever clipped (R316, R317, R320).
 - The reading line names the peak. With script it shows the bucket under the pointer, its value
   and the value of the same bucket before (R160), with a marker on each drawn series.
 - The hours grid shows the median visits of each weekday and UTC hour over the range, 7 by 24
@@ -502,7 +514,8 @@ the contract (below).
   entrance lasts 120 to 400 ms, eases out, runs once, changes only opacity, transform or a clip, and a
   state change fades a colour within 120 ms.
 - R83 and R105: a tap at the first, middle and last bucket of the main chart changes the readout, and a
-  reading that is shown stays inside the plot.
+  reading that is shown stays inside the plot; on the one-page chart a tap draws the guide, the marked
+  bar or point and the comparison dot at that bucket (R294).
 - R86: typing in the Pages filter opens the rest of the list and shows the matching rows only; clearing puts it back.
 - R278, R162: the filter field is named "Filter pages" and says when nothing matches; the Show more row opens and closes the rest of a list, names what it does and takes the keyboard's ring.
 - R143, R177 to R179: every token resolves to its table value in light, in dark, and when a theme is picked; the header offers only the link to the other theme, and a picked theme sets the colour scheme.
@@ -516,6 +529,13 @@ the contract (below).
 - R231: the script takes a click on a page of this origin and nothing else (not a file, another origin, a
   modifier, another window, a download), swaps without a reload and does not replay the entrance.
 - R236 and R232: no chart mark is drawn outside its plot, and the value axis ends at or above the peak.
+- R316 to R320: on every seeded one-page view with a peak the ring is inside the card and the tag inside
+  the plot, level with the ring or on the plot's top edge.
+- R321: on a site page and the one-page view the theme control, CSV and Share view are each shown once,
+  in the header from 700 px and CSV and Share view in the footer below it.
+- R332: "← Back" returns to the page the one-page view was opened from (a Rising row, the Traffic
+  tab's pages, the Pages list), goes to the Pages list after the reader left the site, and is 44 px tall
+  below 700 px.
 - R237 to R240, R256: touch behaviour and likeness, as before; also the keyboard: Tab and Enter keep a ring
   on the link, `main` never shows one, Escape closes the range menu and returns focus to its summary.
 - R243: units, state marks, the mark, card heads, the All link, the site header, the footer and paired cards
