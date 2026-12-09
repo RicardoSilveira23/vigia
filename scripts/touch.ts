@@ -328,6 +328,7 @@ async function views(page: Page, base: string): Promise<string[]> {
     `site/${SITE}?tab=health`,
     `site/${SITE}?grain=hour`,
     "status",
+    "site/nope.example.com",
   ]
     .map((path) => new URL(path, base).href)
     .concat(new URL(href, base).href)
