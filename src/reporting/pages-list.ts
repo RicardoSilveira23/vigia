@@ -36,7 +36,6 @@ import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { isPagePath, MAX_PAGE_LENGTH, type PageOrder } from "./rules";
 import { formatNumber, type Point } from "./series";
 import { plain } from "./terms";
-import { siteChangeOf } from "./traffic";
 
 /** The mark of a "Show more" row: a chevron that points down while closed and up while open. */
 export const CHEVRON = html`<svg class="chev" viewBox="0 0 10 10" width="10" height="10" aria-hidden="true" focusable="false"><path d="M2 3.5l3 3 3-3"/></svg>`;
@@ -214,11 +213,8 @@ function rowsOf(
   range: ResolvedRange,
   window: { readonly from: string; readonly to: string; readonly due: number },
   listing: Listing,
-  clock: Date,
 ): { readonly rows: Row[]; readonly comparison: Comparison } {
   const { comparison, sums } = changesOf(store, site, range, window, listing);
-  // R263: a row takes a colour only when it differs from its site's own change in page views.
-  const siteChange = siteChangeOf(store, site, range, clock);
   const rows = listing.rows.map((r, i) => {
     if (typeof comparison === "string") {
       const words = comparison === "no-preceding" ? NO_PRECEDING : "no earlier data";
@@ -234,7 +230,7 @@ function rowsOf(
     }
     const sum = sums.get(r.path);
     const [now, before] = [sum?.now ?? 0, sum?.before ?? 0];
-    const change = markedChange(comparison, now, before, listing.partial, siteChange);
+    const change = markedChange(comparison, now, before, listing.partial);
     const both = now > 0 && before > 0;
     return {
       rank: i + 1,
@@ -401,7 +397,7 @@ ${body}</section>`;
       markup: wrap([...notes, NO_DATA_NOTE].map((n) => html`<p>${n}</p>\n`)),
     };
   }
-  const { rows, comparison } = rowsOf(store, site, range, window, listing, now);
+  const { rows, comparison } = rowsOf(store, site, range, window, listing);
   const estimate = listing.estimate || (typeof comparison !== "string" && estimateOf(comparison));
   const ordered = order === "changed" ? byChange(rows) : rows;
   const found = matching(ordered, ask.filter);
@@ -486,7 +482,7 @@ export function pagesBlocks(
   if (window.due === 0) return block([]);
   const listing = readListing(store, site, window);
   if (listing.rows.length === 0) return block([]);
-  const { rows, comparison } = rowsOf(store, site, range, window, listing, now);
+  const { rows, comparison } = rowsOf(store, site, range, window, listing);
   const shown = order === "changed" ? byChange(rows) : rows;
   const paired = typeof comparison !== "string";
   const yes = (flag: boolean) => (flag ? 1 : null);
