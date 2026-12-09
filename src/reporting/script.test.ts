@@ -473,6 +473,7 @@ describe("the reading beside a bucket", () => {
     ];
     const plot = {
       querySelector: (selector: string) => (selector === ".reading" ? reading : null),
+      querySelectorAll: (selector: string) => (selector === ".read" ? marks : []),
     };
     const card = {
       querySelector: (selector: string) => (selector === ".chart-readout" ? readout : null),

@@ -118,6 +118,11 @@ function lineChart(body: string): string {
   return /<svg class="measure-chart"[\s\S]*?<\/svg>/.exec(body)?.[0] ?? "";
 }
 
+/** The bars of a page's Traffic chart (R289), drawn in an svg of their own under the chart's. */
+function barsLayer(body: string): string {
+  return /<svg class="bars[^"]*"[\s\S]*?<\/svg>/.exec(body)?.[0] ?? "";
+}
+
 /** What the change part reads for two figures: arrow, sign and whole percentage, or the words. */
 function shown(current: number | null, previous: number | null): string {
   return renderChange(changeValue(current, previous))
@@ -526,15 +531,13 @@ describe("gaps, UTC and estimates", () => {
         /<rect class="gap"[^>]*data-label="Wed 10 Jan 2024: no data"><title>no data<\/title>/g,
       ),
     ).toBe(1);
-    // The line of the range is two strokes, one on each side of the gap, and no stroke reaches it.
-    const now = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
-    expect(count(now, /M/g)).toBe(2);
-    // 28 vertices are solid; today, which is unfinished, has no segment into it and, as on the board, no marker.
-    expect(count(now, /[ML]/g)).toBe(28);
-    expect(body).not.toContain('<path class="now partial"');
+    // The bars: the 28 finished days and today, which is unfinished, are bars; the gap is a box, not a zero bar.
+    const bars = barsLayer(body);
+    expect(count(bars, /<rect class="bar[ "]/g)).toBe(29);
+    expect(count(bars, /<rect class="bar partial"/g)).toBe(1);
+    expect(count(bars, /<rect class="gap"/g)).toBe(1);
+    expect(bars).not.toContain('class="bar zero"');
     expect(body).not.toContain('class="marker');
-    // No vertex of a line with data reaches the baseline, where only a zero sits.
-    expect(now).not.toMatch(/ 260(?=[ L]|$)/);
     // I6: the board has no legend; the gap is in the table text and the box.
     expect(body).not.toContain('class="legend"');
     const day = expectedBucket(options, "example.com", "visits", "2024-01-09");
@@ -636,17 +639,17 @@ describe("without scripting", () => {
     expect(count(overview.body, /<script[^>]*>[^<]/g)).toBe(0);
   });
 
-  test("R43: the line of a long daily range has one vertex for each row of the table", async () => {
+  test("R43: the bars of a long daily range are one for each row of the table, and keep their gaps at 90", async () => {
     seedTraffic(fx.store, base());
     const { body } = await getTraffic("/site/example.com?range=90d");
     expect(body).not.toContain('class="avg"');
     const rows = count(body, /<tr[^>]*><th scope="row">\d{4}-\d{2}-\d{2}<\/th>/g);
     expect(rows).toBe(90);
-    const line = /<path class="now" d="([^"]*)"/.exec(lineChart(body))?.[1] ?? "";
-    // Today is unfinished: it has no segment into it, the rest is one stroke.
-    expect(count(line, /[ML]/g)).toBe(rows - 1);
-    expect(count(line, /M/g)).toBe(1);
-    expect(lineChart(body)).not.toContain('class="now partial"');
+    // Today is unfinished: an incomplete bar; 90 buckets is the most that keep a gap (R291).
+    const bars = barsLayer(body);
+    expect(count(bars, /<rect class="bar[ "]/g)).toBe(rows);
+    expect(count(bars, /<rect class="bar partial"/g)).toBe(1);
+    expect(bars).not.toContain("touching");
     // I6: the chart has no marker.
     expect(count(body, /data-label=/g)).toBe(0);
   });
@@ -822,8 +825,8 @@ describe("bounds, partial data and like-for-like changes", () => {
     const day = expectedBucket(options, "example.com", "visits", "2024-01-10");
     expect(body).toContain(`<th scope="row">2024-01-10</th><td>${fmt(day)} (incomplete)</td>`);
     expect(count(body, /<th scope="row">2024-01-1[^0]<\/th><td>[\d,]+<\/td>/g)).toBeGreaterThan(0);
-    // The segment into the partial day is dashed; there is no legend (I6), and the table says so far.
-    expect(count(body, /<path class="now partial"/g)).toBe(1);
+    // The partial day and today (not over) are incomplete bars; there is no legend (I6), and the table says so far.
+    expect(count(barsLayer(body), /<rect class="bar partial"/g)).toBe(2);
     expect(body).not.toContain('class="legend"');
     expect(body).toContain("(so far)");
     expect(tileText(body, "Visits")).toMatch(/^Visits [\d,]+ \(incomplete\) Change: /);
@@ -1129,17 +1132,18 @@ describe("traffic tab chart", () => {
     seedTraffic(fx.store, options);
     const plain = await getTraffic("/site/example.com?range=30d");
     const chart = lineChart(plain.body);
-    expect(chart).toContain('<path class="soft" fill="url(#measure-area)"');
+    // R289, R295: bars under the chart, the preceding range one dashed line over them; no area, no line of the range.
     expect(chart).toContain('<path class="then"');
-    expect(chart).toContain('<path class="now"');
-    // The area is a gradient of the accent, and the lines sit above it in the order of the board.
-    expect(chart).toContain('<linearGradient id="measure-area"');
-    expect(chart.indexOf('class="then"')).toBeLessThan(chart.indexOf('class="soft"'));
-    expect(chart.indexOf('class="soft"')).toBeLessThan(chart.indexOf('class="now"'));
+    expect(chart).not.toContain('class="now"');
+    expect(chart).not.toContain("measure-area");
+    expect(plain.body.indexOf('<svg class="bars"')).toBeLessThan(
+      plain.body.indexOf('<svg class="measure-chart"'),
+    );
     // I6: the board has neither markers nor a legend.
     expect(legendWords(plain.body)).toEqual([]);
     expect(chart).not.toContain('class="marker');
     expect(chart).not.toContain("<rect");
+    expect(count(barsLayer(plain.body), /<rect class="bar[ "]/g)).toBe(30);
 
     // The chosen measure is the one drawn: its title, link and figures.
     const views = await getTraffic("/site/example.com?range=30d&measure=views");
@@ -1473,7 +1477,6 @@ describe("traffic tab chart, edges", () => {
     expect(body).toMatch(
       /<th scope="row">2024-01-14<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+%<\/span><\/td>/,
     );
-    expect(count(lineChart(body), /<path class="now partial"/g)).toBe(0);
     expect(lineChart(body)).not.toContain('class="marker');
     expect(body).toContain("Peak:");
   });
@@ -1531,7 +1534,7 @@ describe("traffic tab chart, ended and preceding buckets", () => {
       /<th scope="row">2024-01-15<\/th><td>[\d,]+<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] [+-]?\d+%<\/span><\/td>/,
     );
     expect(body).not.toContain("(incomplete)");
-    expect(lineChart(body)).not.toContain('class="now partial"');
+    expect(barsLayer(body)).not.toContain("bar partial");
   });
 
   test("R41: a sampled day in the preceding range marks its figure and the change in the table", async () => {

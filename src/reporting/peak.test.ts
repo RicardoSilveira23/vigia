@@ -255,7 +255,7 @@ describe("the Traffic page", () => {
     const body = await fx
       .handler()(request(`/site/${SITE}`))
       .text();
-    expect(body).toContain('<div class="peak-tag peak-flip"><span>6× a usual day</span></div>');
+    expect(body).toContain('<div class="peak-tag"><span>6× a usual day</span></div>');
     const line = /<p class="peak-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
     expect(text(line)).toBe(
       "Fri 5 Jan 2024: 1,440 visits against a usual 240. Most of the rise went to /launch (500 page views, usually 20), and came from search.example.",

@@ -198,6 +198,13 @@ function missingKind(p: Point | undefined): "pending" | "unlisted" | "gap" | nul
   return p.pending ? "pending" : p.unlisted === true ? "unlisted" : "gap";
 }
 
+/** The class of a bar with a figure: the one set of marks of every bar chart (R292). */
+function barClass(point: Point, tone: string | null = null): string {
+  return point.value === 0
+    ? "bar zero"
+    : `bar${point.estimate ? " estimate" : ""}${point.partial ? " partial" : ""}${tone === null ? "" : ` ${tone}`}`;
+}
+
 function bar(
   point: Point,
   x: number,
@@ -223,10 +230,7 @@ function bar(
     return html`<rect class="gap${edge}" fill="none" x="${x}" y="${TOP}" width="${width}" height="${PLOT_H}" data-label="${label}"><title>${NO_DATA}</title></rect>`;
   }
   const height = max === 0 ? 0 : n((point.value / max) * PLOT_H);
-  const kind =
-    point.value === 0
-      ? "bar zero"
-      : `bar${point.estimate ? " estimate" : ""}${point.partial ? " partial" : ""}${tone === null ? "" : ` ${tone}`}`;
+  const kind = barClass(point, tone);
   return html`<rect class="${kind}" x="${x}" y="${n(BASE - height)}" width="${width}" height="${height}" data-label="${label}" />`;
 }
 
@@ -665,6 +669,9 @@ ${boxes}${path("area", now.area)}${path("then", then.line)}${path("then dot", th
   return frame({ plot: svg, max, axis: input.axis, points: current });
 }
 
+/** The two drawings of a count per bucket (R289, R290). */
+export type ChartType = "bars" | "line";
+
 // R158: the Traffic chart is drawn in a box of 1000 by 260 units, stretched to its card; every
 // stroke keeps its width and a marker is a point with a round cap, so nothing is distorted.
 const M_W = 1000;
@@ -692,8 +699,11 @@ export function renderMeasureChart(input: {
   readonly storedFrom?: string | null;
   /** R273: hourly buckets over one day: the axis shows hours. */
   readonly hours?: boolean;
+  /** R289, R290: bars (the default) or a line over an area. */
+  readonly type?: ChartType;
 }): SafeHtml {
   const { current } = input;
+  const bars = input.type !== "line";
   const lead = missingLead(current);
   const isOpen = (i: number) => {
     const point = current[i];
@@ -723,7 +733,7 @@ export function renderMeasureChart(input: {
     );
   }
   for (const [i, point] of current.entries()) {
-    if (i < lead) continue;
+    if (bars || i < lead) continue;
     const label = `${point.label}: ${input.format(point)}`;
     const kind = missingKind(point);
     if (kind === null) continue;
@@ -758,18 +768,23 @@ export function renderMeasureChart(input: {
       ? null
       : html`<path class="${cls}" d="${d}" />
 `;
-  const svg = html`<svg class="measure-chart" role="img" data-plot-left="0" data-plot-width="${M_W}" viewBox="0 0 ${M_W} ${M_H}" preserveAspectRatio="none">
+  const layer = bars ? barLayer(input, lead, top, thin) : null;
+  const svg = html`${layer === null ? null : layer.svg}<svg class="measure-chart" role="img" data-plot-left="0" data-plot-width="${M_W}" viewBox="0 0 ${M_W} ${M_H}" preserveAspectRatio="none">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
-<defs><linearGradient id="measure-area" x1="0" y1="0" x2="0" y2="1"><stop class="area-top" offset="0" /><stop class="area-bottom" offset="1" /></linearGradient></defs>
+${
+  bars
+    ? null
+    : html`<defs><linearGradient id="measure-area" x1="0" y1="0" x2="0" y2="1"><stop class="area-top" offset="0" /><stop class="area-bottom" offset="1" /></linearGradient></defs>
 <path class="guides" d="M0 ${M_H / 4}H${M_W}M0 ${M_H / 2}H${M_W}M0 ${(M_H * 3) / 4}H${M_W}" />
 <path class="baseline" d="M0 ${M_H - 0.5}H${M_W}" />
-${boxes}${path("then", then.line)}${path("then dot", then.dots)}${
-  now.area === ""
+`
+}${boxes}${path("then", then.line)}${path("then dot", then.dots)}${
+  bars || now.area === ""
     ? null
     : html`<path class="soft" fill="url(#measure-area)" d="${now.area}" />
 `
-}${path("now", now.solid)}${path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
+}${bars ? null : path("now", now.solid)}${bars ? null : path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
 </svg>`;
   const first = current[lead];
   const before =
@@ -786,9 +801,113 @@ ${boxes}${path("then", then.line)}${path("then dot", then.dots)}${
     extra: html`${lead > 0 ? bandMark(lead / Math.max(current.length, 1), before) : null}${
       input.tag === undefined
         ? null
-        : peakTag(input.tag, current, y(current[input.tag.index]?.value ?? 0))
-    }`,
+        : layer === null
+          ? peakTag(input.tag, current, y(current[input.tag.index]?.value ?? 0))
+          : barTag(input.tag, current, top, layer.half)
+    }${layer === null ? null : layer.marks}`,
   });
+}
+
+/** R291: up to this many buckets a bar is 80% of its bucket; past it the bars touch. */
+const GAP_LIMIT = 90;
+
+/** A length in percent of the plot, to three decimals. */
+function pc(value: number): string {
+  return `${Number(value.toFixed(3))}%`;
+}
+
+/**
+ * R289, R291, R292, R293, R294: the bars of the Traffic chart, drawn in an svg of their own laid
+ * under the chart's, in percent of the plot, so that a bar's corners stay round whatever the
+ * stretch of the chart. Every bucket is one rect (a bucket with no figure is the full-height box of
+ * its state, as in `bar()`); the bucket not over yet is an incomplete bar. `half` is half a bar's
+ * width in percent of the plot, from which the peak tag finds its place. `marks` is the dot the
+ * script moves along the comparison line, over the chart.
+ */
+function barLayer(
+  input: {
+    readonly current: readonly Point[];
+    readonly previous: readonly Point[] | null;
+    readonly format: Format;
+    readonly open: number;
+  },
+  lead: number,
+  top: number,
+  thin: boolean,
+): { readonly svg: SafeHtml; readonly marks: SafeHtml; readonly half: number } {
+  const { current } = input;
+  const cell = 100 / Math.max(current.length, 1);
+  const touching = current.length > GAP_LIMIT;
+  const width = touching ? cell : cell * 0.8;
+  const rects: SafeHtml[] = [];
+  const high = (point: Point) => (top === 0 ? 0 : ((point.value ?? 0) / top) * 100);
+  for (const [i, point] of current.entries()) {
+    if (i < lead) continue;
+    const label = `${point.label}: ${input.format(point)}`;
+    const kind = missingKind(point);
+    const x = pc(thin && kind !== null ? i * cell : i * cell + (cell - width) / 2);
+    if (kind !== null) {
+      const w = pc(thin ? cell : width);
+      const title = point.pending ? NOT_YET : point.unlisted === true ? NOT_LISTED : NO_DATA;
+      rects.push(
+        html`<rect class="${kind}${thin ? " thin" : ""}" fill="none" data-i="${i}" x="${x}" y="0" width="${w}" height="100%" data-label="${label}"><title>${title}</title></rect>
+`,
+      );
+      if (thin && missingKind(current[i - 1]) !== kind) {
+        let end = i;
+        while (missingKind(current[end + 1]) === kind) end++;
+        rects.push(
+          html`<rect class="${kind} run" fill="none" x="${pc(i * cell)}" y="0" width="${pc((end - i + 1) * cell)}" height="100%" aria-hidden="true" />
+`,
+        );
+      }
+      continue;
+    }
+    // R293: the bucket not over yet is an incomplete bar at its figure so far.
+    const unfinished = i === input.open;
+    const drawn = unfinished ? { ...point, partial: true } : point;
+    const h = high(point);
+    rects.push(
+      html`<rect class="${barClass(drawn)}" data-i="${i}" x="${x}" y="${pc(100 - h)}" width="${pc(width)}" height="${pc(h)}" />
+`,
+    );
+  }
+  const guides = [25, 50, 75].map(
+    (f) => html`<line class="guides" x1="0" x2="100%" y1="${f}%" y2="${f}%" />\n`,
+  );
+  const svg = html`<svg class="bars${touching ? " touching" : ""}" aria-hidden="true" focusable="false">
+${guides}${rects}<line class="baseline" x1="0" x2="100%" y1="100%" y2="100%" />
+</svg>
+`;
+  // R294: where the preceding range is drawn, a dot on its line at the bucket read.
+  const ys = (input.previous ?? [])
+    .slice(0, current.length)
+    .map((p) => (p.pending || p.value === null ? null : n(100 - high(p))));
+  const marks = ys.some((v) => v !== null)
+    ? html`<svg class="read-marks" aria-hidden="true" focusable="false"><circle class="read then" data-pct="" display="none" cx="0" cy="0" r="4" data-y="${ys.map((v) => (v === null ? "-" : String(v))).join(" ")}" /></svg>
+`
+    : html``;
+  return { svg, marks, half: width / 2 };
+}
+
+/**
+ * R306: the multiple of the peak with bars: no dot; the tag sits at the top of the peak bar, 6 px
+ * clear of its edge, on the right of it, or on its left past the middle of the plot.
+ */
+function barTag(
+  tag: { readonly index: number; readonly text: string },
+  points: readonly Point[],
+  top: number,
+  half: number,
+): SafeHtml {
+  const centre = ((tag.index + 0.5) / Math.max(points.length, 1)) * 100;
+  const value = points[tag.index]?.value ?? 0;
+  const y = pc(top === 0 ? 100 : 100 - (value / top) * 100);
+  // Past the middle of the plot the tag is on the left of the bar, at every width (the frames).
+  const side = centre > 50 ? "l" : "r";
+  const boxes = html`<foreignObject class="peak-box edge-${side}" x="${pc(side === "r" ? centre + half : centre - half)}" y="${y}" width="432" height="24"><div class="peak-tag"><span>${tag.text}</span></div></foreignObject>`;
+  return html`<svg class="peak-mark" aria-hidden="true" focusable="false">${boxes}</svg>
+`;
 }
 
 /** R272: "No data before" and the date, the words written once. */

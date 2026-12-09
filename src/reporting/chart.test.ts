@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
 import {
+  type ChartType,
   lineItems,
   readingLines,
   renderChart,
@@ -432,7 +433,12 @@ describe("the Traffic chart", () => {
     pending: false,
     ...extra,
   });
-  const draw = (current: readonly Point[], previous: readonly Point[] | null, open = -1) =>
+  const draw = (
+    current: readonly Point[],
+    previous: readonly Point[] | null,
+    open = -1,
+    type: ChartType = "line",
+  ) =>
     renderMeasureChart({
       title: "t",
       description: "d",
@@ -440,6 +446,7 @@ describe("the Traffic chart", () => {
       previous,
       format: (p) => String(p.value),
       open,
+      type,
     }).toString();
 
   test("R158: the range is a solid line over a soft area, the preceding range a dashed line, on one scale", () => {

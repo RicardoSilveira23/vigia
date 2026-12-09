@@ -519,6 +519,17 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-card .plot > svg.peak-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .peak-box { overflow: visible; transform-box: fill-box; transform: translate(-50%, -50%); }
 .peak-dot { fill: var(--card); stroke: var(--accent); stroke-width: 2; }
+/* R289, R291, R306: the bars are an svg of their own under the chart's, in percent of the plot so their corners stay round; the chart's svg (the comparison line, the pointer rule) lies over them. */
+.measure-card .plot > svg.bars { position: absolute; inset: 0 auto auto 0; overflow: visible; pointer-events: none; }
+.measure-card .plot > svg.measure-chart { position: relative; }
+.measure-card .plot > svg.read-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.bars rect.bar { rx: var(--sp-4); }
+.bars.touching rect.bar { rx: 0; }
+.bars rect.bar.on { fill: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+.peak-box.edge-r, .peak-box.edge-l { transform: none; }
+.peak-box.edge-l { transform: translate(-100%, 0); }
+.peak-box.edge-r .peak-tag span { margin-left: var(--sp-6); }
+.peak-box.edge-l .peak-tag span { margin: 0 var(--sp-6) 0 auto; }
 .peak-tag { display: flex; align-items: center; height: 100%; }
 .peak-tag span { margin-left: calc(50% + var(--sp-10)); }
 .peak-tag.peak-left span { margin: 0 calc(50% + var(--sp-10)) 0 auto; }
@@ -947,7 +958,9 @@ const setup = () => {
     const readout = card.querySelector(".chart-readout");
     /* The readout as served, kept as nodes and put back as nodes. */
     const served = readout ? Array.from(readout.childNodes).map((node) => node.cloneNode(true)) : [];
-    const marks = Array.from(svg.querySelectorAll(".read")).map((mark) => ({ mark, ys: mark.dataset.y.split(" ") }));
+    const marks = Array.from((plot || svg).querySelectorAll(".read")).map((mark) => ({ mark, ys: mark.dataset.y.split(" ") }));
+    /* The bars of the Traffic chart: the one read is marked. */
+    const bars = plot ? Array.from(plot.querySelectorAll("rect.bar[data-i]")) : [];
     let at = -1;
     const read = (row) => {
       const cells = row.querySelectorAll("td");
@@ -982,13 +995,16 @@ const setup = () => {
       guide.setAttribute("x1", x);
       guide.setAttribute("x2", x);
       guide.setAttribute("display", "inline");
+      for (const bar of bars) bar.classList.toggle("on", +bar.dataset.i === i);
       for (const { mark, ys } of marks) {
         if (ys[i] === undefined || ys[i] === "-") {
           mark.setAttribute("display", "none");
           continue;
         }
-        mark.setAttribute("cx", x);
-        mark.setAttribute("cy", ys[i]);
+        /* A mark in percent of the plot (data-pct) is placed by its share of the plot, not in viewBox units. */
+        const pct = mark.dataset.pct !== undefined;
+        mark.setAttribute("cx", pct ? ((i + 0.5) * 100) / rows.length + "%" : x);
+        mark.setAttribute("cy", pct ? ys[i] + "%" : ys[i]);
         mark.setAttribute("display", "inline");
       }
       if (!reading) return;
@@ -1003,6 +1019,7 @@ const setup = () => {
       at = -1;
       if (readout) readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
       guide.setAttribute("display", "none");
+      for (const bar of bars) bar.classList.remove("on");
       for (const { mark } of marks) mark.setAttribute("display", "none");
       if (reading) reading.hidden = true;
     };

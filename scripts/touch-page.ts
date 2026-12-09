@@ -320,11 +320,13 @@ export const SWEEP = `((cfg) => {
     L.push({ kind: "cells", item: name(chart) + " x-axis", cells: ink.map((r, i) => ({ item: "label " + (i + 1), box: box(r) })) });
   }
   for (const chart of document.querySelectorAll(".chart")) {
-    const svg = chart.querySelector(".plot > svg");
+    /* The Traffic chart's bars are an svg of their own, in pixels of the plot, laid under the chart's. */
+    const layer = chart.querySelector(".plot > svg.bars");
+    const svg = layer || chart.querySelector(".plot > svg");
     if (!svg || !drawn(svg)) continue;
     const marks = [...svg.querySelectorAll("path.now, path.then, [class~=bar]")].map((m) => m.getBBox());
     if (marks.length === 0) continue;
-    const view = svg.viewBox.baseVal;
+    const view = layer ? { y: 0, height: layer.getBoundingClientRect().height } : svg.viewBox.baseVal;
     const top = chart.querySelector(".y-axis span");
     const peak = chart.closest(".chart-card, .card")?.querySelector(".chart-readout .r-cur .r-val, .chart-readout .r-val");
     out.charts.push({ item: name(svg), boxTop: view.y, boxBottom: view.y + view.height, markTop: Math.min(...marks.map((b) => b.y)), markBottom: Math.max(...marks.map((b) => b.y + b.height)), topLabel: top ? top.textContent : "", peak: peak ? peak.textContent : null });
