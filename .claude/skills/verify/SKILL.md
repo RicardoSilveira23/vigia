@@ -22,9 +22,11 @@ bun run perf
 ```
 
 It seeds five years for two sites in a temporary store, serves it with the real reporting side
-and requests every page. Pass: no line starting `over 300 ms` (run locally it exits 0 even then; `--gate` makes it exit 1, and CI always gates). The limit it prints applies to the 30-day and 90-day
-pages and to pages without a range; the longer ranges are timed only, so a slow one there is
-not a failure. It needs no token and removes the store afterwards.
+and times every page twice: as kept in memory, and rendered with nothing kept. Pass: no line
+starting `over 300 ms` (run locally it exits 0 even then; `--gate` makes it exit 1, and CI always
+gates). The limit applies to kept pages at every range, and to rendered pages at 30 and 90 days
+and without a range; rendered pages at 12 months and "all" are timed only, so a slow one there
+is not a failure. It needs no token and removes the store afterwards.
 
 ## Collection (`src/collection/`)
 
