@@ -5,7 +5,15 @@ import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
-import { axisLabels, type ChartType, countAxis, peakHeight, peakMark } from "./chart";
+import {
+  axisLabels,
+  type ChartType,
+  countAxis,
+  peakHeight,
+  peakMark,
+  SWATCH_BAR,
+  SWATCH_NOW,
+} from "./chart";
 import { comparisonPath } from "./comparison-line";
 import type { CsvBlock } from "./csv";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
@@ -518,7 +526,7 @@ ${points.map(
 )}</ul>
 <div class="path-axis"><span>${tick(points[0])}</span><span>${tick(middle)}</span><span>${tick(end)}</span></div>
 </div>
-<p class="path-legend"><span class="key"><span class="swatch pv-bar"></span>Page views that day</span><span class="key"><span class="swatch pv-box"></span>Not listed: outside that day's top 200</span></p>
+<p class="path-legend"><span class="key">${type === "line" ? SWATCH_NOW : SWATCH_BAR}Page views that day</span><span class="key"><span class="swatch pv-box"></span>Not listed: outside that day's top 200</span></p>
 </div>
 <p class="meta path-note">${PATH_NOTE}</p>
 </section>`;
