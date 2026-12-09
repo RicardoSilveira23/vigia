@@ -427,6 +427,11 @@ async function readingAfterTap(page: Page, where: string, at: number): Promise<R
   return { ...seen, where: `${where} at ${Math.round(at * 100)} % of the chart` };
 }
 
+/** R308: the reader's pick, set the way the control sets it (a link to `/chart`), so the pages after it draw that type. */
+async function pickChart(page: Page, base: string, type: "bars" | "line"): Promise<void> {
+  await page.navigate(`${base}chart?to=${type}&back=%2F`);
+}
+
 const scenarios: Scenario[] = [
   {
     id: "R238",
@@ -1328,24 +1333,120 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R83",
-    what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px (R105)",
+    what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px, with bars and with the line (R105, R307)",
     async run(page, base) {
-      const samples: ReadingSample[] = [];
+      const failures: string[] = [];
       try {
-        for (const kind of ["narrow", "desktop"] as const) {
-          await useWindow(page, kind, true);
-          await page.navigate(`${base}site/${SITE}`);
-          await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
-          for (const at of [0.02, 0.5, 0.98])
-            samples.push(await readingAfterTap(page, `${kind === "narrow" ? 375 : 1280} px`, at));
+        for (const type of ["bars", "line"] as const) {
+          await pickChart(page, base, type);
+          const samples: ReadingSample[] = [];
+          for (const kind of ["narrow", "desktop"] as const) {
+            await useWindow(page, kind, true);
+            await page.navigate(`${base}site/${SITE}`);
+            await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
+            for (const at of [0.02, 0.5, 0.98])
+              samples.push(
+                await readingAfterTap(page, `${type}, ${kind === "narrow" ? 375 : 1280} px`, at),
+              );
+          }
+          const texts = samples.map((s) => s.text);
+          const moved = followedFinger(texts.slice(0, 3)) && followedFinger(texts.slice(3));
+          failures.push(...readingFailures(samples));
+          if (!moved)
+            failures.push(`${type}: the readout does not follow taps at three places of the chart`);
+        }
+      } finally {
+        await useWindow(page, "phone");
+        await pickChart(page, base, "bars");
+      }
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R307",
+    what: "the chart type control sits in the chart head beside Per day / Per hour on Traffic and beside the readout on the one-page view, at the grain control's height at 1280 px, is hidden with the head's right side at 375 px, names its two segments and marks the current one",
+    async run(page, base) {
+      const failures: string[] = [];
+      type Seen = {
+        found: boolean;
+        names: string;
+        current: string;
+        shown: boolean;
+        height: number;
+        top: number;
+        right: number;
+        grainHeight: number | null;
+        grainTop: number | null;
+        grainLeft: number | null;
+        target: number;
+      };
+      const measure = (head: string) => `(() => {
+        const head = document.querySelector("${head}");
+        const el = head && head.querySelector(".ctype");
+        if (!el) return { found: false };
+        const grain = head.querySelector(".grains:not(.ctype)");
+        const r = el.getBoundingClientRect();
+        const g = grain ? grain.getBoundingClientRect() : null;
+        const links = [...el.querySelectorAll("a")];
+        return {
+          found: true,
+          names: links.map((a) => a.textContent.trim() + "/" + a.title).join(","),
+          current: links.filter((a) => a.getAttribute("aria-current") === "true").map((a) => a.title).join(","),
+          shown: el.checkVisibility() && r.width > 0,
+          height: r.height, top: r.top, right: r.right,
+          grainHeight: g && g.height, grainTop: g && g.top, grainLeft: g && g.left,
+          target: Math.min(...links.map((a) => a.getBoundingClientRect().height)),
+        };
+      })()`;
+      try {
+        await pickChart(page, base, "bars");
+        for (const [where, url, head] of [
+          ["Traffic", `${base}site/${SITE}?range=7d`, ".measure-head"],
+          ["one page", `${base}site/${SITE}?page=%2F`, ".pv-head"],
+        ] as const) {
+          for (const kind of ["desktop", "narrow"] as const) {
+            const size = kind === "desktop" ? 1280 : 375;
+            await useWindow(page, kind, true);
+            await page.navigate(url);
+            await page.waitFor(`document.querySelector("${head}")`, "the chart head");
+            const seen = await page.evaluate<Seen>(measure(head));
+            const here = `${where} at ${size} px`;
+            if (!seen.found) {
+              failures.push(`${here}: no chart type control in the chart head`);
+              continue;
+            }
+            if (seen.names !== "Bars/Bars,Line/Line")
+              failures.push(`${here}: the segments are named "${seen.names}"`);
+            if (seen.current !== "Bars")
+              failures.push(`${here}: the current segment is "${seen.current}"`);
+            if (kind === "narrow") {
+              if (seen.shown)
+                failures.push(`${here}: the control is shown; it follows the head's right side`);
+              continue;
+            }
+            if (!seen.shown) {
+              failures.push(`${here}: the control is not shown`);
+              continue;
+            }
+            if (seen.target < 36)
+              failures.push(`${here}: a segment is ${seen.target} px high, under 36`);
+            if (seen.grainHeight !== null && seen.grainTop !== null && seen.grainLeft !== null) {
+              if (Math.abs(seen.height - seen.grainHeight) > 0.5)
+                failures.push(
+                  `${here}: the control is ${seen.height} px high, the grain control ${seen.grainHeight}`,
+                );
+              if (Math.abs(seen.top - seen.grainTop) > 0.5)
+                failures.push(`${here}: the control and the grain control are not on one line`);
+              if (seen.right > seen.grainLeft + 0.5)
+                failures.push(`${here}: the control is not before the grain control`);
+            } else if (where === "Traffic") {
+              failures.push(`${here}: no Per day / Per hour control to sit beside`);
+            }
+          }
         }
       } finally {
         await useWindow(page, "phone");
       }
-      const texts = samples.map((s) => s.text);
-      const moved = followedFinger(texts.slice(0, 3)) && followedFinger(texts.slice(3));
-      const failures = readingFailures(samples);
-      if (!moved) failures.push("the readout does not follow taps at three places of the chart");
       return failureText(failures);
     },
   },

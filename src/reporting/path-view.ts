@@ -379,6 +379,7 @@ export function renderPathView(
   now: Date,
   backHref: string,
   type: ChartType = "bars",
+  control: SafeHtml | null = null,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const read = readPath(store, site, path, range, now);
   const { window, current, before, edge, browser, listing } = read;
@@ -467,7 +468,8 @@ ${title}
 </div>
 </div>
 <div class="card path-card" data-bars>
-<p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span>${beforeSpan(prior[last], resolution)}</p>
+<div class="pv-head"><p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span>${beforeSpan(prior[last], resolution)}</p>
+${control}</div>
 <div class="path-plot">
 ${axisLabels(top, countAxis)}
 <div class="day-plot">

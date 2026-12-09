@@ -129,6 +129,30 @@ describe("the snapshot crawl", () => {
     expect(text(entry?.files.dark)).toEndWith("<!--vigia-theme=dark-->");
   });
 
+  test("R312: a view with the chart type control is stored again for the line, light and dark, and /chart is not followed", async () => {
+    const charted: Record<string, () => Response> = {
+      ...pages,
+      "/": () =>
+        respond(
+          200,
+          HTML,
+          '<a href="/site/a.example.com?range=7d&amp;tab=pages">p</a><a href="/chart?to=line&amp;back=/">l</a><div aria-label="Chart type"></div>',
+        ),
+    };
+    const seen: string[] = [];
+    const { manifest, files } = await crawl(fake(charted, seen));
+    const text = (name: string | undefined) => new TextDecoder().decode(files.get(name ?? ""));
+    const entry = manifest.entries["/"];
+    expect(text(entry?.files.line)).toEndWith("<!--vigia-chart=line-->");
+    expect(text(entry?.files.lightLine)).toEndWith("<!--vigia-theme=light; vigia-chart=line-->");
+    expect(text(entry?.files.darkLine)).toEndWith("<!--vigia-theme=dark; vigia-chart=line-->");
+    expect(text(entry?.files.none)).toEndWith("<!---->");
+    // A view without the control keeps its three files.
+    const plain = manifest.entries["/site/a.example.com?range=7d&tab=pages"];
+    expect(plain?.files.line).toBeUndefined();
+    expect(seen.some((s) => s.startsWith("/chart"))).toBe(false);
+  });
+
   test("R185: a file that is not HTML is stored once", async () => {
     const { manifest } = await crawl(fake(pages));
     const entry = manifest.entries["/x"];

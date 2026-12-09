@@ -40,6 +40,7 @@ export type Route =
   | { readonly kind: "status" }
   | { readonly kind: "health" }
   | { readonly kind: "theme" }
+  | { readonly kind: "chart" }
   | { readonly kind: "asset"; readonly name: "css" | "script" | "mark" }
   | { readonly kind: "site"; readonly host: string }
   | { readonly kind: "notFound" };
@@ -50,6 +51,7 @@ export function matchRoute(pathname: string): Route {
   if (pathname === "/status") return { kind: "status" };
   if (pathname === "/health") return { kind: "health" };
   if (pathname === "/theme") return { kind: "theme" };
+  if (pathname === "/chart") return { kind: "chart" };
   if (pathname === "/assets/vigia.css") return { kind: "asset", name: "css" };
   if (pathname === "/assets/vigia.js") return { kind: "asset", name: "script" };
   if (pathname === "/assets/mark.svg") return { kind: "asset", name: "mark" };

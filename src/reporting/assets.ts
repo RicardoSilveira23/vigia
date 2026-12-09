@@ -500,6 +500,12 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .grains { display: flex; gap: var(--sp-2); margin-left: auto; padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
 .grains a { min-height: 36px; padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .grains a:hover { background: var(--hover); } }
+/* R307, R315: the chart type control is a grain control of icon segments; the fill of the line icon is a colour mix, not opacity. */
+.ctype { margin-right: var(--sp-8); }
+.grains.ctype + .grains { margin-left: 0; }
+.ct-ico { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; }
+.ct-ico .ar { fill: color-mix(in srgb, currentColor 22%, transparent); stroke: none; }
+.pv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
 .measure-card .plot > svg { width: 100%; height: 260px; }
 .measure-card .guides, .measure-card .baseline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .measure-card .guides { stroke: var(--grid); }

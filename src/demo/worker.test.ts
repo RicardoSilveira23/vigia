@@ -170,6 +170,36 @@ describe("the edge function", () => {
     expect(await csv.text()).toBe("day,views\n");
   });
 
+  test("R312: a chart pick gets the line file of the reader's theme, and a view without one gets the plain file", async () => {
+    const files = snapshot();
+    const manifest = JSON.parse(files.get("manifest.json") ?? "") as Manifest;
+    const entry = manifest.entries["/"];
+    if (entry === undefined) throw new Error("no entry");
+    const names = {
+      line: "b/1.line.html",
+      lightLine: "b/1.lightLine.html",
+      darkLine: "b/1.darkLine.html",
+    };
+    files.set(names.line, "<p>line</p>");
+    files.set(names.lightLine, "<p>light line</p>");
+    files.set(names.darkLine, "<p>dark line</p>");
+    manifest.entries["/"] = { ...entry, files: { ...entry.files, ...names } };
+    files.set("manifest.json", JSON.stringify(manifest));
+    const { env } = binding(files);
+    const as = async (path: string, cookies: string) =>
+      (await worker.fetch(get(path, { headers: { cookie: cookies } }), env)).text();
+    expect(await as("/", "vigia-chart=line")).toBe("<p>line</p>");
+    expect(await as("/", "vigia-chart=line; vigia-theme=light")).toBe("<p>light line</p>");
+    expect(await as("/", "vigia-theme=dark; vigia-chart=line")).toBe("<p>dark line</p>");
+    // Bars, an unknown value, and no pick get the files of the theme alone.
+    expect(await as("/", "vigia-chart=bars; vigia-theme=dark")).toBe(page("dark", "Overview"));
+    expect(await as("/", "vigia-chart=area")).toBe(page("", "Overview"));
+    // A view with no line files (no chart on it) gets its plain file.
+    expect(await as("/site/a.example.com?range=7d&tab=pages", "vigia-chart=line")).toBe(
+      page("", "Pages"),
+    );
+  });
+
   test("R194: a miss gets the stored Not found page of the reader's theme, status 404", async () => {
     const { env } = binding(snapshot());
     for (const path of ["/nope", "/site/a.example.com?end=2026-01-01", "/__proto__", "/b/1.html"]) {
@@ -329,6 +359,26 @@ describe("the edge function against the preview", () => {
     expect(response.status).toBe(405);
     expect(await response.text()).toBe("");
     expect(seen).toEqual([]);
+  });
+
+  test("R312: /chart answers as the server does: status, Location, cookie, headers and body", async () => {
+    const { env } = binding(snapshot());
+    await withPreview(async (base) => {
+      for (const path of [
+        "/chart?to=line&back=/site/a.example.com?tab=pages",
+        "/chart?to=bars",
+        "/chart?to=bogus&back=/status",
+        "/chart?to=line&back=//example.org",
+        "/chart?back=/status",
+      ]) {
+        const live = await fetch(`${base}${path}`, { redirect: "manual" });
+        const edge = await worker.fetch(get(path), env);
+        expect(edge.status).toBe(live.status);
+        expect(edge.headers.get("location")).toBe(live.headers.get("location"));
+        expect(edge.headers.get("set-cookie")).toBe(live.headers.get("set-cookie"));
+        expect(await edge.text()).toBe(await live.text());
+      }
+    });
   });
 
   test("R193: back=https://example.org/ is not followed", async () => {
