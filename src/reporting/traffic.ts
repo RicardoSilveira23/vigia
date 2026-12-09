@@ -5,6 +5,7 @@ import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
+  type ChartType,
   NO_RANGE_DATA,
   peakOf,
   type ReadingWords,
@@ -893,6 +894,7 @@ function shownFigure(
   return { number: value === null ? NO_DATA : m.text(value), marks: NO_MARKS };
 }
 
+const SWATCH_BAR = html`<span class="swatch pv-bar"></span>`;
 const SWATCH_NOW = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-now" d="M0 2h16"/></svg>`;
 const SWATCH_THEN = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-then" d="M0 2h16"/></svg>`;
 
@@ -907,6 +909,8 @@ export function peakReading(
   words: ReadingWords,
   text: (value: number) => string,
   open: number,
+  /** The key of this period's figure: the bar key of the one-page legend, or the line's. */
+  type: ChartType = "bars",
 ): SafeHtml {
   let at = -1;
   for (const [i, p] of points.entries()) {
@@ -923,7 +927,7 @@ export function peakReading(
     words,
     at === open,
   );
-  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${SWATCH_NOW}<span class="r-val">${lines.now}</span></span><span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`;
+  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${type === "line" ? SWATCH_NOW : SWATCH_BAR}<span class="r-val">${lines.now}</span></span><span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`;
 }
 
 /** R159: per day / per hour as two links that keep the other parameters; it is shown only where hours are offered. */
@@ -1144,7 +1148,7 @@ ${measures}</ul>
 ${offersHour(range, chosen.measure.name) ? renderGrains(path, query, chosen.measure.name) : null}</div>
 ${renderMeasureChart({
   title: `${title} for ${site}`,
-  description: `Line chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+  description: `Bar chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
   current: chosen.points,
   previous,
   format,

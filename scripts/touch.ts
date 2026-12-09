@@ -1388,7 +1388,9 @@ const scenarios: Scenario[] = [
             drawn: boolean;
             inside: boolean;
           }>(`(() => {
-            const tag = document.querySelector(".peak-tag span");
+            /* Past the middle the bars' tag is written for both sides and the style sheet shows one: read the one that is drawn. */
+            const tags = [...document.querySelectorAll(".peak-tag span")];
+            const tag = tags.find((el) => el.getBoundingClientRect().width > 0) || tags[0] || null;
             const area = document.querySelector(".measure-card .plot").getBoundingClientRect();
             const box = tag ? tag.getBoundingClientRect() : null;
             const line = document.querySelector(".peak-line");
