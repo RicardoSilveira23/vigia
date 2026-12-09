@@ -126,6 +126,13 @@ describe("the served Health tab", () => {
     );
   });
 
+  test("R302: the Health tab keeps its charts per day and has no row trend", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+    const body = await health();
+    expect(body).not.toContain("row-trend");
+    expect(body).toContain('class="hl-days"');
+  });
+
   test("R283: each bar takes the colour of its own day against the limits, whatever the check's rating", async () => {
     seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
     const body = await health();

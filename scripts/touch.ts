@@ -71,12 +71,10 @@ import {
   type ThemeSample,
   type TodaySample,
   type TransitionRecord,
-  type TrendSample,
   targetFailures,
   themeButtonFailures,
   todayFailures,
   transitionFailures,
-  trendScaleFailures,
   typeFailures,
   unguardedHoverRules,
   unmeasuredRoles,
@@ -139,7 +137,6 @@ const ROW_SELECTOR =
  */
 const COLLECT = `((exceptions, rowSelector) => {
   const out = [];
-  const trends = [];
   const round = (value) => Math.round(value * 2) / 2 + "px";
   const name = (el) =>
     el.id ? el.tagName.toLowerCase() + "#" + el.id : el.tagName.toLowerCase() + [...el.classList].slice(0, 3).map((c) => "." + c).join("");
@@ -186,22 +183,12 @@ const COLLECT = `((exceptions, rowSelector) => {
       style("row figures", figure, ["fontSize", "fontWeight", "textAlign"]);
     }
   }
-  for (const trend of document.querySelectorAll("svg.row-trend")) {
-    add("row trends", "height attribute", trend.getAttribute("height"), trend);
-    add("row trends", "viewBox", trend.getAttribute("viewBox").split(" ").slice(2).join(" "), trend);
-    if (trend.getClientRects().length > 0) add("row trends", "drawn height", round(trend.getBoundingClientRect().height), trend);
-    // The bars come from the paths, which are served at every width; the tallest is read from them and the top from data-top.
-    const heights = [...trend.querySelectorAll("path")].flatMap((path) => [...(path.getAttribute("d") ?? "").matchAll(/v([\\d.]+)/g)].map((m) => Number(m[1])));
-    const top = trend.getAttribute("data-top");
-    trends.push({ item: name(trend), top: top === null ? null : Number(top), tallest: heights.length === 0 ? 0 : Math.max(...heights) });
-  }
-  return { styles: out, trends };
+  return { styles: out };
 })(${JSON.stringify(CARD_EXCEPTIONS.map((x) => x.selector))}, ${JSON.stringify(ROW_SELECTOR)})`;
 
 /** Every page whose elements of one role must look alike, at the phone size and at a desktop one. */
 async function likeness(page: Page, base: string): Promise<string | null> {
   const records: StyleRecord[] = [];
-  const trends: TrendSample[] = [];
   const sizes = [
     { viewport: "phone", size: PHONE, mobile: true, scale: 3 },
     { viewport: "desktop", size: WIDE, mobile: false, scale: 1 },
@@ -229,12 +216,10 @@ async function likeness(page: Page, base: string): Promise<string | null> {
         await page.navigate(address);
         const seen = await page.evaluate<{
           styles: Omit<StyleRecord, "viewport" | "page">[];
-          trends: Omit<TrendSample, "viewport" | "page">[];
         }>(COLLECT);
         const at = new URL(address);
         const where = { viewport, page: `${at.pathname}${at.search}` };
         for (const record of seen.styles) records.push({ ...record, ...where });
-        for (const trend of seen.trends) trends.push({ ...trend, ...where });
       }
     }
   } finally {
@@ -249,14 +234,8 @@ async function likeness(page: Page, base: string): Promise<string | null> {
     sizes.map((s) => s.viewport),
   );
   if (stale.length > 0) return `nothing to compare for ${stale.join(", ")}`;
-  if (trends.filter((t) => t.tallest > 0).length < 2)
-    return "no row trend with a bar to read the scale of";
   const found = styleMismatches(records);
-  const scale = trendScaleFailures(trends);
-  const faults = [...(found.length === 0 ? [] : [mismatchText(found)]), ...scale.slice(0, 3)];
-  return faults.length === 0
-    ? null
-    : `${faults.join("; ")}${scale.length > 3 ? `; and ${scale.length - 3} more scales` : ""}`;
+  return found.length === 0 ? null : mismatchText(found);
 }
 
 /** The instant the seed and the server clock stand at. */

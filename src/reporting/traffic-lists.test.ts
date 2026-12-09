@@ -60,7 +60,7 @@ describe("pages under the chart", () => {
     expect(change("/down")).toMatch(/chg chg-neg">↘ -/);
   });
 
-  test("R161: the 8 pages with the most page views follow the chart, each a link with its trend, figure and change", async () => {
+  test("R300: the 8 pages with the most page views follow the chart, each a link with its figure and change, and no trend", async () => {
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
     seed("browser_path", PAGES);
     seed("browser_path", PAGES, new Date(FROM.getTime() - 28 * DAY_MS));
@@ -71,7 +71,7 @@ describe("pages under the chart", () => {
       PAGES.slice(0, 8).map((p) => `/site/${SITE}?page=${encodeURIComponent(p.value)}`),
     );
     for (const r of rows) {
-      expect(r[2]).toContain('<svg class="row-trend"');
+      expect(r[2]).not.toContain("row-trend");
       expect(r[2]).toContain('<span class="chg ');
     }
     expect(pages).toContain('>All 10<span class="all-long"> pages</span> →</a>');

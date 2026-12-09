@@ -32,9 +32,8 @@ import {
   type ReportingStore,
   rankingSource,
 } from "./read-store";
-import { renderRowTrend, type TrendUnit, trendUnit } from "./row-trend";
 import { isPagePath, MAX_PAGE_LENGTH, type PageOrder } from "./rules";
-import { formatNumber, type Point } from "./series";
+import { formatNumber } from "./series";
 import { plain } from "./terms";
 
 /** The mark of a "Show more" row: a chevron that points down while closed and up while open. */
@@ -54,12 +53,6 @@ export const LIST_SPEC: BreakdownSpec = { ...PAGES_SPEC, limit: LIST_LIMIT };
 export const NO_PAGE_MATCH = "No page matches";
 export const PAGES_FOOT =
   "Page views of HTML pages answered successfully. A page outside a day's top 200 is not listed for that day.";
-
-/** The heading of the trend column: the length of the range in days ("30 days"). */
-function rangeLabel(range: ResolvedRange): string {
-  const days = Math.max(1, Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS));
-  return `${days} ${days === 1 ? "day" : "days"}`;
-}
 
 /** The ranking list of the site's pages over the days of a window. */
 export interface Listing {
@@ -157,32 +150,6 @@ interface Row {
   readonly size: number | null;
 }
 
-/** R168: the row's trend: one point per whole day of the window, from the ranking list's stored days. */
-function trendOf(
-  days: ReadonlyMap<string, number> | undefined,
-  path: string,
-  window: { readonly from: string; readonly to: string },
-  unit: TrendUnit,
-): SafeHtml {
-  const points: Point[] = [];
-  for (
-    let at = Date.parse(`${window.from}T00:00:00Z`);
-    at < Date.parse(`${window.to}T00:00:00Z`);
-    at += DAY_MS
-  ) {
-    const key = dayIso(new Date(at));
-    points.push({
-      key,
-      label: key,
-      value: days?.get(key) ?? null,
-      estimate: false,
-      partial: false,
-      pending: false,
-    });
-  }
-  return renderRowTrend({ title: `${plain("pageViews")} per ${unit} for ${path}`, unit, points });
-}
-
 /** The change cells of the rows, or the words that stand in for them. */
 function changesOf(
   store: ReportingStore,
@@ -245,23 +212,6 @@ function rowsOf(
   return { rows, comparison };
 }
 
-/** R168, R287: the trends of the rows sent, from one read of their days, whatever their number. */
-function trendsOf(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  window: { readonly from: string; readonly to: string },
-  listing: Listing,
-  paths: readonly string[],
-): ReadonlyMap<string, SafeHtml> {
-  const daysOf =
-    listing.source === null || paths.length === 0
-      ? new Map<string, Map<string, number>>()
-      : store.valueDaysMany(site, listing.source, paths, window.from, window.to);
-  const unit: TrendUnit = trendUnit(range) === "hour" ? "day" : trendUnit(range);
-  return new Map(paths.map((path) => [path, trendOf(daysOf.get(path), path, window, unit)]));
-}
-
 /** R165: "most changed": the largest absolute change first among pages in both ranges, the rest after in view order. */
 export function byChange<T extends { readonly rank: number; readonly size: number | null }>(
   rows: readonly T[],
@@ -305,16 +255,9 @@ export function pagesHeading(
   };
 }
 
-function renderRow(
-  row: Row,
-  trend: SafeHtml | undefined,
-  listing: Listing,
-  largest: number,
-  links: PagesLinks,
-): SafeHtml {
+function renderRow(row: Row, listing: Listing, largest: number, links: PagesLinks): SafeHtml {
   // R278: the share of the site is the bar behind the name, as wide as the row's share of the top row.
   const inner = html`<span class="c-path share-name"><i class="${widthClass(row.views, largest)}"></i><span class="trunc">${row.path}</span></span>
-<span class="c-series">${trend ?? null}</span>
 ${rowFigure({ cls: "c-views", label: plain("pageViews"), value: row.views, estimate: listing.estimate, partial: listing.partial })}
 <span class="c-change"><span class="visually-hidden">${plain("change")}: </span>${row.change}</span>
 `;
@@ -406,16 +349,7 @@ ${body}</section>`;
   const rest = ask.filter === undefined ? ordered.length - SHOWN_PAGES : 0;
   const heading = pagesHeading(store, site, window, listing);
   const largest = Math.max(...rows.map((r) => r.views));
-  const trends = trendsOf(
-    store,
-    site,
-    range,
-    window,
-    listing,
-    shown.map((r) => r.path),
-  );
-  const draw = (list: readonly Row[]) =>
-    list.map((r) => renderRow(r, trends.get(r.path), listing, largest, links));
+  const draw = (list: readonly Row[]) => list.map((r) => renderRow(r, listing, largest, links));
   const tilde = listing.estimate ? "~" : "";
   const unit = html`<span class="unit">${tilde}${formatNumber(heading.views)} page views on listed pages</span>`;
   const own =
@@ -431,7 +365,7 @@ ${body}</section>`;
 ${filterForm(ask.filter, links)}${orderControl(order, links)}</div>
 </div>
 ${notes.map((n) => html`<p>${n}</p>\n`)}<div class="card pages rows-end" data-pages>
-<div class="page-row page-cap col-head" aria-hidden="true"><span>Page</span><span class="c-series">${rangeLabel(range)}</span><span class="c-views">Views</span><span class="c-change">${plain("change")}</span></div>
+<div class="page-row page-cap col-head" aria-hidden="true"><span>Page</span><span class="c-views">Views</span><span class="c-change">${plain("change")}</span></div>
 <ol class="page-rows">
 ${draw(shown)}</ol>
 ${

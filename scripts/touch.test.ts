@@ -54,14 +54,12 @@ import {
   styleMismatches,
   type TargetSample,
   type TextSample,
-  type TrendSample,
   targetFailures,
   targetNeed,
   textContrast,
   themeButtonFailures,
   todayFailures,
   transitionFailures,
-  trendScaleFailures,
   typeFailures,
   unguardedHoverRules,
   unmeasuredRoles,
@@ -203,30 +201,6 @@ describe("the likeness check", () => {
     expect(unmeasuredRoles(all, ["desktop"])).toEqual([]);
     expect(unmeasuredRoles(all.slice(2), ["desktop"])).toEqual(["cards on desktop"]);
     expect(unmeasuredRoles(all, ["desktop", "phone"])).toHaveLength(STYLE_ROLES.length);
-  });
-
-  test("R256: a row trend drawn to its own peak, not to the scale top, is reported", () => {
-    const trend = (top: number | null, tallest: number): TrendSample => ({
-      viewport: "desktop",
-      page: "/site/example.com",
-      item: "svg.row-trend",
-      top,
-      tallest,
-    });
-    // A peak of 130 has the top 160 and draws 16.25 of 20; a peak of 1 sits low in a top of 4.
-    expect(
-      trendScaleFailures([trend(160, 16.25), trend(4, 5), trend(4, 20), trend(8, 20)]),
-    ).toEqual([]);
-    // The same peak drawn to itself: the top is 130 and the bar fills the box.
-    const own = trendScaleFailures([trend(130, 20)]);
-    expect(own).toHaveLength(1);
-    expect(own[0]).toContain("is drawn to 130");
-    expect(own[0]).toContain("scale top 160");
-    expect(trendScaleFailures([trend(137, 20), trend(9, 20), trend(160, 16.25)])).toHaveLength(2);
-    // A trend with no data-top, or a top that is not a number, cannot be read; one with no bar is skipped.
-    expect(trendScaleFailures([trend(null, 10)])).toHaveLength(1);
-    expect(trendScaleFailures([trend(Number.NaN, 10)])).toHaveLength(1);
-    expect(trendScaleFailures([trend(null, 0)])).toEqual([]);
   });
 
   test("R243: a claim that checked no element on any view is reported, one that checked any is not", () => {
