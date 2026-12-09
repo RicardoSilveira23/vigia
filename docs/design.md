@@ -196,8 +196,9 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   so the accent stays on the chart (R274); elsewhere it is `soft`.
 - Chart card: title, a reading line of fixed height, the chart, a legend of fixed minimum height,
   and the figures as a table inside a disclosure. The head of the Traffic card and of the one-page
-  chart holds the Bars / Line control beside Per day / Per hour, in the same style; below 700 px it
-  follows the head's right side (R243, R307).
+  chart holds the Bars / Line control beside Per day / Per hour, in the same style; below 700 px
+  Per day / Per hour follows the head's right side and the Bars / Line control stays, beside the
+  reading line, at 44 px segments (R243, R307, R143).
 - Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend
   that names each share and gives its percentage (R163).
 
@@ -425,7 +426,9 @@ column and header, its notices are banners like a site page's, and the folded ki
   When the ring is less than 12 px below the plot's top the tag's top sits on that edge; neither
   is ever clipped (R316, R317, R320).
 - The reading line names the peak. With script it shows the bucket under the pointer, its value
-  and the value of the same bucket before (R160), with a marker on each drawn series.
+  and the value of the same bucket before as "vs" and the figure ("vs no data" when it has none,
+  nothing without a preceding range), at every width, on the Traffic and the one-page chart alike
+  (R160, R279), with a marker on each drawn series.
 - The hours grid shows the median visits of each weekday and UTC hour over the range, 7 by 24
   cells in the five hours steps (R276).
 - A chart that draws limits (Health) names each one in a legend; good, warning and bad take their

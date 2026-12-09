@@ -182,14 +182,11 @@ function readingOf(point: Point): string {
   return formatPointWith(point, formatNumber).replace(/^[^ ]+/, (number) => `${number} page views`);
 }
 
-/** R279: what the preceding range had in the same bucket, in words; null when it had no figure. */
-export function beforeReading(
-  point: Point | undefined,
-  resolution: "day" | "month",
-): string | null {
-  if (point === undefined || point.pending || point.value === null) return null;
-  const same = resolution === "day" ? "the same day before" : "the same month before";
-  return formatPointWith(point, formatNumber).replace(/^[^ ]+/, (number) => `${number} ${same}`);
+/** R279: what the preceding range had in the same bucket, as "vs" its figure or "vs no data"; null when there is no preceding range. */
+export function beforeReading(point: Point | undefined): string | null {
+  if (point === undefined) return null;
+  if (point.pending || point.value === null) return "vs no data";
+  return `vs ${formatPointWith(point, formatNumber)}`;
 }
 
 /**
@@ -212,8 +209,8 @@ export function beforeLine(
 }
 
 /** The readout's second clause: the preceding range's figure for the bucket shown, or nothing. */
-function beforeSpan(point: Point | undefined, resolution: "day" | "month"): SafeHtml | null {
-  const text = beforeReading(point, resolution);
+function beforeSpan(point: Point | undefined): SafeHtml | null {
+  const text = beforeReading(point);
   return text === null ? null : html` <span>${text}</span>`;
 }
 
@@ -296,7 +293,7 @@ function renderBars(
     const x = `${Number((i * pitch).toFixed(4))}%`;
     const width = `${Number(pitch.toFixed(4))}%`;
     const current = i === last ? " on" : "";
-    const before = beforeReading(earlier[i], resolution);
+    const before = beforeReading(earlier[i]);
     const shape = p.pending
       ? html`<svg class="pv-wait" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 2)}"><rect/></svg>`
       : p.unlisted === true
@@ -513,7 +510,7 @@ ${title}
 </div>
 </div>
 <div class="card path-card" data-bars>
-<div class="pv-head"><p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span>${beforeSpan(prior[last], resolution)}</p>
+<div class="pv-head"><p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span>${beforeSpan(prior[last])}</p>
 ${control}</div>
 <div class="path-plot">
 ${axisLabels(top, countAxis)}

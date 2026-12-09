@@ -435,7 +435,7 @@ describe("the reading beside a bucket", () => {
       ".r-tag": part("Peak: "),
       ".r-name": part("Day 10"),
       ".r-cur .r-val": part("10 visits"),
-      ".r-prev .r-val": part("9 the same day before"),
+      ".r-prev .r-val": part("vs 9"),
     };
     const readout = {
       textContent: "Peak: Day 10, 10 visits",
@@ -448,7 +448,7 @@ describe("the reading beside a bucket", () => {
     const cell = (value: string) => ({ textContent: value });
     const rows = Array.from({ length: 10 }, (_, i) => ({
       dataset: withParts
-        ? { now: `${i + 1} visits`, before: `${i} the same day before` }
+        ? { now: `${i + 1} visits`, before: `vs ${i}` }
         : ({} as Record<string, string>),
       querySelectorAll: () => [cell(`${i + 1} visits`)],
       querySelector: () => cell(`Day ${i + 1}`),
@@ -498,13 +498,13 @@ describe("the reading beside a bucket", () => {
     // The bucket's name, its figure and the figure before it are the row's own text; the "Peak" tag is hidden.
     expect(parts[".r-name"]?.textContent).toBe("Day 3");
     expect(parts[".r-cur .r-val"]?.textContent).toBe("3 visits");
-    expect(parts[".r-prev .r-val"]?.textContent).toBe("2 the same day before");
+    expect(parts[".r-prev .r-val"]?.textContent).toBe("vs 2");
     expect(parts[".r-tag"]?.hidden).toBe(true);
     // Another bucket rewrites the parts, and nothing is computed: the next row's text is shown as it is.
     point(7);
     expect(parts[".r-name"]?.textContent).toBe("Day 8");
     expect(parts[".r-cur .r-val"]?.textContent).toBe("8 visits");
-    expect(parts[".r-prev .r-val"]?.textContent).toBe("7 the same day before");
+    expect(parts[".r-prev .r-val"]?.textContent).toBe("vs 7");
     // Leaving puts the reading line back as served: the peak.
     leave();
     expect(readout.textContent).toBe("Peak: Day 10, 10 visits");

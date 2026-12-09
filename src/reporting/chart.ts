@@ -643,12 +643,10 @@ export function peakMark(
 `;
 }
 
-/** R160: what the reading line says of a bucket: its figure with the noun, and the figure before it. */
+/** R160: what the reading line says of a bucket: its figure with the noun, and "vs" the figure before it. */
 export interface ReadingWords {
   /** What one unit is called ("visits"); empty for a figure that carries its own unit. */
   readonly noun: string;
-  /** "day" or "hour": the reading says "the same day before". */
-  readonly same: string;
 }
 
 export function readingLines(
@@ -665,11 +663,10 @@ export function readingLines(
   const noun = words.noun === "" || point.value === null || point.pending ? "" : ` ${words.noun}`;
   const said = marked === null ? `${figure}${noun}` : `${marked[1]}${noun}${marked[2]}`;
   const written = unfinished ? soFarText(said) : said;
-  const same = `the same ${words.same} before`;
   let earlier: string;
-  if (!hasPrevious) earlier = "No preceding range";
-  else if (before === undefined || before.value === null) earlier = `No data for ${same}`;
-  else earlier = `${format(before)} ${same}`;
+  if (!hasPrevious) earlier = "";
+  else if (before === undefined || before.value === null) earlier = "vs no data";
+  else earlier = `vs ${format(before)}`;
   return { now: written, before: earlier };
 }
 
@@ -685,7 +682,7 @@ export function renderComparisonTable(input: {
   readonly open?: number;
   /**
    * R160: what the reading line says of a bucket, kept on its row for the script to copy: the value
-   * with its noun, and the earlier value with "the same day before" (`same` is "day" or "hour").
+   * with its noun, and "vs" the earlier value.
    */
   readonly reading?: ReadingWords;
   /** R157: for loading speed and the not-found share, a fall is the better change. */

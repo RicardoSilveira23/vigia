@@ -1268,7 +1268,7 @@ describe("traffic tab chart", () => {
     expect(css).toContain(".r-day, .r-cur, .r-prev { display: inline; }");
   });
 
-  test("R160: without script the reading line shows the peak, its figure and the same day before; the figures are in a table inside details", async () => {
+  test("R160: without script the reading line shows the peak, its figure and 'vs' the same day before; the figures are in a table inside details", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const peak = (key: Measure) => {
@@ -1288,7 +1288,7 @@ describe("traffic tab chart", () => {
       `<p class="chart-readout" aria-live="polite"><span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name"><time datetime="${visits.day}">${formatWeekday(visits.day, true)}</time></span></span>`,
     );
     expect(readText(body)).toBe(
-      `Peak: ${formatWeekday(visits.day, true)} ${formatNumber(visits.value)} visits ${fmt(before)} the same day before`,
+      `Peak: ${formatWeekday(visits.day, true)} ${formatNumber(visits.value)} visits vs ${fmt(before)}`,
     );
     const views = peak("pageViews");
     const second = await getTraffic("/site/example.com?range=30d&measure=views");
@@ -1307,11 +1307,15 @@ describe("traffic tab chart", () => {
     expect(body).not.toContain("<details");
     // Each row carries what the script copies into the reading line.
     expect(details).toContain(
-      `<tr data-now="${formatNumber(visits.value)} visits" data-before="${fmt(before)} the same day before">`,
+      `<tr data-now="${formatNumber(visits.value)} visits" data-before="vs ${fmt(before)}">`,
     );
-    // The same bucket before is said per hour in an hourly chart.
+    // An hourly chart reads the same way.
     const hourly = await getTraffic("/site/example.com?range=24h");
-    expect(readText(hourly.body)).toMatch(/^Peak: .* [\d,]+ visits [\d,]+ the same hour before$/);
+    expect(readText(hourly.body)).toMatch(/^Peak: .* [\d,]+ visits vs [\d,]+$/);
+    // Without a preceding range the reading has no "vs" part, as on the one-page chart.
+    const all = await getTraffic("/site/example.com?range=all");
+    expect(readText(all.body)).toMatch(/^Peak: .* [\d,]+ visits$/);
+    expect(all.body).not.toContain('class="r-prev"');
   });
 
   test("R104: a peak in the unfinished bucket reads so far in the readout", async () => {

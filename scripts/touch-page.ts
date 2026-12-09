@@ -225,7 +225,7 @@ export const SWEEP = `((cfg) => {
     [".hl-string", "wrapping", css("whiteSpace"), () => "normal", true],
     [".list-pair > .card, .share-pair > .card, .hl-pair > *", "content alignment", css("alignContent"), () => "start"],
     [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link))", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
-    [".grains", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
+    [".grains:not(.ctype)", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
     [".y-axis span, .x-axis span", "size", css("fontSize"), () => "12px"],
     [".chev", "rotation", css("rotate"), () => (cfg.stress ? "180deg" : "none")],
     ["time", "wrapping", css("whiteSpace"), () => "nowrap"],

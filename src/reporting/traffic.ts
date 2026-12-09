@@ -900,7 +900,7 @@ export function peakReading(
     words,
     at === open,
   );
-  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${type === "line" ? SWATCH_NOW : SWATCH_BAR}<span class="r-val">${lines.now}</span></span><span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`;
+  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${type === "line" ? SWATCH_NOW : SWATCH_BAR}<span class="r-val">${lines.now}</span></span>${lines.before === "" ? null : html`<span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`}`;
 }
 
 /** R159: per day / per hour as two links that keep the other parameters; it is shown only where hours are offered. */
@@ -1088,7 +1088,7 @@ export function renderTrafficTab(
   const previous = range.previous === null ? null : chosen.previousPoints;
   const text = chosen.measure.text;
   const format = (p: Point) => formatPointWith(p, text);
-  const words = { noun: chosen.measure.noun, same: noun };
+  const words = { noun: chosen.measure.noun };
   const measures = figures
     .filter((f) => isCount(f.measure.name))
     .map((f) =>
