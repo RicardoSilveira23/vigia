@@ -328,8 +328,8 @@ three columns: page, page views, change.
 
 Path view: the path as the title, Pages marked as the current tab, and above it the link "← Back"
 (R327). It is a link to the Pages tab with the range kept; with script, when the browser's history
-shows the page before in the tab was a page of this site, a plain click goes back to it as the
-browser's back does (R328, R332). Beside the title
+shows the page this view was opened from was a page of this site, a plain click goes back to it as the
+browser's back does, past the entries a theme switch or a range change added (R328, R332). Beside the title
 two figures: page views with the preceding figure, and the share of the site with its rank. The
 chart draws each day as a bar, or as a line over an area when the reader picks Line, with the
 preceding range as one straight dashed line and the same control in its head; days not yet

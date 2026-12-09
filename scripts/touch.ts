@@ -880,7 +880,7 @@ const scenarios: Scenario[] = [
     async run(page, base) {
       await useWindow(page, "narrow");
       try {
-        await page.navigate(`${base}site/${SITE}?range=30d`);
+        await page.navigate(`${base}site/${SITE}?range=7d`);
         const sample = await page.evaluate<HoursGridSample>(`(() => {
           const card = document.getElementById("hours");
           const aside = card === null ? null : card.querySelector(".aside.busiest");
@@ -1916,7 +1916,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R332",
-    what: 'the one-page back link, "← Back", returns to the page before it was opened from (a row of Rising, the Traffic tab\'s top pages, the Pages list) with the range kept, goes to the Pages list when the view is opened directly, and is 44 px tall at 375 px (R327, R329)',
+    what: 'the one-page back link, "← Back", returns to the page before it was opened from (a row of Rising, the Traffic tab\'s top pages, the Pages list) with the range kept, also after the theme was switched and the range changed on the view, goes to the Pages list when the view is opened directly, and is 44 px tall at 375 px (R327, R329)',
     async run(page, base) {
       await useWindow(page, "narrow", true);
       try {
@@ -1948,6 +1948,32 @@ const scenarios: Scenario[] = [
           const lost = await settle(was);
           if (lost !== null) failures.push(`from ${from}: ${lost}`);
         }
+        // A theme switch and a range change on the one-page view each add entries of that same view; Back skips them.
+        await page.navigate(`${base}site/${SITE}?range=90d&tab=pages`);
+        const opened = await here();
+        await page.tapOn("a.page-row");
+        await page.waitFor(
+          `location.search.includes("page=")`,
+          "the one-page view to switch the theme on",
+        );
+        const toggle = await page.evaluate<string>(
+          `getComputedStyle(document.querySelector("a.theme.to-dark")).display === "none" ? "a.theme.to-light" : "a.theme.to-dark"`,
+        );
+        await page.tapOn(toggle);
+        await page.waitFor(
+          `location.pathname.startsWith("/site/") && location.search.includes("page=") && document.readyState === "complete"`,
+          "the one-page view after the theme switch",
+        );
+        await page.tapOn("details.range-menu > summary");
+        await page.waitFor(
+          `document.querySelector("details.range-menu").open`,
+          "the range menu to open",
+        );
+        await page.tapOn('details.range-menu a[href*="range=7d"]');
+        await page.waitFor(`location.search.includes("range=7d")`, "the one-page view at 7 days");
+        await page.tapOn("a.back");
+        const skipped = await settle(opened);
+        if (skipped !== null) failures.push(`after a theme switch and a range change: ${skipped}`);
         // Opened directly, with another origin before it in the tab: the link is followed.
         await page.navigate(`${base}site/${SITE}?range=90d&tab=pages`);
         await page.navigate("about:blank");

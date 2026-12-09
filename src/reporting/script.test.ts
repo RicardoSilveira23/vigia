@@ -566,6 +566,10 @@ describe("the back link of the one-page view", () => {
     nav: unknown,
     origin: string,
   ) => boolean;
+  const backSteps = new Function(`${BACK_RULE}; return backSteps;`)() as (
+    nav: unknown,
+    origin: string,
+  ) => number;
   const nav = (index: number, urls: (string | null)[]) => ({
     currentEntry: { index },
     entries: () => urls.map((url) => ({ url })),
@@ -578,6 +582,28 @@ describe("the back link of the one-page view", () => {
     expect(goesBack(nav(1, ["https://other.example.org/", here]), ORIGIN)).toBe(false);
     expect(goesBack(nav(1, [null, here]), ORIGIN)).toBe(false);
     expect(goesBack(nav(1, ["not an address", here]), ORIGIN)).toBe(false);
+  });
+
+  test("R332: it goes back past the theme switches and range changes of the same view to the page it was opened from", () => {
+    const view = (range: string) => `${ORIGIN}/site/example.com?range=${range}&page=%2Fa`;
+    const list = `${ORIGIN}/site/example.com?range=90d&tab=pages`;
+    const theme = [list, view("90d"), view("90d"), view("30d"), view("30d")];
+    expect(backSteps(nav(4, theme), ORIGIN)).toBe(4);
+    expect(goesBack(nav(4, theme), ORIGIN)).toBe(true);
+    expect(backSteps(nav(1, theme), ORIGIN)).toBe(1);
+    // Another page of the same site is a different view: it is where Back lands.
+    const other = `${ORIGIN}/site/example.com?range=90d&page=%2Fb`;
+    expect(backSteps(nav(3, [list, other, view("90d"), view("30d")]), ORIGIN)).toBe(2);
+  });
+
+  test("R332: it follows the link when every earlier entry of this site is the same view", () => {
+    const view = (range: string) => `${ORIGIN}/site/example.com?range=${range}&page=%2Fa`;
+    expect(backSteps(nav(2, [view("90d"), view("90d"), view("30d")]), ORIGIN)).toBe(0);
+    expect(goesBack(nav(2, [view("90d"), view("90d"), view("30d")]), ORIGIN)).toBe(false);
+    // A foreign entry before the same-view ones stops the walk.
+    expect(
+      backSteps(nav(2, ["https://other.example.org/", view("90d"), view("30d")]), ORIGIN),
+    ).toBe(0);
   });
 
   test("R332: without the Navigation API the link is followed", () => {
@@ -598,7 +624,7 @@ describe("the back link of the one-page view", () => {
       addEventListener: () => {},
     };
     let backs = 0;
-    const history = { back: () => backs++ };
+    const history = { go: (steps: number) => (backs += steps === -1 ? 1 : 100) };
     const navigation = {
       currentEntry: { index: 1 },
       entries: () => [{ url: `${ORIGIN}/` }, { url: back.href }],
