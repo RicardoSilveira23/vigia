@@ -241,7 +241,7 @@ export const SWEEP = `((cfg) => {
     ['svg.day-bars[role="img"]', "height", css("height"), () => "240px"],
     [".day-bars .pv-bar", "gap stroke", (el) => getComputedStyle(el).stroke + " " + getComputedStyle(el).strokeWidth, () => probe("card") + " 4px"],
     [".day-bars .pv-box", "fill", css("fill"), () => probe("line2")],
-    [".day-bars .slot.on .pv-bar", "fill", css("fill"), () => probe("accent")],
+    [".day-bars .slot.on .pv-bar", "fill", css("fill"), () => probe("barread")],
     [".day-plot", "bottom border", (el) => getComputedStyle(el).borderBottomWidth + " " + getComputedStyle(el).borderBottomColor, () => "1px " + probe("line2")],
     /* R301, R299, R300, R314: a list has no row trend, and a head over a figure or change column ends where its figures end, at every width. */
     ["main", "no row trend", (el) => String(el.querySelectorAll(".row-trend, .c-series").length), () => "0", true],

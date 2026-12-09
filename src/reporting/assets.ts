@@ -549,11 +549,11 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-card .plot > svg.read-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .bars rect.bar { rx: var(--sp-4); }
 .bars.touching rect.bar { rx: 0; }
-/* The count bars are coloured as on the one-page chart: the bar token, and the bar read lifts to the accent, the selection. */
+/* The count bars of both charts: the bar token, and the bar read in barread, 2.1:1 against the others in both themes. */
 .bars rect.bar { fill: var(--bar); }
 .bars rect.bar.estimate, .bars rect.bar.partial { fill: color-mix(in srgb, var(--bar) 50%, transparent); stroke: var(--bar); }
-.bars rect.bar.on { fill: var(--accent); }
-.bars rect.bar.on.estimate, .bars rect.bar.on.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); }
+.bars rect.bar.on { fill: var(--barread); }
+.bars rect.bar.on.estimate, .bars rect.bar.on.partial { fill: color-mix(in srgb, var(--barread) 50%, transparent); stroke: var(--barread); }
 .peak-box.edge-r .peak-tag span { margin-left: calc(var(--sp-4) + var(--sp-6)); }
 .peak-box.edge-l .peak-tag span { margin: 0 calc(var(--sp-4) + var(--sp-6)) 0 auto; }
 .peak-tag { display: flex; align-items: center; height: 100%; }
@@ -853,7 +853,7 @@ h2.page-name { overflow-wrap: anywhere; }
 .day-bars .pv-grid { stroke: var(--grid); stroke-width: 1px; }
 svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
 .day-bars .pv-bar { fill: var(--bar); stroke: var(--card); stroke-width: 4px; }
-.day-bars .slot.on .pv-bar { fill: var(--accent); }
+.day-bars .slot.on .pv-bar { fill: var(--barread); }
 .day-bars .pv-line { pointer-events: none; }
 .day-bars .pv-line .area { fill: var(--soft); stroke: none; }
 .day-bars .pv-line .ln { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
