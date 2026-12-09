@@ -1914,6 +1914,59 @@ const scenarios: Scenario[] = [
       }
     },
   },
+  {
+    id: "R332",
+    what: 'the one-page back link, "← Back", returns to the page before it was opened from (a row of Rising, the Traffic tab\'s top pages, the Pages list) with the range kept, goes to the Pages list when the view is opened directly, and is 44 px tall at 375 px (R327, R329)',
+    async run(page, base) {
+      await useWindow(page, "narrow", true);
+      try {
+        const here = () => page.evaluate<string>(`location.pathname + location.search`);
+        const settle = async (want: string): Promise<string | null> => {
+          for (let i = 0; i < 60; i++) {
+            if ((await here()) === want) return null;
+            await pause(50);
+          }
+          return `landed on ${await here()}, not ${want}`;
+        };
+        const flows: [string, string, string][] = [
+          ["a row of Rising", `${base}?range=90d`, ".movers-pair a.mover-row"],
+          ["the Traffic tab's top pages", `${base}site/${SITE}?range=90d`, "a.top-row"],
+          ["the Pages list", `${base}site/${SITE}?range=90d&tab=pages`, "a.page-row"],
+        ];
+        const failures: string[] = [];
+        for (const [from, start, row] of flows) {
+          await page.navigate(start);
+          const was = await here();
+          await page.tapOn(row);
+          await page.waitFor(`location.search.includes("page=")`, `the one-page view from ${from}`);
+          const label = await page.evaluate<string[]>(
+            `[...document.querySelectorAll("a.back")].map((a) => a.textContent.trim())`,
+          );
+          if (label.join("|") !== "← Back")
+            failures.push(`from ${from}: back links read ${label.join("|")}`);
+          await page.tapOn("a.back");
+          const lost = await settle(was);
+          if (lost !== null) failures.push(`from ${from}: ${lost}`);
+        }
+        // Opened directly, with another origin before it in the tab: the link is followed.
+        await page.navigate(`${base}site/${SITE}?range=90d&tab=pages`);
+        await page.navigate("about:blank");
+        await page.navigate(`${base}site/${SITE}?range=90d&page=%2F`);
+        await page.tapOn("a.back");
+        await page.waitFor(`location.search.includes("tab=pages")`, "the Pages list");
+        const direct = await here();
+        if (direct !== `/site/${SITE}?range=90d&tab=pages`)
+          failures.push(`opened directly: landed on ${direct}`);
+        // The hit area.
+        await page.navigate(`${base}site/${SITE}?range=90d&page=%2F`);
+        const box = await page.box("a.back");
+        if (box.height < 44) failures.push(`the back link is ${box.height} px tall at 375 px`);
+        return failureText(failures);
+      } finally {
+        await useWindow(page, "phone");
+      }
+    },
+  },
 ];
 
 const started = performance.now();

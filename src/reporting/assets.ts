@@ -945,13 +945,33 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 `;
 
 /**
+ * R332: whether the back link of the one-page view is a browser back: with the Navigation API (it
+ * lists only entries of this origin), when the entry before this one is a page of this site.
+ * Without the API the link is followed: the pages send no referrer, so nothing else can tell. It
+ * only chooses between the two; it never makes an address.
+ */
+export const BACK_RULE = `const goesBack = (nav, origin) => {
+  if (!nav || !nav.currentEntry || typeof nav.entries !== "function") return false;
+  const here = nav.currentEntry.index;
+  if (typeof here !== "number" || here < 1) return false;
+  const before = nav.entries()[here - 1];
+  try {
+    const url = new URL(before && before.url);
+    return url.origin === origin && url.pathname.startsWith("/");
+  } catch (error) {
+    return false;
+  }
+};`;
+
+/**
  * R83, R85, R86, R105: the one script. It computes no figure, and the only request it sends is for a
  * page of this origin that a link or a form names, the page the browser would load anyway. What it shows is
  * text already in the page (a table row) and heights the server wrote as data attributes; it counts
  * and compares only positions, rows and typed text. Styling is by classes and the `hidden` and
  * `display` attributes, and a class that names where the reading goes.
  */
-export const SCRIPT = `const text = (node) => node.textContent.trim();
+export const SCRIPT = `${BACK_RULE}
+const text = (node) => node.textContent.trim();
 
 /* What the script does on a page; it runs again on each page put in place without a reload. */
 const setup = () => {
@@ -1156,6 +1176,17 @@ const setup = () => {
     if (typeof form.requestSubmit !== "function") continue;
     for (const button of form.querySelectorAll("button")) button.hidden = true;
     select.addEventListener("change", () => form.requestSubmit());
+  }
+
+  /* R332: the back link returns to the page before when that was a page of this site, as the browser's back does; otherwise, and with a modifier, it is followed. */
+  for (const back of document.querySelectorAll("a.back")) {
+    back.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      const nav = typeof navigation === "object" ? navigation : null;
+      if (!goesBack(nav, new URL(back.href).origin)) return;
+      event.preventDefault();
+      history.back();
+    });
   }
 
   /* Share view copies the address of the page; when the copy is refused it stays the link it is served as. */
