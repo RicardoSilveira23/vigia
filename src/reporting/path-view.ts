@@ -262,6 +262,27 @@ function renderBars(
     drawn === null
       ? null
       : html`<svg class="pv-line" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true">${stroke("area", drawn.area)}${stroke("ln", drawn.solid)}${stroke("ln partial", drawn.dashed)}</svg>`;
+  // R294: as on Traffic, the bucket read is marked by a guide line, its bar (the slot) or its point on the line, and a dot on the preceding range's line; the script moves them.
+  const heightOf = (p: Point | undefined): string =>
+    p === undefined || p.pending || p.value === null || largest <= 0
+      ? "-"
+      : String(Number((100 - (p.value / largest) * 100).toFixed(3)));
+  const readMark = (cls: string, from: readonly (Point | undefined)[]): SafeHtml | null =>
+    from.some((p) => heightOf(p) !== "-")
+      ? html`<circle class="read ${cls}" data-pct="" display="none" cx="0" cy="0" r="4" data-y="${from.map(heightOf).join(" ")}"/>`
+      : null;
+  const nowMark =
+    drawn === null
+      ? null
+      : readMark(
+          "now",
+          points.map((p) => (p.pending || p.unlisted === true ? undefined : p)),
+        );
+  const thenMark = readMark(
+    "then",
+    points.map((_, i) => earlier[i]),
+  );
+  const marks = html`<line class="guide" display="none" x1="0" x2="0" y1="0" y2="100%"/>${nowMark}${thenMark}`;
   const slot = (p: Point, i: number): SafeHtml => {
     const x = `${Number((i * pitch).toFixed(4))}%`;
     const width = `${Number(pitch.toFixed(4))}%`;
@@ -279,7 +300,7 @@ function renderBars(
   };
   return html`<svg class="day-bars" role="img" aria-label="Page views per ${points.length > 0 && points[0]?.key.length === 7 ? "month" : "day"} for ${path}" width="100%" height="${String(BARS_HEIGHT)}">
 ${[25, 50, 75].map((at) => html`<line class="pv-grid" x1="0" x2="100%" y1="${String(at)}%" y2="${String(at)}%"/>`)}
-${points.map(slot)}${lineSvg}${line}</svg>`;
+${points.map(slot)}${lineSvg}${line}${marks}</svg>`;
 }
 
 interface PathRead {

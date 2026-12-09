@@ -124,3 +124,23 @@ describe("linePaths", () => {
     expect(svg).toContain('<path class="soft"');
   });
 });
+
+describe("the one-page chart marks the bucket read", () => {
+  // The dot has the markup of Traffic's (chart-bars.test.ts R294): class read then, data-pct, hidden, heights in data-y.
+  for (const type of ["bars", "line"] as const) {
+    test(`R294: with ${type}, the one-page markup has the guide line and the read dots like Traffic`, () => {
+      seed(BEFORE, START, "/a", 5);
+      seed(START, DUE, "/a", 10);
+      const markup = view(type);
+      // The guide and the dot on the comparison line, served hidden, with a height for each of the 30 buckets.
+      expect(markup).toContain('<line class="guide" display="none"');
+      const then = /<circle class="read then" data-pct="" display="none"[^>]*data-y="([^"]*)"/.exec(
+        markup,
+      );
+      expect(then?.[1]?.split(" ")).toHaveLength(30);
+      const now = /<circle class="read now" data-pct=""[^>]*data-y="([^"]*)"/.exec(markup);
+      if (type === "line") expect(now?.[1]?.split(" ")).toHaveLength(30);
+      else expect(now).toBeNull();
+    });
+  }
+});
