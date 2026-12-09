@@ -36,7 +36,6 @@ import {
   filterFailures,
   filterNameFailures,
   followedFinger,
-  footerControlFailures,
   type HoursGridSample,
   type HoursViewSample,
   hoursGridFailures,
@@ -65,6 +64,7 @@ import {
   type StyleCheck,
   type StyleRecord,
   sameColour,
+  siteControlFailures,
   styleFailures,
   styleMismatches,
   TARGET_EXCEPTIONS,
@@ -609,26 +609,28 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    id: "R258",
-    what: "on a site page and on its one-page view the theme, CSV and Share view links are in the footer row, none in the header, each at least 44 px tall at 375 px (the overview is not part of it)",
+    id: "R321",
+    what: "on a site page and on its one-page view each of the theme button, CSV and Share view is shown once, at least 36 px tall at 1280 px (R147, as the frame draws it) and 44 px at 375 px: in the header at 1280 px; the theme button in the header and CSV and Share view in the footer at 375 px (R321 to R325; the overview is not part of it)",
     async run(page, base) {
-      await useWindow(page, "narrow");
+      const found: string[] = [];
       try {
-        const found: string[] = [];
-        for (const [what, address] of [
-          ["375 px", `${base}site/${SITE}`],
-          ["375 px, one page", `${base}site/${SITE}?page=%2F`],
+        for (const [window, wide, size] of [
+          ["desktop", true, "1280 px"],
+          ["narrow", false, "375 px"],
         ] as const) {
-          await page.navigate(address);
-          const sample = await page.evaluate<ControlsSample>(`(() => {
-            const kind = (el) => (el.matches("a.theme") ? "theme" : el.matches("a.csv") ? "csv" : el.matches("a.share") ? "share" : null);
-            const pick = (root) => [...root.querySelectorAll("a")].filter((el) => kind(el) !== null && getComputedStyle(el).display !== "none");
-            return {
-              inHeader: document.querySelectorAll("body > header a.theme, body > header a.csv, body > header a.share").length,
-              inFooter: pick(document.querySelector("body > footer")).map((el) => ({ name: kind(el), height: Math.round(el.getBoundingClientRect().height), top: Math.round(el.getBoundingClientRect().top) })),
-            };
-          })()`);
-          found.push(...footerControlFailures(what, sample, 44));
+          await useWindow(page, window);
+          for (const [what, address] of [
+            [size, `${base}site/${SITE}`],
+            [`${size}, one page`, `${base}site/${SITE}?page=%2F`],
+          ] as const) {
+            await page.navigate(address);
+            const sample = await page.evaluate<ControlsSample>(`(() => {
+              const kind = (el) => (el.matches("a.theme") ? "theme" : el.matches("a.csv") ? "csv" : el.matches("a.share") ? "share" : null);
+              const pick = (root) => [...root.querySelectorAll("a")].filter((el) => kind(el) !== null && getComputedStyle(el).display !== "none").map((el) => ({ name: kind(el), height: Math.round(el.getBoundingClientRect().height) }));
+              return { inHeader: pick(document.querySelector("body > header")), inFooter: pick(document.querySelector("body > footer")) };
+            })()`);
+            found.push(...siteControlFailures(what, sample, wide ? 36 : 44, wide));
+          }
         }
         return failureText(found);
       } finally {

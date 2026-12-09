@@ -26,7 +26,6 @@ import {
   filterFailures,
   filterNameFailures,
   followedFinger,
-  footerControlFailures,
   hoursGridFailures,
   hoursViewFailures,
   incompleteNoteFailures,
@@ -52,6 +51,7 @@ import {
   type StyleCheck,
   type StyleRecord,
   sameColour,
+  siteControlFailures,
   styleFailures,
   styleMismatches,
   type TargetSample,
@@ -743,19 +743,26 @@ describe("what the page shows: motion, focus, readings and the script", () => {
     expect(datesFailures("375 px", { ...ok, scrollWidth: 500 })).toHaveLength(1);
   });
 
-  test("R258: a control left in the header, a missing one and one under 44 px are reported", () => {
-    const row = (name: string, height = 44) => ({ name, height, top: 0 });
-    const ok = { inHeader: 0, inFooter: [row("theme"), row("csv"), row("share")] };
-    expect(footerControlFailures("375 px", ok, 44)).toEqual([]);
-    expect(footerControlFailures("375 px", { ...ok, inHeader: 1 }, 44)).toHaveLength(1);
-    expect(footerControlFailures("375 px", { ...ok, inFooter: [row("theme")] }, 44)).toHaveLength(
-      1,
-    );
+  test("R321 to R325: a control in the wrong place, a copy shown twice, a missing one and one under 44 px are reported", () => {
+    const row = (name: string, height = 44) => ({ name, height });
+    const wide = { inHeader: [row("csv"), row("share"), row("theme")], inFooter: [] };
+    const narrow = { inHeader: [row("theme")], inFooter: [row("csv"), row("share")] };
+    expect(siteControlFailures("1280 px", wide, 44, true)).toEqual([]);
+    expect(siteControlFailures("375 px", narrow, 44, false)).toEqual([]);
+    expect(siteControlFailures("375 px", wide, 44, false)).toHaveLength(2);
+    expect(siteControlFailures("1280 px", narrow, 44, true)).toHaveLength(2);
     expect(
-      footerControlFailures(
-        "375 px",
-        { ...ok, inFooter: [row("theme", 36), row("csv"), row("share")] },
+      siteControlFailures("1280 px", { ...wide, inFooter: [row("csv")] }, 44, true),
+    ).toHaveLength(1);
+    expect(
+      siteControlFailures("1280 px", { ...wide, inHeader: [row("csv"), row("theme")] }, 44, true),
+    ).toHaveLength(1);
+    expect(
+      siteControlFailures(
+        "1280 px",
+        { ...wide, inHeader: [row("csv", 36), row("share"), row("theme")] },
         44,
+        true,
       ),
     ).toHaveLength(1);
   });

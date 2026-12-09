@@ -19,7 +19,7 @@ import { timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { healthBlocks, renderHealthTab, shareWords } from "./health";
 import { hoursNotCollected } from "./incomplete-hours";
-import { brand, themeLink } from "./layout";
+import { brand, themeButton } from "./layout";
 import { PAGES_FOOT, pagesBlocks, renderPagesTab } from "./pages-list";
 import { pathBlocks, renderPathView } from "./path-view";
 import { resolveRange } from "./range";
@@ -76,15 +76,28 @@ function renderTabBar(
 ${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), { ...query, page: undefined }, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateShape(worst, STATE_WORD[worst]) : null}</a>\n`)}</nav>`;
 }
 
-/** Share view: a link to the address of this page; with script it copies the address instead. */
-function renderShare(path: string, query: OkQuery): SafeHtml {
-  return html`<a class="share" href="${tabHref(path, query, query.tab)}" data-share><span aria-live="polite">Share view</span></a>`;
+const DOWNLOAD = html`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const LINK = html`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+
+/**
+ * Share view: a link to the address of this page; with script it copies the address instead. R322, R323:
+ * the page serves two copies, a button in the header from 700 px and a text link in the footer below it;
+ * the style sheet hides the one not in use.
+ */
+function renderShare(path: string, query: OkQuery, where: "header" | "footer"): SafeHtml {
+  const href = tabHref(path, query, query.tab);
+  return where === "header"
+    ? html`<a class="btn tool share" href="${href}" data-share>${LINK}<span aria-live="polite">Share view</span></a>`
+    : html`<a class="share foot-only" href="${href}" data-share><span aria-live="polite">Share view</span></a>`;
 }
 
-/** R172: the same address with `format=csv`; a plain link, so it needs no script. The one-page view offers it too. */
-function renderCsv(path: string, query: OkQuery): SafeHtml {
+/** R172: the same address with `format=csv`; a plain link, so it needs no script. The one-page view offers it too. Two copies as for Share view. */
+function renderCsv(path: string, query: OkQuery, where: "header" | "footer"): SafeHtml {
   const href = tabHref(path, query, query.tab);
-  return html`<a class="csv" href="${href}${href.includes("?") ? "&" : "?"}format=csv" download aria-label="Download CSV">CSV</a>`;
+  const to = `${href}${href.includes("?") ? "&" : "?"}format=csv`;
+  return where === "header"
+    ? html`<a class="btn tool csv" href="${to}" download aria-label="Download CSV">${DOWNLOAD}CSV</a>`
+    : html`<a class="csv foot-only" href="${to}" download aria-label="Download CSV">CSV</a>`;
 }
 
 /** R153: the banner of the Traffic tab: the worst check, only when one is rated warning or bad. */
@@ -240,7 +253,7 @@ export function renderSitePage(
 ): {
   readonly main: SafeHtml;
   readonly header: SafeHtml;
-  /** R258: the footer row. */
+  /** R323: the footer row's CSV and Share view. */
   readonly controls: SafeHtml;
   readonly script: boolean;
   readonly title: string;
@@ -260,16 +273,19 @@ export function renderSitePage(
 `
   }<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
 ${estimateNote(tab.estimate)}${incompleteNote(tab.markup, hoursNotCollected(store, [site], range, now))}${tab.markup}`;
-  // R152: row one holds the mark, the switcher and the range; row two the tabs. R258: the theme, CSV and Share view are in the footer.
+  // R152, R321, R322: row one holds the mark, the switcher, the range, a divider, CSV, Share view and the theme button; row two the tabs. R323: below 700 px CSV and Share view are in the footer.
   const header = html`<header class="site-header">
 ${brand(`/${rangeQuery(query)}`)}
 <svg class="slash" viewBox="0 0 8 16" aria-hidden="true" focusable="false"><path d="M7 1 1 15"/></svg>
 ${renderSiteSwitcher(site, sites, query, query.tab)}
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
 ${renderTabBar(checks, site, query, query.page === undefined ? query.tab : "pages")}
-</header>`;
-  const controls = html`${themeLink(tabHref(here, query, query.tab))}${renderCsv(here, query)}
-${renderShare(here, query)}
+<span class="theme-sep" aria-hidden="true"></span>
+${renderCsv(here, query, "header")}
+${renderShare(here, query, "header")}
+${themeButton(tabHref(here, query, query.tab), false)}</header>`;
+  const controls = html`${renderCsv(here, query, "footer")}
+${renderShare(here, query, "footer")}
 `;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;
   const onList = query.tab === "pages" && query.page === undefined;

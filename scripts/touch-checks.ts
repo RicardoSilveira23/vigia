@@ -762,20 +762,35 @@ export function datesFailures(what: string, s: DatesSample): string[] {
   return found;
 }
 
-/** The theme, CSV and Share view controls of a site page as the page reports them (R258). */
+/** The theme, CSV and Share view controls of a site page that are shown, and where, as the page reports them (R321 to R325). */
 export type ControlsSample = {
-  inHeader: number;
-  inFooter: { name: string; height: number; top: number }[];
+  inHeader: { name: string; height: number }[];
+  inFooter: { name: string; height: number }[];
 };
 
-/** What is wrong with the controls: none in the header, the three in the footer, each at least `min` px tall. */
-export function footerControlFailures(what: string, s: ControlsSample, min: number): string[] {
+/**
+ * What is wrong with the controls: from 700 px (`wide`) the header shows theme, CSV and Share view and
+ * the footer none; below it the header shows the theme button alone and the footer CSV and Share view; each
+ * one once, at least `min` px tall.
+ */
+export function siteControlFailures(
+  what: string,
+  s: ControlsSample,
+  min: number,
+  wide: boolean,
+): string[] {
   const found: string[] = [];
-  if (s.inHeader > 0) found.push(`${what}: ${s.inHeader} control(s) are still in the header`);
-  const names = s.inFooter.map((c) => c.name).sort();
-  if (names.join(",") !== "csv,share,theme")
-    found.push(`${what}: the footer holds ${names.join(", ") || "none"}, not csv, share and theme`);
-  for (const c of s.inFooter)
+  const list = (rows: { name: string }[]) =>
+    rows
+      .map((c) => c.name)
+      .sort()
+      .join(",") || "none";
+  const [head, foot] = wide ? ["csv,share,theme", "none"] : ["theme", "csv,share"];
+  if (list(s.inHeader) !== head)
+    found.push(`${what}: the header shows ${list(s.inHeader)}, not ${head}`);
+  if (list(s.inFooter) !== foot)
+    found.push(`${what}: the footer shows ${list(s.inFooter)}, not ${foot}`);
+  for (const c of [...s.inHeader, ...s.inFooter])
     if (c.height < min)
       found.push(`${what}: the ${c.name} control is ${c.height} px tall, under ${min}`);
   return found;

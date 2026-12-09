@@ -353,7 +353,7 @@ test("R76: the tab bar is the same markup on every tab and range but for the cur
   }
 });
 
-test("R152, R258: the header holds mark, switcher, presets, steps and tabs, and the footer the theme, CSV and Share view; presets collapse below 700 px into one button", async () => {
+test("R152, R321 to R326: the header holds mark, switcher, presets, steps, tabs, CSV, Share view and the theme button, and the footer CSV, Share view and Collection status; presets collapse below 700 px into one button", async () => {
   seedAll();
   const body = await get(A, "?range=7d&tab=pages");
   const header = /<header class="site-header">[\s\S]*?<\/header>/.exec(body)?.[0] ?? "";
@@ -366,9 +366,19 @@ test("R152, R258: the header holds mark, switcher, presets, steps and tabs, and 
   expect(at('class="switcher"')).toBeGreaterThan(at('<svg class="mark"'));
   expect(at('<nav aria-label="Range">')).toBeGreaterThan(at('class="switcher"'));
   expect(at('<nav aria-label="Tabs">')).toBeGreaterThan(at('<nav aria-label="Range">'));
-  expect(header).not.toContain("data-share");
-  expect(header).not.toContain("theme");
-  expect(header).not.toContain("format=csv");
+  // R321, R322, R326: after the tabs a divider, CSV, Share view and the one theme button (two links, one shown).
+  expect(at('<span class="theme-sep"')).toBeGreaterThan(at('<nav aria-label="Tabs">'));
+  expect(at('class="btn tool csv"')).toBeGreaterThan(at('<span class="theme-sep"'));
+  expect(at('class="btn tool share"')).toBeGreaterThan(at('class="btn tool csv"'));
+  expect(at('class="btn theme to-dark"')).toBeGreaterThan(at('class="btn tool share"'));
+  expect(header.match(/class="btn theme /g)).toHaveLength(2);
+  expect(header.match(/data-share/g)).toHaveLength(1);
+  expect(header).toContain(
+    '<a class="btn tool csv" href="/site/example.com?range=7d&amp;tab=pages&amp;format=csv" download aria-label="Download CSV"><svg',
+  );
+  expect(header).toContain(
+    '<a class="btn tool share" href="/site/example.com?range=7d&amp;tab=pages" data-share><svg',
+  );
   // The title is not above the tabs: the dates line opens the page.
   expect(body).toMatch(/<main>\n<h1 class="visually-hidden">example.com<\/h1>\n<p class="dates">/);
   // The switcher lists every configured site and marks the current one; a button serves pages without script.
@@ -409,14 +419,12 @@ test("R152, R258: the header holds mark, switcher, presets, steps and tabs, and 
   expect(header).not.toContain('type="date"');
   // Share view is a link to the page's own address; with script it copies the address instead.
   const footer = /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
-  expect(footer).toContain('<a class="theme to-dark"');
-  expect(footer).toContain(">Dark theme</a>");
-  expect(footer).toContain(">Light theme</a>");
+  expect(footer).not.toContain("theme");
   expect(footer).not.toContain("<svg");
   expect(footer.indexOf("Collection status")).toBeGreaterThan(footer.indexOf("Share view"));
   expect(footer).toContain('&amp;format=csv"');
   expect(footer).toContain(
-    '<a class="share" href="/site/example.com?range=7d&amp;tab=pages" data-share>',
+    '<a class="share foot-only" href="/site/example.com?range=7d&amp;tab=pages" data-share>',
   );
   // The switcher sends the site; the answer is the chosen site with the range and tab kept.
   const handler = fx.handler({ sites: [A, B, CLEAN] });
