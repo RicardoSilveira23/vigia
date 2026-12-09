@@ -2,12 +2,13 @@
 
 How the dashboard looks and why. Read this before styling anything; a later page follows the
 rules here. The look itself is set by the approved frames: the Clarity frames
-M1 to M9 for the overview, Traffic, Pages, one page and Health, and the Final board for Status
-(and their dark boards). Where this file and a frame differ, the frame wins and this file is
-amended. Nothing is shown that a frame lacks. The frames are M1 overview, M2 Traffic, M3 Pages,
-M4 one page, M5 Health with checks not Good, M6 Health with every check Good, M7 Traffic at 24
-hours, M8 Traffic for a site with 4 days of history and M9 Traffic at 12 months with 4 months
-stored. The frames are kept outside the repository.
+M5 and M6 for Health, the chart frames C1 to C4 and C7 to C10 for the overview, Traffic, Pages and
+one page, and the Final board for Status (and their dark boards). Each chart frame has a Line twin
+(C2L, C4L, C7L to C10L). Where this file and a frame differ, the frame wins and this file is
+amended. Nothing is shown that a frame lacks. The frames are C1 overview, C2 Traffic, C3 Pages,
+C4 one page, M5 Health with checks not Good, M6 Health with every check Good, C7 Traffic at 24
+hours, C8 Traffic for a site with 4 days of history, C9 Traffic at 12 months with 4 months
+stored and C10 Traffic at 30 days per hour. The frames are kept outside the repository.
 
 ## What it is for
 
@@ -46,6 +47,10 @@ These hold whatever else changes.
   whether it is better or worse. A state's dot always has its word, written out, visually hidden or
   as the dot's accessible name and tooltip.
 - I5 The reporting side only reads, and nothing leaves the process.
+- I7 On every chart a kind of figure has one mark: counts per bucket take the reader's chart type
+  (bars by default, or a line over an area); a share per bucket on Health is a bar; the preceding
+  range is one straight dashed line in `previous`; a measured continuous figure (Health's vital
+  lines) is a line.
 
 ## System
 
@@ -69,7 +74,7 @@ board's values, some of them below 3:1 against the card, as amended by I6.
 | text     | `#141920` | `#e8ebf0` | text                                                |
 | muted    | `#5b6473` | `#8f98a7` | labels, units, secondary figures, a change under 2% |
 | accent   | `#c26a00` | `#f2b33d` | the mark, the selection, the main series, last bar  |
-| soft     | `#f3eee6` | `#2b2417` | share bars, the area under the main series          |
+| soft     | `#f3eee6` | `#2b2417` | share bars, the area under the Line type's line     |
 | bar      | `#cc7d22` | `#a8781f` | the page view bars of a path's days                 |
 | pos      | `#157a4c` | `#4cc38a` | a better change                                     |
 | neg      | `#bf2f2a` | `#f26b63` | a worse change                                      |
@@ -176,7 +181,10 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   figures and capitals instead, and the label keeps the text baseline of its row. The words are
   only these.
 - Segmented control: options on a `seg` track (3 px padding); the selected option on `segon` with
-  the one shadow, in 13/600. Every option is a link.
+  the one shadow, in 13/600. Every option is a link. The chart type control is two icon segments,
+  Bars and Line: a 16 px icon in `currentColor` (three bars of different heights; a rising line
+  over a fill that is a colour mix, not opacity), the word as accessible name and tooltip, a hit
+  area as large as a Per day segment (R307, R315).
 - Banner: on a site page and on Status only, one line on `warnbg` with a `warnline` border: the state
   dot, a title (the state's word), the check's plain name with its share in words (R137), and
   "Open →" at the right, linking to its section on Health (R153). A check with a share reads "name, share"; one without reads as its own sentence, first letter in
@@ -187,7 +195,9 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   row; the share of the list total is given as text. On Traffic the bar is the neutral bar colour,
   so the accent stays on the chart (R274); elsewhere it is `soft`.
 - Chart card: title, a reading line of fixed height, the chart, a legend of fixed minimum height,
-  and the figures as a table inside a disclosure.
+  and the figures as a table inside a disclosure. The head of the Traffic card and of the one-page
+  chart holds the Bars / Line control beside Per day / Per hour, in the same style; below 700 px it
+  follows the head's right side (R243, R307).
 - Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend
   that names each share and gives its percentage (R163).
 
@@ -268,8 +278,8 @@ against the period before: Rising holds pages that grew, Falling pages that shra
 each, both noted "against the period before". A row names its path and its site, its page views
 and its change (R267). An empty list says that no page with
 50 page views or more rose (or fell) (R269). Below 700 px the totals are two small cards, and each
-row shows the state dot, name, figure and change, without a trend (R169); a page's row shows path
-and page views, then site and change.
+row shows the state dot, name, figure and change; a page's row shows path
+and page views, then site and change. No row of any list draws a chart (R299 to R301).
 
 ### Traffic
 
@@ -277,13 +287,14 @@ At 1280 px, in one scroll: the banner when a check is not Good (R153); the range
 dates in one place with the comparison dates under it (R257); one chart card whose head holds two
 measures as tiles, visits and page views, each with its value, change and the value it is compared
 with, each a link, the chosen one underlined (R270). Loading speed and the not-found share show on
-Health only. The chart: the range as an `accent` line over a `soft` area, the preceding range as a
-dashed `previous` line (R158), with a per day / per hour control for counts in a range of 30 days
-or less (R159). When the largest bucket is at least 3 times the median bucket, the chart tags it
+Health only. The chart draws the range as bars, or as an `accent` line over a `soft` area when the reader
+picks Line, and the preceding range as one straight dashed `previous` line (R158, R295); a Bars /
+Line control sits in the chart head beside a per day / per hour control for counts in a range of 30
+days or less (R159, R307). When the largest bucket is at least 3 times the median bucket, the chart tags it
 with that multiple, and one line under the chart gives the bucket's figure, the median, the page
 that gained most in that bucket with its figure and its median and, per day, the top referrer of
 that day; per hour the referrer is omitted (R271). Then the 8 pages with the most page views, each
-with its trend, page views and change, and "All N pages" to Pages (R161); referrers and countries
+with its page views and change, and "All N pages" to Pages (R161); referrers and countries
 side by side, 6 rows each with share bar, page views and share, the rest of each list opening in
 place in the same rows under a "Show N more" row with a chevron, as on Pages (R162); devices and
 browsers on one card, as split bars, or "not collected" (R163, R275); for a range of 7 to 90 days,
@@ -314,8 +325,9 @@ three columns: page, page views, change.
 
 Path view: the path as the title, Pages marked as the current tab, "All pages" back. Beside the title
 two figures: page views with the preceding figure, and the share of the site with its rank. The
-chart draws the preceding range as a dashed line; days not yet collected are marked (R279, R121,
-R122).
+chart draws each day as a bar, or as a line over an area when the reader picks Line, with the
+preceding range as one straight dashed line and the same control in its head; days not yet
+collected are marked (R279, R121, R122, R307).
 
 ### Health
 
@@ -371,8 +383,20 @@ column and header, its notices are banners like a site page's, and the folded ki
 
 ## Charts
 
-- Vertical bars, one per hour, day, week or month, with a small gap. The Traffic chart is a line
-  (R158); the Health error charts are lines of a share of requests (R283).
+- Counts per bucket are drawn in the reader's chart type on the Traffic chart and the one-page
+  chart (I7). Bars, the default, are one vertical bar per hour, day, week or month from the baseline:
+  in a chart of at most 90 buckets each bar is 80% of its bucket's width, centred; in a longer one
+  the bars touch (R289, R291). Line is an `accent` line over a `soft` area (R290). The two charts
+  draw both types with the same code. The Health error charts are bars of a share of requests (R283).
+- The chart type is picked with the Bars / Line control: each segment is a link to `/chart` that
+  sets a cookie and returns to the page it came from, so the pick holds on every count chart and
+  every later visit, and works without script, as the theme link does (R308, R309). With no cookie,
+  or a value that is not `bars` or `line`, the charts draw bars (R310). The return address passes
+  the theme link's check; one that fails it returns to the overview (R311). Health has no control:
+  its share charts stay bars and its vital lines stay lines.
+- The preceding range is one straight dashed `previous` stroke through the centre of each bucket
+  at its value, with either type, drawn by one function for both charts; a bucket with no figure ends
+  the stroke and a run of one bucket is a dot (R295 to R297).
 - `grid` lines at each quarter, a `line2` baseline, no frame. Labels at 12 px: on the value axis
   one on every grid line, from zero to the top; on the bucket axis the first, middle and last
   bucket. Labels sit outside the scaled drawing, so the plot scales with the card and the labels
@@ -382,10 +406,10 @@ column and header, its notices are banners like a site page's, and the folded ki
   chart has its value labels, the Traffic and page charts included (R232); a value is written
   exactly ("1.25 s", never a rounded "1.3 s"). A chart's head keeps one height whether or not the
   per day / per hour control is shown, so the plot never moves between measures.
-- On the line chart buckets are paired by index; a run of buckets with data is one stroke, a
+- With the Line type buckets are paired by index; a run of buckets with data is one stroke, a
   missing bucket ends it, a run of one is a dot. The last bucket, while it is not over, is a
   hollow "so far" marker with no segment into it; it never draws as a fall to zero.
-- A chart or trend can be read on its own: its scale, its limits and its missing data are named.
+- A chart can be read on its own: its scale, its limits and its missing data are named.
   A limit line sits only when it is within the scale.
 - The reading line names the peak. With script it shows the bucket under the pointer, its value
   and the value of the same bucket before (R160), with a marker on each drawn series.
@@ -396,7 +420,7 @@ column and header, its notices are banners like a site page's, and the folded ki
 
 ### Marks for missing and incomplete data
 
-| State             | Mark in a bar chart                                       | In text                                             |
+| State             | Mark with bars                                            | In text                                             |
 | ----------------- | --------------------------------------------------------- | --------------------------------------------------- |
 | No data           | full-height box, light `previous` fill, light dashed edge | "no data"                                           |
 | Not yet collected | full-height empty box, dotted edge                        | "not yet collected"                                 |
@@ -405,7 +429,7 @@ column and header, its notices are banners like a site page's, and the folded ki
 | Incomplete        | lighter bar, dashed edge                                  | half-filled circle; "(incomplete)" for text readers |
 | Zero              | a line on the baseline                                    | `0`                                                 |
 
-On the line chart: an estimate is a hollow marker; an incomplete bucket's segment is dashed in
+With the Line type: an estimate is a hollow marker; an incomplete bucket's segment is dashed in
 `accent`; no data and not yet collected are the same boxes, and the line breaks. The preceding
 range is the only dashed line in `previous`, so it differs from an incomplete segment in colour.
 Buckets before the first stored hour are not boxes: they are one band labelled "No data before" and

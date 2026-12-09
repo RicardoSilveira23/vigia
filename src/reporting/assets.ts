@@ -281,7 +281,7 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 .total { display: flex; flex-direction: column; gap: var(--sp-2); }
 .t-line { display: flex; flex-direction: column; align-items: flex-start; }
 .totals .t-figure { font-size: var(--text-figure); font-weight: var(--weight-strong); line-height: 1.25; }
-/* R155: one site, one row of its card: state shape, name, trend, visits, change. */
+/* R155: one site, one row of its card: state shape, name, visits, change. */
 /* One row: a subgrid line of its list, at least 44 px, a row divider above it; it runs the card's full width and its text keeps the card's padding. A figure is 14/600 and right-aligned. */
 ${ROWS} { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: var(--sp-12); }
 ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
@@ -515,7 +515,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .area-top { stop-color: var(--accent); stop-opacity: 0.2; }
 .area-bottom { stop-color: var(--accent); stop-opacity: 0; }
 .measure-chart path.then { stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 5 5; }
-.measure-chart path.then.dot, .line-chart path.then.dot { fill: none; stroke-width: 3; stroke-dasharray: none; stroke-linecap: round; }
+.measure-chart path.then.dot { fill: none; stroke-width: 3; stroke-dasharray: none; stroke-linecap: round; }
 .measure-chart path.now { stroke: var(--accent); stroke-width: 2.5; }
 .measure-card.per-hour .measure-chart path.now { stroke-width: 1.5; }
 .measure-chart path.now.partial { stroke-dasharray: 2 4; }
@@ -577,19 +577,6 @@ main:focus { outline: none; }
 .chart-card details[open] summary::before { content: "\\25BE"; }
 .chart-card details .tablebox { border-top: 1px solid var(--line); }
 .chart-card caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.line-chart path { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.line-chart path.area { fill: var(--soft); stroke: none; }
-.line-chart path.now { stroke: var(--accent); stroke-width: 2; }
-.line-chart path.now.partial { stroke-dasharray: 2 4; }
-.line-chart path.then { stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 6 4; }
-.line-chart .marker { fill: var(--card); stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
-.line-chart .marker.partial, .line-chart .marker.so-far { stroke-dasharray: 2 2; }
-.dot.k-now, .dot.k-before, .dot.k-dash { width: 16px; height: 0; background: none; border-radius: 0; }
-.dot.k-now { border-top: 2px solid var(--accent); }
-.dot.k-before { border-top: 2px dashed var(--previous); }
-.dot.k-dash { border-top: 2px dotted var(--accent); }
-.dot.k-lone, .dot.k-open { box-sizing: border-box; background: var(--card); border: 2px dashed var(--accent); }
-.dot.k-marker { box-sizing: border-box; background: var(--card); border: 2px solid var(--accent); }
 
 /* Health (R280, R282): the cards of checks not Good, the Good list, then the sections; self-contained, every rule starts with .hl. */
 .hl { display: flex; flex-direction: column; gap: var(--card-gap); margin-top: var(--sp-16); }
@@ -777,7 +764,7 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 @media (min-width: 1000px) {
   .chart-card .legend { min-height: 24px; }
 }
-/* R278: the Pages tab: a ranked list of links on a four-column grid, the share of the site the bar behind the name; the trend is left out below 700 px (R169). */
+/* R278: the Pages tab: a ranked list of links on a four-column grid, the share of the site the bar behind the name. */
 .page-head, .path-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-12) var(--sp-16); margin-bottom: var(--sp-16); }
 /* The title sits on the first line of the figures, not under them. */
 .path-head { align-items: baseline; }
@@ -926,8 +913,8 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
   .card:nth-child(2) { animation-delay: 30ms; }
   .card:nth-child(3) { animation-delay: 60ms; }
   .card:nth-child(n+4) { animation-delay: 90ms; }
-  .measure-chart path.now, .line-chart path.now { animation: draw 400ms ease-out backwards; }
-  .measure-chart path.soft, .line-chart path.area { animation: fade 400ms ease-out backwards; }
+  .measure-chart path.now { animation: draw 400ms ease-out backwards; }
+  .measure-chart path.soft { animation: fade 400ms ease-out backwards; }
   .bar, rect.pv-bar { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
   .share-bar > div, .share-name i { transform-origin: left; animation: grow-x 240ms ease-out backwards; }
   details[open] > :not(summary) { animation: rise 160ms ease-out; }

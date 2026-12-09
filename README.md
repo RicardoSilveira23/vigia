@@ -25,7 +25,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/traffic-dark.png">
-    <img src="docs/images/traffic-light.png" width="800" alt="The Traffic page of example.com over 30 days: visits and page views, each with its change against the 30 days before; a chart of visits per day against the same days before, its peak marked and explained under it; then the busiest pages, each with a small trend.">
+    <img src="docs/images/traffic-light.png" width="800" alt="The Traffic page of example.com over 30 days: visits and page views, each with its change against the 30 days before; a chart of visits per day as bars, with the Bars / Line control in its head and the same days before as a dashed line, its peak marked and explained under it; then the busiest pages, each with its page views and change.">
   </picture>
 </p>
 
@@ -50,18 +50,20 @@ It is read on a phone first and on a desktop second, in light and in dark.
 
 - **Overview:** one sentence with the visits of all sites and their change, and on its own line
   the site that needs a look and why; visits and page views for all sites; today's visits so far
-  against a usual day by the same hour; each site with a coloured dot for its checks, a small
-  trend, its visits and their change; then Rising and Falling, the pages that grew and shrank most
+  against a usual day by the same hour; each site with a coloured dot for its checks, its
+  visits and their change; then Rising and Falling, the pages that grew and shrank most
   against the range before.
 - **Traffic:** one site's visits and page views over a range you choose (24 hours to 12 months,
   all time, or two dates in the address), each against the range before it. Pick one to chart it
-  per day or per hour against the same days before; the peak is marked and a line under the chart
+  per day or per hour: bars by default, or a line over an area with the Bars / Line control in the
+  chart head, which the dashboard remembers like the theme (a cookie; it works without script).
+  The range before is one straight dashed line; the peak is marked and a line under the chart
   says where its visits went and came from. Below it, the busiest pages, where visitors come from,
   their countries, their devices and browsers, and when they come, by weekday and hour. A
   half-filled circle marks a figure from a range with hours that were not collected.
-- **Pages:** the site's pages with their views, a small trend and how they changed, most viewed or
+- **Pages:** the site's pages with their views and how they changed, most viewed or
   most changed first: ten rows and a link to the rest, and a filter that searches every page of the
-  range. A page opens its own view: its views per day against the range before and its share of
+  range. A page opens its own view: its views per day, as bars or a line, against the range before and its share of
   the site.
 - **Health:** what is wrong first. Each check is rated Good, Warning, Bad or Not measured and has
   its own line with its figure and its limits: loading speed, responsiveness, layout shift, the
@@ -88,7 +90,7 @@ It is read on a phone first and on a desktop second, in light and in dark.
     <td align="center" width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-traffic-dark.png">
-        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: visits and page views with their changes and the chart of visits per day.">
+        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: visits and page views with their changes and the chart of visits per day as bars with the days before as a dashed line, and the first pages.">
       </picture>
       <br><sub>Traffic</sub>
     </td>

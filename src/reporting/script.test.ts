@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { SCRIPT, SCRIPT_PATH } from "./assets";
 import { CHART_RULES } from "./bots";
-import { peakOf, peakOfSeries, READ_NAME } from "./chart";
+import { peakOf } from "./chart";
 import type { SafeHtml } from "./escape";
 import { SHOWN_PAGES as FILTER_ROWS } from "./pages-list";
 import {
@@ -110,15 +110,6 @@ describe("the readout, the filter and the range script", () => {
       'Peak: <time datetime="b">b</time>, 9',
     );
     expect(shown(peakOf([point("a", null)]))).toBe("No data in this range");
-    expect(
-      shown(
-        peakOfSeries([
-          { points: [point("a", 5), point("b", 1)] },
-          { points: [point("a", 1), point("b", 7)] },
-        ]),
-      ),
-    ).toBe('Peak: <time datetime="b">b</time>, 8');
-    expect(shown(peakOfSeries([{ points: [point("a", null)] }]))).toBe("No data in this range");
   });
 
   test("R83 (amended by I6): each chart carries the plot bounds, a guide that is not displayed and one table row per bucket for the readout", async () => {
@@ -192,11 +183,6 @@ describe("the readout, the filter and the range script", () => {
           expect(reading.length).toBeLessThanOrEqual(budget.desktop);
           if (card.includes('class="bar seg'))
             expect(reading.length).toBeLessThanOrEqual(budget.phone);
-        }
-        // Only a stored rule description is cut for the reading; the app's own names are read whole.
-        if (card.includes("Requests stopped by security rules")) {
-          for (const r of readable)
-            expect(Array.from(r.name).length).toBeLessThanOrEqual(READ_NAME);
         }
       }
     }
