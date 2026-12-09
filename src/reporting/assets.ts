@@ -1215,8 +1215,14 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     const landed = new URL(response.url || url.href);
     const fresh = part && page.querySelector(part);
     const old = part && document.querySelector(part);
-    if (fresh && old) {
+    /* The links around the part carry the text too (R287): the answer differs from this page only
+       in them and in the part, so each takes its address from the answer, in order. */
+    const around = (root) => Array.from(root.querySelectorAll("a[href]")).filter((link) => !link.closest(part));
+    const links = part ? around(document) : [];
+    const answered = part ? around(page) : [];
+    if (fresh && old && links.length === answered.length) {
       history.replaceState(history.state, "", landed.pathname + landed.search);
+      links.forEach((link, i) => link.setAttribute("href", answered[i].getAttribute("href")));
       old.replaceWith(document.adoptNode(fresh));
       document.body.removeAttribute("aria-busy");
       return;

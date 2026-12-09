@@ -657,11 +657,14 @@ export type FilterSample = {
   firstOpen: boolean;
   /** A row that was past the first ten and matches the text. */
   hiddenRowFound: boolean;
+  /** The order links named the text in the field, after typing and after clearing (R287). */
+  orderFollowsText: boolean;
 };
 
-/** What is wrong with the filter (R86): it finds a row past the ten shown, shows only matches, and puts the list back. */
+/** What is wrong with the filter (R86, R287): it finds a row past the ten shown, shows only matches, keeps the order links on the text and puts the list back. */
 export function filterFailures(s: FilterSample): string[] {
   const found: string[] = [];
+  if (!s.orderFollowsText) found.push("the order links do not keep the text in the field");
   if (!s.hiddenRowFound) found.push("a row past the first ten is not shown after typing its name");
   if (!s.openedByTyping) found.push("typing does not open the rest of the list");
   if (s.shownTyped !== s.matches) found.push(`${s.shownTyped} rows shown for ${s.matches} matches`);

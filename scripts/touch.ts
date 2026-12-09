@@ -1075,7 +1075,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R86",
-    what: "typing in the page filter asks the server for the matching rows of the whole range, past the ten sent, and shows them only; clearing puts the list back (R287)",
+    what: "typing in the page filter asks the server for the matching rows of the whole range, past the ten sent, and shows them only, the order links keeping the text; clearing puts the list back as open as it was (R287)",
     async run(page, base) {
       const rows = `[...document.querySelectorAll("[data-pages] li")].filter((li) => li.querySelector(".c-path"))`;
       // A page past the ten sent: the last row of the whole list.
@@ -1084,46 +1084,57 @@ const scenarios: Scenario[] = [
       const target = await page.evaluate<string>(
         `${rows}.at(-1).querySelector(".c-path").textContent.trim()`,
       );
-      await page.navigate(`${base}site/${SITE}?tab=pages`);
-      await page.waitFor(`document.querySelector('input[type="search"]')`, "the filter field");
       const answered = () =>
         page.waitFor(
           `!document.querySelector("[data-pages][aria-busy]") && !document.body.hasAttribute("aria-busy")`,
           "the filtered list",
         );
       // The page gives back the paths; matching runs here, so no page text is built into code.
+      // Every order link names the text in the field, or no text when the field is empty.
       const state = `({
         shown: ${rows}.filter((li) => li.checkVisibility() && li.getBoundingClientRect().height > 0).length,
         open: !document.querySelector("[data-pages] .more-row:not(.open)"),
         paths: ${rows}.filter((li) => li.checkVisibility() && li.getBoundingClientRect().height > 0).map((li) => li.querySelector(".c-path").textContent.trim()),
+        orderFollows: [...document.querySelectorAll('nav[aria-label="Order of pages"] a')].every((a) => (new URL(a.href).searchParams.get("filter") ?? "") === document.querySelector('input[type="search"]').value.trim()),
       })`;
-      const first = await page.evaluate<{ shown: number; open: boolean }>(state);
-      await page.evaluate(`document.querySelector('input[type="search"]').focus()`);
-      await page.type(target);
-      await pause(150);
-      await answered();
-      const typed = await page.evaluate<{ shown: number; open: boolean; paths: string[] }>(state);
-      const needle = target.toLowerCase();
-      const matches = typed.paths.filter((path) => path.toLowerCase().includes(needle)).length;
-      await page.evaluate(`(() => {
-        const field = document.querySelector('input[type="search"]');
-        field.value = "";
-        field.dispatchEvent(new Event("input", { bubbles: true }));
-      })()`);
-      await pause(150);
-      await answered();
-      const cleared = await page.evaluate<{ shown: number; open: boolean }>(state);
-      const sample: FilterSample = {
-        shownAtFirst: first.shown,
-        shownTyped: typed.shown,
-        matches,
-        shownCleared: cleared.shown,
-        openedByTyping: typed.open,
-        openAfterClear: cleared.open,
-        firstOpen: first.open,
-        hiddenRowFound: typed.paths.includes(target),
+      type State = { shown: number; open: boolean; paths: string[]; orderFollows: boolean };
+      // From the first ten rows, and from the whole list (more=1), which clearing must keep open.
+      const from = async (query: string, list: string): Promise<string[]> => {
+        await page.navigate(`${base}site/${SITE}?${query}`);
+        await page.waitFor(`document.querySelector('input[type="search"]')`, "the filter field");
+        const first = await page.evaluate<State>(state);
+        await page.evaluate(`document.querySelector('input[type="search"]').focus()`);
+        await page.type(target);
+        await pause(150);
+        await answered();
+        const typed = await page.evaluate<State>(state);
+        const needle = target.toLowerCase();
+        const matches = typed.paths.filter((path) => path.toLowerCase().includes(needle)).length;
+        await page.evaluate(`(() => {
+          const field = document.querySelector('input[type="search"]');
+          field.value = "";
+          field.dispatchEvent(new Event("input", { bubbles: true }));
+        })()`);
+        await pause(150);
+        await answered();
+        const cleared = await page.evaluate<State>(state);
+        const sample: FilterSample = {
+          shownAtFirst: first.shown,
+          shownTyped: typed.shown,
+          matches,
+          shownCleared: cleared.shown,
+          openedByTyping: typed.open,
+          openAfterClear: cleared.open,
+          firstOpen: first.open,
+          hiddenRowFound: typed.paths.includes(target),
+          orderFollowsText: typed.orderFollows && cleared.orderFollows,
+        };
+        return filterFailures(sample).map((f) => `${list}: ${f}`);
       };
-      return failureText(filterFailures(sample));
+      return failureText([
+        ...(await from("tab=pages", "first ten")),
+        ...(await from("tab=pages&more=1", "whole list")),
+      ]);
     },
   },
   {

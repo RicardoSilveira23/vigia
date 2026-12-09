@@ -662,9 +662,11 @@ describe("what the page shows: motion, focus, readings and the script", () => {
       openAfterClear: false,
       firstOpen: false,
       hiddenRowFound: true,
+      orderFollowsText: true,
       ...patch,
     });
     expect(filterFailures(filter())).toEqual([]);
+    expect(filterFailures(filter({ orderFollowsText: false }))[0]).toContain("order links");
     expect(filterFailures(filter({ hiddenRowFound: false }))[0]).toContain("past the first ten");
     expect(filterFailures(filter({ openedByTyping: false }))[0]).toContain("does not open");
     expect(filterFailures(filter({ shownTyped: 43 }))[0]).toContain("43 rows shown for 3 matches");
