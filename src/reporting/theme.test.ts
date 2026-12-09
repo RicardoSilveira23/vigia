@@ -14,8 +14,8 @@ async function get(path: string, cookie?: string) {
 }
 
 const PAGES = ["/", "/site/example.com", "/status", "/nothing-here"];
-/** The pages whose header holds the theme button; a site page has text links in its footer (R258). */
-const HEADED = ["/", "/status", "/nothing-here"];
+/** The pages whose header holds the theme button (R321: the site pages too). */
+const HEADED = ["/", "/status", "/nothing-here", "/site/example.com", "/site/example.com?page=%2F"];
 const PLAIN = '<html lang="en">';
 const root = (body: string) => /<html[^>]*>/.exec(body)?.[0] ?? "";
 const footer = (body: string) => /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
@@ -46,18 +46,28 @@ describe("the theme button", () => {
       expect(light).toContain('href="/theme?to=light&amp;back=');
     }
     // The link returns to the page it is on, range and tab kept.
-    const site = footer((await get("/site/example.com?range=7d&tab=pages")).body);
+    const site = header((await get("/site/example.com?range=7d&tab=pages")).body);
     expect(site).toContain(
       `back=${encodeURIComponent("/site/example.com?range=7d&tab=pages").replaceAll("&", "&amp;")}`,
     );
   });
 
-  test("R258: a site page has the two theme links as text in its footer, nofollow, and none in its header", async () => {
-    const { body } = await get("/site/example.com");
-    expect(header(body)).not.toContain("theme");
-    const links = footer(body).match(/<a class="theme [^>]*>[^<]*<\/a>/g) ?? [];
-    expect(links).toHaveLength(2);
-    for (const link of links) expect(link).toContain('rel="nofollow"');
+  test("R321, R324: every site page, each tab and the one-page view, has one theme button in its header and no theme link in its footer", async () => {
+    for (const path of [
+      "/site/example.com",
+      "/site/example.com?tab=pages",
+      "/site/example.com?tab=health",
+      "/site/example.com?page=%2F",
+    ]) {
+      const { body } = await get(path);
+      expect(header(body).match(/<a class="btn theme /g)).toHaveLength(2);
+      expect(header(body)).toContain('format=csv" download');
+      expect(header(body).match(/data-share/g)).toHaveLength(1);
+      expect(footer(body)).not.toContain("theme");
+      expect(footer(body)).toContain("format=csv");
+      expect(footer(body)).toContain("data-share");
+      expect(footer(body)).toContain("Collection status");
+    }
   });
 
   test("R228: both theme links carry rel=nofollow, so crawlers do not walk /theme", async () => {
