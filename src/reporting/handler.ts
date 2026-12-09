@@ -202,12 +202,15 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
     // R172, R175: `format=csv` asks for the file of the tab; the errors above are the page's own.
     const formats = url.searchParams.getAll("format");
     if (formats.length > 0) {
-      const file =
-        formats.length === 1 && formats[0] === "csv"
-          ? renderSiteCsv(deps.store, host, query, deps.clock.now(), deps.watchedPaths ?? [])
-          : null;
-      if (file === null)
+      if (formats.length !== 1 || formats[0] !== "csv")
         return generic(400, "Bad request", "The parameter format is not valid", "V301");
+      const file = renderSiteCsv(
+        deps.store,
+        host,
+        query,
+        deps.clock.now(),
+        deps.watchedPaths ?? [],
+      );
       return {
         status: 200,
         type: "csv",

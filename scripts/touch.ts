@@ -613,20 +613,27 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R258",
-    what: "on a site page the theme, CSV and Share view links are in the footer row, none in the header, each at least 44 px tall at 375 px (the overview is not part of it)",
+    what: "on a site page and on its one-page view the theme, CSV and Share view links are in the footer row, none in the header, each at least 44 px tall at 375 px (the overview is not part of it)",
     async run(page, base) {
       await useWindow(page, "narrow");
       try {
-        await page.navigate(`${base}site/${SITE}`);
-        const sample = await page.evaluate<ControlsSample>(`(() => {
-          const kind = (el) => (el.matches("a.theme") ? "theme" : el.matches("a.csv") ? "csv" : el.matches("a.share") ? "share" : null);
-          const pick = (root) => [...root.querySelectorAll("a")].filter((el) => kind(el) !== null && getComputedStyle(el).display !== "none");
-          return {
-            inHeader: document.querySelectorAll("body > header a.theme, body > header a.csv, body > header a.share").length,
-            inFooter: pick(document.querySelector("body > footer")).map((el) => ({ name: kind(el), height: Math.round(el.getBoundingClientRect().height), top: Math.round(el.getBoundingClientRect().top) })),
-          };
-        })()`);
-        return failureText(footerControlFailures("375 px", sample, 44));
+        const found: string[] = [];
+        for (const [what, address] of [
+          ["375 px", `${base}site/${SITE}`],
+          ["375 px, one page", `${base}site/${SITE}?page=%2F`],
+        ] as const) {
+          await page.navigate(address);
+          const sample = await page.evaluate<ControlsSample>(`(() => {
+            const kind = (el) => (el.matches("a.theme") ? "theme" : el.matches("a.csv") ? "csv" : el.matches("a.share") ? "share" : null);
+            const pick = (root) => [...root.querySelectorAll("a")].filter((el) => kind(el) !== null && getComputedStyle(el).display !== "none");
+            return {
+              inHeader: document.querySelectorAll("body > header a.theme, body > header a.csv, body > header a.share").length,
+              inFooter: pick(document.querySelector("body > footer")).map((el) => ({ name: kind(el), height: Math.round(el.getBoundingClientRect().height), top: Math.round(el.getBoundingClientRect().top) })),
+            };
+          })()`);
+          found.push(...footerControlFailures(what, sample, 44));
+        }
+        return failureText(found);
       } finally {
         await useWindow(page, "phone");
       }

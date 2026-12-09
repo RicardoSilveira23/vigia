@@ -43,7 +43,7 @@ function block(text: string, title: string): string[][] {
 const titlesOf = (text: string) => text.split("\r\n\r\n").map((b) => b.split("\r\n")[0]);
 
 describe("the link", () => {
-  test("R172: Traffic, Pages and Health offer a CSV link with the same address and format=csv; no other page does", async () => {
+  test("R172: Traffic, Pages and Health offer a CSV link with the same address and format=csv; the one-page view too; no other page does", async () => {
     const link = (body: string) => /<a class="csv" href="([^"]*)"/.exec(body)?.[1];
     const base = `/site/${SITE}`;
     const cases = [
@@ -54,6 +54,7 @@ describe("the link", () => {
       [`${base}?tab=pages&order=changed`, `${base}?tab=pages&amp;order=changed&amp;format=csv`],
       [`${base}?tab=health&range=90d`, `${base}?range=90d&amp;tab=health&amp;format=csv`],
       [base, `${base}?format=csv`],
+      [`${base}?page=%2Fa`, `${base}?page=%2Fa&amp;format=csv`],
     ] as const;
     for (const [path, href] of cases) {
       const body = await page(path);
@@ -62,7 +63,7 @@ describe("the link", () => {
       expect(body).toContain('aria-label="Download CSV">CSV</a>');
       expect(body).not.toContain('style="stroke');
     }
-    for (const path of ["/", "/status", `${base}?page=%2Fa`, "/nothing-here"]) {
+    for (const path of ["/", "/status", "/nothing-here"]) {
       const body = await page(path);
       expect(body).not.toContain("format=csv");
       expect(body).not.toContain('class="csv"');
@@ -222,9 +223,91 @@ describe("errors", () => {
       "?format=xml",
       "?format=csv&format=csv",
       "?format=",
-      "?page=%2Fa&format=csv",
+      "?page=%2Fa&format=xml",
     ]) {
       expect((await csv(odd)).response.status).toBe(400);
+    }
+  });
+  test("R175: on the one-page view an unknown site gives 404 and a bad range 400, with no file", async () => {
+    const missing = fx.handler()(request("/site/nope.example?page=%2Fa&format=csv"));
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("content-disposition")).toBeNull();
+    const bad = await csv("?page=%2Fa&range=nope&format=csv");
+    expect(bad.response.status).toBe(400);
+    expect(bad.response.headers.get("content-disposition")).toBeNull();
+  });
+});
+
+describe("the one-page view's file", () => {
+  const A = "?page=%2Fa&format=csv";
+  const header = "bucket,page_views,estimate,partial,earlier_bucket,earlier_value";
+
+  function seedBoth() {
+    seedBreakdown(fx.store, {
+      site: SITE,
+      breakdown: "browser_path",
+      from: new Date("2023-11-17T00:00:00Z"),
+      to: TO,
+      values: [
+        { value: "/a", perDay: 40 },
+        { value: "/b", perDay: 5 },
+      ],
+    });
+  }
+
+  test("R173: one row per day the bars draw, with the page's views and the preceding range's; a day not yet due is an empty cell", async () => {
+    seedBoth();
+    const { response, text } = await csv(A);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(titlesOf(text)).toEqual(["Page views per day"]);
+    const rows = block(text, "Page views per day");
+    expect(rows[0]?.join(",")).toBe(header);
+    expect(rows[1]).toEqual(["2023-12-17", "40", "", "", "2023-11-17", "40"]);
+    // Days due carry a figure; the day still open, 2024-01-15, is drawn pending and written empty.
+    const due = rows.slice(1).filter((r) => r[1] !== "");
+    expect(due).toHaveLength(DAYS);
+    expect(rows.at(-1)).toEqual(["2024-01-15", "", "", "", "2023-12-16", "40"]);
+    // The file's figures are the ones the page shows.
+    const total = due.reduce((n, r) => n + Number(r[1]), 0);
+    expect(await page(`/site/${SITE}?page=%2Fa`)).toContain(total.toLocaleString("en-US"));
+  });
+
+  test("R173: a path with no data answers 200 with the header row alone", async () => {
+    seedBoth();
+    const { response, text } = await csv("?page=%2Fnever&format=csv");
+    expect(response.status).toBe(200);
+    expect(text).toBe(`Page views per day\r\n${header}\r\n`);
+  });
+
+  test("R173: a 12-month range writes one row per month", async () => {
+    seedBoth();
+    const { text } = await csv("?page=%2Fa&range=12m&format=csv");
+    expect(titlesOf(text)).toEqual(["Page views per month"]);
+    const rows = block(text, "Page views per month").slice(1);
+    expect(rows.length).toBeGreaterThan(1);
+    for (const row of rows) expect(row[0]).toMatch(/^\d{4}-\d{2}$/);
+  });
+
+  test("R172: the file name names the site, the page and the first and last day; a hostile path cannot break out of it", async () => {
+    seedBoth();
+    const plain = await csv(A);
+    expect(plain.response.headers.get("content-disposition")).toBe(
+      'attachment; filename="example.com-page--a-2023-12-17-to-2024-01-15.csv"',
+    );
+    for (const hostile of [
+      '/a"; filename="x.exe',
+      "/a\r\nSet-Cookie: x=1",
+      "/../../etc/passwd",
+      "/café/☃\\x",
+    ]) {
+      const { response } = await csv(`?page=${encodeURIComponent(hostile)}&format=csv`);
+      // A path the address rules refuse (control characters) is the page's 400 with no file.
+      expect([200, 400]).toContain(response.status);
+      const disposition = response.headers.get("content-disposition");
+      if (response.status === 400) expect(disposition).toBeNull();
+      else expect(disposition).toMatch(/^attachment; filename="[A-Za-z0-9._-]+\.csv"$/);
+      expect(response.headers.get("set-cookie")).toBeNull();
     }
   });
 });

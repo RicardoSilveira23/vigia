@@ -240,7 +240,7 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   note followed by four plain muted underlined text links, no boxes and no icons: the theme the
   page switches to ("Dark theme" in light, "Light theme" in dark; a link, so it works without
   script), "CSV", "Share view" (copies the page's address with script, a link to the same address
-  without it) and "Collection status" (R172, R258). At 1280 px they share one line with the note;
+  without it) and "Collection status" (R172, R258); the one-page view carries the same four. At 1280 px they share one line with the note;
   below 700 px the note has its own line and the links wrap in a row under it, each with a hit
   area at least 44 px tall (padding, not a visible box). The footer follows the content, 32 px
   under it, and keeps to the column of its page.
@@ -456,7 +456,7 @@ a chart.
 ## CSV
 
 Traffic, Pages and Health each offer one UTF-8 CSV of what the page shows for the range: the
-chart's buckets, then each list, each block naming itself in its first row, blocks separated by
+chart's buckets, then each list (the one-page view's file holds its bars' buckets, with the preceding range's figure beside each), each block naming itself in its first row, blocks separated by
 an empty line; ISO 8601 dates; figures as stored (R172, R173). A cell beginning with "=", "+",
 "-", "@", a tab or a carriage return gets a leading single quote (R174). An unknown site or bad
 range gives the page's 404 or 400 with no figures (R175).
