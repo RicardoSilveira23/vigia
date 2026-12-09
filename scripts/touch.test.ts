@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tailOf } from "./browser";
+import { pageSocket, tailOf } from "./browser";
 import {
   type AnimationRecord,
   animationFailures,
@@ -232,6 +232,32 @@ describe("the likeness check", () => {
 });
 
 describe("a failed browser start", () => {
+  test("R241: the page list is asked again until it answers late or names a page", async () => {
+    let asked = 0;
+    const socket = "ws://127.0.0.1/devtools/page/1";
+    const page = [{ type: "page", webSocketDebuggerUrl: socket }];
+    const server = Bun.serve({
+      port: 0,
+      async fetch() {
+        asked += 1;
+        // The first ask hangs past its step, the second answers without a page, the third names one.
+        if (asked === 1) await new Promise((done) => setTimeout(done, 400));
+        return Response.json(asked <= 2 ? [{ type: "other" }] : page);
+      },
+    });
+    try {
+      const origin = `http://127.0.0.1:${server.port}`;
+      expect(await pageSocket(origin, { ms: 3_000, stepMs: 150 })).toBe(socket);
+      expect(asked).toBe(3);
+      asked = 1;
+      await expect(pageSocket(origin, { ms: 300, stepMs: 100, gone: () => true })).rejects.toThrow(
+        "did not list a page within 0 s (no page yet)",
+      );
+    } finally {
+      server.stop(true);
+    }
+  });
+
   test("R241: the error carries the last lines the browser wrote, or nothing when it wrote none", () => {
     const dir = mkdtempSync(join(tmpdir(), "vigia-tail-"));
     try {
