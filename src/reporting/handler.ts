@@ -177,10 +177,14 @@ function overview(deps: HandlerDeps, url: URL): Page {
   if (moved !== null) return moved;
   return queryOf(url, deps.clock.now(), (query) => {
     const view = renderOverview(deps.store, deps.sites, query, deps.clock.now());
-    // The footer says when the data was last updated: the end of the last successful hourly run.
-    const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
-    return viewPage("All sites", view, last === null ? null : timeAs(last, formatTime(last)));
+    return viewPage("All sites", view, lastUpdated(deps));
   });
+}
+
+/** The footer says when the data was last updated: the end of the last successful hourly run. */
+function lastUpdated(deps: HandlerDeps): SafeHtml | null {
+  const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
+  return last === null ? null : timeAs(last, formatTime(last));
 }
 
 function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
@@ -226,7 +230,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
       deps.watchedPaths ?? [],
       deps.sites,
     );
-    return viewPage(view.title, view);
+    return viewPage(view.title, view, lastUpdated(deps));
   });
 }
 

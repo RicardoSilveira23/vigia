@@ -811,6 +811,21 @@ describe("pages", () => {
     }
   });
 
+  test("R40: the overview and every site page say when the data was last updated; status does not", async () => {
+    fx.run({ dataset: "hourly_totals" });
+    for (const path of [
+      "/",
+      "/site/example.com",
+      "/site/example.com?tab=pages",
+      "/site/example.com?tab=health",
+    ]) {
+      expect((await get(path)).body).toMatch(
+        /<span class="updated"> Updated hourly<span class="last">, last at <time/,
+      );
+    }
+    expect((await get("/status")).body).not.toContain("Updated hourly");
+  });
+
   test("R44: no response refers to another host", async () => {
     fx.run({ dataset: "hourly_totals" });
     for (const path of [...ROUTES, "/?range=x", "/site/none.example.com"]) {
