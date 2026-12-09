@@ -113,12 +113,19 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 /* A page with only the mark and the theme switch (an error page) keeps the switch at the right. */
 .overview-header > a.brand + a.theme, .overview-header > a.brand + a.theme + a.theme { margin-left: auto; }
 /* R152: two rows. The first holds the mark, the switcher and the range, the second the tabs. */
-.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr); align-items: center; column-gap: var(--sp-10); row-gap: var(--sp-8); padding-top: var(--sp-4); }
+.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto auto auto; align-items: center; column-gap: var(--sp-10); row-gap: var(--sp-8); padding-top: var(--sp-4); }
 .site-header > .brand { grid-area: 1 / 1; }
 .site-header > .slash { grid-area: 1 / 2; }
 .site-header > .switcher { grid-area: 1 / 3; }
 .site-header > .range-control { grid-area: 1 / 4; justify-self: end; }
 .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; align-self: end; }
+/* R321, R322: from 700 px row one ends with the range, a divider, CSV, Share view and the theme button; below it CSV and Share view are in the footer and only the theme button stays. */
+.site-header > .theme-sep { grid-area: 1 / 5; }
+.site-header > a.csv { grid-area: 1 / 6; }
+.site-header > a.share { grid-area: 1 / 7; }
+.site-header > a.theme { grid-area: 1 / 8; }
+.site-header > a.tool { display: none; min-height: var(--target); color: var(--text); }
+.site-header > a.tool svg { color: var(--muted); }
 /* The switcher is a select with no box of its own: the name of the site, a caret, and for pages without script a button. */
 .switcher { display: flex; align-items: center; gap: var(--sp-8); margin: 0; }
 .pick { position: relative; display: inline-flex; align-items: center; }
@@ -149,10 +156,10 @@ a.theme.to-dark { display: inline-flex; }
 .status-header a.theme { margin-left: auto; }
 body > footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8) var(--sp-20); width: 100%; max-width: var(--page-max); margin: var(--sp-8) auto 0; padding: 0 var(--gutter) var(--sp-40); color: var(--muted); font-size: var(--text-meta); }
 body > footer p { margin: 0; }
-/* R258: on a site page the theme, CSV and Share view are plain text links in one wrapping row with Collection status; each is 44 px tall below 700 px by the rule for links, with padding and no box. */
+/* R323: on a site page CSV and Share view are plain text links in one wrapping row with Collection status below 700 px; each is 44 px tall by the rule for links, with padding and no box. From 700 px they are buttons in the header. */
 .footer-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-4); margin-left: calc(-1 * var(--sp-8)); }
 .footer-links a { padding: 0 var(--sp-8); }
-.footer-links a.theme { width: auto; }
+.footer-links .foot-only { display: none; }
 body > footer a { color: var(--muted); }
 main { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--sp-20) var(--gutter) var(--sp-24); }
 /* The dates line: one line of the range and, when there is one, the range it is set against. */
@@ -695,11 +702,13 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .overview-header > a.theme { order: 1; margin-left: auto; }
   .overview-header > .range-control { order: 2; margin-left: 0; }
   .overview-header .step { display: none; }
-  .site-header { grid-template-columns: auto minmax(0, 1fr); }
+  .site-header { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .site-header > a.theme { grid-area: 1 / 3; }
+  .footer-links .foot-only { display: inline-flex; }
   .site-header > .brand { min-width: 32px; }
   .site-header .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .site-header > .switcher { grid-area: 1 / 2; }
-  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 3; justify-self: stretch; }
+  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: stretch; }
   nav[aria-label="Tabs"] a { flex: 1; padding: 0; }
   .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: var(--sp-14); }
   .site-header + main { padding-top: calc(var(--sp-14) + var(--target) + var(--sp-12)); }
@@ -740,6 +749,7 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   a.brand > svg { width: 22px; height: 22px; }
   .presets { display: flex; }
   .theme-sep { display: block; }
+  .site-header > a.tool { display: inline-flex; }
   .range-menu { display: none; }
   .totals { display: flex; width: auto; gap: var(--sp-32); }
   .total { padding: 0; background: none; border: 0; border-radius: 0; }

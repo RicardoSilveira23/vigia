@@ -44,7 +44,11 @@ const titlesOf = (text: string) => text.split("\r\n\r\n").map((b) => b.split("\r
 
 describe("the link", () => {
   test("R172: Traffic, Pages and Health offer a CSV link with the same address and format=csv; the one-page view too; no other page does", async () => {
-    const link = (body: string) => /<a class="csv" href="([^"]*)"/.exec(body)?.[1];
+    // R322, R323: a button in the header and a text link in the footer, both to the same address.
+    const links = (body: string) =>
+      [...body.matchAll(/<a class="(?:btn tool csv|csv foot-only)" href="([^"]*)" download/g)].map(
+        (m) => m[1],
+      );
     const base = `/site/${SITE}`;
     const cases = [
       [
@@ -58,7 +62,7 @@ describe("the link", () => {
     ] as const;
     for (const [path, href] of cases) {
       const body = await page(path);
-      expect(link(body)).toBe(href);
+      expect(links(body)).toEqual([href, href]);
       expect(body).toContain('aria-label="Download CSV"');
       expect(body).toContain('aria-label="Download CSV">CSV</a>');
       expect(body).not.toContain('style="stroke');
@@ -66,15 +70,18 @@ describe("the link", () => {
     for (const path of ["/", "/status", "/nothing-here"]) {
       const body = await page(path);
       expect(body).not.toContain("format=csv");
-      expect(body).not.toContain('class="csv"');
+      expect(body).not.toContain("csv foot-only");
+      expect(body).not.toContain("tool csv");
     }
   });
 
   test("R172: the link is a plain anchor with no script of its own", async () => {
     const body = await page(`/site/${SITE}`);
-    const anchor = /<a class="csv"[^>]*>/.exec(body)?.[0] ?? "";
-    expect(anchor).not.toBe("");
-    expect(anchor).not.toMatch(/ on\w+=|data-/);
+    for (const anchor of body.match(/<a class="(?:btn tool csv|csv foot-only)"[^>]*>/g) ?? []) {
+      expect(anchor).toContain(" download");
+      expect(anchor).not.toMatch(/ onw+=|data-/);
+    }
+    expect(body.match(/<a class="(?:btn tool csv|csv foot-only)"/g)).toHaveLength(2);
   });
 });
 

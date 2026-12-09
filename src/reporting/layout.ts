@@ -44,14 +44,6 @@ export function themeButton(back: string, divider = true): SafeHtml {
 `;
 }
 
-/** R258: the theme as a text link for the footer; it names the theme it switches to, and the style sheet shows the one that applies. */
-export function themeLink(back: string): SafeHtml {
-  const href = (to: Theme) => `/theme?to=${to}&back=${encodeURIComponent(back)}`;
-  return html`<a class="theme to-dark" href="${href("dark")}" rel="nofollow">Dark theme</a>
-<a class="theme to-light" href="${href("light")}" rel="nofollow">Light theme</a>
-`;
-}
-
 /** The title of the status page, which does not link to itself from its footer. */
 const STATUS_TITLE = "Collection status";
 
@@ -71,7 +63,7 @@ export function renderPage(
     readonly header?: SafeHtml;
     /** The address the theme button of the default header returns to; the overview when none. */
     readonly back?: string;
-    /** R258: the links of the footer row (theme, CSV, Share view), which also holds Collection status; none on the other pages. */
+    /** R323: the links of the footer row (CSV, Share view), which also holds Collection status; none on the other pages. */
     readonly controls?: SafeHtml;
     /** The end of the last successful hourly run as a `time` element; the footer says when the data was last updated. */
     readonly updated?: SafeHtml | null;
