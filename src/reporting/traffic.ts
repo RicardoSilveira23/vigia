@@ -248,9 +248,6 @@ function renderStep(
 `;
 }
 
-/** R152: the presets of the header, without "All" (which the menu below 700 px still offers). */
-const PRESETS = RANGE_LINKS.filter((r) => r.range !== "all");
-
 /** The short names the segmented control shows; the link's accessible name is the long one. */
 const SHORT: Readonly<Record<string, string>> = {
   "24h": "24h",
@@ -258,6 +255,7 @@ const SHORT: Readonly<Record<string, string>> = {
   "30d": "30d",
   "90d": "90d",
   "12m": "12m",
+  all: "All",
 };
 
 const CARET = html`<svg class="caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M3 4.5l3 3 3-3"/></svg>`;
@@ -307,8 +305,8 @@ ${sites.map(
 }
 
 /**
- * R31, R70, R72, R76, R152: the earlier and later links around the range. From 700 px the five
- * presets are a segmented control between them; below it one button (a disclosure that works
+ * R31, R70, R72, R76, R152: the earlier and later links around the range. From 700 px the six
+ * presets, All included, are a segmented control between them; below it one button (a disclosure that works
  * without script) names the range, with its dates under it on a site page, and opens the named
  * ranges as links. The steps keep the tab and the measure and drop the end day. `earliest` is the
  * oldest stored hour or day the page can show.
@@ -332,7 +330,7 @@ export function renderRangeNav(
   return html`<div class="range-control ${where}">
 <nav aria-label="Range">
 ${renderStep("earlier", path, query, tab, now, earliest)}<div class="presets" role="group" aria-label="Presets">
-${PRESETS.map((r) => link(r, SHORT[r.range] ?? r.label))}</div>
+${RANGE_LINKS.map((r) => link(r, SHORT[r.range] ?? r.label))}</div>
 <details class="range-menu">
 <summary><span class="range-name">${name}${CARET}</span>${where === "site" ? html`<span class="range-dates">${rangeDatesShort(range)}</span>` : null}</summary>
 <ul>

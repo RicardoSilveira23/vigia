@@ -292,6 +292,7 @@ test("R72: tab links keep the range and range links keep the tab", async () => {
     "/site/example.com?tab=pages",
     "/site/example.com?range=90d&amp;tab=pages",
     "/site/example.com?range=12m&amp;tab=pages",
+    "/site/example.com?range=all&amp;tab=pages",
     // The menu below 700 px holds the six named ranges.
     "/site/example.com?range=24h&amp;tab=pages",
     "/site/example.com?range=7d&amp;tab=pages",
@@ -382,7 +383,7 @@ test("R152, R258: the header holds mark, switcher, presets, steps and tabs, and 
   ]);
   expect(switcher).toContain(`<option value="${A}" selected>`);
   expect(switcher).toContain('<button type="submit">Show</button>');
-  // The presets are five links, the chosen one marked; the steps flank them.
+  // The presets are six links, All included, the chosen one marked; the steps flank them.
   const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(header)?.[0] ?? "";
   expect([...presets.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([
     "24h",
@@ -390,6 +391,7 @@ test("R152, R258: the header holds mark, switcher, presets, steps and tabs, and 
     "30d",
     "90d",
     "12m",
+    "All",
   ]);
   expect(presets.match(/aria-current/g)).toHaveLength(1);
   expect(presets).toContain(

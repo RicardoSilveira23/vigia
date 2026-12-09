@@ -200,7 +200,7 @@ describe("links and forms", () => {
       .body;
     const kept = "/site/example.com?range=30d&amp;end=2023-12-20";
     const nav = control(page);
-    // Earlier, the five presets (each sets the whole range) and later.
+    // Earlier, the six presets (each sets the whole range) and later.
     expect(hrefs(nav)).toEqual([
       "/site/example.com?range=30d&amp;end=2023-11-20&amp;tab=pages&amp;measure=speed",
       "/site/example.com?range=24h&amp;tab=pages&amp;measure=speed",
@@ -208,6 +208,7 @@ describe("links and forms", () => {
       "/site/example.com?tab=pages&amp;measure=speed",
       "/site/example.com?range=90d&amp;tab=pages&amp;measure=speed",
       "/site/example.com?range=12m&amp;tab=pages&amp;measure=speed",
+      "/site/example.com?range=all&amp;tab=pages&amp;measure=speed",
       // The menu below 700 px holds the six named ranges.
       "/site/example.com?range=24h&amp;tab=pages&amp;measure=speed",
       "/site/example.com?range=7d&amp;tab=pages&amp;measure=speed",
@@ -331,7 +332,7 @@ describe("the range control", () => {
       /<a class="step earlier" href="[^"]+"><svg[^>]*>.*?<\/svg><span class="visually-hidden">Earlier period<\/span><\/a>/,
     );
     expect(nav).not.toMatch(/<form|<select|<option|<input|<button/);
-    // The five presets are links, named in full; the menu below 700 px holds the six named ranges.
+    // The six presets are links, named in full; the menu below 700 px holds the six named ranges.
     const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(nav)?.[0] ?? "";
     expect([...presets.matchAll(/<a [^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual([
       "24 hours",
@@ -339,6 +340,7 @@ describe("the range control", () => {
       "30 days",
       "90 days",
       "12 months",
+      "All",
     ]);
     expect([...presets.matchAll(/>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual([
       "24h",
@@ -346,6 +348,7 @@ describe("the range control", () => {
       "30d",
       "90d",
       "12m",
+      "All",
     ]);
     const menu = /<details class="range-menu">[\s\S]*?<\/details>/.exec(nav)?.[0] ?? "";
     expect([...menu.matchAll(/<li><a [^>]*>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual([
@@ -383,7 +386,16 @@ describe("the range control", () => {
     expect(row).not.toContain("Custom");
     expect(row).not.toContain('type="date"');
     // The presets and the steps' icon sit between the steps; the menu holds its own six links.
-    expect(row.match(/<a /g)).toHaveLength(2 + 5 + 6);
+    expect(row.match(/<a /g)).toHaveLength(2 + 6 + 6);
+  });
+
+  test("R152: with range=all the All preset is the one marked current, at every width", async () => {
+    const nav = control((await get("/site/example.com?range=all")).body);
+    const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(nav)?.[0] ?? "";
+    expect(presets.match(/aria-current/g)).toHaveLength(1);
+    expect(presets).toContain('aria-label="All" aria-current="true">All</a>');
+    const menu = /<details class="range-menu">[\s\S]*?<\/details>/.exec(nav)?.[0] ?? "";
+    expect(menu).toContain('aria-current="true">All</a>');
   });
 
   test("R100: the step controls are named Earlier period and Later period and are inert as R71 says", async () => {
