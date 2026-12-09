@@ -517,7 +517,7 @@ describe("a value's days", () => {
     db.close();
   });
 
-  test("R279: the preceding range is a dashed line over the bars, and the readout gives the same day before", async () => {
+  test("R279: the preceding range is a dashed line over the bars, and the readout gives 'vs' the same day before", async () => {
     seed("path", BEFORE, START, [{ value: "/a", perDay: 5 }]);
     seed("path", START, DUE, [{ value: "/a", perDay: 10 }]);
     const { body } = await get(`/site/${SITE}?page=/a`);
@@ -525,12 +525,12 @@ describe("a value's days", () => {
     expect(view).toContain('<svg class="pv-before"');
     expect(view).toMatch(/<svg class="pv-before"[^>]*><path d="M[^"]+"\/><\/svg>/);
     // The reading without script: the last listed day with the figure of the day it is paired with.
-    expect(figures(view).reading).toBe("Sat 13 Jan 10 page views 5 the same day before");
-    expect(view).toContain('data-before="5 the same day before"');
+    expect(figures(view).reading).toBe("Sat 13 Jan 10 page views vs 5");
+    expect(view).toContain('data-before="vs 5"');
     // No preceding range, no line and no clause.
     const all = section((await get(`/site/${SITE}?page=/a&range=all`)).body);
     expect(all).not.toContain("pv-before");
-    expect(all).not.toContain("same day before");
+    expect(figures(all).reading).not.toContain(" vs ");
   });
 
   test("R279: the days not yet collected are marked as dotted boxes and read not yet collected", async () => {
@@ -568,10 +568,9 @@ describe("the line of the preceding range", () => {
       partial: false,
       pending,
     });
-    expect(beforeReading(point(1234), "day")).toBe("1,234 the same day before");
-    expect(beforeReading(point(7), "month")).toBe("7 the same month before");
-    expect(beforeReading(point(null), "day")).toBeNull();
-    expect(beforeReading(point(5, true), "day")).toBeNull();
-    expect(beforeReading(undefined, "day")).toBeNull();
+    expect(beforeReading(point(1234))).toBe("vs 1,234");
+    expect(beforeReading(point(null))).toBeNull();
+    expect(beforeReading(point(5, true))).toBeNull();
+    expect(beforeReading(undefined)).toBeNull();
   });
 });

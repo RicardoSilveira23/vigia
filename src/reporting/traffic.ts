@@ -1088,7 +1088,7 @@ export function renderTrafficTab(
   const previous = range.previous === null ? null : chosen.previousPoints;
   const text = chosen.measure.text;
   const format = (p: Point) => formatPointWith(p, text);
-  const words = { noun: chosen.measure.noun, same: noun };
+  const words = { noun: chosen.measure.noun };
   const measures = figures
     .filter((f) => isCount(f.measure.name))
     .map((f) =>

@@ -382,29 +382,30 @@ describe("the Traffic chart", () => {
     expect(now.match(/[ML]/g)).toHaveLength(2);
   });
 
-  test("R160: a bucket reads as its figure with the noun before its marks, and the same bucket before", () => {
+  test("R160: a bucket reads as its figure with the noun before its marks, and 'vs' the same bucket before", () => {
     const show = (p: Point) =>
       p.value === null ? "no data" : `${p.value}${p.estimate ? " (estimate)" : ""}`;
-    const words = { noun: "visits", same: "day" };
+    const words = { noun: "visits" };
     const now = full("a", 12, { estimate: true });
     expect(readingLines(now, full("p", 9), true, show, words, false)).toEqual({
       now: "12 visits (estimate)",
-      before: "9 the same day before",
+      before: "vs 9",
     });
     expect(readingLines(now, full("p", 9), true, show, words, true).now).toBe(
       "12 visits (estimate, so far)",
     );
     expect(readingLines(full("a", 3), full("p", null), true, show, words, false)).toEqual({
       now: "3 visits",
-      before: "No data for the same day before",
+      before: "vs no data",
     });
     expect(readingLines(full("a", 3), undefined, false, show, words, false).before).toBe(
       "No preceding range",
     );
     // A figure that carries its own unit has no noun, and a gap says no more than "no data".
-    expect(
-      readingLines(full("a", 2), full("p", 1), true, show, { noun: "", same: "hour" }, false),
-    ).toEqual({ now: "2", before: "1 the same hour before" });
+    expect(readingLines(full("a", 2), full("p", 1), true, show, { noun: "" }, false)).toEqual({
+      now: "2",
+      before: "vs 1",
+    });
     expect(readingLines(full("a", null), full("p", 1), true, show, words, false).now).toBe(
       "no data",
     );
@@ -427,12 +428,10 @@ describe("the Traffic chart", () => {
       measure: "Visits",
       current: rows,
       previous: before,
-      reading: { noun: "visits", same: "day" },
+      reading: { noun: "visits" },
     }).toString();
-    expect(read).toContain('<tr data-now="3 visits" data-before="1 the same day before">');
-    expect(read).toContain(
-      '<tr data-now="4 visits" data-before="No data for the same day before">',
-    );
+    expect(read).toContain('<tr data-now="3 visits" data-before="vs 1">');
+    expect(read).toContain('<tr data-now="4 visits" data-before="vs no data">');
   });
 
   test("R157: a fall is the better change for loading speed and the not-found share", () => {
