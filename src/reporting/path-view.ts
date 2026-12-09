@@ -6,6 +6,7 @@ import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
 import { axisLabels, countAxis } from "./chart";
+import type { CsvBlock } from "./csv";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { readListing } from "./pages-list";
@@ -286,6 +287,90 @@ ${[25, 50, 75].map((at) => html`<line class="pv-grid" x1="0" x2="100%" y1="${Str
 ${points.map(slot)}${line}</svg>`;
 }
 
+interface PathRead {
+  readonly window: ReturnType<typeof dayWindow>;
+  readonly current: string[];
+  readonly before: string[];
+  readonly edge: Days;
+  readonly browser: Days;
+  readonly listing: ReturnType<typeof readListing>;
+  /** The days of the source that ranks the path; null when the path is listed on no stored day. */
+  readonly days: Days | null;
+}
+
+/** What the view and its file both read: the path's stored days in both sources and the one that ranks. */
+function readPath(
+  store: ReportingStore,
+  site: string,
+  path: string,
+  range: ResolvedRange,
+  now: Date,
+): PathRead {
+  const window = dayWindow(range, now);
+  const current = daysFrom(window.from, window.due);
+  const earlier = range.previous === null ? null : dayIso(range.previous.start);
+  const before = earlier === null ? [] : daysFrom(earlier, window.due);
+  const afterRange = dayIso(
+    new Date(Date.parse(`${dayIso(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS),
+  );
+  const [edge, browser] = SOURCES.map((s): Days => {
+    const found = store.valueDays(site, s.name, path, earlier ?? window.from, afterRange);
+    return new Map(found.map((d) => [d.day, d]));
+  }) as [Days, Days];
+  // Nothing stored for the path in either range: the days exist, the path is in none of them.
+  const listed = [edge, browser].some((days) => [...days.values()].some((d) => d.n !== null));
+  const listing = readListing(store, site, window);
+  const named = SOURCES.findIndex((s) => s.name === listing.source);
+  const ranking = listed
+    ? named >= 0
+      ? (named as 0 | 1)
+      : rankingOf(current, edge, browser)
+    : null;
+  const days = ranking === null ? null : ranking === 0 ? edge : browser;
+  return { window, current, before, edge, browser, listing, days };
+}
+
+/**
+ * R172, R173: the file of the one-page view: one row per bucket the bars draw (a day, or a month on a
+ * long range) with the page views of the range and, in the same position, of the preceding range.
+ * A bucket with no figure, or not yet due, is an empty cell, as in the Traffic file.
+ */
+export function pathBlocks(
+  store: ReportingStore,
+  site: string,
+  path: string,
+  range: ResolvedRange,
+  now: Date,
+): CsvBlock[] {
+  const { days } = readPath(store, site, path, range, now);
+  const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
+  const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
+  const points = days === null ? [] : pathPoints(range, resolution, days, dueDay);
+  const prior =
+    days === null || range.previous === null
+      ? []
+      : pathPoints(range.previous, resolution, days, dueDay);
+  const cell = (p: Point | undefined) => (p === undefined || p.pending ? null : p.value);
+  const flag = (on: boolean | undefined) => (on === true ? 1 : null);
+  return [
+    {
+      title: `Page views per ${resolution}`,
+      header: ["bucket", "page_views", "estimate", "partial", "earlier_bucket", "earlier_value"],
+      rows: Array.from({ length: Math.max(points.length, prior.length) }, (_, i) => {
+        const p = points[i];
+        return [
+          p?.key ?? null,
+          cell(p),
+          p === undefined ? null : flag(p.estimate),
+          p === undefined ? null : flag(p.partial),
+          prior[i]?.key ?? null,
+          cell(prior[i]),
+        ];
+      }),
+    },
+  ];
+}
+
 /**
  * R68, R69, R121, R122: the path's page views, change, share of the site and daily bars. `path`
  * is the text of the address; it is written only through the escaping helper. `backHref` is the
@@ -299,31 +384,12 @@ export function renderPathView(
   now: Date,
   backHref: string,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
-  const window = dayWindow(range, now);
-  const current = daysFrom(window.from, window.due);
-  const earlier = range.previous === null ? null : dayIso(range.previous.start);
-  const before = earlier === null ? [] : daysFrom(earlier, window.due);
-  const afterRange = dayIso(
-    new Date(Date.parse(`${dayIso(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS),
-  );
-  const [edge, browser] = SOURCES.map((s): Days => {
-    const found = store.valueDays(site, s.name, path, earlier ?? window.from, afterRange);
-    return new Map(found.map((d) => [d.day, d]));
-  }) as [Days, Days];
-  const stored = [edge, browser];
+  const read = readPath(store, site, path, range, now);
+  const { window, current, before, edge, browser, listing } = read;
   const back = html`<a class="back" href="${backHref}">← All pages</a>`;
   const title = html`<h2 class="page-name">${path}</h2>`;
-  // Nothing stored for the path in either range: the days exist, the path is in none of them.
-  const listed = [edge, browser].some((days) => [...days.values()].some((d) => d.n !== null));
-  const listing = readListing(store, site, window);
-  const named = SOURCES.findIndex((s) => s.name === listing.source);
-  const ranking = listed
-    ? named >= 0
-      ? (named as 0 | 1)
-      : rankingOf(current, edge, browser)
-    : null;
-  const days = ranking === null ? undefined : stored[ranking];
-  if (ranking === null || days === undefined) {
+  const days = read.days;
+  if (days === null) {
     return {
       markup: html`<section id="traffic">
 ${back}

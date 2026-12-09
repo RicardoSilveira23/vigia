@@ -19,7 +19,7 @@ import { healthBlocks, renderHealthTab, shareWords } from "./health";
 import { hoursNotCollected } from "./incomplete-hours";
 import { brand, themeLink } from "./layout";
 import { PAGES_FOOT, pagesBlocks, renderPagesTab } from "./pages-list";
-import { renderPathView } from "./path-view";
+import { pathBlocks, renderPathView } from "./path-view";
 import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { DEFAULT_MEASURE, type PageOrder, type Query, TABS, type TabName } from "./rules";
@@ -79,7 +79,7 @@ function renderShare(path: string, query: OkQuery): SafeHtml {
   return html`<a class="share" href="${tabHref(path, query, query.tab)}" data-share><span aria-live="polite">Share view</span></a>`;
 }
 
-/** R172: the same address with `format=csv`; a plain link, so it needs no script. Not offered on a path view. */
+/** R172: the same address with `format=csv`; a plain link, so it needs no script. The one-page view offers it too. */
 function renderCsv(path: string, query: OkQuery): SafeHtml {
   const href = tabHref(path, query, query.tab);
   return html`<a class="csv" href="${href}${href.includes("?") ? "&" : "?"}format=csv" download aria-label="Download CSV">CSV</a>`;
@@ -174,7 +174,7 @@ function readSite(store: ReportingStore, site: string, query: OkQuery, now: Date
 
 /**
  * R172, R173: the file of a tab, from the same range, figures and checks the page reads: the chart's
- * buckets, then each list the tab shows. A path view has no file.
+ * buckets, then each list the tab shows. The one-page view's file holds its buckets.
  */
 export function renderSiteCsv(
   store: ReportingStore,
@@ -182,10 +182,10 @@ export function renderSiteCsv(
   query: OkQuery,
   now: Date,
   watchedPaths: readonly WatchedConfig[] = [],
-): { readonly blocks: CsvBlock[]; readonly fileName: string } | null {
-  if (query.page !== undefined) return null;
+): { readonly blocks: CsvBlock[]; readonly fileName: string } {
   const { range, figures, checks } = readSite(store, site, query, now);
   const blocks = (() => {
+    if (query.page !== undefined) return pathBlocks(store, site, query.page, range, now);
     switch (query.tab) {
       case "traffic":
         return [
@@ -203,7 +203,16 @@ export function renderSiteCsv(
   const last = new Date(Math.max(range.start.getTime(), range.end.getTime() - 1));
   return {
     blocks,
-    fileName: safeFileName([site, query.tab, day(range.start), "to", day(last)], "csv"),
+    fileName: safeFileName(
+      [
+        site,
+        ...(query.page === undefined ? [query.tab] : ["page", query.page]),
+        day(range.start),
+        "to",
+        day(last),
+      ],
+      "csv",
+    ),
   };
 }
 
@@ -245,7 +254,7 @@ ${renderSiteSwitcher(site, sites, query, query.tab)}
 ${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
 ${renderTabBar(checks, site, query, query.page === undefined ? query.tab : "pages")}
 </header>`;
-  const controls = html`${themeLink(tabHref(here, query, query.tab))}${query.page === undefined ? renderCsv(here, query) : null}
+  const controls = html`${themeLink(tabHref(here, query, query.tab))}${renderCsv(here, query)}
 ${renderShare(here, query)}
 `;
   const title = query.page === undefined ? site : `${site}: ${query.page}`;
