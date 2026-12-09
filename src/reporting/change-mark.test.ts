@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { differsFromSite, renderChange } from "./change-mark";
+import { renderChange } from "./change-mark";
 import { changeValue } from "./series";
 import { renderState } from "./state-mark";
 
@@ -51,32 +51,17 @@ describe("the change part", () => {
 });
 
 describe("the state part", () => {
-  test("R263: a row's change is coloured by how it differs from its site's, only past 5 points, and keeps its arrow and sign", () => {
-    // Exactly 5 points apart is not more than 5.
-    const near = renderChange(49, { siteChange: 44 });
-    expect(cls(near)).toBe("chg-flat");
-    expect(read(near)).toBe("↗ +49%");
-    expect(cls(renderChange(49.01, { siteChange: 44 }))).toBe("chg-pos");
-    expect(cls(renderChange(-10, { siteChange: 44 }))).toBe("chg-neg");
-    const below = renderChange(39, { siteChange: 44 });
-    expect(cls(below)).toBe("chg-flat");
-    expect(read(below)).toBe("↗ +39%");
-    // A rise well short of its site's rise is coloured as worse, and keeps its up arrow.
-    const short = renderChange(30, { siteChange: 47 });
-    expect(cls(short)).toBe("chg-neg");
-    expect(read(short)).toBe("↗ +30%");
-    // A fall smaller than the site's fall did better than the site.
-    expect(cls(renderChange(-5, { siteChange: -30 }))).toBe("chg-pos");
-    // A fall that is the site's own fall keeps its arrow.
-    const own = renderChange(-30, { siteChange: -28 });
-    expect(cls(own)).toBe("chg-flat");
-    expect(read(own)).toBe("↘ -30%");
-    // Without a site's change (the totals), R149 holds.
-    expect(cls(renderChange(49))).toBe("chg-pos");
-    expect(differsFromSite(10, 4.99)).toBe(true);
-    expect(differsFromSite(10, 5)).toBe(false);
-    expect(differsFromSite(5, 10)).toBe(false);
-    expect(differsFromSite(4.99, 10)).toBe(true);
+  test("R263: a row's change is coloured by its own sign, as the totals are, whatever its site did", () => {
+    // A rise is better and a fall worse; under 2% it is flat.
+    const rise = renderChange(30);
+    expect(cls(rise)).toBe("chg-pos");
+    expect(read(rise)).toBe("↗ +30%");
+    const fall = renderChange(-5);
+    expect(cls(fall)).toBe("chg-neg");
+    expect(read(fall)).toBe("↘ -5%");
+    expect(cls(renderChange(1.5))).toBe("chg-flat");
+    // For a measure a fall improves, the colours swap.
+    expect(cls(renderChange(-5, { fallIsBetter: true }))).toBe("chg-pos");
   });
 
   test("R150: each state reads as its word and its shape", () => {

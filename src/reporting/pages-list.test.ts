@@ -134,7 +134,7 @@ describe("the Pages list", () => {
     expect(rows[2]?.split(",").at(-1)).toBe("75");
   });
 
-  test("R263: a row's change is coloured only when it differs from the site's by more than 5 points, and keeps its arrow and sign", async () => {
+  test("R263: a row's change is coloured by its own sign, not its site's", async () => {
     seedTraffic(fx.store, {
       sites: [SITE],
       from: new Date("2023-06-01T00:00:00Z"),

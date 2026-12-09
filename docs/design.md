@@ -164,9 +164,8 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   `hover`; figures keep their colour. A row that leads somewhere is one link.
 - Change: an arrow (↗, ↘ or →), a sign and a whole percentage, 13/600 (R148). Under 2%, on the
   unrounded value, the arrow is → and the colour `muted`; 1.96% reads "→ +2%". A change of exactly
-  0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149); in a list row of a site
-  page it takes that colour only when it differs from its site's change by more than 5 percentage
-  points, and always keeps its arrow and sign (R263); Rising and Falling colour by the sign alone. For loading speed,
+  0 reads "→ 0%". From 2% a better change is `pos`, a worse one `neg` (R149), in every list
+  as in the totals: the colour follows the change's own sign, never its site's (R263). For loading speed,
   responsiveness, layout shift, the not-found share and the server-error share a fall is better.
   "no earlier data" and "not listed" stand in place of a change, in `muted`.
 - State: an 8 px dot in the state colour, centred on the lowercase letters of its line (R150),

@@ -36,7 +36,7 @@ function card(markup: string, id: string): string {
 const PAGES = Array.from({ length: 10 }, (_, i) => ({ value: `/p${i}`, perDay: 100 - i * 5 }));
 
 describe("pages under the chart", () => {
-  test("R263: a row takes the positive or negative colour only past 5 points from its site, and keeps its arrow and sign", async () => {
+  test("R263: a row's change is coloured by its own sign, not its site's", async () => {
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
     seed("browser_path", [
       { value: "/up", perDay: 500 },

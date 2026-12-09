@@ -29,7 +29,7 @@ import { DEFAULT_MEASURE, isPagePath, type Query } from "./rules";
 import { formatNumber, NOT_LISTED, type Point } from "./series";
 import { toShares } from "./shares";
 import { deviceWord, plain, statusWord } from "./terms";
-import { siteChangeOf, sitePath, tabHref } from "./traffic";
+import { sitePath, tabHref } from "./traffic";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -152,8 +152,6 @@ function renderPages(
         );
   const partial = days.complete < window.due;
   let estimate = days.sampled;
-  // R263: a row takes a colour only when it differs from its site's own change in page views.
-  const siteChange = siteChangeOf(store, site, range, now);
   const rows = shown.map((r) => {
     const figure = figureOf(r.edge, r.browser);
     let change: SafeHtml;
@@ -165,7 +163,7 @@ function renderPages(
       change =
         figure === null && before === 0
           ? renderChange(NOT_LISTED)
-          : markedChange(comparison, current, before, partial && figure !== null, siteChange);
+          : markedChange(comparison, current, before, partial && figure !== null);
       if (comparison.sampled) estimate = true;
     }
     const inner = html`<span class="trunc">${r.value}</span>
