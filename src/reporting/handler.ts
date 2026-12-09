@@ -241,7 +241,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL, type: ChartType): P
  * R180, R181, R182: `GET /theme?to=dark&back=/path` sets the pick and returns to a path on this origin
  * (the overview for any other address). A `to` other than light or dark sets nothing.
  */
-function themeLink(url: URL): Page {
+function themeRoute(url: URL): Page {
   const to = url.searchParams.get("to");
   const back = redirect(safeBack(url.searchParams.get("back")));
   return isTheme(to) ? { ...back, setCookie: themeCookie(to) } : back;
@@ -339,7 +339,7 @@ function route(deps: HandlerDeps, request: Request): Page {
     case "health":
       return health(deps);
     case "theme":
-      return themeLink(url);
+      return themeRoute(url);
     case "chart":
       return chartLink(url);
     case "asset":
