@@ -91,6 +91,7 @@ body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; back
 a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: var(--sp-4); transition: background-color 120ms ease-out; }
 @media (hover: hover) { a:hover { text-decoration-color: var(--text); } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+svg:focus:not(:focus-visible) { outline: none; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 h1, h2, h3 { margin: 0; font-weight: var(--weight-strong); line-height: 1.25; }
 strong, b { font-weight: var(--weight-strong); }
