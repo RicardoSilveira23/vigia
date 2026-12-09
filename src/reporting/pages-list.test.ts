@@ -269,6 +269,25 @@ describe("the Pages list", () => {
     );
   });
 
+  test("R287: on the whole list the filter form carries more=1, so clearing the text keeps the list open", async () => {
+    seedPages(Array.from({ length: 25 }, (_, i) => ({ path: `/p${i}`, now: 100 - i, before: 5 })));
+    const form = async (query: string) => {
+      const body = await fx
+        .handler()(request(`/site/${SITE}?tab=pages&${query}`))
+        .text();
+      return /<form class="field" role="search"[\s\S]*?<\/form>/.exec(list(body))?.[0] ?? "";
+    };
+    expect(await form("more=1")).toContain('<input type="hidden" name="more" value="1">');
+    expect(await form("more=1&filter=p1")).toContain('<input type="hidden" name="more" value="1">');
+    expect(await form("filter=p1")).not.toContain('name="more"');
+    // The form sent with an empty text asks for the open list again.
+    const cleared = await fx
+      .handler()(request(`/site/${SITE}?tab=pages&more=1&filter=`))
+      .text();
+    expect(paths(cleared)).toHaveLength(25);
+    expect(list(cleared)).toContain('<a class="more-row open"');
+  });
+
   test("R287: more and filter belong to the Pages tab; another value, a repeat or a text too long is a bad parameter", () => {
     const q = (query: string) => parseQuery(new URLSearchParams(query));
     expect(q("tab=pages&more=1")).toMatchObject({ ok: true, more: true });

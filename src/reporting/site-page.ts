@@ -137,6 +137,8 @@ function renderTab(
       const fields = [...new URLSearchParams(unfiltered.split("?")[1] ?? "")].map(
         ([name, value]) => [name, value] as const,
       );
+      // R287: an open list stays open when the text is cleared.
+      if (query.more === true) fields.push(["more", "1"] as const);
       const ask = { order: query.order, more: query.more === true, filter: query.filter };
       return renderPagesTab(store, site, range, now, ask, {
         // R32, R72: the path view of the site with the range kept; a path goes with no measure.
