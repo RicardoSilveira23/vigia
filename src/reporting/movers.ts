@@ -1,5 +1,4 @@
-// Plain functions: no I/O. R267, R268: the pages that rose or fell beyond their site's own change,
-// and the log scale their dots are drawn on.
+// Plain functions: no I/O. R267: the pages that rose or fell most against the period before.
 import { compareBytes } from "./read-store";
 
 /** R267: the fewest page views, in the range, for a page to be listed. */
@@ -14,14 +13,12 @@ export interface Mover {
   readonly now: number;
   /** Page views over the days they are paired with, in the preceding range. */
   readonly before: number;
-  /** The site's own change in page views, in percent. */
-  readonly siteChange: number;
 }
 
 export type RankedMover<T extends Mover = Mover> = T & {
   /** The page's change, in percent. */
   readonly change: number;
-  /** R267: page views multiplied by the difference between the page's change and its site's, in points. */
+  /** R267: page views multiplied by the page's change, in points. */
   readonly score: number;
 };
 
@@ -31,12 +28,12 @@ export type Direction = "rising" | "falling";
 export function rankOf<T extends Mover>(entry: T): RankedMover<T> | null {
   if (entry.before <= 0) return null;
   const change = ((entry.now - entry.before) / entry.before) * 100;
-  return { ...entry, change, score: entry.now * (change - entry.siteChange) };
+  return { ...entry, change, score: entry.now * change };
 }
 
 /**
  * R267: the pages with at least {@link MIN_VIEWS} page views in the range, ranked by score: the
- * highest first for rising (a score above zero), the lowest first for falling (below zero). Ties go
+ * highest first for rising (a page that grew), the lowest first for falling (a page that shrank). Ties go
  * to the page with more page views, then site, then path.
  */
 export function rankMovers<T extends Mover>(
@@ -59,14 +56,4 @@ export function rankMovers<T extends Mover>(
         compareBytes(a.path, b.path),
     )
     .slice(0, count);
-}
-
-/**
- * R268: where each figure lies on one log10 scale from the smallest to the largest figure of the
- * list, as a fraction from 0 to 1. A list of one figure value sits in the middle.
- */
-export function logScale(figures: readonly number[]): (value: number) => number {
-  const logs = figures.map((v) => Math.log10(Math.max(v, 1)));
-  const [low, high] = [Math.min(...logs), Math.max(...logs)];
-  return (value) => (high === low ? 0.5 : (Math.log10(Math.max(value, 1)) - low) / (high - low));
 }
