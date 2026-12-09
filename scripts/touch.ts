@@ -509,6 +509,68 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R237",
+    what: "a tap or a click on a chart leaves no focus frame; Tab to it shows the accent ring (2 px solid)",
+    async run(page, base) {
+      const failures: string[] = [];
+      try {
+        await page.navigate(`${base}site/${SITE}?tab=pages`);
+        const href = await page.evaluate<string | null>(
+          `document.querySelector("a.page-row")?.getAttribute("href") ?? null`,
+        );
+        if (href === null) return "the pages tab has no link to a page";
+        const charts = [
+          {
+            name: "the main chart",
+            url: `${base}site/${SITE}`,
+            selector: ".plot > svg.measure-chart",
+          },
+          { name: "the path's bars", url: new URL(href, base).href, selector: "svg.day-bars" },
+        ];
+        for (const kind of ["narrow", "desktop"] as const) {
+          await useWindow(page, kind);
+          const accent = await page.evaluate<string>(TOKEN("accent"));
+          for (const chart of charts) {
+            const size = kind === "narrow" ? "375" : "1280";
+            const pointer = kind === "narrow" ? "a tap" : "a click";
+            const where = `${chart.name} at ${size}`;
+            const find = `document.querySelector(${JSON.stringify(chart.selector)})`;
+            await page.navigate(chart.url);
+            await page.waitFor(find, where);
+            const box = await page.box(chart.selector);
+            const x = box.x + box.width / 2;
+            const y = box.y + box.height / 2;
+            if (kind === "narrow") await page.tap(x, y);
+            else await page.click(x, y);
+            const style = await page.evaluate<string>(`getComputedStyle(${find}).outlineStyle`);
+            if (style !== "none")
+              failures.push(`${where}: outline-style is ${style} after ${pointer}`);
+            // A fresh load, then Tab until the chart has focus.
+            await page.navigate(chart.url);
+            await page.waitFor(find, where);
+            let reached = false;
+            for (let i = 0; i < 60 && !reached; i++) {
+              await page.press("Tab", 9);
+              reached = await page.evaluate<boolean>(`document.activeElement === ${find}`);
+            }
+            if (!reached) {
+              failures.push(`${where}: Tab never reached the chart`);
+              continue;
+            }
+            const ring = await page.evaluate<Ring>(
+              `(() => { const s = getComputedStyle(${find}); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor }; })()`,
+            );
+            const fault = ringFault(ring, accent);
+            if (fault !== null) failures.push(`${where} after Tab: ${fault}`);
+          }
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R237",
     what: "the main chart follows a finger sliding across it (the reference)",
     async run(page, base) {
       await page.navigate(`${base}site/${SITE}`);

@@ -140,6 +140,14 @@ export class Page {
     await this.tap(box.x + box.width / 2, box.y + box.height / 2);
   }
 
+  /** A left mouse click at a point, as a mouse sends it. */
+  async click(x: number, y: number): Promise<void> {
+    await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+    const press = { x, y, button: "left", clickCount: 1 };
+    await this.send("Input.dispatchMouseEvent", { type: "mousePressed", ...press });
+    await this.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...press });
+  }
+
   /** The mouse pointer moved to a point, as a mouse does before a hover rule applies. */
   async hover(x: number, y: number): Promise<void> {
     await this.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
