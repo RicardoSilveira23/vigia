@@ -823,6 +823,20 @@ export function footerControlFailures(what: string, s: ControlsSample, min: numb
   return found;
 }
 
+/** One incomplete mark: the text before it, and how far the icon's middle is below the middle of that text's cap height, in px (R41). */
+export type MarkCentreSample = { figure: string; offset: number };
+
+/** What is wrong with the marks of a page: an icon more than 1 px off the cap-height middle of its text reads as sitting low or high. */
+export function markCentreFailures(what: string, samples: MarkCentreSample[]): string[] {
+  if (samples.length === 0) return [`${what}: no incomplete mark is drawn, so nothing was checked`];
+  return samples
+    .filter((s) => Math.abs(s.offset) > 1)
+    .map(
+      (s) =>
+        `${what}: the mark after "${s.figure}" sits ${Math.abs(s.offset).toFixed(1)} px ${s.offset > 0 ? "low" : "high"}`,
+    );
+}
+
 /** One incomplete mark and the last line of the text it follows, as the page draws them (R260). */
 export type MarkSample = {
   /** The text before the mark, the end of it. */

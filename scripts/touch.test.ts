@@ -34,6 +34,7 @@ import {
   type LayoutRecord,
   layoutFailures,
   type MoreSample,
+  markCentreFailures,
   markFailures,
   mismatchText,
   moreFailures,
@@ -806,6 +807,15 @@ describe("the incomplete figures and the empty cards", () => {
         link,
       }),
     ).toHaveLength(1);
+  });
+
+  test("R41: a mark within 1 px of its text's cap-height middle passes; one 2.5 px low fails, and no mark checks nothing", () => {
+    expect(markCentreFailures("overview", [{ figure: "21,025", offset: 0.4 }])).toEqual([]);
+    expect(markCentreFailures("overview", [{ figure: "21,025", offset: 2.5 }])).toEqual([
+      'overview: the mark after "21,025" sits 2.5 px low',
+    ]);
+    expect(markCentreFailures("overview", [{ figure: "723", offset: -1.5 }])[0]).toContain("high");
+    expect(markCentreFailures("overview", [])[0]).toContain("nothing was checked");
   });
 
   test("R260: a mark level with the last line of its figure passes; one below it, on a line of its own, fails", () => {

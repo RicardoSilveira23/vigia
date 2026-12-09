@@ -45,7 +45,9 @@ import {
   incompleteNoteFailures,
   type LayoutRecord,
   layoutFailures,
+  type MarkCentreSample,
   type MarkSample,
+  markCentreFailures,
   markFailures,
   mismatchText,
   moreFailures,
@@ -696,6 +698,56 @@ const scenarios: Scenario[] = [
       } finally {
         await useWindow(page, "phone");
       }
+    },
+  },
+  {
+    id: "R41",
+    what: "each incomplete mark is centred on the cap height of the text before it, within 1 px, at 375 and 1280 px (overview, a site page, 12 months)",
+    async run(page, base) {
+      const found: string[] = [];
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          await useWindow(page, kind);
+          for (const path of ["", "site/tool.example.com", "site/tool.example.com?range=12m"]) {
+            await page.navigate(`${base}${path}`);
+            const samples = await page.evaluate<MarkCentreSample[]>(`(() => {
+              const ctx = document.createElement("canvas").getContext("2d");
+              const out = [];
+              for (const mark of document.querySelectorAll(".mark-incomplete")) {
+                const icon = mark.querySelector("svg");
+                const box = icon && icon.getBoundingClientRect();
+                if (!box || box.width === 0) continue;
+                let last = null;
+                const walker = document.createTreeWalker(mark.parentElement, NodeFilter.SHOW_TEXT);
+                for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+                  if (mark.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING || mark.contains(n)) break;
+                  if (n.textContent.trim() === "" || n.parentElement.closest(".visually-hidden")) continue;
+                  last = n;
+                }
+                if (last === null) continue;
+                const s = getComputedStyle(last.parentElement);
+                ctx.font = s.fontWeight + " " + s.fontSize + " " + s.fontFamily;
+                const m = ctx.measureText("0123456789");
+                const range = document.createRange();
+                range.selectNodeContents(last);
+                const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+                const line = rects[rects.length - 1];
+                if (line === undefined) continue;
+                const baseline = line.bottom - (line.height - m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 - m.fontBoundingBoxDescent;
+                const capMiddle = baseline - m.actualBoundingBoxAscent / 2;
+                out.push({ figure: last.textContent.trim().slice(-24), offset: box.top + box.height / 2 - capMiddle });
+              }
+              return out;
+            })()`);
+            found.push(
+              ...markCentreFailures(`${kind === "narrow" ? 375 : 1280} px /${path}`, samples),
+            );
+          }
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(found);
     },
   },
   {

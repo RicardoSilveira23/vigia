@@ -53,7 +53,7 @@ describe("the sentence", () => {
       needing: [needing("tool.example.com", SLOW)],
     });
     expect(sentence?.toString()).toBe(
-      '<strong>20,848 visits</strong>, 42% more than the 30 days before. <a class="look-link" href="/site/tool.example.com?tab=health#check-speed">tool.example.com</a> needs a look: pages are slow to load, 4.78 s.',
+      '<strong>20,848 visits</strong>, 42% more than the 30 days before. <span class="look-line"><a class="look-link" href="/site/tool.example.com?tab=health#check-speed">tool.example.com</a> needs a look: pages are slow to load, 4.78 s.</span>',
     );
   });
 

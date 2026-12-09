@@ -459,7 +459,7 @@ ${READ_RULES}
 .t-label { color: var(--muted); font-size: var(--text-meta); }
 .t-figure { font-size: var(--text-key); font-weight: var(--weight-strong); line-height: 1.25; }
 .t-marks { color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); }
-.mark-incomplete { display: inline-flex; vertical-align: middle; margin-left: var(--sp-4); }
+.mark-incomplete { display: inline-flex; vertical-align: calc(0.5cap - 6px); /* allow: the 12 px icon centred on the cap height of the figure beside it */ margin-left: var(--sp-4); }
 .incomplete-note > .mark-incomplete { margin-left: 0; }
 /* R259, R261: the link ends a sentence and flows with it; its hit area is 44 px, its line and the padding around it. R260: a figure and its marks are one unbreakable unit, so a mark never wraps to a line of its own. */
 .incomplete-note a, .card .note a { display: inline-block; min-height: 0; padding-block: calc((var(--target) - 1lh) / 2); margin-block: calc((var(--target) - 1lh) / -2); }
@@ -471,12 +471,12 @@ ${READ_RULES}
 .title:has(.sentence) { flex: 1 1 60%; min-width: 0; }
 p.sentence { max-width: 46rem; margin: var(--sp-16) 0 0; color: var(--text); font-size: var(--text-title); line-height: 1.5; }
 .sentence strong, .sentence a { font-weight: var(--weight-strong); }
+.sentence .look-line { display: block; margin-top: var(--sp-4); }
 .sentence a { display: inline-block; min-height: 0; padding-block: calc((var(--target) - 1lh) / 2); margin-block: calc((var(--target) - 1lh) / -2); }
 .card.today { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-12); }
 .today-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-4) var(--sp-12); max-width: none; margin: 0; }
 .card.today .t-label { margin: 0; }
 .card.today .t-figure { font-size: var(--text-figure); }
-.card.today .today-note { margin: 0; }
 @media (max-width: 699px) { .today-line { display: contents; } .today-line .t-prev { flex-basis: 100%; } }
 .t-series { grid-row: 5; align-self: end; }
 /* R157 to R160: the Traffic card: four measures in a row over one chart; the picked measure is full strength with a bar under it. */
@@ -493,6 +493,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .m-label { color: var(--muted); font-size: var(--text-meta); }
 .m-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-8); }
 .m-value { font-size: var(--text-key); font-weight: var(--weight-strong); letter-spacing: var(--tracking-key); }
+.m-value + .mark-incomplete { font-size: var(--text-key); }
 .m-change { font-size: var(--text-meta); font-weight: var(--weight-strong); white-space: nowrap; }
 .m-vs { color: var(--muted); font-size: var(--text-axis); }
 .measure-body { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--card-pad-x) var(--card-pad-y); }
@@ -713,7 +714,7 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .measures li:nth-child(odd) a.measure { border-right: 1px solid var(--row); }
   .measures li:nth-child(n+3) a.measure { border-top: 1px solid var(--row); }
   .m-line { flex-direction: column; align-items: flex-start; }
-  .m-value { font-size: var(--text-figure); }
+  .m-value, .m-value + .mark-incomplete { font-size: var(--text-figure); }
   .measure-body { gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-14); }
   .measure-head { min-height: 18px; }
   .measure-card .chart-readout { gap: 0 var(--sp-6); font-size: var(--text-meta); }

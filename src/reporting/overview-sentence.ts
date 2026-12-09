@@ -54,9 +54,10 @@ export function renderSentence(input: SentenceInput): SafeHtml | null {
   const look =
     first === undefined
       ? null
-      : html` <a class="look-link" href="${first.href}#check-${first.check.id}">${first.site}</a>${
+      : // On a line of its own, so the total and what needs a look read apart; the space keeps the words apart as text.
+        html` <span class="look-line"><a class="look-link" href="${first.href}#check-${first.check.id}">${first.site}</a>${
           needing.length > 1 ? ` and ${formatNumber(needing.length - 1)} more` : null
-        } ${needing.length > 1 ? "need" : "needs"} a look: ${bannerSaid(first.check, first.count, true)}.`;
+        } ${needing.length > 1 ? "need" : "needs"} a look: ${bannerSaid(first.check, first.count, true)}.</span>`;
   if (visits === null) return html`<strong>No visits</strong> are stored for this range.${look}`;
   const figure = `${formatNumber(visits)} ${visits === 1 ? "visit" : "visits"}`;
   return html`<strong>${figure}</strong>, ${changeWords(input.change, input.earlier)}.${look}`;
