@@ -196,8 +196,9 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   so the accent stays on the chart (R274); elsewhere it is `soft`.
 - Chart card: title, a reading line of fixed height, the chart, a legend of fixed minimum height,
   and the figures as a table inside a disclosure. The head of the Traffic card and of the one-page
-  chart holds the Bars / Line control beside Per day / Per hour, in the same style; below 700 px it
-  follows the head's right side (R243, R307).
+  chart holds the Bars / Line control beside Per day / Per hour, in the same style; below 700 px
+  Per day / Per hour follows the head's right side and the Bars / Line control stays, beside the
+  reading line, at 44 px segments (R243, R307, R143).
 - Split bar: one bar split into shares on `share1` to `share5` in order of size, with a legend
   that names each share and gives its percentage (R163).
 

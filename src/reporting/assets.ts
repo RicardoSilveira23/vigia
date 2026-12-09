@@ -731,9 +731,13 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .m-line { flex-direction: column; align-items: flex-start; }
   .m-value, .m-value + .mark-incomplete { font-size: var(--text-figure); }
   .measure-body { gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-14); }
-  .measure-head { min-height: 18px; }
+  .measure-head { flex-wrap: nowrap; gap: var(--sp-8); min-height: 18px; }
   .measure-card .chart-readout { gap: 0 var(--sp-6); font-size: var(--text-meta); }
-  .r-sw, .grains { display: none; }
+  .r-sw, .grains:not(.ctype) { display: none; }
+  /* R307, R143: on a phone the chart type control stays, beside the readout, at 44 px targets; Per day / Per hour still goes. */
+  .measure-card .chart-readout { flex: 1 1 auto; min-width: 0; }
+  .grains.ctype { flex: none; margin: 0; }
+  .grains.ctype a { min-width: var(--target); min-height: var(--target); }
   .m-vs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .measure-card .chart-readout { display: block; }
   .r-day, .r-cur, .r-prev { display: inline; }

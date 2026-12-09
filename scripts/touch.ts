@@ -1493,7 +1493,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R307",
-    what: "the chart type control sits in the chart head beside Per day / Per hour on Traffic and beside the readout on the one-page view, at the grain control's height at 1280 px, is hidden with the head's right side at 375 px, names its two segments and marks the current one",
+    what: "the chart type control sits in the chart head beside Per day / Per hour on Traffic and beside the readout on the one-page view, at the grain control's height at 1280 px, beside the readout at 44 px targets at 375 px (R143), where a tap on Line draws the line, names its two segments and marks the current one",
     async run(page, base) {
       const failures: string[] = [];
       type Seen = {
@@ -1508,6 +1508,11 @@ const scenarios: Scenario[] = [
         grainTop: number | null;
         grainLeft: number | null;
         target: number;
+        left: number;
+        bottom: number;
+        readoutRight: number | null;
+        readoutTop: number | null;
+        readoutBottom: number | null;
       };
       const measure = (head: string) => `(() => {
         const head = document.querySelector("${head}");
@@ -1516,6 +1521,8 @@ const scenarios: Scenario[] = [
         const grain = head.querySelector(".grains:not(.ctype)");
         const r = el.getBoundingClientRect();
         const g = grain ? grain.getBoundingClientRect() : null;
+        const readout = head.querySelector(".chart-readout, .path-readout");
+        const o = readout ? readout.getBoundingClientRect() : null;
         const links = [...el.querySelectorAll("a")];
         return {
           found: true,
@@ -1524,7 +1531,9 @@ const scenarios: Scenario[] = [
           shown: el.checkVisibility() && r.width > 0,
           height: r.height, top: r.top, right: r.right,
           grainHeight: g && g.height, grainTop: g && g.top, grainLeft: g && g.left,
-          target: Math.min(...links.map((a) => a.getBoundingClientRect().height)),
+          target: Math.min(...links.flatMap((a) => { const b = a.getBoundingClientRect(); return [b.width, b.height]; })),
+          left: r.left, bottom: r.bottom,
+          readoutRight: o && o.right, readoutTop: o && o.top, readoutBottom: o && o.bottom,
         };
       })()`;
       try {
@@ -1549,8 +1558,35 @@ const scenarios: Scenario[] = [
             if (seen.current !== "Bars")
               failures.push(`${here}: the current segment is "${seen.current}"`);
             if (kind === "narrow") {
-              if (seen.shown)
-                failures.push(`${here}: the control is shown; it follows the head's right side`);
+              if (!seen.shown) {
+                failures.push(`${here}: the control is not shown`);
+                continue;
+              }
+              if (seen.target < 44)
+                failures.push(`${here}: a segment is ${seen.target} px across, under 44`);
+              if (
+                seen.readoutRight === null ||
+                seen.readoutTop === null ||
+                seen.readoutBottom === null
+              )
+                failures.push(`${here}: no readout in the chart head`);
+              else if (
+                seen.left < seen.readoutRight - 0.5 ||
+                seen.top >= seen.readoutBottom ||
+                seen.bottom <= seen.readoutTop
+              )
+                failures.push(`${here}: the control is not beside the readout`);
+              // A tap on Line sets the pick and comes back to the same view drawn as a line.
+              try {
+                await page.tapOn(`${head} .ctype a[title="Line"]`);
+                await page.waitFor(
+                  `document.querySelector('${head} .ctype a[aria-current="true"]')?.title === "Line" && !document.querySelector(".plot svg.bars")`,
+                  `the tap on Line to draw the ${where} chart as a line`,
+                );
+              } catch (e) {
+                failures.push(`${here}: ${e instanceof Error ? e.message : String(e)}`);
+              }
+              await pickChart(page, base, "bars");
               continue;
             }
             if (!seen.shown) {
