@@ -38,6 +38,7 @@ import {
   mismatchText,
   moreFailures,
   neededContrast,
+  overviewFooterFailures,
   parseColour,
   type ReadingSample,
   readingFailures,
@@ -57,6 +58,7 @@ import {
   targetNeed,
   textContrast,
   themeButtonFailures,
+  todayFailures,
   transitionFailures,
   trendScaleFailures,
   typeFailures,
@@ -841,11 +843,8 @@ describe("the incomplete figures and the empty cards", () => {
 });
 
 describe("the band and the 24 hours view", () => {
-  const band = {
-    bands: 1,
-    boxesInBand: 0,
-    labels: [{ text: "No data before 12 Jun", shown: true }],
-  };
+  const label = { text: "No data before 12 Jun", shown: true, width: 132, room: 164, inside: true };
+  const band = { bands: 1, boxesInBand: 0, labels: [label] };
   test("R272: one band, one shown label reading No data before and a date, and no box in the band", () => {
     expect(bandFailures("site", band)).toEqual([]);
     expect(bandFailures("site", { ...band, bands: 0 })).toHaveLength(1);
@@ -855,12 +854,62 @@ describe("the band and the 24 hours view", () => {
     expect(
       bandFailures("site", { ...band, labels: [...band.labels, ...band.labels] }),
     ).toHaveLength(1);
+    expect(bandFailures("site", { ...band, labels: [{ ...label, shown: false }] })).toHaveLength(1);
+    expect(bandFailures("site", { ...band, labels: [{ ...label, text: "no data" }] })).toHaveLength(
+      1,
+    );
+  });
+
+  test("R272: the label sits in the band wherever the band holds it with 8 px either side, as frame M9 draws it", () => {
+    // The phone 12 months view: a 164 px band, a 132 px label set above the plot.
+    expect(bandFailures("375 px", { ...band, labels: [{ ...label, inside: false }] })).toHaveLength(
+      1,
+    );
+    // A band too narrow for the label and its margins: above the plot is right.
     expect(
-      bandFailures("site", { ...band, labels: [{ text: "No data before 12 Jun", shown: false }] }),
+      bandFailures("375 px", { ...band, labels: [{ ...label, room: 140, inside: false }] }),
+    ).toEqual([]);
+    expect(
+      bandFailures("375 px", { ...band, labels: [{ ...label, room: 148, inside: false }] }),
+    ).toHaveLength(1);
+  });
+
+  test("R266: on a phone the Today so far label, figure and change share a line and the usual figure starts under the label", () => {
+    const today = {
+      label: { top: 100, bottom: 118, left: 33 },
+      figure: { top: 96, bottom: 122, left: 128 },
+      change: { top: 101, bottom: 117, left: 230 },
+      usual: { top: 126, bottom: 144, left: 33 },
+    };
+    expect(todayFailures("375 px", today)).toEqual([]);
+    expect(todayFailures("375 px", { ...today, change: null, usual: null })).toEqual([]);
+    // The stacked card this replaced: the figure on a line under the label.
+    expect(
+      todayFailures("375 px", {
+        label: { top: 100, bottom: 118, left: 33 },
+        figure: { top: 124, bottom: 150, left: 33 },
+        change: { top: 129, bottom: 145, left: 135 },
+        usual: { top: 154, bottom: 172, left: 33 },
+      }),
     ).toHaveLength(1);
     expect(
-      bandFailures("site", { ...band, labels: [{ text: "no data", shown: true }] }),
+      todayFailures("375 px", { ...today, change: { top: 126, bottom: 142, left: 33 } }),
     ).toHaveLength(1);
+    expect(
+      todayFailures("375 px", { ...today, usual: { top: 101, bottom: 117, left: 280 } }),
+    ).toHaveLength(2);
+    expect(todayFailures("375 px", { ...today, figure: null })).toHaveLength(1);
+  });
+
+  test("R266: the overview footer's sentence and link share a line, as frame M1 draws it", () => {
+    const sentence = { top: 1180, bottom: 1198, left: 16 };
+    expect(
+      overviewFooterFailures("375 px", { sentence, link: { top: 1180, bottom: 1198, left: 262 } }),
+    ).toEqual([]);
+    expect(
+      overviewFooterFailures("375 px", { sentence, link: { top: 1210, bottom: 1228, left: 16 } }),
+    ).toHaveLength(1);
+    expect(overviewFooterFailures("375 px", { sentence, link: null })).toHaveLength(1);
   });
 
   test("R276: a phone grid names the weekdays in two letters and states the busiest weekday and hour", () => {

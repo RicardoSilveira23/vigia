@@ -473,7 +473,7 @@ ${READ_RULES}
 .mark-incomplete path { fill: var(--muted); }
 .t-change { font-size: var(--text-meta); font-weight: var(--weight-strong); }
 .t-prev { color: var(--muted); font-size: var(--text-meta); }
-/* R264: the opening sentence of the overview, under the dates; its link is part of the sentence and keeps a 44 px hit area through its padding. R266: the Today so far card is one line of label, figure, change and the usual figure. */
+/* R264: the opening sentence of the overview, under the dates; its link is part of the sentence and keeps a 44 px hit area through its padding. R266: the Today so far card is one line of label, figure, change and the usual figure; below 700 px the usual figure takes the next line, under the label, as frame M1 draws it. */
 .title:has(.sentence) { flex: 1 1 60%; min-width: 0; }
 p.sentence { max-width: 46rem; margin: var(--sp-16) 0 0; color: var(--text); font-size: var(--text-title); line-height: 1.5; }
 .sentence strong, .sentence a { font-weight: var(--weight-strong); }
@@ -483,7 +483,7 @@ p.sentence { max-width: 46rem; margin: var(--sp-16) 0 0; color: var(--text); fon
 .card.today .t-label { margin: 0; }
 .card.today .t-figure { font-size: var(--text-figure); }
 .card.today .today-note { margin: 0; }
-@media (max-width: 699px) { .card.today { flex-direction: column; align-items: flex-start; } .today-line .t-prev { flex-basis: 100%; } }
+@media (max-width: 699px) { .today-line { display: contents; } .today-line .t-prev { flex-basis: 100%; } }
 .t-series { grid-row: 5; align-self: end; }
 /* R157 to R160: the Traffic card: four measures in a row over one chart; the picked measure is full strength with a bar under it. */
 .chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
@@ -538,14 +538,14 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .peak-tag.peak-left span { margin: 0 calc(50% + var(--sp-10)) 0 auto; }
 @media (width < 700px) { .peak-tag.peak-flip span { margin: 0 calc(50% + var(--sp-10)) 0 auto; } }
 .peak-tag span { padding: var(--sp-2) var(--sp-8); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-inner); color: var(--text); font-size: var(--text-meta); line-height: 1.5; white-space: nowrap; }
-/* R272: the buckets before the first stored hour are one band with its edge; its label sits in it, or above the plot where it is narrower than the text. */
+/* R272: the buckets before the first stored hour are one band with its edge; its label sits in it, or above the plot where it is narrower than the text with room either side (the longest label is about 8.5rem). */
 .measure-chart rect.band { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: none; }
 .measure-chart path.band-edge { fill: none; stroke: var(--line2); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 .measure-card .plot > svg.band-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .band-mark foreignObject { overflow: visible; }
 .band-box { container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: center; height: 100%; }
 .band-label { color: var(--muted); font-size: var(--text-meta); line-height: 1.5; white-space: nowrap; }
-@container (width < 11rem) { .band-label { position: absolute; left: 0; bottom: calc(100% + var(--sp-2)); } }
+@container (width < 9.5rem) { .band-label { position: absolute; left: 0; bottom: calc(100% + var(--sp-2)); } }
 /* R273: the three labels of an hours axis: the first and the last in their corners, midnight at its own hour. */
 .x-axis.hours { position: relative; }
 .x-axis.hours > span:nth-child(2) { position: absolute; transform: translateX(-50%); text-align: left; white-space: nowrap; }
@@ -710,7 +710,8 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .site-header + main { padding-top: calc(var(--sp-14) + var(--target) + var(--sp-12)); }
   /* R243: the right side of a head is context and goes; the All link, the busiest stretch and a chart's readout stay. */
   .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)) { display: none; }
-  body > footer { flex-direction: column; gap: var(--sp-6); }
+  /* A footer with its row of links stacks; the overview keeps its sentence and one link on a line (frame M1). */
+  body > footer:has(.footer-links) { flex-direction: column; gap: var(--sp-6); }
   body > footer .last { display: none; }
   /* R157: below 700 px the four measures form two rows of two, the change under the figure, and the chart is lower. */
   .measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }

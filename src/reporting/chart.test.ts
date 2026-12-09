@@ -678,7 +678,7 @@ describe("the band before the first stored hour", () => {
 
   test("R272: the band reads as a band by its style, and its label moves above the plot where the band is narrower than it", () => {
     expect(CSS).toMatch(/rect\.band \{[^}]*fill: color-mix/);
-    expect(CSS).toMatch(/@container \(width < 11rem\) \{ \.band-label \{ position: absolute;/);
+    expect(CSS).toMatch(/@container \(width < 9\.5rem\) \{ \.band-label \{ position: absolute;/);
   });
 });
 
