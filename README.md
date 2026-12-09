@@ -25,7 +25,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/traffic-dark.png">
-    <img src="docs/images/traffic-light.png" width="800" alt="The Traffic page of example.com over 30 days: visits, page views, loading speed and pages not found, each with its change against the 30 days before; a chart of visits per day against the same days before; then the busiest pages, each with a small trend.">
+    <img src="docs/images/traffic-light.png" width="800" alt="The Traffic page of example.com over 30 days: visits and page views, each with its change against the 30 days before; a chart of visits per day against the same days before, its peak marked and explained under it; then the busiest pages, each with a small trend.">
   </picture>
 </p>
 
@@ -48,46 +48,54 @@ control is a link or a form, so it works with scripting off. With scripting on, 
 without a reload: its one script fetches the same page the link names, from the dashboard itself.
 It is read on a phone first and on a desktop second, in light and in dark.
 
-- **Overview:** visits and page views for all sites, each site with a coloured dot for its
-  checks, its visits, their change against the range before and a small trend, then the pages that
-  changed most. A banner says when a site needs a look.
-- **Traffic:** one site's visits, page views, loading speed and pages not found over a range you
-  choose (24 hours to 12 months, all time, or two dates in the address), each against the range
-  before it. Pick one to chart it per day or per hour against the same days before. Below it, the
-  busiest pages, where visitors come from, their countries, and when they come, by weekday and
-  hour. A half-filled circle marks a figure from a range with hours that were not collected.
-- **Pages:** every page of the site with its views and how they changed, in the order you pick.
-- **Health:** the checks behind the banner, each rated Good, Warning, Bad or Not measured: server
-  errors, what was blocked or challenged, speed, the share served by Cloudflare's cache, collection,
-  pages not found, responsiveness, layout shift and the paths you watch. Below them, most telling
-  first: the answers by status class per day, the paths not found and with server errors, speed,
-  the watched paths, the blocked rules, the most frequent user agents and the data served.
+- **Overview:** one sentence with the visits of all sites and their change, and on its own line
+  the site that needs a look and why; visits and page views for all sites; today's visits so far
+  against a usual day by the same hour; each site with a coloured dot for its checks, a small
+  trend, its visits and their change; then Rising and Falling, the pages that grew and shrank most
+  against the range before.
+- **Traffic:** one site's visits and page views over a range you choose (24 hours to 12 months,
+  all time, or two dates in the address), each against the range before it. Pick one to chart it
+  per day or per hour against the same days before; the peak is marked and a line under the chart
+  says where its visits went and came from. Below it, the busiest pages, where visitors come from,
+  their countries, their devices and browsers, and when they come, by weekday and hour. A
+  half-filled circle marks a figure from a range with hours that were not collected.
+- **Pages:** the site's pages with their views, a small trend and how they changed, most viewed or
+  most changed first: ten rows and a link to the rest, and a filter that searches every page of the
+  range. A page opens its own view: its views per day against the range before and its share of
+  the site.
+- **Health:** what is wrong first. Each check is rated Good, Warning, Bad or Not measured and has
+  its own line with its figure and its limits: loading speed, responsiveness, layout shift, the
+  paths you watch, pages not found, server errors, the share served by Cloudflare's cache and what
+  was blocked or challenged; the good ones fold under one line. Below them: pages not found and
+  server errors as a share of requests per day with their paths, the watched paths, the blocked
+  rules, who is asking (people or crawlers) and the data served.
 - **Status:** per dataset, the last successful run, the last failure and its reason, and the gaps
   in the store.
-- **Theme, sharing and CSV:** the button in the header switches between light and dark, Share view
-  copies the address of the view you are on, and CSV (or `format=csv` on a site page) downloads the
-  tab you are on as a file.
+- **Theme, sharing and CSV:** on the overview the button in the header switches between light and
+  dark; on a site page the footer holds the theme link, CSV (the view you are on as a file, the
+  one-page view included; or `format=csv` in the address) and Share view, which copies the address
+  of the view.
 
 <table>
   <tr>
     <td align="center" width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-overview-dark.png">
-        <img src="docs/images/phone-overview-light.png" width="240" alt="The overview on a phone: visits and page views for all sites, a banner about a slow site, each site with its visits and change, and the pages that changed most.">
+        <img src="docs/images/phone-overview-light.png" width="240" alt="The overview on a phone: the sentence with all sites' visits and the slow site that needs a look, visits and page views, today so far, each site with its visits and change, and the pages that rose most.">
       </picture>
       <br><sub>Overview</sub>
     </td>
     <td align="center" width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-traffic-dark.png">
-        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: the site's figures with their changes and the chart of visits per day.">
+        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: visits and page views with their changes and the chart of visits per day.">
       </picture>
       <br><sub>Traffic</sub>
     </td>
     <td align="center" width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-pages-dark.png">
-        <img src="docs/images/phone-pages-light.png" width="240" alt="Pages on a phone: every page with its page views and change.">
+        <img src="docs/images/phone-pages-light.png" width="240" alt="Pages on a phone: the filter, the order, and each page with its page views and change.">
       </picture>
       <br><sub>Pages</sub>
     </td>
@@ -157,8 +165,11 @@ probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any o
 ## Routes
 
 - `/` - the overview: the configured sites. `/site/<host name>` - one site. Both accept `range`
-  (`24h`, `7d`, `30d`, `90d`, `12m`, `all` or `custom`), and `from` and `to` (`YYYY-MM-DD`, UTC).
-  An invalid parameter gets `400`, an unknown site `404`.
+  (`24h`, `7d`, `30d`, `90d`, `12m`, `all` or `custom`), `from` and `to` (`YYYY-MM-DD`, UTC) and
+  `end` (the last day of a range stepped back). A site page also takes `tab` (`traffic`, `pages`
+  or `health`), `measure` and `grain` (the chart), `page` (one page's view), `order=changed`,
+  `more=1` and `filter` (the Pages list) and `format=csv`. An invalid parameter gets `400`, an
+  unknown site `404`.
 - `/status` - per dataset: the last successful run, the last failure and its reason, the gaps in
   the store and what the plan does not provide.
 - `/health` - `200` with `ok` when the last successful hourly run ended less than 3 hours ago, `503` with
