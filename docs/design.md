@@ -234,8 +234,8 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   dates line under the button gives the range and the one it is set against (R257). A step with
   nowhere to go keeps its box, its arrow in `line2`, without an address.
 - There is no custom-dates control; an address with custom dates still answers.
-- Footer: "Every day is a UTC day.", on the overview "Updated hourly, last at HH:MM UTC." (below
-  700 px "Updated hourly.") and the link "Collection status". On a site page the footer row is the
+- Footer: "Every day is a UTC day.", on the overview and site pages "Updated hourly, last at HH:MM
+  UTC." (below 700 px "Updated hourly.") and the link "Collection status". On a site page the footer row is the
   note followed by four plain muted underlined text links, no boxes and no icons: the theme the
   page switches to ("Dark theme" in light, "Light theme" in dark; a link, so it works without
   script), "CSV", "Share view" (copies the page's address with script, a link to the same address

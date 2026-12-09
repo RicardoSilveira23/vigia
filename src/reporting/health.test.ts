@@ -10,6 +10,7 @@ import {
   seedBreakdown,
   seedRules,
   seedStatuses,
+  seedTraffic,
   seedVitals,
   seedWatched,
   statusDays,
@@ -85,15 +86,28 @@ const rowTexts = (markup: string): string[] =>
   );
 
 describe("the served Health tab", () => {
+  test("R284: the change of data served keeps its arrow and sign and takes no colour", async () => {
+    seedTraffic(fx.store, {
+      sites: [SITE],
+      from: new Date(FROM.getTime() - 60 * 86_400_000),
+      to: TO,
+    });
+    const body = await health();
+    const row = /<details id="served"[\s\S]*?<\/summary>/.exec(body)?.[0] ?? "";
+    expect(row).toMatch(/<span class="chg chg-flat">[↗↘→] /);
+  });
+
   test("R283: not found and server errors are one chart each, with the worst day above and no stacked chart of all answers", async () => {
     seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
     const body = await health();
     expect(body).not.toContain('id="errors"');
     expect(body).not.toContain("Answers per day");
     expect(body).not.toContain("bar seg");
+    // The bars take the colour of the check's rating, not of the kind of error: on this seed not found
+    // rates Warning and server errors Good.
     for (const [title, tone] of [
       ["Pages not found", "tone-warn"],
-      ["Server errors", "tone-bad"],
+      ["Server errors", "tone-good"],
     ] as const) {
       const card = list(body, title);
       expect(card).toContain("share of requests per day");

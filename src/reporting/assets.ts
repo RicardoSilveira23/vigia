@@ -629,10 +629,12 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 /* The other class would share the redirect colour; it takes the muted one here. */
 .hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
 .hl .hl-chart .legend { min-height: 0; margin: var(--sp-8) 0 0; }
-/* R283: the worst day above a share chart; each chart's bars take the colour of its check and its limits are dashed lines in the limit's colour. */
+/* R283: the worst day above a share chart; each chart's bars take the colour of its check's rating (muted when not measured) and its limits are dashed lines in the limit's colour. */
 .hl .hl-worst { margin-bottom: var(--sp-8); color: var(--text); font-size: var(--text-body); line-height: var(--leading-line); }
-.hl .hl-chart svg.tone-warn .bar { fill: var(--c4xx); }
-.hl .hl-chart svg.tone-bad .bar { fill: var(--c5xx); }
+.hl .hl-chart svg.tone-good .bar { fill: var(--good); }
+.hl .hl-chart svg.tone-warn .bar { fill: var(--warn); }
+.hl .hl-chart svg.tone-bad .bar { fill: var(--bad); }
+.hl .hl-chart svg.tone-none .bar { fill: var(--muted); }
 .hl .hl-chart .limit { stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .hl .hl-chart .limit-warn { stroke: var(--warn); }
 .hl .hl-chart .limit-bad { stroke: var(--bad); }

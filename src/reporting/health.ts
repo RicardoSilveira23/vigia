@@ -511,13 +511,11 @@ const SHARE_CHECKS = {
     title: "Pages not found",
     warn: THRESHOLDS.notFound.warnShare,
     bad: THRESHOLDS.notFound.badShare,
-    tone: "tone-warn",
   },
   errors: {
     title: "Server errors",
     warn: THRESHOLDS.serverErrors.warnShare,
     bad: THRESHOLDS.serverErrors.badShare,
-    tone: "tone-bad",
   },
 } as const;
 
@@ -566,6 +564,7 @@ function shareChart(
   now: Date,
   window: Window,
   id: keyof typeof SHARE_CHECKS,
+  rating: Rating,
 ): SafeHtml {
   const check = SHARE_CHECKS[id];
   const stored = shareDays(store, site, window, id);
@@ -615,7 +614,8 @@ function shareChart(
       value: l.value,
       cls: l.name === "Bad" ? "limit-bad" : "limit-warn",
     })),
-    tone: check.tone,
+    // R283: the bars take the colour of the check's own rating, never of the kind of error.
+    tone: `tone-${rating}`,
     stretch: true,
     format: shareText,
   });
@@ -996,7 +996,8 @@ function servedCard(store: ReportingStore, range: ResolvedRange, now: Date, site
   }
   const before = range.previous === null ? null : bytesOf(range.previous.start, range.previous.end);
   const parts = [...(before === null ? [] : [`vs ${formatBytes(before)}`])];
-  const change = range.previous === null ? null : renderChange(changeValue(current, before));
+  const change =
+    range.previous === null ? null : renderChange(changeValue(current, before), { neutral: true });
   return {
     id: "served",
     title,
@@ -1104,6 +1105,7 @@ export function renderHealthTab(
   const window = dayWindow(range, now);
   const cards = healthCards(store, site, range, now, figures, checks);
   const { attention, good } = splitCards(cards);
+  const ratingOf = (id: CheckId): Rating => cards.find((c) => c.id === id)?.rating ?? "none";
   const days = dayStates(store, site, window);
   const requests = store
     .checkFigures(site, window.from, window.to)
@@ -1111,7 +1113,7 @@ export function renderHealthTab(
   const notFound = pathCard(store, site, window, {
     title: SHARE_CHECKS.notFound.title,
     head: "Paths not found",
-    chart: shareChart(store, site, range, now, window, "notFound"),
+    chart: shareChart(store, site, range, now, window, "notFound", ratingOf("notFound")),
     name: "path_404",
     dataset: "daily_paths_404",
     empty: NO_404_ROWS_NOTE,
@@ -1119,7 +1121,7 @@ export function renderHealthTab(
   const failing = pathCard(store, site, window, {
     title: SHARE_CHECKS.errors.title,
     head: "Paths with server errors",
-    chart: shareChart(store, site, range, now, window, "errors"),
+    chart: shareChart(store, site, range, now, window, "errors", ratingOf("errors")),
     name: "path_5xx",
     dataset: "daily_paths_5xx",
     empty: NO_5XX_ROWS_NOTE,

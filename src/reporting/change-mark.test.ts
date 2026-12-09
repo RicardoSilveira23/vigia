@@ -62,6 +62,10 @@ describe("the state part", () => {
     expect(cls(renderChange(1.5))).toBe("chg-flat");
     // For a measure a fall improves, the colours swap.
     expect(cls(renderChange(-5, { fallIsBetter: true }))).toBe("chg-pos");
+    // A measure neither way better (data served) keeps its arrow and sign, uncoloured.
+    const served = renderChange(-12, { neutral: true });
+    expect(cls(served)).toBe("chg-flat");
+    expect(read(served)).toBe("↘ -12%");
   });
 
   test("R150: each state reads as its word and its shape", () => {

@@ -11,6 +11,8 @@ export const FLAT_BELOW = 2;
 export interface ChangeOptions {
   /** True for the measures a fall improves: loading speed, responsiveness, layout shift, the not-found and server-error shares. */
   readonly fallIsBetter?: boolean;
+  /** For a measure neither a rise nor a fall makes better or worse (data served): the arrow and sign stay, uncoloured. */
+  readonly neutral?: boolean;
   /** R41: the change rests on a sampled day, or leaves a due day out. */
   readonly estimate?: boolean;
   readonly partial?: boolean;
@@ -24,10 +26,12 @@ export interface ChangeOptions {
 export function changeParts(
   pct: number,
   fallIsBetter = false,
+  neutral = false,
 ): { readonly arrow: string; readonly cls: string; readonly text: string } {
   const whole = Math.round(Math.abs(pct));
   const text = whole === 0 ? "0%" : `${pct > 0 ? "+" : "-"}${whole}%`;
   if (Math.abs(pct) < FLAT_BELOW) return { arrow: "→", cls: "chg-flat", text };
+  if (neutral) return { arrow: pct > 0 ? "↗" : "↘", cls: "chg-flat", text };
   // R263: the colour follows the change's own sign, in every list as in the totals.
   const better = fallIsBetter ? pct < 0 : pct > 0;
   return { arrow: pct > 0 ? "↗" : "↘", cls: better ? "chg-pos" : "chg-neg", text };
@@ -39,7 +43,7 @@ export function changeParts(
  */
 export function renderChange(value: ChangeValue, options: ChangeOptions = {}): SafeHtml {
   if (typeof value === "string") return html`<span class="chg chg-word">${value}</span>`;
-  const { arrow, cls, text } = changeParts(value, options.fallIsBetter);
+  const { arrow, cls, text } = changeParts(value, options.fallIsBetter, options.neutral);
   const partial = options.partial === true;
   const hidePartial = partial && options.figurePartial === true;
   // The estimate stays words and the incomplete mark is the icon; "so far" goes in with the estimate's words.
