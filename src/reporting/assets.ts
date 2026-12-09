@@ -950,23 +950,35 @@ svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height:
 `;
 
 /**
- * R332: whether the back link of the one-page view is a browser back: with the Navigation API (it
- * lists only entries of this origin), when the entry before this one is a page of this site.
- * Without the API the link is followed: the pages send no referrer, so nothing else can tell. It
- * only chooses between the two; it never makes an address.
+ * R332: how many history steps the back link of the one-page view goes back, 0 when it is followed.
+ * With the Navigation API (it lists only entries of this origin) it walks back from this entry past
+ * the entries that are this same one-page view (same path, same page; a theme switch or a range
+ * change adds such entries) and counts the steps to the first other entry, when that is a page of
+ * this site. Without the API the link is followed: the pages send no referrer, so nothing else can
+ * tell. It only chooses between a traversal and the link; it never makes an address.
  */
-export const BACK_RULE = `const goesBack = (nav, origin) => {
-  if (!nav || !nav.currentEntry || typeof nav.entries !== "function") return false;
+export const BACK_RULE = `const backSteps = (nav, origin) => {
+  if (!nav || !nav.currentEntry || typeof nav.entries !== "function") return 0;
   const here = nav.currentEntry.index;
-  if (typeof here !== "number" || here < 1) return false;
-  const before = nav.entries()[here - 1];
-  try {
-    const url = new URL(before && before.url);
-    return url.origin === origin && url.pathname.startsWith("/");
-  } catch (error) {
-    return false;
+  if (typeof here !== "number" || here < 1) return 0;
+  const entries = nav.entries();
+  const read = (entry) => {
+    try {
+      return new URL(entry && entry.url);
+    } catch (error) {
+      return null;
+    }
+  };
+  const now = read(entries[here]);
+  for (let i = here - 1; i >= 0; i--) {
+    const url = read(entries[i]);
+    if (!url || url.origin !== origin || !url.pathname.startsWith("/")) return 0;
+    const same = now && url.pathname === now.pathname && url.searchParams.get("page") === now.searchParams.get("page");
+    if (!same) return here - i;
   }
-};`;
+  return 0;
+};
+const goesBack = (nav, origin) => backSteps(nav, origin) > 0;`;
 
 /**
  * R83, R85, R86, R105: the one script. It computes no figure, and the only request it sends is for a
@@ -1183,14 +1195,15 @@ const setup = () => {
     select.addEventListener("change", () => form.requestSubmit());
   }
 
-  /* R332: the back link returns to the page before when that was a page of this site, as the browser's back does; otherwise, and with a modifier, it is followed. */
+  /* R332: the back link returns to the page the view was opened from, past entries of this same view, when that was a page of this site; otherwise, and with a modifier, it is followed. */
   for (const back of document.querySelectorAll("a.back")) {
     back.addEventListener("click", (event) => {
       if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
       const nav = typeof navigation === "object" ? navigation : null;
-      if (!goesBack(nav, new URL(back.href).origin)) return;
+      const steps = backSteps(nav, new URL(back.href).origin);
+      if (steps < 1) return;
       event.preventDefault();
-      history.back();
+      history.go(-steps);
     });
   }
 
