@@ -518,14 +518,18 @@ const scenarios: Scenario[] = [
           `document.querySelector("a.page-row")?.getAttribute("href") ?? null`,
         );
         if (href === null) return "the pages tab has no link to a page";
-        const charts = [
-          {
-            name: "the main chart",
-            url: `${base}site/${SITE}`,
+        // The selectors and the code that finds them are constants, kept apart from the address read from the page.
+        const FIND = {
+          main: {
             selector: ".plot > svg.measure-chart",
+            code: `document.querySelector(".plot > svg.measure-chart")`,
           },
-          { name: "the path's bars", url: new URL(href, base).href, selector: "svg.day-bars" },
-        ];
+          path: { selector: "svg.day-bars", code: `document.querySelector("svg.day-bars")` },
+        } as const;
+        const charts = [
+          { name: "the main chart", url: `${base}site/${SITE}`, key: "main" },
+          { name: "the path's bars", url: new URL(href, base).href, key: "path" },
+        ] as const;
         for (const kind of ["narrow", "desktop"] as const) {
           await useWindow(page, kind);
           const accent = await page.evaluate<string>(TOKEN("accent"));
@@ -533,10 +537,10 @@ const scenarios: Scenario[] = [
             const size = kind === "narrow" ? "375" : "1280";
             const pointer = kind === "narrow" ? "a tap" : "a click";
             const where = `${chart.name} at ${size}`;
-            const find = `document.querySelector(${JSON.stringify(chart.selector)})`;
+            const { selector, code: find } = FIND[chart.key];
             await page.navigate(chart.url);
             await page.waitFor(find, where);
-            const box = await page.box(chart.selector);
+            const box = await page.box(selector);
             const x = box.x + box.width / 2;
             const y = box.y + box.height / 2;
             if (kind === "narrow") await page.tap(x, y);
