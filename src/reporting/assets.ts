@@ -776,6 +776,10 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .overview-header { box-sizing: content-box; min-height: calc(var(--target-wide) + 2 * var(--sp-4)); padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
   input { width: auto; }
 }
+/* R152: row one of a site header needs about 905 px for the longest seeded name; from 700 to 939 px the range control moves to row two, at the right, so nothing overlaps and row one stays on one line. */
+@media (min-width: 700px) and (max-width: 939px) {
+  .site-header > .range-control { grid-area: 2 / 4 / 3 / 9; align-self: end; margin-top: var(--sp-8); }
+}
 @media (min-width: 1000px) {
   .chart-card .legend { min-height: 24px; }
 }
