@@ -193,6 +193,25 @@ const COLLECT = `((exceptions, rowSelector) => {
       style("row figures", figure, ["fontSize", "fontWeight", "textAlign"]);
     }
   }
+  // The reading line of the Traffic chart and of the one-page chart is one part: the same pieces, swatches and type.
+  for (const readout of document.querySelectorAll(".measure-card .chart-readout, .path-readout")) {
+    style("chart readouts", readout, ["fontSize", "lineHeight", "columnGap", "display"]);
+    const pieces = [...readout.children].map((part) => part.className + (part.querySelector(".r-sw, .swatch") ? " with a swatch" : "")).join(", ");
+    add("chart readouts", "pieces", pieces, readout);
+    for (const el of readout.querySelectorAll(".r-name")) style("readout days", el, ["fontSize", "fontWeight", "color"]);
+    for (const el of readout.querySelectorAll(".r-cur .r-val")) style("readout figures", el, ["fontSize", "fontWeight", "color"]);
+    for (const el of readout.querySelectorAll(".r-prev")) style("readout earlier figures", el, ["fontSize", "fontWeight", "color"]);
+    for (const el of readout.querySelectorAll(".r-cur > .r-sw, .r-cur > .swatch")) style("readout swatches", el, ["display", "width", "height"]);
+    for (const el of readout.querySelectorAll(".r-prev > .r-sw")) {
+      const box = getComputedStyle(el);
+      add("readout earlier figures", "swatch", box.display + " " + box.width + " x " + box.height, el);
+    }
+  }
+  // A count bar is one colour on both charts (the bar read and an unfinished bar aside).
+  const bar = document.querySelector(".bars rect.bar:not(.on, .partial, .estimate)");
+  if (bar) style("chart bars", bar, ["fill"]);
+  const pvBar = document.querySelector(".day-bars .slot:not(.on) .pv-bar");
+  if (pvBar) style("chart bars", pvBar, ["fill"]);
   return { styles: out };
 })(${JSON.stringify(CARD_EXCEPTIONS.map((x) => x.selector))}, ${JSON.stringify(ROW_SELECTOR)})`;
 
@@ -1513,6 +1532,7 @@ const scenarios: Scenario[] = [
         readoutRight: number | null;
         readoutTop: number | null;
         readoutBottom: number | null;
+        prevLines: number;
       };
       const measure = (head: string) => `(() => {
         const head = document.querySelector("${head}");
@@ -1534,6 +1554,7 @@ const scenarios: Scenario[] = [
           target: Math.min(...links.flatMap((a) => { const b = a.getBoundingClientRect(); return [b.width, b.height]; })),
           left: r.left, bottom: r.bottom,
           readoutRight: o && o.right, readoutTop: o && o.top, readoutBottom: o && o.bottom,
+          prevLines: readout && readout.querySelector(".r-prev") ? readout.querySelector(".r-prev").getClientRects().length : 0,
         };
       })()`;
       try {
@@ -1576,6 +1597,10 @@ const scenarios: Scenario[] = [
                 seen.bottom <= seen.readoutTop
               )
                 failures.push(`${here}: the control is not beside the readout`);
+              if (seen.prevLines > 1)
+                failures.push(
+                  `${here}: "vs" and its figure are split over ${seen.prevLines} lines`,
+                );
               // A tap on Line sets the pick and comes back to the same view drawn as a line.
               try {
                 await page.tapOn(`${head} .ctype a[title="Line"]`);

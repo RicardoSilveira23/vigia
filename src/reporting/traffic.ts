@@ -18,6 +18,7 @@ import {
   renderTable,
   SWATCH_BAR,
   SWATCH_NOW,
+  SWATCH_THEN,
   stateItems,
 } from "./chart";
 import { renderChartTypes } from "./chart-type";
@@ -868,8 +869,6 @@ function shownFigure(
   if (m.key !== undefined) return figureOf(m.key, value, estimate, partial);
   return { number: value === null ? NO_DATA : m.text(value), marks: NO_MARKS };
 }
-
-const SWATCH_THEN = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-then" d="M0 2h16"/></svg>`;
 
 /**
  * R160: the reading line as served: the peak, as the bucket's name, its figure with the noun and the
