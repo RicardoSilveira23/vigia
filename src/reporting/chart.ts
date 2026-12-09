@@ -205,6 +205,8 @@ function bar(
   format: Format = formatPoint,
   /** In a run drawn as one outlined box: the bucket keeps its fill and readout, not an edge. */
   thin = false,
+  /** R283: a class of the style sheet that colours this bar; none keeps the accent. */
+  tone: string | null = null,
 ): SafeHtml {
   const label = `${point.label}: ${format(point)}`;
   const edge = thin ? " thin" : "";
@@ -223,7 +225,7 @@ function bar(
   const kind =
     point.value === 0
       ? "bar zero"
-      : `bar${point.estimate ? " estimate" : ""}${point.partial ? " partial" : ""}`;
+      : `bar${point.estimate ? " estimate" : ""}${point.partial ? " partial" : ""}${tone === null ? "" : ` ${tone}`}`;
   return html`<rect class="${kind}" x="${x}" y="${n(BASE - height)}" width="${width}" height="${height}" data-label="${label}" />`;
 }
 
@@ -249,8 +251,8 @@ export function renderChart(input: {
   readonly axisMax?: number;
   /** R283: lines across the plot with no label (a legend names them), each in the style of its class. */
   readonly limits?: readonly { readonly value: number; readonly cls: string }[];
-  /** R283: the colour of the bars, a class of the style sheet; the default is the accent. */
-  readonly tone?: string;
+  /** R283: the colour of each bar, a class of the style sheet; without it every bar takes the accent. */
+  readonly toneOf?: (point: Point) => string;
   /** The plot fills the width of its box, as the stacked chart does. */
   readonly stretch?: boolean;
   /** How the axis writes zero, when it is not a bare 0. */
@@ -290,7 +292,15 @@ export function renderChart(input: {
   const step = PLOT_W / Math.max(points.length, 1);
   const width = n(Math.max(step * 0.8, 0.5));
   const bars = points.map((point, i) =>
-    bar(point, n(LEFT + i * step + (step - width) / 2), width, max, input.format),
+    bar(
+      point,
+      n(LEFT + i * step + (step - width) / 2),
+      width,
+      max,
+      input.format,
+      false,
+      input.toneOf?.(point) ?? null,
+    ),
   );
   const marks = readMarks([
     {
@@ -300,7 +310,7 @@ export function renderChart(input: {
       ),
     },
   ]);
-  const svg = html`<svg role="img"${input.tone === undefined ? null : html` class="${input.tone}"`} ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}"${input.stretch === true ? html` preserveAspectRatio="none"` : null}>
+  const svg = html`<svg role="img" ${PLOT} viewBox="0 0 ${WIDTH} ${HEIGHT}" width="${WIDTH}" height="${HEIGHT}"${input.stretch === true ? html` preserveAspectRatio="none"` : null}>
 <title>${input.title}</title>
 <desc>${input.description}</desc>
 ${GRID}
