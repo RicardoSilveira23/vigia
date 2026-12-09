@@ -227,7 +227,7 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
   (the site's name at 16/600 with a caret and no box: a select in a form whose button hides when
   script runs) and, at the right, the same earlier step, presets and later step (R152), a divider,
   CSV and Share view as buttons (a 16 px `muted` icon, download and link, and the word, as tall as
-  the other controls) and the overview's theme control (R321, R322). From 700 to 939 px row one has no room for the
+  the other controls) and the overview's theme control (R321, R322). From 700 to 1023 px row one has no room for the
   range control, so it sits at the right of row two, level with the tabs (R152, R243). Row two:
   the tabs Traffic, Pages, Health (R151). There is no site title above the tabs; the dates line,
   the range and the one it is set against ("27 Oct to 25 Nov 2026 · against 27 Sep to 26 Oct"),
