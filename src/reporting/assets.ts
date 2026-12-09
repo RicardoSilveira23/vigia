@@ -629,12 +629,12 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 /* The other class would share the redirect colour; it takes the muted one here. */
 .hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
 .hl .hl-chart .legend { min-height: 0; margin: var(--sp-8) 0 0; }
-/* R283: the worst day above a share chart; each chart's bars take the colour of its check's rating (muted when not measured) and its limits are dashed lines in the limit's colour. */
+/* R283: the worst day above a share chart; each bar takes the colour its own day would be rated (all muted when the check is not measured) and its limits are dashed lines in the limit's colour. */
 .hl .hl-worst { margin-bottom: var(--sp-8); color: var(--text); font-size: var(--text-body); line-height: var(--leading-line); }
-.hl .hl-chart svg.tone-good .bar { fill: var(--good); }
-.hl .hl-chart svg.tone-warn .bar { fill: var(--warn); }
-.hl .hl-chart svg.tone-bad .bar { fill: var(--bad); }
-.hl .hl-chart svg.tone-none .bar { fill: var(--muted); }
+.hl .hl-chart .bar.tone-good { fill: var(--good); }
+.hl .hl-chart .bar.tone-warn { fill: var(--warn); }
+.hl .hl-chart .bar.tone-bad { fill: var(--bad); }
+.hl .hl-chart .bar.tone-none { fill: var(--muted); }
 .hl .hl-chart .limit { stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .hl .hl-chart .limit-warn { stroke: var(--warn); }
 .hl .hl-chart .limit-bad { stroke: var(--bad); }
@@ -650,7 +650,11 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 .hl-band { fill: color-mix(in srgb, var(--good) 14%, transparent); }
 .hl-good { fill: none; stroke: var(--good); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .hl-limit { fill: none; stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
-.hl-line { fill: none; stroke: var(--warn); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.hl-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+/* R281: each zone's copy of the line takes that zone's colour. */
+.hl-line.z-good { stroke: var(--good); }
+.hl-line.z-warn { stroke: var(--warn); }
+.hl-line.z-bad { stroke: var(--bad); }
 .hl-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, auto); column-gap: var(--sp-12); }
 .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(88px, auto)); }
 /* R284: the folded sections are one card of details rows; a row is a summary of at least 44 px and its section opens under it. */

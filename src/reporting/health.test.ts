@@ -103,15 +103,9 @@ describe("the served Health tab", () => {
     expect(body).not.toContain('id="errors"');
     expect(body).not.toContain("Answers per day");
     expect(body).not.toContain("bar seg");
-    // The bars take the colour of the check's rating, not of the kind of error: on this seed not found
-    // rates Warning and server errors Good.
-    for (const [title, tone] of [
-      ["Pages not found", "tone-warn"],
-      ["Server errors", "tone-good"],
-    ] as const) {
+    for (const title of ["Pages not found", "Server errors"]) {
       const card = list(body, title);
       expect(card).toContain("share of requests per day");
-      expect(card).toContain(`<svg role="img" class="${tone}"`);
       expect(card).toMatch(
         /Worst day: <strong><time datetime="\d{4}-\d\d-\d\d">[^<]*<\/time><\/strong>, [\d.]+% of [\d,]+ requests/,
       );
@@ -130,6 +124,57 @@ describe("the served Health tab", () => {
     expect([...ticks.matchAll(/<time datetime="[^"]*">([^<]*)<\/time>/g)].map((m) => m[1])).toEqual(
       ["17 Dec", "1 Jan", "15 Jan"],
     );
+  });
+
+  test("R283: each bar takes the colour of its own day against the limits, whatever the check's rating", async () => {
+    seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
+    const body = await health();
+    for (const [title, warn, bad] of [
+      ["Pages not found", 2, 5],
+      ["Server errors", 0.4, 1],
+    ] as const) {
+      const bars = [
+        ...list(body, title).matchAll(
+          /<rect class="bar[^"]*tone-(\w+)"[^>]*data-label="[^"]*: ~?([\d.]+)%"/g,
+        ),
+      ].map((m) => ({ tone: m[1], share: Number(m[2]) }));
+      expect(bars.length).toBeGreaterThan(0);
+      // A share written within a rounding step of a limit could fall either side of it.
+      const clear = bars.filter(
+        (b) => Math.abs(b.share - warn) > 0.01 && Math.abs(b.share - bad) > 0.01,
+      );
+      for (const b of clear)
+        expect(b.tone).toBe(b.share >= bad ? "bad" : b.share >= warn ? "warn" : "good");
+      // On this seed not found rates Warning yet has days above Bad: one colour for all would fail here.
+      if (title === "Pages not found")
+        expect(new Set(clear.map((b) => b.tone))).toEqual(new Set(["warn", "bad"]));
+    }
+  });
+
+  test("R281: a vital's line takes the colour of the zone it runs through", async () => {
+    // Speed sits above its Bad limit; responsiveness and layout shift between Good and Bad.
+    seedFixed({ lcp: 4.8, inp: 420, cls: 0.17 });
+    const body = await health();
+    for (const [id, zone] of [
+      ["speed", "bad"],
+      ["responsiveness", "warn"],
+      ["visualStability", "warn"],
+    ] as const) {
+      const card = check(body, id);
+      expect(card).not.toContain('<path class="hl-line" ');
+      const copy = new RegExp(
+        `<clipPath id="([^"]+)"><rect x="0" y="([-\\d.]+)" width="\\d+" height="([\\d.]+)"/></clipPath><path class="hl-line z-${zone}" clip-path="url\\(#\\1\\)" d="([^"]+)"`,
+      ).exec(card);
+      expect(copy).not.toBeNull();
+      const [, , top, height, d] = copy ?? [];
+      // Every point of the line lies inside the clip of the copy coloured for its zone.
+      const ys = [...(d ?? "").matchAll(/[ML][\d.]+ ([\d.]+)/g)].map((m) => Number(m[1]));
+      expect(ys.length).toBeGreaterThan(0);
+      for (const y of ys) {
+        expect(y).toBeGreaterThan(Number(top));
+        expect(y).toBeLessThan(Number(top) + Number(height));
+      }
+    }
   });
 
   test("R283: the days not yet collected are dotted boxes and a day without requests is a gap", async () => {
@@ -360,7 +405,7 @@ describe("the served Health tab", () => {
       expect(card).toMatch(/data-label="[^"]*5 Jan[^"]*: ~[\d.]+% \(estimate\)/);
       expect(card).toMatch(/<td data-label="Share of requests">~[\d.]+% \(estimate\)<\/td>/);
     }
-    expect(list(body, "Pages not found").match(/<rect class="bar estimate"/g)).toHaveLength(1);
+    expect(list(body, "Pages not found").match(/<rect class="bar estimate[ "]/g)).toHaveLength(1);
   });
 
   test("R41: the worst day line carries ~ when that day is sampled", async () => {

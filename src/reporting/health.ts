@@ -592,6 +592,7 @@ function shareChart(
     tick: formatDayShort(p.key),
   }));
   const label = new Map(points.map((p) => [p.key, p.label]));
+  const dayState = new Map(stored.map((d) => [d.day, rateDay(id, d)]));
   const worst = worstDay(
     stored.map((d) => ({ ...d, key: d.day, label: label.get(d.day) ?? d.day })),
   );
@@ -614,8 +615,9 @@ function shareChart(
       value: l.value,
       cls: l.name === "Bad" ? "limit-bad" : "limit-warn",
     })),
-    // R283: the bars take the colour of the check's own rating, never of the kind of error.
-    tone: `tone-${rating}`,
+    // R283: each bar takes the colour of its own day, rated as the day strip rates it, never of the
+    // kind of error; all are muted when the check is not measured.
+    toneOf: (p) => `tone-${rating === "none" ? "none" : (dayState.get(p.key) ?? "none")}`,
     stretch: true,
     format: shareText,
   });
@@ -796,8 +798,21 @@ function vitalChart(
     LABEL_H,
   );
   const y = (n: number) => n.toFixed(1);
+  // R281: the line takes the colour of the zone it runs through: Good in the band, Bad above the
+  // limit, Warning between. Each zone clips one copy of the line; the outer zones reach past the
+  // plot so that the stroke is not cut at its edges.
+  const path = linePath(points, scale.top);
+  const zones = [
+    { state: "bad", from: -SPARK_H, to: scale.badY },
+    { state: "warn", from: scale.badY, to: scale.goodY },
+    { state: "good", from: scale.goodY, to: 2 * SPARK_H },
+  ].filter((z) => z.to > z.from);
+  const line = zones.map(
+    (z) =>
+      html`<clipPath id="hl-zone-${id}-${z.state}"><rect x="0" y="${y(z.from)}" width="${SPARK_W}" height="${y(z.to - z.from)}"/></clipPath><path class="hl-line z-${z.state}" clip-path="url(#hl-zone-${id}-${z.state})" d="${path}"/>`,
+  );
   return html`<div class="hl-plot">
-<svg class="hl-spark" viewBox="0 0 ${SPARK_W} ${SPARK_H}" preserveAspectRatio="none" aria-hidden="true"><rect class="hl-band" x="0" y="${y(scale.goodY)}" width="${SPARK_W}" height="${y(SPARK_H - scale.goodY)}"/><path class="hl-good" d="M0 ${y(scale.goodY)}H${SPARK_W}"/><path class="hl-limit" d="M0 ${y(scale.badY)}H${SPARK_W}"/><path class="hl-line" d="${linePath(points, scale.top)}"/></svg>
+<svg class="hl-spark" viewBox="0 0 ${SPARK_W} ${SPARK_H}" preserveAspectRatio="none" aria-hidden="true"><rect class="hl-band" x="0" y="${y(scale.goodY)}" width="${SPARK_W}" height="${y(SPARK_H - scale.goodY)}"/><path class="hl-good" d="M0 ${y(scale.goodY)}H${SPARK_W}"/><path class="hl-limit" d="M0 ${y(scale.badY)}H${SPARK_W}"/>${line}</svg>
 <svg class="hl-gutter" viewBox="0 0 ${GUTTER_W} ${SPARK_H}"><text class="hl-lim" x="${GUTTER_W}" y="${y(scale.badLabelY)}" text-anchor="end" dominant-baseline="central">Bad above ${v.badText}</text><text class="hl-lim" x="${GUTTER_W}" y="${y(scale.goodLabelY)}" text-anchor="end" dominant-baseline="central">Good up to ${v.goodText}</text></svg>
 </div>
 `;
