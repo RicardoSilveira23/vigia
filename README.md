@@ -90,7 +90,7 @@ It is read on a phone first and on a desktop second, in light and in dark.
     <td align="center" width="33%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-traffic-dark.png">
-        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: visits and page views with their changes and the chart of visits per day as bars with the days before as a dashed line, and the first pages.">
+        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: visits and page views with their changes and the chart of visits per day as bars, with the Bars / Line control beside its reading and the days before as a dashed line, and the first pages.">
       </picture>
       <br><sub>Traffic</sub>
     </td>
