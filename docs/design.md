@@ -73,9 +73,9 @@ board's values, some of them below 3:1 against the card, as amended by I6.
 | grid     | `#eceef2` | `#1c222a` | chart quarter lines                                 |
 | text     | `#141920` | `#e8ebf0` | text                                                |
 | muted    | `#5b6473` | `#8f98a7` | labels, units, secondary figures, a change under 2% |
-| accent   | `#c26a00` | `#f2b33d` | the mark, the selection, the main series, last bar  |
+| accent   | `#c26a00` | `#f2b33d` | the mark, the selection, the main series, bar read  |
 | soft     | `#f3eee6` | `#2b2417` | share bars, the area under the Line type's line     |
-| bar      | `#cc7d22` | `#a8781f` | the page view bars of a path's days                 |
+| bar      | `#cc7d22` | `#a8781f` | the bars of the Traffic and one-page charts         |
 | pos      | `#157a4c` | `#4cc38a` | a better change                                     |
 | neg      | `#bf2f2a` | `#f26b63` | a worse change                                      |
 | good     | `#157a4c` | `#4cc38a` | state Good, a dot with its word                     |

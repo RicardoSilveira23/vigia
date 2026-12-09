@@ -497,7 +497,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-body { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--card-pad-x) var(--card-pad-y); }
 /* R159: the head keeps the height of Per day / Per hour (36 px links in 3 px of padding) where they are absent, so the chart does not move. */
 .measure-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); min-height: 42px; }
-.measure-card .chart-readout { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-16); min-width: 0; height: auto; margin: 0; overflow: visible; line-height: 1.5; white-space: normal; }
+.measure-card .chart-readout, .path-readout { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-16); min-width: 0; height: auto; margin: 0; overflow: visible; line-height: 1.5; white-space: normal; }
 .r-day, .r-cur, .r-prev { display: inline-flex; align-items: center; gap: var(--sp-6); }
 .r-tag, .r-prev { color: var(--muted); }
 .r-name { color: var(--text); font-weight: var(--weight-strong); }
@@ -549,7 +549,11 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-card .plot > svg.read-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .bars rect.bar { rx: var(--sp-4); }
 .bars.touching rect.bar { rx: 0; }
-.bars rect.bar.on { fill: color-mix(in srgb, var(--accent) 80%, var(--text)); }
+/* The count bars are coloured as on the one-page chart: the bar token, and the bar read lifts to the accent, the selection. */
+.bars rect.bar { fill: var(--bar); }
+.bars rect.bar.estimate, .bars rect.bar.partial { fill: color-mix(in srgb, var(--bar) 50%, transparent); stroke: var(--bar); }
+.bars rect.bar.on { fill: var(--accent); }
+.bars rect.bar.on.estimate, .bars rect.bar.on.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); }
 .peak-box.edge-r .peak-tag span { margin-left: calc(var(--sp-4) + var(--sp-6)); }
 .peak-box.edge-l .peak-tag span { margin: 0 calc(var(--sp-4) + var(--sp-6)) 0 auto; }
 .peak-tag { display: flex; align-items: center; height: 100%; }
@@ -732,17 +736,18 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .m-value, .m-value + .mark-incomplete { font-size: var(--text-figure); }
   .measure-body { gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-14); }
   .measure-head { flex-wrap: nowrap; gap: var(--sp-8); min-height: 18px; }
-  .measure-card .chart-readout { gap: 0 var(--sp-6); font-size: var(--text-meta); }
+  .measure-card .chart-readout, .path-readout { gap: 0 var(--sp-6); font-size: var(--text-meta); }
   .r-sw, .grains:not(.ctype) { display: none; }
   /* R307, R143: on a phone the chart type control stays, beside the readout, at 44 px targets; Per day / Per hour still goes. */
-  .measure-card .chart-readout { flex: 1 1 auto; min-width: 0; }
+  .measure-card .chart-readout, .path-readout { flex: 1 1 auto; min-width: 0; }
   .grains.ctype { flex: none; margin: 0; }
   .grains.ctype a { min-width: var(--target); min-height: var(--target); }
   .m-vs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .measure-card .chart-readout { display: block; }
+  .measure-card .chart-readout, .path-readout { display: block; }
   .r-day, .r-cur, .r-prev { display: inline; }
   .r-cur::before, .r-prev::before { content: "\\00B7"; margin: 0 var(--sp-6); }
-  .r-prev { font-size: var(--text-meta); }
+  /* "vs" never ends a line without its figure. */
+  .r-prev { font-size: var(--text-meta); white-space: nowrap; }
   .measure-card .plot > svg { height: 180px; }
   /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
   section .chart-readout { height: 40px; white-space: normal; }
@@ -838,9 +843,8 @@ h2.page-name { overflow-wrap: anywhere; }
 .big { font-size: var(--text-key); font-weight: var(--weight-strong); }
 .small { font-size: var(--text-axis); }
 .path-card { display: flex; flex-direction: column; gap: var(--sp-10); }
-.path-readout { display: flex; flex-wrap: wrap; gap: 0 var(--sp-16); min-height: 22px; margin: 0; }
-/* The separator ends the clause before it, so a wrapped line never starts with one. */
-.path-readout > span:has(+ span)::after { content: "\\00a0·"; }
+/* The one-page readout is the Traffic chart's: the same parts, swatches and weights (R160, R279). */
+.path-readout { min-height: 22px; }
 .path-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4) var(--sp-8); padding-top: var(--sp-8); }
 .day-plot { position: relative; border-bottom: 1px solid var(--line2); grid-column: 2; grid-row: 1; }
 /* R318: the one-page chart's peak ring and tag lie over the bars in percent of the plot and take no pointer. */
@@ -1149,17 +1153,14 @@ const setup = () => {
     const show = (i) => {
       mark(i);
       slots.forEach((slot, k) => slot.classList.toggle("on", k === i));
-      const day = document.createElement("strong");
-      day.textContent = slots[i].dataset.day;
-      const what = document.createElement("span");
-      what.textContent = slots[i].dataset.text;
-      const parts = [day, " ", what];
-      if (slots[i].dataset.before) {
-        const before = document.createElement("span");
-        before.textContent = slots[i].dataset.before;
-        parts.push(" ", before);
-      }
-      readout.replaceChildren(...parts);
+      /* The served parts (day, figure with its swatch, "vs" with its swatch) are kept and their text set, as on the Traffic chart. */
+      readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
+      const name = readout.querySelector(".r-name");
+      const now = readout.querySelector(".r-cur .r-val");
+      const before = readout.querySelector(".r-prev .r-val");
+      if (name) name.textContent = slots[i].dataset.day;
+      if (now) now.textContent = slots[i].dataset.text;
+      if (before) before.textContent = slots[i].dataset.before ?? "";
       at = i;
     };
     const restore = () => {

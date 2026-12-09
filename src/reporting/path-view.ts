@@ -13,6 +13,7 @@ import {
   peakMark,
   SWATCH_BAR,
   SWATCH_NOW,
+  SWATCH_THEN,
 } from "./chart";
 import { comparisonPath } from "./comparison-line";
 import type { CsvBlock } from "./csv";
@@ -208,10 +209,12 @@ export function beforeLine(
   );
 }
 
-/** The readout's second clause: the preceding range's figure for the bucket shown, or nothing. */
+/** The readout's last part, as on the Traffic chart: the preceding range's figure for the bucket shown, or nothing. */
 function beforeSpan(point: Point | undefined): SafeHtml | null {
   const text = beforeReading(point);
-  return text === null ? null : html` <span>${text}</span>`;
+  return text === null
+    ? null
+    : html`<span class="r-prev">${SWATCH_THEN}<span class="r-val">${text}</span></span>`;
 }
 
 /** The day, or month, a bar stands for, in the form of a reading. */
@@ -510,7 +513,7 @@ ${title}
 </div>
 </div>
 <div class="card path-card" data-bars>
-<div class="pv-head"><p class="path-readout" aria-live="polite"><strong>${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</strong> <span>${shown === undefined ? NO_DATA : readingOf(shown)}</span>${beforeSpan(prior[last])}</p>
+<div class="pv-head"><p class="path-readout" aria-live="polite"><span class="r-day"><span class="r-name">${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</span></span><span class="r-cur">${type === "line" ? SWATCH_NOW : SWATCH_BAR}<span class="r-val">${shown === undefined ? NO_DATA : readingOf(shown)}</span></span>${beforeSpan(prior[last])}</p>
 ${control}</div>
 <div class="path-plot">
 ${axisLabels(top, countAxis)}

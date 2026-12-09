@@ -89,7 +89,13 @@ function figures(view: string) {
     prev: part(first, /<span class="meta small">(vs [\s\S]*?)<\/span><\/span>/),
     share: part(second, /<span class="big">([\s\S]*?)<\/span>/),
     rank: part(second, /<span class="meta small">([\s\S]*?)<\/span>/),
-    reading: textOf(/<p class="path-readout"[^>]*>([\s\S]*?)<\/p>/.exec(view)?.[1] ?? ""),
+    // Each part of the readout is read as a word of its own, as on the Traffic chart.
+    reading: textOf(
+      (/<p class="path-readout"[^>]*>([\s\S]*?)<\/p>/.exec(view)?.[1] ?? "").replace(
+        /<\/span><span/g,
+        "</span> <span",
+      ),
+    ).replace(/\s+/g, " "),
   };
 }
 

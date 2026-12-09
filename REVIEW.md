@@ -25,5 +25,6 @@ here.
 | A chart's value axis                                                    | With seeded data the top grid line sits near the largest value, not far above it.                                                              |
 | Dashboard markup, styles or the client script                           | `bun run touch` passes.                                                                                                                        |
 | `page.evaluate` or `waitFor` in `scripts/`                              | The code string builds in no text read from the page; the page returns it and the runner compares.                                             |
+| The Traffic chart or the one-page chart (readout, bars, colours, controls) | The other chart gets the same change, at 375 and 1280 px; the likeness check of `bun run touch` (R256) compares them. |
 | A new card, table or row trend                                          | It reads like its siblings (R243 to R245): visible title, unit inline, figures 14/600, heads on one line; small counts look small (R242).      |
 | `Dockerfile` or the compose example                                     | Settings come from the environment at run time. Nothing secret is built into the image.                                                        |

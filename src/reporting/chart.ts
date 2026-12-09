@@ -752,6 +752,8 @@ export function peakOf(points: readonly Point[], format: Format = formatPoint): 
 
 /** The key swatch of a series: a square for bars, a short accent line for the Line type (R289). */
 export const SWATCH_BAR = html`<span class="swatch pv-bar"></span>`;
+/** The dashed swatch of the preceding range in a chart readout (R160, R279). */
+export const SWATCH_THEN = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-then" d="M0 2h16"/></svg>`;
 export const SWATCH_NOW = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-now" d="M0 2h16"/></svg>`;
 
 export const NO_RANGE_DATA = "No data in this range";
