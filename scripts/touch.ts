@@ -1333,7 +1333,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R83",
-    what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px, with bars and with the line (R105, R307)",
+    what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px, with bars and with the line (R105, R307); on the one-page chart the tap draws the guide, the marked bar or point and the comparison dot at that bucket (R294)",
     async run(page, base) {
       const failures: string[] = [];
       try {
@@ -1354,6 +1354,57 @@ const scenarios: Scenario[] = [
           failures.push(...readingFailures(samples));
           if (!moved)
             failures.push(`${type}: the readout does not follow taps at three places of the chart`);
+          for (const kind of ["narrow", "desktop"] as const) {
+            await useWindow(page, kind, true);
+            await page.navigate(`${base}site/${SITE}?page=%2F`);
+            await page.waitFor(`document.querySelector("svg.day-bars .hit")`, "the one-page chart");
+            const where = `one page, ${type}, ${kind === "narrow" ? 375 : 1280} px`;
+            const box = await page.box("svg.day-bars");
+            await page.tap(box.x + box.width * 0.5, box.y + box.height / 2);
+            const seen = await page.evaluate<{
+              guide: number | null;
+              point: number | null;
+              dot: number | null;
+              lit: number;
+              slots: number;
+              width: number;
+              hasPoint: boolean;
+              hasDot: boolean;
+            }>(`(() => {
+              const svg = document.querySelector("svg.day-bars");
+              const r = svg.getBoundingClientRect();
+              const slots = [...svg.querySelectorAll(".slot")];
+              const centre = (el) => {
+                if (!el || el.getAttribute("display") === "none") return null;
+                const b = el.getBoundingClientRect();
+                return (b.left + b.right) / 2 - r.left;
+              };
+              const point = svg.querySelector("circle.read.now");
+              const dot = svg.querySelector("circle.read.then");
+              return {
+                guide: centre(svg.querySelector("line.guide")),
+                point: centre(point),
+                dot: centre(dot),
+                lit: slots.findIndex((s) => s.classList.contains("on")),
+                slots: slots.length,
+                width: r.width,
+                hasPoint: point !== null,
+                hasDot: dot !== null,
+              };
+            })()`);
+            const at = seen.lit < 0 ? -1 : ((seen.lit + 0.5) / seen.slots) * seen.width;
+            const near = (x: number | null) => x !== null && Math.abs(x - at) <= 2;
+            if (seen.lit < 0) failures.push(`${where}: no bucket is marked after the tap`);
+            if (!near(seen.guide)) failures.push(`${where}: no guide line at the bucket tapped`);
+            if ((type === "line") !== seen.hasPoint)
+              failures.push(
+                `${where}: the line point mark is ${seen.hasPoint ? "drawn with bars" : "missing"}`,
+              );
+            if (seen.hasPoint && !near(seen.point))
+              failures.push(`${where}: the point is not marked at the bucket tapped`);
+            if (!seen.hasDot || !near(seen.dot))
+              failures.push(`${where}: no dot on the comparison line at the bucket tapped`);
+          }
         }
       } finally {
         await useWindow(page, "phone");

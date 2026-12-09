@@ -519,7 +519,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .measure-chart path.now { stroke: var(--accent); stroke-width: 2.5; }
 .measure-card.per-hour .measure-chart path.now { stroke-width: 1.5; }
 .measure-chart path.now.partial { stroke-dasharray: 2 4; }
-.measure-card .guide { stroke-dasharray: none; stroke-opacity: 0.3; }
+.measure-card .guide, .day-bars .guide { stroke-dasharray: none; stroke-opacity: 0.3; }
 .measure-card .x-axis span { font-size: var(--text-axis); }
 /* R271: the peak ring and its multiple sit over the plot and take no pointer; the line under the chart is the reading. */
 .measure-card .plot > svg.peak-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
@@ -1064,7 +1064,32 @@ const setup = () => {
     const served = Array.from(readout.childNodes).map((node) => node.cloneNode(true));
     const servedAt = slots.findIndex((slot) => slot.classList.contains("on"));
     let at = servedAt;
+    /* R294: the guide line and the dots the server drew, moved to the bucket read as on the main charts. */
+    const guide = svg.querySelector(".guide");
+    const dots = Array.from(svg.querySelectorAll(".read")).map((mark) => ({ mark, ys: mark.dataset.y.split(" ") }));
+    const mark = (i) => {
+      const x = ((i + 0.5) * 100) / slots.length + "%";
+      if (guide) {
+        guide.setAttribute("x1", x);
+        guide.setAttribute("x2", x);
+        guide.setAttribute("display", "inline");
+      }
+      for (const { mark: dot, ys } of dots) {
+        if (ys[i] === undefined || ys[i] === "-") {
+          dot.setAttribute("display", "none");
+          continue;
+        }
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", ys[i] + "%");
+        dot.setAttribute("display", "inline");
+      }
+    };
+    const unmark = () => {
+      if (guide) guide.setAttribute("display", "none");
+      for (const { mark: dot } of dots) dot.setAttribute("display", "none");
+    };
     const show = (i) => {
+      mark(i);
       slots.forEach((slot, k) => slot.classList.toggle("on", k === i));
       const day = document.createElement("strong");
       day.textContent = slots[i].dataset.day;
@@ -1080,12 +1105,12 @@ const setup = () => {
       at = i;
     };
     const restore = () => {
+      unmark();
       slots.forEach((slot, k) => slot.classList.toggle("on", k === servedAt));
       readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
       at = servedAt;
     };
-    slots.forEach((slot, i) => slot.addEventListener("pointerenter", () => show(i)));
-    /* R237: a finger sliding across the bars follows them, as on the main charts. */
+    /* R237: a finger sliding across the bars follows them, as on the main charts; a mouse moving over them too. */
     const follow = (event) => {
       const hits = Array.from(svg.querySelectorAll(".hit"));
       const i = hits.findIndex((hit) => {
