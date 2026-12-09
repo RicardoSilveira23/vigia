@@ -215,8 +215,8 @@ up to 9,999,999 no figure, tab, measure or row wraps inside a number or overlaps
 
 ### Header and footer
 
-- Overview header: the mark, "All sites", then at the right the earlier step, the five presets
-  (24h, 7d, 30d, 90d, 12m) as a segmented control and the later step, then the theme control, an
+- Overview header: the mark, "All sites", then at the right the earlier step, the six presets
+  (24h, 7d, 30d, 90d, 12m, All) as a segmented control and the later step, then the theme control, an
   icon button. Below 700 px: the mark, the theme control and one button naming the range, on the
   right, with no steps. The overview keeps its theme control in the header, as does the status page.
 - Site header, two rows. Row one: the mark (a link to the overview), a slash, the site switcher
