@@ -831,6 +831,10 @@ h2.page-name { overflow-wrap: anywhere; }
 svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
 .day-bars .pv-bar { fill: var(--bar); stroke: var(--card); stroke-width: 4px; }
 .day-bars .slot.on .pv-bar { fill: var(--accent); }
+.day-bars .pv-line { pointer-events: none; }
+.day-bars .pv-line .area { fill: var(--soft); stroke: none; }
+.day-bars .pv-line .ln { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.day-bars .pv-line .ln.partial { stroke-dasharray: 2 4; }
 .day-bars .pv-box { fill: var(--line2); stroke: var(--card); stroke-width: 4px; }
 .day-bars .pv-box-in { fill: color-mix(in srgb, var(--line2) 25%, var(--card)); stroke: var(--card); stroke-width: 6px; }
 .day-bars .hit { fill: none; pointer-events: all; }

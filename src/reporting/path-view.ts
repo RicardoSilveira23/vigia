@@ -5,11 +5,12 @@ import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
-import { axisLabels, countAxis } from "./chart";
+import { axisLabels, type ChartType, countAxis } from "./chart";
 import { comparisonPath } from "./comparison-line";
 import type { CsvBlock } from "./csv";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
+import { linePaths } from "./line-drawing";
 import { readListing } from "./pages-list";
 import { pathChangeValue } from "./path-changes";
 import type { ResolvedRange, Span } from "./range";
@@ -226,6 +227,7 @@ function renderBars(
   path: string,
   last: number,
   top: number,
+  type: ChartType,
 ): SafeHtml {
   const n = Math.max(1, points.length);
   const largest = top;
@@ -243,6 +245,23 @@ function renderBars(
     beforePath.line === "" && beforePath.dots === ""
       ? null
       : html`<svg class="pv-before" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true">${beforePath.line === "" ? null : html`<path d="${beforePath.line}"/>`}${beforePath.dots === "" ? null : html`<path class="then dot" d="${beforePath.dots}"/>`}</svg>`;
+  // R290: with line, the range is the accent line over its soft area (the function of the Traffic chart).
+  const drawn =
+    type === "line"
+      ? linePaths(
+          points.map((p) => (p.pending ? { ...p, value: null } : p)),
+          -1,
+          (i) => Number((((i + 0.5) * 100) / n).toFixed(3)),
+          (v) => Number((BARS_HEIGHT - (v / largest) * BARS_HEIGHT).toFixed(3)),
+          BARS_HEIGHT,
+        )
+      : null;
+  const stroke = (cls: string, d: string) =>
+    d === "" ? null : html`<path class="${cls}" d="${d}"/>`;
+  const lineSvg =
+    drawn === null
+      ? null
+      : html`<svg class="pv-line" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true">${stroke("area", drawn.area)}${stroke("ln", drawn.solid)}${stroke("ln partial", drawn.dashed)}</svg>`;
   const slot = (p: Point, i: number): SafeHtml => {
     const x = `${Number((i * pitch).toFixed(4))}%`;
     const width = `${Number(pitch.toFixed(4))}%`;
@@ -252,7 +271,7 @@ function renderBars(
       ? html`<svg class="pv-wait" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 2)}"><rect/></svg>`
       : p.unlisted === true
         ? html`<rect class="pv-box" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 10)}" rx="6"/><rect class="pv-box-in" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 10)}" rx="7"/>`
-        : p.value === null
+        : p.value === null || drawn !== null
           ? null
           : html`<rect class="pv-bar" x="${x}" y="${String(Number((BARS_HEIGHT - Math.max(1, (p.value / largest) * BARS_HEIGHT) - 2).toFixed(2)))}" width="${width}" height="${String(Number((Math.max(1, (p.value / largest) * BARS_HEIGHT) + 10).toFixed(2)))}" rx="6"/>`;
     return html`<g class="slot${current}" data-day="${dayOf(p)}" data-text="${readingOf(p)}"${before === null ? null : html` data-before="${before}"`}>${shape}<rect class="hit" x="${x}" y="0" width="${width}" height="${String(BARS_HEIGHT)}"/></g>
@@ -260,7 +279,7 @@ function renderBars(
   };
   return html`<svg class="day-bars" role="img" aria-label="Page views per ${points.length > 0 && points[0]?.key.length === 7 ? "month" : "day"} for ${path}" width="100%" height="${String(BARS_HEIGHT)}">
 ${[25, 50, 75].map((at) => html`<line class="pv-grid" x1="0" x2="100%" y1="${String(at)}%" y2="${String(at)}%"/>`)}
-${points.map(slot)}${line}</svg>`;
+${points.map(slot)}${lineSvg}${line}</svg>`;
 }
 
 interface PathRead {
@@ -359,6 +378,7 @@ export function renderPathView(
   range: ResolvedRange,
   now: Date,
   backHref: string,
+  type: ChartType = "bars",
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const read = readPath(store, site, path, range, now);
   const { window, current, before, edge, browser, listing } = read;
@@ -451,7 +471,7 @@ ${title}
 <div class="path-plot">
 ${axisLabels(top, countAxis)}
 <div class="day-plot">
-${renderBars(points, prior, resolution, path, last, top)}</div>
+${renderBars(points, prior, resolution, path, last, top, type)}</div>
 <ul class="visually-hidden">
 ${points.map(
   (p) => html`<li>${timeAs(p.key, dayOf(p))}: ${readingOf(p)}</li>

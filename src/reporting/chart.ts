@@ -4,6 +4,7 @@ import { comparisonPath } from "./comparison-line";
 import { formatDayShort, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
+import { linePaths } from "./line-drawing";
 import { AXIS_STEPS, scaleTop } from "./scale";
 import {
   changeValue,
@@ -518,56 +519,6 @@ export function soFarText(text: string): string {
     : `${text} (${plain("soFar")})`;
 }
 
-interface Strokes {
-  readonly solid: string;
-  readonly dashed: string;
-  readonly area: string;
-}
-
-/**
- * The paths through the values: a run of buckets with data is one stroke, a missing bucket ends
- * it, a run of one is a dot. The segment into a bucket in `dashedInto` is a separate dashed stroke.
- */
-function strokes(
-  values: readonly (number | null)[],
-  dashedInto: readonly boolean[],
-  x: (i: number) => number,
-  y: (value: number) => number,
-  base = BASE,
-): Strokes {
-  let solid = "";
-  let dashed = "";
-  let area = "";
-  const at = (i: number) => `${x(i)} ${y(values[i] ?? 0)}`;
-  let i = 0;
-  while (i < values.length) {
-    if (values[i] == null) {
-      i++;
-      continue;
-    }
-    const start = i;
-    while (i + 1 < values.length && values[i + 1] != null) i++;
-    const end = i++;
-    if (end === start) {
-      solid += `M${at(start)}h.01 `;
-      continue;
-    }
-    let pen = -1;
-    let outline = `M${x(start)} ${base}L${at(start)}`;
-    for (let k = start + 1; k <= end; k++) {
-      outline += `L${at(k)}`;
-      if (dashedInto[k]) {
-        dashed += `M${at(k - 1)}L${at(k)} `;
-        continue;
-      }
-      solid += `${pen === k - 1 ? "" : `M${at(k - 1)}`}L${at(k)} `;
-      pen = k;
-    }
-    area += `${outline}L${x(end)} ${base}Z `;
-  }
-  return { solid: solid.trim(), dashed: dashed.trim(), area: area.trim() };
-}
-
 /**
  * R66, R39, R40, R41, R104: one `<svg>` of a measure as a solid line with a soft area under it, over
  * the preceding range as a dashed line, on one scale. A missing bucket breaks the line and keeps
@@ -641,12 +592,7 @@ export function renderLineChart(input: {
       }
     }
   }
-  const now = strokes(
-    current.map((p, i) => (isOpen(i) ? null : p.value)),
-    current.map((p, i) => p.partial && !isOpen(i)),
-    x,
-    y,
-  );
+  const now = linePaths(current, openAt, x, y, BASE);
   const then = comparisonPath(
     previous.map((p) => p.value),
     x,
@@ -705,10 +651,6 @@ export function renderMeasureChart(input: {
   const { current } = input;
   const bars = input.type !== "line";
   const lead = missingLead(current);
-  const isOpen = (i: number) => {
-    const point = current[i];
-    return i === input.open && point !== undefined && !point.pending && point.value !== null;
-  };
   const previous = (input.previous ?? []).slice(0, current.length);
   const top = scaleTop(
     [...current, ...previous].map((p) => p.value),
@@ -751,13 +693,7 @@ export function renderMeasureChart(input: {
       );
     }
   }
-  const now = strokes(
-    current.map((p, i) => (isOpen(i) ? null : p.value)),
-    current.map((p, i) => p.partial && !isOpen(i)),
-    x,
-    y,
-    M_H,
-  );
+  const now = linePaths(current, input.open, x, y, M_H);
   const then = comparisonPath(
     previous.map((p) => p.value),
     x,
