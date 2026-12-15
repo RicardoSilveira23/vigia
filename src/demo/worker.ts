@@ -16,6 +16,22 @@ export interface Env {
 
 const ALLOW = { Allow: "GET, HEAD" };
 
+/** The host of Cloudflare Web Analytics' beacon, which Cloudflare adds to each page of the demo as it serves it. */
+export const BEACON_ORIGIN = "https://static.cloudflareinsights.com";
+
+/**
+ * R53 on the demo: the server's policy, with the beacon's script allowed so it loads without a
+ * console error. It reports to the demo's own /cdn-cgi/rum, which default-src 'self' already allows.
+ * Only the demo carries it; the server never loads anything from another host.
+ */
+export const DEMO_CSP = `${SECURITY_HEADERS["Content-Security-Policy"]}; script-src 'self' ${BEACON_ORIGIN}`;
+
+/** The server's security headers with the demo's policy. */
+export const DEMO_HEADERS: Readonly<Record<string, string>> = {
+  ...SECURITY_HEADERS,
+  "Content-Security-Policy": DEMO_CSP,
+};
+
 /** Not on the stored pages' header list (R187): the answer of `/theme`, as the server writes it. */
 const THEME_BODY = "Found";
 const PLAIN_TEXT = "text/plain; charset=utf-8";
@@ -51,14 +67,14 @@ function loadManifest(env: Env, origin: string): Promise<Manifest> {
   return loading;
 }
 
-/** R53: every answer carries the server's security headers, `Cache-Control: no-store` among them. */
+/** R53: every answer carries the server's security headers (the demo's policy), `Cache-Control: no-store` among them. */
 const empty = (status: number, extra: Record<string, string> = {}): Response =>
-  new Response(null, { status, headers: { ...SECURITY_HEADERS, ...extra } });
+  new Response(null, { status, headers: { ...DEMO_HEADERS, ...extra } });
 
 /** R193: `/theme?to=dark&back=/path` as the server answers it: the cookie, then a 302 to a path on this origin. */
 function themeAnswer(url: URL, head: boolean): Response {
   const to = url.searchParams.get("to");
-  const headers = new Headers(SECURITY_HEADERS);
+  const headers = new Headers(DEMO_HEADERS);
   headers.set("Content-Type", PLAIN_TEXT);
   headers.set("Content-Length", String(THEME_BODY.length));
   headers.set("Location", safeBack(url.searchParams.get("back")));
@@ -69,7 +85,7 @@ function themeAnswer(url: URL, head: boolean): Response {
 /** R312: `/chart?to=line&back=/path` as the server answers it: the cookie, then a 302 to a path on this origin. */
 function chartAnswer(url: URL, head: boolean): Response {
   const to = url.searchParams.get("to");
-  const headers = new Headers(SECURITY_HEADERS);
+  const headers = new Headers(DEMO_HEADERS);
   headers.set("Content-Type", PLAIN_TEXT);
   headers.set("Content-Length", String(THEME_BODY.length));
   headers.set("Location", safeBack(url.searchParams.get("back")));
@@ -79,7 +95,7 @@ function chartAnswer(url: URL, head: boolean): Response {
 
 /** R229: `/robots.txt` is answered here, not replayed from the snapshot. */
 function robotsAnswer(head: boolean): Response {
-  const headers = new Headers(SECURITY_HEADERS);
+  const headers = new Headers(DEMO_HEADERS);
   headers.set("Content-Type", PLAIN_TEXT);
   headers.set("Content-Length", String(ROBOTS_BODY.length));
   return new Response(head ? null : ROBOTS_BODY, { status: 200, headers });
@@ -107,9 +123,11 @@ async function replay(env: Env, request: Request, url: URL, head: boolean): Prom
   const status = found === undefined ? 404 : entry.status;
   const body = await readAsset(env, url.origin, fileOf(entry, request.headers.get("cookie")));
   // R191: the headers are the recorded ones over the server's constant ones (R53), so a themed page
-  // is never cached; nothing of the asset's own answer is passed on.
-  const headers = new Headers(SECURITY_HEADERS);
+  // is never cached, with the demo's policy in place of the recorded one; nothing of the asset's own
+  // answer is passed on.
+  const headers = new Headers(DEMO_HEADERS);
   for (const [name, value] of Object.entries(entry.headers)) headers.set(name, value);
+  headers.set("Content-Security-Policy", DEMO_CSP);
   // As the server does, a HEAD answer names the length of the body it leaves out.
   headers.set("Content-Length", String(body.byteLength));
   return new Response(head ? null : body, { status, headers });

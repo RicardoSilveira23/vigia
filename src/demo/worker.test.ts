@@ -6,7 +6,7 @@ import { startPreview } from "../preview";
 import { SECURITY_HEADERS } from "../reporting/security-headers";
 import { NOT_FOUND_KEY } from "./key";
 import type { Manifest } from "./manifest";
-import worker, { type Env } from "./worker";
+import worker, { BEACON_ORIGIN, DEMO_CSP, DEMO_HEADERS, type Env } from "./worker";
 
 const HTML = "text/html; charset=utf-8";
 const RECORDED = {
@@ -86,15 +86,29 @@ const get = (path: string, init: RequestInit = {}) => new Request(`${ORIGIN}${pa
 const cookie = (theme: string) => ({ headers: { cookie: `vigia-theme=${theme}` } });
 
 describe("the edge function", () => {
+  test("R53: the demo's policy is the server's with only Cloudflare's beacon script added", () => {
+    expect(DEMO_CSP).toBe(
+      `${SECURITY_HEADERS["Content-Security-Policy"]}; script-src 'self' ${BEACON_ORIGIN}`,
+    );
+    expect(BEACON_ORIGIN).toBe("https://static.cloudflareinsights.com");
+    // The beacon reports to the demo's own /cdn-cgi/rum, which default-src 'self' allows: no other connect-src.
+    expect(DEMO_CSP).not.toContain("connect-src");
+    expect({ ...DEMO_HEADERS, "Content-Security-Policy": "" }).toEqual({
+      ...SECURITY_HEADERS,
+      "Content-Security-Policy": "",
+    });
+    // The server itself keeps the strict policy.
+    expect(SECURITY_HEADERS["Content-Security-Policy"]).not.toContain("cloudflareinsights");
+  });
+
   test("R191: a key in the manifest gets the stored body, status and recorded headers", async () => {
     const { env } = binding(snapshot());
     const response = await worker.fetch(get("/site/a.example.com?tab=pages&range=7d"), env);
     expect(response.status).toBe(200);
     expect(await response.text()).toBe(page("", "Pages"));
     expect(response.headers.get("content-type")).toBe(HTML);
-    expect(response.headers.get("content-security-policy")).toBe(
-      RECORDED["Content-Security-Policy"],
-    );
+    // The demo's policy replaces the recorded one.
+    expect(response.headers.get("content-security-policy")).toBe(DEMO_CSP);
     expect(response.headers.get("x-asset")).toBeNull();
     expect(response.headers.get("etag")).toBeNull();
   });
@@ -322,7 +336,10 @@ describe("the edge function against the preview", () => {
             delete all.date;
             return all;
           };
-          expect(headers(edge)).toEqual(headers(live));
+          expect(headers(edge)).toEqual({
+            ...headers(live),
+            "content-security-policy": DEMO_CSP,
+          });
           expect(edge.headers.get("set-cookie")).toBe(live.headers.get("set-cookie"));
         }
       }
@@ -337,7 +354,7 @@ describe("the edge function against the preview", () => {
     expect(await response.text()).toBe(body);
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(response.headers.get("content-length")).toBe(String(body.length));
-    for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+    for (const [name, value] of Object.entries(DEMO_HEADERS)) {
       expect(response.headers.get(name)).toBe(value);
     }
     expect(seen).toEqual([]);
@@ -425,9 +442,9 @@ describe("the edge function against the preview", () => {
         const edge = await worker.fetch(get(path), env);
         expect(edge.status).toBe(expected.status);
         expect(await edge.text()).toBe(await expected.text());
+        expect(edge.headers.get("content-security-policy")).toBe(DEMO_CSP);
         for (const name of [
           "content-type",
-          "content-security-policy",
           "referrer-policy",
           "x-content-type-options",
           "cache-control",
