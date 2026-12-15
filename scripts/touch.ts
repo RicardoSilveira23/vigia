@@ -605,6 +605,76 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    id: "R237",
+    what: "the first Tab shows the skip link, and Enter on it moves the focus to the main content",
+    async run(page, base) {
+      await page.navigate(`${base}site/${SITE}?tab=health`);
+      await page.waitFor(`document.querySelector("a.skip")`, "the skip link");
+      const hidden = await page.evaluate<number>(
+        `document.querySelector("a.skip").getBoundingClientRect().bottom`,
+      );
+      if (hidden > 0) return `the skip link shows before it has focus (bottom at ${hidden} px)`;
+      await page.press("Tab", 9);
+      const seen = await page.evaluate<{ skip: boolean; top: number; ring: string }>(`(() => {
+        const el = document.activeElement;
+        const box = el.getBoundingClientRect();
+        return { skip: el.matches("a.skip"), top: box.top, ring: getComputedStyle(el).outlineStyle };
+      })()`);
+      if (!seen.skip) return "the first Tab does not land on the skip link";
+      if (seen.top < 0) return `the focused skip link is above the page (top at ${seen.top} px)`;
+      if (seen.ring === "none") return "the focused skip link shows no ring";
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(
+        `document.activeElement === document.querySelector("main")`,
+        "the focus on main",
+      );
+      return null;
+    },
+  },
+  {
+    id: "R237",
+    what: "a pointer moving within the bucket already read leaves the live readout as it is",
+    async run(page, base) {
+      const failures: string[] = [];
+      // The same point twice is a move within one bucket; a point far off is another bucket.
+      // The readout is the one of the chart's own card.
+      const writes = (svg: string, card: string, readout: string) => `(() => {
+        const svg = document.querySelector(${JSON.stringify(svg)});
+        const readout = svg.closest(${JSON.stringify(card)}).querySelector(${JSON.stringify(readout)});
+        const box = svg.getBoundingClientRect();
+        const y = box.top + box.height / 2;
+        const move = (x) => svg.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, clientX: x, clientY: y, pointerType: "mouse" }));
+        const watch = new MutationObserver(() => {});
+        move(box.left + box.width * 0.45);
+        watch.observe(readout, { subtree: true, childList: true, characterData: true, attributes: true });
+        move(box.left + box.width * 0.45);
+        const same = watch.takeRecords().length;
+        move(box.left + box.width * 0.95);
+        const other = watch.takeRecords().length;
+        watch.disconnect();
+        return { same, other };
+      })()`;
+      await page.navigate(`${base}site/${SITE}`);
+      await page.waitFor(`document.querySelector("svg[data-plot-left]")`, "the main chart");
+      const main = await page.evaluate<{ same: number; other: number }>(
+        writes("svg[data-plot-left]", ".chart-card", ".chart-readout"),
+      );
+      if (main.same > 0)
+        failures.push(`main chart: ${main.same} changes to the readout within one bucket`);
+      if (main.other === 0) failures.push("main chart: another bucket did not change the readout");
+      await page.navigate(`${base}site/${SITE}?page=%2F`);
+      await page.waitFor(`document.querySelector("svg.day-bars .hit")`, "the one-page chart");
+      const bars = await page.evaluate<{ same: number; other: number }>(
+        writes("svg.day-bars", "[data-bars]", ".path-readout"),
+      );
+      if (bars.same > 0)
+        failures.push(`one-page chart: ${bars.same} changes to the readout within one bucket`);
+      if (bars.other === 0)
+        failures.push("one-page chart: another bucket did not change the readout");
+      return failureText(failures);
+    },
+  },
+  {
     id: "R239",
     what: "a tap on a link that survives the page swap leaves no focus ring and no focus on the link",
     async run(page, base) {
@@ -1169,6 +1239,9 @@ const scenarios: Scenario[] = [
           cards: document.getAnimations().filter((a) => a.effect?.target?.matches(".card")).length,
         })`);
         if (!seen.kept) failures.push("a tap on a tab reloaded the page");
+        // WCAG 2.4.2: the swapped page carries its own title.
+        const title = await page.evaluate<string>(`document.title`);
+        if (!title.startsWith("Pages · ")) failures.push(`the swapped page is titled "${title}"`);
         if (seen.cards > 0) failures.push(`${seen.cards} entrances replay on the swapped page`);
         await page.evaluate(`history.back()`);
         await page.waitFor(`!location.search.includes("tab=pages")`, "going back");

@@ -321,7 +321,7 @@ function skeleton(body: string): { frame: string; bar: string; header: string } 
   const plain = (s: string) => s.replace(/ href="[^"]*"/g, "").replace(/ aria-current="page"/g, "");
   return {
     // The Health tab's visible heading stands in for the hidden site name, so the frame is read without it.
-    frame: plain(/<main>[\s\S]*?<p class="dates"/.exec(body)?.[0] ?? "").replace(
+    frame: plain(/<main[^>]*>[\s\S]*?<p class="dates"/.exec(body)?.[0] ?? "").replace(
       /<h1 class="visually-hidden">[^<]*<\/h1>\n/,
       "",
     ),
@@ -380,7 +380,9 @@ test("R152, R321 to R326: the header holds mark, switcher, presets, steps, tabs,
     '<a class="btn tool share" href="/site/example.com?range=7d&amp;tab=pages" data-share><svg',
   );
   // The title is not above the tabs: the dates line opens the page.
-  expect(body).toMatch(/<main>\n<h1 class="visually-hidden">example.com<\/h1>\n<p class="dates">/);
+  expect(body).toMatch(
+    /<main id="main" tabindex="-1">\n<h1 class="visually-hidden">example.com<\/h1>\n<p class="dates">/,
+  );
   // The switcher lists every configured site and marks the current one; a button serves pages without script.
   const switcher = /<form class="switcher"[\s\S]*?<\/form>/.exec(header)?.[0] ?? "";
   expect(switcher).toContain('action="/site/example.com"');
@@ -463,4 +465,26 @@ test("R151: tab=visitors — a visitors link redirects to traffic with its param
   expect(handler(request("/?tab=visitors&range=7d")).headers.get("location")).toBe(
     "/?tab=traffic&range=7d",
   );
+});
+
+test("R151: each tab has a title of its own, naming the tab and the site (WCAG 2.4.2)", async () => {
+  seedAll();
+  const title = (page: string) => /<title>([^<]*)<\/title>/.exec(page)?.[1] ?? "";
+  expect(title(await get(A))).toBe(`Traffic · ${A} - Vigia`);
+  expect(title(await get(A, "?tab=pages"))).toBe(`Pages · ${A} - Vigia`);
+  expect(title(await get(A, "?tab=health"))).toBe(`Health · ${A} - Vigia`);
+});
+
+test("R237: the first stop of the keyboard on every page skips to the main content (WCAG 2.4.1)", async () => {
+  seedAll();
+  for (const page of [
+    await get(A),
+    await get(A, "?tab=health"),
+    await (await fx.handler({ sites: [A] })(request("/"))).text(),
+  ]) {
+    const body = page.slice(page.indexOf("<body>"));
+    const first = /<(?:a|button|input|select|summary|textarea)\b[^>]*>[^<]*/.exec(body)?.[0] ?? "";
+    expect(first).toBe('<a class="skip" href="#main">Skip to content');
+    expect(body).toContain('<main id="main" tabindex="-1">');
+  }
 });

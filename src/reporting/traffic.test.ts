@@ -370,6 +370,8 @@ describe("overview figures", () => {
       }
     }
     expect(count(zone, /<svg/g)).toBe(3);
+    // R105: the whole-zone charts are the ones that still show a reading beside the bucket read.
+    expect(count(zone, /<p class="reading" aria-hidden="true" hidden><\/p>/g)).toBe(3);
     // The per-site days are never filled from the zone series.
     expect(zone).not.toContain("example.com");
   });
@@ -689,7 +691,7 @@ describe("references and escaping", () => {
       expect(body).not.toMatch(/<script(?![^>]*\ssrc="\/assets\/vigia\.js")[^>]*>/i);
       expect(body).not.toMatch(/<script[^>]*>[^<]/i);
       for (const link of body.matchAll(/(?:href|src|action)="([^"]*)"/g)) {
-        expect(link[1]).toMatch(/^\/(?!\/)/);
+        expect(link[1]).toMatch(/^(?:\/(?!\/)|#main$)/);
       }
     }
   });
@@ -1249,7 +1251,7 @@ describe("traffic tab chart", () => {
     // The phone shows start and end only: the middle label is hidden by the style sheet.
     const css = (await get("/assets/vigia.css")).body;
     expect(css).toMatch(
-      /@media \(width < 700px\) \{[^@]*\.measure-card \.x-axis > span:nth-child\(2\) \{ display: none; \}/,
+      /@media \(max-width: 699px\) \{[^@]*\.measure-card \.x-axis > span:nth-child\(2\) \{ display: none; \}/,
     );
   });
 

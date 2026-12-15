@@ -78,13 +78,14 @@ ${
     : null
 }</head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
 ${
   options.header ??
   html`<header class="overview-header">
 ${BRAND}
 ${themeButton(options.back ?? "/", false)}</header>`
 }
-<main>
+<main id="main" tabindex="-1">
 ${main}
 </main>
 <footer>

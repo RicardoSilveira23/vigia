@@ -168,7 +168,7 @@ describe("status page", () => {
     fx.run({ dataset: "never_run", outcome: "failed", reason: "x" });
     const handler = fx.handler({ sites: [], datasets: [...names, "never_run"] });
     const body = await handler(request("/status")).text();
-    const main = /<main>([\s\S]*)<\/main>/.exec(body)?.[1] ?? "";
+    const main = /<main[^>]*>([\s\S]*)<\/main>/.exec(body)?.[1] ?? "";
     for (const name of names) expect(main).not.toContain(name);
     expect(main).not.toContain("never_run");
     for (const word of [
@@ -524,7 +524,7 @@ describe("status page", () => {
     const body = await page.text();
     expect(page.status).toBe(200);
     expect(body).toContain(`<h1 class="visually-hidden">${shown}</h1>`);
-    expect(body).toContain(`<title>${shown} - Vigia</title>`);
+    expect(body).toContain(`<title>Traffic · ${shown} - Vigia</title>`);
     expect(scriptElements(body)).toBe(0);
     expect(await elementCount(body, "head > title")).toBe(1);
   });
@@ -840,7 +840,8 @@ describe("pages", () => {
     }
     const overview = (await get("/")).body;
     for (const link of overview.matchAll(/(?:href|src)="([^"]*)"/g)) {
-      expect(link[1]).toMatch(/^\/(?!\/)/);
+      // The skip link is the one link within the page.
+      expect(link[1]).toMatch(/^(?:\/(?!\/)|#main$)/);
     }
     expect(await elementCount(overview, "img, iframe")).toBe(0);
   });
