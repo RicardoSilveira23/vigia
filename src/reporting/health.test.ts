@@ -238,9 +238,13 @@ describe("the served Health tab", () => {
       values: [{ value: "/boom", perDay: 2 }],
     });
     const body = await health();
-    const rows = rowTexts(list(body, "Pages not found")).slice(1);
+    const rows = rowTexts(list(body, "Pages not found"));
     expect(rows.map((r) => r.split(" ")[0])).toEqual(["/n0", "/n1", "/n2", "/n3", "/n4"]);
-    expect(rowTexts(list(body, "Server errors")).slice(1)[0]).toStartWith("/boom ");
+    expect(rowTexts(list(body, "Server errors"))[0]).toStartWith("/boom Requests: ");
+    // WCAG 1.3.1: each figure is read with its column name, so the visual head row is hidden from readers.
+    expect(list(body, "Pages not found")).toContain(
+      '<li class="hl-row hl-cap col-head" aria-hidden="true">',
+    );
   });
 
   test("R35: nothing stored reads as no data in every list", async () => {
@@ -403,8 +407,8 @@ describe("the served Health tab", () => {
       sampled: true,
     });
     const body = await health();
-    expect(rowTexts(list(body, "Pages not found")).slice(1)[0]).toStartWith("/a ~");
-    expect(rowTexts(list(body, "Pages not found")).slice(1)[0]).toEndWith("(estimate)");
+    expect(rowTexts(list(body, "Pages not found"))[0]).toStartWith("/a Requests: ~");
+    expect(rowTexts(list(body, "Pages not found"))[0]).toEndWith("(estimate)");
     expect(body).toContain("Estimates are marked");
   });
 
@@ -446,7 +450,7 @@ describe("the served Health tab", () => {
     // The missing day is a gap box, not a bar.
     expect(list(body, "Pages not found").match(/<rect class="gap"/g)).toHaveLength(1);
     expect(statusDays(seed)).not.toContain("2024-01-10");
-    expect(rowTexts(list(body, "Pages not found")).slice(1)[0]).toEndWith("(incomplete)");
+    expect(rowTexts(list(body, "Pages not found"))[0]).toEndWith("(incomplete)");
   });
 
   test("R42: a refused metric has no line and the others keep theirs", async () => {

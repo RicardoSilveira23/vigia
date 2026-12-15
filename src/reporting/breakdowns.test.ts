@@ -53,11 +53,15 @@ function card(markup: string, id: string): string {
   );
 }
 
+/** The column name each figure is read with (WCAG 1.3.1), left out of the shown text. */
+const unnamed = (row: string): string =>
+  row.replace(/<span class="visually-hidden">[^<]*<\/span>/g, "");
+
 function shareRows(markup: string): string[][] {
   return [...markup.matchAll(/<div class="share-row(?: share-rest)?">(.*?)<\/div>/g)].map((m) =>
     // The figure is a cell with its number (and marks) inside (R256).
     [
-      ...(m[1] ?? "").matchAll(
+      ...unnamed(m[1] ?? "").matchAll(
         /<span class="(?:trunc|c-views|c-share)">(.*?)<\/span>(?=<span class="c-|<\/span>|$)/g,
       ),
     ].map((c) => (c[1] ?? "").replace(/<[^>]*>/g, "")),
@@ -429,11 +433,14 @@ describe("Pages, referrers and countries", () => {
 
 /** The bar width class and the share text of each share row of a list card (R108). */
 function barRows(markup: string): { label: string; bar: string | null; share: string }[] {
-  return [...markup.matchAll(/<div class="share-row(?: share-rest)?">(.*?)<\/div>/g)].map((m) => ({
-    label: /<span class="trunc">(.*?)<\/span>/.exec(m[1] ?? "")?.[1] ?? "",
-    bar: /<i class="(pw\d+)">/.exec(m[1] ?? "")?.[1] ?? null,
-    share: /<span class="c-share">(.*?)<\/span>/.exec(m[1] ?? "")?.[1] ?? "",
-  }));
+  return [...markup.matchAll(/<div class="share-row(?: share-rest)?">(.*?)<\/div>/g)].map((m) => {
+    const row = unnamed(m[1] ?? "");
+    return {
+      label: /<span class="trunc">(.*?)<\/span>/.exec(row)?.[1] ?? "",
+      bar: /<i class="(pw\d+)">/.exec(row)?.[1] ?? null,
+      share: /<span class="c-share">(.*?)<\/span>/.exec(row)?.[1] ?? "",
+    };
+  });
 }
 
 describe("ranked lists", () => {
