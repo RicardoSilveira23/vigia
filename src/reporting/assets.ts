@@ -94,6 +94,9 @@ a { display: inline-flex; align-items: center; min-height: var(--target); color:
 @media (hover: hover) { a:hover { text-decoration-color: var(--text); } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 svg:focus:not(:focus-visible) { outline: none; }
+/* The first stop of the keyboard: out of sight until it takes the focus, then over the top left of the page. */
+.skip { position: absolute; top: var(--sp-8); left: var(--sp-8); z-index: 10; padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line2); border-radius: var(--radius-control); text-decoration: none; transform: translateY(-200%); }
+.skip:focus { transform: none; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 h1, h2, h3 { margin: 0; font-weight: var(--weight-strong); line-height: 1.25; }
 strong, b { font-weight: var(--weight-strong); }
@@ -576,7 +579,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .x-axis.hours > span:first-child { white-space: nowrap; }
 .peak-line { margin: var(--sp-10) 0 0; max-width: none; color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
 .peak-line strong { color: var(--text); font-weight: var(--weight-strong); }
-@media (width < 700px) {
+@media (max-width: 699px) {
   .measure-card .x-axis { display: flex; justify-content: space-between; }
   .measure-card .x-axis > span:nth-child(2) { display: none; }
 }
@@ -692,14 +695,13 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 .hl-raw-head { border-top: 1px solid var(--row); color: var(--muted); font-size: var(--text-meta); }
 .hl-string { min-width: 0; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--text-meta); overflow-wrap: anywhere; }
 .hl-trunc { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A user agent is one line across the card (.hl-trunc), cut at its end with the whole text as its tooltip; a phone wraps it. */
 .hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--text-meta); }
-/* A user agent is one line across the card, cut at its end with the whole text as its tooltip; a phone wraps it. */
-.hl-trunc.hl-mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-wrow > span:not(:first-child) { text-align: right; white-space: nowrap; }
 .hl-cap > span { white-space: nowrap; }
 /* A column head is one line that sizes its column: in words from 700 px, in one short word below, where the words stay for screen readers. */
 .hl-cap .hl-short { display: none; }
-@media (width < 700px) {
+@media (max-width: 699px) {
   .hl-cap .hl-long { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .hl-cap .hl-short { display: inline; }
   .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(40px, auto)); column-gap: var(--sp-6); }
@@ -882,8 +884,6 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
   .page-tools .field { width: 100%; }
   .page-tools .field input { flex: 1; width: auto; }
   .page-tools .segmented a { flex: 1; justify-content: center; min-height: var(--target); }
-}
-@media (min-width: 700px) {
 }
 /* R313: from 700 px every figure or change column is at least 96 px and sized to its content beyond that, 16 px between columns; the rows keep the same gap so they sit on the list's tracks. */
 @media (min-width: 700px) {
@@ -1098,7 +1098,9 @@ const setup = () => {
       const box = svg.getBoundingClientRect();
       const inside = ((event.clientX - box.left) * svg.viewBox.baseVal.width) / box.width - left;
       if (!(inside >= 0 && inside < width)) return;
-      show(Math.floor((inside * rows.length) / width));
+      /* A move within the bucket already read changes nothing, so the live readout is not written again. */
+      const i = Math.floor((inside * rows.length) / width);
+      if (i !== at) show(i);
     };
     operable(svg);
     svg.addEventListener("pointerdown", point);
@@ -1138,6 +1140,8 @@ const setup = () => {
     const served = Array.from(readout.childNodes).map((node) => node.cloneNode(true));
     const servedAt = slots.findIndex((slot) => slot.classList.contains("on"));
     let at = servedAt;
+    /* The bucket the pointer or the keys last read; none after a restore, so the served bucket can be read again. */
+    let shown = -1;
     /* R294: the guide line and the dots the server drew, moved to the bucket read as on the main charts. */
     const guide = svg.querySelector(".guide");
     const dots = Array.from(svg.querySelectorAll(".read")).map((mark) => ({ mark, ys: mark.dataset.y.split(" ") }));
@@ -1174,12 +1178,14 @@ const setup = () => {
       if (now) now.textContent = slots[i].dataset.text;
       if (before) before.textContent = slots[i].dataset.before ?? "";
       at = i;
+      shown = i;
     };
     const restore = () => {
       unmark();
       slots.forEach((slot, k) => slot.classList.toggle("on", k === servedAt));
       readout.replaceChildren(...served.map((node) => node.cloneNode(true)));
       at = servedAt;
+      shown = -1;
     };
     /* R237: a finger sliding across the bars follows them, as on the main charts; a mouse moving over them too. */
     const follow = (event) => {
@@ -1188,7 +1194,7 @@ const setup = () => {
         const box = hit.getBoundingClientRect();
         return event.clientX >= box.left && event.clientX <= box.right;
       });
-      if (i >= 0 && i < slots.length) show(i);
+      if (i >= 0 && i < slots.length && i !== shown) show(i);
     };
     svg.addEventListener("pointerdown", follow);
     svg.addEventListener("pointermove", follow);
@@ -1391,7 +1397,12 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     if (!link || link.target || link.hasAttribute("download")) return;
     const url = new URL(link.href);
     if (!ours(url)) return;
-    if (url.pathname === location.pathname && url.search === location.search && url.hash !== "") return;
+    if (url.pathname === location.pathname && url.search === location.search && url.hash !== "") {
+      /* A link within the page (the skip link) scrolls as before, and the focus goes with it, which Chrome leaves on the body. */
+      const target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
+      if (target && target.tabIndex === -1) target.focus();
+      return;
+    }
     event.preventDefault();
     lastInput = event.detail === 0 ? "keyboard" : "pointer";
     go(url, true);

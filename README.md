@@ -28,7 +28,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/traffic-dark.png">
-    <img src="docs/images/traffic-light.png" width="800" alt="The Traffic page of example.com over 30 days: visits and page views, each with its change against the 30 days before; a chart of visits per day as bars, with the Bars / Line control in its head and the same days before as a dashed line, its peak marked and explained under it; then the busiest pages, each with its page views and change.">
+    <img src="docs/images/traffic-light.png" width="800" alt="The Traffic page of example.com over 30 days: visits and page views, each with its change against the 30 days before; a chart of visits per day as bars, with the Bars / Line control in its head and the same days before as a dashed line, its peak marked and explained under it.">
   </picture>
 </p>
 

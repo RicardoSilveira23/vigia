@@ -672,8 +672,8 @@ function pathCard(
     result.rows.length === 0
       ? empty(list.empty)
       : html`<ul class="hl-rows">
-<li class="hl-row hl-cap col-head"><span>${list.head}</span><span>Requests</span></li>
-${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, rowFigure({ cls: "hl-num", value: r.edge, estimate, partial, word: NOT_LISTED })))}</ul>
+<li class="hl-row hl-cap col-head" aria-hidden="true"><span>${list.head}</span><span>Requests</span></li>
+${result.rows.slice(0, HEALTH_ROWS).map((r) => row(r.value, rowFigure({ cls: "hl-num", label: "Requests", value: r.edge, estimate, partial, word: NOT_LISTED })))}</ul>
 `;
   return {
     estimate,
@@ -884,7 +884,7 @@ function blockedCard(store: ReportingStore, site: string, window: Window): Fold 
 ${totals.map(
   (
     t,
-  ) => html`<li class="hl-row"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span>${rowFigure({ cls: "hl-num", value: t.requests, estimate, partial })}</li>
+  ) => html`<li class="hl-row"><span class="hl-trunc">${t.rule === "" ? "(no description)" : t.rule}</span>${rowFigure({ cls: "hl-num", label: "Requests", value: t.requests, estimate, partial })}</li>
 `,
 )}</ul>
 `;
@@ -955,7 +955,8 @@ function agentsCard(store: ReportingStore, site: string, window: Window): Fold {
   const total = rows.reduce((n, r) => n + r.n, 0) + Math.max(0, result.other?.edge ?? 0);
   const shares = peopleBar(total - crawlers, crawlers);
   const top = rows.slice(0, HEALTH_ROWS);
-  const figure = (n: number) => rowFigure({ cls: "hl-num", value: n, estimate, partial });
+  const figure = (n: number) =>
+    rowFigure({ cls: "hl-num", label: "Requests", value: n, estimate, partial });
   const named = top.map((r) =>
     row(
       r.agent === ""

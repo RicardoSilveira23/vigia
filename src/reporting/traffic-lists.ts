@@ -201,7 +201,8 @@ function renderList(
   }
   const { byEdge, days, figureOf } = ranking(result, list.spec);
   // The unit is what is counted: page views, or requests for a site with no browser figures.
-  const unit = (byEdge ? plain("requests") : plain("pageViews")).toLowerCase();
+  const unitName = byEdge ? plain("requests") : plain("pageViews");
+  const unit = unitName.toLowerCase();
   const partial = days.complete < window.due;
   const total =
     result.rows.reduce((sum, r) => sum + (figureOf(r.edge, r.browser) ?? 0), 0) +
@@ -214,7 +215,7 @@ function renderList(
   };
   // R108: "other" is no single value, so it has its share as text and no bar.
   const shareRow = (name: string, figure: number | null, rest: boolean, bar = true) =>
-    html`<div class="share-row${rest ? " share-rest" : ""}"><span class="share-name">${bar ? html`<i class="${widthClass(figure, largest)}"></i>` : null}<span class="trunc">${name}</span></span>${rowFigure({ cls: "c-views", value: figure, estimate: days.sampled, partial, word: NOT_LISTED })}<span class="c-share">${share(figure)}</span></div>
+    html`<div class="share-row${rest ? " share-rest" : ""}"><span class="share-name">${bar ? html`<i class="${widthClass(figure, largest)}"></i>` : null}<span class="trunc">${name}</span></span>${rowFigure({ cls: "c-views", label: unitName, value: figure, estimate: days.sampled, partial, word: NOT_LISTED })}<span class="c-share">${share(figure) === "" ? null : html`<span class="visually-hidden">Share: </span>`}${share(figure)}</span></div>
 `;
   const all = [
     ...result.rows.map((r) => ({

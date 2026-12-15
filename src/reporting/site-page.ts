@@ -287,7 +287,9 @@ ${themeButton(tabHref(here, query, query.tab), false)}</header>`;
   const controls = html`${renderCsv(here, query, "footer")}
 ${renderShare(here, query, "footer")}
 `;
-  const title = query.page === undefined ? site : `${site}: ${query.page}`;
+  // R151: each tab has a title of its own ("Health · example.com"); a page of the site names its path.
+  const title =
+    query.page === undefined ? `${TAB_LABELS[query.tab]} · ${site}` : `${site}: ${query.page}`;
   const onList = query.tab === "pages" && query.page === undefined;
   return { main, header, controls, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
 }

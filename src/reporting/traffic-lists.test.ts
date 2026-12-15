@@ -113,7 +113,13 @@ describe("referrers and countries", () => {
     expect(referrers).toContain("h8.example.org");
     const countries = card(body, "countries");
     expect(countries).toContain('<i class="pw50"></i>');
-    expect(countries).toContain('<span class="c-share">67%</span>');
+    // WCAG 1.3.1: the list has no head row, so each figure and share is read with its column name.
+    expect(countries).toContain(
+      '<span class="c-views"><span class="visually-hidden">Page views: </span><span class="num">',
+    );
+    expect(countries).toContain(
+      '<span class="c-share"><span class="visually-hidden">Share: </span>67%</span>',
+    );
     expect(countries).toContain("page views");
   });
 
@@ -121,6 +127,7 @@ describe("referrers and countries", () => {
     seed("country", [{ value: "PT", perDay: 50 }]);
     const countries = card(await get(), "countries");
     expect(countries).toContain('<span class="unit">requests</span>');
+    expect(countries).toContain('<span class="visually-hidden">Requests: </span>');
   });
 });
 
