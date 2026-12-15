@@ -122,11 +122,14 @@ own values. Settings come from the environment:
 - `VIGIA_CF_TOKEN` or `VIGIA_CF_TOKEN_FILE` - the API token, or a file holding it. Set one.
 - `VIGIA_DATA` - the data directory.
 
-To run it without a container:
+To run it without a container, with the token in a file only you can read (Container shows how to make one):
 
 ```sh
 bun install --frozen-lockfile
-VIGIA_CONFIG=config.json VIGIA_DATA=./data VIGIA_CF_TOKEN_FILE=cf-token.txt bun run start
+export VIGIA_CONFIG=config.json
+export VIGIA_DATA=./data
+export VIGIA_CF_TOKEN_FILE=cf-token.txt
+bun run start
 ```
 
 A missing or invalid setting stops the program with a non-zero exit code and a message that names
