@@ -623,10 +623,9 @@ function shareChart(
   });
   return html`<p class="hl-worst">${lead}</p>
 ${chart}
-${limitLegend(scale.limits)}<details class="visually-hidden">
-<summary>Figures</summary>
+${limitLegend(scale.limits)}<div class="visually-hidden">
 ${renderTable({ caption: `${check.title} as a share of requests per day`, period: periodHead("day"), measure: "Share of requests", points, format: shareText })}
-</details>
+</div>
 `;
 }
 
@@ -1168,7 +1167,7 @@ ${attention.map((c) =>
 `
 }${renderGoodList(good, days)}${
   requests > 0
-    ? html`<p class="hl-muted">${formatNumber(requests)} requests in the range · every count per day is in the figures table</p>
+    ? html`<p class="hl-muted">${formatNumber(requests)} requests in the range<span class="visually-hidden"> · every count per day is in the figures table</span></p>
 `
     : null
 }<div class="hl-pair">

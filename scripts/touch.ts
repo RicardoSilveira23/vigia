@@ -1183,7 +1183,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R239",
-    what: "after the keyboard focus stays on the link with its ring; Tab shows the accent ring; after a tap main takes focus and shows no ring",
+    what: "after the keyboard focus stays on the link with its ring, the one used where another shares its address; an arrow key on the site switcher stays and Enter goes; a chart the keys read is a chart group; Tab shows the accent ring; after a tap main takes focus and shows no ring",
     async run(page, base) {
       await page.navigate(`${base}site/${SITE}`);
       const accent = await page.evaluate<string>(TOKEN("accent"));
@@ -1205,6 +1205,43 @@ const scenarios: Scenario[] = [
       if (kept === null || kept.href === null) return "focus left the links after Enter on one";
       const lost = kept.visible ? ringFault(kept.ring, accent) : "no :focus-visible";
       if (lost !== null) return `${kept.item} after Enter: ${lost}`;
+      // A tab whose address a range preset shares: focus stays on the tab that was used, not the preset.
+      const tab = 'nav[aria-label="Tabs"] a[href*="tab=health"]';
+      await page.navigate(`${base}site/${SITE}`);
+      await page.waitFor(`document.querySelector(${JSON.stringify(tab)})`, "the Health tab link");
+      await page.evaluate(`document.querySelector(${JSON.stringify(tab)}).focus()`);
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(`location.search.includes("tab=health")`, "the Health tab");
+      await pause(300);
+      const onTab = await page.evaluate<string>(
+        `(document.activeElement.closest("nav") ? document.activeElement.closest("nav").getAttribute("aria-label") : "") + " " + document.activeElement.textContent.trim()`,
+      );
+      if (!onTab.startsWith("Tabs Health"))
+        return `after Enter on the Health tab focus is on "${onTab}"`;
+      // WCAG 4.1.2: a chart the arrow keys read is a chart group that names its keys, not a still image.
+      await page.navigate(`${base}site/${SITE}`);
+      await page.waitFor(
+        `document.querySelector("svg[data-plot-left][tabindex]")`,
+        "the Traffic chart",
+      );
+      const chart = await page.evaluate<string>(
+        `(() => { const svg = document.querySelector("svg[data-plot-left]"); return svg ? [svg.getAttribute("role"), svg.getAttribute("aria-roledescription"), svg.getAttribute("aria-keyshortcuts")].join("|") : "none"; })()`,
+      );
+      if (chart !== "group|chart|ArrowLeft ArrowRight Escape")
+        return `the Traffic chart is exposed as "${chart}"`;
+      // WCAG 3.2.2: an arrow key on the site switcher moves through the sites and stays; Enter goes.
+      const picker = "form.switcher select";
+      await page.evaluate(`document.querySelector(${JSON.stringify(picker)}).focus()`);
+      const before = await page.evaluate<string>("location.pathname");
+      await page.press("ArrowDown", 40);
+      await pause(400);
+      const after = await page.evaluate<string>("location.pathname");
+      if (after !== before) return `an arrow key on the site switcher left ${before} for ${after}`;
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(
+        `location.pathname !== ${JSON.stringify(before)}`,
+        "Enter on the switcher to go",
+      );
       await page.tapOn('nav[aria-label="Tabs"] a[href*="tab=pages"]');
       await page.waitFor(`location.search.includes("tab=pages")`, "the tab to change");
       await pause(300);
@@ -1216,7 +1253,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R86",
-    what: "typing in the page filter asks the server for the matching rows of the whole range, past the ten sent, and shows them only, the order links keeping the text; clearing puts the list back as open as it was (R287)",
+    what: "typing in the page filter asks the server for the matching rows of the whole range, past the ten sent, and shows them only, the order links keeping the text; clearing puts the list back as open as it was (R287); a tap anywhere on the field, its icon included, focuses the text",
     async run(page, base) {
       const rows = `[...document.querySelectorAll("[data-pages] li")].filter((li) => li.querySelector(".c-path"))`;
       // A page past the ten sent: the last row of the whole list.
@@ -1272,7 +1309,24 @@ const scenarios: Scenario[] = [
         };
         return filterFailures(sample).map((f) => `${list}: ${f}`);
       };
+      // The whole drawn field is the target: a tap on its icon or its far corner focuses the text.
+      const taps: string[] = [];
+      await page.navigate(`${base}site/${SITE}?tab=pages`);
+      await page.waitFor(`document.querySelector('input[type="search"]')`, "the filter field");
+      const field = await page.box(".page-tools .field");
+      const spots: [number, number, string][] = [
+        [field.x + 4, field.y + 4, "its icon side"],
+        [field.x + field.width - 4, field.y + field.height - 4, "its far corner"],
+      ];
+      for (const [x, y, where] of spots) {
+        await page.evaluate("document.activeElement?.blur()");
+        await page.tap(x, y);
+        await pause(100);
+        const id = await page.evaluate<string>("document.activeElement?.id ?? ''");
+        if (id !== "page-filter") taps.push(`a tap on ${where} leaves the filter unfocused`);
+      }
       return failureText([
+        ...taps,
         ...(await from("tab=pages", "first ten")),
         ...(await from("tab=pages&more=1", "whole list")),
       ]);

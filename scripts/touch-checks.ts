@@ -742,7 +742,7 @@ export function clickFailures(cases: ClickCase[]): string[] {
 export const TARGET_EXCEPTIONS: { selector: string; why: string }[] = [
   {
     selector: ".field input",
-    why: "the field's label is the target (a tap anywhere on it focuses the input) and is measured itself",
+    why: "the field is the target (a tap anywhere on it focuses the input, R86) and is measured itself",
   },
 ];
 

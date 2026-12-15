@@ -215,7 +215,9 @@ describe("the served Health tab", () => {
   test("R283: the total of requests in the range is stated above the two charts", async () => {
     seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
     const body = await health();
-    const at = body.indexOf("requests in the range · every count per day is in the figures table");
+    const at = body.indexOf(
+      'requests in the range<span class="visually-hidden"> · every count per day is in the figures table</span>',
+    );
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(body.indexOf('class="hl-pair"'));
   });

@@ -1122,7 +1122,7 @@ ${renderChartTypes(tabHref(path, query, query.tab), type)}
 ${offersHour(range, chosen.measure.name) ? renderGrains(path, query, chosen.measure.name) : null}</div>
 ${renderMeasureChart({
   title: `${title} for ${site}`,
-  description: `${type === "line" ? "Line" : "Bar"} chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+  description: `${type === "line" ? "Line" : "Bar"} chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", with the period before as a dashed line"}. The same figures follow as a table.`,
   current: chosen.points,
   previous,
   format,

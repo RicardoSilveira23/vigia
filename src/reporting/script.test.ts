@@ -282,7 +282,7 @@ describe("keys", () => {
     return { press, visited, submitted };
   }
 
-  test("R101: arrow keys step and digits choose a range, except with a modifier or inside a field, select or chart", async () => {
+  test("R101: arrow keys step and digits choose a range from inside the Range control, except with a modifier or inside a field, select or chart", async () => {
     // The selectors the script uses are in the served pages.
     seedAll();
     const overview = await fx.handler()(request("/")).text();
@@ -305,7 +305,10 @@ describe("keys", () => {
     expect(later.press({ key: "ArrowLeft" })).toBe(false);
     expect(later.press({ key: "ArrowRight" })).toBe(true);
     expect(later.visited).toEqual(["/?range=7d"]);
-    // Digits 1 to 6 follow the named ranges in the order of the range menu.
+    // Digits 1 to 6 follow the named ranges in the order of the range menu, from inside the Range control only.
+    const inRange = target('nav[aria-label="Range"]');
+    for (const digit of ["1", "3", "6"]) expect(page.press({ key: digit })).toBe(false);
+    expect(page.submitted).toHaveLength(0);
     for (const [digit, range] of [
       ["1", "24h"],
       ["2", "7d"],
@@ -314,12 +317,13 @@ describe("keys", () => {
       ["5", "12m"],
       ["6", "all"],
     ]) {
-      expect(page.press({ key: digit as string })).toBe(true);
+      expect(page.press({ key: digit as string }, inRange)).toBe(true);
       expect(page.submitted.at(-1)).toBe(range as string);
     }
     expect(page.submitted).toHaveLength(6);
     // Other keys do nothing.
-    for (const key of ["0", "7", "a", "Enter", "ArrowUp"]) expect(page.press({ key })).toBe(false);
+    for (const key of ["0", "7", "a", "Enter", "ArrowUp"])
+      expect(page.press({ key }, inRange)).toBe(false);
     expect(page.submitted).toHaveLength(6);
     expect(page.visited).toHaveLength(1);
     // A modifier, or a key another handler already took, does nothing.
@@ -332,7 +336,7 @@ describe("keys", () => {
       "repeat",
     ] as const) {
       expect(page.press({ key: "ArrowLeft", [held]: true })).toBe(false);
-      expect(page.press({ key: "3", [held]: true })).toBe(false);
+      expect(page.press({ key: "3", [held]: true }, inRange)).toBe(false);
     }
     // Focus in a field, a select, an editable element or a chart does nothing.
     for (const where of [
@@ -470,6 +474,10 @@ describe("the reading beside a bucket", () => {
       dataset: { plotLeft: "0", plotWidth: "640" },
       viewBox: { baseVal: { width: 640 } },
       tabIndex: -1,
+      attributes: {} as Record<string, string>,
+      setAttribute(name: string, value: string) {
+        this.attributes[name] = value;
+      },
       closest: (selector: string) =>
         selector === ".chart-card" ? card : selector === ".plot" ? plot : null,
       querySelector: (selector: string) => (selector === ".guide" ? guide : null),
@@ -489,8 +497,18 @@ describe("the reading beside a bucket", () => {
     const point = (bucket: number) =>
       listeners.pointermove?.({ clientX: bucket * 64 + 32, pointerType: "mouse" });
     const leave = () => listeners.pointerleave?.({ pointerType: "mouse" });
-    return { guide, marks, reading, readout, parts, point, leave };
+    return { svg, guide, marks, reading, readout, parts, point, leave };
   }
+
+  test("R237: a chart the arrow keys read is a focusable chart group that names its keys, not a still image", () => {
+    const { svg } = chart();
+    expect(svg.tabIndex).toBe(0);
+    expect(svg.attributes).toEqual({
+      role: "group",
+      "aria-roledescription": "chart",
+      "aria-keyshortcuts": "ArrowLeft ArrowRight Escape",
+    });
+  });
 
   test("R160: with script the reading line follows the pointer part by part from the row's own text, and the peak comes back on leaving", () => {
     const { parts, readout, point, leave } = chart(true);

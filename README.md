@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/vigia-mark.svg" alt="The Vigia mark: a lighthouse in amber, a beam on each side" width="96" height="96">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/vigia-mark-dark.svg">
+    <img src="docs/images/vigia-mark.svg" alt="The Vigia mark: a round porthole in amber, four rivets on its rim, a line of traffic rising inside it" width="96" height="96">
+  </picture>
 </p>
 
 <h1 align="center">Vigia</h1>
@@ -277,6 +280,6 @@ Copyright 2026 Ricardo Silveira. Vigia is free software under the
 [GNU General Public License, version 3 or later](LICENSE): you may use it, change it and share it, and
 any copy you hand out, changed or not, stays under the same licence, with its source.
 
-Vigia is Portuguese for a lookout, the one who keeps watch; hence the lighthouse.
+Vigia is Portuguese for a lookout, the one who keeps watch, and for a ship's porthole; hence the round window.
 
 Not affiliated with or endorsed by Cloudflare.

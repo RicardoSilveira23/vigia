@@ -81,7 +81,7 @@ export const SWEEP = `((cfg) => {
   }
   if (!cfg.geometry) return out;
 
-  for (const el of document.querySelectorAll("a[href], button, input, select, summary, textarea, label.field")) {
+  for (const el of document.querySelectorAll("a[href], button, input, select, summary, textarea, .field")) {
     if (skip(el, cfg.targetExceptions) || !drawn(el)) continue;
     out.targets.push({ item: name(el) + " '" + el.textContent.trim().slice(0, 20) + "'", height: el.getBoundingClientRect().height });
   }
@@ -238,7 +238,7 @@ export const SWEEP = `((cfg) => {
     [stacked + " tr", "display", css("display"), (narrow) => (narrow ? "grid" : "table-row"), true],
     [stacked + " td", "label before its figure", (el) => (getComputedStyle(el, "::before").content === '"' + el.dataset.label + '"' ? "its data-label" : getComputedStyle(el, "::before").content), (narrow) => (narrow ? "its data-label" : null), true],
     /* R122: the day bars. */
-    ['svg.day-bars[role="img"]', "height", css("height"), () => "240px"],
+    ['svg.day-bars', "height", css("height"), () => "240px"],
     [".day-bars .pv-bar", "gap stroke", (el) => getComputedStyle(el).stroke + " " + getComputedStyle(el).strokeWidth, () => probe("card") + " 4px"],
     [".day-bars .pv-box", "fill", css("fill"), () => probe("line2")],
     [".day-bars .slot.on .pv-bar", "fill", css("fill"), () => probe("barread")],
