@@ -461,7 +461,9 @@ describe("one look across cards", () => {
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       const figures = [
-        ...row.matchAll(/<span class="hl-num"><span class="num">[\d,]+<\/span><\/span>/g),
+        ...row.matchAll(
+          /<span class="hl-num"><span class="visually-hidden">[A-Za-z ]+: <\/span><span class="num">[\d,]+<\/span><\/span>/g,
+        ),
       ];
       expect(figures).toHaveLength(4);
     }
@@ -469,7 +471,10 @@ describe("one look across cards", () => {
 
   test("R245: a column head is one line that sizes its column: words from 700 px, one short word below", async () => {
     const body = await served();
-    const head = /<li class="hl-row hl-wrow hl-cap col-head">[\s\S]*?<\/li>/.exec(body)?.[0] ?? "";
+    const head =
+      /<li class="hl-row hl-wrow hl-cap col-head" aria-hidden="true">[\s\S]*?<\/li>/.exec(
+        body,
+      )?.[0] ?? "";
     for (const [long, short] of [
       ["Successful", "OK"],
       ["Redirected", "Moved"],

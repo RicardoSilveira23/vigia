@@ -332,15 +332,14 @@ describe("the range control", () => {
       /<a class="step earlier" href="[^"]+"><svg[^>]*>.*?<\/svg><span class="visually-hidden">Earlier period<\/span><\/a>/,
     );
     expect(nav).not.toMatch(/<form|<select|<option|<input|<button/);
-    // The six presets are links, named in full; the menu below 700 px holds the six named ranges.
+    // The six presets are links whose names start with their visible text (WCAG 2.5.3), then the range in full; the menu below 700 px holds the six named ranges.
     const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(nav)?.[0] ?? "";
     expect([...presets.matchAll(/<a [^>]*aria-label="([^"]*)"/g)].map((m) => m[1])).toEqual([
-      "24 hours",
-      "7 days",
-      "30 days",
-      "90 days",
-      "12 months",
-      "All",
+      "24h, 24 hours",
+      "7d, 7 days",
+      "30d, 30 days",
+      "90d, 90 days",
+      "12m, 12 months",
     ]);
     expect([...presets.matchAll(/>([^<]*)<\/a>/g)].map((m) => m[1])).toEqual([
       "24h",
@@ -361,7 +360,7 @@ describe("the range control", () => {
     ]);
     expect(nav).not.toMatch(/ on[a-z]+=|<script|style=/);
     // The chosen range is marked in both.
-    expect(presets).toContain('aria-label="30 days" aria-current="true">30d</a>');
+    expect(presets).toContain('aria-label="30d, 30 days" aria-current="true">30d</a>');
     expect(menu).toContain('aria-current="true">30 days</a>');
     // The button names the range and, on a site page, its dates under it (R152).
     expect(menu).toContain('<span class="range-name">Last 30 days');
@@ -393,7 +392,7 @@ describe("the range control", () => {
     const nav = control((await get("/site/example.com?range=all")).body);
     const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(nav)?.[0] ?? "";
     expect(presets.match(/aria-current/g)).toHaveLength(1);
-    expect(presets).toContain('aria-label="All" aria-current="true">All</a>');
+    expect(presets).toContain('aria-current="true">All</a>');
     const menu = /<details class="range-menu">[\s\S]*?<\/details>/.exec(nav)?.[0] ?? "";
     expect(menu).toContain('aria-current="true">All</a>');
   });

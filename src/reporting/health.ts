@@ -1085,7 +1085,7 @@ function watchedCard(
   }));
   const body = lines.map((l) => {
     const t = byPattern.get(l.pattern);
-    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span>${[t?.s2xx, t?.s3xx, t?.s4xx, t?.s5xx].map((n) => rowFigure({ cls: "hl-num", value: n ?? 0 }))}</li>
+    return html`<li class="hl-row hl-wrow"><span class="hl-trunc" title="${l.pattern}">${l.head}</span>${[t?.s2xx, t?.s3xx, t?.s4xx, t?.s5xx].map((n, i) => rowFigure({ cls: "hl-num", value: n ?? 0, label: WATCHED_HEADS[i]?.[0] ?? "" }))}</li>
 `;
   });
   return {
@@ -1096,7 +1096,7 @@ function watchedCard(
     summary: `${count(lines.length, "path")}${fine ? ", all fine" : ""}`,
     rows: true,
     body: html`<ul class="hl-rows">
-<li class="hl-row hl-wrow hl-cap col-head"><span>Path</span>${WATCHED_HEADS.map(([long, short]) => html`<span><span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span></span>`)}</li>
+<li class="hl-row hl-wrow hl-cap col-head" aria-hidden="true"><span>Path</span>${WATCHED_HEADS.map(([long, short]) => html`<span><span class="hl-long">${long}</span><span class="hl-short" aria-hidden="true">${short}</span></span>`)}</li>
 ${body}</ul>
 `,
   };

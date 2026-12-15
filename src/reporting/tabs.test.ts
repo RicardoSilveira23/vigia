@@ -405,7 +405,7 @@ test("R152, R321 to R326: the header holds mark, switcher, presets, steps, tabs,
   ]);
   expect(presets.match(/aria-current/g)).toHaveLength(1);
   expect(presets).toContain(
-    '<a href="/site/example.com?range=7d&amp;tab=pages" aria-label="7 days" aria-current="true">7d</a>',
+    '<a href="/site/example.com?range=7d&amp;tab=pages" aria-label="7d, 7 days" aria-current="true">7d</a>',
   );
   const range = /<nav aria-label="Range">[\s\S]*?<\/nav>/.exec(header)?.[0] ?? "";
   expect(at('class="step earlier"')).toBeLessThan(at('<div class="presets"'));
