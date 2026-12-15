@@ -215,7 +215,9 @@ describe("the served Health tab", () => {
   test("R283: the total of requests in the range is stated above the two charts", async () => {
     seedStatuses(fx.store, { site: SITE, from: FROM, to: TO });
     const body = await health();
-    const at = body.indexOf("requests in the range · every count per day is in the figures table");
+    const at = body.indexOf(
+      'requests in the range<span class="visually-hidden"> · every count per day is in the figures table</span>',
+    );
     expect(at).toBeGreaterThan(0);
     expect(at).toBeLessThan(body.indexOf('class="hl-pair"'));
   });
@@ -299,7 +301,9 @@ describe("the served Health tab", () => {
     const watched = section(body, "watched");
     expect(watched).toContain("Server errors");
     // R36 (amended): a watched path reads as its path, not its label.
-    expect(rowTexts(watched)[1]).toStartWith("/feed.xml ");
+    expect(rowTexts(watched)[0]).toStartWith("/feed.xml Successful: ");
+    // R36: the column heads are read with each figure, so the visual head row is hidden from readers.
+    expect(watched).toContain('<li class="hl-row hl-wrow hl-cap col-head" aria-hidden="true">');
     expect(watched).not.toContain(">Feed<");
   });
 

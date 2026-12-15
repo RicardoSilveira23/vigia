@@ -44,8 +44,9 @@ These hold whatever else changes.
   disabled. Every control that changes a figure (measure, per day or per hour, range, list order,
   more rows) is a link or a form.
 - I4' A change is never told by colour alone: it always carries its arrow and its sign; colour adds
-  whether it is better or worse. A state's dot always has its word, written out, visually hidden or
-  as the dot's accessible name and tooltip.
+  whether it is better or worse. A state is never told by colour alone either: each has its own shape
+  (a circle for good, a triangle for a warning, a square for bad), and always its word, written out,
+  visually hidden or as the shape's accessible name and tooltip.
 - I5 The reporting side only reads, and nothing leaves the process.
 - I7 On every chart a kind of figure has one mark: counts per bucket take the reader's chart type
   (bars by default, or a line over an area); a share per bucket on Health is a bar; the preceding
@@ -175,7 +176,7 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   as in the totals: the colour follows the change's own sign, never its site's (R263). For loading speed,
   responsiveness, layout shift, the not-found share and the server-error share a fall is better.
   "no earlier data" and "not listed" stand in place of a change, in `muted`.
-- State: an 8 px dot in the state colour, centred on the lowercase letters of its line (R150),
+- State: an 8 px shape in the state colour (circle good, triangle warning, square bad), centred on the lowercase letters of its line (R150),
   whose accessible name and tooltip are its word; the word is written out only where a frame
   shows it (the banner's title on a site page, a check card, the Good list's rows). "Not measured" has no dot. Beside a
   Health state label (the heading's count, a check card's word) the dot is centred on the label's
@@ -483,10 +484,13 @@ page the browser would load and puts its body in place, with the address, title 
 change within the same tab keeps the reader's place, another tab or page starts at the top, back
 and forward return to where the reader was, and a CSV, a file, a click with a modifier or any
 failure loads the page the ordinary way. Cards do not rise again on a swapped view. It also
-fills the reading line, filters an opened list, submits the site switcher on change, copies the
-page's address for Share view, and maps the left and right arrow keys to the steps and the digits
-1 to 6 to the named ranges, unless a modifier key is held or the focus is in a field, a select or
-a chart.
+fills the reading line, filters an opened list, submits the site switcher on a pointer pick or on
+Enter (an arrow key only moves through the sites, WCAG 3.2.2), makes each chart the arrow keys read a
+chart group that names its keys (WCAG 4.1.2), copies the
+page's address for Share view, and maps the left and right arrow keys to the steps, unless a modifier
+key is held or the focus is in a field, a select or a chart; the digits 1 to 6 pick the named ranges
+only while the focus is inside the Range control, so a number said or brushed elsewhere changes
+nothing (WCAG 2.1.4).
 
 ## CSV
 
@@ -498,12 +502,13 @@ range gives the page's 404 or 400 with no figures (R175).
 
 ## The mark
 
-A lighthouse on a 24 px grid, four shapes in `accent` (R176): a tapered tower with one band cut
-out (`M9 22L10.3 11.2h3.4L15 22zM9.75 15.6h4.5l.26 2.2H9.49z`, even-odd); the lantern and pointed
-roof (`M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z`); a beam to each side at half opacity
-(`M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z`); a ground line (`M6 22h12`, 1.6 px, round caps).
-It is served from the dashboard's origin as an SVG page icon with the light accent, and drawn
-inline in the header in the `accent` token.
+A porthole on a 24 px grid (R176): a round window with a line of traffic rising inside it. The
+ring is centred at 12,12 with a radius of 9.1 and 2.6 wide, in `accent`, drawn as one even-odd fill so
+that four rivets (radius 0.85 at 5.57 and 18.43 on each axis) are holes through it; the line
+(`M6.6 15.6l3-2.9 2.5 1.5 5-5.4`, 2.1 wide, round caps and joins) is in `text`. It is drawn inline in
+the header, 20 px and 22 px from 700 px, taking both colours from the style sheet. It is served from
+the dashboard's origin as an SVG page icon; a file cannot follow the theme, so the icon draws ring and
+line in the light `accent`, which reads on light and dark tab bars.
 
 ## The touch run
 
@@ -542,7 +547,9 @@ the contract (below).
   tab's pages, the Pages list), goes to the Pages list after the reader left the site, and is 44 px tall
   below 700 px.
 - R237 to R240, R256: touch behaviour and likeness, as before; also the keyboard: Tab and Enter keep a ring
-  on the link, `main` never shows one, Escape closes the range menu and returns focus to its summary.
+  on the link, `main` never shows one, Escape closes the range menu and returns focus to its summary;
+  nothing inside a visually hidden block takes the focus, so Tab never lands where no ring shows; after a
+  swap the focus goes back to the link that was used, in its own nav, where another shares its address.
 - R243: units, state marks, the mark, card heads, the All link, the site header, the footer and paired cards
   are set as this file says.
 
@@ -575,7 +582,7 @@ that wrote them, so it is not run in CI.
 
 `bun run mutation` changes the rule modules one small step at a time (StrykerJS, the command runner,
 `bun test` on the tests of that file) and reports which changes no test noticed. It covers the pure
-rule files listed in `scripts/mutation.ts`, not the stylesheet, handlers or scripts. It runs nightly
+rule files listed in `scripts/mutation.ts`, not the style sheet, handlers or scripts. It runs nightly
 and by hand in `.github/workflows/mutation.yml`, uploads the HTML and JSON reports, and never fails on
 the score. A surviving mutant is either a missing test, which becomes an issue, or an equivalent
 change, which is skipped.

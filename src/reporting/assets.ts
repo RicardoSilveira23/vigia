@@ -7,22 +7,24 @@ export const CSS_PATH = "/assets/vigia.css";
 export const SCRIPT_PATH = "/assets/vigia.js";
 export const MARK_PATH = "/assets/mark.svg";
 
-/** The mark's four shapes on a 24 px grid (R176): tower with a band cut out, lantern and roof, two beams, ground line. */
-export const MARK_TOWER = "M9 22L10.3 11.2h3.4L15 22zM9.75 15.6h4.5l.26 2.2H9.49z";
-export const MARK_LANTERN = "M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z";
-export const MARK_BEAMS = "M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z";
-export const MARK_GROUND = "M6 22h12";
+/**
+ * The mark's two shapes on a 24 px grid (R176): a ring 2.6 wide about a radius of 9.1, drawn as one
+ * even-odd fill so that its four rivets are holes through it, and a rising line 2.1 wide.
+ */
+export const MARK_RING =
+  "M1.6 12a10.4 10.4 0 1 0 20.8 0a10.4 10.4 0 1 0-20.8 0zM4.2 12a7.8 7.8 0 1 0 15.6 0a7.8 7.8 0 1 0-15.6 0zM4.72 5.57a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0-1.7 0zM17.58 5.57a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0-1.7 0zM4.72 18.43a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0-1.7 0zM17.58 18.43a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0-1.7 0z";
+export const MARK_LINE = "M6.6 15.6l3-2.9 2.5 1.5 5-5.4";
 
-/** The four shapes as markup; `paint` is the colour of the fill and of the ground line. */
-export function markShapes(paint: string): string {
-  return `<path fill="${paint}" fill-rule="evenodd" d="${MARK_TOWER}"/><path fill="${paint}" d="${MARK_LANTERN}"/><path fill="${paint}" opacity="0.5" d="${MARK_BEAMS}"/><path fill="none" stroke="${paint}" stroke-width="1.6" stroke-linecap="round" d="${MARK_GROUND}"/>`;
+/** The two shapes as markup: `ring` paints the ring, `line` the rising line. */
+export function markShapes(ring: string, line: string): string {
+  return `<path fill="${ring}" fill-rule="evenodd" d="${MARK_RING}"/><path fill="none" stroke="${line}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${MARK_LINE}"/>`;
 }
 
 /**
- * The mark as a file, the page icon. A file cannot read the style sheet, so it carries the light
- * accent token as a fixed colour. The namespace is what makes the file an image; nothing is fetched from it.
+ * The mark as a file, the page icon. A file cannot read the style sheet or follow the theme, so it
+ * draws both shapes in the light accent token, which reads on light and dark tab bars. The namespace is what makes the file an image; nothing is fetched from it.
  */
-export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Vigia</title>${markShapes(LIGHT.accent)}</svg>
+export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Vigia</title>${markShapes(LIGHT.accent, LIGHT.accent)}</svg>
 `;
 
 /** The lists whose rows are subgrid lines of their card: one row rule for all of them. */
@@ -107,6 +109,7 @@ body > header { padding: 0 var(--edge); }
 a.brand { gap: var(--sp-8); font-size: var(--text-title); font-weight: var(--weight-strong); text-decoration: none; }
 a.brand > svg { flex: none; width: 20px; height: 20px; }
 .mark { color: var(--accent); }
+.mark-line { color: var(--text); }
 .slash { width: 8px; height: 16px; fill: none; stroke: var(--line2); stroke-width: 1.2; }
 .where { color: var(--muted); font-size: var(--text-body); }
 .overview-header { display: flex; align-items: center; gap: var(--sp-12); padding-top: var(--sp-6); padding-bottom: var(--sp-6); }
@@ -137,10 +140,10 @@ a.brand > svg { flex: none; width: 20px; height: 20px; }
 /* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. */
 .presets { display: none; }
 .presets, .segmented { gap: var(--sp-2); padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
-.presets a, .segmented a { min-height: 36px; padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
+.presets a, .segmented a { min-height: var(--target-wide); padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .presets a:hover, .segmented a:hover { background: var(--hover); } }
 .grains a[aria-current], .segmented a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); /* allow: the one 1px shadow of the selected segment */ color: var(--text); font-weight: var(--weight-strong); }
-.btn { gap: var(--sp-6); min-height: 36px; padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--text-meta); text-decoration: none; }
+.btn { gap: var(--sp-6); min-height: var(--target-wide); padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--text-meta); text-decoration: none; }
 @media (hover: hover) { .btn:hover { background: var(--hover); } }
 .btn svg { flex: none; color: var(--muted); }
 /* R178: the theme button. Both links are served; the one that switches to the other theme is shown, by the class on the root or, with none, by the system. */
@@ -397,7 +400,7 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
 .state.bad { fill: var(--bad); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-svg[role="img"] { display: block; width: 100%; max-width: 832px; height: auto; overflow: visible; }
+svg:is([role="img"], [role="group"]) { display: block; width: 100%; max-width: 832px; height: auto; overflow: visible; }
 .grid line { stroke: var(--grid); }
 .axis line { stroke: var(--line2); }
 /* R102: the labels are text around the plot at one fixed size, whatever the width of the card; the value labels sit on the grid lines of the plot. */
@@ -506,7 +509,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .sw-now { fill: none; stroke: var(--accent); stroke-width: 2.5; }
 .sw-then { fill: none; stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .grains { display: flex; gap: var(--sp-2); margin-left: auto; padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
-.grains a { min-height: 36px; padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
+.grains a { min-height: var(--target-wide); padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .grains a:hover { background: var(--hover); } }
 /* R307, R315: the chart type control is a grain control of icon segments; the fill of the line icon is a colour mix, not opacity. */
 .ctype { margin-right: var(--sp-8); }
@@ -580,7 +583,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .chart-card h3 { margin: 0; }
 /* R83, R105: the readout line is the peak as served and keeps its own height; the reading of a bucket is beside the bucket. */
 section .chart-readout { max-width: none; height: 20px; margin: var(--sp-4) 0 var(--sp-8); overflow: hidden; line-height: var(--leading-line); text-overflow: ellipsis; white-space: nowrap; }
-.plot > svg[role="img"] { max-width: none; }
+.plot > svg:is([role="img"], [role="group"]) { max-width: none; }
 /* R83: a vertical swipe on a plot still scrolls the page; the guide line is shown by the script through its display attribute. */
 .plot > svg { touch-action: pan-y; }
 svg.day-bars { touch-action: pan-y; }
@@ -805,8 +808,9 @@ main > section:has(> .back) { margin-top: var(--sp-12); }
 .page-title .meta { margin: 0; color: var(--muted); font-size: var(--text-meta); }
 .page-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8); }
 .field { display: flex; align-items: center; gap: var(--sp-8); min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); }
-.field svg { flex: none; color: var(--muted); }
-.field input { width: 180px; min-width: 0; min-height: 0; padding: 0; background: transparent; border: 0; border-radius: 0; outline: 0; }
+/* The text box runs under the icon and the padding to the field's edges, so a tap anywhere on the field focuses it; its own padding keeps the text where it was (sp-14 is the icon's width). */
+.field svg { position: relative; flex: none; color: var(--muted); pointer-events: none; }
+.field input { box-sizing: content-box; align-self: stretch; width: 180px; min-width: 0; min-height: 0; margin: 0 calc(-1 * var(--sp-12)) 0 calc(-1 * (var(--sp-12) + var(--sp-14) + var(--sp-8))); padding: 0 var(--sp-12) 0 calc(var(--sp-12) + var(--sp-14) + var(--sp-8)); background: transparent; border: 0; border-radius: 0; outline: 0; }
 .field input::placeholder { color: var(--muted); opacity: 1; }
 .field:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .segmented { display: flex; }
@@ -851,7 +855,7 @@ h2.page-name { overflow-wrap: anywhere; }
 .day-plot > svg.peak-mark { position: absolute; inset: 0 0 auto 0; width: 100%; height: 240px; overflow: visible; pointer-events: none; }
 .path-plot .path-axis { grid-column: 2; grid-row: 2; }
 .day-bars .pv-grid { stroke: var(--grid); stroke-width: 1px; }
-svg.day-bars[role="img"] { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
+svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
 .day-bars .pv-bar { fill: var(--bar); stroke: var(--card); stroke-width: 4px; }
 .day-bars .slot.on .pv-bar { fill: var(--barread); }
 .day-bars .pv-line { pointer-events: none; }
@@ -998,6 +1002,14 @@ const goesBack = (nav, origin) => backSteps(nav, origin) > 0;`;
 export const SCRIPT = `${BACK_RULE}
 const text = (node) => node.textContent.trim();
 
+/* WCAG 4.1.2: a chart the keys read is no longer a still image: it is a chart group that names its keys. */
+const operable = (svg) => {
+  svg.tabIndex = 0;
+  svg.setAttribute("role", "group");
+  svg.setAttribute("aria-roledescription", "chart");
+  svg.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Escape");
+};
+
 /* What the script does on a page; it runs again on each page put in place without a reload. */
 const setup = () => {
   for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
@@ -1088,7 +1100,7 @@ const setup = () => {
       if (!(inside >= 0 && inside < width)) return;
       show(Math.floor((inside * rows.length) / width));
     };
-    svg.tabIndex = 0;
+    operable(svg);
     svg.addEventListener("pointerdown", point);
     svg.addEventListener("pointermove", point);
     svg.addEventListener("pointerleave", (event) => {
@@ -1183,7 +1195,7 @@ const setup = () => {
     svg.addEventListener("pointerleave", (event) => {
       if (event.pointerType === "mouse") restore();
     });
-    svg.tabIndex = 0;
+    operable(svg);
     svg.addEventListener("keydown", (event) => {
       if (event.key === "Escape") restore();
       else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, slots.length - 1));
@@ -1197,7 +1209,18 @@ const setup = () => {
     const form = select.form;
     if (typeof form.requestSubmit !== "function") continue;
     for (const button of form.querySelectorAll("button")) button.hidden = true;
-    select.addEventListener("change", () => form.requestSubmit());
+    /* WCAG 3.2.2: a pick with the pointer goes at once; arrow keys only move through the sites, and
+       Enter or leaving the field sends the one chosen. */
+    const served = select.value;
+    let keyed = false;
+    select.addEventListener("pointerdown", () => { keyed = false; });
+    select.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter") { keyed = true; return; }
+      event.preventDefault();
+      if (select.value !== served) form.requestSubmit();
+    });
+    select.addEventListener("change", () => { if (!keyed) form.requestSubmit(); });
+    select.addEventListener("blur", () => { if (keyed && select.value !== served) form.requestSubmit(); });
   }
 
   /* R332: the back link returns to the page the view was opened from, past entries of this same view, when that was a page of this site; otherwise, and with a modifier, it is followed. */
@@ -1265,7 +1288,8 @@ document.addEventListener("keydown", (event) => {
     step.click();
     return;
   }
-  if (!/^[1-6]$/.test(event.key)) return;
+  /* WCAG 2.1.4: a digit is a key anyone may say or brush, so it picks a range only from inside the Range control. */
+  if (!/^[1-6]$/.test(event.key) || !where?.closest?.('nav[aria-label="Range"]')) return;
   const named = document.querySelectorAll('nav[aria-label="Range"] .range-menu a');
   const link = named["123456".indexOf(event.key)];
   const href = link && link.getAttribute("href");
@@ -1341,12 +1365,17 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     document.documentElement.className = page.documentElement.className;
     document.documentElement.classList.add("swapped");
     const was = lastInput === "keyboard" && document.activeElement && document.activeElement.getAttribute("href");
+    /* The nav the used link sat in: another link to the same address (a range preset and a tab, say) is not the one used. */
+    const wasNav = was ? (document.activeElement.closest("nav") || { getAttribute: () => "" }).getAttribute("aria-label") || "" : "";
     document.body.replaceChildren(...page.body.childNodes);
     document.body.removeAttribute("aria-busy");
     setup();
     scrollTo(0, y !== undefined ? y : keep ? place : 0);
     /* Focus stays on the control that was used when the new page has it; otherwise it goes to the top of the page. */
-    const same = was && Array.from(document.querySelectorAll("a[href]")).find((link) => link.getAttribute("href") === landed.pathname + landed.search);
+    const target = landed.pathname + landed.search;
+    const sameHref = was ? Array.from(document.querySelectorAll("a[href]")).filter((link) => link.getAttribute("href") === target) : [];
+    const navOf = (link) => (link.closest("nav") || { getAttribute: () => "" }).getAttribute("aria-label") || "";
+    const same = sameHref.find((link) => navOf(link) === wasNav) || sameHref[0];
     if (same) same.focus({ preventScroll: true });
     else if (!keep) {
       const main = document.querySelector("main");

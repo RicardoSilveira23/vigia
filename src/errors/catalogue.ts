@@ -20,7 +20,7 @@ export const CATALOGUE = {
   V002: {
     title: "An environment setting is empty",
     cause: "The variable is set but holds nothing, so there is nothing to read",
-    fix: "Give the variable its value, a path or for VIGIA_CF_TOKEN the token itself, then start Vigia or run the command again",
+    fix: "Give the variable its value, a path, or for VIGIA_CF_TOKEN the token itself, then start Vigia or run the command again",
   },
   V003: {
     title: "The configuration file cannot be read",
@@ -204,7 +204,7 @@ export const CATALOGUE = {
     title: "Cloudflare answered with a server error",
     cause:
       "Cloudflare's API failed on its side (an HTTP 5xx status) and kept failing after the retries",
-    fix: "Nothing to do on this side; look at Cloudflare's status page, the next hourly run tries again",
+    fix: "Nothing to do on this side; look at Cloudflare's status page; the next hourly run tries again",
   },
   V203: {
     title: "Cloudflare refused the token",

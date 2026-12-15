@@ -1,17 +1,9 @@
-import {
-  CSS_PATH,
-  MARK_BEAMS,
-  MARK_GROUND,
-  MARK_LANTERN,
-  MARK_PATH,
-  MARK_TOWER,
-  SCRIPT_PATH,
-} from "./assets";
+import { CSS_PATH, MARK_LINE, MARK_PATH, MARK_RING, SCRIPT_PATH } from "./assets";
 import { html, type SafeHtml } from "./escape";
 
 /** The mark and the name as one link to the overview (`href` keeps the range); every header starts with it. */
 export function brand(href = "/"): SafeHtml {
-  return html`<a class="brand" href="${href}"><svg class="mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${MARK_TOWER}"/><path fill="currentColor" d="${MARK_LANTERN}"/><path fill="currentColor" opacity="0.5" d="${MARK_BEAMS}"/><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" d="${MARK_GROUND}"/></svg><span class="brand-name">Vigia</span></a>`;
+  return html`<a class="brand" href="${href}"><svg class="mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${MARK_RING}"/><path class="mark-line" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${MARK_LINE}"/></svg><span class="brand-name">Vigia</span></a>`;
 }
 
 export const BRAND = brand();

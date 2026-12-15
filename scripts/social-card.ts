@@ -52,7 +52,7 @@ try {
   await screenshot(`${preview.url}theme?to=dark&back=${back}`, capture, 1280, 800, 2);
 
   // In the 2560 by 1600 capture: from the title row to the bottom of the sites card.
-  const crop = { x: 201, y: 150, width: 2159, height: 734, scale: 0.5 };
+  const crop = { x: 186, y: 150, width: 2160, height: 734, scale: 0.5 };
   const t = DARK;
   const page = `<!doctype html><meta charset="utf-8"><style>
 * { margin: 0; padding: 0; }
@@ -66,7 +66,7 @@ div { position: absolute; left: 60px; top: 200px; overflow: hidden;
 img { position: absolute; left: ${-crop.x * crop.scale}px; top: ${-crop.y * crop.scale}px;
   width: ${2560 * crop.scale}px; }
 </style>
-<h1><svg viewBox="0 0 24 24" width="60" height="60">${markShapes(t.accent)}</svg>Vigia</h1>
+<h1><svg viewBox="0 0 24 24" width="60" height="60">${markShapes(t.accent, t.text)}</svg>Vigia</h1>
 <p>${CARD_LINE}</p>
 <div><img src="data:image/png;base64,${readFileSync(capture).toString("base64")}" alt=""></div>
 `;

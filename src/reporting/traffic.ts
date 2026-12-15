@@ -329,7 +329,7 @@ export function renderRangeNav(
   const name =
     named === undefined ? "Custom" : where === "site" && !ending ? named.last : named.label;
   const link = (r: (typeof RANGE_LINKS)[number], text: string | null) =>
-    html`<a href="${tabHref(path, query, tab, query.measure, presetTarget(r.range))}"${text === null ? null : html` aria-label="${r.label}"`}${query.range === r.range ? html` aria-current="true"` : null}>${text ?? r.label}</a>
+    html`<a href="${tabHref(path, query, tab, query.measure, presetTarget(r.range))}"${text === null || text === r.label ? null : html` aria-label="${text}, ${r.label}"`}${query.range === r.range ? html` aria-current="true"` : null}>${text ?? r.label}</a>
 `;
   return html`<div class="range-control ${where}">
 <nav aria-label="Range">
@@ -1122,7 +1122,7 @@ ${renderChartTypes(tabHref(path, query, query.tab), type)}
 ${offersHour(range, chosen.measure.name) ? renderGrains(path, query, chosen.measure.name) : null}</div>
 ${renderMeasureChart({
   title: `${title} for ${site}`,
-  description: `${type === "line" ? "Line" : "Bar"} chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", over the period before as a dashed line"}. The same figures follow as a table.`,
+  description: `${type === "line" ? "Line" : "Bar"} chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", with the period before as a dashed line"}. The same figures follow as a table.`,
   current: chosen.points,
   previous,
   format,

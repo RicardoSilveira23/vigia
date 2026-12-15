@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/vigia-mark.svg" alt="The Vigia mark: a lighthouse in amber, a beam on each side" width="96" height="96">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/vigia-mark-dark.svg">
+    <img src="docs/images/vigia-mark.svg" alt="The Vigia mark: a round porthole in amber, four rivets on its rim, a line of traffic rising inside it" width="96" height="96">
+  </picture>
 </p>
 
 <h1 align="center">Vigia</h1>
@@ -11,7 +14,7 @@
 
 <p align="center">
   <a href="https://github.com/RicardoSilveira23/vigia/actions/workflows/ci.yml"><img src="https://github.com/RicardoSilveira23/vigia/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL%20v3%2B-c26a00" alt="Licence: GPL version 3 or later"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL%20v3%2B-a85b00" alt="Licence: GPL version 3 or later"></a>
 </p>
 
 <p align="center">
@@ -50,7 +53,7 @@ It is read on a phone first and on a desktop second, in light and in dark.
 
 - **Overview:** one sentence with the visits of all sites and their change, and on its own line
   the site that needs a look and why; visits and page views for all sites; today's visits so far
-  against a usual day by the same hour; each site with a coloured dot for its checks, its
+  against a usual day by the same hour; each site with a mark for its checks (a circle, triangle or square in the state's colour), its
   visits and their change; then Rising and Falling, the pages that grew and shrank most
   against the range before.
 - **Traffic:** one site's visits and page views over a range you choose (24 hours to 12 months,
@@ -73,36 +76,25 @@ It is read on a phone first and on a desktop second, in light and in dark.
   rules, who is asking (people or crawlers) and the data served.
 - **Status:** per dataset, the last successful run, the last failure and its reason, and the gaps
   in the store.
-- **Theme, sharing and CSV:** on the overview the button in the header switches between light and
-  dark; on a site page the footer holds the theme link, CSV (the view you are on as a file, the
-  one-page view included; or `format=csv` in the address) and Share view, which copies the address
-  of the view.
+- **Theme, sharing and CSV:** the button in the header switches between light and dark on every
+  page. A site page also has CSV (the view you are on as a file, the one-page view included; or
+  `format=csv` in the address) and Share view, which copies the address of the view: buttons in the
+  header, links in the footer on a phone.
 
-<table>
-  <tr>
-    <td align="center" width="33%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-overview-dark.png">
-        <img src="docs/images/phone-overview-light.png" width="240" alt="The overview on a phone: the sentence with all sites' visits and the slow site that needs a look, visits and page views, today so far, each site with its visits and change, and the pages that rose most.">
-      </picture>
-      <br><sub>Overview</sub>
-    </td>
-    <td align="center" width="33%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-traffic-dark.png">
-        <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: visits and page views with their changes and the chart of visits per day as bars, with the Bars / Line control beside its reading and the days before as a dashed line, and the first pages.">
-      </picture>
-      <br><sub>Traffic</sub>
-    </td>
-    <td align="center" width="33%">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-pages-dark.png">
-        <img src="docs/images/phone-pages-light.png" width="240" alt="Pages on a phone: the filter, the order, and each page with its page views and change.">
-      </picture>
-      <br><sub>Pages</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-overview-dark.png">
+    <img src="docs/images/phone-overview-light.png" width="240" alt="The overview on a phone: the sentence with all sites' visits and the slow site that needs a look, visits and page views, today so far, each site with its visits and change, and the pages that rose most.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-traffic-dark.png">
+    <img src="docs/images/phone-traffic-light.png" width="240" alt="Traffic on a phone: visits and page views with their changes and the chart of visits per day as bars, with the Bars / Line control beside its reading and the days before as a dashed line, and the first pages.">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-pages-dark.png">
+    <img src="docs/images/phone-pages-light.png" width="240" alt="Pages on a phone: the filter, the order, and each page with its page views and change.">
+  </picture>
+</p>
 
 Every day is a UTC day. Figures Cloudflare estimates or has not finished are marked, never shown
 as exact.
@@ -130,6 +122,16 @@ own values. Settings come from the environment:
 - `VIGIA_CF_TOKEN` or `VIGIA_CF_TOKEN_FILE` - the API token, or a file holding it. Set one.
 - `VIGIA_DATA` - the data directory.
 
+To run it without a container, with the token in a file only you can read (Container shows how to make one):
+
+```sh
+bun install --frozen-lockfile
+export VIGIA_CONFIG=config.json
+export VIGIA_DATA=./data
+export VIGIA_CF_TOKEN_FILE=cf-token.txt
+bun run start
+```
+
 A missing or invalid setting stops the program with a non-zero exit code and a message that names
 the setting, never its value.
 
@@ -148,76 +150,19 @@ API Tokens, with Create Token and a custom token. A dataset the plan does not in
 unavailable whatever the token allows. When the token is refused or lacks a permission, the log
 line carries a code: `bun run explain <code>` says what to do.
 
-## Security
-
-The application has no login. It must sit behind an authenticating reverse proxy whenever other
-machines can reach it. By default it listens on the loopback address only.
-
-Two optional settings in the JSON file control who can reach it:
-
-- `listen` - `{ "address": "<IP address>", "port": <1 to 65535> }`. Default `127.0.0.1` port `8787`.
-- `allowedHosts` - the Host header values that are served, as lowercase host names. Default
-  `["localhost", "127.0.0.1", "::1"]`. Behind a proxy, list the name the proxy uses.
-
-A request whose Host header is missing or not listed gets `421` and no data. This includes health
-probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any other method gets
-`405`. Every response the dashboard writes carries a content security policy, `X-Content-Type-Options: nosniff`,
-`Referrer-Policy: no-referrer` and `Cache-Control: no-store`. The server opens the store read-only. The reverse proxy should add the same security headers to every response it serves.
-
-## Routes
-
-- `/` - the overview: the configured sites. `/site/<host name>` - one site. Both accept `range`
-  (`24h`, `7d`, `30d`, `90d`, `12m`, `all` or `custom`), `from` and `to` (`YYYY-MM-DD`, UTC) and
-  `end` (the last day of a range stepped back). A site page also takes `tab` (`traffic`, `pages`
-  or `health`), `measure` and `grain` (the chart), `page` (one page's view), `order=changed`,
-  `more=1` and `filter` (the Pages list) and `format=csv`. An invalid parameter gets `400`, an
-  unknown site `404`.
-- `/status` - per dataset: the last successful run, the last failure and its reason, the gaps in
-  the store and what the plan does not provide.
-- `/health` - `200` with `ok` when the last successful hourly run ended less than 3 hours ago, `503` with
-  `stale` otherwise.
-
-## Backup
-
-```
-bun run start backup <path> [--force]
-```
-
-Writes a consistent copy of the database to `<path>` while the program may be running. It reads
-only `VIGIA_DATA`: it needs no configuration file or API token, and it starts neither the
-collector nor the server. The copy is made with SQLite's `VACUUM INTO`, which takes a snapshot in
-one read transaction, so it is consistent; the collector waits briefly for it rather than failing.
-The target directory must exist, and the target may not be the store file or a file beside it. An
-existing file is not overwritten unless `--force` is given. The copy is written to a temporary
-file in the same directory and then moved into place, so a failed backup leaves no partial file at
-the target. On an interrupt (SIGINT, SIGTERM) the temporary file is removed; a process killed
-outright can leave a `.tmp` file beside the target.
-
-The copy is a normal SQLite file: open it with any SQLite tool, and pick it up with any backup
-tool. To restore, stop the program, remove the store file's side files (`-journal`, and `-wal` and
-`-shm` if present), replace the store file with the copy and start the program again.
-
-## Error codes
-
-```
-bun run explain <text>... | -
-```
-
-A code (`V` and three digits) in a log line says what failed, why and what to do. `explain` finds the
-codes in its arguments, or in standard input for `-`, and prints each one's entry. It needs no
-settings, store or network: `docker compose logs vigia | bun src/main.ts explain -`.
-
 ## Container
 
 `Dockerfile` builds an image from the pinned Bun version. It runs as a non-root numeric user, keeps
 the data in the `/data` volume (`VIGIA_DATA=/data`) and holds no setting value. Run it with
-compose:
+compose: copy the two examples and edit `config.json` (see Configuration), then create an empty
+token file only you can read and paste the token into it in an editor, so it stays out of the shell
+history.
 
-```
+```sh
 cp compose.example.yaml compose.yaml
-cp config.example.json config.json   # edit it: see below
-install -m 600 /dev/null cf-token.txt   # an empty file only you can read
-${EDITOR:-nano} cf-token.txt            # paste the token: it stays out of the shell history
+cp config.example.json config.json
+install -m 600 /dev/null cf-token.txt
+${EDITOR:-nano} cf-token.txt
 chmod 400 cf-token.txt && sudo chown 10001 cf-token.txt
 docker compose up -d --build
 ```
@@ -255,9 +200,68 @@ that requires a sign-in (single sign-on, basic authentication over HTTPS or simi
 to `127.0.0.1:8787`; terminate TLS there; pass the public name as the Host and list it in
 `allowedHosts`; add the security headers to every response; do not expose the port itself.
 
+## Security
+
+The application has no login. It must sit behind an authenticating reverse proxy whenever other
+machines can reach it. By default it listens on the loopback address only.
+
+Two optional settings in the JSON file control who can reach it:
+
+- `listen` - `{ "address": "<IP address>", "port": <1 to 65535> }`. Default `127.0.0.1` port `8787`.
+- `allowedHosts` - the Host header values that are served, as lowercase host names. Default
+  `["localhost", "127.0.0.1", "::1"]`. Behind a proxy, list the name the proxy uses.
+
+A request whose Host header is missing or not listed gets `421` and no data. This includes health
+probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any other method gets
+`405`. Every response the dashboard writes carries a content security policy, `X-Content-Type-Options: nosniff`,
+`Referrer-Policy: no-referrer` and `Cache-Control: no-store`. The server opens the store read-only. The reverse proxy should add the same security headers to every response it serves.
+
+## Routes
+
+- `/` - the overview: the configured sites. `/site/<host name>` - one site. Both accept `range`
+  (`24h`, `7d`, `30d`, `90d`, `12m`, `all` or `custom`), `from` and `to` (`YYYY-MM-DD`, UTC) and
+  `end` (the last day of a range stepped back). A site page also takes `tab` (`traffic`, `pages`
+  or `health`), `measure` and `grain` (the chart), `page` (one page's view), `order=changed`,
+  `more=1` and `filter` (the Pages list) and `format=csv`. An invalid parameter gets `400`, an
+  unknown site `404`.
+- `/status` - per dataset: the last successful run, the last failure and its reason, the gaps in
+  the store and what the plan does not provide.
+- `/health` - `200` with `ok` when the last successful hourly run ended less than 3 hours ago, `503` with
+  `stale` otherwise.
+
+## Backup
+
+```sh
+bun run start backup <path> [--force]
+```
+
+Writes a consistent copy of the database to `<path>` while the program may be running. It reads
+only `VIGIA_DATA`: it needs no configuration file or API token, and it starts neither the
+collector nor the server. The copy is made with SQLite's `VACUUM INTO`, which takes a snapshot in
+one read transaction, so it is consistent; the collector waits briefly for it rather than failing.
+The target directory must exist, and the target may not be the store file or a file beside it. An
+existing file is not overwritten unless `--force` is given. The copy is written to a temporary
+file in the same directory and then moved into place, so a failed backup leaves no partial file at
+the target. On an interrupt (SIGINT, SIGTERM) the temporary file is removed; a process killed
+outright can leave a `.tmp` file beside the target.
+
+The copy is a normal SQLite file: open it with any SQLite tool, and pick it up with any backup
+tool. To restore, stop the program, remove the store file's side files (`-journal`, and `-wal` and
+`-shm` if present), replace the store file with the copy and start the program again.
+
+## Error codes
+
+```sh
+bun run explain <text>... | -
+```
+
+A code (`V` and three digits) in a log line says what failed, why and what to do. `explain` finds the
+codes in its arguments, or in standard input for `-`, and prints each one's entry. It needs no
+settings, store or network: `docker compose logs vigia | bun src/main.ts explain -`.
+
 ## Checks
 
-```
+```sh
 bun install --frozen-lockfile
 bun run check
 ```
@@ -277,6 +281,6 @@ Copyright 2026 Ricardo Silveira. Vigia is free software under the
 [GNU General Public License, version 3 or later](LICENSE): you may use it, change it and share it, and
 any copy you hand out, changed or not, stays under the same licence, with its source.
 
-Vigia is Portuguese for a lookout, the one who keeps watch; hence the lighthouse.
+Vigia is Portuguese for a lookout, the one who keeps watch, and for a ship's porthole; hence the round window.
 
 Not affiliated with or endorsed by Cloudflare.

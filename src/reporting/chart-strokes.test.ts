@@ -9,8 +9,9 @@ import { runSnapshot } from "../demo/snapshot";
 const LINE_TYPE = new Set(["now", "now partial", "ln", "ln partial"]);
 const COMPARISON = new Set(["then", "then dot"]);
 const VITAL = /^(hl-line z-(good|warn|bad)|hl-good|hl-limit)$/;
-/** Classes of paths that are not a stroke for a figure: areas, the control icon's fill, frame, share bars, legend keys. */
-const OTHER = /^(ar|area|soft|band-edge|guides|baseline|hl-bar-(good|warn|bad)|sw-now|sw-then)$/;
+/** Classes of paths that are not a stroke for a figure: areas, the control icon's fill, frame, share bars, legend keys, the mark's line. */
+const OTHER =
+  /^(ar|area|soft|band-edge|guides|baseline|hl-bar-(good|warn|bad)|sw-now|sw-then|mark-line)$/;
 
 let dir = "";
 let pages: { name: string; type: "bars" | "line"; markup: string }[] = [];

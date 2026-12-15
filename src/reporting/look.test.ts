@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CSS, MARK } from "./assets";
+import { CSS, MARK, MARK_RING } from "./assets";
 import { renderLegend } from "./chart";
 import { UTC_NOTE } from "./layout";
 import { seedStatuses, seedTraffic, seedWatched } from "./seed";
@@ -186,8 +186,14 @@ describe("the look", () => {
     expect(CSS).not.toMatch(/data-theme|\[data-/);
   });
 
-  test("R74: each state mark carries its shape and its word", () => {
-    const shapes = { good: "<circle", warn: "<circle", bad: "<circle" } as const;
+  test("R74: each state mark carries a shape of its own and its word, so no state is told by colour alone", () => {
+    const shapes = { good: "<circle", warn: '<path d="M4 .2 7.9 7.6H.1z"', bad: "<rect" } as const;
+    const drawn = (["good", "warn", "bad"] as const).map((s) =>
+      renderStateMark(s, "")
+        .toString()
+        .replace(/class="state [a-z]+"/, ""),
+    );
+    expect(new Set(drawn).size).toBe(3);
     for (const state of ["good", "warn", "bad"] as const) {
       const visible = renderStateMark(state, "word").toString();
       expect(visible).toContain(`class="state ${state}"`);
@@ -259,24 +265,25 @@ describe("the look", () => {
     }
   });
 
-  test("R176: the page icon and the header draw the tower-and-beams mark from the own origin", async () => {
-    const paths = [
-      "M9 22L10.3 11.2h3.4L15 22zM9.75 15.6h4.5l.26 2.2H9.49z",
-      "M10.3 10.4V7.4h3.4v3zM9.5 7.4L12 4.3l2.5 3.1z",
-      "M14.3 8.6L22.5 5.9v5.4zM9.7 8.6L1.5 5.9v5.4z",
-      "M6 22h12",
-    ];
+  test("R176: the page icon and the header draw the porthole mark from the own origin", async () => {
+    const ring = MARK_RING;
+    const line = "M6.6 15.6l3-2.9 2.5 1.5 5-5.4";
+    // The ring is an even-odd fill: two circles and four rivet holes, each drawn as two arcs.
+    expect(ring.match(/M/g)?.length).toBe(6);
+    expect(ring).toContain("M1.6 12a10.4 10.4 ");
+    expect(ring).toContain("M4.2 12a7.8 7.8 ");
+    for (const at of ["4.72 5.57", "17.58 5.57", "4.72 18.43", "17.58 18.43"]) {
+      expect(ring).toContain(`M${at}a.85 .85 `);
+    }
     const file = await get("/assets/mark.svg");
     expect(file.response.status).toBe(200);
     expect(file.body).toContain('viewBox="0 0 24 24"');
-    expect(file.body.match(/<path /g)?.length).toBe(4);
-    for (const d of paths) expect(file.body).toContain(` d="${d}"`);
-    expect(file.body).toContain(`fill="${LIGHT.accent}"`);
+    expect(file.body.match(/<path /g)?.length).toBe(2);
+    expect(file.body).toContain(`<path fill="${LIGHT.accent}" fill-rule="evenodd" d="${ring}"/>`);
+    // A file cannot follow the theme: the line is in the light accent too, to read on any tab bar.
     expect(file.body).toContain(
-      `stroke="${LIGHT.accent}" stroke-width="1.6" stroke-linecap="round"`,
+      `stroke="${LIGHT.accent}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${line}"`,
     );
-    expect(file.body).toContain('opacity="0.5"');
-    expect(file.body).toContain('fill-rule="evenodd"');
     const { body } = await get("/");
     // The icon link is a path on the dashboard's own origin.
     const href = /<link rel="icon" href="([^"]*)"/.exec(body)?.[1] ?? "";
@@ -284,13 +291,12 @@ describe("the look", () => {
     expect(href.startsWith("/") && !href.startsWith("//")).toBe(true);
     const header = /<a class="brand"[^>]*>([\s\S]*?)<\/a>/.exec(body)?.[1] ?? "";
     expect(header).toContain('viewBox="0 0 24 24"');
-    expect(header.match(/<path /g)?.length).toBe(4);
-    for (const d of paths) expect(header).toContain(` d="${d}"`);
-    expect(header).toContain('opacity="0.5"');
-    expect(header).toContain('stroke-width="1.6" stroke-linecap="round"');
-    // The inline mark takes the accent token through the style sheet and holds no colour of its own.
-    expect(header).toContain('fill="currentColor"');
-    expect(header).toContain('stroke="currentColor"');
+    expect(header.match(/<path /g)?.length).toBe(2);
+    expect(header).toContain(`<path fill="currentColor" fill-rule="evenodd" d="${ring}"/>`);
+    expect(header).toContain(
+      `<path class="mark-line" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${line}"/>`,
+    );
+    // The inline mark holds no colour of its own; the visual references show it in both themes.
     expect(header).not.toContain(LIGHT.accent);
   });
 
@@ -389,11 +395,11 @@ describe("states on served pages", () => {
         /<svg class="state good"[^>]*><circle[^>]*\/><\/svg>(OK \(2xx\)|successful)<\/li>/,
       );
       expect(legend).toMatch(
-        /<svg class="state bad"[^>]*><circle[^>]*\/><\/svg>(Server error \(5xx\)|failed)<\/li>/,
+        /<svg class="state bad"[^>]*><rect[^>]*\/><\/svg>(Server error \(5xx\)|failed)<\/li>/,
       );
       if (markup.includes('id="status"')) {
         expect(legend).toMatch(
-          /<svg class="state warn"[^>]*><circle[^>]*\/><\/svg>Not found or refused \(4xx\)<\/li>/,
+          /<svg class="state warn"[^>]*><path[^>]*\/><\/svg>Not found or refused \(4xx\)<\/li>/,
         );
       }
     }
@@ -455,7 +461,9 @@ describe("one look across cards", () => {
     expect(rows.length).toBeGreaterThan(0);
     for (const row of rows) {
       const figures = [
-        ...row.matchAll(/<span class="hl-num"><span class="num">[\d,]+<\/span><\/span>/g),
+        ...row.matchAll(
+          /<span class="hl-num"><span class="visually-hidden">[A-Za-z ]+: <\/span><span class="num">[\d,]+<\/span><\/span>/g,
+        ),
       ];
       expect(figures).toHaveLength(4);
     }
@@ -463,7 +471,10 @@ describe("one look across cards", () => {
 
   test("R245: a column head is one line that sizes its column: words from 700 px, one short word below", async () => {
     const body = await served();
-    const head = /<li class="hl-row hl-wrow hl-cap col-head">[\s\S]*?<\/li>/.exec(body)?.[0] ?? "";
+    const head =
+      /<li class="hl-row hl-wrow hl-cap col-head" aria-hidden="true">[\s\S]*?<\/li>/.exec(
+        body,
+      )?.[0] ?? "";
     for (const [long, short] of [
       ["Successful", "OK"],
       ["Redirected", "Moved"],
