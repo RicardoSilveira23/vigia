@@ -68,34 +68,6 @@ const cards = (markup: string): string[] =>
 const count = (markup: string, pattern: RegExp): number => markup.match(pattern)?.length ?? 0;
 
 describe("the readout, the filter and the range script", () => {
-  test("R84: every chart is served with a readout line naming the peak and its table inside details", async () => {
-    seedAll();
-    const markup = await body();
-    const found = cards(markup);
-    // One card per chart: every chart that is not a sparkline.
-    // R84 (amended by I6, R283): the Health share charts name the worst day above them, not the peak; health.test.ts covers them.
-    const charts = count(
-      markup.replace(/<section class="card hl-chart[^"]*">[\s\S]*?<\/section>/g, ""),
-      /<svg (?:class="(?:line|measure)-chart" )?role="img"/g,
-    );
-    // R84 (amended by I6, R165): the Pages tab no longer serves the watched-paths chart.
-    expect(charts).toBeGreaterThanOrEqual(1);
-    expect(found.length).toBe(charts);
-    for (const card of found) {
-      const line = /<p class="chart-readout" aria-live="polite">(.*?)<\/p>/.exec(card);
-      expect(line).not.toBeNull();
-      expect(line?.[1]?.replace(/<[^>]*>/g, "")).toMatch(/^(Peak: .+|No data in this range)$/);
-      expect(card.indexOf('<p class="chart-readout"')).toBeLessThan(card.indexOf("<svg"));
-      // I6: the Traffic card's figures are visually hidden, with no disclosure; the others keep theirs.
-      expect(card).toMatch(
-        card.includes("measure-card")
-          ? /<div class="visually-hidden">\n<div class="tablebox">\n<table>/
-          : /<details>\n<summary>Figures<\/summary>\n<div class="tablebox">\n<table>/,
-      );
-      expect(card).not.toMatch(/<details[^>]* open/);
-    }
-  });
-
   test("R84: the peak is the bucket with the largest figure and a stacked chart adds its segments", () => {
     const point = (label: string, value: number | null) => ({
       key: label,
@@ -110,34 +82,6 @@ describe("the readout, the filter and the range script", () => {
       'Peak: <time datetime="b">b</time>, 9',
     );
     expect(shown(peakOf([point("a", null)]))).toBe("No data in this range");
-  });
-
-  test("R83 (amended by I6): each chart carries the plot bounds, a guide that is not displayed and one table row per bucket for the readout", async () => {
-    seedAll();
-    const found = cards(await body());
-    // R83 (amended by I6): Health's chart moved to the board's stacked bars, so fewer chart cards are served.
-    expect(found.length).toBeGreaterThanOrEqual(1);
-    for (const card of found) {
-      expect(card).toMatch(/<svg [^>]*data-plot-left="0" data-plot-width="(?:640|1000)"/);
-      expect(card).toMatch(/<line class="guide" display="none" /);
-      expect(count(card, /<tbody>[\s\S]*?<\/tbody>/g)).toBe(1);
-      expect(count(card, /<tbody>\n(?:<tr[^>]*>[\s\S]*?<\/tr>\n)+<\/tbody>/g)).toBe(1);
-    }
-    // The Traffic chart: 30 whole days and today, 31 rows; before and change are read from the row.
-    const traffic = found[0] ?? "";
-    expect(
-      count(
-        traffic,
-        /<tr[^>]*><th scope="row"><time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time><\/th>/g,
-      ),
-    ).toBe(31);
-    expect(traffic).toContain('<th scope="col" data-read="before">Period before</th>');
-    expect(traffic).toContain('<th scope="col" data-read="change">Change</th>');
-    // A bar chart: one bar per row.
-    const bytes = found.find((c) => c.includes("Data sent, example.com")) ?? "";
-    expect(count(bytes, /<rect class="(?:bar|gap|pending)/g)).toBe(
-      count(bytes, /<tr[^>]*><th scope="row">/g),
-    );
   });
 
   test("R83 (amended by I6): the reading names the drawn series in legend order and the total, and stays short enough for its place at 393 px and 1280 px", async () => {

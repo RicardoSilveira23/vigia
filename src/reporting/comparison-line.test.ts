@@ -29,8 +29,8 @@ describe("the preceding range as one path", () => {
     expect(comparisonPath([], x, y)).toEqual({ line: "", dots: "" });
   });
 
-  test("R297: both charts draw the preceding range with the shared function", () => {
-    for (const file of ["chart.ts", "path-view.ts"]) {
+  test("R297: the one-page chart draws the preceding range with the shared function", () => {
+    for (const file of ["path-view.ts"]) {
       const source = readFileSync(new URL(`./${file}`, import.meta.url), "utf8");
       expect(source).toContain('from "./comparison-line"');
       expect(source).toContain("comparisonPath(");

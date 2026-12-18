@@ -2,28 +2,23 @@
 
 import { hourIso } from "../collection/store";
 import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
+import { type BandBar, bandChange, renderBand } from "./band";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
-  NO_RANGE_DATA,
   peakOf,
-  type ReadingWords,
-  readingLines,
   renderChart,
   renderChartCard,
-  renderComparisonTable,
   renderLegend,
-  renderMeasureChart,
   renderTable,
-  SWATCH_BAR,
-  SWATCH_THEN,
   stateItems,
 } from "./chart";
 import { readState } from "./check-figures";
 import { bannerEntries, type Check, STATE_WORD, siteStatus } from "./checks";
 import { type Chrome, type Leads, renderChrome } from "./chrome";
+import { comparisonLevel } from "./comparison-line";
 import { type CsvBlock, round } from "./csv";
-import { daySpan, momentSpan, timeAs, timeDayShort } from "./dates";
+import { daySpan, formatDayShort, formatMonth, momentSpan, timeDayShort } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { shareWords } from "./health";
@@ -32,7 +27,7 @@ import { rangeQuery, sitePath, tabHref } from "./links";
 import { chartResolution, isCount, notFoundFigures, speedFigures } from "./measures";
 import { renderMovers } from "./movers-card";
 import { earlierName, renderSentence } from "./overview-sentence";
-import { findPeak, renderPeakLine } from "./peak";
+import { findPeak } from "./peak";
 import { readPeakDetail } from "./peak-read";
 import {
   type Resolution,
@@ -62,7 +57,9 @@ import {
   INCOMPLETE_MARK,
   keyLength,
   type MeasureKey,
+  markedHtml,
   NO_DATA,
+  NOT_YET,
   type Paired,
   type Point,
   pairedChange,
@@ -72,7 +69,7 @@ import { formatBytes } from "./speed";
 import { renderStateShape } from "./state-mark";
 import { periodHead, plain, type TermKey } from "./terms";
 import { hourLabel, readTodaySoFar, type TodaySoFar } from "./today-so-far";
-import { usualOf } from "./usual";
+import { type Bucket, changeOverUsual, usualOf, usualSpan } from "./usual";
 
 export { rangeQuery, sitePath, tabHref };
 
@@ -715,64 +712,6 @@ interface MeasureFigures {
   readonly change: { readonly value: ChangeValue; readonly partial: boolean };
 }
 
-/** One figure of a measure as the number and its marks: a count carries its estimate and partial marks. */
-function shownFigure(
-  m: Measure,
-  value: number | null,
-  estimate: boolean,
-  partial: boolean,
-): { readonly number: string; readonly marks: Marks } {
-  if (m.key !== undefined) return figureOf(m.key, value, estimate, partial);
-  return { number: value === null ? NO_DATA : m.text(value), marks: NO_MARKS };
-}
-
-/**
- * R160: the reading line as served: the peak, as the bucket's name, its figure with the noun and the
- * figure of the same bucket before. The script writes the bucket under the pointer into the three
- * parts and puts the peak back. Only the bucket not over yet is told "so far".
- */
-export function peakReading(
-  points: readonly Point[],
-  previous: readonly Point[] | null,
-  words: ReadingWords,
-  text: (value: number) => string,
-  open: number,
-): SafeHtml {
-  let at = -1;
-  for (const [i, p] of points.entries()) {
-    if (p.pending || p.value === null) continue;
-    if (at < 0 || p.value > (points[at]?.value ?? 0)) at = i;
-  }
-  const peak = points[at];
-  if (peak === undefined) return html`<span class="r-day">${NO_RANGE_DATA}</span>`;
-  const lines = readingLines(
-    peak,
-    previous === null ? undefined : previous[at],
-    previous !== null,
-    (p) => formatPointWith(p, text),
-    words,
-    at === open,
-  );
-  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${SWATCH_BAR}<span class="r-val">${lines.now}</span></span>${lines.before === "" ? null : html`<span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`}`;
-}
-
-/** R270: one measure of the row: its name, figure, change and the figure it is compared with, as a link. */
-function renderMeasure(f: MeasureFigures, href: string, current: boolean, none: boolean): SafeHtml {
-  const total = shownFigure(f.measure, f.total, f.estimate, f.partial);
-  const earlier = shownFigure(f.measure, f.earlier, f.earlierEstimate, f.earlierPartial);
-  const change = renderChange(none ? "no preceding range" : f.change.value, {
-    estimate: f.estimate || f.earlierEstimate,
-    partial: f.change.partial,
-    figurePartial: f.partial,
-    fallIsBetter: f.measure.fallIsBetter,
-  });
-  return html`<li><a class="measure" href="${href}"${current ? html` aria-current="true"` : null}>
-<span class="m-label">${f.measure.label}</span>
-<span class="m-line"><span class="m-figure"><span class="m-value">${total.number}</span>${marksOf(total.marks)}</span><span class="m-change"><span class="visually-hidden">${plain("change")}: </span>${change}</span></span>
-${!none && f.earlier !== null ? html`<span class="m-vs">vs <span class="m-num">${earlier.number}</span>${marksOf(earlier.marks)}</span>\n` : null}</a></li>
-`;
-}
-
 /** What the Traffic chart and its measures rest on: read once, drawn by the page and written by the CSV; the page shows the two counts. */
 export interface TrafficChart {
   readonly figures: readonly MeasureFigures[];
@@ -782,6 +721,73 @@ export interface TrafficChart {
   readonly open: number;
   readonly totals: Totals;
   readonly estimate: boolean;
+  /** R340: the usual of each bucket of the chosen count (the unfinished one's too); null without one. */
+  readonly usuals: readonly (number | null)[];
+  /** R340: today's change against the same hours of the 28 days before; null without one. */
+  readonly todayChange: number | null;
+  /** R341: the level of the dashed line; null without earlier figures. */
+  readonly level: number | null;
+}
+
+/** R340: the whole buckets of `span` at `resolution`: a bucket not wholly stored has no figure. */
+function wholeBuckets(
+  store: ReportingStore,
+  site: string,
+  span: Span,
+  resolution: Resolution,
+  key: MeasureKey,
+): Bucket[] {
+  const rows = store.hourlySeries(site, span.start, span.end, keyLength(resolution));
+  const points = buildPoints(
+    span,
+    resolution,
+    new Map(rows.map((r) => [r.key, r[key]])),
+    new Set(),
+    new Map(rows.map((r) => [r.key, r.hours])),
+  );
+  return points.map((p) => ({
+    key: p.key,
+    value: p.partial || p.pending ? null : p.value,
+  }));
+}
+
+/**
+ * R340, R341: what the bars are measured against: each whole bucket's usual (the same weekday, hour
+ * or month of the span `usualSpan` gives), today's change against the same hours of the 28 days
+ * before, and the dashed line's level: the mean bucket of the period before, at All the mean of the
+ * buckets shown.
+ */
+function usualsOf(
+  store: ReportingStore,
+  site: string,
+  range: ResolvedRange,
+  now: Date,
+  query: OkQuery,
+  chosen: MeasureFigures,
+  resolution: Resolution,
+  open: number,
+): Pick<TrafficChart, "usuals" | "todayChange" | "level"> {
+  const key = chosen.measure.key;
+  if (key === undefined) return { usuals: [], todayChange: null, level: null };
+  const span = usualSpan(range);
+  const history = span === null ? [] : wholeBuckets(store, site, span, resolution, key);
+  const usuals = chosen.points.map((p, i) =>
+    i >= open ? null : usualOf(p.key, resolution, history),
+  );
+  const openPoint = chosen.points[open];
+  const today =
+    openPoint !== undefined && resolution === "day" && openPoint.key === dayOf(now)
+      ? readTodaySoFar(store, [site], now, key === "visits" ? "visits" : "pageViews")
+      : null;
+  const whole = (list: readonly (Point | Bucket)[]) =>
+    list.map((p) => ("partial" in p && (p.partial || p.pending) ? null : p.value));
+  const level =
+    query.range === "all"
+      ? comparisonLevel(whole(chosen.points.slice(0, open)))
+      : range.previous === null
+        ? null
+        : comparisonLevel(whole(wholeBuckets(store, site, range.previous, resolution, key)));
+  return { usuals, todayChange: today?.change ?? null, level };
 }
 
 /**
@@ -895,7 +901,15 @@ export function readTrafficChart(
   if (chosen === undefined) throw new Error("no measure");
   // The unfinished last bucket is kept apart from a stored partial mark: the chart names it "so far".
   const open = finishedCount(chosen.points, { ...range.drawn, resolution }, t.overLimit);
-  return { figures, chosen, resolution, open, totals: t, estimate: estimate || chosen.estimate };
+  return {
+    figures,
+    chosen,
+    resolution,
+    open,
+    totals: t,
+    estimate: estimate || chosen.estimate,
+    ...usualsOf(store, site, range, now, query, chosen, resolution, open),
+  };
 }
 
 /** R271: the peak of the chosen count, its bucket and what the stored days say of it; pages and referrers are stored per day, so a month has none to name. */
@@ -907,8 +921,9 @@ function readPeak(
   chosen: MeasureFigures,
   resolution: Resolution,
   open: number,
+  usuals: readonly (number | null)[],
 ) {
-  const peak = isCount(chosen.measure.name) ? findPeak(chosen.points, open) : null;
+  const peak = isCount(chosen.measure.name) ? findPeak(chosen.points, open, usuals) : null;
   const peakPoint = peak === null ? undefined : chosen.points[peak.index];
   const detail =
     peak === null || peakPoint === undefined || resolution === "month"
@@ -917,21 +932,48 @@ function readPeak(
   return { peak, peakPoint, detail };
 }
 
-/** R272: the day the stored hours begin, when it lies at or after the first bucket drawn; the band before it names it. */
-function storedFrom(store: ReportingStore, site: string, points: readonly Point[]): string | null {
-  const first = store.earliestHour(site);
-  const head = points[0];
-  return first === null || head === undefined || first.slice(0, 10) < head.key.slice(0, 10)
-    ? null
-    : first.slice(0, 10);
+/** The bucket as the label under the bars writes it: "16 Dec", "14:00", "Dec". */
+function tickOf(p: Point, resolution: Resolution): string {
+  if (resolution === "hour") return p.key.slice(11, 16);
+  if (resolution === "month") return formatMonth(p.key).slice(0, 3);
+  return formatDayShort(p.key.slice(0, 10));
+}
+
+/** What a bar's change is against, as the line under the figure reads it (the frame's words). */
+function againstOf(p: Point, resolution: Resolution): string {
+  if (resolution === "day")
+    return `on a usual ${WEEKDAYS[new Date(`${p.key.slice(0, 10)}T00:00:00Z`).getUTCDay()]}`;
+  return resolution === "month" ? "on a usual month" : "on usual";
+}
+
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** The peak's tag: the multiple over the bar's usual to one decimal, and the page behind it or the usual it is against. */
+function peakTag(
+  value: number,
+  usual: number,
+  page: string | null,
+  p: Point,
+  resolution: Resolution,
+): string {
+  const multiple = (value / usual).toFixed(1);
+  if (page !== null) return `${multiple}× ${page}`;
+  if (resolution === "day") return `${multiple}× ${againstOf(p, resolution).slice(3)}`;
+  return `${multiple}× a usual ${resolution === "hour" ? p.key.slice(11, 16) : "month"}`;
+}
+
+/** A page in the peak tag, cut to 20 characters so the tag stays inside the band on a phone. */
+function shortPath(path: string | null): string | null {
+  if (path === null || path.length <= 20) return path;
+  return `${path.slice(0, 19)}…`;
 }
 
 /**
- * R270, R158 to R160: the Traffic tab: one card with two measures (visits and page views) as tiles, each a link that sets the
- * measure; under them the reading line, the
- * chosen measure as bars over the range before, the marks it uses and its figures. R271: a peak
- * is tagged on the chart and explained by the line under it. Loading speed and the not-found share
- * are Health figures and stay in the CSV file; an address that names one reads as visits.
+ * The look doc, The figure and the chart; R335, R341 to R344, R348: the Traffic tab's band: Visits
+ * and Page views to pick, the total of the whole days and its change on the period before, the bars
+ * of the whole buckets with today's apart, the dashed usual line and the peak's tag; and the figures
+ * as a table for the page. Loading speed and the not-found share are Health figures and stay in the
+ * CSV file; an address that names one reads as visits.
  */
 export function renderTrafficTab(
   store: ReportingStore,
@@ -939,84 +981,112 @@ export function renderTrafficTab(
   range: ResolvedRange,
   now: Date,
   query: OkQuery,
-): { readonly markup: SafeHtml; readonly estimate: boolean } {
+): {
+  readonly band: SafeHtml;
+  readonly table: SafeHtml;
+  readonly title: string;
+  readonly estimate: boolean;
+} {
   const shown = isCount(query.measure) ? query : { ...query, measure: DEFAULT_MEASURE };
-  const { figures, chosen, resolution, open, estimate } = readTrafficChart(
+  const chart = readTrafficChart(store, site, range, now, shown);
+  const { figures, chosen, resolution, open, estimate, usuals } = chart;
+  const path = sitePath(site);
+  const noun = NOUN[resolution];
+  const text = chosen.measure.text;
+  const measures = figures
+    .filter((f) => isCount(f.measure.name))
+    .map((f) => ({
+      label: f.measure.label,
+      href: tabHref(path, query, query.tab, f.measure.name),
+      current: f.measure.name === chosen.measure.name,
+    }));
+  const { peak, peakPoint, detail } = readPeak(
     store,
     site,
     range,
     now,
-    shown,
+    chosen,
+    resolution,
+    open,
+    usuals,
   );
-  const path = sitePath(site);
-  const none = range.previous === null;
-  const noun = NOUN[resolution];
-  const title = `${chosen.measure.label} per ${noun}`;
-  const previous = range.previous === null ? null : chosen.previousPoints;
-  const text = chosen.measure.text;
-  const format = (p: Point) => formatPointWith(p, text);
-  const words = { noun: chosen.measure.noun };
-  const measures = figures
-    .filter((f) => isCount(f.measure.name))
-    .map((f) =>
-      renderMeasure(
-        f,
-        tabHref(path, query, query.tab, f.measure.name),
-        f.measure.name === chosen.measure.name,
-        none,
-      ),
-    );
-  const { peak, peakPoint, detail } = readPeak(store, site, range, now, chosen, resolution, open);
-  const peakLine =
+  const bar = (p: Point, i: number): BandBar => {
+    const usual = usuals[i] ?? null;
+    return {
+      key: p.key,
+      date: p.label,
+      tick: tickOf(p, resolution),
+      value: p.pending ? null : p.value,
+      figure: p.pending ? NOT_YET : formatPointWith(p, text),
+      usual,
+      change: p.value === null || p.pending ? null : changeOverUsual(p.value, usual),
+      against: againstOf(p, resolution),
+    };
+  };
+  const whole = chosen.points.slice(0, open).map(bar);
+  const openPoint = chosen.points[open];
+  const today: BandBar | null =
+    openPoint === undefined
+      ? null
+      : {
+          ...bar(openPoint, open),
+          date: resolution === "month" ? `${formatMonth(openPoint.key)} so far` : "Today so far",
+          tick: resolution === "month" ? tickOf(openPoint, resolution) : "Today",
+          figure: formatPointWith(openPoint, text),
+          usual: null,
+          change: resolution === "day" ? chart.todayChange : null,
+          against: "on usual",
+        };
+  // R339: the total's change against the equal period directly before, or "no earlier figures".
+  const change = chosen.change.value;
+  const days = Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS);
+  const stepped = query.end !== undefined;
+  const dates = stepped
+    ? html`<b>${daySpan(dayOf(range.start), dayOf(new Date(range.end.getTime() - 1)))}</b> `
+    : null;
+  // R39, R41: a change resting on estimates or on missing hours says so in words after it.
+  const marks = [
+    chosen.estimate || chosen.earlierEstimate ? plain("estimate") : null,
+    chosen.change.partial ? plain("incomplete") : null,
+  ].filter((m) => m !== null);
+  const line =
+    range.previous === null || typeof change !== "number"
+      ? html`${dates}<span>${range.previous === null ? "no earlier figures" : change}</span>`
+      : html`${dates}${bandChange(change, chosen.measure.fallIsBetter)} <span>on ${earlierName(days, query.range)}${marks.length === 0 ? "" : ` (${marks.join(", ")})`}</span>`;
+  const total =
+    chosen.total === null
+      ? NO_DATA
+      : markedHtml(text(chosen.total), chosen.estimate, chosen.partial);
+  const peakText =
     peak === null || peakPoint === undefined
       ? null
-      : renderPeakLine({
-          point: peakPoint,
-          peak,
-          noun: chosen.measure.noun,
-          unit: noun,
-          page: detail.page,
-          referrer: resolution === "hour" ? null : detail.referrer,
-        });
-  const markup = html`<section id="traffic">
-<div class="card chart-card measure-card">
-<h2 class="visually-hidden">${title}</h2>
-<ul class="measures">
-${measures}</ul>
-<div class="measure-body">
-<div class="measure-head">
-<p class="chart-readout" aria-live="polite">${peakReading(chosen.points, previous, words, text, open)}</p></div>
-${renderMeasureChart({
-  title: `${title} for ${site}`,
-  description: `Bar chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", with the period before as a dashed line"}. The same figures follow as a table.`,
-  current: chosen.points,
-  previous,
-  format,
-  axis: chosen.measure.axis,
-  open,
-  storedFrom: storedFrom(store, site, chosen.points),
-  ...(query.range === "24h" && resolution === "hour" ? { hours: true } : {}),
-  ...(peak === null
-    ? {}
-    : { tag: { index: peak.index, text: `${peak.multiple}× a usual ${noun}` } }),
-})}
-${peakLine}<div class="visually-hidden">
-${renderComparisonTable({
-  caption: `${title} for ${site}`,
-  period: PERIOD[resolution],
-  measure: chosen.measure.label,
-  current: chosen.points,
-  previous,
-  format,
-  open,
-  reading: words,
-  fallIsBetter: chosen.measure.fallIsBetter,
-})}
-</div>
-</div>
-</div>
-</section>`;
-  return { markup, estimate };
+      : peakTag(
+          peak.value,
+          peak.usual,
+          resolution === "day" ? shortPath(detail.page?.path ?? null) : null,
+          peakPoint,
+          resolution,
+        );
+  const title = `${chosen.measure.label} per ${noun} for ${site}`;
+  const { band, table } = renderBand({
+    id: "traffic",
+    measures,
+    figure: total,
+    line,
+    bars: whole,
+    today,
+    after:
+      openPoint === undefined
+        ? []
+        : chosen.points.slice(open + 1).map((p, i) => bar(p, open + 1 + i)),
+    usual: chart.level === null ? null : { value: chart.level, noun },
+    peak: peak === null || peakText === null ? null : { index: peak.index, text: peakText },
+    fallIsBetter: chosen.measure.fallIsBetter,
+    title,
+    period: PERIOD[resolution],
+    measure: chosen.measure.label,
+  });
+  return { band, table, title, estimate };
 }
 
 /** The unit a measure is written in, and the decimals of the figures the page computes. */
@@ -1042,7 +1112,13 @@ export function trafficBlocks(
   now: Date,
   query: OkQuery,
 ): CsvBlock[] {
-  const { figures, chosen, resolution, open } = readTrafficChart(store, site, range, now, query);
+  const { figures, chosen, resolution, open, usuals } = readTrafficChart(
+    store,
+    site,
+    range,
+    now,
+    query,
+  );
   const before = range.previous === null ? [] : chosen.previousPoints;
   const count = Math.max(chosen.points.length, before.length);
   const digits = CSV_UNITS[chosen.measure.name].decimals;
@@ -1051,7 +1127,16 @@ export function trafficBlocks(
     return p === undefined ? [null, null] : [p.key, p.pending ? null : round(p.value, digits)];
   };
   // R271: the peak the line under the chart names, with the figures it states.
-  const { peak, peakPoint, detail } = readPeak(store, site, range, now, chosen, resolution, open);
+  const { peak, peakPoint, detail } = readPeak(
+    store,
+    site,
+    range,
+    now,
+    chosen,
+    resolution,
+    open,
+    usuals,
+  );
   const peakBlocks: CsvBlock[] =
     peak === null || peakPoint === undefined
       ? []

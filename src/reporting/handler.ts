@@ -91,6 +91,7 @@ function htmlPage(
   chrome?: Chrome,
   updated?: Updated | null,
   note?: string,
+  band?: SafeHtml,
 ): Page {
   return {
     status,
@@ -100,6 +101,7 @@ function htmlPage(
       ...(chrome === undefined ? {} : { chrome }),
       ...(updated === undefined ? {} : { updated }),
       ...(note === undefined ? {} : { note }),
+      ...(band === undefined ? {} : { band }),
     }).toString(),
   };
 }
@@ -111,10 +113,11 @@ function viewPage(
     readonly script: boolean;
     readonly chrome: Chrome;
     readonly note?: string;
+    readonly band?: SafeHtml;
   },
   updated?: Updated | null,
 ): Page {
-  return htmlPage(200, title, view.main, view.script, view.chrome, updated, view.note);
+  return htmlPage(200, title, view.main, view.script, view.chrome, updated, view.note, view.band);
 }
 
 /** A 302 to `location`, a path with a query; the body names nothing from the request. */

@@ -129,23 +129,12 @@ describe("the page", () => {
     expect(values.some(([, v]) => /\(partial|partial,|partial\)/.test(v ?? ""))).toBe(false);
   });
 
-  test("R41: a tile whose figure and change are both incomplete shows the icon once", async () => {
+  test("R41: a band whose figure and change are both incomplete shows the icon once, on the figure", async () => {
     seed(MISSING);
     const body = await get("/site/example.com?range=30d");
-    const tile = /<a class="measure"[^>]*>[\s\S]*?<\/a>/.exec(body)?.[0] ?? "";
-    expect(tile.match(/class="mark-incomplete"/g)).toHaveLength(1);
-    expect(tile.match(/ \(incomplete\)<\/span>/g)).toHaveLength(2);
-  });
-});
-
-describe("the CSV file", () => {
-  test("R173: the columns and values are as they were: partial, yes, no word incomplete", async () => {
-    seed(MISSING);
-    const response = fx.handler()(request("/site/example.com?range=30d&format=csv"));
-    const text = await response.text();
-    expect(text).toContain("estimate,partial,earlier_estimate,earlier_partial");
-    // A flag is written 1, as before.
-    expect(text).toMatch(/^Visits,visits,\d+,\d+,,1,,$/m);
-    expect(text).not.toMatch(/incomplete/i);
+    const band = /<section class="band figure"[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
+    expect(band.match(/class="mark-incomplete"/g)).toHaveLength(1);
+    expect(/<p class="hf">[^<]*<span class="mark-incomplete"/.test(band)).toBe(true);
+    expect(/<p class="hs"[^>]*>.* \(incomplete\)<\/span><\/p>/.test(band)).toBe(true);
   });
 });

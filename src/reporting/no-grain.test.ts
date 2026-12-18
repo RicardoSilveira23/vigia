@@ -82,7 +82,7 @@ describe("the chart type and the grain are gone", () => {
 
   test("R343: the range is drawn per hour at 24h and per day at 7 and 30 days, whatever the address says", async () => {
     const title = async (search: string) =>
-      /<title>(Visits per [a-z]+) for/.exec((await get(`/site/${SITE}?${search}`)).body)?.[1];
+      /<caption>(Visits per [a-z]+) for/.exec((await get(`/site/${SITE}?${search}`)).body)?.[1];
     expect(await title("range=24h")).toBe("Visits per hour");
     for (const grain of ["", "&grain=hour"]) {
       expect(await title(`range=7d${grain}`)).toBe("Visits per day");

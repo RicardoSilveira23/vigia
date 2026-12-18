@@ -35,6 +35,8 @@ type OkQuery = Extract<Query, { ok: true }>;
 interface Tab {
   readonly markup: SafeHtml;
   readonly estimate: boolean;
+  /** The band's figure and chart, drawn between the header and the range row. */
+  readonly band?: SafeHtml;
 }
 
 const TAB_LABELS: Readonly<Record<TabName, string>> = {
@@ -90,11 +92,23 @@ function renderTab(
         return renderPathView(store, site, query.page, range, now, back);
       }
       // R161, R162, R164: under the chart, the pages, referrers and countries, and the hours.
-      return joined([
-        renderSiteBanner(site, query, figures, checks),
-        renderTrafficTab(store, site, range, now, query),
-        renderTrafficLists(store, site, range, now, query),
-      ]);
+      {
+        const traffic = renderTrafficTab(store, site, range, now, query);
+        // R348: the chart's figures follow the lists as a table, shown to everyone without script.
+        return {
+          ...joined([
+            renderSiteBanner(site, query, figures, checks),
+            renderTrafficLists(store, site, range, now, query),
+            {
+              markup: html`<section id="traffic">
+${traffic.table}</section>
+`,
+              estimate: traffic.estimate,
+            },
+          ]),
+          band: traffic.band,
+        };
+      }
     case "pages": {
       // R165: the links of the list keep the range; the order is the one parameter it adds.
       const pagesHref = (order: PageOrder | undefined) => {
@@ -198,6 +212,8 @@ export function renderSitePage(
   readonly title: string;
   /** The note the Pages tab adds to the page footer. */
   readonly note?: string;
+  /** The band's figure and chart, under the header. */
+  readonly band?: SafeHtml;
 } {
   const { range, figures, checks } = readSite(store, site, query, now);
   const tab = renderTab(store, site, query, range, now, figures, checks, watchedPaths);
@@ -211,7 +227,7 @@ export function renderSitePage(
       : html`<h1 class="visually-hidden">${site}</h1>
 `
   }<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
-${query.tab === "traffic" && query.page === undefined ? missedHoursNote(hoursNotCollected(store, [site], range, now).missing) : null}${estimateNote(tab.estimate)}${incompleteNote(tab.markup, hoursNotCollected(store, [site], range, now))}${tab.markup}`;
+${query.tab === "traffic" && query.page === undefined ? missedHoursNote(hoursNotCollected(store, [site], range, now).missing) : null}${estimateNote(tab.estimate)}${incompleteNote(html`${tab.band ?? null}${tab.markup}`, hoursNotCollected(store, [site], range, now))}${tab.markup}`;
   const status = siteStatus(checks);
   const chrome = renderChrome({
     kind: "site",
@@ -225,5 +241,12 @@ ${query.tab === "traffic" && query.page === undefined ? missedHoursNote(hoursNot
   const title =
     query.page === undefined ? `${TAB_LABELS[query.tab]} · ${site}` : `${site}: ${query.page}`;
   const onList = query.tab === "pages" && query.page === undefined;
-  return { main, chrome, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
+  return {
+    main,
+    chrome,
+    script: true,
+    title,
+    ...(onList ? { note: PAGES_FOOT } : {}),
+    ...(tab.band === undefined ? {} : { band: tab.band }),
+  };
 }

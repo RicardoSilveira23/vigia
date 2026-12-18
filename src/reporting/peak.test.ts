@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
-import { findPeak, type PeakWords, pickPage, pickReferrer, renderPeakLine, usualOf } from "./peak";
+import { findPeak, pickPage, pickReferrer, usualOf } from "./peak";
 import { readPeakDetail } from "./peak-read";
 import { resolveRange } from "./range";
 import { parseQuery } from "./rules";
@@ -165,59 +165,6 @@ describe("the multiple and the page of a peak", () => {
   });
 });
 
-describe("the line under the chart", () => {
-  const peak = { index: 1, value: 3584, median: 635, usual: 635, multiple: 6 };
-  const words: PeakWords = {
-    point: point(2, 3584, { key: "2024-01-02", label: "Tue 2 Jan" }),
-    peak,
-    noun: "visits",
-    unit: "day",
-    page: { path: "/", now: 986, usual: 196 },
-    referrer: "direct",
-  };
-
-  test("R271: per day it gives the figure, the median, the page with its figure and median, and the referrer", () => {
-    const text = renderPeakLine(words)
-      .toString()
-      .replace(/<[^>]*>/g, "");
-    expect(text).toBe(
-      "Tue 2 Jan: 3,584 visits against a usual 635. Most of the rise went to / (986 page views, usually 196), and came from direct.",
-    );
-  });
-
-  test("R271: per hour the referrer is omitted and the page figures say they are the day's", () => {
-    const text = renderPeakLine({ ...words, unit: "hour", referrer: null })
-      .toString()
-      .replace(/<[^>]*>/g, "");
-    expect(text).toBe(
-      "Tue 2 Jan: 3,584 visits against a usual 635. Most of the rise went to / (986 page views that day, usually 196 a day).",
-    );
-  });
-
-  test("R271: with no page the line still gives the figures, and the referrer alone follows them", () => {
-    const plain = (w: PeakWords) =>
-      renderPeakLine(w)
-        .toString()
-        .replace(/<[^>]*>/g, "");
-    expect(plain({ ...words, page: null, referrer: null })).toBe(
-      "Tue 2 Jan: 3,584 visits against a usual 635.",
-    );
-    expect(plain({ ...words, page: null })).toBe(
-      "Tue 2 Jan: 3,584 visits against a usual 635. It came from direct.",
-    );
-  });
-
-  test("R271: a page path or referrer written by a visitor is escaped", () => {
-    const html = renderPeakLine({
-      ...words,
-      page: { path: "/<script>", now: 2, usual: 1 },
-      referrer: "<b>x</b>",
-    }).toString();
-    expect(html).not.toContain("<script>");
-    expect(html).not.toContain("<b>x");
-  });
-});
-
 // The fake clock starts at 2024-01-15T12:00:00Z; the default range is the 30 days to it.
 const NOW = new Date("2024-01-15T12:00:00Z");
 const SPIKE = "2024-01-05";
@@ -289,19 +236,18 @@ function text(markup: string): string {
 }
 
 describe("the Traffic page", () => {
-  test("R271: a spike is tagged with its multiple and the line under the chart names the page and the referrer", async () => {
+  test("R342: a spike is tagged beside its bar with its multiple over its usual and the page behind it", async () => {
     seedSpike();
     const body = await fx
       .handler()(request(`/site/${SITE}`))
       .text();
-    expect(body).toContain('<div class="peak-tag"><span>6× a usual day</span></div>');
-    const line = /<p class="peak-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
-    expect(text(line)).toBe(
-      "Fri 5 Jan 2024: 1,440 visits against a usual 240. Most of the rise went to /launch (1,700 page views, usually 20), and came from search.example.",
-    );
+    // 1,440 visits on a Friday whose usual is 240 (the Fridays of the period before, 1 and 8 Dec);
+    // /launch rose by 1,680 page views against the day's rise of 2,400, more than half of it.
+    expect(text(/<text class="pk"[^>]*>[^<]*<\/text>/.exec(body)?.[0] ?? "")).toBe("6.0× /launch");
+    expect(body).not.toContain("peak-line");
   });
 
-  test("R271: the figures of the line are the ones of the CSV file", async () => {
+  test("R271: the CSV file holds the peak with its figures", async () => {
     seedSpike();
     const csv = await fx
       .handler()(request(`/site/${SITE}?format=csv`))
@@ -331,7 +277,7 @@ describe("the Traffic page", () => {
     expect(detail(1700).page?.path).toBe("/launch");
   });
 
-  test("R271: a flat range has no tag and no line", async () => {
+  test("R342: a flat range has no tag", async () => {
     const rows = [];
     for (let t = Date.parse("2023-12-01T00:00:00Z"); t < NOW.getTime(); t += HOUR_MS) {
       const hour = `${new Date(t).toISOString().slice(0, 13)}:00:00Z`;
@@ -349,8 +295,7 @@ describe("the Traffic page", () => {
     const body = await fx
       .handler()(request(`/site/${SITE}`))
       .text();
-    expect(body).not.toContain("peak-tag");
-    expect(body).not.toContain("peak-line");
+    expect(body).not.toContain('class="pk"');
     const csv = await fx
       .handler()(request(`/site/${SITE}?format=csv`))
       .text();

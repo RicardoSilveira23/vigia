@@ -79,8 +79,8 @@ describe("range with an end day", () => {
     );
     // Every day of the range has ended: no unfinished bucket.
     expect(body).not.toContain("(incomplete)");
-    // The chart's table only: the lists under it have rows of their own.
-    const chart = body.slice(0, body.indexOf('<div class="traffic-lists">'));
+    // The chart's table only: the lists have rows of their own.
+    const chart = /<section id="traffic">[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
     expect((chart.match(/<tr[^>]*><th scope="row">/g) ?? []).length).toBe(30);
   });
 });
@@ -235,9 +235,10 @@ describe("links and forms", () => {
       expect(form).toContain('action="/site/example.com"');
     }
 
-    // The Traffic tab's tiles, and the overview's rows and entries, keep it too.
+    // The Traffic band's measures, and the overview's rows and entries, keep it too.
     const traffic = (await get("/site/example.com?range=7d&end=2023-12-20&measure=views")).body;
-    const tiles = [...traffic.matchAll(/<a class="measure" href="([^"]*)"/g)].map((m) => m[1]);
+    const measures = /<nav class="mt"[\s\S]*?<\/nav>/.exec(traffic)?.[0] ?? "";
+    const tiles = [...measures.matchAll(/<a href="([^"]*)"/g)].map((m) => m[1]);
     expect(tiles).toHaveLength(2);
     for (const href of tiles) expect(href).toContain("range=7d&amp;end=2023-12-20");
     // R349: a site with half its requests answered 5xx over the last 30 whole days has a check to look

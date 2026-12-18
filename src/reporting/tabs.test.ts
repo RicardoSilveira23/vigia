@@ -505,14 +505,20 @@ test("R151: each tab has a title of its own, naming the tab and the site (WCAG 2
 
 test("R237: the first stop of the keyboard on every page skips to the main content (WCAG 2.4.1)", async () => {
   seedAll();
-  for (const page of [
-    await get(A),
-    await get(A, "?tab=health"),
-    await (await fx.handler({ sites: [A] })(request("/"))).text(),
-  ]) {
+  // The Traffic tab's figure sits in the band above the range row: the skip lands on it, not past it.
+  for (const [page, target] of [
+    [await get(A), '<section class="band figure" id="figure" tabindex="-1"'],
+    [await get(A, "?tab=health"), '<main id="main" tabindex="-1">'],
+    [
+      await (await fx.handler({ sites: [A] })(request("/"))).text(),
+      '<main id="main" tabindex="-1">',
+    ],
+  ] as const) {
     const body = page.slice(page.indexOf("<body>"));
     const first = /<(?:a|button|input|select|summary|textarea)\b[^>]*>[^<]*/.exec(body)?.[0] ?? "";
-    expect(first).toBe('<a class="skip" href="#main">Skip to content');
-    expect(body).toContain('<main id="main" tabindex="-1">');
+    const id = /id="([^"]+)"/.exec(target)?.[1];
+    expect(first).toBe(`<a class="skip" href="#${id}">Skip to content`);
+    expect(body).toContain(target);
+    expect(body.indexOf(target)).toBeLessThanOrEqual(body.indexOf("<main"));
   }
 });

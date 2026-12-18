@@ -76,7 +76,7 @@ describe("pages under the chart", () => {
     }
     expect(pages).toContain('>All 10<span class="all-long"> pages</span> →</a>');
     expect(pages).toContain(`href="/site/${SITE}?tab=pages"`);
-    expect(body.indexOf('id="top-pages"')).toBeGreaterThan(body.indexOf('id="traffic"'));
+    expect(body.indexOf('id="top-pages"')).toBeGreaterThan(body.indexOf('class="band figure"'));
     // The lists that were under the chart before are gone.
     expect(body).not.toContain("Lists cover complete days");
     expect(body).not.toContain('id="user-agents"');
@@ -225,9 +225,12 @@ describe("the 24 hours view and a site that is new", () => {
     expect(day).toContain(
       `<p class="note">Pages, referrers, countries, devices and browsers are counted per whole UTC day, and no day of this range has ended yet. <a href="/site/${SITE}?range=7d">See the last 7 days →</a></p>`,
     );
-    // The time axis shows hours.
+    // The labels under the band name hours: the 24 hours start at 12:00, and 16:00 is the phone's first label and 14:00 the wide one's.
     expect(day).toMatch(
-      /<div class="x-axis hours"><span><time datetime="[^"]+">\d+ \w+, \d\d:00<\/time><\/span><span class="on-\d+"><time datetime="[^"]+">00:00<\/time><\/span><span><time datetime="[^"]+">\d\d:00<\/time><\/span><\/div>/,
+      /<div class="hz-ax" aria-hidden="true"><span><\/span>(?:<span><\/span>)*<span class="wide"><time datetime="2024-01-14T14:00Z">14:00<\/time>/,
+    );
+    expect(day).toContain(
+      '<span class="narrow"><time datetime="2024-01-14T16:00Z">16:00</time></span>',
     );
     // Seven days keep the cards and not the sentence.
     const week = await get("?range=7d");
@@ -235,14 +238,17 @@ describe("the 24 hours view and a site that is new", () => {
     expect(week).not.toContain("counted per whole UTC day");
   });
 
-  test("R272: a site with a few days of history draws the days before them as one band", async () => {
+  test("R39, R335: a site with a few days of history leaves the days before them empty, each reading no data", async () => {
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2024-01-10T00:00:00Z"), to: NOW });
     const body = await get();
-    expect(body.match(/<rect class="band"/g)).toHaveLength(1);
-    expect(body.match(/class="band-label"/g)).toHaveLength(1);
-    expect(body).toMatch(/<span class="band-label">No data before 10 Jan<\/span>/);
-    expect(body).not.toMatch(
-      /<rect class="gap[^"]*" fill="none" x="[\d.]+" y="0"[^>]*data-label="[^"]*Dec/,
+    // The 30 whole days start on 16 Dec: the 25 before 10 Jan have no bar, the 5 after it and today have one.
+    const band = /<section class="band figure"[\s\S]*?<\/section>/.exec(body)?.[0] ?? "";
+    const cols = band.match(/<span class="hz-c[^"]*" data-i="\d+">(?:<\/span>|<svg)/g) ?? [];
+    expect(cols).toHaveLength(31);
+    expect(cols.filter((c) => c.endsWith("</span>"))).toHaveLength(25);
+    expect(body).toMatch(
+      /<time datetime="2024-01-09">[^<]*<\/time><\/th><td data-label="Visits">no data<\/td>/,
     );
+    expect(body).not.toContain('class="band-label"');
   });
 });

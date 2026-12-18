@@ -114,7 +114,7 @@ describe("counts up to 9,999,999 keep their layout", () => {
       "c-change",
       "c-share",
       "t-figure",
-      "m-value",
+      "hf",
       "hl-num",
       "num",
       "big",
@@ -130,7 +130,7 @@ describe("counts up to 9,999,999 keep their layout", () => {
       }
     }
     // The pages do use the classes the rule covers: a rename that drops one shows here.
-    for (const name of ["c-visits", "c-views", "c-share", "t-figure", "m-value", "hl-num", "num"]) {
+    for (const name of ["c-visits", "c-views", "c-share", "t-figure", "hf", "hl-num", "num"]) {
       expect(used.has(name)).toBe(true);
     }
   });

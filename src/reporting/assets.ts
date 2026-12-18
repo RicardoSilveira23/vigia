@@ -148,12 +148,6 @@ const READ_RULES = [
 /** R102: the label of a threshold line sits at a whole percent of the plot's height, by class. */
 const AT_RULES = Array.from({ length: 101 }, (_, i) => `.at-${i} { top: ${i}%; }`).join("\n");
 
-/** R273: the midnight label of an hours axis sits at a whole percent of the plot's width, by class. */
-const ON_RULES = Array.from(
-  { length: 101 },
-  (_, i) => `.x-axis.hours > .on-${i} { left: ${i}%; }`,
-).join("\n");
-
 export const CSS = `:root {
   color-scheme: light dark;
 ${declarations(LIGHT, "  ")}
@@ -161,13 +155,13 @@ ${declarations(LIGHT, "  ")}
   --gutter: var(--sp-16);
   --target: 44px; --target-wide: 36px; --page-max: 1120px;
   /* R246, R377: type, spacing, radius and duration come from these tokens only; R247 makes the check fail on a raw value. */
-  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-row: 15px; --text-title: 16px; --text-figure: 21px; --text-key: 24px;
+  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-row: 15px; --text-title: 16px; --text-figure: 21px; --text-key: 24px; --text-hero: 46px; --text-hero-wide: 64px;
   --weight-regular: 400; --weight-strong: 600;
   --sp-2: 2px; --sp-4: 4px; --sp-6: 6px; --sp-8: 8px; --sp-10: 10px; --sp-12: 12px; --sp-14: 14px; --sp-16: 16px; --sp-20: 20px; --sp-24: 24px; --sp-32: 32px; --sp-40: 40px;
   --card-pad-y: var(--sp-16); --card-pad-x: var(--sp-16); --card-gap: var(--sp-16);
   --radius-card: 8px; --radius-control: 6px; --radius-inner: 5px; --radius-mark: 2px;
   --leading-axis: 16px; --leading-meta: 18px; --leading-line: 20px;
-  --tracking-caps: 0.72px; --tracking-key: -0.24px;
+  --tracking-caps: 0.72px; --tracking-key: -0.24px; --tracking-hero: -0.03em;
   --dur-step: 30ms; --dur-fade: 120ms; --dur-pop: 160ms; --dur-rise: 200ms; --dur-grow: 220ms; --dur-draw: 400ms;
 }
 /* R177, R179: with no class on the root the system decides; a pick is a class the server wrote. */
@@ -176,7 +170,7 @@ ${declarations(LIGHT, "  ")}
 ${declarations(DARK, "    ")}
   }
   :root:not(.light) ${BAND_SCOPE} {
-    --bg: ${gradient(BAND_GROUND.dark)};
+    --bg: ${gradient(BAND_GROUND.dark)}; --band-top: ${BAND_GROUND.dark[0]?.colour};
 ${declarations(BAND_DARK, "    ")}
   }
 }
@@ -188,13 +182,13 @@ ${declarations(DARK, "  ")}
 /* The band: dark in both themes, with its own values for the shared tokens (the look doc, Layout). */
 ${BAND_SCOPE} {
   color-scheme: dark;
-  --bg: ${gradient(BAND_GROUND.light)};
+  --bg: ${gradient(BAND_GROUND.light)}; --band-top: ${BAND_GROUND.light[0]?.colour};
 ${declarations(BAND, "  ")}
   background: var(--bg);
   color: var(--text);
 }
 :root.dark ${BAND_SCOPE} {
-  --bg: ${gradient(BAND_GROUND.dark)};
+  --bg: ${gradient(BAND_GROUND.dark)}; --band-top: ${BAND_GROUND.dark[0]?.colour};
 ${declarations(BAND_DARK, "  ")}
 }
 ${FONT_FACES}
@@ -366,6 +360,54 @@ th, td { padding: var(--sp-4) var(--sp-8); border-bottom: 1px solid var(--row); 
 td { text-align: right; }
 thead th + th { text-align: right; }
 thead th { background: var(--card); border-bottom-color: var(--ctl); color: var(--muted); font-weight: var(--weight-strong); }
+/* The look doc, The figure and the chart (R335, R341, R344): under the header, the measure to pick, the figure in full and one line of fixed height; the bars stand on the band's bottom edge across the window, with no axis, grid or card. */
+body:has(> section.band.figure) > header.band { background: var(--band-top); }
+section.band.figure { --edge: max(var(--gutter), calc((100% - var(--page-max)) / 2 + var(--gutter))); border-bottom: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.hero { padding: var(--sp-4) var(--edge) var(--sp-12); }
+nav.mt { display: flex; gap: var(--sp-20); margin-bottom: calc(-1 * var(--sp-4)); }
+nav.mt a { min-width: 44px; min-height: 44px; color: var(--muted); font-size: var(--text-row); text-decoration: none; }
+nav.mt a[aria-current] { color: var(--text); font-weight: var(--weight-strong); }
+@media (hover: hover) { nav.mt a:hover { color: var(--text); } }
+.hf { width: max-content; max-width: none; margin: 0; font-size: var(--text-hero); font-weight: var(--weight-strong); line-height: 1.1; letter-spacing: var(--tracking-hero); white-space: nowrap; }
+.hs { display: flex; align-items: baseline; gap: var(--sp-6); height: 22px; max-width: none; margin: var(--sp-2) 0 0; overflow: hidden; color: var(--muted); font-size: var(--text-meta); white-space: nowrap; }
+.hs b { color: var(--text); font-weight: var(--weight-strong); }
+.hs .chg { font-weight: var(--weight-strong); }
+.hz { position: relative; padding-top: var(--sp-24); cursor: crosshair; touch-action: pan-y; }
+.hz:focus-visible { outline-offset: -3px; }
+.hz-usual { position: absolute; top: var(--sp-4); right: var(--edge); max-width: none; margin: 0; color: var(--muted); font-size: var(--text-axis); line-height: var(--leading-axis); white-space: nowrap; }
+.hz-usual .dash { letter-spacing: var(--tracking-caps); }
+.hz-defs { position: absolute; }
+.hz-top { stop-color: color-mix(in srgb, var(--accent) 75%, var(--barread)); }
+.hz-foot { stop-color: var(--bar); }
+.hz-plot { position: relative; display: flex; height: 133px; }
+.hz-c { display: flex; flex: 1 1 0; justify-content: center; min-width: 0; }
+.hz-b { display: block; width: min(60%, 30px); height: 100%; }
+.hz.dense .hz-b { width: 68%; }
+.hz-c.has-pk .hz-b { overflow: visible; }
+.hz-c.t rect { fill: color-mix(in srgb, var(--accent) 20%, transparent); stroke: var(--accent); stroke-width: 1.5; stroke-dasharray: 3 3; }
+.hz .pk { fill: var(--text); font-size: var(--text-axis); font-weight: var(--weight-strong); }
+.hz-line { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.hz-line line { stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 5 5; }
+/* R344: the bar being read is lit and the others step back; the tag steps aside while a bar is read. */
+.hz.rd .hz-b rect { opacity: 0.4; }
+.hz.rd .hz-c.on .hz-b rect { opacity: 1; }
+.hz.rd .hz-c.on:not(.t) .hz-b rect { fill: var(--barread); }
+.hz.rd .pk { visibility: hidden; }
+.hz-ax { display: flex; align-items: center; height: 26px; }
+.hz-ax span { display: flex; flex: 1 1 0; justify-content: center; min-width: 0; color: var(--muted); font-size: var(--text-axis); white-space: nowrap; }
+.hz-ax .on { color: var(--text); font-weight: var(--weight-strong); }
+.hz-ax span:last-child { justify-content: flex-end; }
+.hz-ax .wide { visibility: hidden; }
+.hz-ax .narrow { visibility: visible; }
+@media (min-width: 700px) {
+  .hf { font-size: var(--text-hero-wide); }
+  .hz { padding-top: var(--sp-32); }
+  .hz-plot { height: 180px; }
+  .hz-b { width: min(60%, 56px); }
+  .hz.dense .hz-b { width: 68%; }
+  .hz-ax .wide { visibility: visible; }
+  .hz-ax .narrow { visibility: hidden; }
+}
 /* R111: a head or a figure breaks between words only, never inside one. */
 th, td { overflow-wrap: normal; word-break: keep-all; }
 
@@ -413,7 +455,7 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 .sites > .site-head { display: none; }
 .num { white-space: nowrap; }
 /* R170, R171: a count is never broken; the figure columns below are auto tracks with a floor, so a long number widens its column and the name column, which can shrink, takes the loss. */
-.c-visits, .c-views, .c-change, .c-share, .t-figure, .m-figure, .m-value, .big, .hl-num { white-space: nowrap; }
+.c-visits, .c-views, .c-change, .c-share, .t-figure, .big, .hl-num { white-space: nowrap; }
 /* R154: visits and page views summed over all sites; two small cards on a phone, a line beside the title from 700 px. */
 .totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--card-gap); width: 100%; margin: 0; padding: 0; list-style: none; }
 .total { display: flex; flex-direction: column; gap: var(--sp-2); }
@@ -534,7 +576,6 @@ svg:is([role="img"], [role="group"]) { display: block; width: 100%; max-width: 8
 .x-axis > span:nth-child(3) { text-align: right; }
 .threshold-label { position: absolute; right: 0; transform: translateY(-100%); pointer-events: none; }
 ${AT_RULES}
-${ON_RULES}
 ${READ_RULES}
 /* R105: the reading beside the bucket read, placed by the script; it never takes a hit from the pointer. */
 .reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: var(--sp-4) var(--sp-8); background: var(--card); border: 1px solid var(--ctl); border-radius: var(--radius-control); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); pointer-events: none; }
@@ -600,27 +641,8 @@ p.sentence { max-width: 46rem; margin: var(--sp-16) 0 0; color: var(--text); fon
 .card.today .t-figure { font-size: var(--text-figure); }
 @media (max-width: 699px) { .today-line { display: contents; } .today-line .t-prev { flex-basis: 100%; } }
 .t-series { grid-row: 5; align-self: end; }
-/* R157 to R160: the Traffic card: four measures in a row over one chart; the picked measure is full strength with a bar under it. */
-.chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
-.measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
-.measures li { display: grid; }
-a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-14) var(--card-pad-x) calc(var(--sp-14) - 3px); /* allow: the 3px bottom border is part of the 14 px */ background: var(--card); border-bottom: 3px solid transparent; text-decoration: none; transition: background-color var(--dur-fade) ease-out; }
-a.measure[aria-current="true"] { border-bottom-color: var(--accent); }
-/* A measure not picked is told by its figure in muted, a colour that keeps 4.5:1, never by opacity; the picked one is in text with the accent bar under it. */
-a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
-/* A measure lights up on hover like every control: the hover ground and its figure in text. */
-@media (hover: hover) { a.measure:hover { background: var(--hover); } }
-@media (hover: hover) { a.measure:hover .m-value { color: var(--text); } }
-.m-label { color: var(--muted); font-size: var(--text-meta); }
-.m-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-8); }
-.m-value { font-size: var(--text-key); font-weight: var(--weight-strong); letter-spacing: var(--tracking-key); }
-.m-value + .mark-incomplete { font-size: var(--text-key); }
-.m-change { font-size: var(--text-meta); font-weight: var(--weight-strong); white-space: nowrap; }
-.m-vs { color: var(--muted); font-size: var(--text-axis); }
-.measure-body { display: flex; flex-direction: column; gap: var(--sp-10); padding: var(--sp-12) var(--card-pad-x) var(--card-pad-y); }
 /* R159: the head keeps the height of Per day / Per hour (36 px links in 3 px of padding) where they are absent, so the chart does not move. */
-.measure-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-8) var(--sp-16); min-height: 42px; }
-.measure-card .chart-readout, .path-readout { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-16); min-width: 0; height: auto; margin: 0; overflow: visible; line-height: 1.5; white-space: normal; }
+.path-readout { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; gap: var(--sp-4) var(--sp-16); min-width: 0; height: auto; margin: 0; overflow: visible; line-height: 1.5; white-space: normal; }
 .r-day, .r-cur, .r-prev { display: inline-flex; align-items: center; gap: var(--sp-6); }
 .r-tag, .r-prev { color: var(--muted); }
 .r-name { color: var(--text); font-weight: var(--weight-strong); }
@@ -628,17 +650,8 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .r-sw { flex: none; }
 .sw-then { fill: none; stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .pv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
-.measure-card .plot > svg { width: 100%; height: 260px; }
-.measure-card .guides, .measure-card .baseline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.measure-card .guides { stroke: var(--row); }
-.measure-card .baseline { stroke: var(--ctl); }
-.measure-chart path.then { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.measure-chart path.then { stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 5 5; }
-.measure-chart path.then.dot { fill: none; stroke-width: 3; stroke-dasharray: none; stroke-linecap: round; }
-.measure-card .guide, .day-bars .guide { stroke-dasharray: none; stroke-opacity: 0.3; }
-.measure-card .x-axis span { font-size: var(--text-axis); }
+.day-bars .guide { stroke-dasharray: none; stroke-opacity: 0.3; }
 /* R271: the peak ring and its multiple sit over the plot and take no pointer; the line under the chart is the reading. */
-.measure-card .plot > svg.peak-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 /* R316, R317, R320: the ring is at the bucket's centre; the tag is level with it (the box is 24 px, centred on the ring), 6 px clear of the ring's edge (10 px from its centre), on its right or its left; at the plot's top its top sits on the edge. */
 .peak-box { overflow: visible; transform-box: fill-box; }
 .peak-box.edge-r { transform: translate(0, -50%); }
@@ -652,38 +665,13 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
   .peak-box.peak-top-narrow.edge-l { transform: translate(-100%, 0); }
 }
 /* R289, R291, R306: the bars are an svg of their own under the chart's, in percent of the plot so their corners stay round; the chart's svg (the comparison line, the pointer rule) lies over them. */
-.measure-card .plot > svg.bars { position: absolute; inset: 0 auto auto 0; overflow: visible; pointer-events: none; }
-.measure-card .plot > svg.measure-chart { position: relative; }
-.measure-card .plot > svg.read-marks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.bars rect.bar { rx: var(--sp-4); }
-.bars.touching rect.bar { rx: 0; }
 /* The count bars of both charts: the bar token, and the bar read in barread, 2.1:1 against the others in both themes. */
-.bars rect.bar { fill: var(--bar); }
-.bars rect.bar.estimate, .bars rect.bar.partial { fill: color-mix(in srgb, var(--bar) 50%, transparent); stroke: var(--bar); }
-.bars rect.bar.on { fill: var(--barread); }
-.bars rect.bar.on.estimate, .bars rect.bar.on.partial { fill: color-mix(in srgb, var(--barread) 50%, transparent); stroke: var(--barread); }
 .peak-box.edge-r .peak-tag span { margin-left: calc(var(--sp-4) + var(--sp-6)); }
 .peak-box.edge-l .peak-tag span { margin: 0 calc(var(--sp-4) + var(--sp-6)) 0 auto; }
 .peak-tag { display: flex; align-items: center; height: 100%; }
 .peak-tag span { padding: var(--sp-2) var(--sp-8); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-inner); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); white-space: nowrap; }
-/* R272: the buckets before the first stored hour are one band with its edge; its label sits in it, or above the plot where it is narrower than the text with room either side (the longest label is about 8.5rem). */
-.measure-chart rect.band { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: none; }
-.measure-chart path.band-edge { fill: none; stroke: var(--ctl); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
-.measure-card .plot > svg.band-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-.band-mark foreignObject { overflow: visible; }
-.band-box { container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: center; height: 100%; }
-.band-label { color: var(--muted); font-size: var(--text-meta); line-height: 1.5; white-space: nowrap; }
-@container (width < 9.5rem) { .band-label { position: absolute; left: 0; bottom: calc(100% + var(--sp-2)); } }
 /* R273: the three labels of an hours axis: the first and the last in their corners, midnight at its own hour. */
-.x-axis.hours { position: relative; }
-.x-axis.hours > span:nth-child(2) { position: absolute; transform: translateX(-50%); text-align: left; white-space: nowrap; }
-.x-axis.hours > span:nth-child(3) { grid-column: 3; }
-.x-axis.hours > span:first-child { white-space: nowrap; }
-.peak-line { margin: var(--sp-10) 0 0; max-width: none; color: var(--muted); font-size: var(--text-body); line-height: 1.5; }
-.peak-line strong { color: var(--text); font-weight: var(--weight-strong); }
 @media (max-width: 699px) {
-  .measure-card .x-axis { display: flex; justify-content: space-between; }
-  .measure-card .x-axis > span:nth-child(2) { display: none; }
 }
 .chart-card h3 { margin: 0; }
 /* R83, R105: the readout line is the peak as served and keeps its own height; the reading of a bucket is beside the bucket. */
@@ -692,7 +680,7 @@ section .chart-readout { max-width: none; height: 20px; margin: var(--sp-4) 0 va
 /* R83: a vertical swipe on a plot still scrolls the page; the guide line is shown by the script through its display attribute. */
 .plot > svg { touch-action: pan-y; }
 svg.day-bars { touch-action: pan-y; }
-main:focus { outline: none; }
+main:focus, #figure:focus { outline: none; }
 .guide { stroke: var(--text); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; pointer-events: none; }
 /* R86: the field and the empty row are made by the script; the status is read aloud, not seen. */
 .chart-card .legend { min-height: 48px; }
@@ -818,26 +806,14 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   /* R243: the right side of a head is context and goes; the All link, the busiest stretch and a chart's readout stay. */
   .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)) { display: none; }
   /* A footer with its row of links stacks; the overview keeps its sentence and one link on a line (frame M1). */
-  /* R157: below 700 px the four measures form two rows of two, the change under the figure, and the chart is lower. */
-  .measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  a.measure { padding: var(--sp-12) var(--sp-16) calc(var(--sp-12) - 3px); /* allow: the 3px bottom border is part of the 12 px */ }
-  .measures li:nth-child(odd) a.measure { border-right: 1px solid var(--row); }
-  .measures li:nth-child(n+3) a.measure { border-top: 1px solid var(--row); }
-  .m-line { flex-direction: column; align-items: flex-start; }
-  .m-value, .m-value + .mark-incomplete { font-size: var(--text-figure); }
-  .measure-body { gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-14); }
-  .measure-head { flex-wrap: nowrap; gap: var(--sp-8); min-height: 18px; }
-  .measure-card .chart-readout, .path-readout { gap: 0 var(--sp-6); font-size: var(--text-meta); }
+  .path-readout { gap: 0 var(--sp-6); font-size: var(--text-meta); }
   .r-sw { display: none; }
-  .measure-card .chart-readout, .path-readout { flex: 1 1 auto; min-width: 0; }
-  .m-vs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .measure-card .chart-readout, .path-readout { display: block; }
+  .path-readout { flex: 1 1 auto; min-width: 0; }
+  .path-readout { display: block; }
   .r-day, .r-cur, .r-prev { display: inline; }
   .r-cur::before, .r-prev::before { content: "\\00B7"; margin: 0 var(--sp-6); }
   /* "vs" never ends a line without its figure. */
   .r-prev { font-size: var(--text-meta); white-space: nowrap; }
-  .measure-card .plot > svg { height: 180px; }
-  /* R84, R104: on a phone the served peak line keeps two lines, so its marks are never cut. */
   section .chart-readout { height: 40px; white-space: normal; }
   /* R111: a list or a figures table with more than two figure columns stacks the extra figures under its label. */
   .tablebox table:has(td:nth-child(4)), .tablebox table:has(td:nth-child(4)) tbody { display: block; }
@@ -1013,7 +989,7 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
   .card:nth-child(2) { animation-delay: var(--dur-step); }
   .card:nth-child(3) { animation-delay: calc(2 * var(--dur-step)); }
   .card:nth-child(n+4) { animation-delay: calc(3 * var(--dur-step)); }
-  .bar, rect.pv-bar { transform-box: fill-box; transform-origin: bottom; animation: grow-y var(--dur-grow) ease-out backwards; }
+  .bar, rect.pv-bar, .hz-b rect { transform-box: fill-box; transform-origin: bottom; animation: grow-y var(--dur-grow) ease-out backwards; }
   .share-bar > div, .share-name i { transform-origin: left; animation: grow-x var(--dur-grow) ease-out backwards; }
   details[open] > :not(summary) { animation: rise var(--dur-pop) ease-out; }
   .reading { animation: fade var(--dur-fade) ease-out; }
@@ -1209,6 +1185,76 @@ const setup = () => {
     });
   }
 
+  /* R344: reading a bar, by pointer, finger or keys, puts its figure, date and change in the place of the total; leaving it, a tap elsewhere or Escape puts the total back. Only text changes, so nothing moves. */
+  for (const chart of document.querySelectorAll(".hz[data-figures]")) {
+    const band = chart.closest("section.band");
+    const table = document.getElementById(chart.dataset.figures);
+    const figure = band && band.querySelector(".hf");
+    const line = band && band.querySelector(".hs");
+    const plot = chart.querySelector(".hz-plot");
+    const rows = table ? Array.from(table.querySelectorAll("tbody tr")) : [];
+    const cols = Array.from(chart.querySelectorAll(".hz-c"));
+    if (!figure || !line || !plot || rows.length === 0 || rows.length !== cols.length) continue;
+    /* R348: with the script the table is for screen readers; without it everyone sees it. */
+    table.classList.add("visually-hidden");
+    const servedFigure = Array.from(figure.childNodes).map((node) => node.cloneNode(true));
+    const servedLine = Array.from(line.childNodes).map((node) => node.cloneNode(true));
+    const last = rows.length - 1;
+    let at = -1;
+    const show = (i) => {
+      if (i === at) return;
+      at = i;
+      const row = rows[i];
+      chart.classList.add("rd");
+      cols.forEach((col, k) => col.classList.toggle("on", k === i));
+      figure.textContent = row.dataset.figure;
+      const date = document.createElement("b");
+      date.textContent = text(row.querySelector("th"));
+      const parts = [date];
+      const change = row.querySelector("td:last-child .chg:not(.chg-word)");
+      if (change && row.dataset.against) {
+        const words = document.createElement("span");
+        words.textContent = row.dataset.against;
+        parts.push(change.cloneNode(true), words);
+      }
+      line.replaceChildren(...parts);
+    };
+    const restore = () => {
+      if (at < 0) return;
+      at = -1;
+      chart.classList.remove("rd");
+      for (const col of cols) col.classList.remove("on");
+      figure.replaceChildren(...servedFigure.map((node) => node.cloneNode(true)));
+      line.replaceChildren(...servedLine.map((node) => node.cloneNode(true)));
+    };
+    const point = (event) => {
+      const box = plot.getBoundingClientRect();
+      const x = event.clientX - box.left;
+      if (!(x >= 0 && x < box.width)) return;
+      show(Math.min(last, Math.floor((x * cols.length) / box.width)));
+    };
+    operable(chart);
+    chart.setAttribute("aria-keyshortcuts", "ArrowLeft ArrowRight Home End Escape");
+    chart.addEventListener("pointerdown", point);
+    chart.addEventListener("pointermove", point);
+    chart.addEventListener("pointerleave", (event) => {
+      if (event.pointerType === "mouse") restore();
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!chart.contains(event.target)) restore();
+    });
+    chart.addEventListener("focusout", restore);
+    chart.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") restore();
+      else if (event.key === "Home") show(0);
+      else if (event.key === "End") show(last);
+      else if (event.key === "ArrowRight") show(at < 0 ? 0 : Math.min(at + 1, last));
+      else if (event.key === "ArrowLeft") show(at < 0 ? last : Math.max(at - 1, 0));
+      else return;
+      event.preventDefault();
+    });
+  }
+
   /* R287: the filter is a form the server answers. Here it is sent as the text is typed; the
      navigation below puts the answer's list in place of this one. The list is busy until then. */
   for (const form of document.querySelectorAll("form[data-filter]")) {
@@ -1373,7 +1419,7 @@ document.addEventListener("keydown", (event) => {
 document.addEventListener("keydown", (event) => {
   if (event.repeat || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
   const where = event.target ?? document.activeElement;
-  if (where && (where.isContentEditable || where.closest?.('input, textarea, select, [contenteditable], svg[data-plot-left]'))) return;
+  if (where && (where.isContentEditable || where.closest?.('input, textarea, select, [contenteditable], svg[data-plot-left], .hz'))) return;
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const step = document.querySelector('nav[aria-label="Range"] a.step.' + (event.key === "ArrowLeft" ? "earlier" : "later"));
     const href = step && step.getAttribute("href");

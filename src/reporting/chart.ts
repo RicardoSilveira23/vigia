@@ -1,19 +1,8 @@
-// Plain functions: no I/O. One server-side SVG bar chart per series, and the same figures as a table (R43).
-import { renderChange } from "./change-mark";
-import { comparisonPath } from "./comparison-line";
 import { formatDayShort, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
 import { AXIS_STEPS, scaleTop } from "./scale";
-import {
-  changeValue,
-  formatNumber,
-  formatPoint,
-  NO_DATA,
-  NOT_LISTED,
-  NOT_YET,
-  type Point,
-} from "./series";
+import { formatNumber, formatPoint, NO_DATA, NOT_LISTED, NOT_YET, type Point } from "./series";
 import { renderStateMark, stateOfClass } from "./state-mark";
 import { plain, type TermKey } from "./terms";
 
@@ -191,12 +180,6 @@ ${items.map((item) => {
 /** How a point is written as text; the default writes a count. */
 type Format = (point: Point) => string;
 
-/** The mark of a bucket without a figure, or null for one with a figure. */
-function missingKind(p: Point | undefined): "pending" | "unlisted" | "gap" | null {
-  if (p === undefined || !(p.pending || p.value === null)) return null;
-  return p.pending ? "pending" : p.unlisted === true ? "unlisted" : "gap";
-}
-
 /** The class of a bar with a figure: the one set of marks of every bar chart (R292). */
 function barClass(point: Point, tone: string | null = null): string {
   return point.value === 0
@@ -358,220 +341,15 @@ export type StatusClass = (typeof STATUS_CLASSES)[number];
 /** One series per status class over the same buckets (R35). */
 export type ClassPoints = Readonly<Record<StatusClass, readonly Point[]>>;
 
-/**
- * R104: a figure of the unfinished bucket says "so far" in its marks: "(so far)", "(incomplete, so
- * far)", "(estimate, so far)" or "(estimate, incomplete, so far)". A stored incomplete mark is kept.
- */
-export function soFarText(text: string): string {
-  return /\((?:estimate|incomplete)[^)]*\)$/.test(text)
-    ? `${text.slice(0, -1)}, ${plain("soFar")})`
-    : `${text} (${plain("soFar")})`;
-}
-
-// R158: the Traffic chart is drawn in a box of 1000 by 260 units, stretched to its card; every
-// stroke keeps its width and a marker is a point with a round cap, so nothing is distorted.
-const M_W = 1000;
-const M_H = 260;
-
-/**
- * R158, R343, R39, R41, R104: the chart of the Traffic card: the range as bars, the preceding
- * range as a dashed line, on one scale. A missing bucket is the full-height box of its state. The
- * pointer rule is hidden as served and moved by the script. No style attribute, no script.
- */
-export function renderMeasureChart(input: {
-  readonly title: string;
-  readonly description: string;
-  readonly current: readonly Point[];
-  readonly previous: readonly Point[] | null;
-  readonly format: Format;
-  /** Writes a value on the value axis; a count when absent. */
-  readonly axis?: (value: number) => string;
-  readonly open: number;
-  /** R271: the multiple of the peak bucket, written beside its point; none when there is no peak. */
-  readonly tag?: { readonly index: number; readonly text: string };
-  /** R272: the first day with stored data, for the band before it ("12 Jun"); the first bucket with a figure when absent. */
-  readonly storedFrom?: string | null;
-  /** R273: hourly buckets over one day: the axis shows hours. */
-  readonly hours?: boolean;
-}): SafeHtml {
-  const { current } = input;
-  const lead = missingLead(current);
-  const previous = (input.previous ?? []).slice(0, current.length);
-  const top = scaleTop(
-    [...current, ...previous].map((p) => p.value),
-    {
-      whole: input.axis === undefined || input.axis === formatNumber,
-    },
-  );
-  const step = M_W / Math.max(current.length, 1);
-  const x = (i: number) => n((i + 0.5) * step);
-  const y = (value: number) => n(M_H - (value / top) * M_H);
-  const boxes: SafeHtml[] = [];
-  // Hourly buckets are too narrow for an edge each: a run of the same missing kind is one outlined
-  // box, and each bucket in it keeps its fill and its readout without an edge of its own.
-  const thin = step < 6;
-  // R272: the buckets before the first stored one are one band, not a box each.
-  if (lead > 0) {
-    boxes.push(
-      html`<rect class="band" fill="none" x="0" y="0" width="${n(lead * step)}" height="${M_H}"><title>${NO_DATA}</title></rect>
-<path class="band-edge" d="M${n(lead * step)} 0V${M_H}" />
-`,
-    );
-  }
-  const then = comparisonPath(
-    previous.map((p) => p.value),
-    x,
-    y,
-  );
-  const path = (cls: string, d: string) =>
-    d === ""
-      ? null
-      : html`<path class="${cls}" d="${d}" />
-`;
-  const layer = barLayer(input, lead, top, thin);
-  const svg = html`${layer.svg}<svg class="measure-chart" role="img" data-plot-left="0" data-plot-width="${M_W}" viewBox="0 0 ${M_W} ${M_H}" preserveAspectRatio="none">
-<title>${input.title}</title>
-<desc>${input.description}</desc>
-${boxes}${path("then", then.line)}${path("then dot", then.dots)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
-</svg>`;
-  const first = current[lead];
-  const before =
-    input.storedFrom === undefined || input.storedFrom === null
-      ? (first?.key.slice(0, 10) ?? "")
-      : input.storedFrom;
-  return frame({
-    plot: svg,
-    max: top,
-    axis: input.axis,
-    points: current,
-    bare: true,
-    ...(input.hours === true ? { hours: true } : {}),
-    extra: html`${lead > 0 ? bandMark(lead / Math.max(current.length, 1), before) : null}${
-      input.tag === undefined
-        ? null
-        : peakMark(
-            input.tag,
-            current.length,
-            peakHeight(current[input.tag.index]?.value ?? 0, top),
-            PLOT_HEIGHTS,
-          )
-    }${layer.marks}`,
-  });
-}
-
-/** R291: up to this many buckets a bar is 80% of its bucket; past it the bars touch. */
-const GAP_LIMIT = 90;
-
 /** A length in percent of the plot, to three decimals. */
 function pc(value: number): string {
   return `${Number(value.toFixed(3))}%`;
-}
-
-/**
- * R289, R291, R292, R293, R294: the bars of the Traffic chart, drawn in an svg of their own laid
- * under the chart's, in percent of the plot, so that a bar's corners stay round whatever the
- * stretch of the chart. Every bucket is one rect (a bucket with no figure is the full-height box of
- * its state, as in `bar()`); the bucket not over yet is an incomplete bar. `marks` is the dot the
- * script moves along the comparison line, over the chart.
- */
-function barLayer(
-  input: {
-    readonly current: readonly Point[];
-    readonly previous: readonly Point[] | null;
-    readonly format: Format;
-    readonly open: number;
-  },
-  lead: number,
-  top: number,
-  thin: boolean,
-): { readonly svg: SafeHtml; readonly marks: SafeHtml } {
-  const { current } = input;
-  const cell = 100 / Math.max(current.length, 1);
-  const touching = current.length > GAP_LIMIT;
-  const width = touching ? cell : cell * 0.8;
-  const rects: SafeHtml[] = [];
-  const high = (point: Point) => (top === 0 ? 0 : ((point.value ?? 0) / top) * 100);
-  for (const [i, point] of current.entries()) {
-    if (i < lead) continue;
-    const label = `${point.label}: ${input.format(point)}`;
-    const kind = missingKind(point);
-    const x = pc(thin && kind !== null ? i * cell : i * cell + (cell - width) / 2);
-    if (kind !== null) {
-      const w = pc(thin ? cell : width);
-      const title = point.pending ? NOT_YET : point.unlisted === true ? NOT_LISTED : NO_DATA;
-      rects.push(
-        html`<rect class="${kind}${thin ? " thin" : ""}" fill="none" data-i="${i}" x="${x}" y="0" width="${w}" height="100%" data-label="${label}"><title>${title}</title></rect>
-`,
-      );
-      if (thin && missingKind(current[i - 1]) !== kind) {
-        let end = i;
-        while (missingKind(current[end + 1]) === kind) end++;
-        rects.push(
-          html`<rect class="${kind} run" fill="none" x="${pc(i * cell)}" y="0" width="${pc((end - i + 1) * cell)}" height="100%" aria-hidden="true" />
-`,
-        );
-      }
-      continue;
-    }
-    // R293: the bucket not over yet is an incomplete bar at its figure so far.
-    const unfinished = i === input.open;
-    const drawn = unfinished ? { ...point, partial: true } : point;
-    const h = high(point);
-    rects.push(
-      html`<rect class="${barClass(drawn)}" data-i="${i}" x="${x}" y="${pc(100 - h)}" width="${pc(width)}" height="${pc(h)}" />
-`,
-    );
-  }
-  const guides = [25, 50, 75].map(
-    (f) => html`<line class="guides" x1="0" x2="100%" y1="${f}%" y2="${f}%" />\n`,
-  );
-  const svg = html`<svg class="bars${touching ? " touching" : ""}" aria-hidden="true" focusable="false">
-${guides}${rects}<line class="baseline" x1="0" x2="100%" y1="100%" y2="100%" />
-</svg>
-`;
-  // R294: where the preceding range is drawn, a dot on its line at the bucket read.
-  const ys = (input.previous ?? [])
-    .slice(0, current.length)
-    .map((p) => (p.pending || p.value === null ? null : n(100 - high(p))));
-  const marks = ys.some((v) => v !== null)
-    ? html`<svg class="read-marks" aria-hidden="true" focusable="false"><circle class="read then" data-pct="" display="none" cx="0" cy="0" r="4" data-y="${ys.map((v) => (v === null ? "-" : String(v))).join(" ")}" /></svg>
-`
-    : html``;
-  return { svg, marks };
-}
-
-/** R272: "No data before" and the date, the words written once. */
-export function bandText(day: string): string {
-  return `No data before ${formatDayShort(day)}`;
-}
-
-/**
- * R272: how many buckets at the start have no stored figure while a later one has: the stored data
- * begins after them. A bucket not due yet, a bucket not listed and a gap after the first figure are not part of it.
- */
-export function missingLead(points: readonly Point[]): number {
-  let lead = 0;
-  while (missingKind(points[lead]) === "gap") lead++;
-  const next = points[lead];
-  return next !== undefined && !next.pending && next.value !== null ? lead : 0;
-}
-
-/**
- * R272: the label of the band, drawn over the plot in percentages of it as the peak tag is. It sits
- * in the band; where the band is narrower than the text, the style sheet puts it above the plot.
- */
-function bandMark(share: number, day: string): SafeHtml {
-  return html`<svg class="band-mark" aria-hidden="true" focusable="false"><foreignObject x="0" y="0" width="${n(share * 100)}%" height="100%"><div class="band-box"><span class="band-label">${bandText(day)}</span></div></foreignObject></svg>
-`;
 }
 
 /** The height of a value on the plot, in percent from its top. */
 export function peakHeight(value: number, top: number): number {
   return top === 0 ? 100 : 100 - (value / top) * 100;
 }
-
-/** The heights in px the Traffic plot is drawn at: 260 from 700 px, 180 below it (the style sheet). */
-const PLOT_HEIGHTS: readonly number[] = [260, 180];
 
 /** R320: the tag's box is 24 px high; its top is never above the plot's top edge. */
 const TAG_HALF = 12;
@@ -599,101 +377,6 @@ export function peakMark(
   const top = clamp === " peak-top" ? "0" : cy;
   return html`<svg class="peak-mark" aria-hidden="true" focusable="false"><circle class="peak-dot" cx="${cx}" cy="${cy}" r="4" /><foreignObject class="peak-box edge-${side}${clamp}" x="${cx}" y="${top}" width="432" height="24"><div class="peak-tag"><span>${tag.text}</span></div></foreignObject></svg>
 `;
-}
-
-/** R160: what the reading line says of a bucket: its figure with the noun, and "vs" the figure before it. */
-export interface ReadingWords {
-  /** What one unit is called ("visits"); empty for a figure that carries its own unit. */
-  readonly noun: string;
-}
-
-export function readingLines(
-  point: Point,
-  before: Point | undefined,
-  hasPrevious: boolean,
-  format: Format,
-  words: ReadingWords,
-  unfinished: boolean,
-): { readonly now: string; readonly before: string } {
-  const figure = format(point);
-  // The noun follows the number and comes before its marks: "172 visits (incomplete, so far)".
-  const marked = /^(.*?)( \((?:estimate|incomplete)[^)]*\))$/.exec(figure);
-  const noun = words.noun === "" || point.value === null || point.pending ? "" : ` ${words.noun}`;
-  const said = marked === null ? `${figure}${noun}` : `${marked[1]}${noun}${marked[2]}`;
-  const written = unfinished ? soFarText(said) : said;
-  let earlier: string;
-  if (!hasPrevious) earlier = "";
-  else if (before === undefined || before.value === null) earlier = "vs no data";
-  else earlier = `vs ${format(before)}`;
-  return { now: written, before: earlier };
-}
-
-/** The figures of the line chart as text: the bucket, this period, the period before and the change. */
-export function renderComparisonTable(input: {
-  readonly caption: string;
-  readonly period: string;
-  readonly measure: string;
-  readonly current: readonly Point[];
-  readonly previous: readonly Point[] | null;
-  readonly format?: Format;
-  /** The index of the bucket that is not over yet: its figures read "so far". */
-  readonly open?: number;
-  /**
-   * R160: what the reading line says of a bucket, kept on its row for the script to copy: the value
-   * with its noun, and "vs" the earlier value.
-   */
-  readonly reading?: ReadingWords;
-  /** R157: for loading speed and the not-found share, a fall is the better change. */
-  readonly fallIsBetter?: boolean;
-}): SafeHtml {
-  const format = input.format ?? formatPoint;
-  const thisHead = `${input.measure}, ${plain("thisPeriod").toLowerCase()}`;
-  const rows = input.current.map((p, i) => {
-    const unfinished = i === input.open && !p.pending && p.value !== null;
-    const say = (text: string): string => (unfinished ? soFarText(text) : text);
-    const before = input.previous === null ? undefined : input.previous[i];
-    let earlier: string;
-    let change: SafeHtml;
-    if (input.previous === null) {
-      earlier = "no preceding range";
-      change = renderChange("no preceding range");
-    } else {
-      earlier =
-        before === undefined
-          ? NO_DATA
-          : before.value === null
-            ? before.unlisted === true
-              ? NOT_LISTED
-              : NO_DATA
-            : format(before);
-      if (p.pending) change = renderChange(NOT_YET);
-      else if (p.value === null) change = renderChange(p.unlisted === true ? NOT_LISTED : NO_DATA);
-      else if (before === undefined || before.value === null)
-        change = renderChange("no earlier figures");
-      else
-        change = renderChange(changeValue(p.value, before.value), {
-          estimate: p.estimate || before.estimate,
-          partial: p.partial || before.partial,
-          ...(input.fallIsBetter === true ? { fallIsBetter: true } : {}),
-          ...(unfinished ? { decorate: soFarText } : {}),
-        });
-    }
-    const lines =
-      input.reading === undefined
-        ? null
-        : readingLines(p, before, input.previous !== null, format, input.reading, unfinished);
-    const data =
-      lines === null ? null : html` data-now="${lines.now}" data-before="${lines.before}"`;
-    return html`<tr${data}><th scope="row">${timeAs(p.key, p.label)}</th><td data-label="${thisHead}">${say(format(p))}</td><td data-label="${plain("periodBefore")}">${earlier}</td><td data-label="${plain("change")}">${change}</td></tr>\n`;
-  });
-  return html`<div class="tablebox">
-<table>
-<caption>${input.caption}</caption>
-<thead><tr><th scope="col">${input.period}</th><th scope="col" data-read="">${thisHead}</th><th scope="col" data-read="before">${plain("periodBefore")}</th><th scope="col" data-read="change">${plain("change")}</th></tr></thead>
-<tbody>
-${rows}</tbody>
-</table>
-</div>`;
 }
 
 /** R84: the bucket with the largest figure, as text; ties go to the earliest bucket. */

@@ -30,7 +30,7 @@ export const BREAKPOINT_EXCEPTION = "media query conditions are not declarations
 /** Exception: a declaration followed by `/* allow: <reason> *\/` is not read; the sheet may use this many. */
 export const ALLOW_LIMIT = 10;
 
-const TEXT_SIZE = /^(var\(--text-(axis|meta|body|row|title|figure|key)\)|inherit)$/;
+const TEXT_SIZE = /^(var\(--text-(axis|meta|body|row|title|figure|key|hero|hero-wide)\)|inherit)$/;
 const FONT_WEIGHT = /^(var\(--weight-(regular|strong)\)|inherit)$/;
 const SPACING_PROPERTY =
   /^((scroll-)?(padding|margin)(-[a-z]+)*|gap|row-gap|column-gap|inset(-[a-z]+)*|top|left|right|bottom)$/;

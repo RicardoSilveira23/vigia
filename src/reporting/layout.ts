@@ -39,6 +39,8 @@ export function renderPage(
     readonly updated?: Updated | null;
     /** A note a page adds to the one footer, before the update line. */
     readonly note?: string;
+    /** The band's figure and chart: under the header, above the range row (the look doc, Layout). */
+    readonly band?: SafeHtml;
   } = {},
 ): SafeHtml {
   const chrome = options.chrome ?? renderChrome({ kind: "plain" });
@@ -59,9 +61,9 @@ ${
     : null
 }</head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<a class="skip" href="${options.band === undefined ? "#main" : "#figure"}">Skip to content</a>
 ${chrome.header}
-${
+${options.band ?? null}${
   chrome.range === null
     ? null
     : html`${chrome.range}

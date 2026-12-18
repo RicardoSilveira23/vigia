@@ -130,9 +130,7 @@ describe("the file", () => {
     const traffic = await csv("?format=csv");
     const visits = block(traffic.text, "Measures")[1];
     const body = await page(`/site/${SITE}`);
-    expect(body).toContain(
-      `<span class="m-value">${Number(visits?.[2]).toLocaleString("en-US")}</span>`,
-    );
+    expect(body).toContain(`<p class="hf">${Number(visits?.[2]).toLocaleString("en-US")}</p>`);
   });
 
   test("R173: the Health file holds the blocks of the tab", async () => {

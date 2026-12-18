@@ -44,6 +44,8 @@ export function readTodaySoFar(
   store: ReportingStore,
   sites: readonly string[],
   now: Date,
+  /** The count summed: visits, or page views for a band that shows them. */
+  key: "visits" | "pageViews" = "visits",
 ): TodaySoFar | null {
   const start = floorDay(now);
   const end = floorHour(now);
@@ -60,7 +62,7 @@ export function readTodaySoFar(
       const hour = Number(row.key.slice(11, 13));
       const sum = stored.get(day) ?? { visits: 0, hours: 0 };
       if (hour < hours) {
-        sum.visits += row.visits;
+        sum.visits += row[key];
         sum.hours += 1;
       }
       stored.set(day, sum);

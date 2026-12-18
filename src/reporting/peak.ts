@@ -1,9 +1,4 @@
-// R271, R342: the peak of the Traffic chart: the largest bucket when it is at least 3 times the median
-// bucket, the multiple that tags it (over the bar's usual), and the page and referrer the line under the chart names.
-// Plain functions: no I/O.
-import { timeAs } from "./dates";
-import { html, type SafeHtml } from "./escape";
-import { formatNumber, type Point } from "./series";
+import type { Point } from "./series";
 import { median } from "./speed";
 import { MIN_SAME, meanOf } from "./usual";
 
@@ -121,37 +116,4 @@ export function usualOf(
   const figure = (d: string) => counts?.get(d) ?? 0;
   const same = others.filter((d) => weekday(d) === weekday(day)).map(figure);
   return meanOf(same.length >= MIN_SAME ? same : others.map(figure)) ?? 0;
-}
-
-/** What the line under the chart says. */
-export interface PeakWords {
-  readonly point: Point;
-  readonly peak: Peak;
-  /** What the figure counts: "visits" or "page views". */
-  readonly noun: string;
-  /** "day" or "hour": the bucket the chart draws. */
-  readonly unit: string;
-  readonly page: PageFigure | null;
-  /** The top referrer of the day; null at per hour, where it is not said. */
-  readonly referrer: string | null;
-}
-
-/**
- * R271: the one line under the chart: the bucket, its figure against the median, the page that
- * gained most with its figure and its median, and the day's top referrer. Pages are stored per
- * day, so for a peak hour their figures are the day's, and the line says so.
- */
-export function renderPeakLine(w: PeakWords): SafeHtml {
-  const { point, peak, page, referrer } = w;
-  const hourly = w.unit === "hour";
-  const lead = html`<strong>${timeAs(point.key, point.label)}</strong>: ${formatNumber(peak.value)} ${w.noun} against a usual ${formatNumber(Math.round(peak.usual))}.`;
-  const went =
-    page === null
-      ? null
-      : html` Most of the rise went to ${page.path} (${formatNumber(page.now)} page views${hourly ? " that day" : ""}, usually ${formatNumber(Math.round(page.usual))}${hourly ? " a day" : ""})`;
-  const from = referrer === null ? null : html`came from <strong>${referrer}</strong>`;
-  let tail: SafeHtml | null;
-  if (went === null) tail = from === null ? null : html` It ${from}.`;
-  else tail = html`${from === null ? null : html`, and ${from}`}.`;
-  return html`<p class="peak-line">${lead}${went}${tail}</p>`;
 }
