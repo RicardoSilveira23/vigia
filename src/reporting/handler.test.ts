@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { DATASETS } from "../collection";
 import { HOUR_MS } from "../collection/window";
+import { assetPath } from "./assets";
 import { escapeHtml } from "./escape";
 import { UTC_NOTE } from "./layout";
 import { GAP_SOURCES, type ReportingStore } from "./read-store";
@@ -27,7 +28,7 @@ const ROUTES = [
   "/status",
   "/health",
   "/nothing-here",
-  "/assets/mark.svg",
+  assetPath("icon.svg"),
 ];
 
 /** The SVG namespace is an identifier, not a reference: the one string allowed to name a host. */
@@ -684,7 +685,9 @@ describe("response headers", () => {
 
   test("R53: every route carries the headers, for GET and HEAD", async () => {
     fx.run({ dataset: "hourly_totals" });
-    for (const path of [...ROUTES, "/site/unknown.example.com", "/?range=x"]) {
+    // R376: a font or an icon is kept at its hashed address; look.test.ts holds its headers.
+    const pages = ROUTES.filter((path) => !path.startsWith("/assets/"));
+    for (const path of [...pages, "/site/unknown.example.com", "/?range=x"]) {
       for (const method of ["GET", "HEAD"]) expectHeaders((await get(path, { method })).response);
     }
   });

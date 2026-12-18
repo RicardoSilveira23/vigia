@@ -8,7 +8,8 @@ one page, and the Final board for Status (and their dark boards). Each chart fra
 amended. Nothing is shown that a frame lacks. The frames are C1 overview, C2 Traffic, C3 Pages,
 C4 one page, M5 Health with checks not Good, M6 Health with every check Good, C7 Traffic at 24
 hours, C8 Traffic for a site with 4 days of history, C9 Traffic at 12 months with 4 months
-stored and C10 Traffic at 30 days per hour. The frames are kept outside the repository.
+stored and C10 Traffic at 30 days per hour. The Horizon frames, H1 to H13, set the layout of every page,
+below under Layout, and win over the others where they differ. The frames are kept outside the repository.
 
 ## What it is for
 
@@ -41,17 +42,168 @@ These hold whatever else changes.
 - I2 No term stands on a page without its plain name. There is no explanation block ("What is
   this?") on any page.
 - I3 Every figure is text in the HTML and every chart is SVG in the response, with scripting
-  disabled. Every control that changes a figure (measure, per day or per hour, range, list order,
-  more rows) is a link or a form.
-- I4' A change is never told by colour alone: it always carries its arrow and its sign; colour adds
+  disabled. Every control that changes a figure (measure, range, list order, more rows) is a link or a form.
+- I4' A change is never told by colour alone: it always carries its sign; colour adds
   whether it is better or worse. A state is never told by colour alone either: each has its own shape
   (a circle for good, a triangle for a warning, a square for bad), and always its word, written out,
   visually hidden or as the shape's accessible name and tooltip.
-- I5 The reporting side only reads, and nothing leaves the process.
-- I7 On every chart a kind of figure has one mark: counts per bucket take the reader's chart type
-  (bars by default, or a line over an area); a share per bucket on Health is a bar; the preceding
-  range is one straight dashed line in `previous`; a measured continuous figure (Health's vital
-  lines) is a line.
+- I5 The reporting side only reads, and nothing leaves the process but the pages it serves. A copy of a
+  page exists outside it only in the installed app, within the limits under Layout, Offline.
+- I7 On every chart a bucket is a bar, whatever its figure counts or measures; what it is compared with
+  is one straight dashed line.
+
+## Layout
+
+The layout of every page. Where a later section says otherwise, this one holds. What it does not
+mention stands as written below: the marks for missing, estimated and incomplete data, the words,
+the CSV, the script's rules.
+
+### The band
+
+- Each page opens with a dark band in both themes: on a phone the status bar, the header, the figure
+  and the chart; on a desktop the header, the tabs, the figure and the chart. The lists sit under it
+  on the page ground, in hairline rows with no cards. Light and dark differ under the band, not in it.
+- The chart's bars stand on the band's bottom edge and run the full width of the window. The edge is
+  the baseline. There is no value axis, no grid and no chart card.
+- The band holds one figure and one chart. Everything else is a list.
+
+### Header
+
+- Below 700 px the header is one row of 48 px: the page's title, then its icon buttons. On Sites the
+  title is the mark and "Vigia"; on a site's pages it is the site's name, which is the site switcher; on
+  one page's view it is a link back with the site's name, the path under it; on Collection status it
+  is a link back to the page it was opened from.
+- From 700 px the header is one row: the mark and "Vigia", a slash and the site switcher, then the
+  range with its steps and the icon buttons. The tabs Traffic, Pages and Health sit under it on a
+  site's pages. From 700 to 1023 px the range has no room there and sits under the chart, as on a phone,
+  and the lists stand in two columns.
+- The icon buttons are the same at every width: share, then theme. The theme starts from the device's
+  setting; the button switches between light and dark and has no third state.
+- Share opens a menu of two rows, "Copy link" and "Download CSV", each confirmed by a short message at
+  the bottom. It is on a site's pages only. It opens without script.
+- A header never repeats what the bottom bar or the list below it says. There is no headline that
+  counts the sites with a problem: their rows carry their mark.
+
+### Moving around
+
+- Below 700 px a bar at the bottom holds Sites, Traffic, Pages and Health, each an icon and a word,
+  the current one in `text` with its icon in `accent`. Health carries the state's shape when the
+  current site has a check that is not Good, and nothing when all is well.
+- The range is the same on every page with figures: 24h, 7d, 30d, 90d, 12m and All, between a step
+  to the earlier period and one to the later. Below 1024 px it is one row under the chart; from there
+  it is in the header. A step with nowhere to go stays in place, faded and disabled. Picking a range
+  returns to the latest period.
+- The ranges of days are whole UTC days ending with yesterday, and those of months whole calendar months;
+  the day or month still being counted is one more bar, outside the figure, its change and the lists. A
+  step never counts a day twice. A step at 24h shows one whole UTC day.
+- From Sites, Traffic and Pages in the bottom bar lead to the site with the most visits, and Health to the
+  one with the worst check.
+- On an earlier period the line under the figure opens with its dates, and the chart has no "today".
+
+### The figure and the chart
+
+- The figure is 46 px below 700 px and 64 px from there, in full. Above it, Visits and Page views pick
+  the measure, in the figure and the chart alike; the lists always count page views and say so.
+- Under it, one line of fixed height: the change and what it is against ("+11% on the 30 days
+  before"). With nothing to compare it says "no earlier figures".
+- A change is its sign and a whole percentage, in colour, without an arrow. How much data was served
+  is neither better nor worse, so its change stays `muted`.
+- Reading a bar, by pointer, by sliding a finger or with the arrow keys, puts that bar's figure, date
+  and change in the place of the total. Nothing floats over the chart and nothing moves.
+- One dashed line marks a usual hour, day or month: the average of the period before, named with its
+  value at the right. A bar's change is against the usual for its own weekday or hour, over the period
+  before and at least 28 days.
+- The bar still being counted is an outline with a light fill, under the label "Today".
+- An incomplete bar and an estimated one carry the mark their figures carry in a list, above the bar, one
+  mark for neighbours of a kind; when every bar is an estimate only the figure carries it. A day without
+  data is a pale full-height column that names itself where there is room, and a day of zero a line on the
+  edge. The days before the first stored one are one such column, "No data before" and the date; a bar
+  keeps the width its range gives it.
+- The peak, by the rule under Charts, is written beside its bar with its multiple and, on a site's chart, the
+  page behind it when one page explains it.
+- The chart draws bars only, per hour at 24h, per day up to 90 days and per month beyond. Hourly
+  figures of earlier days are reached with the steps. The chart's figures stay in the page as a table
+  for screen readers, shown to everyone when there is no script.
+
+### Pages
+
+- Sites: the band for all sites, then every site as a row: state, name, figure and change. Bad comes
+  first, then Warning, each on its tinted ground with its worst check named in words and the others
+  counted ("2 more"); from 700 px the two worst are tiles in the band and any further one leads the list.
+  Then Rising and Falling. Below 700 px the first six sites show, and any other with a check that is not
+  Good; the rest open in place.
+- Traffic: the band; a line linking to Health when a check is not Good; pages, referrers, countries,
+  devices and browsers as lists; then the hours grid. Pages links to the full list; referrers and
+  countries open in place. A row's bar is its share of the list's largest row; there is no percentage
+  beside it.
+- The hours grid is seven weekdays by 24 hours in UTC, in steps of `accent`, at 7 to 90 days. The line
+  above it names the busiest hour, and the hour being read in its place.
+- Pages: a filter, the order (Most viewed, Most changed) and the list.
+- One page: the band for that page, with its page views. Visits, referrers and countries are not stored
+  per page, so there is no measure to pick and no list.
+- Health: with a check that is not Good, the band shows that check, its share, its limits and its
+  bars in the state's colour. Under it: what to do, the addresses behind it, the checks that are Good,
+  and the requests. With all checks Good there is no chart, only the list.
+- With several checks that are not Good the worst one is in the band and each other one is a tinted row
+  under the chart; a row puts its check in the band.
+- A check is drawn in its own unit: a share of requests, seconds, milliseconds or a score, always as bars,
+  with its limits in the same unit. A speed figure says what it holds for: "or less for 3 in 4 visits".
+- At 24h Health has no chart: checks are stored per whole day, so it gives their figures over the last 30
+  days and the sentence that leads to 7 days.
+- Hours that were not collected are a note beside the site's name and never change its state.
+- The state of a check always rates the last 30 days, whatever range is shown, so a fault that began this
+  month never looks fine over a year. When the range is another one the state says "last 30 days", and
+  the share beside a site's name is left out.
+- Health's rows for watched paths, blocked requests and who is asking open in place. Who is asking
+  groups the names under People and Crawlers, each group with its total.
+- Collection status: linked at the foot of every page beside the last and next run. Its state in
+  words, the failed runs with their cause, then what the store holds.
+- At 24h the lists counted per whole day give way to one sentence that says so, with a link to 7 days.
+
+### While it loads, and when it fails
+
+- Loading keeps the layout: grey shapes where each figure and row will be.
+- A failed run is a notice in the band with its cause and its fix. The last good figures stay, and the
+  foot says when they are from.
+- Offline is a message at the bottom that can be retried or put away; once put away, the line under
+  the figure says it.
+
+### Offline
+
+- The dashboard installs on a phone. Only the installed app keeps pages: those the reader opened, at most
+  30 of them, for at most 7 days. A browser tab keeps nothing but the theme.
+- The network always comes first. A kept page says it is offline and when its figures are from.
+- An answer that is not Vigia's own deletes every kept page.
+
+### Look
+
+- Type is Inter, served from the dashboard's own origin, with tabular figures, in weights 400 and 600.
+- Corners are 5 to 8 px. Rows are 46 px from 700 px and 60 px below; every target below 700 px is at
+  least 44 px.
+- The bars grow once when their data changes, within 220 ms, and not under reduced motion. Nothing else moves.
+- State colours are their own and never the accent: orange for Warning, red for Bad, green for Good.
+
+| Token    | Light     | Dark      | In the band  | Used for                         |
+| -------- | --------- | --------- | ------------ | -------------------------------- |
+| bg       | `#f4f5f7` | `#0c0e11` | the gradient | page ground                      |
+| card     | `#ffffff` | `#15181d` | white at 6%  | notices, the bottom bar, fields  |
+| line     | `#dfe3e8` | `#272c34` | white at 14% | borders                          |
+| row      | `#e6e9ed` | `#20252b` |              | row dividers                     |
+| text     | `#141920` | `#e9ecf0` | `#f1f4f8`    | text                             |
+| muted    | `#586171` | `#97a0ad` | `#a8b4c3`    | labels, units, a change under 2% |
+| accent   | `#c26a00` | `#f2b33d` | `#f2b33d`    | the mark, the selection          |
+| share    | `#dde3ea` | `#242c36` |              | the bar behind a row             |
+| pos      | `#157a4c` | `#4fc78e` | `#62d49d`    | a better change, Good            |
+| neg      | `#bd2f2a` | `#f4747c` | `#ff969b`    | a worse change, Bad              |
+| warn     | `#b04a00` | `#ff8f45` | `#ff9a55`    | Warning                          |
+| warnbg   | `#fdf0e5` | `#291a10` | `#432d1b`    | a Warning row's ground           |
+| badbg    | `#fcebea` | `#2c1716` | `#4a1f29`    | a Bad row's ground               |
+| seg      | `#e6e9ee` | `#1d2127` | white at 8%  | the range, the selected choice   |
+| previous |           |           | `#9fb0c5`    | the usual line                   |
+
+The band runs from `#111924` at the top to `#1c2f47` at the bottom in the light theme, and from
+`#0c0e11` through `#101b28` at 40% to `#1e3855` in the dark one, where its `muted` is `#b3bfcd`. The bars run
+from `#f9c45a` at the top to `#d9951f`; the bar being read is `#ffe7b5`.
 
 ## System
 
@@ -110,15 +262,16 @@ never the only key.
 
 ### Type, shape, motion, targets
 
-- Text is set in the reader's system fonts with tabular figures; no font file is loaded. Sizes
-  are 12, 13, 14, 16, 20 and 24 px only, weights 400 and 600 only (R144):
-  24/600 a key figure; 20/600 the page title and a card's figure; 16/600 a card title and the
+- Text is set in Inter with tabular figures, served from the dashboard's own origin; text it does
+  not cover falls back to the system font (R376). Sizes come from 12, 13, 14, 15, 16, 21, 24, 30,
+  42, 46, 56 and 64 px, weights 400 and 600 only (R377):
+  24/600 a key figure; 21/600 the page title and a card's figure; 16/600 a card title and the
   site name; 14/400 body and rows, 14/600 a row's figure; 13 meta, units, legends and, in 600,
   a change; 12/400 axis labels and column heads, in capitals. A column head is one line that sizes
   its column; below 700 px a head too wide for its figures shows one short plain word, the full
   words kept for screen readers (R245). Every figure of a table row is 14/600 (R244).
-- Cards: 14 px radius, a 1 px `line` border, padding 16 by 20 px (16 by 16 below 700 px), 16 px between cards (Parts, Card). Controls:
-  10 px radius, a segment inside a control 8 px. No shadow anywhere except the selected segment
+- Cards: 8 px radius, a 1 px `line` border, padding 16 by 20 px (16 by 16 below 700 px), 16 px between cards (Parts, Card). Controls:
+  6 px radius, a segment inside a control 5 px, a mark 2 px. No shadow anywhere except the selected segment
   of a segmented control (R145). A list row runs the card's full width: its divider and its
   `hover` ground meet both edges, its text keeps the card's padding, and a list that ends its card
   meets its bottom edge too, so the card clips the last row to its corners. Every other control
@@ -506,9 +659,14 @@ A porthole on a 24 px grid (R176): a round window with a line of traffic rising 
 ring is centred at 12,12 with a radius of 9.1 and 2.6 wide, in `accent`, drawn as one even-odd fill so
 that four rivets (radius 0.85 at 5.57 and 18.43 on each axis) are holes through it; the line
 (`M6.6 15.6l3-2.9 2.5 1.5 5-5.4`, 2.1 wide, round caps and joins) is in `text`. It is drawn inline in
-the header, 20 px and 22 px from 700 px, taking both colours from the style sheet. It is served from
-the dashboard's origin as an SVG page icon; a file cannot follow the theme, so the icon draws ring and
-line in the light `accent`, which reads on light and dark tab bars.
+the header, 20 px and 22 px from 700 px, taking both colours from the style sheet.
+
+The page icon is the mark on a ground of its own, the same in both themes, so it reads on light and
+dark tab bars. On a 32 px grid: a square in `#1c2f47` with a radius of 7; the ring centred at 16,16
+with a radius of 9.6 and 3 wide, in `#f2b33d`, without the rivets, which are lost at 16 px; the line
+(`M10.9 19.4l3-2.9 2.6 1.6 4.7-5.1`, 2.5 wide, round caps and joins) in `#f1f4f8`. The home screen
+icon is the same drawing on a square without rounded corners, since the phone cuts its own; the ring
+stays inside the part no phone cuts off. Both are served from the dashboard's origin.
 
 ## The touch run
 
@@ -553,7 +711,7 @@ the contract (below).
 - R243: units, state marks, the mark, card heads, the All link, the site header, the footer and paired cards
   are set as this file says.
 
-The text is the contract, and still asserted by string, for: no external URL or font file (R81), every colour
+The text is the contract, and still asserted by string, for: no external URL, and fonts only from the dashboard's own origin (R376), every colour
 a token and none in the code (R73, R142, R143's table), the token table and its contrast pairs (R75), the
 style lint (R246, R247), the dashed outline of an unfinished bar (R104), which no view of the seeded preview draws, the
 security headers, the error codes, the token never in output, and a script

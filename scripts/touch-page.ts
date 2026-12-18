@@ -1,13 +1,17 @@
 // The scripts `bun run touch` runs inside the page: they only measure and hand back plain records;
 // whether a record breaks a requirement is decided in touch-checks.ts, where tests cover it.
 
+import { HOURS_STEPS, SHARE_STEPS } from "../src/reporting/assets";
+
 /**
- * Measures the page in view (R75, R77, R144, R145, R147, R155, R162, R243 to R245). `cfg` says
+ * Measures the page in view (R75, R77, R377, R147, R155, R162, R243 to R245). `cfg` says
  * what to read: the texts with their colours, and the geometry (targets, cards, rows, figures,
  * computed styles, charts); `stress` first sets every figure to 9,999,999. Selectors named in
  * `cfg.textExceptions` and `cfg.targetExceptions` are left out.
  */
 export const SWEEP = `((cfg) => {
+  const HOURS = ${JSON.stringify(HOURS_STEPS)};
+  const SHARES = ${JSON.stringify(SHARE_STEPS)};
   const out = { texts: [], targets: [], layout: [], styles: [], charts: [], claims: [] };
   const name = (el) =>
     el.id ? el.tagName.toLowerCase() + "#" + el.id : el.tagName.toLowerCase() + [...el.classList].slice(0, 3).map((c) => "." + c).join("");
@@ -25,7 +29,8 @@ export const SWEEP = `((cfg) => {
   };
   const probe = (token) => {
     const p = document.createElement("div");
-    p.style.color = "var(--" + token + ")";
+    // A token by name, or a mix of tokens written out.
+    p.style.color = token.includes("(") ? token : "var(--" + token + ")";
     document.body.append(p);
     const c = getComputedStyle(p).color;
     p.remove();
@@ -151,7 +156,7 @@ export const SWEEP = `((cfg) => {
     }
   };
   colour(".unit", "colour", "color", "muted");
-  for (const state of ["good", "warn", "bad"]) colour("svg.state." + state, "fill", "fill", state);
+  for (const [state, token] of [["good", "pos"], ["warn", "warn"], ["bad", "neg"]]) colour("svg.state." + state, "fill", "fill", token);
   colour(".mark", "colour", "color", "accent");
   colour('a.measure:not([aria-current="true"]) .m-value', "figure colour", "color", "muted");
   colour('a.measure[aria-current="true"] .m-value', "figure colour", "color", "text");
@@ -240,9 +245,9 @@ export const SWEEP = `((cfg) => {
     /* R122: the day bars. */
     ['svg.day-bars', "height", css("height"), () => "240px"],
     [".day-bars .pv-bar", "gap stroke", (el) => getComputedStyle(el).stroke + " " + getComputedStyle(el).strokeWidth, () => probe("card") + " 4px"],
-    [".day-bars .pv-box", "fill", css("fill"), () => probe("line2")],
+    [".day-bars .pv-box", "fill", css("fill"), () => probe("ctl")],
     [".day-bars .slot.on .pv-bar", "fill", css("fill"), () => probe("barread")],
-    [".day-plot", "bottom border", (el) => getComputedStyle(el).borderBottomWidth + " " + getComputedStyle(el).borderBottomColor, () => "1px " + probe("line2")],
+    [".day-plot", "bottom border", (el) => getComputedStyle(el).borderBottomWidth + " " + getComputedStyle(el).borderBottomColor, () => "1px " + probe("ctl")],
     /* R301, R299, R300, R314: a list has no row trend, and a head over a figure or change column ends where its figures end, at every width. */
     ["main", "no row trend", (el) => String(el.querySelectorAll(".row-trend, .c-series").length), () => "0", true],
     [".col-head", "head on the right edge of its column", (el) => { const row = el.closest("ul, ol, .card")?.querySelector(":is(.site-row, .page-row, .top-row, .hl-row):not(.col-head)"); if (!row) return "no row under it"; if (row.children.length !== el.children.length) return "columns " + el.children.length + " and " + row.children.length; const off = [...el.children].map((c, k) => (k === 0 ? 0 : Math.abs(c.getBoundingClientRect().right - row.children[k].getBoundingClientRect().right))).filter((d) => d > 1); return off.length === 0 ? "on it" : "off by " + off.map((d) => d.toFixed(1)).join(", "); }, () => "on it"],
@@ -253,13 +258,13 @@ export const SWEEP = `((cfg) => {
     /* The bar header of the overview, status and error pages is one height on every page. */
     [".overview-header", "height", (el) => String(Math.round(el.getBoundingClientRect().height)), (narrow) => (narrow ? "57" : "61")],
     ["a.step", "size", (el) => { const r = el.getBoundingClientRect(); return Math.round(r.width) + " x " + Math.round(r.height); }, (narrow) => (narrow ? "44 x 44" : "36 x 36")],
-    ["a.step:not([href]) svg", "stroke", css("stroke"), () => probe("line2")],
+    ["a.step:not([href]) svg", "stroke", css("stroke"), () => probe("ctl")],
     [".presets", "display", css("display"), (narrow) => (narrow ? "none" : "flex"), true],
     [".range-menu", "display", css("display"), (narrow) => (narrow ? "block" : "none"), true],
     /* R119, R162: the hours grid's five steps, the share bar's parts, the full bar, the phone list's six rows. */
-    ...[1, 2, 3, 4, 5].map((n) => [".hc.s" + n, "ground", css("backgroundColor"), () => probe("hours" + n)]),
+    ...[1, 2, 3, 4, 5].map((n) => [".hc.s" + n, "ground", css("backgroundColor"), () => probe(HOURS[n - 1])]),
     [".share-bar > div", "basis and floor", (el) => getComputedStyle(el).flexBasis + " / " + getComputedStyle(el).minWidth, () => "0px / 0px"],
-    [".share-bar > div", "grow and colour of its share", (el) => { const s = getComputedStyle(el); const grow = /fg(\\d+)/.exec(el.className)[1]; const step = /sh(\\d)/.exec(el.className)[1]; return s.flexGrow === grow && s.backgroundColor === probe("share" + step) ? "its share" : s.flexGrow + " " + s.backgroundColor; }, () => "its share"],
+    [".share-bar > div", "grow and colour of its share", (el) => { const s = getComputedStyle(el); const grow = /fg(\\d+)/.exec(el.className)[1]; const step = /sh(\\d)/.exec(el.className)[1]; return s.flexGrow === grow && s.backgroundColor === probe(SHARES[step - 1]) ? "its share" : s.flexGrow + " " + s.backgroundColor; }, () => "its share"],
     [".share-name > i.pw100", "full width", (el) => (Math.abs(el.getBoundingClientRect().width - el.parentElement.getBoundingClientRect().width) < 1 ? "full" : "short"), () => "full"],
     [".list-pair, .share-pair", "columns", (el) => String(getComputedStyle(el).gridTemplateColumns.split(" ").length), (narrow) => (narrow ? "1" : "2")],
     ["#referrers", "rows shown", (el) => String([...el.querySelectorAll(".share-row")].filter(drawn).length), (narrow) => (narrow ? "6" : null)],

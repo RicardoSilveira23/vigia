@@ -16,7 +16,7 @@ describe("the style sheet and its tokens", () => {
       "--text-meta: 13px",
       "--text-body: 14px",
       "--text-title: 16px",
-      "--text-figure: 20px",
+      "--text-figure: 21px",
       "--text-key: 24px",
       "--weight-regular: 400",
       "--weight-strong: 600",
@@ -24,9 +24,9 @@ describe("the style sheet and its tokens", () => {
       "--sp-40: 40px",
       "--card-pad-y: var(--sp-16)",
       "--card-gap: var(--sp-16)",
-      "--radius-card: 14px",
-      "--radius-control: 10px",
-      "--radius-inner: 8px",
+      "--radius-card: 8px",
+      "--radius-control: 6px",
+      "--radius-inner: 5px",
       "--radius-mark: 2px",
       "--leading-axis: 16px",
       "--leading-meta: 18px",
@@ -34,6 +34,8 @@ describe("the style sheet and its tokens", () => {
       "--tracking-caps: 0.72px",
       "--tracking-key: -0.24px",
       "--page-max: 1120px",
+      "--dur-fade: 120ms",
+      "--dur-grow: 220ms",
     ]) {
       expect(root).toContain(token);
     }
@@ -138,6 +140,29 @@ describe("the style sheet and its tokens", () => {
       ".a { width: 128px; height: 70px; min-width: 40px; max-height: 240px; flex-basis: 96px; }" +
       ".b { grid-template-columns: 28px minmax(0, 1fr) 96px; stroke-width: 1.5px; rx: 3px; }";
     expect(lintStyle(css)).toEqual([]);
+  });
+
+  test("R377: a raw duration in a transition, an animation or a custom property is rejected", () => {
+    expect(reasons(".a { transition: background-color 120ms ease-out; }")).toEqual([
+      "raw duration, use a duration token",
+    ]);
+    expect(reasons(".a { animation: rise .2s ease-out; }")).toHaveLength(1);
+    expect(reasons(".a { animation-delay: 30ms; }")).toHaveLength(1);
+    expect(reasons(".a { --wait: 1s; }")).toHaveLength(1);
+    expect(
+      lintStyle(
+        ":root { --dur-fade: 120ms; } .a { transition: color var(--dur-fade) ease-out; animation-delay: calc(2 * var(--dur-fade)); }",
+      ),
+    ).toEqual([]);
+  });
+
+  test("R376: the descriptors of a font face are not read, and a rule after it is", () => {
+    const face =
+      '@font-face { font-family: Inter; font-weight: 600; font-display: swap; src: url("/assets/inter-600.woff2") format("woff2"); }';
+    expect(lintStyle(face)).toEqual([]);
+    expect(reasons(`${face} .a { font-weight: 600; }`)).toEqual([
+      "font weight outside the weight tokens",
+    ]);
   });
 
   test("R247: a media query breakpoint in px passes", () => {

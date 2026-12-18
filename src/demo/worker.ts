@@ -67,7 +67,7 @@ function loadManifest(env: Env, origin: string): Promise<Manifest> {
   return loading;
 }
 
-/** R53: every answer carries the server's security headers (the demo's policy), `Cache-Control: no-store` among them. */
+/** R53: every answer carries the server's security headers (the demo's policy), `Cache-Control: no-store` among them; a font or an icon replays its recorded cache header (R376). */
 const empty = (status: number, extra: Record<string, string> = {}): Response =>
   new Response(null, { status, headers: { ...DEMO_HEADERS, ...extra } });
 

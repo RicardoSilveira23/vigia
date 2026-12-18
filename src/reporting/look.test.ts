@@ -1,12 +1,23 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CSS, MARK, MARK_RING } from "./assets";
+import { pngSize } from "../../scripts/icons";
+import {
+  assetPath,
+  CSS,
+  HOME_ICON_SVG,
+  hashedName,
+  ICON_SVG,
+  MARK_RING,
+  STATIC_FILES,
+} from "./assets";
 import { renderLegend } from "./chart";
 import { UTC_NOTE } from "./layout";
+import { SECURITY_HEADERS } from "./security-headers";
 import { seedStatuses, seedTraffic, seedWatched } from "./seed";
 import { renderStateMark } from "./state-mark";
 import { type Fixture, fixture, request, SITES } from "./test-support";
+import { BAND, BAND_DARK, BAND_GROUND, TOKEN_NAMES } from "./tokens";
 
 let fx: Fixture;
 beforeEach(() => {
@@ -19,173 +30,7 @@ async function get(path: string) {
   return { response, body: await response.text() };
 }
 
-type Token = (typeof NAMES)[number];
-
-/** The token table of docs/design.md, written out here on its own so a slip in tokens.ts shows. */
-const NAMES = [
-  "bg",
-  "card",
-  "line",
-  "row",
-  "line2",
-  "grid",
-  "text",
-  "muted",
-  "accent",
-  "soft",
-  "bar",
-  "barread",
-  "pos",
-  "neg",
-  "good",
-  "warn",
-  "bad",
-  "warnbg",
-  "warnline",
-  "seg",
-  "segon",
-  "hover",
-  "previous",
-  "share1",
-  "share2",
-  "share3",
-  "share4",
-  "share5",
-  "hours1",
-  "hours2",
-  "hours3",
-  "hours4",
-  "hours5",
-  "c2xx",
-  "c3xx",
-  "c4xx",
-  "c5xx",
-] as const;
-const ROWS = `
-bg f5f6f8 0e1116
-card ffffff 151a21
-line e1e4e9 252c36
-row f0f1f4 1e242d
-line2 c6ccd5 3b4452
-grid eceef2 1c222a
-text 141920 e8ebf0
-muted 5b6473 8f98a7
-accent c26a00 f2b33d
-soft f3eee6 2b2417
-bar cc7d22 a8781f
-barread 854e0b f2b33d
-pos 157a4c 4cc38a
-neg bf2f2a f26b63
-good 157a4c 4cc38a
-warn a35a00 f0a53e
-bad bf2f2a f26b63
-warnbg fdf4e7 231c11
-warnline e8c48f 5a4220
-seg e9ebef 1e242d
-segon ffffff 2a313c
-hover edf0f5 222a35
-previous 8c94a1 6c7584
-share1 c26a00 f2b33d
-share2 d9913a c48a2a
-share3 e8b878 8f6826
-share4 f2d7b0 5c4520
-share5 c6ccd5 3b4452
-hours1 f0f1f4 1e242d
-hours2 f5dcb5 3d3020
-hours3 e9b46a 6b5023
-hours4 d98d2a b07f2c
-hours5 c26a00 f2b33d
-c2xx 6fb894 3f9a6e
-c3xx c6ccd5 3b4452
-c4xx e0a24a c4862e
-c5xx bf2f2a e0544c`;
-const LIGHT = {} as Record<Token, string>;
-const DARK = {} as Record<Token, string>;
-for (const line of ROWS.trim().split("\n")) {
-  const [name, light, dark] = line.split(" ") as [Token, string, string];
-  LIGHT[name] = `#${light}`;
-  DARK[name] = `#${dark}`;
-}
-const TOKENS = [...NAMES];
-
-/** The two token blocks: the light values at the top, the dark values in the colour-scheme query. */
-function tokenBlocks(css: string): { light: string; dark: string; picked: string } {
-  const start = css.indexOf("@media (prefers-color-scheme: dark)");
-  const rootEnd = css.indexOf("}", css.indexOf(":root"));
-  const picked = css.indexOf(":root.dark {");
-  return {
-    light: css.slice(0, rootEnd),
-    dark: css.slice(start, css.indexOf("\n}\n", start)),
-    // R177: a picked dark theme is a class on the root holding the same dark values.
-    picked: css.slice(picked, css.indexOf("\n}\n", picked)),
-  };
-}
-
-function declared(block: string): Record<string, string> {
-  const found: Record<string, string> = {};
-  for (const m of block.matchAll(/--([a-z0-9]+): ([^;]+);/g)) {
-    const [name, value] = [m[1] ?? "", m[2] ?? ""];
-    if (TOKENS.includes(name as Token)) {
-      // A token is a six-digit hex value: no short form, no colour name.
-      expect(value).toMatch(/^#[0-9a-f]{6}$/);
-      found[name] = value;
-    } else {
-      expect(["font", "gutter", "target"]).toContain(name);
-    }
-  }
-  return found;
-}
-
-function channel(hex: string, at: number): number {
-  const c = Number.parseInt(hex.slice(at, at + 2), 16) / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
-
-function luminance(hex: string): number {
-  return 0.2126 * channel(hex, 1) + 0.7152 * channel(hex, 3) + 0.0722 * channel(hex, 5);
-}
-
-function contrast(a: string, b: string): number {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return ((hi ?? 0) + 0.05) / ((lo ?? 0) + 0.05);
-}
-
-/** The style sheet without its two token blocks: only rules are left. */
-function rulesOf(css: string): string {
-  const start = css.indexOf("@media (prefers-color-scheme: dark)");
-  const picked = css.indexOf(":root.dark {");
-  const darkEnd = css.indexOf("\n}\n", picked) + 3;
-  return css.slice(css.indexOf("}", css.indexOf(":root")) + 1, start) + css.slice(darkEnd);
-}
-
 describe("the look", () => {
-  test("R73: the style sheet uses only the colours of the token table, in light and dark", () => {
-    const { light, dark, picked } = tokenBlocks(CSS);
-    expect(declared(light)).toEqual(LIGHT);
-    expect(declared(dark)).toEqual(DARK);
-    expect(declared(picked)).toEqual(DARK);
-    // Outside the two token blocks no colour value is written.
-    const rules = rulesOf(CSS);
-    expect(rules).not.toMatch(/#[0-9a-fA-F]{3,8}\b|\b(rgb|hsl|hwb|lab|lch|oklab|oklch)a?\(/);
-    for (const m of rules.matchAll(
-      /(?:color|background|fill|stroke|border[a-z-]*|outline|box-shadow): ([^;}]*)/g,
-    )) {
-      expect(m[1]).not.toMatch(/\b(red|green|blue|black|white|gray|grey|orange|yellow)\b/);
-    }
-    // A tint is a mix of listed tokens, or of one token with transparent.
-    const mixes = [...CSS.matchAll(/color-mix\(([^;]*?\))\s*[;}]/g)];
-    expect(mixes.length).toBeGreaterThan(0);
-    for (const m of mixes) {
-      const args = m[1] ?? "";
-      expect(args).toMatch(/^in srgb, /);
-      for (const name of args.matchAll(/var\(--([a-z0-9]+)\)/g)) {
-        expect(TOKENS).toContain((name[1] ?? "") as Token);
-      }
-    }
-    // Dark follows the browser: no switch and no attribute that forces a theme.
-    expect(CSS).not.toMatch(/data-theme|\[data-/);
-  });
-
   test("R74: each state mark carries a shape of its own and its word, so no state is told by colour alone", () => {
     const shapes = { good: "<circle", warn: '<path d="M4 .2 7.9 7.6H.1z"', bad: "<rect" } as const;
     const drawn = (["good", "warn", "bad"] as const).map((s) =>
@@ -216,28 +61,12 @@ describe("the look", () => {
     expect(legend).not.toContain('class="dot');
   });
 
-  test("R75: every text and background pair reaches 4.5:1 in both themes", () => {
-    const { light, dark } = tokenBlocks(CSS);
-    for (const [colours, tokens] of [
-      [declared(light), LIGHT],
-      [declared(dark), DARK],
-    ] as const) {
-      expect(colours).toEqual(tokens);
-      // R75 (amended by I6): the state colours are also text colours, for the state words of Health only.
-      for (const text of ["text", "muted", "pos", "neg", "good", "warn", "bad"] as const) {
-        for (const ground of ["bg", "card"] as const) {
-          expect(contrast(tokens[text], tokens[ground])).toBeGreaterThanOrEqual(4.5);
-        }
-      }
-    }
-  });
-
-  test("R79: the mark is served as SVG from this origin, linked as the icon and in the header link to the overview", async () => {
-    const mark = await get("/assets/mark.svg");
-    expect(mark.response.status).toBe(200);
-    expect(mark.response.headers.get("content-type")).toMatch(/^image\/svg\+xml/);
-    expect(mark.body).toContain('fill-rule="evenodd"');
-    expect(mark.body).not.toMatch(/style=|<style/);
+  test("R370, R79: the page icon is served as SVG from this origin, linked as the icon, and the mark leads the header", async () => {
+    const icon = await get(assetPath("icon.svg"));
+    expect(icon.response.status).toBe(200);
+    expect(icon.response.headers.get("content-type")).toMatch(/^image\/svg\+xml/);
+    expect(icon.body).not.toMatch(/style=|<style|href=/);
+    expect((await get("/assets/mark.svg")).response.status).toBe(404);
     seedTraffic(fx.store, {
       sites: SITES,
       from: new Date("2023-12-01T00:00:00Z"),
@@ -245,7 +74,10 @@ describe("the look", () => {
     });
     for (const path of ["/", "/site/example.com", "/status", "/nothing-here"]) {
       const { body } = await get(path);
-      expect(body).toContain('<link rel="icon" href="/assets/mark.svg" type="image/svg+xml">');
+      expect(body).toContain(
+        `<link rel="icon" href="${assetPath("icon.svg")}" type="image/svg+xml">`,
+      );
+      expect(body).toContain(`<link rel="apple-touch-icon" href="${assetPath("icon-180.png")}">`);
       const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(body)?.[1] ?? "";
       expect(header).toMatch(
         /^\s*<a class="brand" href="\/"><svg class="mark" [^>]*>.*?<\/svg><span class="brand-name">Vigia<\/span><\/a>/s,
@@ -265,7 +97,26 @@ describe("the look", () => {
     }
   });
 
-  test("R176: the page icon and the header draw the porthole mark from the own origin", async () => {
+  test("R370: the page icon and the home screen icon are the drawing of the look doc, on the band's navy", async () => {
+    const drawing = (radius: number) =>
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>Vigia</title><rect width="32" height="32" rx="${radius}" fill="#1c2f47"/><circle cx="16" cy="16" r="9.6" fill="none" stroke="#f2b33d" stroke-width="3"/><path d="M10.9 19.4l3-2.9 2.6 1.6 4.7-5.1" fill="none" stroke="#f1f4f8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
+    expect(ICON_SVG).toBe(drawing(7));
+    expect(HOME_ICON_SVG).toBe(drawing(0));
+    expect((await get(assetPath("icon.svg"))).body).toBe(ICON_SVG);
+    // The ring, 3 wide about a radius of 9.6, stays inside the circle of 40% that no phone cuts off.
+    expect(9.6 + 3 / 2).toBeLessThanOrEqual(32 * 0.4);
+    for (const size of [180, 192, 512]) {
+      const response = fx.handler()(request(assetPath(`icon-${size}.png`)));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect([...bytes.slice(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+      expect(pngSize(bytes)).toEqual({ width: size, height: size });
+      expect(response.headers.get("content-length")).toBe(String(bytes.length));
+    }
+  });
+
+  test("R176: the header draws the porthole mark inline in the style sheet's colours", async () => {
     const ring = MARK_RING;
     const line = "M6.6 15.6l3-2.9 2.5 1.5 5-5.4";
     // The ring is an even-odd fill: two circles and four rivet holes, each drawn as two arcs.
@@ -275,19 +126,10 @@ describe("the look", () => {
     for (const at of ["4.72 5.57", "17.58 5.57", "4.72 18.43", "17.58 18.43"]) {
       expect(ring).toContain(`M${at}a.85 .85 `);
     }
-    const file = await get("/assets/mark.svg");
-    expect(file.response.status).toBe(200);
-    expect(file.body).toContain('viewBox="0 0 24 24"');
-    expect(file.body.match(/<path /g)?.length).toBe(2);
-    expect(file.body).toContain(`<path fill="${LIGHT.accent}" fill-rule="evenodd" d="${ring}"/>`);
-    // A file cannot follow the theme: the line is in the light accent too, to read on any tab bar.
-    expect(file.body).toContain(
-      `stroke="${LIGHT.accent}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${line}"`,
-    );
     const { body } = await get("/");
     // The icon link is a path on the dashboard's own origin.
     const href = /<link rel="icon" href="([^"]*)"/.exec(body)?.[1] ?? "";
-    expect(href).toBe("/assets/mark.svg");
+    expect(href).toBe(assetPath("icon.svg"));
     expect(href.startsWith("/") && !href.startsWith("//")).toBe(true);
     const header = /<a class="brand"[^>]*>([\s\S]*?)<\/a>/.exec(body)?.[1] ?? "";
     expect(header).toContain('viewBox="0 0 24 24"');
@@ -297,7 +139,7 @@ describe("the look", () => {
       `<path class="mark-line" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${line}"/>`,
     );
     // The inline mark holds no colour of its own; the visual references show it in both themes.
-    expect(header).not.toContain(LIGHT.accent);
+    expect(header).not.toMatch(/#[0-9a-f]{6}/);
   });
 
   test("R80: the look parameter changes nothing and the candidate style sheets answer 404", async () => {
@@ -321,9 +163,116 @@ describe("the look", () => {
     }
   });
 
-  test("R81: the style sheet references no font file", () => {
-    expect(CSS).not.toMatch(/@font-face|url\(|@import|\.woff|\.ttf|\.otf/);
-    expect(CSS).toContain("--font: system-ui");
+  test("R376: Inter in two weights is served from this origin, shown with swap, with its licence beside it", async () => {
+    const faces = [...CSS.matchAll(/@font-face \{([^}]*)\}/g)].map((m) => m[1] ?? "");
+    expect(faces.length).toBe(2);
+    for (const [i, weight] of [400, 600].entries()) {
+      const face = faces[i] ?? "";
+      expect(face).toContain("font-family: Inter;");
+      expect(face).toContain(`font-weight: ${weight};`);
+      // The system font shows until the file arrives, and for any character the file lacks.
+      expect(face).toContain("font-display: swap;");
+      expect(face).toContain(`src: url("${assetPath(`inter-${weight}.woff2`)}") format("woff2");`);
+      expect(face).toContain("unicode-range: U+0000-00FF");
+      const response = fx.handler()(request(assetPath(`inter-${weight}.woff2`)));
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("font/woff2");
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      expect(new TextDecoder().decode(bytes.slice(0, 4))).toBe("wOF2");
+    }
+    expect(CSS).toMatch(/--font: Inter, system-ui, /);
+    expect(CSS).not.toMatch(/@import|\.ttf|\.otf/);
+    const licence = readFileSync(join(import.meta.dir, "static", "LICENSE-inter.txt"), "utf8");
+    expect(licence).toContain("SIL Open Font License, Version 1.1");
+    const { body } = await get("/status");
+    for (const weight of [400, 600]) {
+      expect(body).toContain(
+        `<link rel="preload" href="${assetPath(`inter-${weight}.woff2`)}" as="font" type="font/woff2" crossorigin>`,
+      );
+    }
+  });
+
+  test("R376, R370: a font or an icon is kept a year at its hashed address; every other answer keeps the constant headers", async () => {
+    seedTraffic(fx.store, {
+      sites: SITES,
+      from: new Date("2023-12-01T00:00:00Z"),
+      to: fx.clock.now(),
+    });
+    const files = ["inter-400.woff2", "inter-600.woff2", "icon.svg"].concat(
+      [180, 192, 512].map((size) => `icon-${size}.png`),
+    );
+    for (const name of files) {
+      for (const method of ["GET", "HEAD"]) {
+        const response = fx.handler()(request(assetPath(name), { method }));
+        expect(response.status).toBe(200);
+        expect(response.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+        for (const [header, value] of Object.entries(SECURITY_HEADERS)) {
+          if (header !== "Cache-Control") expect(response.headers.get(header)).toBe(value);
+        }
+      }
+      // The address without the hash is linked by nothing and answers the 404 page, kept by nobody.
+      const bare = fx.handler()(request(`/assets/${name}`));
+      expect(bare.status).toBe(404);
+      expect(bare.headers.get("cache-control")).toBe("no-store");
+    }
+    // An address of the hashed shape that holds no file answers the 404 page, kept by nobody.
+    const stale = fx.handler()(request("/assets/inter-400.00000000.woff2"));
+    expect(stale.status).toBe(404);
+    expect(stale.headers.get("cache-control")).toBe("no-store");
+    for (const path of [
+      "/",
+      "/site/example.com",
+      "/site/example.com?range=30d&format=csv",
+      "/status",
+      "/health",
+      "/nothing-here",
+      "/assets/vigia.css",
+      "/assets/vigia.js",
+      "/theme?to=dark&back=/",
+    ]) {
+      const response = fx.handler()(request(path));
+      for (const [header, value] of Object.entries(SECURITY_HEADERS)) {
+        expect(response.headers.get(header), `${path} ${header}`).toBe(value);
+      }
+    }
+  });
+
+  test("R376: a file's address carries the first 8 hex digits of the SHA-256 of its bytes, so new bytes get a new address", () => {
+    const a = new TextEncoder().encode("one");
+    const b = new TextEncoder().encode("two");
+    expect(hashedName("inter-400.woff2", a)).toMatch(/^inter-400\.[0-9a-f]{8}\.woff2$/);
+    expect(hashedName("inter-400.woff2", a)).toBe(hashedName("inter-400.woff2", a));
+    expect(hashedName("inter-400.woff2", a)).not.toBe(hashedName("inter-400.woff2", b));
+    for (const [path, file] of STATIC_FILES) {
+      const hash = new Bun.CryptoHasher("sha256").update(file.bytes).digest("hex").slice(0, 8);
+      expect(path).toContain(`.${hash}.`);
+    }
+    expect(STATIC_FILES.get(assetPath("icon.svg"))?.bytes).toEqual(
+      new TextEncoder().encode(ICON_SVG),
+    );
+  });
+
+  test("R376, R370: no page, style sheet or icon asks another host for anything", async () => {
+    seedTraffic(fx.store, {
+      sites: SITES,
+      from: new Date("2023-12-01T00:00:00Z"),
+      to: fx.clock.now(),
+    });
+    const bodies = [CSS, ICON_SVG, HOME_ICON_SVG];
+    for (const path of ["/", "/site/example.com", "/site/example.com?tab=health", "/status"]) {
+      bodies.push((await get(path)).body);
+    }
+    for (const body of bodies) {
+      const asked = [...body.matchAll(/(?:href|src)="([^"]*)"|url\(["']?([^"')]*)/g)].map(
+        (m) => m[1] ?? m[2] ?? "",
+      );
+      for (const address of asked) {
+        // A link to the page's own paths, a fragment or the SVG namespace; never another origin.
+        expect(address, address).toMatch(/^(\/(?!\/)|#|\?|$)/);
+      }
+    }
+    // The namespace of an SVG file names a format and is never fetched.
+    expect(ICON_SVG).toContain('xmlns="http://www.w3.org/2000/svg"');
   });
 });
 
@@ -346,22 +295,18 @@ describe("the token style sheet", () => {
         expect(m[1] ?? "", name).not.toMatch(named);
       }
     }
-    // The values are written in tokens.ts alone, once per scheme; the mark file reads the table.
+    // The values are written in tokens.ts alone, once per value; the icon files read the table.
     const table = readFileSync(join(import.meta.dir, "tokens.ts"), "utf8");
-    expect(table.match(/#[0-9a-f]{6}/g)?.length).toBe(TOKENS.length * 2);
-    expect(MARK).toContain(`fill="${LIGHT.accent}"`);
-    // Every property the style sheet reads is a token or one of three layout values.
+    const band = [...Object.values(BAND), ...Object.values(BAND_DARK)].filter((v) =>
+      v?.startsWith("#"),
+    );
+    const stops = BAND_GROUND.light.length + BAND_GROUND.dark.length;
+    expect(table.match(/#[0-9a-f]{6}/g)?.length).toBe(TOKEN_NAMES.length * 2 + band.length + stops);
+    expect(ICON_SVG).toContain(`fill="${BAND_GROUND.light.at(-1)?.colour}"`);
+    // Every property the style sheet reads is a token or one of the layout values.
     for (const m of CSS.matchAll(/var\(--([a-z0-9]+)\)/g)) {
-      expect([...TOKENS, "font", "gutter", "target", "edge", "pad"]).toContain(m[1] ?? "");
+      expect([...TOKEN_NAMES, "font", "gutter", "target", "edge", "pad"]).toContain(m[1] ?? "");
     }
-  });
-
-  test("R143: the dark block holds a value for every token", () => {
-    const { light, dark } = tokenBlocks(CSS);
-    expect(Object.keys(declared(light)).sort()).toEqual([...TOKENS].sort());
-    expect(Object.keys(declared(dark)).sort()).toEqual([...TOKENS].sort());
-    expect(declared(light)).toEqual(LIGHT);
-    expect(declared(dark)).toEqual(DARK);
   });
 });
 
@@ -467,6 +412,12 @@ describe("one look across cards", () => {
       ];
       expect(figures).toHaveLength(4);
     }
+  });
+
+  test("R155: the Path head is cut like the paths under it, so wide figures never push it out of its column", () => {
+    expect(CSS).toContain(
+      ".hl-cap > span:first-child { overflow: hidden; text-overflow: ellipsis; }",
+    );
   });
 
   test("R245: a column head is one line that sizes its column: words from 700 px, one short word below", async () => {

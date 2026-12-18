@@ -12,7 +12,8 @@ export type RecordedHeaders = Partial<
     | "Referrer-Policy"
     | "X-Content-Type-Options"
     | "Location"
-    | "Content-Disposition",
+    | "Content-Disposition"
+    | "Cache-Control",
     string
   >
 >;

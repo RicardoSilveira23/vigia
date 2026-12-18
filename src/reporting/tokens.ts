@@ -1,129 +1,134 @@
-// The colour tokens of docs/design.md, the one place a colour value is written in the reporting
-// code. The style sheet and the mark file are both built from this table.
+// The colour tokens of the look doc (Layout, the token table), the one place a colour value is
+// written in the reporting code. The style sheet and the icon files are built from this table.
+//
+// Beside the table: `ctl`, `segon`, `hover` and `warnline` take the values of the Horizon frames;
+// `bar`, `barread` and `previous` outside the band keep their values until the charts move into it.
 
 export const TOKEN_NAMES = [
   "bg",
   "card",
   "line",
   "row",
-  "line2",
-  "grid",
   "text",
   "muted",
   "accent",
-  "soft",
-  "bar",
-  "barread",
+  "share",
   "pos",
   "neg",
-  "good",
   "warn",
-  "bad",
   "warnbg",
-  "warnline",
+  "badbg",
   "seg",
+  "previous",
+  "ctl",
   "segon",
   "hover",
-  "previous",
-  "share1",
-  "share2",
-  "share3",
-  "share4",
-  "share5",
-  "hours1",
-  "hours2",
-  "hours3",
-  "hours4",
-  "hours5",
-  "c2xx",
-  "c3xx",
-  "c4xx",
-  "c5xx",
+  "warnline",
+  "bar",
+  "barread",
 ] as const;
 
 export type TokenName = (typeof TOKEN_NAMES)[number];
 
 export const LIGHT: Record<TokenName, string> = {
-  bg: "#f5f6f8",
+  bg: "#f4f5f7",
   card: "#ffffff",
-  line: "#e1e4e9",
-  row: "#f0f1f4",
-  line2: "#c6ccd5",
-  grid: "#eceef2",
+  line: "#dfe3e8",
+  row: "#e6e9ed",
   text: "#141920",
-  muted: "#5b6473",
+  muted: "#586171",
   accent: "#c26a00",
-  soft: "#f3eee6",
+  share: "#dde3ea",
+  pos: "#157a4c",
+  neg: "#bd2f2a",
+  warn: "#b04a00",
+  warnbg: "#fdf0e5",
+  badbg: "#fcebea",
+  seg: "#e6e9ee",
+  previous: "#8c94a1",
+  ctl: "#c3c9d2",
+  segon: "#ffffff",
+  hover: "#eaedf2",
+  warnline: "#eec49f",
   bar: "#cc7d22",
   barread: "#854e0b",
-  pos: "#157a4c",
-  neg: "#bf2f2a",
-  good: "#157a4c",
-  warn: "#a35a00",
-  bad: "#bf2f2a",
-  warnbg: "#fdf4e7",
-  warnline: "#e8c48f",
-  seg: "#e9ebef",
-  segon: "#ffffff",
-  hover: "#edf0f5",
-  previous: "#8c94a1",
-  share1: "#c26a00",
-  share2: "#d9913a",
-  share3: "#e8b878",
-  share4: "#f2d7b0",
-  share5: "#c6ccd5",
-  hours1: "#f0f1f4",
-  hours2: "#f5dcb5",
-  hours3: "#e9b46a",
-  hours4: "#d98d2a",
-  hours5: "#c26a00",
-  c2xx: "#6fb894",
-  c3xx: "#c6ccd5",
-  c4xx: "#e0a24a",
-  c5xx: "#bf2f2a",
 };
 
 export const DARK: Record<TokenName, string> = {
-  bg: "#0e1116",
-  card: "#151a21",
-  line: "#252c36",
-  row: "#1e242d",
-  line2: "#3b4452",
-  grid: "#1c222a",
-  text: "#e8ebf0",
-  muted: "#8f98a7",
+  bg: "#0c0e11",
+  card: "#15181d",
+  line: "#272c34",
+  row: "#20252b",
+  text: "#e9ecf0",
+  muted: "#97a0ad",
   accent: "#f2b33d",
-  soft: "#2b2417",
+  share: "#242c36",
+  pos: "#4fc78e",
+  neg: "#f4747c",
+  warn: "#ff8f45",
+  warnbg: "#291a10",
+  badbg: "#2c1716",
+  seg: "#1d2127",
+  previous: "#6c7584",
+  ctl: "#3c444f",
+  segon: "#323943",
+  hover: "#191d22",
+  warnline: "#5c3a20",
   bar: "#a8781f",
   barread: "#f2b33d",
-  pos: "#4cc38a",
-  neg: "#f26b63",
-  good: "#4cc38a",
-  warn: "#f0a53e",
-  bad: "#f26b63",
-  warnbg: "#231c11",
-  warnline: "#5a4220",
-  seg: "#1e242d",
-  segon: "#2a313c",
-  hover: "#222a35",
-  previous: "#6c7584",
-  share1: "#f2b33d",
-  share2: "#c48a2a",
-  share3: "#8f6826",
-  share4: "#5c4520",
-  share5: "#3b4452",
-  hours1: "#1e242d",
-  hours2: "#3d3020",
-  hours3: "#6b5023",
-  hours4: "#b07f2c",
-  hours5: "#f2b33d",
-  c2xx: "#3f9a6e",
-  c3xx: "#3b4452",
-  c4xx: "#c4862e",
-  c5xx: "#e0544c",
+};
+
+/**
+ * The band's own values for the shared tokens, the same in both themes but for `muted` (below).
+ * A token the band leaves out (`row`, `share`) keeps the theme's value; `bg` is the gradient.
+ */
+export const BAND: Partial<Record<TokenName, string>> = {
+  card: "rgb(255 255 255 / 6%)",
+  line: "rgb(255 255 255 / 14%)",
+  text: "#f1f4f8",
+  muted: "#a8b4c3",
+  accent: "#f2b33d",
+  pos: "#62d49d",
+  neg: "#ff969b",
+  warn: "#ff9a55",
+  warnbg: "#432d1b",
+  badbg: "#4a1f29",
+  seg: "rgb(255 255 255 / 8%)",
+  previous: "#9fb0c5",
+  ctl: "rgb(255 255 255 / 26%)",
+  segon: "rgb(255 255 255 / 19%)",
+  hover: "rgb(255 255 255 / 8%)",
+  warnline: "#92592c",
+  bar: "#d9951f",
+  barread: "#ffe7b5",
+};
+
+/** The band in the dark theme: the same values but a lighter `muted` on its lighter foot. */
+export const BAND_DARK: Partial<Record<TokenName, string>> = { muted: "#b3bfcd" };
+
+/** The stops of the band's gradient, top to bottom, each with where it sits. */
+export type Stop = { readonly colour: string; readonly at?: string };
+
+export const BAND_GROUND: { readonly light: readonly Stop[]; readonly dark: readonly Stop[] } = {
+  light: [{ colour: "#111924" }, { colour: "#1c2f47" }],
+  dark: [{ colour: "#0c0e11" }, { colour: "#101b28", at: "40%" }, { colour: "#1e3855" }],
+};
+
+/** The band's gradient as a CSS value. */
+export function gradient(stops: readonly Stop[]): string {
+  return `linear-gradient(${stops.map((s) => (s.at === undefined ? s.colour : `${s.colour} ${s.at}`)).join(", ")})`;
+}
+
+/** The colours of the page icon (the look doc, The mark): the band's foot, its accent and its text. */
+export const ICON = {
+  ground: (BAND_GROUND.light.at(-1) as Stop).colour,
+  ring: BAND.accent as string,
+  line: BAND.text as string,
 };
 
 /** The declarations of one scheme, one per line, at the given indent. */
-export function declarations(values: Record<TokenName, string>, indent: string): string {
-  return TOKEN_NAMES.map((name) => `${indent}--${name}: ${values[name]};`).join("\n");
+export function declarations(values: Partial<Record<TokenName, string>>, indent: string): string {
+  return TOKEN_NAMES.filter((name) => values[name] !== undefined)
+    .map((name) => `${indent}--${name}: ${values[name]};`)
+    .join("\n");
 }

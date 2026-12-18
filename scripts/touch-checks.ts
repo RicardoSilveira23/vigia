@@ -287,8 +287,8 @@ export function contrastFailures(samples: TextSample[]): string[] {
   return found;
 }
 
-/** The type sizes and weights of the look doc (R144). */
-export const TYPE_SIZES = [12, 13, 14, 16, 20, 24];
+/** The type sizes and weights of the look doc (R377, R376). */
+export const TYPE_SIZES = [12, 13, 14, 15, 16, 21, 24, 30, 42, 46, 56, 64];
 export const TYPE_WEIGHTS = [400, 600];
 
 /** The texts set in a size or weight outside the scale, one line each. */
@@ -437,17 +437,17 @@ export type StyleCheck = Where &
     | { kind: "equal"; item: string; what: string; values: number[] }
   );
 
-/** The corner radii of the look doc (R145): square, the mark's 2, the inner 8, the control's 10, the card's 14, and a circle. */
-export const RADII = ["0px", "2px", "8px", "10px", "14px", "50%"];
+/** The corner radii of the look doc (R377): square, the mark's 2, the inner 5, the control's 6, the card's 8, and a circle. */
+export const RADII = ["0px", "2px", "5px", "6px", "8px", "50%"];
 const ROLE_RADIUS = {
-  card: "14px 14px 14px 14px",
-  control: "10px 10px 10px 10px",
-  inner: "8px 8px 8px 8px",
+  card: "8px 8px 8px 8px",
+  control: "6px 6px 6px 6px",
+  inner: "5px 5px 5px 5px",
   // A tab rounds its top corners only, so its underline stays straight.
-  tab: "8px 8px 0px 0px",
+  tab: "5px 5px 0px 0px",
 } as const;
 
-/** What is wrong in the computed styles (R145 radii and the one shadow, R157, R162, R243, R244), one line each. */
+/** What is wrong in the computed styles (R377 radii and the one shadow, R157, R162, R243, R244), one line each. */
 export function styleFailures(records: StyleCheck[]): string[] {
   const found: string[] = [];
   for (const r of records) {

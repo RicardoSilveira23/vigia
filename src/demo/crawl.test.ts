@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { fixture, request } from "../reporting/test-support";
-import { crawl, formTargets, type Limits, linksOf, withoutSteps } from "./crawl";
+import { crawl, extension, formTargets, type Limits, linksOf, withoutSteps } from "./crawl";
 import { NOT_FOUND_KEY } from "./key";
 
 const HTML = "text/html; charset=utf-8";
@@ -159,6 +159,47 @@ describe("the snapshot crawl", () => {
     expect(entry?.files.light).toBeUndefined();
     expect(entry?.files.dark).toBeUndefined();
     expect(entry?.files.none).toEndWith(".csv");
+  });
+
+  test("R185, R376: a font, a PNG and an SVG icon are stored once, under their own extensions, byte for byte", async () => {
+    expect(extension("font/woff2")).toBe("woff2");
+    expect(extension("image/png")).toBe("png");
+    expect(extension("image/svg+xml; charset=utf-8")).toBe("svg");
+    const bytes = new Uint8Array([0x77, 0x4f, 0x46, 0x32, 0x00, 0xff]);
+    const IMMUTABLE = "public, max-age=31536000, immutable";
+    const binary = (type: string) => () =>
+      new Response(bytes, {
+        status: 200,
+        headers: { ...SECURITY, "Content-Type": type, "Cache-Control": IMMUTABLE },
+      });
+    const { manifest, files } = await crawl(
+      fake({
+        "/": () =>
+          respond(
+            200,
+            HTML,
+            '<link rel="preload" href="/assets/f.woff2"><link href="/assets/i.png"><link href="/assets/i.svg">',
+          ),
+        "/assets/f.woff2": binary("font/woff2"),
+        "/assets/i.png": binary("image/png"),
+        "/assets/i.svg": () => respond(200, "image/svg+xml; charset=utf-8", "<svg/>"),
+      }),
+    );
+    for (const [path, ext] of [
+      ["/assets/f.woff2", "woff2"],
+      ["/assets/i.png", "png"],
+      ["/assets/i.svg", "svg"],
+    ] as const) {
+      const entry = manifest.entries[path];
+      expect(entry?.files.none).toEndWith(`.${ext}`);
+      expect(entry?.files.light).toBeUndefined();
+    }
+    // R376: the cache header of a font or an icon is recorded so the demo replays it; a page keeps none.
+    expect(manifest.entries["/assets/f.woff2"]?.headers["Cache-Control"]).toBe(IMMUTABLE);
+    expect(manifest.entries["/assets/i.svg"]?.headers).not.toHaveProperty("Cache-Control");
+    expect(manifest.entries["/"]?.headers).not.toHaveProperty("Cache-Control");
+    const font = manifest.entries["/assets/f.woff2"]?.files.none ?? "";
+    expect([...(files.get(font) ?? [])]).toEqual([...bytes]);
   });
 
   test("R186: the same view reached by two orders of its parameters is stored once", async () => {

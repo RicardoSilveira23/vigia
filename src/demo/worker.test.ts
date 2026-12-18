@@ -54,6 +54,16 @@ function snapshot() {
     headers: { ...RECORDED, "Content-Type": "text/plain; charset=utf-8", Location: "/status" },
     files: { none: "b/5.txt" },
   };
+  files.set("b/6.svg", "<svg/>");
+  entries["/assets/icon.0a1b2c3d.svg"] = {
+    status: 200,
+    headers: {
+      ...RECORDED,
+      "Content-Type": "image/svg+xml; charset=utf-8",
+      "Cache-Control": "public, max-age=31536000, immutable",
+    },
+    files: { none: "b/6.svg" },
+  };
   files.set("manifest.json", JSON.stringify({ version: 1, entries } satisfies Manifest));
   return files;
 }
@@ -111,6 +121,15 @@ describe("the edge function", () => {
     expect(response.headers.get("content-security-policy")).toBe(DEMO_CSP);
     expect(response.headers.get("x-asset")).toBeNull();
     expect(response.headers.get("etag")).toBeNull();
+  });
+
+  test("R376: a font or an icon replays its recorded cache header; a page keeps no-store", async () => {
+    const { env } = binding(snapshot());
+    const icon = await worker.fetch(get("/assets/icon.0a1b2c3d.svg"), env);
+    expect(icon.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expect(icon.headers.get("content-security-policy")).toBe(DEMO_CSP);
+    const pageAnswer = await worker.fetch(get("/site/a.example.com?tab=pages&range=7d"), env);
+    expect(pageAnswer.headers.get("cache-control")).toBe("no-store");
   });
 
   test("R191: a CSV keeps its type and file name, and a redirect its status and Location", async () => {

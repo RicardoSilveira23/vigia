@@ -41,9 +41,13 @@ export type Route =
   | { readonly kind: "health" }
   | { readonly kind: "theme" }
   | { readonly kind: "chart" }
-  | { readonly kind: "asset"; readonly name: "css" | "script" | "mark" }
+  | { readonly kind: "asset"; readonly name: "css" | "script" }
+  | { readonly kind: "file"; readonly path: string }
   | { readonly kind: "site"; readonly host: string }
   | { readonly kind: "notFound" };
+
+/** The shape of a hashed font or icon address: a name, 8 hex digits of its hash and its type. */
+const HASHED_FILE = /^\/assets\/[a-z0-9-]+\.[0-9a-f]{8}\.(?:woff2|svg|png)$/;
 
 /** Routes on the exact path. A site segment is decoded once; whether it is a site is checked later. */
 export function matchRoute(pathname: string): Route {
@@ -54,7 +58,8 @@ export function matchRoute(pathname: string): Route {
   if (pathname === "/chart") return { kind: "chart" };
   if (pathname === "/assets/vigia.css") return { kind: "asset", name: "css" };
   if (pathname === "/assets/vigia.js") return { kind: "asset", name: "script" };
-  if (pathname === "/assets/mark.svg") return { kind: "asset", name: "mark" };
+  // R376, R370: a font or an icon answers at its hashed address only; the handler looks it up.
+  if (HASHED_FILE.test(pathname)) return { kind: "file", path: pathname };
   const prefix = "/site/";
   if (pathname.startsWith(prefix)) {
     const segment = pathname.slice(prefix.length);

@@ -360,7 +360,7 @@ describe("what the page shows: colour, type and targets", () => {
     expect(neededContrast(14, 700)).toBe(4.5);
   });
 
-  test("R144: a size or weight off the scale is reported", () => {
+  test("R377: a size or weight off the scale is reported", () => {
     const text = (size: number, weight: number): TextSample => ({
       where: "light 375 /",
       item: "p",
@@ -371,8 +371,10 @@ describe("what the page shows: colour, type and targets", () => {
       size,
       weight,
     });
-    expect(typeFailures([text(12, 400), text(13, 600), text(24, 600)])).toEqual([]);
-    expect(typeFailures([text(15, 400), text(14, 700)])).toHaveLength(2);
+    expect(
+      typeFailures([12, 13, 14, 15, 16, 21, 24, 30, 42, 46, 56, 64].map((s) => text(s, 600))),
+    ).toEqual([]);
+    expect(typeFailures([text(20, 400), text(14, 700), text(13.5, 400)])).toHaveLength(3);
   });
 
   test("R78, R147: a target is 44 px below 700 px and 36 px from it", () => {
@@ -482,7 +484,7 @@ describe("what the page shows: layout and styles", () => {
     expect(layoutFailures([cap(false, true, false, true)])[0]).toContain("wraps");
   });
 
-  test("R145: a corner off the five radii, a card or control with another radius and a stray shadow are reported", () => {
+  test("R377: a corner off the five radii, a card or control with another radius and a stray shadow are reported", () => {
     const radius = (
       value: string,
       role: "card" | "control" | "tab" | "inner" | "" = "",
@@ -495,20 +497,20 @@ describe("what the page shows: layout and styles", () => {
     });
     expect(
       styleFailures([
-        radius("14px 14px 14px 14px", "card"),
-        radius("10px 10px 10px 10px", "control"),
-        radius("8px 8px 0px 0px"),
+        radius("8px 8px 8px 8px", "card"),
+        radius("6px 6px 6px 6px", "control"),
+        radius("5px 5px 0px 0px"),
+        radius("2px 2px 2px 2px"),
         radius("50% 50% 50% 50%"),
       ]),
     ).toEqual([]);
-    expect(styleFailures([radius("12px 12px 12px 12px")])[0]).toContain("not one of");
-    expect(styleFailures([radius("10px 10px 10px 10px", "card")])[0]).toContain(
-      "not 14px 14px 14px 14px",
-    );
+    for (const old of ["14px 14px 14px 14px", "10px 10px 10px 10px", "4px 4px 4px 4px"])
+      expect(styleFailures([radius(old)])[0]).toContain("not one of");
+    expect(styleFailures([radius("6px 6px 6px 6px", "card")])[0]).toContain("not 8px 8px 8px 8px");
     expect(
-      styleFailures([radius("8px 8px 0px 0px", "tab"), radius("8px 8px 8px 8px", "inner")]),
+      styleFailures([radius("5px 5px 0px 0px", "tab"), radius("5px 5px 5px 5px", "inner")]),
     ).toEqual([]);
-    expect(styleFailures([radius("8px 8px 8px 8px", "tab")])).toHaveLength(1);
+    expect(styleFailures([radius("5px 5px 5px 5px", "tab")])).toHaveLength(1);
     expect(styleFailures([{ ...at, kind: "shadow", item: "a", current: true }])).toEqual([]);
     expect(
       styleFailures([{ ...at, kind: "shadow", item: "div.card", current: false }]),

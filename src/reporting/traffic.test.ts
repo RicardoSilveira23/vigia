@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
+import { assetPath } from "./assets";
 import { renderChange } from "./change-mark";
 import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
@@ -727,8 +728,14 @@ describe("assets", () => {
     expect(js.body).toContain("plotLeft");
     expect((await get("/assets/hover.js")).response.status).toBe(404);
     for (const { body } of [css, js]) {
-      expect(body).not.toMatch(/https?:|\/\/|@import|url\(/);
+      expect(body).not.toMatch(/https?:|\/\/|@import/);
     }
+    // R376: the only files the style sheet names are the two weights of Inter, from this origin.
+    expect([...css.body.matchAll(/url\(([^)]*)\)/g)].map((m) => m[1])).toEqual([
+      `"${assetPath("inter-400.woff2")}"`,
+      `"${assetPath("inter-600.woff2")}"`,
+    ]);
+    expect(js.body).not.toMatch(/url\(/);
     seedTraffic(fx.store, base());
     const page = (await get("/")).body;
     expect(page).toContain('<link rel="stylesheet" href="/assets/vigia.css">');
@@ -736,7 +743,13 @@ describe("assets", () => {
   });
 
   test("R53: the assets carry the four headers for GET and HEAD, and the host and method checks apply", async () => {
-    for (const path of ["/assets/vigia.css", "/assets/vigia.js"]) {
+    for (const path of [
+      "/assets/vigia.css",
+      "/assets/vigia.js",
+      assetPath("icon.svg"),
+      assetPath("inter-400.woff2"),
+      assetPath("icon-512.png"),
+    ]) {
       for (const method of ["GET", "HEAD"]) {
         const r = fx.handler()(request(path, { method }));
         expect(r.status).toBe(200);
