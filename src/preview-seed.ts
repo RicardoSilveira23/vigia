@@ -23,7 +23,14 @@ import { DAY_MS, HOUR_MS } from "./collection/window";
 /** The days of history the long-lived sites have, counted back from today. */
 export const PREVIEW_DAYS = 120;
 
-export const PREVIEW_SITES = ["example.com", "tool.example.com", "new.example.com"] as const;
+export const PREVIEW_SITES = [
+  "example.com",
+  "tool.example.com",
+  "new.example.com",
+  "slow.example.com",
+  "multi.example.com",
+  "missed.example.com",
+] as const;
 type Site = (typeof PREVIEW_SITES)[number];
 
 /** The watched paths as the configuration would list them. */
@@ -144,6 +151,81 @@ const PROFILES: readonly Profile[] = [
     scripts: 4,
   },
   {
+    site: "slow.example.com",
+    days: PREVIEW_DAYS,
+    visits: 1.4,
+    weekday: [0.7, 1.05, 1.1, 1.1, 1.05, 0.95, 0.7],
+    pagesPerVisit: 1.5,
+    requestsPerPage: 3,
+    bots: 1,
+    bytesPerRequest: 25_000,
+    hit: 0.75,
+    rise: false,
+    spike: false,
+    blocked: 0.01,
+    errors: 0.0005,
+    browser: { share: 0.6 },
+    vitals: {
+      lcp: [3_000_000, 400_000],
+      inp: [120_000, 60_000],
+      cls: [0.03, 0.04],
+      load: [1_400_000, 500_000],
+    },
+    gap: null,
+    agentTail: 0,
+    scripts: 1,
+  },
+  {
+    site: "multi.example.com",
+    days: PREVIEW_DAYS,
+    visits: 1.2,
+    weekday: [0.7, 1.05, 1.1, 1.1, 1.05, 0.95, 0.7],
+    pagesPerVisit: 1.5,
+    requestsPerPage: 3,
+    bots: 1,
+    bytesPerRequest: 25_000,
+    hit: 0.75,
+    rise: false,
+    spike: false,
+    blocked: 0.01,
+    errors: 0.0005,
+    browser: { share: 0.6 },
+    vitals: {
+      lcp: [3_000_000, 400_000],
+      inp: [250_000, 80_000],
+      cls: [0.12, 0.08],
+      load: [1_400_000, 500_000],
+    },
+    gap: null,
+    agentTail: 0,
+    scripts: 1,
+  },
+  {
+    site: "missed.example.com",
+    days: PREVIEW_DAYS,
+    visits: 1.1,
+    weekday: [0.7, 1.05, 1.1, 1.1, 1.05, 0.95, 0.7],
+    pagesPerVisit: 1.5,
+    requestsPerPage: 3,
+    bots: 1,
+    bytesPerRequest: 25_000,
+    hit: 0.75,
+    rise: false,
+    spike: false,
+    blocked: 0.01,
+    errors: 0.0005,
+    browser: { share: 0.6 },
+    vitals: {
+      lcp: [1_900_000, 400_000],
+      inp: [120_000, 60_000],
+      cls: [0.03, 0.04],
+      load: [1_400_000, 500_000],
+    },
+    gap: { hoursBeforeToday: 60, hours: 12 },
+    agentTail: 0,
+    scripts: 1,
+  },
+  {
     site: "new.example.com",
     days: 3,
     visits: 0.9,
@@ -237,6 +319,18 @@ const PATHS: Readonly<Record<Site, { readonly labels: readonly string[]; readonl
       labels: ["/", "/about", "/posts/hello-world", "/contact", "/posts/what-this-site-is-for"],
       rest: 0,
     },
+    "slow.example.com": {
+      labels: ["/", "/about", "/posts/hello-world", "/contact", "/archive", "/posts/notes"],
+      rest: 0,
+    },
+    "multi.example.com": {
+      labels: ["/", "/about", "/posts/hello-world", "/contact", "/archive", "/posts/notes"],
+      rest: 0,
+    },
+    "missed.example.com": {
+      labels: ["/", "/about", "/posts/hello-world", "/contact", "/archive", "/posts/notes"],
+      rest: 0,
+    },
   };
 
 /** The edge list also holds the feed, which the browser tag never sees. */
@@ -309,6 +403,18 @@ export const ERROR_LABELS: Readonly<
     notFound: ["/favicon.ico", "/robots.txt"],
     // No server errors on this site yet.
     server: [],
+  },
+  "slow.example.com": {
+    notFound: ["/favicon.ico", "/robots.txt"],
+    server: ["/archive", "/search"],
+  },
+  "multi.example.com": {
+    notFound: ["/favicon.ico", "/robots.txt"],
+    server: ["/archive", "/search"],
+  },
+  "missed.example.com": {
+    notFound: ["/favicon.ico", "/robots.txt"],
+    server: ["/archive", "/search"],
   },
 };
 
