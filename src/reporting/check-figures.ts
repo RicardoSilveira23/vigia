@@ -1,38 +1,12 @@
-// Reads what the five checks of one site need from the store (R58, R59). Only reads.
-import { HOUR_MS } from "../collection/window";
+// Reads what the checks of one site need from the store (R58, R59). Only reads.
 import { datasetUnavailable, dayWindow } from "./breakdowns";
 import { type Check, type RangeFigures, rateChecks } from "./checks";
 import { dueEnd } from "./due";
-import type { ResolvedRange } from "./range";
+import { type ResolvedRange, stateRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { METRICS, median, metricRefused } from "./speed";
 
 const LCP = METRICS.find((m) => m.id === "lcp");
-
-/** `2026-11-03T04:00:00Z` as `2026-11-03 04:00`. */
-function hourLabel(iso: string): string {
-  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`;
-}
-
-function collection(
-  store: ReportingStore,
-  site: string,
-  range: ResolvedRange,
-  now: Date,
-): RangeFigures["collection"] {
-  // The due hours of the range, from the site's first stored hour: the hours before collection
-  // began are not a collection failure, as on the status page.
-  const earliest = store.earliestHour(site);
-  const startMs = Math.max(range.start.getTime(), earliest === null ? 0 : Date.parse(earliest));
-  const endMs = Math.min(range.end.getTime(), dueEnd(now, "hour").getTime());
-  const due = Math.max(0, Math.round((endMs - startMs) / HOUR_MS));
-  if (due === 0) return { missing: 0, first: null };
-  const [from, to] = [new Date(startMs), new Date(endMs)];
-  const missing = due - (store.hourlyTotal(site, from, to)?.hours ?? 0);
-  if (missing <= 0) return { missing: 0, first: null };
-  const first = store.firstMissingHour(site, from, to);
-  return { missing, first: first === null ? null : hourLabel(first) };
-}
 
 /** The figures of one site for the range, each `null` when nothing is stored for it. */
 export function readFigures(
@@ -117,7 +91,6 @@ export function readFigures(
     blocked,
     speed,
     cache,
-    collection: collection(store, site, range, now),
     notFound,
     inp,
     cls,
@@ -125,7 +98,7 @@ export function readFigures(
   };
 }
 
-/** R58: the five rated checks of one site over the range. */
+/** R58: the rated checks of one site over the range. */
 export function readChecks(
   store: ReportingStore,
   site: string,
@@ -133,4 +106,17 @@ export function readChecks(
   now: Date,
 ): readonly Check[] {
   return rateChecks(readFigures(store, site, range, now));
+}
+
+/**
+ * R349: a site's checks over the last 30 whole days ending yesterday, read once and handed down to
+ * every page. The figures of the range a page shows are a separate read (`readFigures`).
+ */
+export function readState(
+  store: ReportingStore,
+  site: string,
+  now: Date,
+): { readonly figures: RangeFigures; readonly checks: readonly Check[] } {
+  const figures = readFigures(store, site, stateRange(now), now);
+  return { figures, checks: rateChecks(figures) };
 }

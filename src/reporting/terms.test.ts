@@ -125,21 +125,18 @@ describe("states", () => {
       blocked: null,
       speed: null,
       cache: null,
-      collection: { missing: 0, first: null },
     });
     const bad = rate({
       status: { days: [{ day: "2024-01-01", requests: 10_000, serverErrors: 500 }] },
       blocked: { requests: 1000, blocked: 100 },
       speed: { median: 4.5 },
       cache: { requests: 1000, cached: 100 },
-      collection: { missing: 3, first: "2024-01-01 00:00" },
     });
     const good = rate({
       status: { days: [{ day: "2024-01-01", requests: 10_000, serverErrors: 0 }] },
       blocked: { requests: 1000, blocked: 0 },
       speed: { median: 1 },
       cache: { requests: 1000, cached: 900 },
-      collection: { missing: 0, first: null },
     });
     const words = new Set(["Good", "Warning", "Bad", "Not measured"]);
     for (const check of [...none, ...bad, ...good]) expect(words.has(check.word)).toBe(true);

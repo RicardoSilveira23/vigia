@@ -13,7 +13,6 @@ const CLEAN: RangeFigures = {
   blocked: { requests: 1000, blocked: 0 },
   speed: { median: 2 },
   cache: { requests: 1000, cached: 800 },
-  collection: { missing: 0, first: null },
 };
 
 function needing(site: string, over: Partial<RangeFigures>, count: string | null = null): Needing {
@@ -57,7 +56,7 @@ describe("the sentence", () => {
     );
   });
 
-  test("R264: a check with a share reads name, share; one with a date keeps its time element", () => {
+  test("R264, R353: a check with a share reads name, share; the others are counted, the window said", () => {
     const shared = renderSentence({
       ...BASE,
       needing: [{ ...needing("a.example.com", SLOW), count: "about 20 in every 1,000 requests" }],
@@ -65,13 +64,15 @@ describe("the sentence", () => {
     expect(words(shared)).toContain(
       "needs a look: loading speed, about 20 in every 1,000 requests.",
     );
-    const gap = renderSentence({
+    // R353, R351: the others are counted, and away from the latest 30 days the words say which days.
+    const counted = renderSentence({
       ...BASE,
-      needing: [
-        needing("a.example.com", { collection: { missing: 3, first: "2024-01-02 04:00" } }),
-      ],
+      window: true,
+      needing: [{ ...needing("a.example.com", SLOW), more: 2 }],
     });
-    expect(gap?.toString()).toMatch(/needs a look: no data for 3 hours, from <time datetime="/);
+    expect(words(counted)).toContain(
+      "needs a look: pages are slow to load, 4.78 s, 2 more, last 30 days.",
+    );
   });
 
   test("R264: several sites not Good name the first one and count the rest", () => {

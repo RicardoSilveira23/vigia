@@ -22,15 +22,8 @@ import {
   stateItems,
 } from "./chart";
 import { renderChartTypes } from "./chart-type";
-import { readFigures } from "./check-figures";
-import {
-  bannerEntries,
-  type Check,
-  type RangeFigures,
-  rateChecks,
-  STATE_WORD,
-  siteStatus,
-} from "./checks";
+import { readState } from "./check-figures";
+import { bannerEntries, type Check, type CheckId, STATE_WORD, siteStatus } from "./checks";
 import { type CsvBlock, round } from "./csv";
 import { daySpan, momentSpan, timeAs, timeDayShort } from "./dates";
 import { dueEnd } from "./due";
@@ -51,6 +44,7 @@ import {
   resolutionForDays,
   resolveRange,
   type Span,
+  showsStateDays,
   stepRange,
 } from "./range";
 import {
@@ -216,11 +210,14 @@ export function tabHref(
   range: RangeTarget = query,
   page: string | undefined = query.page,
   grain: GrainName = query.grain,
+  check?: CheckId,
 ): string {
   const params = rangeParams(range);
   if (tab !== DEFAULT_TAB) params.push(`tab=${tab}`);
   if (measure !== DEFAULT_MEASURE) params.push(`measure=${measure}`);
   if (grain !== DEFAULT_GRAIN) params.push(`grain=${grain}`);
+  // R352: the check a row leads to takes the top of the Health band; no other link carries one.
+  if (check !== undefined && tab === "health") params.push(`check=${check}`);
   if (page !== undefined && tab === DEFAULT_TAB && measure === DEFAULT_MEASURE) {
     params.push(`page=${encodeURIComponent(page.toWellFormed())}`);
   }
@@ -536,6 +533,15 @@ export function incompleteNote(markup: SafeHtml, count: HoursNotCollected): Safe
 `;
 }
 
+/**
+ * R350: hours that were not collected, said with their number and leading to Collection status;
+ * they never change a site's state. null when none is missing.
+ */
+export function missedHoursNote(hours: number): SafeHtml | null {
+  if (hours <= 0) return null;
+  return html`<a class="missed-note" href="/status">${formatNumber(hours)} ${hours === 1 ? "hour" : "hours"} missing</a>`;
+}
+
 export function estimateNote(estimate: boolean): SafeHtml | null {
   return estimate ? html`<p>${ESTIMATE_NOTE}</p>\n` : null;
 }
@@ -556,6 +562,8 @@ interface SiteRow {
   readonly site: string;
   readonly estimate: boolean;
   readonly checks: readonly Check[];
+  /** R350: the hours of the range that were not collected; a note, never part of the state. */
+  readonly missed: number;
   /** R137, R153: the share of the site's worst check in words, for its banner. */
   readonly count: (check: Check) => string | null;
   readonly markup: SafeHtml;
@@ -587,9 +595,10 @@ function siteRow(
   query: OkQuery,
 ): SiteRow {
   const t = readTotals(store, site, range, now);
-  // One rating feeds the status here and the list of entries, so the two cannot disagree (R56, R60).
-  const figures: RangeFigures = readFigures(store, site, range, now);
-  const checks = rateChecks(figures);
+  // R349: one rating, over the last 30 whole days whatever the range, feeds the status here and the
+  // list of entries, so the two cannot disagree (R60).
+  const { figures, checks } = readState(store, site, now);
+  const missed = hoursNotCollected(store, [site], range, now).missing;
   const visits = new Map(t.rows.map((r) => [r.key, r.visits]));
   const hours = new Map(t.rows.map((r) => [r.key, r.hours]));
   const points = buildPoints(
@@ -613,13 +622,15 @@ function siteRow(
 <span class="c-name">${statusShape(checks)}<span class="trunc">${site}</span></span>
 ${rowFigure({ cls: "c-visits", label: plain("visits"), value: t.current?.visits ?? null, estimate, partial: t.currentPartial })}
 <span class="c-change">${labelled(plain("change"), change)}</span>
-</a></li>
+</a>${missedHoursNote(missed)}</li>
 `;
-  const count = (check: Check) => shareWords(check, figures);
+  // R351: the share beside a site's name is the latest 30 days' own, so it is left out for other days.
+  const count = (check: Check) => (showsStateDays(query) ? shareWords(check, figures) : null);
   return {
     site,
     estimate: estimate || t.previousEstimate,
     checks,
+    missed,
     count,
     markup,
     visits: t.current?.visits ?? 0,
@@ -792,6 +803,7 @@ export function renderOverview(
       query.range,
     ),
     needing,
+    window: !showsStateDays(query),
   });
   const today = rows.length === 0 ? null : renderToday(readTodaySoFar(store, sites, now), now);
   const incomplete = incompleteNote(

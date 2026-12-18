@@ -134,7 +134,6 @@ describe("the count of a share", () => {
           blocked: { requests: per, blocked: share(pct) },
           cache: { requests: per, cached: share(pct * 7) },
           speed: null,
-          collection: { missing: 0, first: null },
         };
         const range = {
           start: new Date("2024-01-01T00:00:00Z"),

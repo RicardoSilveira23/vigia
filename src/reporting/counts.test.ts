@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { rowFigure } from "./card";
-import { rateChecks } from "./checks";
 import { roundBase } from "./explain";
 import { formatNumber, INCOMPLETE_MARK } from "./series";
 import { renderStatus, type StatusModel } from "./status";
@@ -13,15 +12,6 @@ describe("one number format (R256)", () => {
     // The share words: "about 12 in every 10,000".
     expect(roundBase(0.1234)).toBe("about 12 in every 10,000 requests");
     expect(roundBase(50)).toBe("about 50 in every 100 requests");
-    // The collection check: hours without data.
-    const [collection] = rateChecks({
-      status: null,
-      blocked: null,
-      speed: null,
-      cache: null,
-      collection: { missing: 1500, first: null },
-    }).filter((c) => c.id === "collection");
-    expect(collection?.figure).toBe("1,500 hours");
   });
 
   test("R256: the facts of the status page write their counts the same way", () => {

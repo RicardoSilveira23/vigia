@@ -1,7 +1,7 @@
-// Plain functions: no I/O. Rates one site on five checks over a range (R56 to R59, R82) and picks each
-// site's worst one for its banner (R153). The banners, the site row and the Health cards all read
+// Plain functions: no I/O. Rates one site on its checks over the last 30 whole days (R349, R59) and
+// picks each site's worst one for its banner (R153, R352). The banners, the site row and the Health cards all read
 // this one result, so they cannot disagree.
-import { formatDay, formatMoment, timeDay, timeMoment } from "./dates";
+import { formatDay, timeDay } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { formatNumber } from "./series";
 import type { State } from "./state-mark";
@@ -32,7 +32,6 @@ export const CHECK_IDS = [
   "blocked",
   "speed",
   "cache",
-  "collection",
   "notFound",
   "responsiveness",
   "visualStability",
@@ -45,7 +44,6 @@ const LABELS: Readonly<Record<CheckId, string>> = {
   blocked: plain("blocked"),
   speed: plain("speed"),
   cache: plain("cache"),
-  collection: plain("collection"),
   notFound: "Pages not found",
   responsiveness: plain("responsiveness"),
   visualStability: "Layout shift",
@@ -89,8 +87,6 @@ export interface RangeFigures {
   readonly speed: Source<{ readonly median: number }>;
   /** Requests and cached requests from the hourly rows. */
   readonly cache: Source<{ readonly requests: number; readonly cached: number }>;
-  /** Due hours of the range with no stored row, and the first of them (`YYYY-MM-DD HH:00`). */
-  readonly collection: { readonly missing: number; readonly first: string | null };
   /** The requests and 404 requests of the complete days of the range. */
   readonly notFound?: Source<{ readonly requests: number; readonly notFoundCount: number }>;
   /** The median of the stored daily INP values, in milliseconds. */
@@ -275,23 +271,6 @@ function rateCache(source: RangeFigures["cache"]): Check {
   return make("cache", "good", share, `Share served by Cloudflare is ${share}`);
 }
 
-function rateCollection(source: RangeFigures["collection"]): Check {
-  const hours = (n: number) => `${formatNumber(n)} hour${n === 1 ? "" : "s"}`;
-  if (source.missing >= THRESHOLDS.collection.warnHours) {
-    const from = source.first === null ? "" : `, from ${formatMoment(source.first)}`;
-    const fromMarkup = source.first === null ? null : html`, from ${timeMoment(source.first)}`;
-    return make(
-      "collection",
-      "warn",
-      hours(source.missing),
-      `No data for ${hours(source.missing)}${from}`,
-      html`No data for ${hours(source.missing)}${fromMarkup}`,
-      html`no data for ${hours(source.missing)}${fromMarkup}`,
-    );
-  }
-  return make("collection", "good", "none missing", "No collected hour is missing");
-}
-
 function rateNotFound(source: RangeFigures["notFound"]): Check {
   if (source === undefined || source === null || source === "unavailable") {
     return missing("notFound", source === "unavailable" ? source : null);
@@ -379,14 +358,13 @@ function rateWatched(source: RangeFigures["watched"]): Check {
   );
 }
 
-/** R58: the checks of one site, in a fixed order; the first five are the original ones. */
+/** R58, R350: the checks of one site, in a fixed order. Hours that were not collected are no check: they are a note. */
 export function rateChecks(figures: RangeFigures): readonly Check[] {
   return [
     rateErrors(figures.status),
     rateBlocked(figures.blocked),
     rateSpeed(figures.speed),
     rateCache(figures.cache),
-    rateCollection(figures.collection),
     rateNotFound(figures.notFound),
     rateInp(figures.inp),
     rateCls(figures.cls),
@@ -398,6 +376,35 @@ export interface Entry {
   readonly site: string;
   readonly check: Check;
   readonly state: State;
+  /** R353: how many other checks of the site are not Good. */
+  readonly more: number;
+}
+
+/** R349: the whole days a check is rated over, ending yesterday, whatever range or step is shown. */
+export const STATE_DAYS = 30;
+
+/** R351: the words that say which days a state covers when the page shows another range or step. */
+export const STATE_WINDOW = "last 30 days";
+
+/** R352, R353: the checks rated warning or bad other than `worst`, bad before warning, each group in the order of the checks. */
+export function otherChecks(checks: readonly Check[], worst: Check | null): readonly Check[] {
+  const failing = (wanted: Rating) => checks.filter((c) => c.rating === wanted && c !== worst);
+  return [...failing("bad"), ...failing("warn")];
+}
+
+/**
+ * R352: the check the band shows: the one `wanted` when it is rated warning or bad, else the worst.
+ * A name that is unknown, Good or not measured reads as the worst, never as an error.
+ */
+export function pickCheck(
+  checks: readonly Check[],
+  wanted: CheckId | undefined,
+): { check: Check; state: State } | null {
+  const asked = checks.find((c) => c.id === wanted);
+  if (asked !== undefined && (asked.rating === "bad" || asked.rating === "warn")) {
+    return { check: asked, state: asked.rating };
+  }
+  return worstCheck(checks);
 }
 
 /** R153: a site's worst check rated warning or bad, bad before warning, the first in the order of the checks on a tie; null when none. */
@@ -417,7 +424,9 @@ export function bannerEntries(
   for (const wanted of ["bad", "warn"] as const) {
     for (const { site, checks } of sites) {
       const worst = worstCheck(checks);
-      if (worst?.state === wanted) entries.push({ site, ...worst });
+      if (worst?.state === wanted) {
+        entries.push({ site, ...worst, more: otherChecks(checks, worst.check).length });
+      }
     }
   }
   return entries;
