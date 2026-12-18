@@ -167,37 +167,37 @@ test("R276: the hidden table gives each median to one decimal place", () => {
 });
 
 describe("data that starts inside the range", () => {
-  test("R120: the dates line says where the data begins and every change reads no earlier data", async () => {
+  test("R120: the dates line says where the data begins and every change reads no earlier figures", async () => {
     const start = new Date("2024-01-03T00:00:00Z");
     seedTraffic(fx.store, { sites: [SITE], from: start, to: NOW });
     seed("browser_path", PAGES, start);
     const body = await get();
     expect(body).toContain(
-      '<span class="starts"> · no earlier data before <time datetime="2024-01-03">',
+      '<span class="starts"> · no earlier figures before <time datetime="2024-01-03">',
     );
     const pages = card(body, "top-pages");
     const changes = [...pages.matchAll(/<span class="chg ([^"]*)">([^<]*)<\/span>/g)];
     expect(changes).toHaveLength(8);
-    for (const c of changes) expect(c[2]).toBe("no earlier data");
+    for (const c of changes) expect(c[2]).toBe("no earlier figures");
   });
 
   test("R120: a range that starts mid-day notices data that begins later on its first day", async () => {
     // 7d at 12:00 starts on 2024-01-08T12:00; the data begins that day at 18:00.
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2024-01-08T18:00:00Z"), to: NOW });
-    expect(await get("?range=7d")).toContain("no earlier data before");
+    expect(await get("?range=7d")).toContain("no earlier figures before");
   });
 
   test("R120: the whole stored history says nothing of where it begins, whatever its first hour", async () => {
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2024-01-03T05:00:00Z"), to: NOW });
     seed("browser_path", PAGES, new Date("2024-01-03T00:00:00Z"));
     const body = await get("?range=all");
-    expect(body).not.toContain("no earlier data before");
-    expect(card(body, "top-pages")).not.toContain(">no earlier data<");
+    expect(body).not.toContain("no earlier figures before");
+    expect(card(body, "top-pages")).not.toContain(">no earlier figures<");
   });
 
   test("R120: data that begins before the range says nothing of it", async () => {
     seedTraffic(fx.store, { sites: [SITE], from: new Date("2023-06-01T00:00:00Z"), to: NOW });
-    expect(await get()).not.toContain("no earlier data before");
+    expect(await get()).not.toContain("no earlier figures before");
   });
 });
 

@@ -38,7 +38,7 @@ export const SHOWN_ROWS = 6;
 /** R164: the grid shows for a range of at least this many days and at most the other. */
 export const HOURS_FROM_DAYS = 7;
 export const HOURS_TO_DAYS = 90;
-const NO_EARLIER = "no earlier data";
+const NO_EARLIER = "no earlier figures";
 
 interface Built {
   readonly markup: SafeHtml;

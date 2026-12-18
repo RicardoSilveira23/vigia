@@ -96,7 +96,7 @@ function figureOf(
 
 /** R68: the change of the path's sum against the preceding window of as many days. */
 function changeOf(now: Sum, before: Sum, partial: boolean, figurePartial: boolean): SafeHtml {
-  if (before.complete === 0) return renderChange("no earlier data");
+  if (before.complete === 0) return renderChange("no earlier figures");
   if (now.complete === 0) return renderChange(NO_DATA);
   if (now.listed === 0 && before.listed === 0) return renderChange(NOT_LISTED);
   // The same words as the Pages list and the overview: a path not listed before is new, one not

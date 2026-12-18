@@ -184,7 +184,7 @@ function rowsOf(
   const { comparison, sums } = changesOf(store, site, range, window, listing);
   const rows = listing.rows.map((r, i) => {
     if (typeof comparison === "string") {
-      const words = comparison === "no-preceding" ? NO_PRECEDING : "no earlier data";
+      const words = comparison === "no-preceding" ? NO_PRECEDING : "no earlier figures";
       return {
         rank: i + 1,
         path: r.path,

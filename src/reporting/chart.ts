@@ -711,7 +711,7 @@ export function renderComparisonTable(input: {
       if (p.pending) change = renderChange(NOT_YET);
       else if (p.value === null) change = renderChange(p.unlisted === true ? NOT_LISTED : NO_DATA);
       else if (before === undefined || before.value === null)
-        change = renderChange("no earlier data");
+        change = renderChange("no earlier figures");
       else
         change = renderChange(changeValue(p.value, before.value), {
           estimate: p.estimate || before.estimate,

@@ -122,7 +122,7 @@ describe("a site narrowed to one path", () => {
     expect(body).toContain(`<title>${SITE}: /a - Vigia</title>`);
     const view = section(body);
     // The browser source ranks the list, so its days are the figures and the bars; it holds nothing before.
-    expect(figures(view)).toMatchObject({ views: "56", change: "no earlier data", prev: "" });
+    expect(figures(view)).toMatchObject({ views: "56", change: "no earlier figures", prev: "" });
     const days = slots(view);
     expect(days).toHaveLength(30);
     expect(days.find((d) => d.day === "Fri 5 Jan")).toMatchObject({

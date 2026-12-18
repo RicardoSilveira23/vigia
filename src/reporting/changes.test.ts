@@ -492,11 +492,11 @@ describe("the days that are compared", () => {
     expect(tile.exec(body)?.[1]).toBe("↗ +100% (incomplete)");
   });
 
-  test("R62: with no day complete in both ranges the path reads no earlier data and the site is left out", async () => {
+  test("R62: with no day complete in both ranges the path reads no earlier figures and the site is left out", async () => {
     totals(SITE);
     seed(SITE, "path", new Date("2023-12-15T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
     seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
-    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("no earlier data");
+    expect(await pagesChange("/a", `/site/${SITE}`)).toBe("no earlier figures");
     const part = section((await overview()).body);
     expect(changeRows(part)).toEqual([]);
     expect(part.match(/<p[ >]/g)).toHaveLength(2);

@@ -20,7 +20,7 @@ const TO = new Date("2024-01-14T00:00:00Z");
 const DAYS = (TO.getTime() - FROM.getTime()) / DAY_MS;
 const SITE = "example.com";
 // Only the days of the range are seeded in these tests, so the preceding range holds none.
-const NO_EARLIER = "no earlier data";
+const NO_EARLIER = "no earlier figures";
 const SCRIPTY = `<script>alert(1)</script>"'`;
 
 let fx: Fixture;

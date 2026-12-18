@@ -38,7 +38,7 @@ export function changeParts(
 }
 
 /**
- * A number is a percentage; a string is the words that stand in place of one ("no earlier data",
+ * A number is a percentage; a string is the words that stand in place of one ("no earlier figures",
  * "not listed", ...), shown as they are in `muted`.
  */
 export function renderChange(value: ChangeValue, options: ChangeOptions = {}): SafeHtml {

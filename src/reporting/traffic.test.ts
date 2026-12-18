@@ -253,7 +253,7 @@ describe("overview figures", () => {
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ");
     expect(text).toContain(`Visits ${fmt(all)}`);
-    expect(text).toContain("Change: no earlier data");
+    expect(text).toContain("Change: no earlier figures");
     expect(text).not.toMatch(/\d%/);
     expect(text).not.toContain(" vs ");
   });
@@ -332,12 +332,12 @@ describe("overview figures", () => {
     expect(rowHtml(body, "example.com", "?range=90d")).toMatch(grouped);
   });
 
-  test("R29: a preceding range with nothing stored reads no earlier data", async () => {
+  test("R29: a preceding range with nothing stored reads no earlier figures", async () => {
     const options = base({ from: new Date("2024-01-12T00:00:00Z") });
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
     const text = rowText(body, "example.com", "?range=7d");
-    expect(text).toContain("Change: no earlier data");
+    expect(text).toContain("Change: no earlier figures");
     expect(text).not.toContain("was ");
   });
 
