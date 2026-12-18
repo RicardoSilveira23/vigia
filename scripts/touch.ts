@@ -438,10 +438,12 @@ async function focused(page: Page): Promise<{
 const SHOWN = `((el) => Boolean(el) && el.checkVisibility() && el.getBoundingClientRect().height > 0)`;
 
 /** What the page tokens draw for a colour. */
-const TOKEN = (token: string) => `(() => {
+/** A colour token as it resolves in the body, or beside the element `within` finds (the band has tokens of its own). */
+const TOKEN = (token: string, within = "document.body") => `(() => {
   const probe = document.createElement("div");
   probe.style.color = "var(--${token})";
-  document.body.append(probe);
+  const at = ${within};
+  (at === document.body ? at : at.parentElement).append(probe);
   const colour = getComputedStyle(probe).color;
   probe.remove();
   return colour;
@@ -554,7 +556,6 @@ const scenarios: Scenario[] = [
         ] as const;
         for (const kind of ["narrow", "desktop"] as const) {
           await useWindow(page, kind);
-          const accent = await page.evaluate<string>(TOKEN("accent"));
           for (const chart of charts) {
             const size = kind === "narrow" ? "375" : "1280";
             const pointer = kind === "narrow" ? "a tap" : "a click";
@@ -582,6 +583,7 @@ const scenarios: Scenario[] = [
               failures.push(`${where}: Tab never reached the chart`);
               continue;
             }
+            const accent = await page.evaluate<string>(TOKEN("accent", find));
             const ring = await page.evaluate<Ring>(
               `(() => { const s = getComputedStyle(${find}); return { style: s.outlineStyle, width: parseFloat(s.outlineWidth), colour: s.outlineColor }; })()`,
             );
@@ -2098,11 +2100,7 @@ const scenarios: Scenario[] = [
           );
         const before = await colour();
         // The band has its own token values: read them inside it.
-        const inBand = (token: string) =>
-          TOKEN(token).replace(
-            "document.body.append(probe)",
-            "document.querySelector('nav.mt').append(probe)",
-          );
+        const inBand = (token: string) => TOKEN(token, `document.querySelector("nav.mt a")`);
         const muted = await page.evaluate<string>(inBand("muted"));
         if (!sameColour(before, muted)) return `a measure not picked is ${before}, not muted`;
         const box = await page.box(measure);
