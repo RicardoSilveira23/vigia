@@ -559,7 +559,6 @@ describe("the figure of a card", () => {
     blocked: null,
     speed: null,
     cache: null,
-    collection: { missing: 0, first: null },
   };
   /** The figures that give one check the value alone (a share in percent, or a median). */
   const figuresFor = (id: CheckId, value: number): RangeFigures => {

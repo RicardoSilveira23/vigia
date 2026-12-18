@@ -125,7 +125,7 @@ const text = (markup: string) =>
     .trim();
 
 test("R153, R264: a Warning check shows one banner on Traffic; the overview says it in its sentence, all Good says nothing", async () => {
-  // Site A: errors bad, blocked and speed warn. Site B: cache and collection warn. Site C is all Good.
+  // Site A: errors bad, blocked and speed warn. Site B: cache warns. Site C is all Good.
   seedProblems();
   seed("c.example.com");
   const body = await overview("/", [A, B, "c.example.com"]);
@@ -215,10 +215,10 @@ test("R59: an unavailable dataset or fewer than 200 requests reads not measured 
   expect(section).not.toContain("slow");
   expect(section).not.toContain("erver errors");
   expect(section).not.toContain("served by Cloudflare");
-  // What is named is site B's collection: it stores one hour of a range that is due much longer.
-  expect(section).toContain(">blog.example.com</a> needs a look: no data for");
-  // R140: the date keeps its time element.
-  expect(section).toMatch(/no data for [^<]*, from <time datetime="/);
+  // R350: site B stores one hour of a range that is due much longer; its missed hours are a note
+  // that leads to Collection status, and never a state, so the sentence names nothing.
+  expect(section).not.toContain("blog.example.com");
+  expect(body).toMatch(/<a class="missed-note" href="\/status">[\d,]+ hours missing<\/a>/);
 });
 
 test("R264: with several sites not Good the sentence names the worst one and counts the others", async () => {

@@ -10,6 +10,8 @@ export interface Needing {
   readonly site: string;
   readonly check: Check;
   readonly state: State;
+  /** R353: how many other checks of the site are not Good. */
+  readonly more?: number | undefined;
   /** The check's share in words (R137); null when it has none. */
   readonly count: string | null;
   /** The site's Health tab, the range kept; the check's section is added here. */
@@ -26,6 +28,8 @@ export interface SentenceInput {
   /** The preceding range in words: "the 30 days before". */
   readonly earlier: string;
   readonly needing: readonly Needing[];
+  /** R351: the page shows other days than the last 30, so the state says so. */
+  readonly window?: boolean | undefined;
 }
 
 /** R264: the preceding range in words, from the length of the range in days. */
@@ -57,7 +61,7 @@ export function renderSentence(input: SentenceInput): SafeHtml | null {
       : // On a line of its own, so the total and what needs a look read apart; the space keeps the words apart as text.
         html` <span class="look-line"><a class="look-link" href="${first.href}#check-${first.check.id}">${first.site}</a>${
           needing.length > 1 ? ` and ${formatNumber(needing.length - 1)} more` : null
-        } ${needing.length > 1 ? "need" : "needs"} a look: ${bannerSaid(first.check, first.count, true)}.</span>`;
+        } ${needing.length > 1 ? "need" : "needs"} a look: ${bannerSaid(first.check, first.count, true, { window: input.window })}.</span>`;
   if (visits === null) return html`<strong>No visits</strong> are stored for this range.${look}`;
   const figure = `${formatNumber(visits)} ${visits === 1 ? "visit" : "visits"}`;
   return html`<strong>${figure}</strong>, ${changeWords(input.change, input.earlier)}.${look}`;

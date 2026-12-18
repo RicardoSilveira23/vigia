@@ -1,4 +1,6 @@
 // Plain functions: no I/O. Host, route and query rules (R50, R54).
+
+import { CHECK_IDS, type CheckId } from "./checks";
 import { isUnsafeChar } from "./escape";
 
 /**
@@ -102,6 +104,7 @@ export type QueryParameter =
   | "tab"
   | "measure"
   | "grain"
+  | "check"
   | "page"
   | "order"
   | "more"
@@ -128,6 +131,8 @@ export type Query =
       readonly measure: MeasureName;
       /** R159: the buckets of the Traffic chart; `day` when the address names none or an unknown one. */
       readonly grain: GrainName;
+      /** R352: the check the Health band shows; undefined reads as the worst one. */
+      readonly check?: CheckId | undefined;
       /** R68: the path a site page is narrowed to; Traffic tab only, and not with a measure. */
       readonly page: string | undefined;
       /** R165: the order of the Pages list; undefined is most viewed first. */
@@ -176,6 +181,10 @@ function isGrain(value: string): value is GrainName {
   return (GRAINS as readonly string[]).includes(value);
 }
 
+function isCheck(value: string): value is CheckId {
+  return (CHECK_IDS as readonly string[]).includes(value);
+}
+
 function isRange(value: string): value is RangeName {
   return (RANGES as readonly string[]).includes(value);
 }
@@ -195,6 +204,7 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
     "tab",
     "measure",
     "grain",
+    "check",
     "page",
     "order",
     "more",
@@ -221,6 +231,9 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
   const measure = named.length <= MAX_VALUE_LENGTH && isMeasure(named) ? named : DEFAULT_MEASURE;
   const grained = params.get("grain") ?? DEFAULT_GRAIN;
   const grain = grained.length <= MAX_VALUE_LENGTH && isGrain(grained) ? grained : DEFAULT_GRAIN;
+  // R352: a name that is unknown reads as the worst check, not as an error; Good and unmeasured ones are told apart when read.
+  const asked = params.get("check") ?? undefined;
+  const check = asked !== undefined && isCheck(asked) ? asked : undefined;
   const page = params.get("page") ?? undefined;
   // R54: a path narrows the Traffic tab; another tab, or a measure, is not allowed with it.
   if (page !== undefined && (!isPagePath(page) || tab !== DEFAULT_TAB || params.has("measure"))) {
@@ -247,6 +260,7 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
     tab,
     measure,
     grain,
+    check,
     page,
     order,
     more: more === undefined ? undefined : true,
@@ -257,7 +271,7 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
 type RangeQuery =
   | Omit<
       Extract<Query, { ok: true }>,
-      "end" | "tab" | "measure" | "grain" | "page" | "order" | "more" | "filter"
+      "end" | "tab" | "measure" | "grain" | "check" | "page" | "order" | "more" | "filter"
     >
   | { readonly ok: false; readonly parameter: QueryParameter };
 

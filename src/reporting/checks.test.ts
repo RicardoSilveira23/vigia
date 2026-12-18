@@ -6,7 +6,6 @@ const CLEAN: RangeFigures = {
   blocked: { requests: 1000, blocked: 0 },
   speed: { median: 2 },
   cache: { requests: 1000, cached: 800 },
-  collection: { missing: 0, first: null },
 };
 
 function rate(over: Partial<RangeFigures>, id: Check["id"]): Check {
@@ -61,12 +60,6 @@ describe("rating", () => {
     expect(rate({ cache: { requests: 1000, cached: 450 } }, "cache").rating).toBe("good");
     expect(rate({ cache: { requests: 1000, cached: 449 } }, "cache").rating).toBe("warn");
     expect(rate({ cache: { requests: 1000, cached: 0 } }, "cache").rating).toBe("warn");
-    // Collection: one missing hour warns, never bad.
-    expect(rate({ collection: { missing: 0, first: null } }, "collection").rating).toBe("good");
-    expect(
-      rate({ collection: { missing: 1, first: "2024-01-01 04:00" } }, "collection").rating,
-    ).toBe("warn");
-    expect(rate({ collection: { missing: 5000, first: null } }, "collection").rating).toBe("warn");
   });
 
   test("R166: the checks after the first five are not found, responsiveness, layout shift and watched paths", () => {
@@ -75,7 +68,6 @@ describe("rating", () => {
       blocked: null,
       speed: null,
       cache: null,
-      collection: { missing: 0, first: null },
     };
     const rated = (figures: object, id: string) => {
       const found = rateChecks({ ...base, ...figures }).find((c) => c.id === id);
@@ -87,7 +79,6 @@ describe("rating", () => {
       "blocked",
       "speed",
       "cache",
-      "collection",
       "notFound",
       "responsiveness",
       "visualStability",
@@ -139,17 +130,14 @@ describe("rating", () => {
       blocked: { requests: 1000, blocked: 53 },
       speed: { median: 3.2 },
       cache: { requests: 1000, cached: 412 },
-      collection: { missing: 26, first: "2026-11-03 04:00" },
     });
-    expect(worst.slice(0, 5).map((c) => c.sentence)).toEqual([
+    expect(worst.slice(0, 4).map((c) => c.sentence)).toEqual([
       "Server errors are 0.6% of requests, peaking at 6.1% on 4 Jan 2024",
       "Requests stopped by security rules are high at 5.3%",
       "Pages are slow to load: 3.20 s",
       "Share served by Cloudflare is low at 41.2%",
-      "No data for 26 hours, from 3 Nov 2026, 04:00 UTC",
     ]);
-    expect(worst.slice(0, 5).map((c) => c.word)).toEqual([
-      "Warning",
+    expect(worst.slice(0, 4).map((c) => c.word)).toEqual([
       "Warning",
       "Warning",
       "Warning",
@@ -161,9 +149,6 @@ describe("rating", () => {
     );
     expect(rate({ speed: { median: 4.5 } }, "speed").word).toBe("Bad");
     expect(rate({}, "errors").word).toBe("Good");
-    expect(
-      rate({ collection: { missing: 1, first: "2024-01-01 04:00" } }, "collection").sentence,
-    ).toBe("No data for 1 hour, from 1 Jan 2024, 04:00 UTC");
   });
 
   test("R59: an unavailable dataset or fewer than 200 requests reads not measured and is not listed", () => {
@@ -194,7 +179,6 @@ describe("rating", () => {
       blocked: null,
       speed: null,
       cache: "unavailable",
-      collection: { missing: 0, first: null },
     });
     expect(bannerEntries([{ site: "example.com", checks }])).toEqual([]);
   });

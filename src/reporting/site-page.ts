@@ -5,11 +5,11 @@
 import { renderBanner } from "./banner";
 import type { ChartType } from "./chart";
 import { renderChartTypes } from "./chart-type";
-import { readFigures } from "./check-figures";
+import { readState } from "./check-figures";
 import {
   type Check,
+  otherChecks,
   type RangeFigures,
-  rateChecks,
   STATE_WORD,
   siteStatus,
   worstCheck,
@@ -22,7 +22,7 @@ import { hoursNotCollected } from "./incomplete-hours";
 import { brand, themeButton } from "./layout";
 import { PAGES_FOOT, pagesBlocks, renderPagesTab } from "./pages-list";
 import { pathBlocks, renderPathView } from "./path-view";
-import { resolveRange } from "./range";
+import { resolveRange, showsStateDays } from "./range";
 import type { ReportingStore } from "./read-store";
 import { DEFAULT_MEASURE, type PageOrder, type Query, TABS, type TabName } from "./rules";
 import { renderStateShape } from "./state-mark";
@@ -31,6 +31,7 @@ import {
   earliestOf,
   estimateNote,
   incompleteNote,
+  missedHoursNote,
   rangeDates,
   rangeQuery,
   renderRangeNav,
@@ -110,8 +111,11 @@ function renderSiteBanner(
   const worst = worstCheck(checks);
   if (worst === null) return { markup: html``, estimate: false };
   const href = tabHref(sitePath(site), { ...query, page: undefined }, "health");
-  const count = shareWords(worst.check, figures);
-  const banner = { ...worst, count, href };
+  // R351: the share is the latest 30 days' own, so it is left out for other days, which the words say.
+  const shown = showsStateDays(query);
+  const count = shown ? shareWords(worst.check, figures) : null;
+  const more = otherChecks(checks, worst.check).length;
+  const banner = { ...worst, count, href, more, window: !shown };
   return {
     markup: renderBanner(banner),
     estimate: false,
@@ -175,7 +179,7 @@ function renderTab(
       });
     }
     case "health":
-      return renderHealthTab(store, site, range, now, figures, checks, watchedPaths);
+      return renderHealthTab(store, site, range, now, figures, checks, watchedPaths, query.check);
   }
 }
 
@@ -192,10 +196,10 @@ function readSite(store: ReportingStore, site: string, query: OkQuery, now: Date
     now,
     query.range === "all" || query.range === "custom" ? earliestOf(store, [site], false) : null,
   );
-  // One rating feeds the Health tab label and the Health cards, as it feeds the
-  // overview, so they cannot disagree (R58).
-  const figures = readFigures(store, site, range, now);
-  return { range, figures, checks: rateChecks(figures) };
+  // R349: one rating, over the last 30 whole days whatever the range, feeds the Health tab label, the
+  // banner and the Health cards, as it feeds the overview, so they cannot disagree.
+  const { figures, checks } = readState(store, site, now);
+  return { range, figures, checks };
 }
 
 /**
@@ -272,7 +276,7 @@ export function renderSitePage(
       : html`<h1 class="visually-hidden">${site}</h1>
 `
   }<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
-${estimateNote(tab.estimate)}${incompleteNote(tab.markup, hoursNotCollected(store, [site], range, now))}${tab.markup}`;
+${query.tab === "traffic" && query.page === undefined ? missedHoursNote(hoursNotCollected(store, [site], range, now).missing) : null}${estimateNote(tab.estimate)}${incompleteNote(tab.markup, hoursNotCollected(store, [site], range, now))}${tab.markup}`;
   // R152, R321, R322: row one holds the mark, the switcher, the range, a divider, CSV, Share view and the theme button; row two the tabs. R323: below 700 px CSV and Share view are in the footer.
   const header = html`<header class="site-header">
 ${brand(`/${rangeQuery(query)}`)}

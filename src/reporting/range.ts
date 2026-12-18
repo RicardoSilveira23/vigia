@@ -1,6 +1,13 @@
 // Plain functions: no I/O. Turns the chosen range (R31, R333 to R337) into UTC bounds and a point resolution.
 import { DAY_MS, floorDay, floorHour, HOUR_MS } from "../collection/window";
-import { isCalendarDate, type Query, type RangeName } from "./rules";
+import {
+  DEFAULT_GRAIN,
+  DEFAULT_MEASURE,
+  DEFAULT_TAB,
+  isCalendarDate,
+  type Query,
+  type RangeName,
+} from "./rules";
 
 export type Resolution = "hour" | "day" | "month";
 
@@ -247,4 +254,33 @@ function custom(from: string | null, to: string | null): RangeTarget | null {
 
 function named(range: RangeName, end: string | undefined): RangeTarget {
   return { range, from: undefined, to: undefined, end };
+}
+
+/**
+ * R349: the days a check is rated over: the 30 whole UTC days ending with yesterday, whatever
+ * range or step a page shows. It is the latest 30d range itself.
+ */
+export function stateRange(now: Date): ResolvedRange {
+  return resolveRange(
+    {
+      ok: true,
+      range: "30d",
+      from: undefined,
+      to: undefined,
+      end: undefined,
+      tab: DEFAULT_TAB,
+      measure: DEFAULT_MEASURE,
+      grain: DEFAULT_GRAIN,
+      page: undefined,
+    },
+    now,
+    null,
+  );
+}
+
+/** R351: whether the page shows the days the state covers, so that its words need no "last 30 days". */
+export function showsStateDays(
+  query: Pick<Extract<Query, { ok: true }>, "range" | "end">,
+): boolean {
+  return query.range === "30d" && query.end === undefined;
 }

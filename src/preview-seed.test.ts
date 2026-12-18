@@ -71,7 +71,14 @@ describe("the preview seed", () => {
       const to = startOfDay(now);
       const day = (offset: number) => new Date(to - offset * DAY_MS).toISOString().slice(0, 10);
 
-      expect(PREVIEW_SITES).toEqual(["example.com", "tool.example.com", "new.example.com"]);
+      expect(PREVIEW_SITES).toEqual([
+        "example.com",
+        "tool.example.com",
+        "new.example.com",
+        "slow.example.com",
+        "multi.example.com",
+        "missed.example.com",
+      ]);
 
       // The blog: a weekly rhythm.
       const blog = perDay(seed, "example.com", now, "visits");

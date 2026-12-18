@@ -26,7 +26,7 @@ import { emptyNote, NOT_DUE_NOTE, type Section, statusPoints } from "./errors";
 import { html, type SafeHtml } from "./escape";
 import { roundBase } from "./explain";
 import { CHEVRON } from "./pages-list";
-import type { ResolvedRange, Span } from "./range";
+import { type ResolvedRange, type Span, stateRange } from "./range";
 import { type ReportingStore, type VitalsDay, WHOLE_LIST_FROM } from "./read-store";
 import { limitScale } from "./scale";
 import {
@@ -165,7 +165,6 @@ function stateAt(id: CheckId, value: number): Rating {
     blocked: null,
     speed: null,
     cache: null,
-    collection: { missing: 0, first: null },
   };
   const figures: RangeFigures =
     id === "errors"
@@ -1116,10 +1115,17 @@ export function renderHealthTab(
   figures: RangeFigures,
   checks: readonly Check[],
   watchedPaths: readonly WatchedConfig[],
+  asked?: CheckId,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const window = dayWindow(range, now);
-  const cards = healthCards(store, site, range, now, figures, checks);
-  const { attention, good } = splitCards(cards);
+  // R349: the cards state the last 30 whole days, whatever range the charts below show.
+  const cards = healthCards(store, site, stateRange(now), now, figures, checks);
+  const split = splitCards(cards);
+  // R352: the check asked for takes the top when it is not Good; any other name reads as the worst.
+  const first = split.attention.find((c) => c.id === asked && c.rating !== "none");
+  const attention =
+    first === undefined ? split.attention : [first, ...split.attention.filter((c) => c !== first)];
+  const { good } = split;
   const ratingOf = (id: CheckId): Rating => cards.find((c) => c.id === id)?.rating ?? "none";
   const days = dayStates(store, site, window);
   const requests = store

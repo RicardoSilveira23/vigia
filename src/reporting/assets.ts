@@ -573,6 +573,8 @@ ${READ_RULES}
 .mark-incomplete { display: inline-flex; vertical-align: calc(0.5cap - 6px); /* allow: the 12 px icon centred on the cap height of the figure beside it */ margin-left: var(--sp-4); }
 .incomplete-note > .mark-incomplete { margin-left: 0; }
 /* R259, R261: the link ends a sentence and flows with it; its hit area is 44 px, its line and the padding around it. R260: a figure and its marks are one unbreakable unit, so a mark never wraps to a line of its own. */
+.missed-note { grid-column: 1 / -1; display: block; color: var(--muted); font-size: var(--text-meta); }
+.missed-note { padding-block: calc((var(--target) - 1lh) / 2); margin-block: calc((var(--target) - 1lh) / -2); }
 .incomplete-note a, .card .note a { display: inline-block; min-height: 0; padding-block: calc((var(--target) - 1lh) / 2); margin-block: calc((var(--target) - 1lh) / -2); }
 .mark-incomplete circle { stroke: var(--muted); stroke-width: 1.3px; fill: none; }
 .mark-incomplete path { fill: var(--muted); }

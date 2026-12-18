@@ -7,7 +7,6 @@ const CLEAN: RangeFigures = {
   blocked: { requests: 1000, blocked: 0 },
   speed: { median: 2 },
   cache: { requests: 1000, cached: 800 },
-  collection: { missing: 0, first: null },
 };
 const rated = (over: Partial<RangeFigures>): readonly Check[] => rateChecks({ ...CLEAN, ...over });
 
@@ -34,8 +33,7 @@ describe("site status", () => {
       blocked: null,
       speed: null,
       cache: null,
-      collection: { missing: 0, first: null },
-    }).filter((c) => c.id !== "collection");
+    });
     expect(siteStatus(none)).toEqual({ state: null, toCheck: 0, text: "Not measured" });
   });
 });

@@ -30,7 +30,6 @@ const BASE: RangeFigures = {
   blocked: null,
   speed: null,
   cache: null,
-  collection: { missing: 0, first: null },
 };
 
 function checkOf(over: Partial<RangeFigures>, id: Check["id"]): Check {
@@ -63,7 +62,6 @@ describe("checks labels and gaps", () => {
       ["blocked", "Stopped by security rules"],
       ["speed", "Loading speed"],
       ["cache", "Served by Cloudflare"],
-      ["collection", "Data collection"],
       ["notFound", "Pages not found"],
       ["responsiveness", "Responsiveness"],
       ["visualStability", "Layout shift"],
@@ -82,7 +80,7 @@ describe("checks labels and gaps", () => {
       cls: "unavailable",
       watched: "unavailable",
     } as const;
-    const stored = rateChecks({ ...BASE, ...plan }).filter((c) => c.id !== "collection");
+    const stored = rateChecks({ ...BASE, ...plan });
     expect(stored).toHaveLength(8);
     for (const c of stored) {
       expect(shown(c)).toEqual({
@@ -98,13 +96,13 @@ describe("checks labels and gaps", () => {
       expect(notMeasuredReason(c)).toBe("the plan does not provide the data");
     }
     const nothing = rateChecks({ ...BASE, notFound: null, inp: null, cls: null, watched: null });
-    for (const c of nothing.filter((x) => x.id !== "collection")) {
+    for (const c of nothing) {
       expect(c.sentence).toBe(`${c.label}: not measured, no data stored`);
       expect(c.sentenceMarkup.toString()).toBe(`${c.label}: not measured, no data stored`);
       expect(notMeasuredReason(c)).toBe("no data stored");
     }
     // Not given at all reads the same as not stored.
-    expect(rateChecks(BASE)[5]?.sentence).toBe("Pages not found: not measured, no data stored");
+    expect(rateChecks(BASE)[4]?.sentence).toBe("Pages not found: not measured, no data stored");
   });
 
   test("R59: a figure under the request floor reads fewer than 200 requests", () => {
@@ -142,11 +140,10 @@ describe("checks labels and gaps", () => {
     expect(rateWatchedPath(200, 0)).toBe("good");
   });
 
-  test("R58: only the collection check carries a banner markup", () => {
-    const others = rateChecks({ ...BASE, collection: { missing: 2, first: null } }).filter(
-      (c) => c.id !== "collection",
-    );
-    for (const c of others) expect("bannerMarkup" in c).toBe(false);
+  test("R350: hours that were not collected are no check: no banner words and no state", () => {
+    const rated = rateChecks(BASE);
+    expect(rated.map((c) => c.id)).not.toContain("collection");
+    for (const c of rated) expect("bannerMarkup" in c).toBe(false);
   });
 
   test("R59: a reason is only read from a check that has no rating", () => {
@@ -339,38 +336,6 @@ describe("the other checks, sentence by sentence", () => {
     ]);
     expect(checkOf({ cache: { requests: 1000, cached: 450 } }, "cache").rating).toBe("good");
     expect(checkOf({ cache: { requests: 1000, cached: 5000 } }, "cache").figure).toBe("100.0%");
-  });
-
-  test("R58: collection words its hours, its start and its banner", () => {
-    const from = shown(
-      checkOf({ collection: { missing: 1, first: "2024-01-03 04:00" } }, "collection"),
-    );
-    expect(from).toEqual({
-      id: "collection",
-      label: "Data collection",
-      rating: "warn",
-      word: "Warning",
-      figure: "1 hour",
-      sentence: "No data for 1 hour, from 3 Jan 2024, 04:00 UTC",
-      markup: `No data for 1 hour, from ${time("2024-01-03T04:00Z", "3 Jan 2024, 04:00 UTC")}`,
-      banner: `no data for 1 hour, from ${time("2024-01-03T04:00Z", "3 Jan 2024, 04:00 UTC")}`,
-    });
-    const without = shown(checkOf({ collection: { missing: 1500, first: null } }, "collection"));
-    expect(without.figure).toBe("1,500 hours");
-    expect(without.sentence).toBe("No data for 1,500 hours");
-    expect(without.markup).toBe("No data for 1,500 hours");
-    expect(without.banner).toBe("no data for 1,500 hours");
-    const ok = shown(checkOf({}, "collection"));
-    expect(ok).toEqual({
-      id: "collection",
-      label: "Data collection",
-      rating: "good",
-      word: "Good",
-      figure: "none missing",
-      sentence: "No collected hour is missing",
-      markup: "No collected hour is missing",
-      banner: undefined,
-    });
   });
 
   test("R166: not found, responsiveness and layout shift say what they found", () => {
