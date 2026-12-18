@@ -44,11 +44,9 @@ const titlesOf = (text: string) => text.split("\r\n\r\n").map((b) => b.split("\r
 
 describe("the link", () => {
   test("R172: Traffic, Pages and Health offer a CSV link with the same address and format=csv; the one-page view too; no other page does", async () => {
-    // R322, R323: a button in the header and a text link in the footer, both to the same address.
+    // R366: one row of the share menu, in the header at every width.
     const links = (body: string) =>
-      [...body.matchAll(/<a class="(?:btn tool csv|csv foot-only)" href="([^"]*)" download/g)].map(
-        (m) => m[1],
-      );
+      [...body.matchAll(/<a class="csv" href="([^"]*)" download/g)].map((m) => m[1]);
     const base = `/site/${SITE}`;
     const cases = [
       [
@@ -62,26 +60,24 @@ describe("the link", () => {
     ] as const;
     for (const [path, href] of cases) {
       const body = await page(path);
-      expect(links(body)).toEqual([href, href]);
-      expect(body).toContain('aria-label="Download CSV"');
-      expect(body).toContain('aria-label="Download CSV">CSV</a>');
+      expect(links(body)).toEqual([href]);
+      expect(body).toMatch(/<a class="csv" [^>]*><svg [^>]*>.*?<\/svg>Download CSV<\/a>/);
       expect(body).not.toContain('style="stroke');
     }
     for (const path of ["/", "/status", "/nothing-here"]) {
       const body = await page(path);
       expect(body).not.toContain("format=csv");
-      expect(body).not.toContain("csv foot-only");
-      expect(body).not.toContain("tool csv");
+      expect(body).not.toContain('class="csv"');
     }
   });
 
   test("R172: the link is a plain anchor with no script of its own", async () => {
     const body = await page(`/site/${SITE}`);
-    for (const anchor of body.match(/<a class="(?:btn tool csv|csv foot-only)"[^>]*>/g) ?? []) {
+    for (const anchor of body.match(/<a class="csv"[^>]*>/g) ?? []) {
       expect(anchor).toContain(" download");
-      expect(anchor).not.toMatch(/ onw+=|data-/);
+      expect(anchor).not.toMatch(/ on\w+=|data-/);
     }
-    expect(body.match(/<a class="(?:btn tool csv|csv foot-only)"/g)).toHaveLength(2);
+    expect(body.match(/<a class="csv"/g)).toHaveLength(1);
   });
 });
 

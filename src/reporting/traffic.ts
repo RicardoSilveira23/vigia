@@ -23,29 +23,27 @@ import {
 } from "./chart";
 import { renderChartTypes } from "./chart-type";
 import { readState } from "./check-figures";
-import { bannerEntries, type Check, type CheckId, STATE_WORD, siteStatus } from "./checks";
+import { bannerEntries, type Check, STATE_WORD, siteStatus } from "./checks";
+import { type Chrome, type Leads, renderChrome } from "./chrome";
 import { type CsvBlock, round } from "./csv";
 import { daySpan, momentSpan, timeAs, timeDayShort } from "./dates";
 import { dueEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { shareWords } from "./health";
 import { type HoursNotCollected, hoursNotCollected } from "./incomplete-hours";
-import { brand, themeButton } from "./layout";
+import { rangeQuery, sitePath, tabHref } from "./links";
 import { chartResolution, isCount, notFoundFigures, offersHour, speedFigures } from "./measures";
 import { renderMovers } from "./movers-card";
 import { earlierName, renderSentence } from "./overview-sentence";
 import { findPeak, renderPeakLine } from "./peak";
 import { readPeakDetail } from "./peak-read";
 import {
-  type Direction,
-  type RangeTarget,
   type Resolution,
   type ResolvedRange,
   resolutionForDays,
   resolveRange,
   type Span,
   showsStateDays,
-  stepRange,
 } from "./range";
 import {
   compareBytes,
@@ -54,13 +52,11 @@ import {
   type TrafficFigures,
 } from "./read-store";
 import {
-  DEFAULT_GRAIN,
   DEFAULT_MEASURE,
   DEFAULT_TAB,
   type GrainName,
   type MeasureName,
   type Query,
-  type TabName,
 } from "./rules";
 import {
   buildPoints,
@@ -86,6 +82,8 @@ import { renderStateShape } from "./state-mark";
 import { periodHead, plain, type TermKey } from "./terms";
 import { hourLabel, readTodaySoFar, type TodaySoFar } from "./today-so-far";
 import { usualOf } from "./usual";
+
+export { rangeQuery, sitePath, tabHref };
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -157,16 +155,6 @@ const ZONE_MEASURES = [
   readonly term: TermKey;
 }[];
 
-/** The named ranges of the range choice: "Last 30 days" ends now, "30 days" ends on an end day. */
-const RANGE_LINKS = [
-  { range: "24h", label: "24 hours", last: "Last 24 hours" },
-  { range: "7d", label: "7 days", last: "Last 7 days" },
-  { range: "30d", label: "30 days", last: "Last 30 days" },
-  { range: "90d", label: "90 days", last: "Last 90 days" },
-  { range: "12m", label: "12 months", last: "Last 12 months" },
-  { range: "all", label: "All", last: "All" },
-] as const;
-
 export const NOUN: Readonly<Record<Resolution, string>> = {
   hour: "hour",
   day: "day",
@@ -177,173 +165,6 @@ const PERIOD: Readonly<Record<Resolution, string>> = {
   day: periodHead("day"),
   month: periodHead("month"),
 };
-
-export function sitePath(site: string): string {
-  return `/site/${encodeURIComponent(site.toWellFormed())}`;
-}
-
-function rangeParams(query: RangeTarget): string[] {
-  if (query.range === "custom") return ["range=custom", `from=${query.from}`, `to=${query.to}`];
-  // An end day needs its range written out, whatever the range is.
-  if (query.end !== undefined) return [`range=${query.range}`, `end=${query.end}`];
-  return query.range === "30d" ? [] : [`range=${query.range}`];
-}
-
-/** The query string that keeps the range and the measure in a link; defaults need none. */
-export function rangeQuery(query: OkQuery): string {
-  const params = rangeParams(query);
-  if (query.measure !== DEFAULT_MEASURE) params.push(`measure=${query.measure}`);
-  if (query.grain !== DEFAULT_GRAIN) params.push(`grain=${query.grain}`);
-  return params.length === 0 ? "" : `?${params.join("&")}`;
-}
-
-/**
- * R72: the address of a tab of a site with the range, the measure and the path kept; a default
- * tab or measure adds no parameter. `measure` names another measure for a tile link. A path goes
- * with the Traffic tab and no measure only (R54), so any other link drops it; `page` names another.
- */
-export function tabHref(
-  path: string,
-  query: OkQuery,
-  tab: TabName,
-  measure: MeasureName = query.measure,
-  range: RangeTarget = query,
-  page: string | undefined = query.page,
-  grain: GrainName = query.grain,
-  check?: CheckId,
-): string {
-  const params = rangeParams(range);
-  if (tab !== DEFAULT_TAB) params.push(`tab=${tab}`);
-  if (measure !== DEFAULT_MEASURE) params.push(`measure=${measure}`);
-  if (grain !== DEFAULT_GRAIN) params.push(`grain=${grain}`);
-  // R352: the check a row leads to takes the top of the Health band; no other link carries one.
-  if (check !== undefined && tab === "health") params.push(`check=${check}`);
-  if (page !== undefined && tab === DEFAULT_TAB && measure === DEFAULT_MEASURE) {
-    params.push(`page=${encodeURIComponent(page.toWellFormed())}`);
-  }
-  // R165: the order of the Pages list is kept by every link that stays on that tab.
-  if (tab === "pages" && page === undefined && query.order === "changed")
-    params.push("order=changed");
-  // R287: so does the text that narrows it.
-  if (tab === "pages" && page === undefined && query.filter !== undefined)
-    params.push(`filter=${encodeURIComponent(query.filter.toWellFormed())}`);
-  return params.length === 0 ? path : `${path}?${params.join("&")}`;
-}
-
-/** R70, R71: a link to the earlier or later period, or the same element without an address. */
-function renderStep(
-  direction: Direction,
-  path: string,
-  query: OkQuery,
-  tab: TabName,
-  now: Date,
-  earliest: Date | null,
-): SafeHtml {
-  const label = direction === "earlier" ? "Earlier period" : "Later period";
-  const arrow = html`<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="${direction === "earlier" ? "M12 4 6 10l6 6" : "M8 4l6 6-6 6"}"/></svg><span class="visually-hidden">${label}</span>`;
-  const target = stepRange(query, now, direction, earliest);
-  if (target === null) {
-    return html`<a class="step ${direction}" aria-disabled="true">${arrow}</a>
-`;
-  }
-  return html`<a class="step ${direction}" href="${tabHref(path, query, tab, query.measure, target)}">${arrow}</a>
-`;
-}
-
-/** The short names the segmented control shows; the link's accessible name is the long one. */
-const SHORT: Readonly<Record<string, string>> = {
-  "24h": "24h",
-  "7d": "7d",
-  "30d": "30d",
-  "90d": "90d",
-  "12m": "12m",
-  all: "All",
-};
-
-const CARET = html`<svg class="caret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M3 4.5l3 3 3-3"/></svg>`;
-
-function presetTarget(range: string): RangeTarget {
-  return { range: range as RangeTarget["range"], from: undefined, to: undefined, end: undefined };
-}
-
-/** R152: the dates of the range alone, without years ("27 Oct to 25 Nov"), for the phone's range button. */
-function rangeDatesShort(range: ResolvedRange): SafeHtml {
-  return html`${timeDayShort(dayOf(range.start))} to ${timeDayShort(dayOf(new Date(range.end.getTime() - 1)))}`;
-}
-
-/**
- * R152: the site switcher, a form that goes to the chosen site with the range and the tab kept. It
- * is a select with no box of its own; the button is for pages without script, and with script a
- * change submits the form.
- */
-export function renderSiteSwitcher(
-  site: string,
-  sites: readonly string[],
-  query: OkQuery,
-  tab: TabName,
-): SafeHtml {
-  const kept = [
-    ...rangeParams(query),
-    ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`]),
-    ...(query.measure === DEFAULT_MEASURE ? [] : [`measure=${query.measure}`]),
-    ...(query.grain === DEFAULT_GRAIN ? [] : [`grain=${query.grain}`]),
-    // R165: the order of the Pages list survives a change of site.
-    ...(tab === "pages" && query.page === undefined && query.order === "changed"
-      ? ["order=changed"]
-      : []),
-  ];
-  return html`<form class="switcher" method="get" action="${sitePath(site)}">
-${kept.map((param) => {
-  const [name = "", value = ""] = param.split("=");
-  return html`<input type="hidden" name="${name}" value="${value}">
-`;
-})}<span class="pick"><select name="site" aria-label="Site">
-${sites.map(
-  (s) => html`<option value="${s}"${s === site ? html` selected` : null}>${s}</option>
-`,
-)}</select>${CARET}</span>
-<button type="submit">Show</button>
-</form>`;
-}
-
-/**
- * R31, R70, R72, R76, R152: the earlier and later links around the range. From 700 px the six
- * presets, All included, are a segmented control between them; below it one button (a disclosure that works
- * without script) names the range, with its dates under it on a site page, and opens the named
- * ranges as links. The steps keep the tab and the measure and drop the end day. `earliest` is the
- * oldest stored hour or day the page can show.
- */
-export function renderRangeNav(
-  path: string,
-  query: OkQuery,
-  tab: TabName,
-  now: Date,
-  earliest: Date | null,
-  range: ResolvedRange,
-  where: "overview" | "site",
-): SafeHtml {
-  const ending = query.end !== undefined;
-  const named = RANGE_LINKS.find((r) => r.range === query.range);
-  const name =
-    named === undefined ? "Custom" : where === "site" && !ending ? named.last : named.label;
-  const link = (r: (typeof RANGE_LINKS)[number], text: string | null) =>
-    html`<a href="${tabHref(path, query, tab, query.measure, presetTarget(r.range))}"${text === null || text === r.label ? null : html` aria-label="${text}, ${r.label}"`}${query.range === r.range ? html` aria-current="true"` : null}>${text ?? r.label}</a>
-`;
-  return html`<div class="range-control ${where}">
-<nav aria-label="Range">
-${renderStep("earlier", path, query, tab, now, earliest)}<div class="presets" role="group" aria-label="Presets">
-${RANGE_LINKS.map((r) => link(r, SHORT[r.range] ?? r.label))}</div>
-<details class="range-menu">
-<summary><span class="range-name">${name}${CARET}</span>${where === "site" ? html`<span class="range-dates">${rangeDatesShort(range)}</span>` : null}</summary>
-<ul>
-${RANGE_LINKS.map(
-  (r) => html`<li>${link(r, null)}</li>
-`,
-)}</ul>
-</details>
-${renderStep("later", path, query, tab, now, earliest)}</nav>
-</div>`;
-}
 
 function series(
   title: string,
@@ -762,12 +583,34 @@ ${body}</div>
 `;
 }
 
+/**
+ * R363: the sites the bottom bar leads to from a page without a list of sites (Collection status): the
+ * one with the most visits in `range` (ties by name, as Sites orders them) and the one whose worst
+ * check is worst, Bad before Warning, in the order of `sites`.
+ */
+export function leadSites(
+  store: ReportingStore,
+  sites: readonly string[],
+  range: ResolvedRange,
+  now: Date,
+): Leads {
+  const visits = sites.map((site) => ({
+    site,
+    visits: readTotals(store, site, range, now).current?.visits ?? 0,
+  }));
+  visits.sort((a, b) => b.visits - a.visits || compareBytes(a.site, b.site));
+  const worst = bannerEntries(
+    sites.map((site) => ({ site, checks: readState(store, site, now).checks })),
+  );
+  return { busiest: visits[0]?.site ?? null, worst: worst[0]?.site ?? null };
+}
+
 export function renderOverview(
   store: ReportingStore,
   sites: readonly string[],
   query: OkQuery,
   now: Date,
-): { readonly main: SafeHtml; readonly header: SafeHtml; readonly script: boolean } {
+): { readonly main: SafeHtml; readonly chrome: Chrome; readonly script: boolean } {
   const range = resolveRange(
     query,
     now,
@@ -833,13 +676,14 @@ ${rows.map((r) => r.markup)}</ul>
 `,
       })
 }${changes?.markup ?? null}${zone}`;
-  // R152: the mark, the page's name and the range: presets between the steps, one button below 700 px.
-  const header = html`<header class="overview-header">
-${brand()}
-<span class="where">${plain("allSites")}</span>
-${renderRangeNav("/", query, DEFAULT_TAB, now, earliestOf(store, sites, true), range, "overview")}
-${themeButton(tabHref("/", query, DEFAULT_TAB))}</header>`;
-  return { main, header, script: true };
+  // R363: the bottom bar leads to the busiest site and to the one with the worst check.
+  const chrome = renderChrome({
+    kind: "sites",
+    query,
+    range: { path: "/", tab: DEFAULT_TAB, now, earliest: earliestOf(store, sites, true) },
+    leads: { busiest: rows[0]?.site ?? null, worst: needing[0]?.site ?? null },
+  });
+  return { main, chrome, script: true };
 }
 
 /** The marks of a figure: an estimate is said in words, an incomplete figure has the icon. */

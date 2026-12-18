@@ -15,6 +15,7 @@ describe("the style sheet and its tokens", () => {
       "--text-axis: 12px",
       "--text-meta: 13px",
       "--text-body: 14px",
+      "--text-row: 15px",
       "--text-title: 16px",
       "--text-figure: 21px",
       "--text-key: 24px",

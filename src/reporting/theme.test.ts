@@ -32,18 +32,23 @@ describe("the theme button", () => {
     expect(root((await get("/", "vigia-theme=blue")).body)).toBe(PLAIN);
   });
 
-  test("R178: every page header holds one button that names the theme it switches to, with a moon or a sun", async () => {
+  test("R365: every page header holds one theme button, its two links named for the theme each switches to", async () => {
     for (const path of HEADED) {
       const head = header((await get(path)).body);
-      // The moon belongs to the link to dark and the sun to the link to light.
-      const dark = /<a class="btn theme to-dark"[\s\S]*?<\/a>/.exec(head)?.[0] ?? "";
-      const light = /<a class="btn theme to-light"[\s\S]*?<\/a>/.exec(head)?.[0] ?? "";
+      // Both links draw the same icon; the style sheet shows the one that switches away from the page's theme.
+      const dark = /<a class="ib theme to-dark"[\s\S]*?<\/a>/.exec(head)?.[0] ?? "";
+      const light = /<a class="ib theme to-light"[\s\S]*?<\/a>/.exec(head)?.[0] ?? "";
       expect(dark).toContain('aria-label="Switch to dark"');
-      expect(dark).toContain("ti-moon");
       expect(dark).toContain('href="/theme?to=dark&amp;back=');
       expect(light).toContain('aria-label="Switch to light"');
-      expect(light).toContain("ti-sun");
       expect(light).toContain('href="/theme?to=light&amp;back=');
+      expect(dark.replace(/ class="[^"]*"| href="[^"]*"| aria-label="[^"]*"/g, "")).toBe(
+        light.replace(/ class="[^"]*"| href="[^"]*"| aria-label="[^"]*"/g, ""),
+      );
+      // It is the last of the icon buttons.
+      expect(head.indexOf('class="ib theme to-dark"')).toBeGreaterThan(
+        head.indexOf('class="tools"'),
+      );
     }
     // The link returns to the page it is on, range and tab kept.
     const site = header((await get("/site/example.com?range=7d&tab=pages")).body);
@@ -52,7 +57,7 @@ describe("the theme button", () => {
     );
   });
 
-  test("R321, R324: every site page, each tab and the one-page view, has one theme button in its header and no theme link in its footer", async () => {
+  test("R365: every site page, each tab and one page's view, has one theme button and one share menu in its header, and no theme link, CSV or share in its footer", async () => {
     for (const path of [
       "/site/example.com",
       "/site/example.com?tab=pages",
@@ -60,12 +65,12 @@ describe("the theme button", () => {
       "/site/example.com?page=%2F",
     ]) {
       const { body } = await get(path);
-      expect(header(body).match(/<a class="btn theme /g)).toHaveLength(2);
+      expect(header(body).match(/<a class="ib theme /g)).toHaveLength(2);
       expect(header(body)).toContain('format=csv" download');
-      expect(header(body).match(/data-share/g)).toHaveLength(1);
+      expect(header(body).match(/<details class="menu share-menu">/g)).toHaveLength(1);
       expect(footer(body)).not.toContain("theme");
-      expect(footer(body)).toContain("format=csv");
-      expect(footer(body)).toContain("data-share");
+      expect(footer(body)).not.toContain("format=csv");
+      expect(footer(body)).not.toContain("Copy link");
       expect(footer(body)).toContain("Collection status");
     }
   });
@@ -73,7 +78,7 @@ describe("the theme button", () => {
   test("R228: both theme links carry rel=nofollow, so crawlers do not walk /theme", async () => {
     for (const path of HEADED) {
       const head = header((await get(path)).body);
-      const links = head.match(/<a class="btn theme [^>]*>/g) ?? [];
+      const links = head.match(/<a class="ib theme [^>]*>/g) ?? [];
       expect(links).toHaveLength(2);
       for (const link of links) expect(link).toContain('rel="nofollow"');
     }

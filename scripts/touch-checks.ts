@@ -768,37 +768,51 @@ export function datesFailures(what: string, s: DatesSample): string[] {
   return found;
 }
 
-/** The theme, CSV and Share view controls of a site page that are shown, and where, as the page reports them (R321 to R325). */
-export type ControlsSample = {
-  inHeader: { name: string; height: number }[];
-  inFooter: { name: string; height: number }[];
+/** The chrome of a site page as shown at one width: each control that is shown and where, and its targets (R365). */
+export type ChromeSample = {
+  width: number;
+  /** Each shown control: brand, switcher, range, tabs, share, theme or tabbar; in the header or below it. */
+  controls: { name: string; where: "header" | "below" }[];
+  /** The links, menus and fields of the chrome that are shown, with their height. */
+  targets: { item: string; height: number }[];
+  /** The space between the header's bottom and the range row's top, or null without a shown row. */
+  rowGap: number | null;
+  /** The bottom bar's bottom edge less the window's height, or null without a shown bar. */
+  barOffset: number | null;
 };
 
+/** The controls the frames show at a width, in the header and below it (H1 to H7, H11). */
+export function chromeExpected(width: number): { header: string; below: string } {
+  if (width < 700) return { header: "share,switcher,theme", below: "range,tabbar" };
+  if (width < 1024) return { header: "brand,share,switcher,tabs,theme", below: "range" };
+  return { header: "brand,range,share,switcher,tabs,theme", below: "none" };
+}
+
 /**
- * What is wrong with the controls: from 700 px (`wide`) the header shows theme, CSV and Share view and
- * the footer none; below it the header shows the theme button alone and the footer CSV and Share view; each
- * one once, at least `min` px tall.
+ * What is wrong with the chrome at a width (R365): each control is shown once, where the frame has it;
+ * the range row starts where the band ends; the bottom bar sits on the window's bottom edge; below
+ * 700 px every target is at least 44 px tall.
  */
-export function siteControlFailures(
-  what: string,
-  s: ControlsSample,
-  min: number,
-  wide: boolean,
-): string[] {
+export function chromeFailures(what: string, s: ChromeSample): string[] {
   const found: string[] = [];
-  const list = (rows: { name: string }[]) =>
-    rows
+  const list = (where: "header" | "below") =>
+    s.controls
+      .filter((c) => c.where === where)
       .map((c) => c.name)
       .sort()
       .join(",") || "none";
-  const [head, foot] = wide ? ["csv,share,theme", "none"] : ["theme", "csv,share"];
-  if (list(s.inHeader) !== head)
-    found.push(`${what}: the header shows ${list(s.inHeader)}, not ${head}`);
-  if (list(s.inFooter) !== foot)
-    found.push(`${what}: the footer shows ${list(s.inFooter)}, not ${foot}`);
-  for (const c of [...s.inHeader, ...s.inFooter])
-    if (c.height < min)
-      found.push(`${what}: the ${c.name} control is ${c.height} px tall, under ${min}`);
+  const expected = chromeExpected(s.width);
+  if (list("header") !== expected.header)
+    found.push(`${what}: the header shows ${list("header")}, not ${expected.header}`);
+  if (list("below") !== expected.below)
+    found.push(`${what}: below the header ${list("below")} are shown, not ${expected.below}`);
+  if (s.rowGap !== null && Math.abs(s.rowGap) > 1)
+    found.push(`${what}: the range row starts ${s.rowGap} px from the band's bottom`);
+  if (s.barOffset !== null && Math.abs(s.barOffset) > 1)
+    found.push(`${what}: the bottom bar ends ${s.barOffset} px from the window's bottom`);
+  if (s.width < 700)
+    for (const t of s.targets)
+      if (t.height < 44) found.push(`${what}: ${t.item} is ${t.height} px tall, under 44 px`);
   return found;
 }
 

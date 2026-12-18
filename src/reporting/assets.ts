@@ -161,7 +161,7 @@ ${declarations(LIGHT, "  ")}
   --gutter: var(--sp-16);
   --target: 44px; --target-wide: 36px; --page-max: 1120px;
   /* R246, R377: type, spacing, radius and duration come from these tokens only; R247 makes the check fail on a raw value. */
-  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-title: 16px; --text-figure: 21px; --text-key: 24px;
+  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-row: 15px; --text-title: 16px; --text-figure: 21px; --text-key: 24px;
   --weight-regular: 400; --weight-strong: 600;
   --sp-2: 2px; --sp-4: 4px; --sp-6: 6px; --sp-8: 8px; --sp-10: 10px; --sp-12: 12px; --sp-14: 14px; --sp-16: 16px; --sp-20: 20px; --sp-24: 24px; --sp-32: 32px; --sp-40: 40px;
   --card-pad-y: var(--sp-16); --card-pad-x: var(--sp-16); --card-gap: var(--sp-16);
@@ -220,69 +220,98 @@ h2 { font-size: var(--text-title); }
 h3 { font-size: var(--text-title); }
 em.own { font-style: italic; }
 
-body > header { background: var(--card); border-bottom: 1px solid var(--line); }
 body > header, body > footer { --edge: max(var(--gutter), calc((100% - var(--page-max)) / 2 + var(--gutter))); }
-body > header { padding: 0 var(--edge); }
-/* The mark and the name: one link; the site header keeps the mark alone on a phone. */
-a.brand { gap: var(--sp-8); font-size: var(--text-title); font-weight: var(--weight-strong); text-decoration: none; }
-a.brand > svg { flex: none; width: 20px; height: 20px; }
+/* The look doc, Layout, Header (R365): the header is the top of the band. Below 700 px it is one 48 px row, the page's title and then the icon buttons; from 700 px the mark and the name, a slash and the site switcher, the range from 1024 px and the icon buttons, with the tabs under it on a site's pages. */
+body > header { position: relative; z-index: 3; padding: 0 var(--edge); }
+.bar { display: flex; align-items: center; gap: var(--sp-8); min-height: 48px; }
+.bar > .sp { flex: 1 1 0; }
+a.brand { flex: none; gap: var(--sp-10); font-size: var(--text-figure); font-weight: var(--weight-strong); text-decoration: none; }
+a.brand > svg { flex: none; width: 26px; height: 26px; }
 .mark { color: var(--accent); }
 .mark-line { color: var(--text); }
-.slash { width: 8px; height: 16px; fill: none; stroke: var(--ctl); stroke-width: 1.2; }
-.where { color: var(--muted); font-size: var(--text-body); }
-.overview-header { display: flex; align-items: center; gap: var(--sp-12); padding-top: var(--sp-6); padding-bottom: var(--sp-6); }
-.overview-header .range-control { margin-left: auto; }
-/* A page with only the mark and the theme switch (an error page) keeps the switch at the right. */
-.overview-header > a.brand + a.theme, .overview-header > a.brand + a.theme + a.theme { margin-left: auto; }
-/* R152: two rows. The first holds the mark, the switcher and the range, the second the tabs. */
-.site-header { position: relative; display: grid; grid-template-columns: auto auto auto minmax(0, 1fr) auto auto auto auto; align-items: center; column-gap: var(--sp-10); row-gap: var(--sp-8); padding-top: var(--sp-4); }
-.site-header > .brand { grid-area: 1 / 1; }
-.site-header > .slash { grid-area: 1 / 2; }
-.site-header > .switcher { grid-area: 1 / 3; }
-.site-header > .range-control { grid-area: 1 / 4; justify-self: end; }
-.site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: start; align-self: end; }
-/* R321, R322: from 700 px row one ends with the range, a divider, CSV, Share view and the theme button; below it CSV and Share view are in the footer and only the theme button stays. */
-.site-header > .theme-sep { grid-area: 1 / 5; }
-.site-header > a.csv { grid-area: 1 / 6; }
-.site-header > a.share { grid-area: 1 / 7; }
-.site-header > a.theme { grid-area: 1 / 8; }
-.site-header > a.tool { display: none; min-height: var(--target); color: var(--text); }
-.site-header > a.tool svg { color: var(--muted); }
-/* The switcher is a select with no box of its own: the name of the site, a caret, and for pages without script a button. */
-.switcher { display: flex; align-items: center; gap: var(--sp-8); margin: 0; }
-.pick { position: relative; display: inline-flex; align-items: center; }
-.switcher select { appearance: none; min-height: var(--target); padding: 0 var(--sp-24) 0 var(--sp-6); background: transparent; border: 0; border-radius: var(--radius-inner); font: var(--weight-strong) var(--text-title)/1.25 var(--font); field-sizing: content; cursor: pointer; }
-@media (hover: hover) { .switcher select:hover { background: var(--hover); } }
-.caret { position: absolute; right: var(--sp-6); width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.5; pointer-events: none; }
+.slash { color: var(--muted); }
+.where { padding-left: var(--sp-8); font-size: var(--text-title); font-weight: var(--weight-strong); }
+a.back.title { gap: var(--sp-6); min-width: 0; color: var(--muted); font-size: var(--text-meta); text-decoration: none; }
+a.back.title svg { flex: none; }
+/* The switcher is a select with no box of its own: the site's name and a caret; the button is for pages without script. On a phone it is the title. */
+.switcher { display: flex; align-items: center; gap: var(--sp-8); min-width: 0; margin: 0; }
+.pick { position: relative; display: inline-flex; align-items: center; min-width: 0; }
+.switcher select { appearance: none; max-width: 100%; min-height: 48px; padding: 0 var(--sp-24) 0 0; background: transparent; color: var(--text); border: 0; border-radius: var(--radius-control); font: var(--weight-strong) var(--text-figure)/1.25 var(--font); field-sizing: content; text-overflow: ellipsis; cursor: pointer; }
+.caret { position: absolute; right: var(--sp-4); width: 12px; height: 12px; fill: none; stroke: var(--muted); stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
 .switcher button { font-size: var(--text-meta); }
-/* The presets are a segmented control: a seg track, the selected option on segon with the one shadow. */
-.presets { display: none; }
-.presets, .segmented { gap: var(--sp-2); padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
-.presets a, .segmented a { min-height: var(--target-wide); padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
-@media (hover: hover) { .presets a:hover, .segmented a:hover { background: var(--hover); } }
-.grains a[aria-current], .segmented a[aria-current], .presets a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); /* allow: the one 1px shadow of the selected segment */ color: var(--text); font-weight: var(--weight-strong); }
-.btn { gap: var(--sp-6); min-height: var(--target-wide); padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); font-size: var(--text-meta); text-decoration: none; }
-@media (hover: hover) { .btn:hover { background: var(--hover); } }
-.btn svg { flex: none; color: var(--muted); }
-/* R178: the theme button. Both links are served; the one that switches to the other theme is shown, by the class on the root or, with none, by the system. */
-a.theme { display: none; justify-content: center; width: var(--target); min-height: var(--target); padding: 0; }
-a.theme svg { color: var(--text); }
-a.theme.to-dark { display: inline-flex; }
+/* The icon buttons: share, then theme, the same at every width; 44 px on a phone, 40 px from 700 px. */
+.tools { display: flex; flex: none; align-items: center; gap: var(--sp-2); margin-right: calc(-1 * var(--sp-10)); }
+.ib { display: grid; place-items: center; flex: none; width: 44px; height: 44px; min-height: 0; padding: 0; color: var(--muted); background: none; border: 0; border-radius: var(--radius-control); text-decoration: none; cursor: pointer; }
+@media (hover: hover) { a.ib[href]:hover, summary.ib:hover { background: var(--hover); color: var(--text); } }
+/* R178: both theme links are served; the one that switches away from the page's theme is shown, by the class on the root or, with none, by the system. */
+a.theme.to-light { display: none; }
 @media (prefers-color-scheme: dark) {
   :root:not(.light) a.theme.to-dark { display: none; }
-  :root:not(.light) a.theme.to-light { display: inline-flex; }
+  :root:not(.light) a.theme.to-light { display: grid; }
 }
 :root.dark a.theme.to-dark { display: none; }
-:root.dark a.theme.to-light { display: inline-flex; }
-.theme-sep { display: none; flex: none; width: 1px; height: 24px; margin: 0 calc(-1 * var(--sp-4)); background: var(--line); }
-.status-header a.theme { margin-left: auto; }
-body > footer { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--sp-8) var(--sp-20); width: 100%; max-width: var(--page-max); margin: var(--sp-8) auto 0; padding: 0 var(--gutter) var(--sp-40); color: var(--muted); font-size: var(--text-meta); }
+:root.dark a.theme.to-light { display: grid; }
+/* R366: a menu is a disclosure, so it opens without script; the script closes it on a tap outside and on Escape. */
+details.menu { position: relative; }
+details.menu > summary { list-style: none; }
+details.menu > summary::-webkit-details-marker { display: none; }
+details.menu[open] > summary { background: var(--hover); color: var(--text); }
+.mn { position: absolute; top: calc(100% + var(--sp-6)); right: 0; z-index: 4; display: grid; width: 216px; padding: var(--sp-4); background: var(--float); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.mn a { gap: var(--sp-10); min-height: 44px; padding: 0 var(--sp-10); border-radius: var(--radius-inner); font-size: var(--text-row); text-decoration: none; }
+.mn a svg { flex: none; color: var(--muted); }
+@media (hover: hover) { .mn a:hover { background: var(--hover); } }
+/* R70, R76, R365: the range, 24h to All between the two steps; a step with nowhere to go stays in place, faded. In the header from 1024 px a segmented control; below it one row under the band. */
+nav.range { display: flex; align-items: center; }
+.presets { display: flex; }
+.presets a { justify-content: center; color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
+.presets a[aria-current] { color: var(--text); font-weight: var(--weight-strong); }
+@media (hover: hover) { .presets a:hover { color: var(--text); } }
+a.step[aria-disabled] { cursor: default; }
+a.step[aria-disabled] > svg { color: var(--ctl); }
+nav.in-head { gap: var(--sp-2); }
+nav.in-head .presets { gap: var(--sp-2); padding: var(--sp-2); background: var(--seg); border-radius: var(--radius-control); }
+nav.in-head .presets a { min-height: 36px; padding: 0 var(--sp-12); border-radius: var(--radius-inner); }
+nav.in-head .presets a[aria-current] { background: var(--segon); }
+nav.in-row { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--sp-2) var(--sp-4) var(--sp-6); }
+nav.in-row .presets { flex: 1 1 0; }
+nav.in-row .presets a { position: relative; isolation: isolate; flex: 1 1 0; min-height: 44px; }
+nav.in-row .presets a[aria-current]::before { content: ""; position: absolute; inset: var(--sp-6) var(--sp-4); z-index: -1; background: var(--seg); border-radius: var(--radius-card); }
+/* R64, R151: the tabs under the header from 700 px; Health carries the state's shape when it is not Good. */
+nav[aria-label="Tabs"] { display: flex; gap: var(--sp-24); border-bottom: 1px solid var(--line); }
+nav[aria-label="Tabs"] a { gap: var(--sp-6); min-height: 44px; border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; white-space: nowrap; }
+@media (hover: hover) { nav[aria-label="Tabs"] a:hover { color: var(--text); } }
+nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); color: var(--text); font-weight: var(--weight-strong); }
+/* The look doc, Moving around: below 700 px a bar at the bottom, an icon and a word each; the current one in text with its icon in accent. */
+nav.tabbar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 4; display: flex; min-height: 64px; padding: 0 var(--sp-6); background: var(--card); border-top: 1px solid var(--line); }
+nav.tabbar a { flex: 1 1 0; flex-direction: column; justify-content: flex-start; gap: var(--sp-2); padding-top: var(--sp-8); color: var(--muted); font-size: var(--text-axis); text-decoration: none; }
+nav.tabbar a[aria-current] { color: var(--text); font-weight: var(--weight-strong); }
+nav.tabbar a[aria-current] .ic { color: var(--accent); }
+.tb-icon { position: relative; display: block; }
+.tb-icon .ic { display: block; }
+.tb-icon .state { position: absolute; top: calc(-1 * var(--sp-2)); right: calc(-1 * var(--sp-10)); width: 10px; height: 10px; }
+@media (max-width: 699px) { body:has(> nav.tabbar) { padding-bottom: calc(var(--sp-40) + var(--sp-24)); } }
+/* The short message that confirms a share; the script puts it in and takes it away. */
+/* p.toast: the solid ground outranks the band's gradient (.band:not(rect)). */
+p.toast { position: fixed; right: var(--sp-12); bottom: calc(var(--sp-40) + var(--sp-24) + var(--sp-12)); left: var(--sp-12); z-index: 5; display: flex; align-items: center; min-height: 54px; margin: 0; padding: 0 var(--sp-14); background: var(--float); border: 1px solid var(--line); border-radius: var(--radius-card); }
+/* The foot: when the figures were updated and the next run, then Collection status. */
+body > footer { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-14); width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--sp-20) var(--gutter) var(--sp-32); color: var(--muted); font-size: var(--text-meta); }
 body > footer p { margin: 0; }
-/* R323: on a site page CSV and Share view are plain text links in one wrapping row with Collection status below 700 px; each is 44 px tall by the rule for links, with padding and no box. From 700 px they are buttons in the header. */
-.footer-links { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--sp-4); margin-left: calc(-1 * var(--sp-8)); }
-.footer-links a { padding: 0 var(--sp-8); }
-.footer-links .foot-only { display: none; }
 body > footer a { color: var(--muted); }
+@media (hover: hover) { body > footer a:hover { color: var(--text); } }
+@media (min-width: 700px) {
+  .bar { gap: var(--sp-10); min-height: 68px; }
+  a.brand { font-size: var(--text-title); }
+  a.brand > svg { width: 24px; height: 24px; }
+  .switcher select { min-height: 44px; padding-left: var(--sp-8); font-size: var(--text-title); }
+  .caret { right: var(--sp-10); }
+  .tools { margin-right: 0; }
+  .ib { width: 40px; height: 40px; }
+  .toast { right: var(--sp-24); bottom: var(--sp-24); left: auto; width: 420px; }
+}
+@media (max-width: 699px) {
+  /* The one-page view's back link is the phone's title; the one in the page is for wider windows. */
+  main a.back { display: none; }
+}
 main { width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--sp-20) var(--gutter) var(--sp-24); }
 /* The dates line: one line of the range and, when there is one, the range it is set against. */
 p.dates { margin: var(--sp-2) 0 0; color: var(--muted); font-size: var(--text-meta); }
@@ -297,36 +326,16 @@ main > section ~ p { margin-top: var(--sp-24); }
 main > section ~ p + p { margin-top: var(--sp-4); }
 .title-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--sp-16); }
 
-/* R76: earlier, the range choice and later keep one box on every range; an inert step has the same box. */
-nav[aria-label="Range"] { display: flex; align-items: center; gap: var(--sp-6); }
-a.step { flex: none; justify-content: center; box-sizing: border-box; width: var(--target); height: var(--target); padding: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); text-decoration: none; }
-a.step svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
-@media (hover: hover) { a.step[href]:hover { background: var(--hover); } }
-a.step:not([href]) { cursor: default; }
-a.step:not([href]) svg { stroke: var(--ctl); }
-/* R152: below 700 px one button names the range, with its dates under it; it opens the named ranges as links, with or without script. */
-.range-menu { position: relative; flex: 1 1 0; min-width: 0; }
-.range-menu summary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; list-style: none; }
-.range-menu summary::-webkit-details-marker { display: none; }
-@media (hover: hover) { .range-menu summary:hover { background: var(--hover); } }
-.range-name { display: inline-flex; align-items: center; gap: var(--sp-6); font-weight: var(--weight-strong); }
-.range-name .caret { position: static; }
-.range-dates { color: var(--muted); font-size: var(--text-axis); line-height: 1.25; }
-.range-menu ul { position: absolute; top: 100%; right: 0; left: 0; z-index: 2; margin: var(--sp-4) 0 0; padding: var(--sp-4); list-style: none; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); }
-.range-menu li a { display: flex; padding: 0 var(--sp-12); border-radius: var(--radius-inner); text-decoration: none; }
-@media (hover: hover) { .range-menu li a:hover { background: var(--hover); } }
-.range-menu li a[aria-current] { background: var(--seg); font-weight: var(--weight-strong); }
-.range-control.overview .range-menu { flex: none; }
-.range-control.overview .range-menu ul { left: auto; min-width: 160px; }
+/* The order of pages and the chart type are segmented controls: a seg track, the picked option on segon with the one shadow. */
+.segmented { display: flex; gap: var(--sp-2); padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
+.segmented a { min-height: var(--target-wide); padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
+@media (hover: hover) { .segmented a:hover { background: var(--hover); } }
+.grains a[aria-current], .segmented a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); /* allow: the one 1px shadow of the selected segment */ color: var(--text); font-weight: var(--weight-strong); }
 input, button { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--ctl); border-radius: var(--radius-control); transition: background-color var(--dur-fade) ease-out; }
 select { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--ctl); border-radius: var(--radius-control); }
 input { width: 100%; }
 button { font-weight: var(--weight-strong); cursor: pointer; }
 @media (hover: hover) { button:hover { background: var(--hover); } }
-nav[aria-label="Tabs"] { display: flex; gap: var(--sp-2); }
-nav[aria-label="Tabs"] a { justify-content: center; gap: var(--sp-6); padding: 0 var(--sp-12); border-bottom: 2px solid transparent; border-radius: var(--radius-inner) var(--radius-inner) 0 0; color: var(--muted); text-decoration: none; white-space: nowrap; }
-@media (hover: hover) { nav[aria-label="Tabs"] a:hover { background: var(--hover); } }
-nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); color: var(--text); font-weight: var(--weight-strong); }
 .checks { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap); margin: var(--sp-8) 0 0; padding: 0; list-style: none; }
 .check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: start; align-items: center; gap: var(--sp-4) var(--sp-12); }
 .check h3 { grid-area: 1 / 1; margin: 0; }
@@ -822,27 +831,9 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .hl-trunc.hl-mono { white-space: normal; overflow-wrap: anywhere; }
   /* The phone board lists 6 pages; the two lists keep their 6 rows and their "Show N more" row. */
   .traffic-lists #top-pages > :nth-child(n+8) { display: none; }
-  /* R152, R169: the phone header is the mark and the name; a site page keeps the mark alone, the switcher and the tabs, and the range button sits under it, between the steps. */
-  .where, .slash, .presets { display: none; }
-  /* R178: below 700 px the button is 44 px and comes before the range button. */
-  .overview-header > a.theme { order: 1; margin-left: auto; }
-  .overview-header > .range-control { order: 2; margin-left: 0; }
-  .overview-header .step { display: none; }
-  .site-header { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .site-header > a.theme { grid-area: 1 / 3; }
-  .footer-links .foot-only { display: inline-flex; }
-  .site-header > .brand { min-width: 32px; }
-  .site-header .brand-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .site-header > .switcher { grid-area: 1 / 2; }
-  .site-header > nav[aria-label="Tabs"] { grid-area: 2 / 1 / 3 / 4; justify-self: stretch; }
-  nav[aria-label="Tabs"] a { flex: 1; padding: 0; }
-  .site-header > .range-control { position: absolute; grid-area: auto; justify-self: stretch; top: 100%; right: var(--gutter); left: var(--gutter); margin-top: var(--sp-14); }
-  .site-header + main { padding-top: calc(var(--sp-14) + var(--target) + var(--sp-12)); }
   /* R243: the right side of a head is context and goes; the All link, the busiest stretch and a chart's readout stay. */
   .card-head .aside:not(.chart-readout, .busiest, :has(.all-link)) { display: none; }
   /* A footer with its row of links stacks; the overview keeps its sentence and one link on a line (frame M1). */
-  body > footer:has(.footer-links) { flex-direction: column; gap: var(--sp-6); }
-  body > footer .last { display: none; }
   /* R157: below 700 px the four measures form two rows of two, the change under the figure, and the chart is lower. */
   .measures { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   a.measure { padding: var(--sp-12) var(--sp-16) calc(var(--sp-12) - 3px); /* allow: the 3px bottom border is part of the 12 px */ }
@@ -877,11 +868,6 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 }
 @media (min-width: 700px) {
   :root { --gutter: var(--sp-20); }
-  a.brand > svg { width: 22px; height: 22px; }
-  .presets { display: flex; }
-  .theme-sep { display: block; }
-  .site-header > a.tool { display: inline-flex; }
-  .range-menu { display: none; }
   .totals { display: flex; width: auto; gap: var(--sp-32); }
   .total { padding: 0; background: none; border: 0; border-radius: 0; }
   .t-line { flex-direction: row; align-items: baseline; gap: var(--sp-8); }
@@ -897,14 +883,7 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .mover-row .c-path { display: flex; flex-direction: column; min-width: 0; }
   .mover-row .c-path .trunc, .mover-row .c-site, .mover-row .c-views, .mover-row .c-change { grid-area: auto; }
   .checks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .site-header { padding-top: var(--sp-8); }
-  /* A header without the range control (status, error pages) keeps the overview's height: its row is as tall as the presets group, a 36 px segment in its padding. */
-  .overview-header { box-sizing: content-box; min-height: calc(var(--target-wide) + 2 * var(--sp-4)); padding-top: var(--sp-8); padding-bottom: var(--sp-8); }
   input { width: auto; }
-}
-/* R152: row one of a site header needs about 905 px for the longest seeded name, more with wider system fonts; from 700 to 1023 px the range control moves to row two, at the right, so nothing overlaps and row one stays on one line. */
-@media (min-width: 700px) and (max-width: 1023px) {
-  .site-header > .range-control { grid-area: 2 / 4 / 3 / 9; align-self: end; margin-top: var(--sp-8); }
 }
 @media (min-width: 1000px) {
   .chart-card .legend { min-height: 24px; }
@@ -1067,6 +1046,12 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
   .presets a, .segmented a, .grains a { transition: background-color var(--dur-fade) ease-out; }
   nav[aria-label="Tabs"] a { transition: background-color var(--dur-fade) ease-out; }
 }
+/* R365: each control is in the page once at each width; the copy not in use is display: none, so assistive technology does not find it either. */
+@media (max-width: 699px) { .wide, nav[aria-label="Tabs"] { display: none !important; } }
+@media (min-width: 700px) { .narrow { display: none !important; } }
+@media (max-width: 1023px) { nav.in-head { display: none; } }
+@media (min-width: 700px) { nav.in-row { max-width: 560px; } }
+@media (min-width: 1024px) { nav.in-row { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
 }
@@ -1122,6 +1107,28 @@ const operable = (svg) => {
 };
 
 /* What the script does on a page; it runs again on each page put in place without a reload. */
+/* R366: closing a menu; with focus true the focus goes back to its button. */
+const closeMenu = (menu, focus) => {
+  if (!menu) return;
+  menu.open = false;
+  const summary = menu.querySelector("summary");
+  if (focus && summary) summary.focus();
+};
+
+/* The short message at the bottom that confirms a share; one at a time, gone after a few seconds. */
+let said = null;
+const say = (words) => {
+  if (said) said.remove();
+  const toast = document.createElement("p");
+  toast.className = "toast band";
+  toast.setAttribute("role", "status");
+  document.body.append(toast);
+  said = toast;
+  /* Written after it is in the page, so a screen reader announces it. */
+  setTimeout(() => { toast.textContent = words; }, 50);
+  setTimeout(() => { toast.remove(); if (said === toast) said = null; }, 2600);
+};
+
 const setup = () => {
   for (const svg of document.querySelectorAll("svg[data-plot-left]")) {
     const card = svg.closest(".chart-card");
@@ -1352,45 +1359,41 @@ const setup = () => {
     });
   }
 
-  /* Share view copies the address of the page; when the copy is refused it stays the link it is served as. */
-  for (const share of document.querySelectorAll("a[data-share]")) {
-    const label = share.querySelector("span");
-    share.addEventListener("click", (event) => {
+  /* R366, the look doc, Header: Copy link copies the address of the page, Download CSV is followed as the link it is; each is confirmed by a short message at the bottom and closes the menu. When the copy is refused the link is followed. */
+  for (const copy of document.querySelectorAll("details.menu a.copy")) {
+    copy.addEventListener("click", (event) => {
       const field = document.createElement("input");
       field.className = "visually-hidden";
       field.readOnly = true;
-      field.value = new URL(share.getAttribute("href"), document.baseURI).href;
+      field.value = new URL(copy.getAttribute("href"), document.baseURI).href;
       document.body.append(field);
       field.select();
       const copied = document.execCommand("copy");
       field.remove();
       if (!copied) return;
       event.preventDefault();
-      share.focus();
-      if (!label) return;
-      const was = label.textContent;
-      label.textContent = "Address copied";
-      setTimeout(() => { label.textContent = was; }, 2000);
+      closeMenu(copy.closest("details.menu"), true);
+      say("Link copied");
+    });
+  }
+  for (const csv of document.querySelectorAll("details.menu a.csv")) {
+    csv.addEventListener("click", () => {
+      closeMenu(csv.closest("details.menu"), true);
+      say("Downloading the CSV");
     });
   }
 };
 setup();
 
-/* R240: a dropdown menu (the range menu) closes on a tap outside it, and on Escape. */
-const closeMenus = (event) => {
-  for (const menu of document.querySelectorAll("details.range-menu[open]")) {
-    if (!event.target || !menu.contains(event.target)) menu.open = false;
+/* R366: an open menu closes on a tap outside it, and on Escape, which gives the focus back to its button. */
+document.addEventListener("pointerdown", (event) => {
+  for (const menu of document.querySelectorAll("details.menu[open]")) {
+    if (!event.target || !menu.contains(event.target)) closeMenu(menu, false);
   }
-};
-document.addEventListener("pointerdown", closeMenus);
-document.addEventListener("click", closeMenus);
+});
 document.addEventListener("keydown", (event) => {
   if (event.key !== "Escape") return;
-  for (const menu of document.querySelectorAll("details.range-menu[open]")) {
-    menu.open = false;
-    const summary = menu.querySelector("summary");
-    if (summary) summary.focus();
-  }
+  for (const menu of document.querySelectorAll("details.menu[open]")) closeMenu(menu, true);
 });
 
 document.addEventListener("keydown", (event) => {
@@ -1407,7 +1410,8 @@ document.addEventListener("keydown", (event) => {
   }
   /* WCAG 2.1.4: a digit is a key anyone may say or brush, so it picks a range only from inside the Range control. */
   if (!/^[1-6]$/.test(event.key) || !where?.closest?.('nav[aria-label="Range"]')) return;
-  const named = document.querySelectorAll('nav[aria-label="Range"] .range-menu a');
+  /* The first six are the copy in the header; the row under the band holds the same addresses. */
+  const named = document.querySelectorAll('nav[aria-label="Range"] .presets a');
   const link = named["123456".indexOf(event.key)];
   const href = link && link.getAttribute("href");
   if (!href) return;
@@ -1484,17 +1488,23 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     const was = lastInput === "keyboard" && document.activeElement && document.activeElement.getAttribute("href");
     /* The nav the used link sat in: another link to the same address (a range preset and a tab, say) is not the one used. */
     const wasNav = was ? (document.activeElement.closest("nav") || { getAttribute: () => "" }).getAttribute("aria-label") || "" : "";
+    const wasKind = was ? document.activeElement.className : "";
     document.body.replaceChildren(...page.body.childNodes);
     document.body.removeAttribute("aria-busy");
     setup();
     scrollTo(0, y !== undefined ? y : keep ? place : 0);
     /* Focus stays on the control that was used when the new page has it; otherwise it goes to the top of the page. */
     const target = landed.pathname + landed.search;
-    const sameHref = was ? Array.from(document.querySelectorAll("a[href]")).filter((link) => link.getAttribute("href") === target) : [];
+    /* A copy of a control that is not shown at this width (display: none), or a link in a closed menu, cannot take the focus. */
+    const shown = (link) => !link.closest("details:not([open])") && (link.checkVisibility ? link.checkVisibility() : link.getClientRects().length > 0);
     const navOf = (link) => (link.closest("nav") || { getAttribute: () => "" }).getAttribute("aria-label") || "";
-    const same = sameHref.find((link) => navOf(link) === wasNav) || sameHref[0];
+    const all = was ? Array.from(document.querySelectorAll("a[href]")).filter(shown) : [];
+    const sameHref = all.filter((link) => link.getAttribute("href") === target);
+    /* A step leads to a page whose own step points further on: focus goes to that step, so Enter again steps again. */
+    const sameKind = wasNav && wasKind ? all.find((link) => navOf(link) === wasNav && link.className === wasKind) : undefined;
+    const same = sameHref.find((link) => navOf(link) === wasNav) || sameKind || sameHref[0];
     if (same) same.focus({ preventScroll: true });
-    else if (!keep) {
+    else if (!keep || was) {
       const main = document.querySelector("main");
       if (main) {
         main.tabIndex = -1;

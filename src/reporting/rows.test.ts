@@ -16,7 +16,6 @@ describe("rows and layout", () => {
   test("R40: the status page's footer does not link to the status page; other pages' do", () => {
     const status = renderPage("Collection status", html`<p>x</p>`).toString();
     expect(status).not.toContain('href="/status"');
-    expect(status).toContain("Every day is a UTC day.");
     expect(renderPage("All sites", html`<p>x</p>`).toString()).toContain('href="/status"');
   });
 });

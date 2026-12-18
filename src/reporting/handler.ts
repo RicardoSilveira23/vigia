@@ -1,22 +1,25 @@
 import type { Clock } from "../collection/clock";
 import { hourlyTotals } from "../collection/hourly";
+import { RUN_INTERVAL_MS } from "../collection/scheduler";
 import { floorHour } from "../collection/window";
 import { type ErrorCode, errorLine } from "../errors/catalogue";
 import { CSS, IMMUTABLE, SCRIPT, STATIC_FILES } from "./assets";
 import type { ChartType } from "./chart";
 import { chartCookie, chartTypeOf, isChartType } from "./chart-type";
+import { type Chrome, renderChrome } from "./chrome";
 import { formatCsv } from "./csv";
 import { formatTime, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
-import { ROOT_OPEN, renderPage, type Theme } from "./layout";
+import { ROOT_OPEN, renderPage, type Theme, type Updated } from "./layout";
 import { type PageCache, stringBytes } from "./page-cache";
+import { resolveRange } from "./range";
 import type { ReportingStore } from "./read-store";
 import { isAllowedHost, matchRoute, parseQuery, type Query, type QueryParameter } from "./rules";
 import { SECURITY_HEADERS } from "./security-headers";
 import { renderSiteCsv, renderSitePage } from "./site-page";
 import { buildStatus, renderStatus } from "./status";
 import { isTheme, safeBack, themeCookie, themeOf } from "./theme";
-import { renderOverview, sitePath } from "./traffic";
+import { leadSites, renderOverview, sitePath } from "./traffic";
 
 export interface HandlerDeps {
   readonly sites: readonly string[];
@@ -87,20 +90,18 @@ function htmlPage(
   title: string,
   main: SafeHtml,
   script = false,
-  header?: SafeHtml,
-  updated?: SafeHtml | null,
+  chrome?: Chrome,
+  updated?: Updated | null,
   note?: string,
-  controls?: SafeHtml,
 ): Page {
   return {
     status,
     type: "html",
     body: renderPage(title, main, {
       script,
-      ...(header === undefined ? {} : { header }),
+      ...(chrome === undefined ? {} : { chrome }),
       ...(updated === undefined ? {} : { updated }),
       ...(note === undefined ? {} : { note }),
-      ...(controls === undefined ? {} : { controls }),
     }).toString(),
   };
 }
@@ -110,22 +111,12 @@ function viewPage(
   view: {
     readonly main: SafeHtml;
     readonly script: boolean;
-    readonly header?: SafeHtml;
+    readonly chrome: Chrome;
     readonly note?: string;
-    readonly controls?: SafeHtml;
   },
-  updated?: SafeHtml | null,
+  updated?: Updated | null,
 ): Page {
-  return htmlPage(
-    200,
-    title,
-    view.main,
-    view.script,
-    view.header,
-    updated,
-    view.note,
-    view.controls,
-  );
+  return htmlPage(200, title, view.main, view.script, view.chrome, updated, view.note);
 }
 
 /** A 302 to `location`, a path with a query; the body names nothing from the request. */
@@ -190,10 +181,32 @@ function overview(deps: HandlerDeps, url: URL): Page {
   });
 }
 
-/** The footer says when the data was last updated: the end of the last successful hourly run. */
-function lastUpdated(deps: HandlerDeps): SafeHtml | null {
+/**
+ * The footer says when the data was last updated, the end of the last successful hourly run, and
+ * when the next is due, one run interval later.
+ */
+function lastUpdated(deps: HandlerDeps): Updated | null {
   const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
-  return last === null ? null : timeAs(last, formatTime(last));
+  if (last === null) return null;
+  const next = new Date(Date.parse(last) + RUN_INTERVAL_MS).toISOString();
+  return { last: timeAs(last, formatTime(last)), next: timeAs(next, formatTime(next)) };
+}
+
+/** R363: Collection status has no range; its bottom bar leads by the default one. */
+function statusPage(deps: HandlerDeps): Page {
+  const now = deps.clock.now();
+  const query = parseQuery(new URLSearchParams(), now);
+  if (!query.ok) throw new Error("the default query is always valid");
+  const leads = leadSites(deps.store, deps.sites, resolveRange(query, now, null), now);
+  const model = buildStatus(deps.store, deps.datasets, deps.clock, {
+    sites: deps.sites,
+    watched: deps.watchedScopes ?? [],
+  });
+  return {
+    status: 200,
+    type: "html",
+    body: renderStatus(model, renderChrome({ kind: "status", query, leads })).toString(),
+  };
 }
 
 function sitePage(deps: HandlerDeps, host: string, url: URL, type: ChartType): Page {
@@ -336,16 +349,7 @@ function route(deps: HandlerDeps, request: Request): Page {
     case "site":
       return remembered(deps, url, () => sitePage(deps, found.host, url, type), type);
     case "status":
-      return {
-        status: 200,
-        type: "html",
-        body: renderStatus(
-          buildStatus(deps.store, deps.datasets, deps.clock, {
-            sites: deps.sites,
-            watched: deps.watchedScopes ?? [],
-          }),
-        ).toString(),
-      };
+      return statusPage(deps);
     case "health":
       return health(deps);
     case "theme":

@@ -293,8 +293,8 @@ describe("the snapshot crawl", () => {
     const fx = fixture();
     try {
       const page = await fx.handler()(request("/")).text();
-      expect(page).toContain('<a class="step earlier"');
-      expect(page).toContain('<a class="step later"');
+      expect(page).toContain('<a class="step earlier ib"');
+      expect(page).toContain('<a class="step later ib"');
       const stripped = withoutSteps(page);
       expect(stripped).not.toContain('class="step');
       expect(stripped).toContain('aria-label="Range"');

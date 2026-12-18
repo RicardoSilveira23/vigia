@@ -13,6 +13,8 @@ import {
   CARD_EXCEPTIONS,
   type ChartSample,
   chartFailures,
+  chromeExpected,
+  chromeFailures,
   clickFailures,
   contrastFailures,
   contrastRatio,
@@ -52,7 +54,6 @@ import {
   type StyleCheck,
   type StyleRecord,
   sameColour,
-  siteControlFailures,
   styleFailures,
   styleMismatches,
   type TargetSample,
@@ -786,28 +787,47 @@ describe("what the page shows: motion, focus, readings and the script", () => {
     expect(datesFailures("375 px", { ...ok, scrollWidth: 500 })).toHaveLength(1);
   });
 
-  test("R321 to R325: a control in the wrong place, a copy shown twice, a missing one and one under 44 px are reported", () => {
-    const row = (name: string, height = 44) => ({ name, height });
-    const wide = { inHeader: [row("csv"), row("share"), row("theme")], inFooter: [] };
-    const narrow = { inHeader: [row("theme")], inFooter: [row("csv"), row("share")] };
-    expect(siteControlFailures("1280 px", wide, 44, true)).toEqual([]);
-    expect(siteControlFailures("375 px", narrow, 44, false)).toEqual([]);
-    expect(siteControlFailures("375 px", wide, 44, false)).toHaveLength(2);
-    expect(siteControlFailures("1280 px", narrow, 44, true)).toHaveLength(2);
+  test("R365: a control in the wrong place or shown twice, a range row away from the band, a bar off the bottom and a target under 44 px below 700 px are reported", () => {
+    const at = (width: number) => {
+      const { header, below } = chromeExpected(width);
+      const controls = [
+        ...header.split(",").map((name) => ({ name, where: "header" as const })),
+        ...(below === "none"
+          ? []
+          : below.split(",").map((name) => ({ name, where: "below" as const }))),
+      ];
+      return { width, controls, targets: [{ item: "a", height: 44 }], rowGap: 0, barOffset: 0 };
+    };
+    for (const width of [375, 700, 1023, 1024, 1280])
+      expect(chromeFailures("w", at(width))).toEqual([]);
+    // The frames: the range in the header from 1024 px, the bar at the bottom below 700 px, the tabs from 700 px.
+    expect(chromeExpected(699)).toEqual({ header: "share,switcher,theme", below: "range,tabbar" });
+    expect(chromeExpected(700)).toEqual({
+      header: "brand,share,switcher,tabs,theme",
+      below: "range",
+    });
+    expect(chromeExpected(1023).below).toBe("range");
+    expect(chromeExpected(1024)).toEqual({
+      header: "brand,range,share,switcher,tabs,theme",
+      below: "none",
+    });
+    // The controls of a phone at 1280 px, a copy shown twice, one missing.
+    expect(chromeFailures("w", { ...at(375), width: 1280 })).toHaveLength(2);
+    const wide = at(1280);
     expect(
-      siteControlFailures("1280 px", { ...wide, inFooter: [row("csv")] }, 44, true),
+      chromeFailures("w", {
+        ...wide,
+        controls: [...wide.controls, { name: "theme", where: "header" }],
+      }),
     ).toHaveLength(1);
-    expect(
-      siteControlFailures("1280 px", { ...wide, inHeader: [row("csv"), row("theme")] }, 44, true),
-    ).toHaveLength(1);
-    expect(
-      siteControlFailures(
-        "1280 px",
-        { ...wide, inHeader: [row("csv", 36), row("share"), row("theme")] },
-        44,
-        true,
-      ),
-    ).toHaveLength(1);
+    expect(chromeFailures("w", { ...wide, controls: wide.controls.slice(1) })).toHaveLength(1);
+    // A gap above the row, a bar off the bottom, a short target below 700 px and not from it.
+    expect(chromeFailures("w", { ...at(375), rowGap: 12 })).toHaveLength(1);
+    expect(chromeFailures("w", { ...at(375), barOffset: -20 })).toHaveLength(1);
+    expect(chromeFailures("w", { ...at(375), targets: [{ item: "a", height: 40 }] })).toHaveLength(
+      1,
+    );
+    expect(chromeFailures("w", { ...at(700), targets: [{ item: "a", height: 40 }] })).toEqual([]);
   });
 });
 

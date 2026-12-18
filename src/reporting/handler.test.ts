@@ -5,7 +5,6 @@ import { DATASETS } from "../collection";
 import { HOUR_MS } from "../collection/window";
 import { assetPath } from "./assets";
 import { escapeHtml } from "./escape";
-import { UTC_NOTE } from "./layout";
 import { GAP_SOURCES, type ReportingStore } from "./read-store";
 import { formatSize } from "./status";
 import { statusWord } from "./terms";
@@ -94,7 +93,7 @@ describe("status page", () => {
       `Last copy from Cloudflare at ${stamp("2024-01-15T12:00Z", "12:00 UTC")}, the next at ${stamp("2024-01-15T13:00Z", "13:00 UTC")}.`,
     );
     expect(body).toMatch(
-      /<header class="overview-header status-header">\s*<a [^>]*href="\/"[^>]*>.*Vigia.*?<\/a>\s*<span class="where">Collection status<\/span>/s,
+      /<header class="band top">\s*<div class="bar">\s*<a class="brand wide" href="\/">.*?Vigia<\/span><\/a>\s*<span class="slash wide" aria-hidden="true">\/<\/span>\s*<span class="where wide">Collection status<\/span>/s,
     );
   });
 
@@ -393,13 +392,12 @@ describe("status page", () => {
 
   test("R235: the status page keeps the board's column and header: no 880 px rules", async () => {
     const body = await status();
-    expect(body).toContain('<header class="overview-header status-header">');
-    expect(body).toMatch(
-      /<span class="where">Collection status<\/span>\s*<a class="btn theme to-dark"/,
-    );
-    expect(body).toContain('<a class="btn theme to-light"');
+    expect(body).toContain('<header class="band top">');
+    expect(body).toContain('<span class="where wide">Collection status</span>');
+    expect(body).toContain('<a class="ib theme to-dark"');
+    expect(body).toContain('<a class="ib theme to-light"');
     expect(body).not.toContain("switcher");
-    expect(body).not.toContain("range-control");
+    expect(body).not.toContain('aria-label="Range"');
   });
 
   test("R129: no notice when nothing is unavailable", async () => {
@@ -778,15 +776,15 @@ describe("parameters", () => {
         const { response, body } = await get(`${path}?range=${range}`);
         expect(response.status).toBe(200);
         // R96: a range with a preceding range names it; the range all has none. The range took
-        // effect when its link in the range menu is the current one.
+        // effect when its link in the range control is the current one.
         if (range !== "all") expect(body).toContain(" · against ");
         else expect(body).not.toContain(" · against ");
         const label = {
-          "24h": "24 hours",
-          "7d": "7 days",
-          "30d": "30 days",
-          "90d": "90 days",
-          "12m": "12 months",
+          "24h": "24h",
+          "7d": "7d",
+          "30d": "30d",
+          "90d": "90d",
+          "12m": "12m",
           all: "All",
         }[range];
         expect(body).toContain(`aria-current="true">${label}</a>`);
@@ -806,11 +804,11 @@ describe("parameters", () => {
 });
 
 describe("pages", () => {
-  test("R40: every page says its days are UTC", async () => {
+  test("R40: the footer holds no UTC sentence; frame H1 drops it", async () => {
     for (const path of ["/", "/site/example.com", "/status", "/site/example.com?range=7d"]) {
       const { body } = await get(path);
-      expect(body).toContain(UTC_NOTE);
-      expect(UTC_NOTE).toContain("UTC");
+      const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
+      expect(footer).not.toContain("UTC");
     }
   });
 
@@ -822,11 +820,12 @@ describe("pages", () => {
       "/site/example.com?tab=pages",
       "/site/example.com?tab=health",
     ]) {
+      // The run ended at the fake clock's 12:00; the next is one hour later.
       expect((await get(path)).body).toMatch(
-        /<span class="updated"> Updated hourly<span class="last">, last at <time/,
+        /<span class="updated">Updated <time datetime="[^"]*">12:00 UTC<\/time>, next at <time datetime="[^"]*">13:00 UTC<\/time>\.<\/span>/,
       );
     }
-    expect((await get("/status")).body).not.toContain("Updated hourly");
+    expect((await get("/status")).body).not.toContain('class="updated"');
   });
 
   test("R44: no response refers to another host", async () => {

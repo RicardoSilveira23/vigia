@@ -1,7 +1,7 @@
 // The colour tokens of the look doc (Layout, the token table), the one place a colour value is
 // written in the reporting code. The style sheet and the icon files are built from this table.
 //
-// Beside the table: `ctl`, `segon`, `hover` and `warnline` take the values of the Horizon frames;
+// Beside the table: `ctl`, `segon`, `hover`, `warnline` and `float` take the values of the Horizon frames;
 // `bar`, `barread` and `previous` outside the band keep their values until the charts move into it.
 
 export const TOKEN_NAMES = [
@@ -26,6 +26,7 @@ export const TOKEN_NAMES = [
   "warnline",
   "bar",
   "barread",
+  "float",
 ] as const;
 
 export type TokenName = (typeof TOKEN_NAMES)[number];
@@ -52,6 +53,7 @@ export const LIGHT: Record<TokenName, string> = {
   warnline: "#eec49f",
   bar: "#cc7d22",
   barread: "#854e0b",
+  float: "#1b222c",
 };
 
 export const DARK: Record<TokenName, string> = {
@@ -76,6 +78,7 @@ export const DARK: Record<TokenName, string> = {
   warnline: "#5c3a20",
   bar: "#a8781f",
   barread: "#f2b33d",
+  float: "#1b222c",
 };
 
 /**

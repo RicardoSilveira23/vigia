@@ -18,11 +18,12 @@ import {
   bandFailures,
   CARD_EXCEPTIONS,
   type ChartSample,
+  type ChromeSample,
   type ClaimCount,
   type ClickCase,
   CONTRAST_EXCEPTIONS,
-  type ControlsSample,
   chartFailures,
+  chromeFailures,
   clickFailures,
   contrastFailures,
   type DatesSample,
@@ -64,7 +65,6 @@ import {
   type StyleCheck,
   type StyleRecord,
   sameColour,
-  siteControlFailures,
   styleFailures,
   styleMismatches,
   TARGET_EXCEPTIONS,
@@ -273,6 +273,20 @@ const NARROW = { width: 375, height: 812 };
 const SMALL = { width: 320, height: 640 };
 
 /** The window of a size: the phone with touch (the run's own), or a desktop with a mouse. */
+/** The widths of the chrome's checks: each side of 700 and 1024 px, a phone and a desktop (R365, R366). */
+const CHROME_WIDTHS = [375, 700, 1023, 1024, 1280] as const;
+
+/** A window `width` px wide that takes touch; below 700 px it is a phone. */
+async function useWidth(page: Page, width: number): Promise<void> {
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height: 900,
+    deviceScaleFactor: width < 700 ? 3 : 1,
+    mobile: width < 700,
+  });
+  await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+}
+
 async function useWindow(
   page: Page,
   kind: "phone" | "narrow" | "small" | "desktop",
@@ -684,7 +698,7 @@ const scenarios: Scenario[] = [
     async run(page, base) {
       // A link whose address is still a link on the page it lands on (the tabs carry the range and
       // its end), so a script that moves focus to "the same link" would find it.
-      const link = 'nav[aria-label="Range"] a.step.earlier';
+      const link = "nav.in-row a.step.earlier";
       await page.navigate(`${base}site/${SITE}`);
       await page.waitFor(
         `document.querySelector(${JSON.stringify(link)})`,
@@ -715,32 +729,79 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    id: "R240",
-    what: "the range menu closes on a tap outside it",
+    id: "R366",
+    what: "the share menu opens on a tap, closes on a tap outside it and on Escape, which gives the focus back to its button, at 375, 700, 1023, 1024 and 1280 px",
     async run(page, base) {
-      await page.navigate(base);
-      await page.waitFor(`document.querySelector("details.range-menu")`, "the range menu");
-      await page.tapOn("details.range-menu > summary");
-      await page.waitFor(`document.querySelector("details.range-menu").open`, "the menu to open");
-      await page.tapOn("h1");
-      await pause(150);
-      const open = await page.evaluate<boolean>(
-        `document.querySelector("details.range-menu").open`,
-      );
-      if (open) return "the menu is still open after a tap on the heading";
-      await page.tapOn("details.range-menu > summary");
-      await page.waitFor(
-        `document.querySelector("details.range-menu").open`,
-        "the menu to open again",
-      );
-      await page.press("Escape", 27);
-      await pause(100);
-      const after = await page.evaluate<{ open: boolean; onSummary: boolean }>(`({
-        open: document.querySelector("details.range-menu").open,
-        onSummary: document.activeElement === document.querySelector("details.range-menu > summary"),
-      })`);
-      if (after.open) return "the menu is still open after Escape";
-      return after.onSummary ? null : "focus does not return to the summary after Escape";
+      const found: string[] = [];
+      const summary = "details.share-menu > summary";
+      const open = `document.querySelector("details.share-menu").open`;
+      try {
+        for (const width of CHROME_WIDTHS) {
+          await useWidth(page, width);
+          await page.navigate(`${base}site/${SITE}`);
+          await page.waitFor(`document.querySelector(${JSON.stringify(summary)})`, "the menu");
+          await page.tapOn(summary);
+          await page.waitFor(open, "the menu to open");
+          await page.tapOn("main p.dates");
+          await pause(150);
+          if (await page.evaluate<boolean>(open))
+            found.push(`${width} px: the menu is still open after a tap outside it`);
+          await page.tapOn(summary);
+          await page.waitFor(open, "the menu to open again");
+          await page.press("Escape", 27);
+          await pause(100);
+          const after = await page.evaluate<{ open: boolean; onSummary: boolean }>(`({
+            open: ${open},
+            onSummary: document.activeElement === document.querySelector(${JSON.stringify(summary)}),
+          })`);
+          if (after.open) found.push(`${width} px: the menu is still open after Escape`);
+          else if (!after.onSummary)
+            found.push(`${width} px: the focus does not return to the menu's button after Escape`);
+        }
+        return failureText(found);
+      } finally {
+        await useWindow(page, "phone");
+      }
+    },
+  },
+  {
+    id: "R365",
+    what: "on a site page each control is shown once, where the frame has it: the range in the header from 1024 px and in a row under the band below, the tabs from 700 px, the bottom bar below 700 px on the window's bottom edge, every target at least 44 px below 700 px; at 375, 700, 1023, 1024 and 1280 px",
+    async run(page, base) {
+      const found: string[] = [];
+      try {
+        for (const width of CHROME_WIDTHS) {
+          await useWidth(page, width);
+          for (const address of [`${base}site/${SITE}`, `${base}site/${SITE}?tab=health`]) {
+            await page.navigate(address);
+            const sample = await page.evaluate<ChromeSample>(`(() => {
+              const shown = (el) => el.checkVisibility() && el.getBoundingClientRect().height > 0;
+              const kinds = [["brand", "a.brand"], ["switcher", "form.switcher"], ["range", 'nav[aria-label="Range"]'], ["tabs", 'nav[aria-label="Tabs"]'], ["share", "details.share-menu"], ["theme", "a.theme"], ["tabbar", "nav.tabbar"]];
+              const controls = [];
+              for (const [name, sel] of kinds)
+                for (const el of document.querySelectorAll(sel))
+                  if (shown(el)) controls.push({ name, where: el.closest("header") ? "header" : "below" });
+              const targets = [...document.querySelectorAll("header a[href], header summary, header select, nav.in-row a[href], nav.tabbar a")]
+                .filter(shown)
+                .map((el) => ({ item: el.tagName.toLowerCase() + " '" + el.textContent.trim().slice(0, 16) + "'", height: Math.round(el.getBoundingClientRect().height) }));
+              const head = document.querySelector("body > header").getBoundingClientRect();
+              const row = document.querySelector("nav.in-row");
+              const bar = document.querySelector("nav.tabbar");
+              return {
+                width: innerWidth,
+                controls,
+                targets,
+                rowGap: row && shown(row) ? Math.round(row.getBoundingClientRect().top - head.bottom) : null,
+                barOffset: bar && shown(bar) ? Math.round(bar.getBoundingClientRect().bottom - innerHeight) : null,
+              };
+            })()`);
+            found.push(...chromeFailures(`${width} px ${address.slice(base.length)}`, sample));
+          }
+        }
+        return failureText(found);
+      } finally {
+        await useWindow(page, "phone");
+      }
     },
   },
   {
@@ -762,36 +823,6 @@ const scenarios: Scenario[] = [
           };
         })()`);
         return failureText(datesFailures("375 px", sample));
-      } finally {
-        await useWindow(page, "phone");
-      }
-    },
-  },
-  {
-    id: "R321",
-    what: "on a site page and on its one-page view each of the theme button, CSV and Share view is shown once, at least 36 px tall at 1280 px (R147, as the frame draws it) and 44 px at 375 px: in the header at 1280 px; the theme button in the header and CSV and Share view in the footer at 375 px (R321 to R325; the overview is not part of it)",
-    async run(page, base) {
-      const found: string[] = [];
-      try {
-        for (const [window, wide, size] of [
-          ["desktop", true, "1280 px"],
-          ["narrow", false, "375 px"],
-        ] as const) {
-          await useWindow(page, window);
-          for (const [what, address] of [
-            [size, `${base}site/${SITE}`],
-            [`${size}, one page`, `${base}site/${SITE}?page=%2F`],
-          ] as const) {
-            await page.navigate(address);
-            const sample = await page.evaluate<ControlsSample>(`(() => {
-              const kind = (el) => (el.matches("a.theme") ? "theme" : el.matches("a.csv") ? "csv" : el.matches("a.share") ? "share" : null);
-              const pick = (root) => [...root.querySelectorAll("a")].filter((el) => kind(el) !== null && getComputedStyle(el).display !== "none").map((el) => ({ name: kind(el), height: Math.round(el.getBoundingClientRect().height) }));
-              return { inHeader: pick(document.querySelector("body > header")), inFooter: pick(document.querySelector("body > footer")) };
-            })()`);
-            found.push(...siteControlFailures(what, sample, wide ? 36 : 44, wide));
-          }
-        }
-        return failureText(found);
       } finally {
         await useWindow(page, "phone");
       }
@@ -1249,7 +1280,7 @@ const scenarios: Scenario[] = [
         // The clicks above may have started a swap; a fresh load clears it.
         await page.navigate(`${base}site/${SITE}`);
         await page.evaluate(`window.__kept = 1`);
-        await page.tapOn('nav[aria-label="Tabs"] a[href*="tab=pages"]');
+        await page.tapOn('nav.tabbar a[href*="tab=pages"]');
         await page.waitFor(
           `location.search.includes("tab=pages") && document.documentElement.classList.contains("swapped")`,
           "the page to be swapped in",
@@ -1285,7 +1316,7 @@ const scenarios: Scenario[] = [
       if (first === null) return "Tab moved focus nowhere";
       const start = first.visible ? ringFault(first.ring, accent) : "no :focus-visible";
       if (start !== null) return `${first.item} after Tab: ${start}`;
-      const link = 'nav[aria-label="Range"] a.step.earlier';
+      const link = "nav.in-row a.step.earlier";
       await page.waitFor(`document.querySelector(${JSON.stringify(link)})`, "the earlier link");
       await page.evaluate(`document.querySelector(${JSON.stringify(link)}).focus()`);
       await page.press("Enter", 13, "\r");
@@ -1299,7 +1330,7 @@ const scenarios: Scenario[] = [
       const lost = kept.visible ? ringFault(kept.ring, accent) : "no :focus-visible";
       if (lost !== null) return `${kept.item} after Enter: ${lost}`;
       // A tab whose address a range preset shares: focus stays on the tab that was used, not the preset.
-      const tab = 'nav[aria-label="Tabs"] a[href*="tab=health"]';
+      const tab = 'nav.tabbar a[href*="tab=health"]';
       await page.navigate(`${base}site/${SITE}`);
       await page.waitFor(`document.querySelector(${JSON.stringify(tab)})`, "the Health tab link");
       await page.evaluate(`document.querySelector(${JSON.stringify(tab)}).focus()`);
@@ -1309,7 +1340,7 @@ const scenarios: Scenario[] = [
       const onTab = await page.evaluate<string>(
         `(document.activeElement.closest("nav") ? document.activeElement.closest("nav").getAttribute("aria-label") : "") + " " + document.activeElement.textContent.trim()`,
       );
-      if (!onTab.startsWith("Tabs Health"))
+      if (!onTab.startsWith("Sections Health"))
         return `after Enter on the Health tab focus is on "${onTab}"`;
       // WCAG 4.1.2: a chart the arrow keys read is a chart group that names its keys, not a still image.
       await page.navigate(`${base}site/${SITE}`);
@@ -1335,7 +1366,7 @@ const scenarios: Scenario[] = [
         `location.pathname !== ${JSON.stringify(before)}`,
         "Enter on the switcher to go",
       );
-      await page.tapOn('nav[aria-label="Tabs"] a[href*="tab=pages"]');
+      await page.tapOn('nav.tabbar a[href*="tab=pages"]');
       await page.waitFor(`location.search.includes("tab=pages")`, "the tab to change");
       await pause(300);
       const main = await focused(page);
@@ -2173,16 +2204,24 @@ const scenarios: Scenario[] = [
         const text = await page.evaluate<string>(TOKEN("text"));
         if (!sameColour(seen.figure, text))
           return `its figure is ${seen.figure}, not the text colour`;
-        // A period step with a link lights up in the hover colour too.
-        const step = await page.box("a.step[href]");
+        // A period step with a link lights up in the hover colour too: the band's own in the header.
+        const step = await page.box("nav.in-head a.step[href]");
         await page.hover(step.x + step.width / 2, step.y + step.height / 2);
         await pause(50);
         const stepGround = await page.evaluate<string>(
-          `getComputedStyle(document.querySelector("a.step[href]")).backgroundColor`,
+          `getComputedStyle(document.querySelector("nav.in-head a.step[href]")).backgroundColor`,
         );
-        return sameColour(stepGround, hover)
+        const bandHover = await page.evaluate<string>(`(() => {
+          const p = document.createElement("i");
+          p.style.color = "var(--hover)";
+          document.querySelector("nav.in-head").append(p);
+          const c = getComputedStyle(p).color;
+          p.remove();
+          return c;
+        })()`);
+        return sameColour(stepGround, bandHover)
           ? null
-          : `a period step under the mouse is ${stepGround}, not ${hover}`;
+          : `a period step under the mouse is ${stepGround}, not ${bandHover}`;
       } finally {
         await useWindow(page, "phone");
       }
@@ -2190,7 +2229,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R332",
-    what: 'the one-page back link, "← Back", returns to the page before it was opened from (a row of Rising, the Traffic tab\'s top pages, the Pages list) with the range kept, also after the theme was switched and the range changed on the view, goes to the Pages list when the view is opened directly, and is 44 px tall at 375 px (R327, R329)',
+    what: 'each one-page back link (the header one reading the site at 375 px, "← Back" in the page from 700 px) returns to the page before it was opened from (a row of Rising, the Traffic tab\'s top pages, the Pages list) with the range kept, also after the theme was switched and the range changed on the view, goes to the Pages list when the view is opened directly, and is 44 px tall at 375 px (R327, R329)',
     async run(page, base) {
       await useWindow(page, "narrow", true);
       try {
@@ -2208,20 +2247,32 @@ const scenarios: Scenario[] = [
           ["the Pages list", `${base}site/${SITE}?range=90d&tab=pages`, "a.page-row"],
         ];
         const failures: string[] = [];
-        for (const [from, start, row] of flows) {
-          await page.navigate(start);
-          const was = await here();
-          await page.tapOn(row);
-          await page.waitFor(`location.search.includes("page=")`, `the one-page view from ${from}`);
-          const label = await page.evaluate<string[]>(
-            `[...document.querySelectorAll("a.back")].map((a) => a.textContent.trim())`,
-          );
-          if (label.join("|") !== "← Back")
-            failures.push(`from ${from}: back links read ${label.join("|")}`);
-          await page.tapOn("a.back");
-          const lost = await settle(was);
-          if (lost !== null) failures.push(`from ${from}: ${lost}`);
+        // Below 700 px the header holds the back link and reads the site (H4); from 700 px it sits in the page.
+        const links: ["narrow" | "desktop", string, string][] = [
+          ["narrow", "header a.back", SITE],
+          ["desktop", "main a.back", "← Back"],
+        ];
+        for (const [kind, link, words] of links) {
+          await useWindow(page, kind, true);
+          for (const [from, start, row] of flows) {
+            await page.navigate(start);
+            const was = await here();
+            await page.tapOn(row);
+            await page.waitFor(
+              `location.search.includes("page=")`,
+              `the one-page view from ${from}`,
+            );
+            const shown = await page.evaluate<string[]>(
+              `[...document.querySelectorAll("a.back")].filter((a) => a.checkVisibility()).map((a) => a.textContent.trim())`,
+            );
+            if (shown.join("|") !== words)
+              failures.push(`${link}, from ${from}: the shown back links read ${shown.join("|")}`);
+            await page.tapOn(link);
+            const lost = await settle(was);
+            if (lost !== null) failures.push(`${link}, from ${from}: ${lost}`);
+          }
         }
+        await useWindow(page, "narrow", true);
         // A theme switch and a range change on the one-page view each add entries of that same view; Back skips them.
         await page.navigate(`${base}site/${SITE}?range=90d&tab=pages`);
         const opened = await here();
@@ -2238,28 +2289,23 @@ const scenarios: Scenario[] = [
           `location.pathname.startsWith("/site/") && location.search.includes("page=") && document.readyState === "complete"`,
           "the one-page view after the theme switch",
         );
-        await page.tapOn("details.range-menu > summary");
-        await page.waitFor(
-          `document.querySelector("details.range-menu").open`,
-          "the range menu to open",
-        );
-        await page.tapOn('details.range-menu a[href*="range=7d"]');
+        await page.tapOn('nav.in-row a[href*="range=7d"]');
         await page.waitFor(`location.search.includes("range=7d")`, "the one-page view at 7 days");
-        await page.tapOn("a.back");
+        await page.tapOn("header a.back");
         const skipped = await settle(opened);
         if (skipped !== null) failures.push(`after a theme switch and a range change: ${skipped}`);
         // Opened directly, with another origin before it in the tab: the link is followed.
         await page.navigate(`${base}site/${SITE}?range=90d&tab=pages`);
         await page.navigate("about:blank");
         await page.navigate(`${base}site/${SITE}?range=90d&page=%2F`);
-        await page.tapOn("a.back");
+        await page.tapOn("header a.back");
         await page.waitFor(`location.search.includes("tab=pages")`, "the Pages list");
         const direct = await here();
         if (direct !== `/site/${SITE}?range=90d&tab=pages`)
           failures.push(`opened directly: landed on ${direct}`);
         // The hit area.
         await page.navigate(`${base}site/${SITE}?range=90d&page=%2F`);
-        const box = await page.box("a.back");
+        const box = await page.box("header a.back");
         if (box.height < 44) failures.push(`the back link is ${box.height} px tall at 375 px`);
         return failureText(failures);
       } finally {

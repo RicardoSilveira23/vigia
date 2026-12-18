@@ -68,8 +68,11 @@ describe("error pages carry their code", () => {
 
   test("R234: an error page's header is the board's, not the narrower status column's", async () => {
     const body = await fx.handler()(request("/nothing-here")).text();
-    expect(body).toContain('<header class="overview-header">');
-    expect(body).not.toContain("status-header");
+    expect(body).toContain('<header class="band top">');
+    expect(body).not.toContain("Collection status</span>");
+    // An error page has no figures to move between: no range and no bottom bar.
+    expect(body).not.toContain('aria-label="Range"');
+    expect(body).not.toContain('aria-label="Sections"');
   });
 });
 
