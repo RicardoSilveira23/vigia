@@ -4,7 +4,6 @@ import { assetPath } from "./assets";
 import { renderChange } from "./change-mark";
 import { formatWeekday } from "./dates";
 import { escapeHtml } from "./escape";
-import { UTC_NOTE } from "./layout";
 import {
   expectedBucket,
   expectedTotal,
@@ -551,13 +550,6 @@ describe("gaps, UTC and estimates", () => {
     const { body } = await get("/site/example.com?range=24h");
     expect(body).toContain('<th scope="row">2024-01-14 20:00</th><td>no data</td>');
     expect(count(body, /<rect class="gap"/g)).toBe(1);
-  });
-
-  test("R40: every page of the traffic views says its days are UTC", async () => {
-    seedTraffic(fx.store, base());
-    for (const path of ["/", "/?range=24h", "/?range=all", "/site/example.com?range=12m"]) {
-      expect((await get(path)).body).toContain(UTC_NOTE);
-    }
   });
 
   test("R41: a sampled day is marked as an estimate where it is shown, and only there", async () => {

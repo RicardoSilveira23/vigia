@@ -17,9 +17,6 @@ const FONT_LINKS = html`${FONT_PATHS.map(
 /** The title of the status page, which does not link to itself from its footer. */
 const STATUS_TITLE = "Collection status";
 
-/** R40: stated on every page. */
-export const UTC_NOTE = "Every day is a UTC day.";
-
 /** When the figures were last updated and when the next hourly run is due, as `time` elements. */
 export interface Updated {
   readonly last: SafeHtml;
@@ -40,7 +37,7 @@ export function renderPage(
     readonly chrome?: Chrome;
     /** The last successful hourly run and the next one; the footer says when the data was updated. */
     readonly updated?: Updated | null;
-    /** A note a page adds to the one footer, before the UTC sentence. */
+    /** A note a page adds to the one footer, before the update line. */
     readonly note?: string;
   } = {},
 ): SafeHtml {
@@ -78,8 +75,12 @@ ${
     ? null
     : html`<p>${options.note}</p>
 `
-}<p>${updated === null ? null : html`<span class="updated">Updated ${updated.last}, next at ${updated.next}. </span>`}${UTC_NOTE}</p>
-${
+}${
+  updated === null
+    ? null
+    : html`<p><span class="updated">Updated ${updated.last}, next at ${updated.next}.</span></p>
+`
+}${
   title === STATUS_TITLE
     ? null
     : html`<a href="/status">Collection status</a>

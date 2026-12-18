@@ -418,7 +418,7 @@ describe("the Pages list", () => {
     expect(refused.body).not.toContain("secret");
   });
 
-  test("R165: the one page footer says what the figures are, before the UTC sentence and the one status link, on the Pages tab only", async () => {
+  test("R165: the one page footer says what the figures are, before the one status link, on the Pages tab only", async () => {
     seedPages([{ path: "/a", now: 5, before: 5 }]);
     const body = await pages();
     const footer = /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
@@ -427,7 +427,7 @@ describe("the Pages list", () => {
       "<p>Page views of HTML pages answered successfully. A page outside a day&#39;s top 200 is not listed for that day.</p>",
     );
     expect(footer.indexOf("answered successfully")).toBeLessThan(
-      footer.indexOf("Every day is a UTC day."),
+      footer.indexOf("Collection status"),
     );
     expect(footer.match(/Collection status/g)).toHaveLength(1);
     expect(body).not.toContain("page-foot");

@@ -5,7 +5,6 @@ import { DATASETS } from "../collection";
 import { HOUR_MS } from "../collection/window";
 import { assetPath } from "./assets";
 import { escapeHtml } from "./escape";
-import { UTC_NOTE } from "./layout";
 import { GAP_SOURCES, type ReportingStore } from "./read-store";
 import { formatSize } from "./status";
 import { statusWord } from "./terms";
@@ -805,11 +804,11 @@ describe("parameters", () => {
 });
 
 describe("pages", () => {
-  test("R40: every page says its days are UTC", async () => {
+  test("R40: the footer holds no UTC sentence; frame H1 drops it", async () => {
     for (const path of ["/", "/site/example.com", "/status", "/site/example.com?range=7d"]) {
       const { body } = await get(path);
-      expect(body).toContain(UTC_NOTE);
-      expect(UTC_NOTE).toContain("UTC");
+      const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
+      expect(footer).not.toContain("UTC");
     }
   });
 
@@ -823,7 +822,7 @@ describe("pages", () => {
     ]) {
       // The run ended at the fake clock's 12:00; the next is one hour later.
       expect((await get(path)).body).toMatch(
-        /<span class="updated">Updated <time datetime="[^"]*">12:00 UTC<\/time>, next at <time datetime="[^"]*">13:00 UTC<\/time>\. <\/span>/,
+        /<span class="updated">Updated <time datetime="[^"]*">12:00 UTC<\/time>, next at <time datetime="[^"]*">13:00 UTC<\/time>\.<\/span>/,
       );
     }
     expect((await get("/status")).body).not.toContain('class="updated"');

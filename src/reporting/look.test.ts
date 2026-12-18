@@ -12,7 +12,6 @@ import {
   STATIC_FILES,
 } from "./assets";
 import { renderLegend } from "./chart";
-import { UTC_NOTE } from "./layout";
 import { SECURITY_HEADERS } from "./security-headers";
 import { seedStatuses, seedTraffic, seedWatched } from "./seed";
 import { renderStateMark } from "./state-mark";
@@ -91,7 +90,7 @@ describe("the look", () => {
       const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
       if (path === "/status") expect(footer).not.toContain('href="/status"');
       else expect(footer).toContain('<a href="/status">Collection status</a>');
-      expect(footer).toContain(UTC_NOTE);
+      expect(footer).not.toContain("UTC");
       expect(body).not.toMatch(/ style=|<style/);
     }
   });
