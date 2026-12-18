@@ -82,12 +82,12 @@ describe("range with an end day", () => {
 });
 
 describe("earlier and later", () => {
-  test("R70: earlier and later move the range by its own length and keep its kind", () => {
-    expect(step("", "earlier")).toBe("range=30d&end=2023-12-16");
+  test("R337: earlier and later move the range by its own length from yesterday and keep its kind", () => {
+    expect(step("", "earlier")).toBe("range=30d&end=2023-12-15");
     expect(step("range=24h", "earlier")).toBe("range=24h&end=2024-01-14");
-    expect(step("range=7d", "earlier")).toBe("range=7d&end=2024-01-08");
+    expect(step("range=7d", "earlier")).toBe("range=7d&end=2024-01-07");
     expect(step("range=12m", "earlier", new Date("2020-01-01T00:00:00Z"))).toBe(
-      "range=12m&end=2023-01-15",
+      "range=12m&end=2022-12-31",
     );
     expect(step("range=30d&end=2023-12-16", "earlier")).toBe("range=30d&end=2023-11-16");
     expect(step("range=30d&end=2023-11-16", "later")).toBe("range=30d&end=2023-12-16");
@@ -117,7 +117,7 @@ describe("earlier and later", () => {
     }
   });
 
-  test("R71: later is inert at the current day, earlier before the oldest data, both for all", async () => {
+  test("R337: later is inert at the plain range, earlier before the oldest data, both for all", async () => {
     // Later: a range ending now, and a custom range ending on or after the current day.
     expect(step("", "later")).toBeNull();
     expect(step("range=7d", "later")).toBeNull();
@@ -149,7 +149,7 @@ describe("earlier and later", () => {
     // On the page the inert link is the same element without an address.
     const now = (await get("/")).body;
     expect(now).toContain(inert("later"));
-    expect(now).toContain('<a class="step earlier" href="/?range=30d&amp;end=2023-12-16"><svg');
+    expect(now).toContain('<a class="step earlier" href="/?range=30d&amp;end=2023-12-15"><svg');
     const all = (await get("/site/example.com?range=all")).body;
     expect(all).toContain(inert("earlier"));
     expect(all).toContain(inert("later"));

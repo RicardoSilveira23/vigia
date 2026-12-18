@@ -11,6 +11,7 @@ function range(days: number): ResolvedRange {
     end,
     resolution: resolutionForDays(days),
     previous: null,
+    unfinished: null,
   };
 }
 

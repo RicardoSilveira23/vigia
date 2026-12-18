@@ -47,14 +47,14 @@ const plusDays = (iso: string, days: number) =>
   new Date(day(iso).getTime() + days * DAY_MS).toISOString().slice(0, 10);
 
 describe("range with an end day, mutants", () => {
-  test("R31: an end day sets no bound on the range all", () => {
+  test("R334: an end day sets no bound on the range all", () => {
     const resolved = resolveRange(
       query({ range: "all", end: "2024-01-10" }),
       NOW,
       day("2023-06-01"),
     );
     expect(resolved.start.toISOString()).toBe("2023-06-01T00:00:00.000Z");
-    expect(resolved.end.toISOString()).toBe("2024-01-16T00:00:00.000Z");
+    expect(resolved.end.toISOString()).toBe("2024-01-01T00:00:00.000Z");
     expect(resolved.previous).toBeNull();
   });
 

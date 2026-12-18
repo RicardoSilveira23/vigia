@@ -1,4 +1,4 @@
-// Plain functions: no I/O. Turns the chosen range (R31) into UTC bounds and a point resolution.
+// Plain functions: no I/O. Turns the chosen range (R31, R333 to R337) into UTC bounds and a point resolution.
 import { DAY_MS, floorDay, floorHour, HOUR_MS } from "../collection/window";
 import { isCalendarDate, type Query, type RangeName } from "./rules";
 
@@ -12,8 +12,13 @@ export interface Span {
 
 export interface ResolvedRange extends Span {
   readonly resolution: Resolution;
-  /** The equal-length range that ends where this one starts; null for `all`. */
+  /** The equal period that ends where this one starts (R339); null for `all`. */
   readonly previous: Span | null;
+  /**
+   * R335: the day (the month at a monthly resolution) that is not over yet, shown as one more bar
+   * and never counted in a figure, a change or a list; null at 24h and when the range ends earlier.
+   */
+  readonly unfinished: Span | null;
 }
 
 /**
@@ -22,44 +27,62 @@ export interface ResolvedRange extends Span {
  */
 export const MAX_SPAN_DAYS = 3650;
 
-/** R70: the length in days of each named range (12 months: 365 days). */
+/** R333: the length in days of each named range; 12m is 12 whole calendar months (R334). */
 const NAMED_DAYS: Readonly<Record<string, number>> = {
   "24h": 1,
   "7d": 7,
   "30d": 30,
   "90d": 90,
-  "12m": 365,
 };
 
-/** R31: hourly points up to 7 days, daily points up to 180 days, monthly beyond. */
+/** R334: the most whole days a range or All counts per day; beyond it a bar is a month. */
+export const MAX_DAILY_DAYS = 90;
+
+/** R343: hourly bars for one day, daily up to 90 days, monthly beyond. */
 export function resolutionForDays(days: number): Resolution {
-  if (days <= 7) return "hour";
-  return days <= 180 ? "day" : "month";
+  if (days <= 1) return "hour";
+  return days <= MAX_DAILY_DAYS ? "day" : "month";
+}
+
+/** The first day of the month `months` after the month of `date`. */
+function monthStart(date: Date, months = 0): Date {
+  return new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + months, 1));
 }
 
 /**
- * `earliest` is the oldest stored per-site hour or zone day, used by `all` and by a very long custom range. 24h and 7d end at
- * the last whole hour; the others end with the current UTC day.
+ * `earliest` is the oldest stored per-site hour or zone day, used by `all` and by a very long custom
+ * range. R333, R334: 7d, 30d and 90d end with yesterday, 12m with the last whole month, All with
+ * yesterday (days) or the last whole month; 24h ends at the last whole hour. With an end day a named
+ * range ends with that day, or with that day's month for 12m, never after yesterday or the last
+ * whole month. Today (the current month at 12m) is `unfinished`, outside every bound.
  */
 export function resolveRange(
   query: Extract<Query, { ok: true }>,
   now: Date,
   earliest: Date | null,
 ): ResolvedRange {
-  const endOfToday = new Date(floorDay(now).getTime() + DAY_MS);
+  const today = floorDay(now);
+  const endDay =
+    query.end === undefined ? null : new Date(Date.parse(`${query.end}T00:00:00Z`) + DAY_MS);
   let start: Date;
   let end: Date;
-  if (query.end !== undefined && query.range !== "all" && query.range !== "custom") {
-    // R31: whole UTC days ending with the end day.
-    end = new Date(Date.parse(`${query.end}T00:00:00Z`) + DAY_MS);
-    start = new Date(end.getTime() - (NAMED_DAYS[query.range] ?? 30) * DAY_MS);
-    return finish(query, start, end);
-  }
   switch (query.range) {
-    case "24h":
-    case "7d": {
-      end = floorHour(now);
-      start = new Date(end.getTime() - (query.range === "24h" ? 24 * HOUR_MS : 7 * DAY_MS));
+    case "24h": {
+      // R336: the last 24 whole hours, or the whole day of the end day.
+      end =
+        endDay === null ? floorHour(now) : new Date(Math.min(endDay.getTime(), today.getTime()));
+      start = new Date(end.getTime() - 24 * HOUR_MS);
+      break;
+    }
+    case "12m": {
+      const last = monthStart(now);
+      end =
+        endDay === null
+          ? last
+          : new Date(
+              Math.min(monthStart(new Date(endDay.getTime() - 1), 1).getTime(), last.getTime()),
+            );
+      start = monthStart(end, -12);
       break;
     }
     case "custom": {
@@ -78,25 +101,41 @@ export function resolveRange(
       break;
     }
     case "all": {
-      end = endOfToday;
       start = floorDay(earliest ?? now);
-      break;
+      const daily = (today.getTime() - start.getTime()) / DAY_MS <= MAX_DAILY_DAYS;
+      end = daily ? today : monthStart(now);
+      return finish(query, start, end, now, daily ? "day" : "month");
     }
     default: {
-      end = endOfToday;
-      start = new Date(end.getTime() - (NAMED_DAYS[query.range] ?? 30) * DAY_MS);
+      const days = NAMED_DAYS[query.range] ?? 30;
+      end = endDay === null ? today : new Date(Math.min(endDay.getTime(), today.getTime()));
+      start = new Date(end.getTime() - days * DAY_MS);
     }
   }
-  return finish(query, start, end);
+  return finish(query, start, end, now);
 }
 
-function finish(query: Extract<Query, { ok: true }>, start: Date, end: Date): ResolvedRange {
-  const days = (end.getTime() - start.getTime()) / DAY_MS;
-  const previous =
-    query.range === "all"
+function finish(
+  query: Extract<Query, { ok: true }>,
+  start: Date,
+  end: Date,
+  now: Date,
+  chosen?: Resolution,
+): ResolvedRange {
+  const resolution = chosen ?? resolutionForDays((end.getTime() - start.getTime()) / DAY_MS);
+  let previous: Span | null;
+  if (query.range === "all") previous = null;
+  else if (query.range === "12m") previous = { start: monthStart(start, -12), end: start };
+  else
+    previous = { start: new Date(start.getTime() - (end.getTime() - start.getTime())), end: start };
+  // R335: the bucket that is not over yet, when the range runs up to it or through it.
+  const open = resolution === "month" ? monthStart(now) : floorDay(now);
+  const openEnd = resolution === "month" ? monthStart(now, 1) : new Date(open.getTime() + DAY_MS);
+  const unfinished =
+    resolution === "hour" || end.getTime() < open.getTime() || start.getTime() >= openEnd.getTime()
       ? null
-      : { start: new Date(start.getTime() - (end.getTime() - start.getTime())), end: start };
-  return { start, end, resolution: resolutionForDays(days), previous };
+      : { start: open, end: openEnd };
+  return { start, end, resolution, previous, unfinished };
 }
 
 /** The range a link sets, in the address's own terms; `end` only for a named range. */
@@ -116,11 +155,21 @@ function shiftDay(day: string, days: number): string | null {
   return isCalendarDate(text) ? text : null;
 }
 
+/** The last day of the month `months` after the month of `day`, or null outside four-digit years. */
+function shiftMonthEnd(day: string, months: number): string | null {
+  const at = new Date(Date.parse(`${day}T00:00:00Z`));
+  const last = new Date(Date.UTC(at.getUTCFullYear(), at.getUTCMonth() + months + 1, 0));
+  const text = Number.isNaN(last.getTime()) ? "" : last.toISOString().slice(0, 10);
+  return isCalendarDate(text) ? text : null;
+}
+
 /**
- * R70, R71: where "Earlier period" and "Later period" lead from `query`, or null when the link is
- * inert. `earliest` is the oldest stored hour or day the page can show. A named range moves its end
- * day by its length; a step that reaches the current day or later is the plain named range. A custom
- * range moves both dates by its length and never ends after the current day.
+ * R337: where "Earlier period" and "Later period" lead from `query`, or null when the link is
+ * inert. `earliest` is the oldest stored hour or day the page can show. A step ends on the day (the
+ * month at 12m) before the first one shown, so no day is in two neighbouring periods: a named range
+ * moves its end day by its length from yesterday; the first step back from 24h is yesterday. A step
+ * that reaches yesterday or later is the plain named range. A custom range moves both dates by its
+ * length and never ends after the current day.
  */
 export function stepRange(
   query: Extract<Query, { ok: true }>,
@@ -130,6 +179,7 @@ export function stepRange(
 ): RangeTarget | null {
   if (query.range === "all") return null;
   const today = now.toISOString().slice(0, 10);
+  const yesterday = shiftDay(today, -1) ?? today;
   if (query.range === "custom") {
     if (query.from === undefined || query.to === undefined) return null;
     const length = (Date.parse(query.to) - Date.parse(query.from)) / DAY_MS + 1;
@@ -145,15 +195,32 @@ export function stepRange(
     const from = shiftDay(query.from, -length);
     return to === null || from === null || endsBefore(to, earliest) ? null : custom(from, to);
   }
+  if (query.range === "12m") {
+    const plain = shiftMonthEnd(today, -1);
+    if (plain === null) return null;
+    if (direction === "later") {
+      if (query.end === undefined) return null;
+      const end = shiftMonthEnd(query.end, 12);
+      return end === null ? null : named("12m", end >= plain ? undefined : end);
+    }
+    const end = shiftMonthEnd(query.end ?? plain, -12);
+    return end === null || endsBefore(end, earliest) ? null : named("12m", end);
+  }
   const length = NAMED_DAYS[query.range] ?? 30;
-  const last = query.end ?? today;
   if (direction === "later") {
     if (query.end === undefined) return null;
     const end = shiftDay(query.end, length);
     if (end === null) return null;
-    return named(query.range, end >= today ? undefined : end);
+    // 24h: the plain range is the last 24 hours, so yesterday is a step of its own.
+    return named(
+      query.range,
+      end > yesterday || (end === yesterday && query.range !== "24h") ? undefined : end,
+    );
   }
-  const end = shiftDay(last, -length);
+  const end =
+    query.end === undefined && query.range === "24h"
+      ? yesterday
+      : shiftDay(query.end ?? yesterday, -length);
   return end === null || endsBefore(end, earliest) ? null : named(query.range, end);
 }
 
