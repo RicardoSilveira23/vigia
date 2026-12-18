@@ -38,6 +38,7 @@ function snapshot() {
   html("/", 1, 200, "Overview");
   html("/site/a.example.com?range=7d&tab=pages", 2, 200, "Pages");
   html(NOT_FOUND_KEY, 3, 404, "Not found");
+  html("/status", 7, 200, "Collection status");
   files.set("b/4.csv", "day,views\n");
   entries["/site/a.example.com/export.csv"] = {
     status: 200,
@@ -231,6 +232,19 @@ describe("the edge function", () => {
     expect(await as("/site/a.example.com?range=7d&tab=pages", "vigia-chart=line")).toBe(
       page("", "Pages"),
     );
+  });
+
+  test("R191, R368: Collection status opened from any page gets the one stored status page", async () => {
+    const { env } = binding(snapshot());
+    for (const path of [
+      "/status",
+      "/status?from=%2Fx",
+      "/status?from=%2Fsite%2Fa.example.com%3Ftab%3Dpages&y=2",
+    ]) {
+      const response = await worker.fetch(get(path, cookie("dark")), env);
+      expect(response.status, path).toBe(200);
+      expect(await response.text(), path).toBe(page("dark", "Collection status"));
+    }
   });
 
   test("R194: a miss gets the stored Not found page of the reader's theme, status 404", async () => {

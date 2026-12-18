@@ -4,7 +4,7 @@
 import { CHART_COOKIE } from "../reporting/chart-type";
 import { SECURITY_HEADERS } from "../reporting/security-headers";
 import { THEME_COOKIE } from "../reporting/theme";
-import { NOT_FOUND_KEY, requestKey } from "./key";
+import { NOT_FOUND_KEY, requestKey, STATUS_PATH } from "./key";
 import { CARD_PATH, withLinkPreview } from "./link-preview";
 import { BODY_DIR, type Manifest, type ManifestEntry, type RecordedHeaders } from "./manifest";
 
@@ -81,6 +81,8 @@ function followable(address: string, from: URL): URL | null {
   url.hash = "";
   if (url.pathname === "/theme" || url.pathname === "/chart" || url.searchParams.has("end"))
     return null;
+  // R368: the foot of each page links to Collection status with where it came from; the demo keeps one.
+  if (url.pathname === STATUS_PATH) url.search = "";
   return url;
 }
 

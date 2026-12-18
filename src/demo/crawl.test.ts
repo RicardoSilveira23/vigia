@@ -78,6 +78,34 @@ describe("the snapshot crawl", () => {
     );
   });
 
+  test("R186, R368: the status page is followed by its path alone and stored once per variant, whatever page it was opened from", async () => {
+    const seen: string[] = [];
+    const status = () => respond(200, HTML, "<p>status</p>");
+    const footed = (from: string) => () =>
+      respond(
+        200,
+        HTML,
+        `<a href="/status?from=${encodeURIComponent(from)}">Collection status</a>`,
+      );
+    const origin = {
+      "/": () =>
+        respond(200, HTML, '<a href="/a">a</a><a href="/b?x=1">b</a><a href="/status">s</a>'),
+      "/a": footed("/a"),
+      "/b?x=1": footed("/b?x=1"),
+      "/status": status,
+    };
+    const { manifest } = await crawl(fake(origin, seen));
+    expect(seen.filter((s) => s.startsWith("/status"))).toEqual(["/status", "/status", "/status"]);
+    expect(Object.keys(manifest.entries).filter((k) => k.startsWith("/status"))).toEqual([
+      "/status",
+    ]);
+    expect(Object.keys(manifest.entries["/status"]?.files ?? {}).sort()).toEqual([
+      "dark",
+      "light",
+      "none",
+    ]);
+  });
+
   test("R184: links with an end date, the theme link and other origins are not followed", async () => {
     const seen: string[] = [];
     await crawl(fake(pages, seen));

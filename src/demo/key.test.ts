@@ -22,6 +22,14 @@ describe("the key of a request", () => {
     expect(key("/?b=2&a=y&a=x&c=a%20b")).toBe("/?a=y&a=x&b=2&c=a+b");
   });
 
+  test("R186, R368: Collection status has one key, whatever page it was opened from", () => {
+    expect(key("/status?from=%2Fsite%2Fexample.com%3Ftab%3Dpages")).toBe("/status");
+    expect(key("/status?from=%2F&x=1")).toBe("/status");
+    expect(key("/status")).toBe("/status");
+    // Only that path: another keeps its query.
+    expect(key("/statuses?from=%2F")).toBe("/statuses?from=%2F");
+  });
+
   test("R186: the key of the not-found page cannot be the key of a path", () => {
     expect(NOT_FOUND_KEY.startsWith("/")).toBe(false);
   });
