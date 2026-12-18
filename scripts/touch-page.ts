@@ -22,6 +22,13 @@ export const SWEEP = `((cfg) => {
     return r.width > 1 && r.height > 1;
   };
   const opaque = (c) => /^rgb\\(/.test(c) || (/^color\\(/.test(c) && !c.includes("/"));
+  /* A gradient ground (the band) is read at its lightest stop, where text has the least contrast (R378). */
+  const ground = (s) => {
+    const stops = /gradient/.test(s.backgroundImage) ? s.backgroundImage.match(/rgba?\\([^)]*\\)/g) : null;
+    if (!stops) return null;
+    const light = (c) => c.match(/[\\d.]+/g).slice(0, 3).reduce((a, b) => a + Number(b), 0);
+    return stops.reduce((a, b) => (light(b) > light(a) ? b : a));
+  };
   const skip = (el, list) => list.some((s) => el.matches(s));
   const lineOf = (el) => {
     const s = getComputedStyle(el);
@@ -37,7 +44,7 @@ export const SWEEP = `((cfg) => {
     return c;
   };
   if (cfg.stress) {
-    for (const details of document.querySelectorAll("details:not(.range-menu)")) details.open = true;
+    for (const details of document.querySelectorAll("details:not(.menu)")) details.open = true;
     for (const el of document.querySelectorAll(".num")) el.textContent = "9,999,999";
     for (const el of document.querySelectorAll(".c-views, .c-visits")) if (!el.querySelector(".num")) el.textContent = "9,999,999";
   }
@@ -61,8 +68,9 @@ export const SWEEP = `((cfg) => {
         const s = getComputedStyle(e);
         opacity *= Number(s.opacity);
         if (!found) {
-          layers.push(s.backgroundColor);
-          found = opaque(s.backgroundColor);
+          const g = ground(s);
+          layers.push(g ?? s.backgroundColor);
+          found = g !== null || opaque(s.backgroundColor);
         }
       }
       out.texts.push({ item: name(el), text: text.slice(0, 24), color: el instanceof SVGElement ? cs.fill : cs.color, layers, opacity, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) });
@@ -77,8 +85,9 @@ export const SWEEP = `((cfg) => {
         const s = getComputedStyle(e);
         if (e !== input) opacity *= Number(s.opacity);
         if (!found) {
-          layers.push(s.backgroundColor);
-          found = opaque(s.backgroundColor);
+          const g = ground(s);
+          layers.push(g ?? s.backgroundColor);
+          found = g !== null || opaque(s.backgroundColor);
         }
       }
       out.texts.push({ item: name(input) + "::placeholder", text: input.placeholder, color: cs.color, layers, opacity, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) });

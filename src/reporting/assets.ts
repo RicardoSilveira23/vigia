@@ -266,7 +266,8 @@ nav.range { display: flex; align-items: center; }
 .presets a { justify-content: center; color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
 .presets a[aria-current] { color: var(--text); font-weight: var(--weight-strong); }
 @media (hover: hover) { .presets a:hover { color: var(--text); } }
-a.step[aria-disabled] { color: var(--ctl); cursor: default; }
+a.step[aria-disabled] { cursor: default; }
+a.step[aria-disabled] > svg { color: var(--ctl); }
 nav.in-head { gap: var(--sp-2); }
 nav.in-head .presets { gap: var(--sp-2); padding: var(--sp-2); background: var(--seg); border-radius: var(--radius-control); }
 nav.in-head .presets a { min-height: 36px; padding: 0 var(--sp-12); border-radius: var(--radius-inner); }
