@@ -24,8 +24,8 @@ export interface PeakDetail {
 
 /**
  * R271, R342: the detail of the day `day` (`YYYY-MM-DD`) of the range: the page that gained most over
- * its own usual, when its rise is at least half of the bar's (`barRise`) and the chart is daily, and
- * the top referrer. Pages and referrers are stored per day.
+ * its own usual, when its rise is at least half of the day's rise in page views (whatever measure the
+ * chart draws) and the chart is daily, and the top referrer. Pages and referrers are stored per day.
  */
 export function readPeakDetail(
   store: ReportingStore,
@@ -33,7 +33,6 @@ export function readPeakDetail(
   range: ResolvedRange,
   now: Date,
   day: string,
-  barRise?: number,
   daily = true,
 ): PeakDetail {
   const next = dayIso(new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS));
@@ -49,6 +48,13 @@ export function readPeakDetail(
       window.from,
       window.to,
     );
+    // The rise to compare with is in page views, the unit of a page's own figure.
+    const totals = new Map(
+      store
+        .hourlySeries(site, new Date(`${window.from}T00:00:00Z`), new Date(`${next}T00:00:00Z`), 10)
+        .map((row) => [row.key, row.pageViews] as const),
+    );
+    const barRise = (totals.get(day) ?? 0) - usualOf([...totals.keys()], totals, day);
     page = pickPage(
       listing.rows.map((r) => ({
         path: r.path,

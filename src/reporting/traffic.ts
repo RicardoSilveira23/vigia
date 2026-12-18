@@ -1077,15 +1077,7 @@ function readPeak(
   const detail =
     peak === null || peakPoint === undefined || resolution === "month"
       ? { page: null, referrer: null }
-      : readPeakDetail(
-          store,
-          site,
-          range,
-          now,
-          peakPoint.key.slice(0, 10),
-          peak.value - peak.usual,
-          resolution === "day",
-        );
+      : readPeakDetail(store, site, range, now, peakPoint.key.slice(0, 10), resolution === "day");
   return { peak, peakPoint, detail };
 }
 

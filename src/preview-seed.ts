@@ -247,6 +247,9 @@ function edgePaths(site: Site): readonly string[] {
     : labels;
 }
 
+/** The page of example.com that carries most of the spike day's extra page views (R342). */
+export const SPIKE_PAGE = "/posts/measuring-what-matters";
+
 /** The page of example.com that is missing from the stored list on a few days (see `withoutDropped`). */
 export const DROPPED_PATH = "/posts/reading-a-query-plan";
 
@@ -588,6 +591,14 @@ function seedSite(
     p.site === "example.com" && droppedDays.has(day)
       ? items.filter((it) => it.value !== DROPPED_PATH)
       : items;
+  // On the spike day one page takes most of the day: about 69% of its page views, so the totals stay
+  // as they are and that page carries well over half of the rise.
+  const spikeIso = dayIso(new Date(spikeDay(to)));
+  const withSpike = (day: string, items: readonly Item[], tail: number) => {
+    if (!p.spike || day !== spikeIso) return items;
+    const all = items.reduce((n, it) => n + it.weight, tail);
+    return items.map((it) => (it.value === SPIKE_PAGE ? { ...it, weight: 2.2 * all } : it));
+  };
   const agents = USER_AGENTS.map((a) => ({
     value: a.value,
     weight: a.weight * (a.script === true ? p.scripts : 1),
@@ -613,7 +624,7 @@ function seedSite(
       "path",
       day,
       sum.pageViews,
-      withoutDropped(day, edge.items),
+      withSpike(day, withoutDropped(day, edge.items), edge.tail),
       edge.tail,
     );
     lists.add("country", day, r, countries.items, countries.tail);
@@ -730,7 +741,7 @@ function seedSite(
         "browser_path",
         day,
         views,
-        withoutDropped(day, browserPaths.items),
+        withSpike(day, withoutDropped(day, browserPaths.items), browserPaths.tail),
         browserPaths.tail,
       );
       lists.add("browser_referrer", day, views, referrers.items, referrers.tail);

@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import { findPeak, type PeakWords, pickPage, pickReferrer, renderPeakLine, usualOf } from "./peak";
+import { readPeakDetail } from "./peak-read";
+import { resolveRange } from "./range";
+import { parseQuery } from "./rules";
 import type { Point } from "./series";
 import { type Fixture, fixture, request } from "./test-support";
 
@@ -226,7 +229,7 @@ beforeEach(() => {
 afterEach(() => fx.close());
 
 /** Ten visits an hour, sixty on the spike day; and the pages and referrers of each day. */
-function seedSpike() {
+function seedSpike(launch = 1700) {
   const rows = [];
   for (let t = Date.parse("2023-12-01T00:00:00Z"); t < NOW.getTime(); t += HOUR_MS) {
     const hour = `${new Date(t).toISOString().slice(0, 13)}:00:00Z`;
@@ -272,7 +275,7 @@ function seedSpike() {
   const spike = (day: string) => day === SPIKE;
   write("browser_path", (day) => [
     ["/", spike(day) ? 700 : 400],
-    ["/launch", spike(day) ? 1100 : 20],
+    ["/launch", spike(day) ? launch : 20],
     ["/about", 60],
   ]);
   write("browser_referrer", (day) => [
@@ -294,7 +297,7 @@ describe("the Traffic page", () => {
     expect(body).toContain('<div class="peak-tag"><span>6× a usual day</span></div>');
     const line = /<p class="peak-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
     expect(text(line)).toBe(
-      "Fri 5 Jan 2024: 1,440 visits against a usual 240. Most of the rise went to /launch (1,100 page views, usually 20), and came from search.example.",
+      "Fri 5 Jan 2024: 1,440 visits against a usual 240. Most of the rise went to /launch (1,700 page views, usually 20), and came from search.example.",
     );
   });
 
@@ -307,9 +310,25 @@ describe("the Traffic page", () => {
     const peak = blocks.find((b) => b.startsWith("Peak day\r\n")) ?? "";
     const [, header, row] = peak.split("\r\n");
     expect(header).toBe("bucket,visits,usual,multiple,page,page_views,page_usual,referrer");
-    expect(row).toBe("2024-01-05,1440,240,6,/launch,1100,20,search.example");
+    expect(row).toBe("2024-01-05,1440,240,6,/launch,1700,20,search.example");
     const day = blocks.find((b) => b.startsWith("Visits per day\r\n")) ?? "";
     expect(day).toContain("\r\n2024-01-05,1440,");
+  });
+
+  test("R342: a page is named by its rise against the day's rise in page views, not the chart's measure", () => {
+    // The spike day: 2,880 page views against a usual 480, so a rise of 2,400 and a half of 1,200.
+    // The chart shows visits, which rose by 1,200 (half: 600): a page that rose by 980 passes
+    // against visits and not against page views.
+    const detail = (launch: number) => {
+      seedSpike(launch);
+      const query = parseQuery(new URLSearchParams("range=30d"), NOW);
+      if (!query.ok) throw new Error("bad query");
+      return readPeakDetail(fx.reading, SITE, resolveRange(query, NOW, null), NOW, SPIKE);
+    };
+    expect(detail(1000).page).toBeNull();
+    fx.close();
+    fx = fixture();
+    expect(detail(1700).page?.path).toBe("/launch");
   });
 
   test("R342: per hour the referrer and the page are omitted", async () => {
