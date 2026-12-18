@@ -21,15 +21,25 @@ describe("one number format (R256)", () => {
       sites: ["example.com"],
       lastCopy: null,
       nextCopy: null,
+      failed: null,
       storedSince: null,
       storeBytes: null,
-      runs: { total: 12345, failed: 1200, notRetried: 1100 },
-      failures: [],
+      runs: { total: 12345, failed: 1200 },
+      failures: [
+        {
+          from: "2024-01-14T02:00:00Z",
+          to: "2024-01-15T03:00:00Z",
+          runs: 1234,
+          datasets: null,
+          code: "V306",
+        },
+      ],
       moreFailures: 0,
     };
     const words = text(renderStatus(model));
     expect(words).toContain("12,345");
-    expect(words).toContain("1,200 failed, 1,100 not retried yet");
+    expect(words).toContain("1,200 failed");
+    expect(words).toContain("1,234 runs");
   });
 });
 

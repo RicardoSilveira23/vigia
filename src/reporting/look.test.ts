@@ -89,7 +89,13 @@ describe("the look", () => {
       // The UTC note sits in the footer of every page, and the link to the status page in every footer but its own.
       const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
       if (path === "/status") expect(footer).not.toContain('href="/status"');
-      else expect(footer).toContain('<a href="/status">Collection status</a>');
+      // It carries the page it is followed from, for the status page's back link; Sites and an error page carry none.
+      else
+        expect(footer).toContain(
+          path === "/" || path === "/nothing-here"
+            ? '<a href="/status">Collection status</a>'
+            : `<a href="/status?from=${encodeURIComponent(path)}">Collection status</a>`,
+        );
       expect(footer).not.toContain("UTC");
       expect(body).not.toMatch(/ style=|<style/);
     }

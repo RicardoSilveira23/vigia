@@ -19,6 +19,7 @@ import {
 } from "./rules";
 import { renderStateShape, type State } from "./state-mark";
 import { plain } from "./terms";
+import { safeBack } from "./theme";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -44,7 +45,13 @@ export interface RangeSpec {
 /** Where a page is: it decides the title, the tools, the tabs and the current place in the bottom bar. */
 export type Where =
   | { readonly kind: "plain" }
-  | { readonly kind: "status"; readonly query: OkQuery; readonly leads: Leads }
+  | {
+      readonly kind: "status";
+      readonly query: OkQuery;
+      readonly leads: Leads;
+      /** The page the status page was opened from, as its footer link says; only a path of this origin is used. */
+      readonly from?: string | null;
+    }
   | {
       readonly kind: "sites";
       readonly query: OkQuery;
@@ -63,6 +70,10 @@ export type Where =
 
 export interface Chrome {
   readonly header: SafeHtml;
+  /** The rows of the header alone, for a page that adds to the band under them (`bandHeader`). */
+  readonly top: SafeHtml;
+  /** The address of the page, for the footer's link to Collection status to carry. */
+  readonly self: string;
   /** The range under the band, below 1024 px; none on a page without figures. */
   readonly range: SafeHtml | null;
   /** The bar at the bottom, below 700 px; none on a page that is not about the sites. */
@@ -260,18 +271,45 @@ ${items.map(
 `;
 }
 
+/**
+ * Where the status page's back link returns: the page it was opened from when that is a path of
+ * this origin (`safeBack`: one leading slash, no scheme, no host, no control character, bounded),
+ * else Sites. It never leads off this origin.
+ */
+export function statusBack(from: string | null | undefined): string {
+  return safeBack(from ?? null);
+}
+
+/** The back link's words: the name of the page it returns to, as the frame writes it. */
+export function backName(href: string): string {
+  const url = new URL(href, "http://origin.invalid");
+  if (url.pathname === "/") return plain("sites");
+  if (!url.pathname.startsWith("/site/")) return "Back";
+  if (url.searchParams.has("page")) return TAB_LABELS.pages;
+  const tab = url.searchParams.get("tab");
+  return tab === "pages" || tab === "health" ? TAB_LABELS[tab] : TAB_LABELS.traffic;
+}
+
 /** The address this page is at, for the theme button to return to and for Copy link. */
 function selfOf(where: Where): string {
   switch (where.kind) {
     case "plain":
       return "/";
-    case "status":
-      return "/status";
+    case "status": {
+      const from = statusBack(where.from);
+      return from === "/" ? "/status" : `/status?from=${encodeURIComponent(from)}`;
+    }
     case "sites":
       return tabHref("/", where.query, DEFAULT_TAB);
     case "site":
       return tabHref(sitePath(where.site), where.query, where.query.tab);
   }
+}
+
+/** The top of the band: the header's rows, then what a page adds under them (R368's notice, the state of Collection status). */
+export function bandHeader(top: SafeHtml, under: SafeHtml | null): SafeHtml {
+  return html`<header class="band top">
+${top}${under}</header>`;
 }
 
 /** One function for the header, the tabs, the range and the bottom bar of every page. */
@@ -286,12 +324,14 @@ ${where.kind === "site" ? shareMenu(self) : null}${themeButton(self)}</span>`;
       case "plain":
       case "sites":
         return brand(home, true);
-      case "status":
-        // R332's back behaviour: with script it returns to the page this one was opened from.
+      case "status": {
+        // The status page opens from the foot of each page; its back link returns there, by address.
+        const back = statusBack(where.from);
         return html`${brand(home)}
 <span class="slash wide" aria-hidden="true">/</span>
 <span class="where wide">Collection status</span>
-<a class="back title narrow" href="/">${BACK_ICON}Back</a>`;
+<a class="back title narrow" href="${back}">${BACK_ICON}${backName(back)}</a>`;
+      }
       case "site": {
         const pathView = where.query.page !== undefined;
         const pages = tabHref(sitePath(where.site), where.query, "pages");
@@ -307,16 +347,17 @@ ${siteSwitcher(where.site, where.sites, where.query, pathView ? " wide" : "")}${
     }
   })();
   const figures = where.kind === "sites" || where.kind === "site";
-  const header = html`<header class="band top">
-<div class="bar">
+  const top = html`<div class="bar">
 ${title}
 <span class="sp"></span>
 ${figures ? rangeControl(where.query, where.range, "head") : null}
 ${tools}
 </div>
-${where.kind === "site" ? tabBar(where, where.query.page === undefined ? where.query.tab : "pages") : null}</header>`;
+${where.kind === "site" ? tabBar(where, where.query.page === undefined ? where.query.tab : "pages") : null}`;
   return {
-    header,
+    header: bandHeader(top, null),
+    top,
+    self,
     range: figures ? rangeControl(where.query, where.range, "row") : null,
     bar: where.kind === "plain" ? null : bottomBar(where),
   };

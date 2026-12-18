@@ -10,6 +10,7 @@ import { type Chrome, renderChrome } from "./chrome";
 import { formatCsv } from "./csv";
 import { formatTime, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
+import { type FailedRun, failedRun, renderRunNotice } from "./failed-run";
 import { ROOT_OPEN, renderPage, type Theme, type Updated } from "./layout";
 import { type PageCache, stringBytes } from "./page-cache";
 import { resolveRange } from "./range";
@@ -85,27 +86,11 @@ function toResponse(page: Page, head: boolean): Response {
   return new Response(head ? null : page.body, { status: page.status, headers });
 }
 
-function htmlPage(
-  status: number,
-  title: string,
-  main: SafeHtml,
-  script = false,
-  chrome?: Chrome,
-  updated?: Updated | null,
-  note?: string,
-): Page {
-  return {
-    status,
-    type: "html",
-    body: renderPage(title, main, {
-      script,
-      ...(chrome === undefined ? {} : { chrome }),
-      ...(updated === undefined ? {} : { updated }),
-      ...(note === undefined ? {} : { note }),
-    }).toString(),
-  };
+function htmlPage(status: number, title: string, main: SafeHtml): Page {
+  return { status, type: "html", body: renderPage(title, main).toString() };
 }
 
+/** R368: a page of figures, with the footer's times and, when the newest run failed, the notice in the band. */
 function viewPage(
   title: string,
   view: {
@@ -114,9 +99,19 @@ function viewPage(
     readonly chrome: Chrome;
     readonly note?: string;
   },
-  updated?: Updated | null,
+  state: RunState,
 ): Page {
-  return htmlPage(200, title, view.main, view.script, view.chrome, updated, view.note);
+  return {
+    status: 200,
+    type: "html",
+    body: renderPage(title, view.main, {
+      script: view.script,
+      chrome: view.chrome,
+      updated: state.updated,
+      band: state.failed === null ? null : renderRunNotice(state.failed),
+      ...(view.note === undefined ? {} : { note: view.note }),
+    }).toString(),
+  };
 }
 
 /** A 302 to `location`, a path with a query; the body names nothing from the request. */
@@ -177,23 +172,38 @@ function overview(deps: HandlerDeps, url: URL): Page {
   if (moved !== null) return moved;
   return queryOf(url, deps.clock.now(), (query) => {
     const view = renderOverview(deps.store, deps.sites, query, deps.clock.now());
-    return viewPage("All sites", view, lastUpdated(deps));
+    return viewPage("All sites", view, runState(deps));
   });
+}
+
+interface RunState {
+  readonly updated: Updated | null;
+  readonly failed: FailedRun | null;
 }
 
 /**
  * The footer says when the data was last updated, the end of the last successful hourly run, and
- * when the next is due, one run interval later.
+ * when the next is due, one run interval later. R368: when the newest hourly run failed it says
+ * when the figures are from and when the next run tries again, and the band carries the notice.
  */
-function lastUpdated(deps: HandlerDeps): Updated | null {
+function runState(deps: HandlerDeps): RunState {
+  const stamp = (iso: string) => timeAs(iso, formatTime(iso));
+  const failed = failedRun(deps.store);
+  if (failed !== null) {
+    const last = failed.figuresFrom;
+    return {
+      updated: { last: last === null ? null : stamp(last), next: stamp(failed.next), failed: true },
+      failed,
+    };
+  }
   const last = deps.store.lastSuccessfulRun(hourlyTotals.name);
-  if (last === null) return null;
+  if (last === null) return { updated: null, failed: null };
   const next = new Date(Date.parse(last) + RUN_INTERVAL_MS).toISOString();
-  return { last: timeAs(last, formatTime(last)), next: timeAs(next, formatTime(next)) };
+  return { updated: { last: stamp(last), next: stamp(next) }, failed: null };
 }
 
 /** R363: Collection status has no range; its bottom bar leads by the default one. */
-function statusPage(deps: HandlerDeps): Page {
+function statusPage(deps: HandlerDeps, url: URL): Page {
   const now = deps.clock.now();
   const query = parseQuery(new URLSearchParams(), now);
   if (!query.ok) throw new Error("the default query is always valid");
@@ -205,7 +215,10 @@ function statusPage(deps: HandlerDeps): Page {
   return {
     status: 200,
     type: "html",
-    body: renderStatus(model, renderChrome({ kind: "status", query, leads })).toString(),
+    body: renderStatus(
+      model,
+      renderChrome({ kind: "status", query, leads, from: url.searchParams.get("from") }),
+    ).toString(),
   };
 }
 
@@ -253,7 +266,7 @@ function sitePage(deps: HandlerDeps, host: string, url: URL, type: ChartType): P
       deps.sites,
       type,
     );
-    return viewPage(view.title, view, lastUpdated(deps));
+    return viewPage(view.title, view, runState(deps));
   });
 }
 
@@ -349,7 +362,7 @@ function route(deps: HandlerDeps, request: Request): Page {
     case "site":
       return remembered(deps, url, () => sitePage(deps, found.host, url, type), type);
     case "status":
-      return statusPage(deps);
+      return statusPage(deps, url);
     case "health":
       return health(deps);
     case "theme":

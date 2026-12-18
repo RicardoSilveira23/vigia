@@ -2,24 +2,23 @@ import type { Clock } from "../collection/clock";
 import { isPlanRefusal } from "../collection/limits";
 import { RUN_INTERVAL_MS } from "../collection/scheduler";
 import { DAY_MS } from "../collection/window";
+import { type ErrorCode, entryOf, GENERAL_RUN_CODE } from "../errors/catalogue";
+import { splitCode } from "../errors/reason";
 import { datasetUnavailable } from "./breakdowns";
-import { card } from "./card";
 import { type Chrome, renderChrome } from "./chrome";
-import { formatTime, formatWeekday, timeAs, timeDay, timeDayShort } from "./dates";
+import { formatDayShort, formatWeekday, timeAs, timeDay, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
+import { clockTime, type FailedRun, failedRun } from "./failed-run";
 import { renderPage } from "./layout";
 import { CHEVRON } from "./pages-list";
 import { GAP_SOURCES, type GapReport, type ReportingStore, type RunEntry } from "./read-store";
 import { parseQuery } from "./rules";
 import { formatNumber } from "./series";
 import { metricRefused } from "./speed";
-import { renderStateMark, renderStateShape, type State } from "./state-mark";
+import { renderStateMark, type State } from "./state-mark";
 import { statusNoun, statusWord } from "./terms";
 
-/** Reasons come from the run log and from Cloudflare's answers: cut them for display. */
-export const MAX_REASON_CHARS = 500;
-
-/** R129: the failures listed, newest first; the rest are counted. */
+/** R129: the failure rows listed, newest first; the rest are counted. */
 export const MAX_FAILURES_SHOWN = 10;
 
 /** The days of runs the page counts and lists. */
@@ -38,21 +37,25 @@ export interface DatasetStatus {
   readonly gaps: GapReport | null;
 }
 
-/** One failed run, or the failed runs of one tick that gave the same reason. */
+/**
+ * One failed run, or consecutive failed runs that failed alike: the same code for the same kinds
+ * of data. A run whose kinds failed for different codes gives a row per code.
+ */
 export interface FailureRow {
-  readonly at: string;
+  /** When the first run of the row ended. */
+  readonly from: string;
+  /** When the last run of the row ended; `from` for a row of one run. */
+  readonly to: string;
+  readonly runs: number;
   /** Null when every dataset of the run failed. */
   readonly datasets: readonly string[] | null;
-  readonly reason: string | null;
-  /** When the next successful run of every one of these datasets ended; null while one has not. */
-  readonly retriedAt: string | null;
+  /** The catalogue's code of the reason; a reason without one has the general code. */
+  readonly code: ErrorCode;
 }
 
 export interface RunCounts {
   readonly total: number;
   readonly failed: number;
-  /** Failed runs with a dataset that has had no successful run since. */
-  readonly notRetried: number;
 }
 
 export interface StatusModel {
@@ -63,11 +66,13 @@ export interface StatusModel {
   readonly lastCopy: string | null;
   /** When the next run is due: one interval after the newest run began. */
   readonly nextCopy: string | null;
+  /** R368: the newest hourly run, when it failed. */
+  readonly failed: FailedRun | null;
   readonly storedSince: string | null;
   readonly storeBytes: number | null;
   readonly runs: RunCounts;
   readonly failures: readonly FailureRow[];
-  /** Failed rows beyond `MAX_FAILURES_SHOWN`. */
+  /** Failure rows beyond `MAX_FAILURES_SHOWN`. */
   readonly moreFailures: number;
 }
 
@@ -91,19 +96,6 @@ function runsOf(entries: readonly RunEntry[], first: string | undefined): RunEnt
   return runs;
 }
 
-/** For each line of the log, when the dataset next ended a successful run, or null. */
-function retries(entries: readonly RunEntry[]): (string | null)[] {
-  const next = new Map<string, string>();
-  const out: (string | null)[] = Array.from({ length: entries.length }, () => null);
-  for (let i = entries.length - 1; i >= 0; i--) {
-    const entry = entries[i];
-    if (entry === undefined) continue;
-    out[i] = next.get(entry.dataset) ?? null;
-    if (entry.outcome === "ok") next.set(entry.dataset, entry.endedAt);
-  }
-  return out;
-}
-
 /** A run that began before the window's cut is only partly in it: leave it out. It does not start with the first dataset. */
 function withoutPartialRun(entries: readonly RunEntry[], first: string | undefined): RunEntry[] {
   const [head] = runsOf(entries, first);
@@ -113,9 +105,17 @@ function withoutPartialRun(entries: readonly RunEntry[], first: string | undefin
   return entries.slice(head.length);
 }
 
+/** The code of a stored reason; one without a code the catalogue knows has the general one (R368). */
+export function reasonCode(reason: string | null): ErrorCode {
+  return (reason === null ? undefined : splitCode(reason).code) ?? GENERAL_RUN_CODE;
+}
+
+type OpenRow = { -readonly [K in keyof FailureRow]: FailureRow[K] };
+
 /**
- * Failed runs and their rows. A refusal by the plan, for a kind the site's notice already names as
- * unavailable, is not a failure: the collection logs it on every run.
+ * Failed runs and their rows, oldest first. A refusal by the plan, for a kind the plan does not
+ * provide for a site, is not a failure: the collection logs it on every run. A row goes on while
+ * the next run fails alike, so twelve failed hours read as one span.
  */
 function failuresOf(
   all: readonly RunEntry[],
@@ -123,37 +123,41 @@ function failuresOf(
   planRefused: ReadonlySet<string>,
 ): { rows: FailureRow[]; counts: RunCounts } {
   const entries = withoutPartialRun(all, first);
-  const retried = retries(entries);
-  const at = new Map<RunEntry, string | null>(entries.map((e, i) => [e, retried[i] ?? null]));
-  const rows: FailureRow[] = [];
+  const rows: OpenRow[] = [];
   let failedRuns = 0;
-  let notRetried = 0;
+  let open = new Map<string, OpenRow>();
   const runs = runsOf(entries, first);
   for (const run of runs) {
     const failed = run.filter(
       (e) => e.outcome !== "ok" && !(planRefused.has(e.dataset) && isPlanRefusal(e.reason)),
     );
-    if (failed.length === 0) continue;
-    failedRuns++;
-    if (failed.some((e) => at.get(e) === null)) notRetried++;
-    const byReason = new Map<string | null, RunEntry[]>();
+    const next = new Map<string, OpenRow>();
+    if (failed.length > 0) failedRuns++;
+    const byCode = new Map<ErrorCode, RunEntry[]>();
     for (const entry of failed) {
-      byReason.set(entry.reason, [...(byReason.get(entry.reason) ?? []), entry]);
+      const code = reasonCode(entry.reason);
+      byCode.set(code, [...(byCode.get(code) ?? []), entry]);
     }
-    for (const [reason, group] of byReason) {
-      const times = group.map((e) => at.get(e) ?? null);
-      const first = group[0];
-      if (first === undefined) continue;
-      rows.push({
-        at: first.endedAt,
-        datasets:
-          group.length === run.length && run.length > 1 ? null : group.map((e) => e.dataset),
-        reason,
-        retriedAt: times.includes(null) ? null : ((times as string[]).sort().at(-1) ?? null),
-      });
+    for (const [code, group] of byCode) {
+      const at = group[0]?.endedAt;
+      if (at === undefined) continue;
+      const datasets =
+        group.length === run.length && run.length > 1 ? null : group.map((e) => e.dataset);
+      const key = `${code} ${datasets === null ? "*" : datasets.join(",")}`;
+      const row = open.get(key);
+      if (row === undefined) {
+        const started: OpenRow = { from: at, to: at, runs: 1, datasets, code };
+        rows.push(started);
+        next.set(key, started);
+      } else {
+        row.to = at;
+        row.runs++;
+        next.set(key, row);
+      }
     }
+    open = next;
   }
-  return { rows, counts: { total: runs.length, failed: failedRuns, notRetried } };
+  return { rows, counts: { total: runs.length, failed: failedRuns } };
 }
 
 /** The sites a kind of data is not available for: the run log says so, or the plan refuses it. */
@@ -210,6 +214,7 @@ export function buildStatus(
     lastCopy: successes.sort().at(-1) ?? null,
     nextCopy:
       started === undefined ? null : new Date(Date.parse(started) + RUN_INTERVAL_MS).toISOString(),
+    failed: failedRun(store),
     storedSince: earliest.sort()[0] ?? null,
     storeBytes: store.storeSize(),
     runs: found.counts,
@@ -229,13 +234,6 @@ function scopesOf(
   return source.kind === "watched" ? scopes.watched : scopes.sites;
 }
 
-export function truncateReason(reason: string): string {
-  const chars = [...reason.slice(0, MAX_REASON_CHARS * 2)];
-  return chars.length > MAX_REASON_CHARS || reason.length > MAX_REASON_CHARS * 2
-    ? `${chars.slice(0, MAX_REASON_CHARS).join("")}...`
-    : reason;
-}
-
 interface Problem {
   readonly what: string;
   /** Lower is worse: a failed or never-run kind, then missing data, then a late copy. */
@@ -251,7 +249,7 @@ function problemOf(kind: DatasetStatus, stale: (iso: string) => boolean): Proble
     kind.lastFailure !== null &&
     (kind.lastSuccess === null || kind.lastFailure.endedAt > kind.lastSuccess)
   ) {
-    // The plan refusing a kind is the site's notice, not a failure of the collection.
+    // The plan refusing a kind is the kind's note, not a failure of the collection.
     if (kind.unavailableFor.length > 0 && isPlanRefusal(kind.lastFailure.reason)) return null;
     return { what: "the last run failed", rank: 0 };
   }
@@ -262,7 +260,7 @@ function problemOf(kind: DatasetStatus, stale: (iso: string) => boolean): Proble
   const parts: string[] = [];
   if (gaps.missing > 0)
     parts.push(`${gaps.missing} ${gaps.unit}${gaps.missing === 1 ? "" : "s"} missing`);
-  // A site the plan does not provide the kind for is told in its own notice, not as an empty scope.
+  // A site the plan does not provide the kind for is told in the kind's note, not as an empty scope.
   const empty = gaps.empty.filter((scope) => !kind.unavailableFor.includes(scope));
   // The zone's one scope is an internal key: it reads as "nothing stored yet".
   const named = empty.filter((scope) => scope !== "zone");
@@ -273,62 +271,77 @@ function problemOf(kind: DatasetStatus, stale: (iso: string) => boolean): Proble
 
 interface Reading {
   readonly state: State;
-  readonly word: string;
-  readonly stopped: boolean;
-  readonly fine: readonly DatasetStatus[];
-  /** Worst first. */
+  readonly word: SafeHtml;
+  /** Every kind with what is wrong with it, or null; in the configured order. */
+  readonly kinds: readonly { readonly kind: DatasetStatus; readonly problem: Problem | null }[];
+  /** The kinds with a problem, worst first. */
   readonly problems: readonly { readonly kind: DatasetStatus; readonly what: string }[];
 }
 
+/** "06:00" today, "Mon 15 Jan, 06:00" another day. */
+function moment(iso: string, now: string): SafeHtml {
+  const time = clockTime(iso);
+  return timeAs(
+    iso,
+    iso.slice(0, 10) === now.slice(0, 10) ? time : `${formatWeekday(iso)}, ${time}`,
+  );
+}
+
 /**
- * R130: the state, and each kind of data sorted: folded, or with a problem. As on the board, a kind
- * that some sites do not provide still folds; the site's notice says what is not available.
+ * R47, R130, R368: the state in words. Nothing collected and a failed newest run come first, then a
+ * collection that stopped, then the worst problem of a kind; otherwise all is well.
  */
 function read(model: StatusModel): Reading {
   const now = Date.parse(model.now);
   const limit = STOPPED_AFTER_RUNS * RUN_INTERVAL_MS;
-  const stopped = model.lastCopy !== null && now - Date.parse(model.lastCopy) > limit;
   const stale = (iso: string) => now - Date.parse(iso) > limit;
-  const sorted = model.datasets.map((kind) => {
-    return { kind, problem: problemOf(kind, stale) };
-  });
-  const problems = sorted
+  const kinds = model.datasets.map((kind) => ({ kind, problem: problemOf(kind, stale) }));
+  const problems = kinds
     .flatMap((s) => (s.problem === null ? [] : [{ kind: s.kind, ...s.problem }]))
     .sort((a, b) => a.rank - b.rank)
     .map(({ kind, what }) => ({ kind, what }));
-  const fine = sorted.filter((s) => s.problem === null).map((s) => s.kind);
-  if (model.lastCopy === null) {
-    return { state: "bad", word: "Nothing has been collected yet", stopped: false, fine, problems };
+  const reading = (state: State, word: SafeHtml) => ({ state, word, kinds, problems });
+  if (model.lastCopy === null && model.failed === null) {
+    return reading("bad", html`Nothing has been collected yet`);
   }
-  if (stopped) return { state: "bad", word: "Collection has stopped", stopped, fine, problems };
-  if (problems.length > 0) {
-    const [worst] = problems;
+  if (model.failed !== null) {
+    return reading("bad", html`The ${moment(model.failed.at, model.now)} run failed`);
+  }
+  if (model.lastCopy !== null && stale(model.lastCopy)) {
+    return reading("bad", html`Collection has stopped`);
+  }
+  const [worst] = problems;
+  if (worst !== undefined) {
     const more = problems.length - 1;
-    const word = `${statusWord(worst?.kind.name ?? "")}: ${worst?.what ?? ""}${more > 0 ? ` and ${more} more` : ""}`;
-    return { state: "warn", word, stopped, fine, problems };
+    return reading(
+      "warn",
+      html`${statusWord(worst.kind.name)}: ${worst.what}${more > 0 ? ` and ${more} more` : ""}`,
+    );
   }
-  return { state: "good", word: "Collecting normally", stopped, fine, problems };
+  return reading("good", html`Collecting normally`);
 }
 
-const clock = (iso: string): SafeHtml => timeAs(iso, formatTime(iso));
-const sameDay = (a: string, b: string) => a.slice(0, 10) === b.slice(0, 10);
-/** "Sat 22 Nov, 03:05 UTC". */
-const withDay = (iso: string): SafeHtml => timeAs(iso, `${formatWeekday(iso)}, ${formatTime(iso)}`);
-
-function leadView(model: StatusModel, reading: Reading): SafeHtml {
-  const last = model.lastCopy;
-  const next = model.nextCopy;
-  const at = (iso: string) => (sameDay(iso, model.now) ? clock(iso) : withDay(iso));
-  let line: SafeHtml;
-  if (last === null) line = html`No run has copied anything from Cloudflare yet.`;
-  else if (reading.stopped || next === null) {
-    line = html`Last copy from Cloudflare at ${at(last)}.`;
-  } else {
-    line = html`Last copy from Cloudflare at ${at(last)}, the next ${next > model.now ? "at" : "was due at"} ${at(next)}.`;
+/** Frame H7: under the heading, when the figures are from and when the next run is due. */
+function leadLine(model: StatusModel, reading: Reading): SafeHtml {
+  const at = (iso: string) => moment(iso, model.now);
+  const failed = model.failed;
+  if (failed !== null) {
+    return failed.figuresFrom === null
+      ? html`No figures yet, next try at ${at(failed.next)}`
+      : html`Figures from ${at(failed.figuresFrom)}, next try at ${at(failed.next)}`;
   }
+  const last = model.lastCopy;
+  if (last === null) return html`No run has copied anything from Cloudflare yet`;
+  const next = model.nextCopy;
+  if (reading.state === "bad" || next === null) return html`Last run ${at(last)}`;
+  return html`Last run ${at(last)}, next ${next > model.now ? "at" : "was due at"} ${at(next)}`;
+}
+
+/** The band of the status page under the header's rows: the state with its dot, and the line under it. */
+function leadView(model: StatusModel, reading: Reading): SafeHtml {
   return html`<div class="status-lead">
 <h1>${renderStateMark(reading.state, reading.word)}</h1>
-<p>${line}</p>
+<p>${leadLine(model, reading)}</p>
 </div>
 `;
 }
@@ -346,128 +359,119 @@ export function formatSize(bytes: number): string {
   return `${text} ${units[unit]}`;
 }
 
-function retriedWords(runs: RunCounts): string {
-  if (runs.failed === 0) return "none failed";
-  if (runs.notRetried > 0)
-    return `${formatNumber(runs.failed)} failed, ${formatNumber(runs.notRetried)} not retried yet`;
-  if (runs.failed === 1) return "1 failed, retried";
-  return `${formatNumber(runs.failed)} failed, ${runs.failed === 2 ? "both" : "all"} retried`;
-}
-
-function factsView(model: StatusModel): SafeHtml {
-  return html`<dl class="card facts">
-<div><dt>Sites</dt><dd class="big">${formatNumber(model.sites.length)}</dd></div>
-<div><dt>Stored since</dt><dd class="big">${model.storedSince === null ? "nothing yet" : timeDay(model.storedSince.slice(0, 10))}</dd></div>
-${
-  model.storeBytes === null
-    ? null
-    : html`<div><dt>Store size</dt><dd class="big">${formatSize(model.storeBytes)}</dd></div>
-`
-}<div><dt>Runs in ${RUN_WINDOW_DAYS} days</dt><dd class="big">${formatNumber(model.runs.total)}</dd><dd class="note">${retriedWords(model.runs)}</dd></div>
-</dl>
-`;
-}
-
 function list(items: readonly string[]): string {
   if (items.length < 2) return items.join("");
   return `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
 }
 
-/** What a site's missing kinds are, in a sentence that says why. */
-function reasonSentence(kinds: readonly string[]): string {
-  const browser = kinds.filter(isBrowser).map(statusNoun);
-  const edge = kinds.filter((k) => !isBrowser(k)).map(statusNoun);
-  const sentences: string[] = [];
-  if (browser.length > 0) {
-    sentences.push(
-      browser.length > 1
-        ? `${list(browser)} need Cloudflare Web Analytics on this site.`
-        : `Collecting ${browser[0]} needs Cloudflare Web Analytics on this site.`,
-    );
-  }
-  if (edge.length > 0) sentences.push(`The Cloudflare plan does not provide ${list(edge)}.`);
-  if (edge.length === 0)
-    sentences.push("Everything Cloudflare counts as requests arrive is still collected.");
-  const first = sentences[0] ?? "";
-  sentences[0] = first.charAt(0).toUpperCase() + first.slice(1);
-  return sentences.join(" ");
+/** One hairline row: the name, a small muted line under it, and the value at the right. */
+function row(
+  name: SafeHtml | string,
+  sub: SafeHtml | string | null,
+  value: SafeHtml | string | null,
+) {
+  return html`<span class="st-what"><span class="st-name">${name}</span>${
+    sub === null ? null : html`<span class="st-sub">${sub}</span>`
+  }</span>${value === null ? null : html`<span class="st-value">${value}</span>`}`;
 }
 
-function unavailableView(model: StatusModel): SafeHtml[] {
-  return model.sites.flatMap((site) => {
-    const kinds = model.datasets.filter((d) => d.unavailableFor.includes(site)).map((d) => d.name);
-    if (kinds.length === 0) return [];
-    return [
-      html`<section class="banner warn notice">${renderStateShape("warn", "Warning")}<div class="notice-body"><span class="notice-title">Not available for ${site}</span>
-<p>${reasonSentence(kinds)}</p>
-</div></section>
-`,
-    ];
-  });
-}
-
-function problemsView(reading: Reading): SafeHtml | null {
-  if (reading.problems.length === 0) return null;
-  // One problem, and the title already says it word for word: the notice would only repeat it.
-  if (reading.problems.length === 1 && reading.state === "warn") return null;
-  return html`<section class="banner warn notice">${renderStateShape("warn", "Warning")}<div class="notice-body"><span class="notice-title">Not up to date</span>
-${reading.problems.map(({ kind, what }) => html`<p>${statusWord(kind.name)}: ${what}.</p>\n`)}</div></section>
+/** A section of the page: a heading with an aside, then its rows. */
+function section(id: string, title: string, aside: string | null, rows: SafeHtml): SafeHtml {
+  return html`<section class="st-sec" aria-labelledby="${id}">
+<div class="st-head"><h2 id="${id}">${title}</h2>${aside === null ? null : html`<p class="st-aside">${aside}</p>`}</div>
+${rows}</section>
 `;
 }
 
-function foldView(reading: Reading): SafeHtml | null {
-  const n = reading.fine.length;
-  if (n === 0) return null;
-  // "All up to date, no gaps" is said only when no kind has a problem; otherwise the kinds that are up to date are counted.
-  const title =
-    reading.problems.length === 0
-      ? `${formatNumber(n)} ${n === 1 ? "kind" : "kinds"} of data, all up to date, no gaps`
-      : `${formatNumber(n)} of ${formatNumber(n + reading.problems.length)} kinds of data up to date`;
-  return html`<section class="card rows-only">
-<details>
-<summary class="more-row">${renderStateMark("good", html`<b>${title}</b>`)}<span class="more">Show each${CHEVRON}</span></summary>
-<ul class="rows kinds">
-${reading.fine.map(
-  (kind) =>
-    html`<li><span class="name">${statusWord(kind.name)}</span><span class="grain quiet">${kind.grain}</span><span class="when quiet">${
-      kind.lastSuccess === null
-        ? ""
-        : kind.grain === "Hourly"
-          ? clock(kind.lastSuccess)
-          : timeDayShort(kind.lastSuccess.slice(0, 10))
-    }</span></li>\n`,
-)}</ul>
-</details>
-</section>
-`;
+/** "17 Dec, 06:00", "28 Nov, 02:00 to 14:00", or across days "28 Nov, 22:00 to 29 Nov, 03:00". */
+function span(row: FailureRow): SafeHtml {
+  const day = (iso: string) => formatDayShort(iso.slice(0, 10));
+  const start = timeAs(row.from, `${day(row.from)}, ${clockTime(row.from)}`);
+  if (row.runs === 1 || row.from === row.to) return start;
+  const sameDay = row.from.slice(0, 10) === row.to.slice(0, 10);
+  return html`${start} to ${timeAs(row.to, sameDay ? clockTime(row.to) : `${day(row.to)}, ${clockTime(row.to)}`)}`;
 }
 
-function datasetsIn(row: FailureRow): string {
-  if (row.datasets === null) return "All";
+/** Which data a failure row is about: every kind of every site, or the kinds in words. */
+function failedData(row: FailureRow): string {
+  if (row.datasets === null) return "Every site.";
   const words = [...new Set(row.datasets.map(statusWord))];
-  return words.length > 3 ? `${formatNumber(words.length)} kinds of data` : list(words);
+  return words.length > 3 ? `${formatNumber(words.length)} kinds of data.` : `${list(words)}.`;
 }
 
-function failuresView(model: StatusModel): SafeHtml | null {
-  if (model.failures.length === 0) return null;
-  const retried = (row: FailureRow) => {
-    if (row.retriedAt === null) return html`Not retried yet`;
-    return html`Retried ${sameDay(row.retriedAt, row.at) ? timeAs(row.retriedAt, formatTime(row.retriedAt).replace(" UTC", "")) : withDay(row.retriedAt)}`;
-  };
-  return card({
-    title: "Recent failures",
-    endsWithRows: true,
-    body: html`<ul class="rows failures">
-${model.failures.map(
-  (row) =>
-    html`<li><span>${withDay(row.at)}</span><span>${datasetsIn(row)}: ${truncateReason(row.reason ?? "no reason recorded")}</span><span class="retried">${retried(row)}</span></li>\n`,
-)}${
-  model.moreFailures > 0
-    ? html`<li><span class="quiet">and ${model.moreFailures} earlier in the last ${RUN_WINDOW_DAYS} days</span></li>\n`
-    : null
-}</ul>
-`,
-  });
+/** Frame H7: a row per failed run or span of runs, newest first, with what failed and why in the catalogue's words. */
+function failuresView(model: StatusModel): SafeHtml {
+  const rows =
+    model.failures.length === 0
+      ? html`<li class="st-none">${row("No run failed", null, null)}</li>\n`
+      : html`${model.failures.map(
+          (failure) =>
+            html`<li>${row(span(failure), `${failedData(failure)} ${entryOf(failure.code).title}.`, `${formatNumber(failure.runs)} ${failure.runs === 1 ? "run" : "runs"}`)}</li>\n`,
+        )}${
+          model.moreFailures > 0
+            ? html`<li class="st-none">${row(`and ${formatNumber(model.moreFailures)} earlier`, null, null)}</li>\n`
+            : null
+        }`;
+  return section(
+    "st-failed",
+    "Failed runs",
+    `last ${RUN_WINDOW_DAYS} days`,
+    html`<ul class="st-rows">\n${rows}</ul>\n`,
+  );
+}
+
+/** What a site's missing kinds are, in words that say why. */
+function unavailableWords(kind: DatasetStatus): string {
+  const sites = list([...kind.unavailableFor]);
+  return isBrowser(kind.name)
+    ? `needs Cloudflare Web Analytics on ${sites}`
+    : `the Cloudflare plan does not provide ${statusNoun(kind.name)} for ${sites}`;
+}
+
+/** One kind of data: its name, what is wrong or not available, and when it was last copied. */
+function kindRow(model: StatusModel, kind: DatasetStatus, problem: Problem | null): SafeHtml {
+  const notes = [
+    ...(problem === null ? [] : [problem.what]),
+    ...(kind.unavailableFor.length === 0 ? [] : [unavailableWords(kind)]),
+  ];
+  const sub = notes.length === 0 ? kind.grain : `${kind.grain}, ${notes.join("; ")}`;
+  const last = kind.lastSuccess;
+  const value =
+    last === null
+      ? html`never`
+      : kind.grain === "Hourly"
+        ? moment(last, model.now)
+        : timeDayShort(last.slice(0, 10));
+  return html`<li>${row(statusWord(kind.name), sub, value)}</li>\n`;
+}
+
+/** Frame H7: what the store holds, and the kinds of data folded into one row that opens in place. */
+function storeView(model: StatusModel, reading: Reading): SafeHtml {
+  const failed = model.runs.failed;
+  const behind = reading.problems;
+  const [first] = behind;
+  const kindsSub =
+    first === undefined
+      ? "all up to date"
+      : behind.length === 1
+        ? `${statusWord(first.kind.name)}: ${first.what}`
+        : `${formatNumber(behind.length)} not up to date`;
+  const n = model.datasets.length;
+  const rows = html`<li>${row("Sites", null, formatNumber(model.sites.length))}</li>
+<li>${row("Stored since", "every day is a UTC day", model.storedSince === null ? "nothing yet" : timeDay(model.storedSince.slice(0, 10)))}</li>
+${
+  model.storeBytes === null
+    ? null
+    : html`<li>${row("Store size", null, formatSize(model.storeBytes))}</li>
+`
+}<li>${row(`Runs in ${RUN_WINDOW_DAYS} days`, failed === 0 ? "none failed" : `${formatNumber(failed)} failed`, formatNumber(model.runs.total))}</li>
+<li class="st-fold"><details>
+<summary>${row(html`Kinds of data${CHEVRON}`, kindsSub, formatNumber(n))}</summary>
+<ul class="st-rows st-kinds">
+${reading.kinds.map(({ kind, problem }) => kindRow(model, kind, problem))}</ul>
+</details></li>
+`;
+  return section("st-store", "Store", null, html`<ul class="st-rows">\n${rows}</ul>\n`);
 }
 
 /** The chrome of the status page when the caller names no sites to lead to: the bottom bar leads to Sites. */
@@ -477,15 +481,17 @@ function statusChrome(model: StatusModel): Chrome {
   return renderChrome({ kind: "status", query, leads: { busiest: null, worst: null } });
 }
 
-/** R47, R129, R130, R140: the state, the facts, what is wrong, and the rest folded; times in UTC with the ISO form in `datetime`. */
+/**
+ * R47, R129, R130, R368, frame H7: in the band the state in words with its dot and when the figures
+ * are from; under it the failed runs, then what the store holds with the kinds of data folded.
+ */
 export function renderStatus(model: StatusModel, chrome?: Chrome): SafeHtml {
   const reading = read(model);
+  const used = chrome ?? statusChrome(model);
   return renderPage(
     "Collection status",
     html`<div class="status">
-${leadView(model, reading)}${factsView(model)}${unavailableView(model)}${problemsView(reading)}${foldView(reading)}${failuresView(model)}</div>`,
-    {
-      chrome: chrome ?? statusChrome(model),
-    },
+${failuresView(model)}${storeView(model, reading)}</div>`,
+    { chrome: used, band: leadView(model, reading) },
   );
 }

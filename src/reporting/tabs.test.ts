@@ -399,7 +399,9 @@ test("R365, R366: the header holds the mark, the switcher, the range and the ico
   const footer = /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
   expect(footer).not.toContain("theme");
   expect(footer).not.toContain("format=csv");
-  expect(footer).toContain('<a href="/status">Collection status</a>');
+  expect(footer).toContain(
+    '<a href="/status?from=%2Fsite%2Fexample.com%3Frange%3D7d%26tab%3Dpages">Collection status</a>',
+  );
   // The switcher sends the site; the answer is the chosen site with the range and tab kept.
   const handler = fx.handler({ sites: [A, B, CLEAN] });
   const moved = handler(request(`/site/${A}?site=${B}&range=7d&tab=pages`));

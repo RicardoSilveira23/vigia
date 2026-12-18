@@ -281,6 +281,14 @@ nav[aria-label="Tabs"] { display: flex; gap: var(--sp-24); border-bottom: 1px so
 nav[aria-label="Tabs"] a { gap: var(--sp-6); min-height: 44px; border-bottom: 2px solid transparent; color: var(--muted); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { nav[aria-label="Tabs"] a:hover { color: var(--text); } }
 nav[aria-label="Tabs"] a[aria-current] { border-bottom-color: var(--accent); color: var(--text); font-weight: var(--weight-strong); }
+/* R368, frame H8: a failed run is one tile in the band under the header's rows, the text and, for a refused token, the link to the token page at the right; below 700 px the link goes under the text with a 44 px hit area. */
+.run-failed { display: flex; align-items: center; gap: var(--sp-16); min-height: 44px; margin: var(--sp-8) 0 var(--sp-16); padding: var(--sp-10) var(--sp-14); background: var(--badbg); border: 1px solid color-mix(in srgb, var(--neg) 45%, transparent); border-radius: var(--radius-control); }
+.run-failed p { flex: 1 1 0; min-width: 0; margin: 0; }
+.run-failed a { flex: none; min-height: 0; color: inherit; font-weight: var(--weight-strong); text-decoration-color: currentColor; }
+@media (max-width: 699px) {
+  .run-failed { display: block; }
+  .run-failed a { display: flex; width: fit-content; min-height: 44px; }
+}
 /* The look doc, Moving around: below 700 px a bar at the bottom, an icon and a word each; the current one in text with its icon in accent. */
 nav.tabbar { position: fixed; right: 0; bottom: 0; left: 0; z-index: 4; display: flex; min-height: 64px; padding: 0 var(--sp-6); background: var(--card); border-top: 1px solid var(--line); }
 nav.tabbar a { flex: 1 1 0; flex-direction: column; justify-content: flex-start; gap: var(--sp-2); padding-top: var(--sp-8); color: var(--muted); font-size: var(--text-axis); text-decoration: none; }
@@ -422,7 +430,7 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 /* R155: one site, one row of its card: state shape, name, visits, change. */
 /* One row: a subgrid line of its list, at least 44 px, a row divider above it; it runs the card's full width and its text keeps the card's padding. A figure is 14/600 and right-aligned. */
 ${ROWS} { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: var(--sp-12); }
-${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); border-top: 1px solid var(--row); text-decoration: none; transition: background-color var(--dur-fade) ease-out; }
+${ROWS}, .more-row { align-items: center; min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); border-top: 1px solid var(--row); text-decoration: none; transition: background-color var(--dur-fade) ease-out; }
 :is(${ROWS}) :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-strong); text-align: right; }
 /* One column-head row: 12/400 capitals in muted, one height; the rows under it carry the divider. */
 .col-head { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
@@ -983,47 +991,28 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
   .sites > .site-head { display: grid; align-items: center; gap: var(--sp-16); }
   ${ROWS} { gap: var(--sp-16); }
 }
-/* The collection status page: one column of cards in the board's column, each fact and row on the same grid as the board. */
-.status-header .where { color: var(--muted); }
-.status { display: flex; flex-direction: column; gap: var(--card-gap); }
-.status-lead { display: flex; flex-direction: column; gap: var(--sp-2); }
+/* Collection status, frame H7: in the band the state with its dot and the line under it; on the page ground hairline rows in two sections, no cards, two columns from 700 px. */
+.status-lead { display: flex; flex-direction: column; gap: var(--sp-4); padding: var(--sp-8) 0 var(--sp-24); }
 .status-lead h1 { display: flex; align-items: center; gap: var(--sp-10); }
-.status-lead h1 .state { width: 12px; height: 12px; }
-.status-lead p, .status .meta { margin: 0; color: var(--muted); }
-.status .notice-body { flex: 1 1 0; min-width: 0; }
-/* Below 700 px the facts sit two by two, as the overview's figures do. */
-@media (max-width: 699px) { .status dl.facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-/* A notice has a title line and a sentence under it: the dot keeps to the title line at every width. */
-.status .banner.notice { align-items: flex-start; }
-.status .banner.notice .state { margin-top: var(--sp-6); }
-.status .notice-title, .status .notice p { display: block; margin: 0; }
-.status .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--sp-12); margin: 0; font-size: var(--text-body); }
-.status .facts > div { display: flex; flex-direction: column; gap: var(--sp-2); }
-.status .facts dt { margin: 0; color: var(--muted); font-size: var(--text-meta); }
-.status .facts dd { margin: 0; }
-.status .facts .big { font-size: var(--text-figure); font-weight: var(--weight-strong); }
-.status .facts .note { color: var(--muted); }
-/* The title may wrap on a phone: the row keeps its padding, the dot and "Show each" keep to the first line. */
-.status summary { align-items: flex-start; gap: var(--sp-10); padding-block: var(--sp-12); list-style: none; border-top: 0; color: var(--text); }
-.status summary > .state { margin-top: var(--sp-6); }
-.status summary::-webkit-details-marker { display: none; }
-.status summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.status summary .more { display: inline-flex; flex: none; align-items: center; margin-left: auto; color: var(--muted); white-space: nowrap; }
-.status details[open] > summary .chev { rotate: 180deg; }
-.status .rows { margin: 0; padding: 0; list-style: none; }
-.status .rows li { display: grid; gap: var(--sp-4) var(--sp-12); padding-block: var(--sp-8); }
-.status .rows .quiet { color: var(--muted); }
-.status .kinds li { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "name name" "grain last"; }
-.status .kinds .name { grid-area: name; }
-.status .kinds .grain { grid-area: grain; }
-.status .kinds .when { grid-area: last; text-align: right; }
-.status .failures li { grid-template-columns: minmax(0, 1fr); }
-.status .failures .retried { color: var(--muted); }
-@media (min-width: 560px) {
-  .status .kinds li { grid-template-columns: minmax(0, 1fr) 120px 96px; grid-template-areas: "name grain last"; }
-  .status .failures li { grid-template-columns: 170px minmax(0, 1fr) 96px; }
-  .status .failures .retried { text-align: right; }
-}
+.status-lead h1 .state { flex: none; width: 12px; height: 12px; }
+.status-lead p { margin: 0; color: var(--muted); }
+.status { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--card-gap) var(--sp-32); align-items: start; }
+.st-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--sp-12); margin-bottom: var(--sp-8); }
+.st-head p.st-aside { margin: 0; color: var(--muted); font-size: var(--text-meta); }
+.st-rows { margin: 0; padding: 0; list-style: none; }
+.st-rows > li:not(.st-fold), .st-rows summary { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); min-height: 44px; padding-block: var(--sp-8); border-top: 1px solid var(--row); }
+.st-what { display: flex; flex: 1 1 0; flex-direction: column; min-width: 0; }
+.st-name { display: inline-flex; align-items: center; gap: var(--sp-6); font-size: var(--text-row); }
+.st-sub { color: var(--muted); font-size: var(--text-meta); }
+.st-value { flex: none; font-weight: var(--weight-strong); text-align: right; }
+.st-none .st-name { color: var(--muted); }
+.st-rows summary { display: flex; list-style: none; cursor: pointer; }
+.st-rows summary::-webkit-details-marker { display: none; }
+.st-rows summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.st-rows details[open] > summary .chev { rotate: 180deg; }
+.st-kinds { padding-left: var(--sp-16); }
+.st-kinds .st-value { font-weight: var(--weight-regular); color: var(--muted); }
+@media (min-width: 700px) { .status { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* Motion (R146): short entrances and state changes on transform, opacity and a clip, never looping, none under reduced motion; nothing here moves the layout. */
 @media (prefers-reduced-motion: no-preference) {
   @keyframes rise { from { opacity: 0; transform: translateY(var(--sp-4)); } }

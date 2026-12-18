@@ -1,5 +1,5 @@
 import { CSS_PATH, FONT_PATHS, ICON_PATH, SCRIPT_PATH, TOUCH_ICON_PATH } from "./assets";
-import { type Chrome, renderChrome } from "./chrome";
+import { bandHeader, type Chrome, renderChrome } from "./chrome";
 import { html, type SafeHtml } from "./escape";
 
 export type { Theme } from "./chrome";
@@ -19,8 +19,24 @@ const STATUS_TITLE = "Collection status";
 
 /** When the figures were last updated and when the next hourly run is due, as `time` elements. */
 export interface Updated {
-  readonly last: SafeHtml;
+  /** Null when no run has succeeded yet. */
+  readonly last: SafeHtml | null;
   readonly next: SafeHtml;
+  /** R368: the newest run failed, so the figures are from the last good one and the next run is a try. */
+  readonly failed?: boolean;
+}
+
+/** The footer's line: when the figures are from and when the next run is due. */
+function updatedLine(updated: Updated): SafeHtml {
+  if (updated.failed !== true) return html`Updated ${updated.last}, next at ${updated.next}.`;
+  return updated.last === null
+    ? html`Next try at ${updated.next}.`
+    : html`Figures from ${updated.last}, next try at ${updated.next}.`;
+}
+
+/** The link to Collection status: it carries the page it is followed from, for its back link. */
+export function statusHref(self: string): string {
+  return self === "/" ? "/status" : `/status?from=${encodeURIComponent(self)}`;
 }
 
 /**
@@ -39,6 +55,8 @@ export function renderPage(
     readonly updated?: Updated | null;
     /** A note a page adds to the one footer, before the update line. */
     readonly note?: string;
+    /** What the page adds to the band under the header (R368's notice). */
+    readonly band?: SafeHtml | null;
   } = {},
 ): SafeHtml {
   const chrome = options.chrome ?? renderChrome({ kind: "plain" });
@@ -60,7 +78,7 @@ ${
 }</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-${chrome.header}
+${options.band === undefined || options.band === null ? chrome.header : bandHeader(chrome.top, options.band)}
 ${
   chrome.range === null
     ? null
@@ -78,12 +96,12 @@ ${
 }${
   updated === null
     ? null
-    : html`<p><span class="updated">Updated ${updated.last}, next at ${updated.next}.</span></p>
+    : html`<p><span class="updated">${updatedLine(updated)}</span></p>
 `
 }${
   title === STATUS_TITLE
     ? null
-    : html`<a href="/status">Collection status</a>
+    : html`<a href="${statusHref(chrome.self)}">Collection status</a>
 `
 }</footer>
 ${chrome.bar}</body>
