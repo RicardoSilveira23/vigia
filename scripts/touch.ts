@@ -7,6 +7,7 @@
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { TOKEN_PAGE } from "../src/errors/catalogue";
 import { startPreview } from "../src/preview";
 import { DROPPED_PATH } from "../src/preview-seed";
 import { BAND, BAND_DARK, DARK, LIGHT, TOKEN_NAMES, type TokenName } from "../src/reporting/tokens";
@@ -139,7 +140,7 @@ async function readingsOnDrag(page: Page, drawing: string, readout: string): Pro
 
 /** The selectors of a list row, as the style sheet names them; a column head is not a row. */
 const ROW_SELECTOR =
-  ":is(.site-row, .mover-row, .top-row, .page-row, .hl-row, .status .rows li):not(.col-head)";
+  ":is(.site-row, .mover-row, .top-row, .page-row, .hl-row, .st-rows > li:not(.st-fold), .st-rows summary):not(.col-head)";
 
 /**
  * The computed style of the elements of every role on the page in view (R256), as records without
@@ -2372,6 +2373,96 @@ const scenarios: Scenario[] = [
       } finally {
         await useWindow(page, "phone");
       }
+    },
+  },
+  {
+    id: "R368",
+    what: "with the newest run refused (V204), the notice sits in the band of every page under the header's rows; its token link opens the token page in a new tab with no referrer, is on the text's row from 700 px and on a line of its own at least 44 px tall on a phone; the status page's back link returns to the page whose foot opened it",
+    async run(page, base) {
+      const failures: string[] = [];
+      const root = join(profile, "failed-store");
+      mkdirSync(root, { recursive: true });
+      const failing = await startPreview({ port: 0, root, now: SEED_NOW, failed: "V204" });
+      try {
+        const views = [
+          "",
+          `site/${SITE}`,
+          `site/${SITE}?tab=pages`,
+          `site/${SITE}?tab=health`,
+          `site/${SITE}?page=%2F`,
+        ];
+        for (const [kind, width] of [
+          ["narrow", 375],
+          ["desktop", 1280],
+        ] as const) {
+          await useWindow(page, kind);
+          for (const view of views) {
+            await page.navigate(`${failing.url}${view}`);
+            const seen = await page.evaluate<{
+              inBand: boolean;
+              href: string;
+              target: string;
+              rel: string;
+              link: { top: number; bottom: number; height: number; left: number } | null;
+              text: { top: number; bottom: number; right: number } | null;
+            } | null>(`(() => {
+              const tile = document.querySelector(".run-failed");
+              if (!tile) return null;
+              const a = tile.querySelector("a");
+              const p = tile.querySelector("p");
+              const box = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, height: r.height, left: r.left, right: r.right }; };
+              return { inBand: !!tile.closest("header.band"), href: a ? a.getAttribute("href") : "", target: a ? a.target : "", rel: a ? a.rel : "", link: a ? box(a) : null, text: p ? box(p) : null };
+            })()`);
+            const where = `${view || "/"} at ${width} px`;
+            if (seen === null) {
+              failures.push(`${where}: no notice`);
+              continue;
+            }
+            if (!seen.inBand) failures.push(`${where}: the notice is not in the band`);
+            if (
+              seen.href !== TOKEN_PAGE ||
+              seen.target !== "_blank" ||
+              !seen.rel.split(" ").includes("noreferrer")
+            )
+              failures.push(`${where}: the link is ${seen.href} ${seen.target} ${seen.rel}`);
+            const { link, text } = seen;
+            if (link === null || text === null) continue;
+            if (kind === "narrow") {
+              if (link.top < text.bottom - 1)
+                failures.push(`${where}: the link is not under the text`);
+              if (link.height < 44) failures.push(`${where}: the link is ${link.height} px tall`);
+            } else if (link.left < text.right || link.bottom < text.top || link.top > text.bottom) {
+              failures.push(`${where}: the link is not on the text's row`);
+            }
+          }
+        }
+      } finally {
+        await failing.stop();
+      }
+      // The way back, without script on the status page: the foot's link carries the page.
+      await useWindow(page, "narrow");
+      try {
+        const start = `site/${SITE}?range=90d&tab=health`;
+        await page.navigate(`${base}${start}`);
+        await page.tapOn('footer a[href^="/status"]');
+        await page.waitFor(`location.pathname === "/status"`, "Collection status");
+        const words = await page.evaluate<string>(
+          `document.querySelector("header a.back").textContent.trim()`,
+        );
+        if (words !== "Health") failures.push(`the back link reads ${words}`);
+        const back = await page.box("header a.back");
+        if (back.height < 44) failures.push(`the back link is ${back.height} px tall`);
+        await page.tapOn("header a.back");
+        await page.waitFor(
+          `location.pathname.startsWith("/site/")`,
+          "the page the status page was opened from",
+        );
+        const landed = await page.evaluate<string>(`location.pathname + location.search`);
+        if (landed !== `/${start}`) failures.push(`the back link landed on ${landed}`);
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(failures);
     },
   },
 ];
