@@ -42,9 +42,9 @@ describe("buckets of the Traffic chart", () => {
       expect(chartResolution(range(days), "notfound", "hour")).toBe("day");
     }
     expect(chartResolution(range(1), "speed", "day")).toBe("day");
-    // Past 30 days the grain is ignored.
+    // Past 30 days the grain is ignored; past 90 days a bar is a month (R343).
     expect(chartResolution(range(90), "visits", "hour")).toBe("day");
-    expect(chartResolution(range(180), "visits", "hour")).toBe("day");
+    expect(chartResolution(range(91), "visits", "hour")).toBe("month");
     expect(chartResolution(range(365), "visits", "hour")).toBe("month");
     expect(chartResolution(range(365), "speed", "day")).toBe("month");
   });
