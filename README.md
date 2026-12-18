@@ -221,7 +221,7 @@ probes: a probe must send a listed Host. Only `GET` and `HEAD` are served; any o
 - `/` - the overview: the configured sites. `/site/<host name>` - one site. Both accept `range`
   (`24h`, `7d`, `30d`, `90d`, `12m`, `all` or `custom`), `from` and `to` (`YYYY-MM-DD`, UTC) and
   `end` (the last day of a range stepped back). A site page also takes `tab` (`traffic`, `pages`
-  or `health`), `measure` and `grain` (the chart), `page` (one page's view), `order=changed`,
+  or `health`), `measure` (the figure and its bars), `page` (one page's view), `order=changed`,
   `more=1` and `filter` (the Pages list) and `format=csv`. An invalid parameter gets `400`, an
   unknown site `404`.
 - `/status` - per dataset: the last successful run, the last failure and its reason, the gaps in

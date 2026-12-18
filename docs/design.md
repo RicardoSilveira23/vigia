@@ -336,10 +336,7 @@ Each part is one function in `src/reporting` that returns markup; a page is buil
   figures and capitals instead, and the label keeps the text baseline of its row. The words are
   only these.
 - Segmented control: options on a `seg` track (3 px padding); the selected option on `segon` with
-  the one shadow, in 13/600. Every option is a link. The chart type control is two icon segments,
-  Bars and Line: a 16 px icon in `currentColor` (three bars of different heights; a rising line
-  over a fill that is a colour mix, not opacity), the word as accessible name and tooltip, a hit
-  area as large as a Per day segment (R307, R315).
+  the one shadow, in 13/600. Every option is a link.
 - Banner: on a site page and on Status only, one line on `warnbg` with a `warnline` border: the state
   dot, a title (the state's word), the check's plain name with its share in words (R137), and
   "Open →" at the right, linking to its section on Health (R153). A check with a share reads "name, share"; one without reads as its own sentence, first letter in
@@ -547,17 +544,15 @@ column and header, its notices are banners like a site page's, and the folded ki
 
 ## Charts
 
-- Counts per bucket are drawn in the reader's chart type on the Traffic chart and the one-page
-  chart (I7). Bars, the default, are one vertical bar per hour, day, week or month from the baseline:
-  in a chart of at most 90 buckets each bar is 80% of its bucket's width, centred; in a longer one
-  the bars touch (R289, R291). Line is an `accent` line over a `soft` area (R290). The two charts
-  draw both types with the same code. The Health error charts are bars of a share of requests (R283).
-- The chart type is picked with the Bars / Line control: each segment is a link to `/chart` that
-  sets a cookie and returns to the page it came from, so the pick holds on every count chart and
-  every later visit, and works without script, as the theme link does (R308, R309). With no cookie,
-  or a value that is not `bars` or `line`, the charts draw bars (R310). The return address passes
-  the theme link's check; one that fails it returns to the overview (R311). Health has no control:
-  its share charts stay bars and its vital lines stay lines.
+- Counts per bucket are bars; there is no chart type and no grain: the range alone sets the
+  bucket, hours at 24 hours or less, months past 90 days, days otherwise (R343). On Traffic the
+  bars stand in the band, under the figure, on its lower edge across the window, with no axis,
+  grid or card: whole buckets in the bar gradient, today apart as a dashed outline, the usual
+  level as one dashed `previous` line and the peak tagged beside its bar with its multiple over
+  its usual (R335, R341, R342). Reading a bar by finger, pointer or keys puts its figure, date and
+  change in the place of the total and moves nothing; leaving or Escape puts the total back
+  (R344). The figures follow the lists as a table, shown without script (R348). The one-page
+  chart keeps its own bars. The Health error charts are bars of a share of requests (R283).
 - The preceding range is one straight dashed `previous` stroke through the centre of each bucket
   at its value, with either type, drawn by one function for both charts; a bucket with no figure ends
   the stroke and a run of one bucket is a dot (R295 to R297).
