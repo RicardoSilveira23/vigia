@@ -1,18 +1,5 @@
-// Tests that kill the surviving mutants of range.ts (issue 175). Equivalent survivors, by line:
-// 74:13 `>` as `>=` after the earliest-data step: a span of exactly MAX_SPAN_DAYS is cut to the
-//    same start, end minus MAX_SPAN_DAYS, as it already has.
-// 115:48 `""` as another text in shiftDay: either text is no calendar date, so the result is null.
-// 134:9 to 134:37 the `from`/`to` undefined guard of a custom step: with a date missing the length is
-//    NaN, every shiftDay is null, and custom() returns null, the guard's own answer.
-// 139:11 `to === null` made false (a later step of a custom range): the next line, `to > today`,
-//    is false for null, and custom() returns null for it.
-// 141:11 `to > today` as `>=`: for a step that lands on today both branches give the same dates.
-// 146:12, 146:27 and 146:12 (`||` as `&&`, each side made false): custom() returns null when
-//    either date is null, so the guard before it changes no result.
-// 151:9 `query.end === undefined` made false: shiftDay then reads "undefined" as a date, gets
-//    null and line 153 returns null, the same answer.
-// 166:10, 166:27 the null guards of custom(): its callers hand it a null only after their own
-//    guard (line 146) or never (lines 141 and 142 stay inside four-digit years).
+// Tests that kill surviving mutants of range.ts (issue 175). The nightly mutation run lists the
+// survivors against the current lines.
 import { describe, expect, test } from "bun:test";
 import { DAY_MS } from "../collection/window";
 import { resolveRange, stepRange } from "./range";

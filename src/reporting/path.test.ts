@@ -231,9 +231,7 @@ describe("a site narrowed to one path", () => {
   test("R104: the reading of the running month puts the noun before its marks", async () => {
     seed("path", new Date("2024-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
-    expect(figures(section(body)).reading).toMatch(
-      /^Jan 2024 [\d,]+ page views \(incomplete\)$/,
-    );
+    expect(figures(section(body)).reading).toMatch(/^Jan 2024 [\d,]+ page views \(incomplete\)$/);
   });
 
   test("R68: a sampled day makes the figures estimates on both ranges", async () => {

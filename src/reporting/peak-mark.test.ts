@@ -129,8 +129,9 @@ describe("the peak mark on the count charts", () => {
 describe("the peak mark on the one-page chart", () => {
   const SITE = "example.com";
   const NOW = new Date("2024-01-15T12:00:00Z");
-  const START = new Date("2023-12-17T00:00:00Z");
-  const DUE = new Date("2024-01-14T00:00:00Z");
+  // 30d is the whole days 16 December to 14 January (R333) and today as one more bar: 31 buckets.
+  const START = new Date("2023-12-16T00:00:00Z");
+  const DUE = new Date("2024-01-15T00:00:00Z");
   const day = (s: string) => new Date(`${s}T00:00:00Z`);
   let fx: Fixture;
   beforeEach(() => {
@@ -165,9 +166,9 @@ describe("the peak mark on the one-page chart", () => {
       const markup = view(type);
       expect(markup).toContain("<span>6× a usual day</span>");
       expect(markup).toContain('<circle class="peak-dot"');
-      // Day 14 of 30: centred at (13.5 / 30), the peak on the axis top.
+      // 30 December is the 15th of the 31 buckets: centred at 14.5 / 31, the peak on the axis top.
       const m = mark(markup);
-      expect(m.cx).toBeCloseTo(45, 2);
+      expect(m.cx).toBeCloseTo((14.5 / 31) * 100, 2);
       expect(m.cls).toContain("edge-r");
       expect(m.cy).toBeLessThan(12 / 2.4);
     }
@@ -179,10 +180,11 @@ describe("the peak mark on the one-page chart", () => {
     seed(day("2024-01-09"), DUE, 10);
     const markup = view("bars");
     const m = mark(markup);
-    expect(m.cx).toBeCloseTo((22.5 / 30) * 100, 2);
+    // 8 January is the 24th bucket (23 days after 16 December), centred at 23.5 / 31.
+    expect(m.cx).toBeCloseTo((23.5 / 31) * 100, 2);
     expect(m.cls).toContain("edge-l");
     // The ring's height is the bar's top: the same as the slot's rect (240 px high).
-    const bar = [...markup.matchAll(/<rect class="pv-bar" x="73.3333%" y="(-?[\d.]+)"/g)][0];
+    const bar = [...markup.matchAll(/<rect class="pv-bar" x="74.1935%" y="(-?[\d.]+)"/g)][0];
     expect(Number(bar?.[1]) + 2).toBeCloseTo((m.cy / 100) * 240, 0);
   });
 
@@ -194,10 +196,12 @@ describe("the peak mark on the one-page chart", () => {
       expect(markup).not.toContain("a usual day");
     }
   });
-  test("R318: a month cut by the range or missing a day is neither the peak nor in the median", () => {
-    // 12 months to 15 Jan 2024: the first month is cut by the range and the last is not over.
-    seed(day("2022-12-01"), day("2023-02-01"), 1000);
-    seed(day("2023-02-01"), DUE, 10);
+  test("R318: a month missing a day or not over is neither the peak nor in the median", () => {
+    // 12 whole months of 2023 and the running month: January 2023 is stored from the 15th only (a day
+    // is missing), and January 2024 is not over; neither is the peak nor in the median.
+    seed(day("2023-01-15"), day("2023-02-01"), 1000);
+    seed(day("2023-02-01"), day("2024-01-01"), 10);
+    seed(day("2024-01-01"), DUE, 1000);
     const markup = renderPathView(
       fx.reading,
       SITE,
