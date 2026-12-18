@@ -241,9 +241,10 @@ describe("links and forms", () => {
     const tiles = [...traffic.matchAll(/<a class="measure" href="([^"]*)"/g)].map((m) => m[1]);
     expect(tiles).toHaveLength(2);
     for (const href of tiles) expect(href).toContain("range=7d&amp;end=2023-12-20");
-    // A site with half its requests answered 5xx has a check to look at on the overview.
-    const days = Array.from({ length: 120 }, (_, i) =>
-      new Date(Date.parse("2023-08-01T00:00:00Z") + i * DAY_MS).toISOString().slice(0, 10),
+    // R349: a site with half its requests answered 5xx over the last 30 whole days has a check to look
+    // at on the overview, whatever range or step is shown.
+    const days = Array.from({ length: 30 }, (_, i) =>
+      new Date(Date.parse("2023-12-16T00:00:00Z") + i * DAY_MS).toISOString().slice(0, 10),
     );
     fx.store.writeDaily(
       "status",

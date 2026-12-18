@@ -58,7 +58,7 @@ describe("the opening of the overview", () => {
     const body = await overview("/?range=30d");
     const sentence = /<p class="sentence">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
     expect(sentence).toContain(
-      '<span class="look-line"><a class="look-link" href="/site/tool.example.com?tab=health#check-speed">tool.example.com</a> needs a look: pages are slow to load, ',
+      '<span class="look-line"><a class="look-link" href="/site/tool.example.com?tab=health#check-speed">tool.example.com</a> and 2 more need a look: pages are slow to load, ',
     );
     expect(body).not.toContain('class="banner');
   });
