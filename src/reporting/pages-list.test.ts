@@ -4,13 +4,13 @@ import { parseQuery } from "./rules";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, getTabs, pageListRows, request } from "./test-support";
 
-// The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
-// 2024-01-15; 28 days are due, and the 28 before them start on 2023-11-17.
+// The fake clock starts at 2024-01-15T12:00:00Z. The default range is the 30 whole days
+// 2023-12-16 up to 2024-01-14 (R333); the 30 before them start on 2023-11-16.
 const SITE = "example.com";
-const BEFORE = new Date("2023-11-17T00:00:00Z");
-const START = new Date("2023-12-17T00:00:00Z");
-const DUE = new Date("2024-01-14T00:00:00Z");
-const DAYS = 28;
+const BEFORE = new Date("2023-11-16T00:00:00Z");
+const START = new Date("2023-12-16T00:00:00Z");
+const DUE = new Date("2024-01-15T00:00:00Z");
+const DAYS = 30;
 
 let fx: Fixture;
 beforeEach(() => {
@@ -113,14 +113,14 @@ describe("the Pages list", () => {
       (csv.split("\r\n\r\n")[1] ?? "").split("\r\n")[2]?.split(",") ?? [];
     expect(listed).toBe("2");
     expect(views).toBe(String(40 * DAYS));
-    expect(day).toBe("2024-01-13");
+    expect(day).toBe("2024-01-14");
     expect(Number(site)).toBeGreaterThan(0);
     const own = Number(site).toLocaleString("en-US");
     expect(text).toContain(
       `2 pages ${(40 * DAYS).toLocaleString("en-US")} page views on listed pages`,
     );
     expect(text).toContain(
-      `Complete days only, to 13 Jan 2024 · the site had ${own} page views in all`,
+      `Complete days only, to 14 Jan 2024 · the site had ${own} page views in all`,
     );
     // The CSV keeps rank and share.
     const rows = (csv.split("\r\n\r\n")[0] ?? "").split("\r\n");

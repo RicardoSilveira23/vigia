@@ -16,10 +16,10 @@ import {
 // The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
 // 2024-01-15; the days due are those before 2024-01-14, so 28 days. The range before it starts on
 // 2023-11-17, and its first 28 days are the ones compared.
-const DAYS = 28;
-const BEFORE = new Date("2023-11-17T00:00:00Z");
-const START = new Date("2023-12-17T00:00:00Z");
-const DUE = new Date("2024-01-14T00:00:00Z");
+const DAYS = 30;
+const BEFORE = new Date("2023-11-16T00:00:00Z");
+const START = new Date("2023-12-16T00:00:00Z");
+const DUE = new Date("2024-01-15T00:00:00Z");
 const SITE = "example.com";
 const OTHER = "blog.example.com";
 
@@ -473,8 +473,8 @@ async function overviewChange(query: string): Promise<string | undefined> {
 describe("the days that are compared", () => {
   test("R62: a preceding range that is stored in part is compared over the days both ranges hold", async () => {
     totals(SITE);
-    // Only 12 of the 28 preceding days are stored: 2023-12-03 up to 2023-12-14.
-    seed(SITE, "path", new Date("2023-12-03T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
+    // Only 12 of the 30 preceding days are stored: 2023-12-04 up to 2023-12-15.
+    seed(SITE, "path", new Date("2023-12-04T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
     seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
     const [row] = changeRows(section((await overview()).body));
     // 12 paired days: 240 against 120, not 560 against 120.
@@ -494,8 +494,9 @@ describe("the days that are compared", () => {
 
   test("R62: with no day complete in both ranges the path reads no earlier figures and the site is left out", async () => {
     totals(SITE);
+    // The one preceding day stored is the 30th; the range is stored for its first days only.
     seed(SITE, "path", new Date("2023-12-15T00:00:00Z"), START, [{ value: "/a", perDay: 10 }]);
-    seed(SITE, "path", START, DUE, [{ value: "/a", perDay: 20 }]);
+    seed(SITE, "path", START, new Date("2023-12-20T00:00:00Z"), [{ value: "/a", perDay: 20 }]);
     expect(await pagesChange("/a", `/site/${SITE}`)).toBe("no earlier figures");
     const part = section((await overview()).body);
     expect(changeRows(part)).toEqual([]);
@@ -518,9 +519,9 @@ describe("the days that are compared", () => {
       { value: "/a", perDay: 10 },
     ]);
     seed(SITE, "path", new Date("2024-01-05T00:00:00Z"), DUE, [{ value: "/a", perDay: 30 }]);
-    // 7 days: the days 2024-01-08 up to 2024-01-14 are due, 6 of them; 2024-01-07 lies between the ranges.
-    expect(await overviewChange("range=7d")).toBe("↗ +80%");
-    expect(await pagesChange("/a", `/site/${SITE}?range=7d`)).toBe("↗ +80%");
+    // 7 days: the whole days 2024-01-08 up to 2024-01-14 against 2024-01-01 up to 2024-01-07 (R337).
+    expect(await overviewChange("range=7d")).toBe("↗ +62%");
+    expect(await pagesChange("/a", `/site/${SITE}?range=7d`)).toBe("↗ +62%");
     for (const query of [
       "range=30d&end=2024-01-10",
       "range=custom&from=2023-12-20&to=2024-01-05",

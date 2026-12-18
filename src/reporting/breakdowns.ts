@@ -106,7 +106,9 @@ export function dayWindow(
   range: ResolvedRange,
   now: Date,
 ): { from: string; to: string; due: number } {
-  const from = dayIso(range.start);
+  // A range that starts inside a day (the last 24 hours) has no whole day before the next one.
+  const first = new Date(Math.ceil(range.start.getTime() / DAY_MS) * DAY_MS);
+  const from = dayIso(first);
   const afterRange = Date.parse(`${dayIso(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS;
   const stop = Math.min(afterRange, wholeDayEnd(now).getTime());
   const due = Math.max(0, (stop - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);

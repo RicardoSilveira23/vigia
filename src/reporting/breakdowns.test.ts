@@ -13,10 +13,10 @@ import { type BreakdownSeed, seedBreakdown, seedTraffic } from "./seed";
 import { formatNumber } from "./series";
 import { type Fixture, fixture, getTabs, pageListRows, refusedReason } from "./test-support";
 
-// The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the days
-// 2023-12-17 up to 2024-01-15; the days due are those before 2024-01-14, so 28 whole days.
-const FROM = new Date("2023-12-17T00:00:00Z");
-const TO = new Date("2024-01-14T00:00:00Z");
+// The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is the 30 whole days
+// 2023-12-16 up to 2024-01-14 (R333); today is not one of them.
+const FROM = new Date("2023-12-16T00:00:00Z");
+const TO = new Date("2024-01-15T00:00:00Z");
 const DAYS = (TO.getTime() - FROM.getTime()) / DAY_MS;
 const SITE = "example.com";
 // Only the days of the range are seeded in these tests, so the preceding range holds none.
@@ -342,7 +342,7 @@ describe("Pages, referrers and countries", () => {
     expect(textOf(day.body)).not.toContain("Complete days only");
     seed("path", [{ value: "/a", perDay: 10 }], { from: new Date("2024-01-01T00:00:00Z") });
     const week = await get(`/site/${SITE}?range=7d`);
-    expect(textOf(week.body)).toContain("Complete days only, to 13 Jan 2024");
+    expect(textOf(week.body)).toContain("Complete days only, to 14 Jan 2024");
   });
 
   test("R39: a missing day before yesterday is not hidden by a complete yesterday", async () => {
@@ -353,8 +353,8 @@ describe("Pages, referrers and countries", () => {
     });
     const { body } = await get(`/site/${SITE}?range=7d`);
     const pages = section(body, "pages");
-    expect(pageRows(body)[0]).toEqual(["/a", "50 (incomplete)", NO_EARLIER]);
-    expect(pages).toContain("covers 5 of 6 whole days");
+    expect(pageRows(body)[0]).toEqual(["/a", "60 (incomplete)", NO_EARLIER]);
+    expect(pages).toContain("covers 6 of 7 whole days");
   });
 
   test("R32: browser data for only the last week of a long range does not rank the list", async () => {
@@ -595,7 +595,7 @@ test("R32: the breakdown seed and the traffic seed can share one store", () => {
       to: TO,
       values: [{ value: "/a", perDay: 1 }],
     });
-    const result = f.reading.breakdown(SITE, "2023-12-17", "2024-01-14", {
+    const result = f.reading.breakdown(SITE, "2023-12-16", "2024-01-15", {
       edge: "path",
       browser: "browser_path",
       rank: "edge",
