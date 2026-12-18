@@ -19,6 +19,11 @@ export interface ResolvedRange extends Span {
    * and never counted in a figure, a change or a list; null at 24h and when the range ends earlier.
    */
   readonly unfinished: Span | null;
+  /**
+   * The span a chart draws its buckets over: the range, and through the end of today when the
+   * unfinished bucket is one more bar. Never the span of a figure, a change or a list.
+   */
+  readonly drawn: Span;
 }
 
 /**
@@ -132,10 +137,17 @@ function finish(
   const open = resolution === "month" ? monthStart(now) : floorDay(now);
   const openEnd = resolution === "month" ? monthStart(now, 1) : new Date(open.getTime() + DAY_MS);
   const unfinished =
-    resolution === "hour" || end.getTime() < open.getTime() || start.getTime() >= openEnd.getTime()
+    resolution === "hour" ||
+    // A custom range that ends before today is not followed by it; a named one ends where it starts.
+    end.getTime() < open.getTime() + (query.range === "custom" ? 1 : 0) ||
+    start.getTime() >= openEnd.getTime()
       ? null
       : { start: open, end: openEnd };
-  return { start, end, resolution, previous, unfinished };
+  const drawn =
+    unfinished === null || end.getTime() > open.getTime()
+      ? { start, end }
+      : { start, end: new Date(floorDay(now).getTime() + DAY_MS) };
+  return { start, end, resolution, previous, unfinished, drawn };
 }
 
 /** The range a link sets, in the address's own terms; `end` only for a named range. */

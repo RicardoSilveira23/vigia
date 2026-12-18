@@ -571,7 +571,7 @@ function shareChart(
   if (stored.length === 0) return empty(emptyNote(store, "daily_statuses", site, window.due));
   const span = {
     start: floorDay(range.start),
-    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
+    end: new Date(Math.max(range.drawn.end.getTime(), floorDay(range.start).getTime())),
   };
   const values = new Map(
     stored.flatMap((d) => {
@@ -786,7 +786,7 @@ function vitalChart(
   const resolution = range.resolution === "month" ? "month" : "day";
   const span = {
     start: floorDay(range.start),
-    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
+    end: new Date(Math.max(range.drawn.end.getTime(), floorDay(range.start).getTime())),
   };
   const points = vitalPoints(days, metric, span, resolution, dueEnd(now, "day"));
   const scale = limitScale(
@@ -1239,7 +1239,7 @@ export function healthBlocks(
   const byPattern = new Map(stored.map((t) => [t.pattern, t]));
   const vspan = {
     start: floorDay(range.start),
-    end: new Date(Math.max(range.end.getTime(), floorDay(range.start).getTime())),
+    end: new Date(Math.max(range.drawn.end.getTime(), floorDay(range.start).getTime())),
   };
   const dueDay = dueEnd(now, "day");
   const series = (id: string): Point[] => {

@@ -12,6 +12,7 @@ function range(days: number): ResolvedRange {
     resolution: resolutionForDays(days),
     previous: null,
     unfinished: null,
+    drawn: { start: new Date(end.getTime() - days * DAY_MS), end },
   };
 }
 

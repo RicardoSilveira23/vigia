@@ -91,6 +91,7 @@ import { formatBytes } from "./speed";
 import { renderStateShape } from "./state-mark";
 import { periodHead, plain, type TermKey } from "./terms";
 import { hourLabel, readTodaySoFar, type TodaySoFar } from "./today-so-far";
+import { usualOf } from "./usual";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -405,12 +406,13 @@ export function readTotals(
   // the current range and the preceding one, of equal length, are cut at the same point.
   const dueHour = dueEnd(now, "hour");
   const dueLimit = new Date(Math.min(range.end.getTime(), dueHour.getTime()));
-  const overLimit = new Date(Math.min(range.end.getTime(), floorHour(now).getTime()));
+  const overLimit = new Date(Math.min(range.drawn.end.getTime(), floorHour(now).getTime()));
   const elapsed = Math.max(0, dueLimit.getTime() - range.start.getTime());
   const elapsedHours = elapsed / HOUR_MS;
   const dueHours = elapsedHours;
-  const rows = store.hourlySeries(site, range.start, range.end, keyLength(range.resolution));
-  const estimateDays = new Set(store.estimateDays(site, range.start, range.end));
+  // The unfinished bucket is read and drawn, but no total below counts it (R335).
+  const rows = store.hourlySeries(site, range.start, range.drawn.end, keyLength(range.resolution));
+  const estimateDays = new Set(store.estimateDays(site, range.start, range.drawn.end));
   const current = elapsed > 0 ? store.hourlyTotal(site, range.start, dueLimit) : null;
   const before = range.previous === null ? null : range.previous.start;
   const beforeEnd = before === null ? null : new Date(before.getTime() + elapsed);
@@ -467,7 +469,7 @@ function zoneSection(
   now: Date,
 ): SafeHtml | null {
   const afterLast = dayOf(
-    new Date(Date.parse(`${dayOf(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS),
+    new Date(Date.parse(`${dayOf(new Date(range.drawn.end.getTime() - 1))}T00:00:00Z`) + DAY_MS),
   );
   const afterToday = dayOf(new Date(Date.parse(`${dayOf(now)}T00:00:00Z`) + DAY_MS));
   let stop = firstSiteDay !== null && firstSiteDay < afterLast ? firstSiteDay : afterLast;
@@ -590,7 +592,14 @@ function siteRow(
   const checks = rateChecks(figures);
   const visits = new Map(t.rows.map((r) => [r.key, r.visits]));
   const hours = new Map(t.rows.map((r) => [r.key, r.hours]));
-  const points = buildPoints(range, range.resolution, visits, t.estimateDays, hours, t.dueHour);
+  const points = buildPoints(
+    range.drawn,
+    range.resolution,
+    visits,
+    t.estimateDays,
+    hours,
+    t.dueHour,
+  );
   const estimate = t.current !== null && points.some((p) => p.estimate && p.value !== null);
   const none = range.previous === null ? "no preceding range" : null;
   const earlier = t.previous === null ? null : t.previous.visits;
@@ -939,6 +948,26 @@ export interface TrafficChart {
   readonly estimate: boolean;
 }
 
+/**
+ * R340: the unfinished bucket has no bucket of the period before to sit against, so it is read
+ * against its usual: the mean of the same weekday, hour or month of that period. With fewer than two
+ * such buckets it has no earlier figure.
+ */
+function withUsual(
+  previous: readonly Point[],
+  points: readonly Point[],
+  resolution: Resolution,
+): readonly Point[] {
+  const open = points[previous.length];
+  if (open === undefined || points.length !== previous.length + 1) return previous;
+  const usual = usualOf(open.key, resolution, previous);
+  if (usual === null) return previous;
+  return [
+    ...previous,
+    { ...open, value: Math.round(usual), estimate: false, partial: false, pending: false },
+  ];
+}
+
 export function readTrafficChart(
   store: ReportingStore,
   site: string,
@@ -953,7 +982,7 @@ export function readTrafficChart(
   const dayResolution = resolution === "hour" ? "day" : resolution;
   const countRows = (span: Span) =>
     store.hourlySeries(site, span.start, span.end, keyLength(resolution));
-  const rows = resolution === range.resolution ? t.rows : countRows(range);
+  const rows = resolution === range.resolution ? t.rows : countRows(range.drawn);
   const previousRows: readonly SeriesRow[] =
     range.previous === null ? [] : countRows(range.previous);
   const hours = new Map(rows.map((r) => [r.key, r.hours]));
@@ -988,7 +1017,7 @@ export function readTrafficChart(
     const drawn = measure.name === chosenMeasure.name;
     const points = drawn
       ? buildPoints(
-          range,
+          range.drawn,
           resolution,
           new Map(rows.map((r) => [r.key, r[key]])),
           t.estimateDays,
@@ -999,11 +1028,15 @@ export function readTrafficChart(
     const previousPoints =
       range.previous === null || !drawn
         ? []
-        : buildPoints(
-            range.previous,
+        : withUsual(
+            buildPoints(
+              range.previous,
+              resolution,
+              new Map(previousRows.map((r) => [r.key, r[key]])),
+              previousEstimateDays,
+            ),
+            points,
             resolution,
-            new Map(previousRows.map((r) => [r.key, r[key]])),
-            previousEstimateDays,
           );
     const total = t.current === null ? null : t.current[key];
     const earlier = t.previous === null ? null : t.previous[key];
@@ -1025,7 +1058,7 @@ export function readTrafficChart(
   const chosen = figures.find((f) => f.measure.name === chosenMeasure.name);
   if (chosen === undefined) throw new Error("no measure");
   // The unfinished last bucket is kept apart from a stored partial mark: the chart names it "so far".
-  const open = finishedCount(chosen.points, { ...range, resolution }, t.overLimit);
+  const open = finishedCount(chosen.points, { ...range.drawn, resolution }, t.overLimit);
   return { figures, chosen, resolution, open, totals: t, estimate: estimate || chosen.estimate };
 }
 

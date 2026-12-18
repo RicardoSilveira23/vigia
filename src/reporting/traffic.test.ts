@@ -135,12 +135,18 @@ function tileOf(m: { key: Measure; label: string }, now: number | null, prev: nu
   return `${m.label} ${fmtOf(m.key, now)} Change: ${shown(now, prev)} vs ${fmtOf(m.key, prev)}`;
 }
 
+// R333, R337: 7d is the 7 whole days ending yesterday (the 15th is today), against the 7 before.
+const WEEK_START = new Date("2024-01-08T00:00:00Z");
+const WHOLE_END = new Date("2024-01-15T00:00:00Z");
+// R334: All over more than 90 days is monthly and ends with the last whole month.
+const ALL_END = new Date("2024-01-01T00:00:00Z");
+
 describe("overview figures", () => {
   test("R154, R265: the overview shows visits and page views summed over all sites, each with its change and, under it, the preceding sum", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
-    const start = new Date(NOW.getTime() - 7 * DAY_MS);
+    const start = WEEK_START;
     const before = new Date(start.getTime() - 7 * DAY_MS);
     const sum = (key: Measure, from: Date, to: Date) =>
       SITES.reduce((a, site) => a + (expectedTotal(options, site, key, from, to) ?? 0), 0);
@@ -151,8 +157,8 @@ describe("overview figures", () => {
       ["Visits", "visits"],
       ["Page views", "pageViews"],
     ] as const) {
-      const now = sum(key, start, DUE);
-      const prev = sum(key, before, new Date(start.getTime() - HOUR_MS));
+      const now = sum(key, start, WHOLE_END);
+      const prev = sum(key, before, start);
       expect(text).toContain(`${label} ${fmt(now)} Change: ${shown(now, prev)} vs ${fmt(prev)}`);
     }
     // The totals come before the site rows.
@@ -168,16 +174,10 @@ describe("overview figures", () => {
     const options = base({ siteStart: { "blog.example.com": new Date("2024-01-12T00:00:00Z") } });
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
-    const start = new Date(NOW.getTime() - 7 * DAY_MS);
+    const start = WEEK_START;
     const before = new Date(start.getTime() - 7 * DAY_MS);
-    const now = expectedTotal(options, "example.com", "visits", start, DUE);
-    const prev = expectedTotal(
-      options,
-      "example.com",
-      "visits",
-      before,
-      new Date(start.getTime() - HOUR_MS),
-    );
+    const now = expectedTotal(options, "example.com", "visits", start, WHOLE_END);
+    const prev = expectedTotal(options, "example.com", "visits", before, start);
     const text = section(body, "totals")
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ");
@@ -192,16 +192,15 @@ describe("overview figures", () => {
     const options = base({ missingHours: [lost] });
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
-    const start = new Date(NOW.getTime() - 7 * DAY_MS);
+    const start = WEEK_START;
     const before = new Date(start.getTime() - 7 * DAY_MS);
     let now = 0;
     let prev = 0;
     for (const site of SITES) {
       now +=
-        (expectedTotal(options, site, "visits", start, DUE) ?? 0) -
+        (expectedTotal(options, site, "visits", start, WHOLE_END) ?? 0) -
         seedFigures(site, paired).visits;
-      prev +=
-        expectedTotal(options, site, "visits", before, new Date(start.getTime() - HOUR_MS)) ?? 0;
+      prev += expectedTotal(options, site, "visits", before, start) ?? 0;
     }
     const text = section(body, "totals")
       .replace(/<[^>]*>/g, " ")
@@ -232,7 +231,7 @@ describe("overview figures", () => {
       .replace(/<[^>]*>/g, " ")
       .replace(/\s+/g, " ");
     const all = SITES.reduce(
-      (a, site) => a + (expectedTotal(options, site, "visits", options.from, DUE) ?? 0),
+      (a, site) => a + (expectedTotal(options, site, "visits", options.from, ALL_END) ?? 0),
       0,
     );
     expect(text).toContain(`Visits ${fmt(all)}`);
@@ -244,9 +243,9 @@ describe("overview figures", () => {
     const options = base({ from: new Date("2024-01-12T00:00:00Z") });
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
-    const start = new Date(NOW.getTime() - 7 * DAY_MS);
+    const start = WEEK_START;
     const all = SITES.reduce(
-      (a, site) => a + (expectedTotal(options, site, "visits", start, DUE) ?? 0),
+      (a, site) => a + (expectedTotal(options, site, "visits", start, WHOLE_END) ?? 0),
       0,
     );
     const text = section(body, "totals")
@@ -262,11 +261,11 @@ describe("overview figures", () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=7d");
-    const start = new Date(NOW.getTime() - 7 * DAY_MS);
+    const start = WEEK_START;
     const before = new Date(start.getTime() - 7 * DAY_MS);
     expect(body).toContain("<h1>All sites</h1>");
     expect(body).toContain(
-      '<time datetime="2024-01-08T12:00Z">8 Jan, 12:00</time> to <time datetime="2024-01-15T11:00Z">15 Jan 2024, 11:00 UTC</time><span class="against"> · against <time datetime="2024-01-01T12:00Z">1 Jan, 12:00</time> to <time datetime="2024-01-08T11:00Z">8 Jan 2024, 11:00 UTC</time>',
+      '<time datetime="2024-01-08">8 Jan</time> to <time datetime="2024-01-14">14 Jan 2024</time><span class="against"> · against <time datetime="2024-01-01">1 Jan</time> to <time datetime="2024-01-07">7 Jan</time>',
     );
     expect(count(body, /<li><a class="site-row"/g)).toBe(SITES.length);
     // The charts and tables of each site stay on its own page.
@@ -275,14 +274,8 @@ describe("overview figures", () => {
     for (const site of SITES) {
       const text = rowText(body, site, "?range=7d");
       // Totals and change cover the hours that are due, cut at the same point in both ranges.
-      const now = expectedTotal(options, site, "visits", start, DUE);
-      const prev = expectedTotal(
-        options,
-        site,
-        "visits",
-        before,
-        new Date(start.getTime() - HOUR_MS),
-      );
+      const now = expectedTotal(options, site, "visits", start, WHOLE_END);
+      const prev = expectedTotal(options, site, "visits", before, start);
       expect(now).not.toBeNull();
       expect(text).toContain(`Visits: ${fmt(now)} Change: ${shown(now, prev)}`);
       for (const gone of ["Page views", "Requests", "Server errors", "Loading speed", "was "]) {
@@ -358,12 +351,12 @@ describe("overview figures", () => {
     seedTraffic(fx.store, options);
     const { body } = await get("/?range=30d");
     const zone = section(body, "zone");
-    // 30d is 2023-12-17 to 2024-01-15: the zone days from 12-17 up to 01-09.
-    expect(zone).toContain('<th scope="row">2023-12-17</th>');
+    // 30d is the whole days 2023-12-16 to 2024-01-14: the zone days from 12-16 up to 01-09.
+    expect(zone).toContain('<th scope="row">2023-12-16</th>');
     expect(zone).toContain('<th scope="row">2024-01-09</th>');
     expect(zone).not.toContain('<th scope="row">2024-01-10</th>');
-    expect(zone).not.toContain('<th scope="row">2023-12-16</th>');
-    for (const day of ["2023-12-17", "2024-01-09"]) {
+    expect(zone).not.toContain('<th scope="row">2023-12-15</th>');
+    for (const day of ["2023-12-16", "2024-01-09"]) {
       const f = seedZoneFigures(day);
       for (const value of [f.requests, f.pageViews, f.uniques]) {
         expect(zone).toContain(`<th scope="row">${day}</th><td>${formatNumber(value)}</td>`);
@@ -452,9 +445,9 @@ describe("ranges", () => {
     return `from=${from.toISOString().slice(0, 10)}&to=${to.toISOString().slice(0, 10)}`;
   }
 
-  test("R159: custom ranges of 7, 8, 180 and 181 days draw daily, daily, daily and monthly points; per hour is the choice of a short one", async () => {
+  test("R343: custom ranges of 7, 8, 90 and 91 days draw daily, daily, daily and monthly points; per hour is the choice of a short one", async () => {
     seedTraffic(fx.store, base());
-    expect(await Promise.all([7, 8, 180, 181].map((d) => resolutionOf(span(d))))).toEqual([
+    expect(await Promise.all([7, 8, 90, 91].map((d) => resolutionOf(span(d))))).toEqual([
       "day",
       "day",
       "day",
@@ -471,19 +464,20 @@ describe("ranges", () => {
     expect(kinds).toEqual(["hour", "day", "day", "day", "month", "month"]);
   });
 
-  test("R159: the point count follows the resolution (rows of the first table)", async () => {
+  test("R335: the point count follows the resolution (rows of the first table)", async () => {
     seedTraffic(fx.store, base());
     const rows = async (search: string) => {
       const { body } = await get(`/site/example.com?${search}`);
       const table = /<caption>Visits[^<]*<\/caption>[\s\S]*?<\/table>/.exec(body)?.[0] ?? "";
       return count(table, /<tr[^>]*><th scope="row">/g);
     };
+    // R335: the whole days of the range, and one more bar for today (24 more hours per hour).
     expect(await rows("range=24h")).toBe(24);
-    expect(await rows("range=7d")).toBe(7);
-    expect(await rows("range=7d&grain=hour")).toBe(168);
-    expect(await rows("range=30d")).toBe(30);
-    expect(await rows("range=30d&grain=hour")).toBe(720);
-    expect(await rows("range=90d&grain=hour")).toBe(90);
+    expect(await rows("range=7d")).toBe(7 + 1);
+    expect(await rows("range=7d&grain=hour")).toBe((7 + 1) * 24);
+    expect(await rows("range=30d")).toBe(30 + 1);
+    expect(await rows("range=30d&grain=hour")).toBe((30 + 1) * 24);
+    expect(await rows("range=90d&grain=hour")).toBe(90 + 1);
     expect(await rows("range=12m")).toBe(13);
     expect(await rows(span(7))).toBe(7);
     expect(await rows(`${span(7)}&grain=hour`)).toBe(168);
@@ -533,9 +527,9 @@ describe("gaps, UTC and estimates", () => {
         /<rect class="gap"[^>]*data-label="Wed 10 Jan 2024: no data"><title>no data<\/title>/g,
       ),
     ).toBe(1);
-    // The bars: the 28 finished days and today, which is unfinished, are bars; the gap is a box, not a zero bar.
+    // The bars: the 30 whole days less the gap, and today, which is unfinished, are bars; the gap is a box, not a zero bar.
     const bars = barsLayer(body);
-    expect(count(bars, /<rect class="bar[ "]/g)).toBe(29);
+    expect(count(bars, /<rect class="bar[ "]/g)).toBe(29 + 1);
     expect(count(bars, /<rect class="bar partial"/g)).toBe(1);
     expect(count(bars, /<rect class="gap"/g)).toBe(1);
     expect(bars).not.toContain('class="bar zero"');
@@ -646,12 +640,18 @@ describe("without scripting", () => {
     const { body } = await getTraffic("/site/example.com?range=90d");
     expect(body).not.toContain('class="avg"');
     const rows = count(body, /<tr[^>]*><th scope="row">\d{4}-\d{2}-\d{2}<\/th>/g);
-    expect(rows).toBe(90);
-    // Today is unfinished: an incomplete bar; 90 buckets is the most that keep a gap (R291).
+    // R335: the 90 whole days and today as one more bar, so 91 buckets: past 90 they touch (R291).
+    expect(rows).toBe(90 + 1);
     const bars = barsLayer(body);
     expect(count(bars, /<rect class="bar[ "]/g)).toBe(rows);
     expect(count(bars, /<rect class="bar partial"/g)).toBe(1);
-    expect(bars).not.toContain("touching");
+    expect(bars).toContain("touching");
+    // A custom range of 90 days ends before today: 90 buckets keep their gaps.
+    const exact = barsLayer(
+      (await getTraffic(`/site/example.com?from=2023-10-01&to=2023-12-29`)).body,
+    );
+    expect(count(exact, /<rect class="bar[ "]/g)).toBe(90);
+    expect(exact).not.toContain("touching");
     // I6: the chart has no marker.
     expect(count(body, /data-label=/g)).toBe(0);
   });
@@ -856,15 +856,16 @@ describe("bounds, partial data and like-for-like changes", () => {
     expect(body).not.toContain('<rect class="gap"');
   });
 
-  test("R29: for a range ending today, both totals cover the same elapsed time", async () => {
+  test("R333: both totals cover the 30 whole days ending yesterday and the 30 before them, never today", async () => {
     const options = base();
     seedTraffic(fx.store, options);
     const { body } = await get("/site/example.com?range=30d");
-    const start = new Date("2023-12-17T00:00:00Z");
-    const elapsed = DUE.getTime() - start.getTime();
+    const start = new Date("2023-12-16T00:00:00Z");
+    const end = new Date("2024-01-15T00:00:00Z");
+    const elapsed = end.getTime() - start.getTime();
     const before = new Date(start.getTime() - 30 * DAY_MS);
     for (const m of MEASURES) {
-      const now = expectedTotal(options, "example.com", m.key, start, DUE);
+      const now = expectedTotal(options, "example.com", m.key, start, end);
       const prev = expectedTotal(
         options,
         "example.com",
@@ -986,9 +987,9 @@ describe("due hours, aligned changes and bounds", () => {
     const options = base({ missingDays });
     seedTraffic(fx.store, options);
     const { body } = await get("/site/example.com?range=30d");
-    const start = new Date("2023-12-17T00:00:00Z");
+    const start = new Date("2023-12-16T00:00:00Z");
     const before = new Date(start.getTime() - 30 * DAY_MS);
-    const due = new Date(NOW.getTime() - HOUR_MS);
+    const due = new Date("2024-01-15T00:00:00Z"); // the whole days end with yesterday (R333)
     const shift = (d: Date) => new Date(d.getTime() - 30 * DAY_MS);
     const gap = [new Date("2023-12-20T00:00:00Z"), new Date("2023-12-30T00:00:00Z")] as const;
     for (const m of MEASURES) {
@@ -1015,9 +1016,9 @@ describe("due hours, aligned changes and bounds", () => {
     const options = base({ from: new Date("2022-01-01T00:00:00Z"), missingHours: [lost] });
     seedTraffic(fx.store, options);
     const { body } = await get("/site/example.com?range=12m");
-    const start = new Date("2023-01-16T00:00:00Z");
-    const before = new Date("2022-01-16T00:00:00Z");
-    const due = new Date(NOW.getTime() - HOUR_MS);
+    const start = new Date("2023-01-01T00:00:00Z");
+    const before = new Date("2022-01-01T00:00:00Z");
+    const due = new Date("2024-01-01T00:00:00Z"); // the 12 whole months end with December (R334)
     const counterpart = "2023-06-01T05:00:00Z";
     for (const m of MEASURES) {
       const current =
@@ -1145,7 +1146,8 @@ describe("traffic tab chart", () => {
     expect(legendWords(plain.body)).toEqual([]);
     expect(chart).not.toContain('class="marker');
     expect(chart).not.toContain("<rect");
-    expect(count(barsLayer(plain.body), /<rect class="bar[ "]/g)).toBe(30);
+    // The 30 whole days and today (R335).
+    expect(count(barsLayer(plain.body), /<rect class="bar[ "]/g)).toBe(30 + 1);
 
     // The chosen measure is the one drawn: its title, link and figures.
     const views = await getTraffic("/site/example.com?range=30d&measure=views");
@@ -1241,9 +1243,9 @@ describe("traffic tab chart", () => {
           ?.matchAll(/<time[^>]*>([^<]*)<\/time>/g) ?? []),
       ].map((m) => m[1]);
     expect(axis((await getTraffic("/site/example.com?range=30d")).body)).toEqual([
-      "17 Dec",
-      "1 Jan",
-      "15 Jan",
+      "16 Dec", // the first of the 30 whole days
+      "31 Dec", // the middle of the 31 buckets, the 16th
+      "15 Jan", // today, the unfinished bar
     ]);
     const hourly = axis((await getTraffic("/site/example.com?range=7d&grain=hour")).body);
     expect(hourly).toHaveLength(3);
@@ -1503,7 +1505,8 @@ describe("traffic tab chart, edges", () => {
   });
 
   test("R39: a partial first bucket is marked partial in the table, with no marker and no legend (amended by I6)", async () => {
-    seedTraffic(fx.store, base({ from: new Date("2022-06-01T00:00:00Z") }));
+    // Data starts in the middle of March 2023: that month is a whole month of the range with part of it stored.
+    seedTraffic(fx.store, base({ from: new Date("2023-03-15T00:00:00Z") }));
     const { body } = await getTraffic("/site/example.com?range=12m");
     expect(lineChart(body)).not.toContain('class="marker');
     expect(legendWords(body)).toEqual([]);

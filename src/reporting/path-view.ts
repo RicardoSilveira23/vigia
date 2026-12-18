@@ -369,7 +369,7 @@ export function pathBlocks(
   const { days } = readPath(store, site, path, range, now);
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
   const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
-  const points = days === null ? [] : pathPoints(range, resolution, days, dueDay);
+  const points = days === null ? [] : pathPoints(range.drawn, resolution, days, dueDay);
   const prior =
     days === null || range.previous === null
       ? []
@@ -472,7 +472,7 @@ ${title}
 
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
   const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
-  const points = pathPoints(range, resolution, days, dueDay);
+  const points = pathPoints(range.drawn, resolution, days, dueDay);
   const prior = range.previous === null ? [] : pathPoints(range.previous, resolution, days, dueDay);
   // Without script the reading is the last day that has a figure.
   let last = -1;
