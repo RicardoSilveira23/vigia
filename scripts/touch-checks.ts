@@ -86,7 +86,6 @@ export const STYLE_ROLES = [
   "readout figures",
   "readout earlier figures",
   "readout swatches",
-  "chart bars",
 ] as const;
 
 /**

@@ -205,11 +205,8 @@ const COLLECT = `((exceptions, rowSelector) => {
       add("readout earlier figures", "swatch", box.display + " " + box.width + " x " + box.height, el);
     }
   }
-  // A count bar is one colour on both charts (the bar read and an unfinished bar aside).
-  const bar = document.querySelector(".bars rect.bar:not(.on, .partial, .estimate)");
-  if (bar) style("chart bars", bar, ["fill"]);
-  const pvBar = document.querySelector(".day-bars .slot:not(.on) .pv-bar");
-  if (pvBar) style("chart bars", pvBar, ["fill"]);
+  // The Traffic bars are drawn by the band; the likeness of chart bars comes back when the one-page
+  // chart is drawn by the band too.
   return { styles: out };
 })(${JSON.stringify(CARD_EXCEPTIONS.map((x) => x.selector))}, ${JSON.stringify(ROW_SELECTOR)})`;
 
