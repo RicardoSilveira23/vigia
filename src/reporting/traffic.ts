@@ -688,7 +688,7 @@ function renderTotals(
     const first = rows[0]?.totals.t;
     const firstWord: ChangeValue =
       first === undefined
-        ? "no earlier data"
+        ? "no earlier figures"
         : pairedChange(first.paired, key, first.current !== null, first.previous !== null).value;
     const value: ChangeValue = none
       ? "no preceding range"
@@ -777,7 +777,7 @@ export function renderOverview(
   const sentence = renderSentence({
     sites: rows.length,
     visits: totals?.visits.now ?? null,
-    change: totals?.visits.change ?? "no earlier data",
+    change: totals?.visits.change ?? "no earlier figures",
     earlier: earlierName(
       Math.round((range.end.getTime() - range.start.getTime()) / DAY_MS),
       query.range,
@@ -1044,7 +1044,15 @@ function readPeak(
   const detail =
     peak === null || peakPoint === undefined || resolution === "month"
       ? { page: null, referrer: null }
-      : readPeakDetail(store, site, range, now, peakPoint.key.slice(0, 10));
+      : readPeakDetail(
+          store,
+          site,
+          range,
+          now,
+          peakPoint.key.slice(0, 10),
+          peak.value - peak.usual,
+          resolution === "day",
+        );
   return { peak, peakPoint, detail };
 }
 

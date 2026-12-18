@@ -16,16 +16,16 @@ const REFERRER_SPEC: BreakdownSpec = {
 };
 
 export interface PeakDetail {
-  /** The page that gained most on the day, with its page views and its median over the range's days. */
+  /** The page that gained most on the day, with its page views and its usual on that weekday. */
   readonly page: PageFigure | null;
   /** The referrer with most page views on the day; null when the day has none. */
   readonly referrer: string | null;
 }
 
 /**
- * R271: the detail of the day `day` (`YYYY-MM-DD`) of the range: the page that gained most over its
- * own median day, and the top referrer. Pages and referrers are stored per day, so a peak hour
- * names the pages of its day.
+ * R271, R342: the detail of the day `day` (`YYYY-MM-DD`) of the range: the page that gained most over
+ * its own usual, when its rise is at least half of the bar's (`barRise`) and the chart is daily, and
+ * the top referrer. Pages and referrers are stored per day.
  */
 export function readPeakDetail(
   store: ReportingStore,
@@ -33,11 +33,13 @@ export function readPeakDetail(
   range: ResolvedRange,
   now: Date,
   day: string,
+  barRise?: number,
+  daily = true,
 ): PeakDetail {
   const next = dayIso(new Date(Date.parse(`${day}T00:00:00Z`) + DAY_MS));
   const listing = readListing(store, site, { from: day, to: next, due: 1 });
   let page: PageFigure | null = null;
-  if (listing.source !== null && listing.rows.length > 0) {
+  if (daily && listing.source !== null && listing.rows.length > 0) {
     const window = dayWindow(range, now);
     const days = store.completeDays(site, listing.source, window.from, window.to).map((d) => d.day);
     const counts = store.valueDaysMany(
@@ -51,8 +53,9 @@ export function readPeakDetail(
       listing.rows.map((r) => ({
         path: r.path,
         now: r.views,
-        usual: usualOf(days, counts.get(r.path)),
+        usual: usualOf(days, counts.get(r.path), day),
       })),
+      barRise,
     );
   }
   const result = store.breakdown(site, day, next, REFERRER_SPEC);
