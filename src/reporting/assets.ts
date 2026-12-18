@@ -1050,6 +1050,7 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
 @media (max-width: 699px) { .wide, nav[aria-label="Tabs"] { display: none !important; } }
 @media (min-width: 700px) { .narrow { display: none !important; } }
 @media (max-width: 1023px) { nav.in-head { display: none; } }
+@media (min-width: 700px) { nav.in-row { max-width: 560px; } }
 @media (min-width: 1024px) { nav.in-row { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
