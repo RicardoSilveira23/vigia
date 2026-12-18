@@ -25,8 +25,9 @@ seg      e6e9ee 1d2127 white8
 previous -      -      9fb0c5`;
 
 /**
- * The tokens beside the table: from the Horizon frames (ctl, segon, hover, warnline and every band
- * value), or kept as they were until the charts move into the band (bar, barread, previous).
+ * The tokens beside the table: from the Horizon frames (ctl, segon, hover, warnline, every band
+ * value, and float, the solid dark ground of the share menu and the toast in both themes), or kept
+ * as they were until the charts move into the band (bar, barread, previous).
  */
 const BESIDE = `
 previous 8c94a1 6c7584 -
@@ -35,7 +36,8 @@ segon    ffffff 323943 white19
 hover    eaedf2 191d22 white8
 warnline eec49f 5c3a20 92592c
 bar      cc7d22 a8781f d9951f
-barread  854e0b f2b33d ffe7b5`;
+barread  854e0b f2b33d ffe7b5
+float    1b222c 1b222c -`;
 
 type Scheme = Partial<Record<TokenName, string>>;
 

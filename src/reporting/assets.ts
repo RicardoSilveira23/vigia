@@ -161,7 +161,7 @@ ${declarations(LIGHT, "  ")}
   --gutter: var(--sp-16);
   --target: 44px; --target-wide: 36px; --page-max: 1120px;
   /* R246, R377: type, spacing, radius and duration come from these tokens only; R247 makes the check fail on a raw value. */
-  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-title: 16px; --text-figure: 21px; --text-key: 24px;
+  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-row: 15px; --text-title: 16px; --text-figure: 21px; --text-key: 24px;
   --weight-regular: 400; --weight-strong: 600;
   --sp-2: 2px; --sp-4: 4px; --sp-6: 6px; --sp-8: 8px; --sp-10: 10px; --sp-12: 12px; --sp-14: 14px; --sp-16: 16px; --sp-20: 20px; --sp-24: 24px; --sp-32: 32px; --sp-40: 40px;
   --card-pad-y: var(--sp-16); --card-pad-x: var(--sp-16); --card-gap: var(--sp-16);
@@ -256,8 +256,8 @@ details.menu { position: relative; }
 details.menu > summary { list-style: none; }
 details.menu > summary::-webkit-details-marker { display: none; }
 details.menu[open] > summary { background: var(--hover); color: var(--text); }
-.mn { position: absolute; top: calc(100% + var(--sp-6)); right: 0; z-index: 4; display: grid; width: 216px; padding: var(--sp-4); background: var(--bg); color: var(--text); border: 1px solid var(--ctl); border-radius: var(--radius-card); }
-.mn a { gap: var(--sp-10); min-height: 44px; padding: 0 var(--sp-10); border-radius: var(--radius-inner); text-decoration: none; }
+.mn { position: absolute; top: calc(100% + var(--sp-6)); right: 0; z-index: 4; display: grid; width: 216px; padding: var(--sp-4); background: var(--float); color: var(--text); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.mn a { gap: var(--sp-10); min-height: 44px; padding: 0 var(--sp-10); border-radius: var(--radius-inner); font-size: var(--text-row); text-decoration: none; }
 .mn a svg { flex: none; color: var(--muted); }
 @media (hover: hover) { .mn a:hover { background: var(--hover); } }
 /* R70, R76, R365: the range, 24h to All between the two steps; a step with nowhere to go stays in place, faded. In the header from 1024 px a segmented control; below it one row under the band. */
@@ -291,7 +291,8 @@ nav.tabbar a[aria-current] .ic { color: var(--accent); }
 .tb-icon .state { position: absolute; top: calc(-1 * var(--sp-2)); right: calc(-1 * var(--sp-10)); width: 10px; height: 10px; }
 @media (max-width: 699px) { body:has(> nav.tabbar) { padding-bottom: calc(var(--sp-40) + var(--sp-24)); } }
 /* The short message that confirms a share; the script puts it in and takes it away. */
-.toast { position: fixed; right: var(--sp-12); bottom: calc(var(--sp-40) + var(--sp-24) + var(--sp-12)); left: var(--sp-12); z-index: 5; display: flex; align-items: center; min-height: 54px; margin: 0; padding: 0 var(--sp-14); border: 1px solid var(--ctl); border-radius: var(--radius-card); }
+/* p.toast: the solid ground outranks the band's gradient (.band:not(rect)). */
+p.toast { position: fixed; right: var(--sp-12); bottom: calc(var(--sp-40) + var(--sp-24) + var(--sp-12)); left: var(--sp-12); z-index: 5; display: flex; align-items: center; min-height: 54px; margin: 0; padding: 0 var(--sp-14); background: var(--float); border: 1px solid var(--line); border-radius: var(--radius-card); }
 /* The foot: when the figures were updated and the next run, then Collection status. */
 body > footer { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--sp-14); width: 100%; max-width: var(--page-max); margin: 0 auto; padding: var(--sp-20) var(--gutter) var(--sp-32); color: var(--muted); font-size: var(--text-meta); }
 body > footer p { margin: 0; }
@@ -1486,18 +1487,23 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     const was = lastInput === "keyboard" && document.activeElement && document.activeElement.getAttribute("href");
     /* The nav the used link sat in: another link to the same address (a range preset and a tab, say) is not the one used. */
     const wasNav = was ? (document.activeElement.closest("nav") || { getAttribute: () => "" }).getAttribute("aria-label") || "" : "";
+    const wasKind = was ? document.activeElement.className : "";
     document.body.replaceChildren(...page.body.childNodes);
     document.body.removeAttribute("aria-busy");
     setup();
     scrollTo(0, y !== undefined ? y : keep ? place : 0);
     /* Focus stays on the control that was used when the new page has it; otherwise it goes to the top of the page. */
     const target = landed.pathname + landed.search;
-    /* A copy of a control that is not shown at this width (display: none) cannot take the focus. */
-    const sameHref = was ? Array.from(document.querySelectorAll("a[href]")).filter((link) => link.getAttribute("href") === target && link.getClientRects().length > 0) : [];
+    /* A copy of a control that is not shown at this width (display: none), or a link in a closed menu, cannot take the focus. */
+    const shown = (link) => !link.closest("details:not([open])") && (link.checkVisibility ? link.checkVisibility() : link.getClientRects().length > 0);
     const navOf = (link) => (link.closest("nav") || { getAttribute: () => "" }).getAttribute("aria-label") || "";
-    const same = sameHref.find((link) => navOf(link) === wasNav) || sameHref[0];
+    const all = was ? Array.from(document.querySelectorAll("a[href]")).filter(shown) : [];
+    const sameHref = all.filter((link) => link.getAttribute("href") === target);
+    /* A step leads to a page whose own step points further on: focus goes to that step, so Enter again steps again. */
+    const sameKind = wasNav && wasKind ? all.find((link) => navOf(link) === wasNav && link.className === wasKind) : undefined;
+    const same = sameHref.find((link) => navOf(link) === wasNav) || sameKind || sameHref[0];
     if (same) same.focus({ preventScroll: true });
-    else if (!keep) {
+    else if (!keep || was) {
       const main = document.querySelector("main");
       if (main) {
         main.tabIndex = -1;
