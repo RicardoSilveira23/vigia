@@ -14,8 +14,6 @@ import { launch, type Page, pause } from "./browser";
 import {
   type AnimationRecord,
   animationFailures,
-  type BandSample,
-  bandFailures,
   CARD_EXCEPTIONS,
   type ChartSample,
   type ChromeSample,
@@ -194,7 +192,7 @@ const COLLECT = `((exceptions, rowSelector) => {
     }
   }
   // The reading line of the Traffic chart and of the one-page chart is one part: the same pieces, swatches and type.
-  for (const readout of document.querySelectorAll(".measure-card .chart-readout, .path-readout")) {
+  for (const readout of document.querySelectorAll(".path-readout")) {
     style("chart readouts", readout, ["fontSize", "lineHeight", "columnGap", "display"]);
     const pieces = [...readout.children].map((part) => part.className + (part.querySelector(".r-sw, .swatch") ? " with a swatch" : "")).join(", ");
     add("chart readouts", "pieces", pieces, readout);
@@ -454,16 +452,16 @@ const TOKEN = (token: string) => `(() => {
 
 /** The reading of a chart after a tap at a fraction of its width, with the plot it sits in. */
 async function readingAfterTap(page: Page, where: string, at: number): Promise<ReadingSample> {
-  const box = await page.box(".plot > svg");
+  const box = await page.box(".hz-plot");
   await page.tap(box.x + box.width * at, box.y + box.height / 2);
   const seen = await page.evaluate<Omit<ReadingSample, "where">>(`(() => {
-    const reading = document.querySelector(".plot .reading");
+    const reading = null;
     const rect = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
     const shown = reading && !reading.hidden && reading.getBoundingClientRect().width > 0;
     return {
-      text: document.querySelector(".chart-readout").textContent,
+      text: document.querySelector(".hs").textContent,
       reading: shown ? rect(reading.getBoundingClientRect()) : null,
-      plot: rect(document.querySelector(".plot").getBoundingClientRect()),
+      plot: rect(document.querySelector(".hz-plot").getBoundingClientRect()),
     };
   })()`);
   return { ...seen, where: `${where} at ${Math.round(at * 100)} % of the chart` };
@@ -548,8 +546,8 @@ const scenarios: Scenario[] = [
         // The selectors and the code that finds them are constants, kept apart from the address read from the page.
         const FIND = {
           main: {
-            selector: ".plot > svg.measure-chart",
-            code: `document.querySelector(".plot > svg.measure-chart")`,
+            selector: ".hz",
+            code: `document.querySelector(".hz")`,
           },
           path: { selector: "svg.day-bars", code: `document.querySelector("svg.day-bars")` },
         } as const;
@@ -605,8 +603,8 @@ const scenarios: Scenario[] = [
     what: "the main chart follows a finger sliding across it (the reference)",
     async run(page, base) {
       await page.navigate(`${base}site/${SITE}`);
-      await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
-      const readings = await readingsOnDrag(page, ".plot > svg", ".chart-readout");
+      await page.waitFor(`document.querySelector(".hz[tabindex]")`, "the main chart");
+      const readings = await readingsOnDrag(page, ".hz", ".hs");
       return followedFinger(readings)
         ? null
         : `${new Set(readings).size} different readings over ${readings.length}, first "${readings[0]}", last "${readings[readings.length - 1]}"`;
@@ -667,9 +665,9 @@ const scenarios: Scenario[] = [
         return { same, other };
       })()`;
       await page.navigate(`${base}site/${SITE}`);
-      await page.waitFor(`document.querySelector("svg[data-plot-left]")`, "the main chart");
+      await page.waitFor(`document.querySelector(".hz[tabindex]")`, "the main chart");
       const main = await page.evaluate<{ same: number; other: number }>(
-        writes("svg[data-plot-left]", ".chart-card", ".chart-readout"),
+        writes(".hz", "section.band", ".hs"),
       );
       if (main.same > 0)
         failures.push(`main chart: ${main.same} changes to the readout within one bucket`);
@@ -778,7 +776,8 @@ const scenarios: Scenario[] = [
               const targets = [...document.querySelectorAll("header a[href], header summary, header select, nav.in-row a[href], nav.tabbar a")]
                 .filter(shown)
                 .map((el) => ({ item: el.tagName.toLowerCase() + " '" + el.textContent.trim().slice(0, 16) + "'", height: Math.round(el.getBoundingClientRect().height) }));
-              const head = document.querySelector("body > header").getBoundingClientRect();
+              // The band is the header, and on Traffic the figure and the labels under its bars too.
+              const head = (document.querySelector("body > .hz-ax") ?? document.querySelector("body > header")).getBoundingClientRect();
               const row = document.querySelector("nav.in-row");
               const bar = document.querySelector("nav.tabbar");
               return {
@@ -950,39 +949,6 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    id: "R272",
-    what: 'the buckets before the first stored hour are one band with one label "No data before" and a date, and no box per bucket, at 375 and 1280 px',
-    async run(page, base) {
-      const found: string[] = [];
-      try {
-        for (const kind of ["narrow", "desktop"] as const) {
-          await useWindow(page, kind);
-          for (const path of [`site/new.example.com`, `site/${SITE}?range=12m`]) {
-            await page.navigate(`${base}${path}`);
-            const sample = await page.evaluate<BandSample>(`(() => {
-              const svg = document.querySelector("svg.measure-chart");
-              const band = svg.querySelector("rect.band");
-              const edge = band === null ? 0 : Number(band.getAttribute("x")) + Number(band.getAttribute("width"));
-              return {
-                bands: svg.querySelectorAll("rect.band").length,
-                boxesInBand: [...svg.querySelectorAll("rect.gap")].filter((r) => Number(r.getAttribute("x")) < edge).length,
-                labels: [...document.querySelectorAll(".measure-card .band-label")].map((el) => {
-                  const box = el.getBoundingClientRect();
-                  const band = el.closest(".band-box").getBoundingClientRect();
-                  return { text: el.innerText.trim(), shown: box.width > 0, width: Math.round(box.width), room: Math.round(band.width), inside: box.left >= band.left - 0.5 && box.right <= band.right + 0.5 && box.top >= band.top - 0.5 && box.bottom <= band.bottom + 0.5 };
-                }),
-              };
-            })()`);
-            found.push(...bandFailures(`${kind === "narrow" ? 375 : 1280} px ${path}`, sample));
-          }
-        }
-      } finally {
-        await useWindow(page, "phone");
-      }
-      return failureText(found);
-    },
-  },
-  {
     id: "R266",
     what: "at 375 px the Today so far card keeps its label, figure and change on one line with the usual figure under the label, and the overview footer keeps its sentence and Collection status link on one line (frame M1)",
     async run(page, base) {
@@ -1028,7 +994,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R273",
-    what: "at 24 hours no card counted per whole day is shown, one sentence links to the last 7 days, and the time axis shows three hour labels, at 375 and 1280 px",
+    what: "at 24 hours no card counted per whole day is shown, one sentence links to the last 7 days, and the labels under the band are three hours on a phone and five from 700 px (R344), at 375 and 1280 px",
     async run(page, base) {
       const found: string[] = [];
       try {
@@ -1041,7 +1007,7 @@ const scenarios: Scenario[] = [
               listCards: ["top-pages", "referrers", "countries", "devices-browsers", "hours"].filter((id) => document.getElementById(id) !== null),
               emptyCards: [...document.querySelectorAll(".card")].filter((c) => c.id !== "whole-days" && c.querySelector(":scope > p.note") !== null && c.children.length <= 2).length,
               note: note === null ? null : { text: note.innerText.trim(), links: [...note.querySelectorAll("a")].map((a) => ({ href: a.getAttribute("href"), text: a.innerText.trim() })) },
-              ticks: [...document.querySelectorAll(".measure-card .x-axis time")].map((t) => ({ text: t.innerText.trim(), shown: t.getBoundingClientRect().width > 0 })),
+              ticks: [...document.querySelectorAll(".hz-ax time")].map((t) => ({ text: t.textContent.trim(), shown: t.checkVisibility({ visibilityProperty: true }) })),
             };
           })()`);
           found.push(
@@ -1338,14 +1304,11 @@ const scenarios: Scenario[] = [
         return `after Enter on the Health tab focus is on "${onTab}"`;
       // WCAG 4.1.2: a chart the arrow keys read is a chart group that names its keys, not a still image.
       await page.navigate(`${base}site/${SITE}`);
-      await page.waitFor(
-        `document.querySelector("svg[data-plot-left][tabindex]")`,
-        "the Traffic chart",
-      );
+      await page.waitFor(`document.querySelector(".hz[tabindex]")`, "the Traffic chart");
       const chart = await page.evaluate<string>(
-        `(() => { const svg = document.querySelector("svg[data-plot-left]"); return svg ? [svg.getAttribute("role"), svg.getAttribute("aria-roledescription"), svg.getAttribute("aria-keyshortcuts")].join("|") : "none"; })()`,
+        `(() => { const svg = document.querySelector(".hz"); return svg ? [svg.getAttribute("role"), svg.getAttribute("aria-roledescription"), svg.getAttribute("aria-keyshortcuts")].join("|") : "none"; })()`,
       );
-      if (chart !== "group|chart|ArrowLeft ArrowRight Escape")
+      if (chart !== "group|chart|ArrowLeft ArrowRight Home End Escape")
         return `the Traffic chart is exposed as "${chart}"`;
       // WCAG 3.2.2: an arrow key on the site switcher moves through the sites and stays; Enter goes.
       const picker = "form.switcher select";
@@ -1610,7 +1573,7 @@ const scenarios: Scenario[] = [
         for (const kind of ["narrow", "desktop"] as const) {
           await useWindow(page, kind, true);
           await page.navigate(`${base}site/${SITE}`);
-          await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
+          await page.waitFor(`document.querySelector(".hz[tabindex]")`, "the main chart");
           for (const at of [0.02, 0.5, 0.98])
             samples.push(await readingAfterTap(page, `${kind === "narrow" ? 375 : 1280} px`, at));
         }
@@ -1665,8 +1628,111 @@ const scenarios: Scenario[] = [
     },
   },
   {
+    id: "R344",
+    what: "the first, a middle and the last bar each put their figure, date and change in the place of the total, by finger, pointer and keys (arrows, Home, End), and leaving, a tap outside or Escape puts the total back, with no element moved, at 375 and 1280 px",
+    async run(page, base) {
+      const failures: string[] = [];
+      // Every element of the page but the figure and the line, whose text a reading changes, as boxes: a reading moves nothing.
+      const BOXES = `[...document.querySelectorAll("body *")].filter((el) => !el.closest(".hf, .hs")).map((el) => { const r = el.getBoundingClientRect(); return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round).join(","); }).join(";")`;
+      const STATE = `({ figure: document.querySelector(".hf").textContent, line: document.querySelector(".hs").textContent, rows: [...document.querySelectorAll(".band-figures tbody tr")].map((r) => r.dataset.figure), boxes: ${BOXES} })`;
+      type State = { figure: string; line: string; rows: string[]; boxes: string };
+      try {
+        for (const kind of ["narrow", "desktop"] as const) {
+          const size = kind === "narrow" ? 375 : 1280;
+          await useWindow(page, kind, true);
+          await page.navigate(`${base}site/${SITE}`);
+          await page.waitFor(`document.querySelector(".hz[tabindex]")`, "the band's chart");
+          const served = await page.evaluate<State>(STATE);
+          const last = served.rows.length - 1;
+          const middle = Math.floor(last / 2);
+          const check = async (how: string, index: number) => {
+            const now = await page.evaluate<State>(STATE);
+            if (now.figure !== served.rows[index])
+              failures.push(
+                `${size} px, ${how}: the figure reads "${now.figure}", not bar ${index + 1}'s "${served.rows[index]}"`,
+              );
+            if (now.line === served.line)
+              failures.push(`${size} px, ${how}: the line still reads the total's`);
+            if (now.boxes !== served.boxes) failures.push(`${size} px, ${how}: an element moved`);
+          };
+          const restored = async (how: string) => {
+            const now = await page.evaluate<State>(STATE);
+            if (now.figure !== served.figure || now.line !== served.line)
+              failures.push(
+                `${size} px, ${how}: the total is not back ("${now.figure}", "${now.line}")`,
+              );
+          };
+          const box = await page.box(".hz-plot");
+          const at = (i: number) => box.x + ((i + 0.5) / served.rows.length) * box.width;
+          const y = box.y + box.height / 2;
+          for (const [name, i] of [
+            ["first", 0],
+            ["middle", middle],
+            ["last", last],
+          ] as const) {
+            if (kind === "narrow") {
+              await page.tap(at(i), y);
+              await check(`a finger on the ${name} bar`, i);
+            } else {
+              await page.hover(at(i), y);
+              await check(`the pointer on the ${name} bar`, i);
+            }
+          }
+          if (kind === "narrow") {
+            await page.tapOn("main p.dates");
+            await restored("a tap outside the chart");
+          } else {
+            await page.hover(box.x + box.width / 2, box.y + box.height + 120);
+            await restored("the pointer leaving the chart");
+          }
+          await page.evaluate(`document.querySelector(".hz").focus()`);
+          // Focus can scroll the page, which moves what is fixed to the window: the boxes are taken again.
+          served.boxes = (await page.evaluate<State>(STATE)).boxes;
+          await page.press("Home", 36);
+          await check("Home", 0);
+          await page.press("ArrowRight", 39);
+          await check("ArrowRight", 1);
+          await page.press("End", 35);
+          await check("End", last);
+          await page.press("ArrowLeft", 37);
+          await check("ArrowLeft", last - 1);
+          await page.press("Escape", 27);
+          await restored("Escape");
+        }
+      } finally {
+        await useWindow(page, "phone");
+      }
+      return failureText(failures);
+    },
+  },
+  {
+    id: "R348",
+    what: "with script off the band's figures are shown as a table under the lists, at 375 px",
+    async run(page, base) {
+      await page.send("Emulation.setScriptExecutionDisabled", { value: true });
+      try {
+        await page.navigate(`${base}site/${SITE}`);
+        const seen = await page.evaluate<{ rows: number; shown: boolean; height: number }>(`(() => {
+          const box = document.querySelector(".band-figures");
+          const r = box ? box.getBoundingClientRect() : null;
+          return {
+            rows: box ? box.querySelectorAll("tbody tr").length : 0,
+            shown: Boolean(box) && box.checkVisibility() && !box.classList.contains("visually-hidden"),
+            height: r ? Math.round(r.height) : 0,
+          };
+        })()`);
+        if (seen.rows === 0) return "no table of the band's figures is served";
+        return seen.shown && seen.height > 100
+          ? null
+          : `the table is hidden (${seen.height} px tall)`;
+      } finally {
+        await page.send("Emulation.setScriptExecutionDisabled", { value: false });
+      }
+    },
+  },
+  {
     id: "R342",
-    what: "the seeded spike is tagged with its multiple beside its point (read as rendered text, inside the plot) and the line under the chart gives figures that agree with it, at 375 and 1280 px; Traffic offers two measures (R270)",
+    what: "the seeded spike is tagged with its multiple over its usual beside its bar (read as rendered text, inside the band), and the multiple agrees with the bar's row of the table, at 375 and 1280 px; Traffic offers two measures (R270)",
     async run(page, base) {
       const failures: string[] = [];
       try {
@@ -1674,50 +1740,46 @@ const scenarios: Scenario[] = [
           const size = kind === "narrow" ? 375 : 1280;
           await useWindow(page, kind, true);
           await page.navigate(`${base}site/${SITE}`);
-          await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
+          await page.waitFor(`document.querySelector(".hz-plot")`, "the main chart");
           const seen = await page.evaluate<{
             tag: string;
-            line: string;
+            figure: string;
+            usual: string;
             tiles: string[];
             drawn: boolean;
             inside: boolean;
           }>(`(() => {
-            /* Past the middle the bars' tag is written for both sides and the style sheet shows one: read the one that is drawn. */
-            const tags = [...document.querySelectorAll(".peak-tag span")];
-            const tag = tags.find((el) => el.getBoundingClientRect().width > 0) || tags[0] || null;
-            const area = document.querySelector(".measure-card .plot").getBoundingClientRect();
+            const tag = document.querySelector(".hz .pk");
+            const column = tag ? tag.closest(".hz-c") : null;
+            const row = column ? document.querySelector('.band-figures tr[data-i="' + column.dataset.i + '"]') : null;
+            const area = document.querySelector("section.band.figure").getBoundingClientRect();
             const box = tag ? tag.getBoundingClientRect() : null;
-            const line = document.querySelector(".peak-line");
             return {
-              tag: tag ? tag.innerText.trim() : "",
-              line: line ? line.innerText.trim() : "",
-              tiles: [...document.querySelectorAll("a.measure .m-label")].map((el) => el.innerText.trim()),
+              tag: tag ? tag.textContent.trim() : "",
+              figure: row ? row.dataset.figure : "",
+              usual: row ? row.querySelector("td:nth-child(3)").textContent : "",
+              tiles: [...document.querySelectorAll("nav.mt a")].map((el) => el.textContent.trim()),
               drawn: box !== null && box.width > 0 && box.height > 0,
               inside: box !== null && box.left >= area.left - 1 && box.right <= area.right + 1,
             };
           })()`);
           if (seen.tiles.join(",") !== "Visits,Page views")
             failures.push(`${size} px: the measures are ${seen.tiles.join(", ")}`);
-          const multiple = /^(\d+)× a usual day$/.exec(seen.tag)?.[1];
+          const multiple = /^(\d+\.\d)× (?:\/\S*|a usual \S+)$/.exec(seen.tag)?.[1];
           if (multiple === undefined) {
-            failures.push(`${size} px: the tag reads "${seen.tag}", not "N× a usual day"`);
+            failures.push(
+              `${size} px: the tag reads "${seen.tag}", not "N.N× /page" or "N.N× a usual day"`,
+            );
             continue;
           }
           if (!seen.drawn || !seen.inside)
-            failures.push(`${size} px: the tag is not drawn inside the plot`);
-          const figures = /: ([\d,]+) visits against a usual ([\d,]+)\./.exec(seen.line);
-          if (figures === null) {
-            failures.push(`${size} px: the line reads "${seen.line}"`);
-            continue;
-          }
-          const peak = Number((figures[1] ?? "").replace(/,/g, ""));
-          const usual = Number((figures[2] ?? "").replace(/,/g, ""));
-          if (Math.round(peak / usual) !== Number(multiple))
+            failures.push(`${size} px: the tag is not drawn inside the band`);
+          const peak = Number(seen.figure.replace(/,/g, ""));
+          const usual = Number(seen.usual.replace(/,/g, ""));
+          if (!(usual > 0) || (peak / usual).toFixed(1) !== multiple)
             failures.push(
-              `${size} px: the tag says ${multiple}x but the line gives ${peak} against ${usual}`,
+              `${size} px: the tag says ${multiple}× but its row gives ${seen.figure} against ${seen.usual}`,
             );
-          if (!/Most of the rise went to \/\S* \(/.test(seen.line) || !/came from /.test(seen.line))
-            failures.push(`${size} px: the line names no page or referrer: "${seen.line}"`);
         }
       } finally {
         await useWindow(page, "phone");
@@ -2031,25 +2093,28 @@ const scenarios: Scenario[] = [
         );
         if (!sameColour(lit, hover)) return `a row under the mouse is ${lit}, not ${hover}`;
         await page.navigate(`${base}site/${SITE}`);
-        const measure = 'a.measure:not([aria-current="true"])';
-        const before = await page.evaluate<string>(
-          `getComputedStyle(document.querySelector(${JSON.stringify(`${measure} .m-value`)})).color`,
-        );
-        const muted = await page.evaluate<string>(TOKEN("muted"));
-        if (!sameColour(before, muted))
-          return `a measure not picked shows its figure in ${before}, not muted`;
+        // The look doc, The figure and the chart: a measure not picked is a muted word that turns to text under the mouse.
+        const measure = 'nav.mt a:not([aria-current="true"])';
+        const colour = () =>
+          page.evaluate<string>(
+            `getComputedStyle(document.querySelector(${JSON.stringify(measure)})).color`,
+          );
+        const before = await colour();
+        // The band has its own token values: read them inside it.
+        const inBand = (token: string) =>
+          TOKEN(token).replace(
+            "document.body.append(probe)",
+            "document.querySelector('nav.mt').append(probe)",
+          );
+        const muted = await page.evaluate<string>(inBand("muted"));
+        if (!sameColour(before, muted)) return `a measure not picked is ${before}, not muted`;
         const box = await page.box(measure);
-        await page.hover(box.x + 10, box.y + box.height / 2);
+        await page.hover(box.x + box.width / 2, box.y + box.height / 2);
         await pause(50);
-        const seen = await page.evaluate<{ ground: string; figure: string }>(`(() => {
-          const el = document.querySelector(${JSON.stringify(measure)});
-          return { ground: getComputedStyle(el).backgroundColor, figure: getComputedStyle(el.querySelector(".m-value")).color };
-        })()`);
-        if (!sameColour(seen.ground, hover))
-          return `a measure under the mouse is ${seen.ground}, not ${hover}`;
-        const text = await page.evaluate<string>(TOKEN("text"));
-        if (!sameColour(seen.figure, text))
-          return `its figure is ${seen.figure}, not the text colour`;
+        const under = await colour();
+        const text = await page.evaluate<string>(inBand("text"));
+        if (!sameColour(under, text))
+          return `a measure under the mouse is ${under}, not the text colour`;
         // A period step with a link lights up in the hover colour too: the band's own in the header.
         const step = await page.box("nav.in-head a.step[href]");
         await page.hover(step.x + step.width / 2, step.y + step.height / 2);

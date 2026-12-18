@@ -170,8 +170,8 @@ export const SWEEP = `((cfg) => {
   colour(".unit", "colour", "color", "muted");
   for (const [state, token] of [["good", "pos"], ["warn", "warn"], ["bad", "neg"]]) colour("svg.state." + state, "fill", "fill", token);
   colour(".mark", "colour", "color", "accent");
-  colour('a.measure:not([aria-current="true"]) .m-value', "figure colour", "color", "muted");
-  colour('a.measure[aria-current="true"] .m-value', "figure colour", "color", "text");
+  colour('nav.mt a:not([aria-current="true"])', "measure colour", "color", "muted");
+  colour('nav.mt a[aria-current="true"]', "measure colour", "color", "text");
   const value = (selector, what, read, expected) => {
     for (const el of document.querySelectorAll(selector)) {
       if (drawn(el)) S.push({ kind: "value", item: name(el), what, value: read(el), expected });
@@ -226,7 +226,7 @@ export const SWEEP = `((cfg) => {
   const stacked = ".tablebox table:has(td:nth-child(4))";
   const claims = [
     [".hl .hl-chart .read, .hl .hl-chart .reading", "display", css("display"), () => "none", true],
-    ["a.measure", "opacity", css("opacity"), () => "1"],
+    ["nav.mt a", "opacity", css("opacity"), () => "1"],
     [".hl-chart .y-axis", "display", (el) => (getComputedStyle(el).display === "none" ? "hidden" : "shown"), () => "shown", true],
     [".banner", "display", css("display"), () => "flex"],
     [".notice-title, .look-title", "weight", css("fontWeight"), () => "600"],
@@ -293,8 +293,6 @@ export const SWEEP = `((cfg) => {
     /* R313: from 700 px every figure and change column of a list is at least 96 px wide. */
     [":is(.site-row, .page-row, .top-row, .mover-row, .share-row, .hl-row):not(.col-head) > :is(.c-visits, .c-views, .c-change, .c-share, .hl-num)", "figure column width", (el) => rect(el).width, (narrow) => (narrow ? null : 96)],
     [".mover-row", "padding above", (el) => parseFloat(getComputedStyle(el).paddingTop), () => 6],
-    [".measure-head", "height", (el) => rect(el).height, (narrow) => (narrow ? null : 42)],
-    ["section .chart-readout", "room under the line limit (two lines on a phone, one from 700 px)", (el, narrow) => (narrow ? 48 : 26) - rect(el).height, () => 0],
   ];
   /* Each floor is counted like a claim: the run fails one that read no element on any view. */
   for (const [selector, what, read, floor] of floors) {

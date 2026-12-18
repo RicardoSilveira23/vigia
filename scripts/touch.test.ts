@@ -1005,58 +1005,49 @@ describe("the band and the 24 hours view", () => {
       links: [{ href: "/site/example.com?range=7d", text: "See the last 7 days →" }],
     },
     ticks: [
-      { text: "14 Jun, 12:00", shown: true },
+      { text: "14:00", shown: true },
+      { text: "16:00", shown: true },
+      { text: "19:00", shown: true },
       { text: "00:00", shown: true },
-      { text: "11:00", shown: true },
+      { text: "04:00", shown: true },
+      { text: "09:00", shown: true },
+      { text: "09:00", shown: true },
     ],
   };
-  test("R273: no list card, one sentence with a link to 7 days, and three hour labels", () => {
-    expect(hoursViewFailures("1280 px", view, true)).toEqual([]);
-    expect(hoursViewFailures("1280 px", { ...view, listCards: ["referrers"] }, true)).toHaveLength(
-      1,
+  test("R273, R344: no list card, one sentence with a link to 7 days, and five hour labels from 700 px", () => {
+    expect(hoursViewFailures("1280 px", { ...view, ticks: view.ticks.slice(0, 5) }, true)).toEqual(
+      [],
     );
-    expect(hoursViewFailures("1280 px", { ...view, emptyCards: 1 }, true)).toHaveLength(1);
-    expect(hoursViewFailures("1280 px", { ...view, note: null }, true)).toHaveLength(1);
-    expect(
-      hoursViewFailures("1280 px", { ...view, note: { ...view.note, links: [] } }, true),
-    ).toHaveLength(1);
     expect(
       hoursViewFailures(
         "1280 px",
-        { ...view, ticks: [view.ticks[0], view.ticks[2]] as typeof view.ticks },
-        true,
-      )[0],
-    ).toContain("2 axis labels, not three");
-    expect(
-      hoursViewFailures(
-        "1280 px",
-        {
-          ...view,
-          ticks: [
-            { text: "14 Jun, 22:00", shown: true },
-            { text: "21:00", shown: true },
-          ],
-        },
+        { ...view, ticks: view.ticks.slice(0, 5), listCards: ["referrers"] },
         true,
       ),
-    ).toEqual([]);
+    ).toHaveLength(1);
+    expect(
+      hoursViewFailures("1280 px", { ...view, ticks: view.ticks.slice(0, 5), emptyCards: 1 }, true),
+    ).toHaveLength(1);
+    expect(
+      hoursViewFailures("1280 px", { ...view, ticks: view.ticks.slice(0, 5), note: null }, true),
+    ).toHaveLength(1);
+    expect(
+      hoursViewFailures("1280 px", { ...view, ticks: view.ticks.slice(0, 4) }, true)[0],
+    ).toContain("4 axis labels, not 5");
     expect(
       hoursViewFailures(
         "1280 px",
-        { ...view, ticks: [{ text: "14 Jun", shown: true }, ...view.ticks.slice(1)] },
+        { ...view, ticks: [{ text: "14 Jun", shown: true }, ...view.ticks.slice(1, 5)] },
         true,
       ),
     ).toHaveLength(1);
   });
-  test("R273: on a phone the middle label may be hidden but still reads midnight", () => {
-    const hidden = [view.ticks[0], { text: "", shown: false }, view.ticks[2]];
+  test("R344: on a phone three hour labels are shown and the others are hidden", () => {
+    const phone = view.ticks.slice(0, 5).map((t, i) => ({ ...t, shown: i % 2 === 1 || i === 4 }));
+    expect(hoursViewFailures("375 px", { ...view, ticks: phone }, false)).toEqual([]);
     expect(
-      hoursViewFailures("375 px", { ...view, ticks: hidden as typeof view.ticks }, false),
-    ).toEqual([]);
-    const wrong = [view.ticks[0], { text: "05:00", shown: true }, view.ticks[2]];
-    expect(
-      hoursViewFailures("375 px", { ...view, ticks: wrong as typeof view.ticks }, false),
-    ).toHaveLength(1);
+      hoursViewFailures("375 px", { ...view, ticks: view.ticks.slice(0, 5) }, false)[0],
+    ).toContain("5 axis labels, not 3");
   });
 });
 

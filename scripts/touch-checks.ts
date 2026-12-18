@@ -963,22 +963,12 @@ export function hoursViewFailures(what: string, s: HoursViewSample, wide: boolea
     )
       found.push(`${what}: the note has no link to the last 7 days`);
   }
-  // Midnight is left out when it falls within two hours of either end (first 22:00 or 23:00, last 00:00 or 01:00).
-  const edge =
-    /(22|23):00$/.test(s.ticks[0]?.text ?? "") ||
-    /^0[01]:00$/.test(s.ticks[s.ticks.length - 1]?.text ?? "");
-  if (s.ticks.length !== 3 && !(edge && s.ticks.length === 2))
-    found.push(`${what}: ${s.ticks.length} axis labels, not three`);
-  const [first, middle, last] =
-    s.ticks.length === 2 ? [s.ticks[0], undefined, s.ticks[1]] : s.ticks;
-  if (first === undefined || !/^\d{1,2} [A-Z][a-z]{2}, \d\d:00$/.test(first.text))
-    found.push(`${what}: the first label reads "${first?.text ?? ""}", not a date and an hour`);
-  if (last === undefined || !/^\d\d:00$/.test(last.text))
-    found.push(`${what}: the last label reads "${last?.text ?? ""}", not an hour`);
-  if (middle !== undefined && wide && middle.text !== "00:00")
-    found.push(`${what}: the middle label reads "${middle.text}", not midnight`);
-  if (middle !== undefined && !wide && middle.shown && middle.text !== "00:00")
-    found.push(`${what}: the middle label reads "${middle.text}", not midnight`);
+  // R344: the labels under the band are hours, three on a phone and five from 700 px.
+  const shown = s.ticks.filter((t) => t.shown);
+  const want = wide ? 5 : 3;
+  if (shown.length !== want) found.push(`${what}: ${shown.length} axis labels, not ${want}`);
+  const odd = shown.find((t) => !/^\d\d:00$/.test(t.text));
+  if (odd !== undefined) found.push(`${what}: a label reads "${odd.text}", not an hour`);
   return found;
 }
 
