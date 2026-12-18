@@ -123,14 +123,14 @@ describe("the readout, the filter and the range script", () => {
       expect(count(card, /<tbody>[\s\S]*?<\/tbody>/g)).toBe(1);
       expect(count(card, /<tbody>\n(?:<tr[^>]*>[\s\S]*?<\/tr>\n)+<\/tbody>/g)).toBe(1);
     }
-    // The Traffic chart: 30 daily buckets, 30 rows; before and change are read from the row.
+    // The Traffic chart: 30 whole days and today, 31 rows; before and change are read from the row.
     const traffic = found[0] ?? "";
     expect(
       count(
         traffic,
         /<tr[^>]*><th scope="row"><time datetime="\d{4}-\d{2}-\d{2}">[^<]*<\/time><\/th>/g,
       ),
-    ).toBe(30);
+    ).toBe(31);
     expect(traffic).toContain('<th scope="col" data-read="before">Period before</th>');
     expect(traffic).toContain('<th scope="col" data-read="change">Change</th>');
     // A bar chart: one bar per row.

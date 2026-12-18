@@ -218,8 +218,8 @@ describe("the lines of a site page", () => {
 
   test("R96: the title line gives the range's dates and the preceding range's, and nothing else", async () => {
     const site = await get("/site/example.com?range=30d");
-    expect(textOf(dates(site))).toBe("17 Dec 2023 to 15 Jan 2024 · against 17 Nov to 16 Dec 2023");
-    expect(dates(site)).toContain('<time datetime="2023-12-17">17 Dec 2023</time>');
+    expect(textOf(dates(site))).toBe("16 Dec 2023 to 14 Jan 2024 · against 16 Nov to 15 Dec 2023");
+    expect(dates(site)).toContain('<time datetime="2023-12-16">16 Dec 2023</time>');
     expect(site).not.toContain("Range: ");
     // Two years: both dates carry theirs.
     const custom = await get("/site/example.com?range=custom&from=2023-12-28&to=2024-01-03");
@@ -231,7 +231,7 @@ describe("the lines of a site page", () => {
     );
     // The overview writes the same line.
     expect(textOf(dates(await get("/?range=30d")))).toBe(
-      "17 Dec 2023 to 15 Jan 2024 · against 17 Nov to 16 Dec 2023",
+      "16 Dec 2023 to 14 Jan 2024 · against 16 Nov to 15 Dec 2023",
     );
     // The range all has no preceding range, and no clause for it.
     const all = dates(await get("/site/example.com?range=all"));
@@ -251,7 +251,7 @@ describe("the lines of a site page", () => {
     // R97 (amended by R165): the Pages board puts it in the meta line under the page count.
     const pages = await get("/site/example.com?range=30d&tab=pages");
     expect(count(textOf(pages), /Complete days only/g)).toBe(1);
-    expect(textOf(pages)).toContain("Complete days only, to 13 Jan 2024");
+    expect(textOf(pages)).toContain("Complete days only, to 14 Jan 2024");
     expect(textOf(pages)).not.toContain("Lists cover complete days:");
     // A path view holds no list.
     const path = await get("/site/example.com?range=30d&page=/a");

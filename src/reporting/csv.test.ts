@@ -3,13 +3,13 @@ import { type CsvBlock, formatCsv, safeFileName } from "./csv";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, request } from "./test-support";
 
-// The fake clock starts at 2024-01-15T12:00:00Z; the days due of the default range are
-// 2023-12-17 up to, not including, 2024-01-14.
+// The fake clock starts at 2024-01-15T12:00:00Z; the 30 whole days of the default range are
+// 2023-12-16 up to, not including, 2024-01-15 (R333).
 const NOW = new Date("2024-01-15T12:00:00Z");
-const FROM = new Date("2023-12-17T00:00:00Z");
-const TO = new Date("2024-01-14T00:00:00Z");
+const FROM = new Date("2023-12-16T00:00:00Z");
+const TO = new Date("2024-01-15T00:00:00Z");
 const SITE = "example.com";
-const DAYS = 28;
+const DAYS = 30;
 
 let fx: Fixture;
 beforeEach(() => {
@@ -106,7 +106,7 @@ describe("the file", () => {
       "earlier_bucket",
       "earlier_value",
     ]);
-    expect(chart[1]?.[0]).toBe("2023-12-17");
+    expect(chart[1]?.[0]).toBe("2023-12-16");
     for (const row of chart.slice(1)) expect(row[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     // Figures as stored: no separators.
     for (const row of chart.slice(1)) expect(row[1]).toMatch(/^\d*$/);
@@ -156,7 +156,7 @@ describe("the file", () => {
       "Checks",
     ]);
     expect(response.headers.get("content-disposition")).toBe(
-      'attachment; filename="example.com-health-2023-12-17-to-2024-01-15.csv"',
+      'attachment; filename="example.com-health-2023-12-16-to-2024-01-14.csv"',
     );
   });
 
@@ -182,7 +182,7 @@ describe("the file", () => {
   test("R173: the response is an attachment named by site, tab and range, with the headers every page has", async () => {
     const { response } = await csv("?format=csv&range=7d");
     expect(response.headers.get("content-disposition")).toBe(
-      'attachment; filename="example.com-traffic-2024-01-08-to-2024-01-15.csv"',
+      'attachment; filename="example.com-traffic-2024-01-08-to-2024-01-14.csv"',
     );
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("x-content-type-options")).toBe("nosniff");
@@ -253,7 +253,7 @@ describe("the one-page view's file", () => {
     seedBreakdown(fx.store, {
       site: SITE,
       breakdown: "browser_path",
-      from: new Date("2023-11-17T00:00:00Z"),
+      from: new Date("2023-11-16T00:00:00Z"),
       to: TO,
       values: [
         { value: "/a", perDay: 40 },
@@ -270,11 +270,11 @@ describe("the one-page view's file", () => {
     expect(titlesOf(text)).toEqual(["Page views per day"]);
     const rows = block(text, "Page views per day");
     expect(rows[0]?.join(",")).toBe(header);
-    expect(rows[1]).toEqual(["2023-12-17", "40", "", "", "2023-11-17", "40"]);
+    expect(rows[1]).toEqual(["2023-12-16", "40", "", "", "2023-11-16", "40"]);
     // Days due carry a figure; the day still open, 2024-01-15, is drawn pending and written empty.
     const due = rows.slice(1).filter((r) => r[1] !== "");
     expect(due).toHaveLength(DAYS);
-    expect(rows.at(-1)).toEqual(["2024-01-15", "", "", "", "2023-12-16", "40"]);
+    expect(rows.at(-1)).toEqual(["2024-01-15", "", "", "", "", ""]); // today has no day of the period before to sit against
     // The file's figures are the ones the page shows.
     const total = due.reduce((n, r) => n + Number(r[1]), 0);
     expect(await page(`/site/${SITE}?page=%2Fa`)).toContain(total.toLocaleString("en-US"));
@@ -300,7 +300,7 @@ describe("the one-page view's file", () => {
     seedBoth();
     const plain = await csv(A);
     expect(plain.response.headers.get("content-disposition")).toBe(
-      'attachment; filename="example.com-page--a-2023-12-17-to-2024-01-15.csv"',
+      'attachment; filename="example.com-page--a-2023-12-16-to-2024-01-14.csv"',
     );
     for (const hostile of [
       '/a"; filename="x.exe',
