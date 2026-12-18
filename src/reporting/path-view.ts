@@ -18,6 +18,7 @@ import {
 import { comparisonPath } from "./comparison-line";
 import type { CsvBlock } from "./csv";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
+import { wholeDayEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
 import { linePaths } from "./line-drawing";
 import { readListing } from "./pages-list";
@@ -142,7 +143,9 @@ function pathPoints(span: Span, resolution: "day" | "month", days: Days, dueDay:
     } as const;
     if (due.length === 0) return { ...base, value: null, pending: true };
     const sum = sumOf(days, due);
-    if (sum.complete === 0) return { ...base, value: null, pending: false };
+    // R338: yesterday not stored yet is incomplete, not missing: it reads as not collected yet.
+    const yesterday = dayIso(new Date(Date.parse(`${dueDay}T00:00:00Z`) - DAY_MS));
+    if (sum.complete === 0) return { ...base, value: null, pending: inside.includes(yesterday) };
     if (sum.listed === 0) return { ...base, value: null, pending: false, unlisted: true };
     const cut = resolution === "month" && (from < first.getTime() || end > span.end.getTime());
     return {
@@ -334,8 +337,9 @@ function readPath(
   const current = daysFrom(window.from, window.due);
   const earlier = range.previous === null ? null : dayIso(range.previous.start);
   const before = earlier === null ? [] : daysFrom(earlier, window.due);
+  // The bars also draw the unfinished bucket (R335), so its stored days are read; no figure sums them.
   const afterRange = dayIso(
-    new Date(Date.parse(`${dayIso(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS),
+    new Date(Date.parse(`${dayIso(new Date(range.drawn.end.getTime() - 1))}T00:00:00Z`) + DAY_MS),
   );
   const [edge, browser] = SOURCES.map((s): Days => {
     const found = store.valueDays(site, s.name, path, earlier ?? window.from, afterRange);
@@ -368,7 +372,7 @@ export function pathBlocks(
 ): CsvBlock[] {
   const { days } = readPath(store, site, path, range, now);
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
-  const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
+  const dueDay = dayIso(wholeDayEnd(now)); // yesterday is whole from 00:00 UTC (R333)
   const points = days === null ? [] : pathPoints(range.drawn, resolution, days, dueDay);
   const prior =
     days === null || range.previous === null
@@ -471,7 +475,7 @@ ${title}
   const pages = `${formatNumber(listing.rows.length)} ${listing.rows.length === 1 ? "page" : "pages"}`;
 
   const resolution: "day" | "month" = range.resolution === "month" ? "month" : "day";
-  const dueDay = dayIso(new Date(floorDay(now).getTime() - DAY_MS));
+  const dueDay = dayIso(wholeDayEnd(now)); // yesterday is whole from 00:00 UTC (R333)
   const points = pathPoints(range.drawn, resolution, days, dueDay);
   const prior = range.previous === null ? [] : pathPoints(range.previous, resolution, days, dueDay);
   // Without script the reading is the last day that has a figure.

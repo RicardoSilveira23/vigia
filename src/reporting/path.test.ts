@@ -4,13 +4,13 @@ import { openReadDatabase, VALUE_DAYS_SQL } from "./read-store";
 import { seedBreakdown, seedTraffic } from "./seed";
 import { type Fixture, fixture, readMarks, request } from "./test-support";
 
-// The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-17 up to
-// 2024-01-15; the days due are those before 2024-01-14, so 28 days. The range before it starts on
-// 2023-11-17.
+// The fake clock starts at 2024-01-15T12:00:00Z. The default range (30 days) is 2023-12-16 up to
+// 2024-01-14, the 30 whole days (R333). The range before it starts on
+// 2023-11-16.
 const SITE = "example.com";
-const BEFORE = new Date("2023-11-17T00:00:00Z");
-const START = new Date("2023-12-17T00:00:00Z");
-const DUE = new Date("2024-01-14T00:00:00Z");
+const BEFORE = new Date("2023-11-16T00:00:00Z");
+const START = new Date("2023-12-16T00:00:00Z");
+const DUE = new Date("2024-01-15T00:00:00Z");
 const SCRIPTY = `/<script>alert(1)</script>"'`;
 
 let fx: Fixture;
@@ -122,14 +122,19 @@ describe("a site narrowed to one path", () => {
     expect(body).toContain(`<title>${SITE}: /a - Vigia</title>`);
     const view = section(body);
     // The browser source ranks the list, so its days are the figures and the bars; it holds nothing before.
-    expect(figures(view)).toMatchObject({ views: "56", change: "no earlier figures", prev: "" });
+    expect(figures(view)).toMatchObject({ views: "60", change: "no earlier figures", prev: "" });
     const days = slots(view);
-    expect(days).toHaveLength(30);
+    // The 30 whole days at 2 a day, and today as one more bar, not collected yet (R335).
+    expect(days).toHaveLength(31);
     expect(days.find((d) => d.day === "Fri 5 Jan")).toMatchObject({
       text: "2 page views",
       kind: "bar",
     });
     expect(days.find((d) => d.day === "Sun 14 Jan")).toMatchObject({
+      text: "2 page views",
+      kind: "bar",
+    });
+    expect(days.find((d) => d.day === "Mon 15 Jan")).toMatchObject({
       text: "not yet collected",
       kind: "none",
     });
@@ -181,7 +186,7 @@ describe("a site narrowed to one path", () => {
     expect(second).toMatchObject({
       share: "30.0%",
       rank: "2nd of 3 pages",
-      views: String(30 * 28),
+      views: String(30 * 30),
     });
     expect(figures(section((await get(`/site/${SITE}?page=/b`)).body)).rank).toBe("3rd of 3 pages");
   });
@@ -190,13 +195,13 @@ describe("a site narrowed to one path", () => {
     seed("path", START, DUE, [{ value: "/a", perDay: 7 }]);
     const { body } = await get(`/site/${SITE}?page=/a`);
     const view = section(body);
-    expect(figures(view).reading).toBe("Sat 13 Jan 7 page views vs no data");
+    expect(figures(view).reading).toBe("Sun 14 Jan 7 page views vs no data");
     const days = slots(view);
-    expect(days.filter((d) => d.on).map((d) => d.day)).toEqual(["Sat 13 Jan"]);
+    expect(days.filter((d) => d.on).map((d) => d.day)).toEqual(["Sun 14 Jan"]);
     // R140, I3: each day is a time element in a list that only a screen reader reads.
     const listed = /<ul class="visually-hidden">([\s\S]*?)<\/ul>/.exec(view)?.[1] ?? "";
-    expect(listed.match(/<li><time datetime="\d{4}-\d{2}-\d{2}">/g)).toHaveLength(30);
-    expect(textOf(listed)).toContain("Sat 13 Jan: 7 page views");
+    expect(listed.match(/<li><time datetime="\d{4}-\d{2}-\d{2}">/g)).toHaveLength(31);
+    expect(textOf(listed)).toContain("Sun 14 Jan: 7 page views");
   });
 
   test("R68: the figures stop at the last whole day that is due and the bars are daily for 24 hours and 7 days", async () => {
@@ -208,8 +213,8 @@ describe("a site narrowed to one path", () => {
       expect(slots(section(body)).length).toBeGreaterThan(0);
     }
     const week = await get(`/site/${SITE}?range=7d&page=/a`);
-    // 2024-01-08 12:00 up to 2024-01-15 12:00 touches eight days; 08 to 13 are whole days due.
-    expect(figures(section(week.body)).views).toBe("18");
+    // 7d is the 7 whole days 08 to 14 January, 3 a day.
+    expect(figures(section(week.body)).views).toBe("21");
   });
 
   test("R68: a range longer than 180 days draws one bar per month, with the running month partial", async () => {
@@ -219,15 +224,15 @@ describe("a site narrowed to one path", () => {
     expect(view).toContain('aria-label="Page views per month for /a"');
     const months = slots(view);
     expect(months.find((m) => m.day === "Jun 2023")?.text).toBe("30 page views");
-    // January 2024 is running and holds 13 due days.
-    expect(months.find((m) => m.day === "Jan 2024")?.text).toBe("13 page views (incomplete)");
+    // January 2024 is running (the unfinished bar) and holds the 14 whole days stored, 1 a day.
+    expect(months.find((m) => m.day === "Jan 2024")?.text).toBe("14 page views (incomplete)");
   });
 
   test("R104: the reading of the running month puts the noun before its marks", async () => {
     seed("path", new Date("2024-01-01T00:00:00Z"), DUE, [{ value: "/a", perDay: 1 }]);
     const { body } = await get(`/site/${SITE}?range=12m&page=/a`);
     expect(figures(section(body)).reading).toMatch(
-      /^Jan 2024 [\d,]+ page views \(incomplete\) vs no data$/,
+      /^Jan 2024 [\d,]+ page views \(incomplete\)$/,
     );
   });
 
@@ -235,9 +240,9 @@ describe("a site narrowed to one path", () => {
     seed("path", BEFORE, DUE, [{ value: "/a", perDay: 4 }], { sampled: true });
     const { body } = await get(`/site/${SITE}?page=/a`);
     expect(figures(section(body))).toMatchObject({
-      views: "~112 (estimate)",
+      views: "~120 (estimate)", // 30 whole days at 4
       change: "→ ~0% (estimate)",
-      prev: "vs ~112 (estimate)",
+      prev: "vs ~120 (estimate)",
     });
     expect(body).toContain("Estimates are marked ~ and (estimate).");
   });
@@ -303,8 +308,9 @@ describe("a site narrowed to one path", () => {
       text: "10 page views",
       kind: "bar",
     });
-    // 27 complete days, 26 of them listed; the unlisted day adds nothing and is not a zero.
-    expect(figures(view).views).toBe("260 (incomplete)");
+    // 30 whole days: the 30th of December is incomplete, so 29 complete days, 28 of them listed
+    // (the 25th is unlisted: adds nothing, is not a zero): 9 days from the 16th at 10 plus 19 from the 26th.
+    expect(figures(view).views).toBe("280 (incomplete)");
     expect(view).toContain("Not listed: outside that day's top 200");
     expect(view).toContain("Page views that day");
     // Hovered or last, one bar is the accent one.
@@ -533,7 +539,7 @@ describe("a value's days", () => {
     expect(view).toContain('<svg class="pv-before"');
     expect(view).toMatch(/<svg class="pv-before"[^>]*><path d="M[^"]+"\/><\/svg>/);
     // The reading without script: the last listed day with the figure of the day it is paired with.
-    expect(figures(view).reading).toBe("Sat 13 Jan 10 page views vs 5");
+    expect(figures(view).reading).toBe("Sun 14 Jan 10 page views vs 5");
     expect(view).toContain('data-before="vs 5"');
     // No preceding range, no line and no clause.
     const all = section((await get(`/site/${SITE}?page=/a&range=all`)).body);
@@ -544,9 +550,20 @@ describe("a value's days", () => {
   test("R279: the days not yet collected are marked as dotted boxes and read not yet collected", async () => {
     seed("path", START, DUE, [{ value: "/a", perDay: 10 }]);
     const view = section((await get(`/site/${SITE}?page=/a`)).body);
-    // 2024-01-14 and 2024-01-15 have not been collected: two marks, each with its reading.
+    // Only today, 2024-01-15, has not been collected: yesterday is stored.
+    expect(view.match(/<svg class="pv-wait"/g)).toHaveLength(1);
+    expect(slots(view).filter((d) => d.text === "not yet collected")).toHaveLength(1);
+  });
+
+  test("R338: at 00:30 UTC yesterday, not stored yet, is incomplete, not missing, beside today", async () => {
+    seed("path", START, DUE, [{ value: "/a", perDay: 10 }]);
+    // The clock moves to 2024-01-16 00:30: yesterday is the 15th and the first run has not stored it.
+    await fx.clock.sleep(12.5 * 3_600_000);
+    const view = section((await get(`/site/${SITE}?page=/a`)).body);
     expect(view.match(/<svg class="pv-wait"/g)).toHaveLength(2);
-    expect(slots(view).filter((d) => d.text === "not yet collected")).toHaveLength(2);
+    const waiting = slots(view).filter((d) => d.text === "not yet collected");
+    expect(waiting.map((d) => d.day)).toEqual(["Mon 15 Jan", "Tue 16 Jan"]);
+    expect(slots(view).some((d) => d.text === "no data")).toBe(false);
   });
 });
 
