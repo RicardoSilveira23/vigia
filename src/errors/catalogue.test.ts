@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
-import { CATALOGUE, type ErrorCode, entryOf, errorLine } from "./catalogue";
+import {
+  CATALOGUE,
+  type ErrorCode,
+  entryOf,
+  errorLine,
+  GENERAL_RUN_CODE,
+  runNotice,
+  TOKEN_PAGE,
+} from "./catalogue";
 
 const SRC = join(import.meta.dir, "..");
 const CODE = /\bV\d{3}\b/g;
@@ -40,6 +48,54 @@ const RANGES: readonly [number, number][] = [
 const inRange = (n: number): boolean => RANGES.some(([low, high]) => n >= low && n <= high);
 
 const codes = Object.keys(CATALOGUE) as ErrorCode[];
+
+/** The codes a collection run can store as its reason: the collection's range, V200 to V299. */
+const runCodes = codes.filter((code) => {
+  const n = Number(code.slice(1));
+  return n >= 200 && n <= 299;
+});
+
+describe("run notices (R368)", () => {
+  test("R368: every code a run can store has a notice, and no other code has one", () => {
+    expect(runCodes.length).toBeGreaterThan(0);
+    for (const code of codes) {
+      expect(entryOf(code).notice !== undefined, code).toBe(runCodes.includes(code));
+    }
+  });
+
+  test("R368: a notice is one short cause with the run's time and one short fix, each a sentence", () => {
+    for (const code of runCodes) {
+      const notice = runNotice(code);
+      expect(notice.cause, code).toContain("{time}");
+      expect(notice.cause.split("{time}").length, code).toBe(2);
+      // The time a page writes in is five characters, "06:00".
+      for (const sentence of [notice.cause.replace("{time}", "06:00"), notice.fix]) {
+        expect(sentence.length, `${code}: ${sentence}`).toBeLessThanOrEqual(60);
+        expect(sentence, code).toMatch(/^[A-Z].*\.$/);
+      }
+    }
+  });
+
+  test("R368: only a refused token or a missing permission carries a link, and it is the one fixed address", () => {
+    const linked = runCodes.filter((code) => runNotice(code).link !== undefined);
+    expect(linked).toEqual(["V203", "V204", "V205"]);
+    for (const code of linked) expect(runNotice(code).link).toBe(TOKEN_PAGE);
+    expect(TOKEN_PAGE).toBe("https://dash.cloudflare.com/profile/api-tokens");
+  });
+
+  test("R368: a reason with no code, or a code without a notice, gets the general entry", () => {
+    expect(GENERAL_RUN_CODE).toBe("V217");
+    const general = CATALOGUE.V217.notice;
+    expect(runNotice(undefined)).toEqual(general);
+    expect(runNotice("V306")).toEqual(general);
+    expect(runNotice("V204")).not.toEqual(general);
+  });
+
+  test("R368: the long cause and fix stay as the explain command and the log read them", () => {
+    expect(CATALOGUE.V204.cause).toStartWith("The token lacks the permission this dataset needs");
+    expect(errorLine("V204", "x")).not.toContain("Analytics read");
+  });
+});
 
 describe("error catalogue", () => {
   test("R208: code outside the catalogue and the tests uses no code the catalogue lacks", () => {
