@@ -2229,7 +2229,7 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R332",
-    what: 'the one-page back link, "← Back", returns to the page before it was opened from (a row of Rising, the Traffic tab\'s top pages, the Pages list) with the range kept, also after the theme was switched and the range changed on the view, goes to the Pages list when the view is opened directly, and is 44 px tall at 375 px (R327, R329)',
+    what: 'each one-page back link (the header one reading the site at 375 px, "← Back" in the page from 700 px) returns to the page before it was opened from (a row of Rising, the Traffic tab\'s top pages, the Pages list) with the range kept, also after the theme was switched and the range changed on the view, goes to the Pages list when the view is opened directly, and is 44 px tall at 375 px (R327, R329)',
     async run(page, base) {
       await useWindow(page, "narrow", true);
       try {
@@ -2247,20 +2247,32 @@ const scenarios: Scenario[] = [
           ["the Pages list", `${base}site/${SITE}?range=90d&tab=pages`, "a.page-row"],
         ];
         const failures: string[] = [];
-        for (const [from, start, row] of flows) {
-          await page.navigate(start);
-          const was = await here();
-          await page.tapOn(row);
-          await page.waitFor(`location.search.includes("page=")`, `the one-page view from ${from}`);
-          const label = await page.evaluate<string[]>(
-            `[...document.querySelectorAll("a.back")].map((a) => a.textContent.trim())`,
-          );
-          if (label.join("|") !== "← Back")
-            failures.push(`from ${from}: back links read ${label.join("|")}`);
-          await page.tapOn("a.back");
-          const lost = await settle(was);
-          if (lost !== null) failures.push(`from ${from}: ${lost}`);
+        // Below 700 px the header holds the back link and reads the site (H4); from 700 px it sits in the page.
+        const links: ["narrow" | "desktop", string, string][] = [
+          ["narrow", "header a.back", SITE],
+          ["desktop", "main a.back", "← Back"],
+        ];
+        for (const [kind, link, words] of links) {
+          await useWindow(page, kind, true);
+          for (const [from, start, row] of flows) {
+            await page.navigate(start);
+            const was = await here();
+            await page.tapOn(row);
+            await page.waitFor(
+              `location.search.includes("page=")`,
+              `the one-page view from ${from}`,
+            );
+            const shown = await page.evaluate<string[]>(
+              `[...document.querySelectorAll("a.back")].filter((a) => a.checkVisibility()).map((a) => a.textContent.trim())`,
+            );
+            if (shown.join("|") !== words)
+              failures.push(`${link}, from ${from}: the shown back links read ${shown.join("|")}`);
+            await page.tapOn(link);
+            const lost = await settle(was);
+            if (lost !== null) failures.push(`${link}, from ${from}: ${lost}`);
+          }
         }
+        await useWindow(page, "narrow", true);
         // A theme switch and a range change on the one-page view each add entries of that same view; Back skips them.
         await page.navigate(`${base}site/${SITE}?range=90d&tab=pages`);
         const opened = await here();
@@ -2279,21 +2291,21 @@ const scenarios: Scenario[] = [
         );
         await page.tapOn('nav.in-row a[href*="range=7d"]');
         await page.waitFor(`location.search.includes("range=7d")`, "the one-page view at 7 days");
-        await page.tapOn("a.back");
+        await page.tapOn("header a.back");
         const skipped = await settle(opened);
         if (skipped !== null) failures.push(`after a theme switch and a range change: ${skipped}`);
         // Opened directly, with another origin before it in the tab: the link is followed.
         await page.navigate(`${base}site/${SITE}?range=90d&tab=pages`);
         await page.navigate("about:blank");
         await page.navigate(`${base}site/${SITE}?range=90d&page=%2F`);
-        await page.tapOn("a.back");
+        await page.tapOn("header a.back");
         await page.waitFor(`location.search.includes("tab=pages")`, "the Pages list");
         const direct = await here();
         if (direct !== `/site/${SITE}?range=90d&tab=pages`)
           failures.push(`opened directly: landed on ${direct}`);
         // The hit area.
         await page.navigate(`${base}site/${SITE}?range=90d&page=%2F`);
-        const box = await page.box("a.back");
+        const box = await page.box("header a.back");
         if (box.height < 44) failures.push(`the back link is ${box.height} px tall at 375 px`);
         return failureText(failures);
       } finally {

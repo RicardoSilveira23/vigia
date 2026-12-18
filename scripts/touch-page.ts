@@ -34,11 +34,14 @@ export const SWEEP = `((cfg) => {
     const s = getComputedStyle(el);
     return parseFloat(s.lineHeight) || parseFloat(s.fontSize) * 1.3;
   };
-  const probe = (token) => {
+  /* A token's colour as the page resolves it: at the body, or beside the element at so a band's own values apply. */
+  const probe = (token, at) => {
     const p = document.createElement("div");
     // A token by name, or a mix of tokens written out.
     p.style.color = token.includes("(") ? token : "var(--" + token + ")";
-    document.body.append(p);
+    let scope = at ? at.parentElement : document.body;
+    while (scope instanceof SVGElement) scope = scope.parentElement;
+    scope.append(p);
     const c = getComputedStyle(p).color;
     p.remove();
     return c;
@@ -161,7 +164,7 @@ export const SWEEP = `((cfg) => {
   }
   const colour = (selector, what, property, token) => {
     for (const el of document.querySelectorAll(selector)) {
-      if (drawn(el)) S.push({ kind: "colour", item: name(el), what, value: getComputedStyle(el)[property], expected: probe(token) });
+      if (drawn(el)) S.push({ kind: "colour", item: name(el), what, value: getComputedStyle(el)[property], expected: probe(token, el) });
     }
   };
   colour(".unit", "colour", "color", "muted");
@@ -182,9 +185,10 @@ export const SWEEP = `((cfg) => {
   }
   value(".card-head", "minimum height", (el) => getComputedStyle(el).minHeight, "28px");
   value(".all-link", "overlay", (el) => getComputedStyle(el, "::after").content, "none");
-  value(".site-header", "gap between its rows", (el) => getComputedStyle(el).rowGap, "8px");
   value(".path-head", "alignment", (el) => getComputedStyle(el).alignItems, "baseline");
-  value("body > footer", "alignment", (el) => getComputedStyle(el).alignItems, "baseline");
+  /* The footer line of the frame: one centred row, 14 px between its parts. */
+  value("body > footer", "alignment", (el) => getComputedStyle(el).alignItems, "center");
+  value("body > footer", "gap between its parts", (el) => getComputedStyle(el).columnGap, "14px");
   for (const link of document.querySelectorAll(".all-link")) {
     if (drawn(link)) S.push({ kind: "atleast", item: name(link), what: "height", value: link.getBoundingClientRect().height, min: 44 });
   }
@@ -233,9 +237,7 @@ export const SWEEP = `((cfg) => {
     [".status, .traffic-lists, .hl, .hl-checks, .movers-pair", "gap", css("rowGap"), () => gap],
     [".totals", "gap", css("rowGap"), (narrow) => (narrow ? gap : null)],
     ["html", "scrollbar gutter", css("scrollbarGutter"), () => "stable"],
-    ['.site-header > nav[aria-label="Tabs"]', "alignment", css("alignSelf"), () => "end"],
     ["main > section:has(> .back)", "space above", css("marginTop"), () => "12px"],
-    ["body > footer", "space above", css("marginTop"), () => "8px"],
     [".hl-string", "wrapping", css("whiteSpace"), () => "normal", true],
     [".list-pair > .card, .share-pair > .card, .hl-pair > *", "content alignment", css("alignContent"), () => "start"],
     [".card-head .aside:not(.chart-readout, .busiest, :has(.all-link))", "display", css("display"), (narrow) => (narrow ? "none" : null), true],
@@ -262,14 +264,21 @@ export const SWEEP = `((cfg) => {
     [".col-head", "head on the right edge of its column", (el) => { const row = el.closest("ul, ol, .card")?.querySelector(":is(.site-row, .page-row, .top-row, .hl-row):not(.col-head)"); if (!row) return "no row under it"; if (row.children.length !== el.children.length) return "columns " + el.children.length + " and " + row.children.length; const off = [...el.children].map((c, k) => (k === 0 ? 0 : Math.abs(c.getBoundingClientRect().right - row.children[k].getBoundingClientRect().right))).filter((d) => d > 1); return off.length === 0 ? "on it" : "off by " + off.map((d) => d.toFixed(1)).join(", "); }, () => "on it"],
     [".site-row, .mover-row, .top-row, .page-row, .hl-row", "display", css("display"), () => "grid"],
     [".site-row > .c-name, .site-row > .c-visits, .site-row > .c-change", "shown", (el) => (drawn(el) ? "drawn" : "hidden"), () => "drawn", true],
-    /* R100, R78: the range row is one flex row at every width; the presets and the range button take turns at 700 px. */
+    /* R100, R365: the range is one flex row at every width: in the header from 1024 px, in its row under the band below. */
     ['nav[aria-label="Range"]', "one flex row", (el) => { const s = getComputedStyle(el); const mids = [...el.children].filter(drawn).map((c) => { const r = c.getBoundingClientRect(); return (r.top + r.bottom) / 2; }); return s.display + " / " + s.flexWrap + " / " + s.flexDirection + " / " + (Math.max(...mids) - Math.min(...mids) <= 1 ? "one row" : "wrapped"); }, () => "flex / nowrap / row / one row"],
-    /* The bar header of the overview, status and error pages is one height on every page. */
-    [".overview-header", "height", (el) => String(Math.round(el.getBoundingClientRect().height)), (narrow) => (narrow ? "57" : "61")],
-    ["a.step", "size", (el) => { const r = el.getBoundingClientRect(); return Math.round(r.width) + " x " + Math.round(r.height); }, (narrow) => (narrow ? "44 x 44" : "36 x 36")],
-    ["a.step:not([href]) svg", "stroke", css("stroke"), () => probe("ctl")],
-    [".presets", "display", css("display"), (narrow) => (narrow ? "none" : "flex"), true],
-    [".range-menu", "display", css("display"), (narrow) => (narrow ? "block" : "none"), true],
+    /* R365: the header's bar is 68 px from 700 px (the frame) on every page; on a phone it holds the 48 px site title. */
+    ["header.top > .bar", "height", (el) => String(Math.round(el.getBoundingClientRect().height)), (narrow) => (narrow ? "48" : "68")],
+    /* The icon buttons of the frame are 40 px; a phone keeps the 44 px target. */
+    ["a.step", "size", (el) => { const r = el.getBoundingClientRect(); return Math.round(r.width) + " x " + Math.round(r.height); }, (narrow) => (narrow ? "44 x 44" : "40 x 40")],
+    /* An inert step draws its arrow in the control colour of where it sits: the band's in the header, the page's in the row. */
+    ["a.step:not([href]) > svg", "colour", (el) => (getComputedStyle(el).color === probe("ctl", el) ? "its scope's ctl" : getComputedStyle(el).color), () => "its scope's ctl"],
+    /* The presets are shown at every width, once: the header copy or the row copy. */
+    ["body:has(nav.range)", "preset groups shown", (el) => String([...el.querySelectorAll(".presets")].filter(drawn).length), () => "1", true],
+    /* The phone's range row: each preset a 44 px row of the frame. */
+    ["nav.in-row .presets a", "height", (el) => String(Math.round(el.getBoundingClientRect().height)), (narrow) => (narrow ? "44" : null)],
+    /* The share menu's rows are 15 px type on 44 px rows (the frame), closed or open. */
+    [".mn a", "size", css("fontSize"), () => "15px", true],
+    [".mn", "ground", css("backgroundColor"), () => probe("float"), true],
     /* R119, R162: the hours grid's five steps, the share bar's parts, the full bar, the phone list's six rows. */
     ...[1, 2, 3, 4, 5].map((n) => [".hc.s" + n, "ground", css("backgroundColor"), () => probe(HOURS[n - 1])]),
     [".share-bar > div", "basis and floor", (el) => getComputedStyle(el).flexBasis + " / " + getComputedStyle(el).minWidth, () => "0px / 0px"],
