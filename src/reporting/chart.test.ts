@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { CSS } from "./assets";
 import {
-  type ChartType,
   readingLines,
   renderChart,
   renderComparisonTable,
@@ -261,12 +260,7 @@ describe("the Traffic chart", () => {
     pending: false,
     ...extra,
   });
-  const draw = (
-    current: readonly Point[],
-    previous: readonly Point[] | null,
-    open = -1,
-    type: ChartType = "line",
-  ) =>
+  const draw = (current: readonly Point[], previous: readonly Point[] | null, open = -1) =>
     renderMeasureChart({
       title: "t",
       description: "d",
@@ -274,27 +268,26 @@ describe("the Traffic chart", () => {
       previous,
       format: (p) => String(p.value),
       open,
-      type,
     }).toString();
 
-  test("R158: the range is a solid line over a soft area, the preceding range a dashed line, on one scale", () => {
+  test("R158, R343: the range is bars, the preceding range a dashed line, on one scale", () => {
     const svg = draw(
       [full("a", 10), full("b", 20), full("c", 40)],
       [full("p", 40), full("q", 10), full("r", 20)],
     );
     expect(svg).toContain('<path class="then" d="M');
-    expect(svg).toContain('<path class="now" d="M');
-    expect(svg).toMatch(/<path class="soft" fill="url\(#measure-area\)" d="M[^"]*Z"/);
+    // No line or area for the range itself: its three buckets are three bars.
+    expect(svg).not.toContain('class="now"');
+    expect(svg).not.toContain('class="soft"');
+    expect(svg.match(/<rect class="bar"/g)).toHaveLength(3);
     expect(svg).toContain('viewBox="0 0 1000 260" preserveAspectRatio="none"');
-    // One scale: the highest value of either range sits at the same height, on the axis top of 40.
-    const top = 260 - (40 / 40) * 260;
+    // One scale: the highest value of either range, 40, is the axis top, so the third bar is full height and the dashed line starts at the top.
+    expect(svg).toMatch(/<rect class="bar"[^>]* y="0%" [^>]*height="100%"/);
     const then = /<path class="then" d="([^"]*)"/.exec(svg)?.[1] ?? "";
-    const now = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
-    expect(then).toContain(` ${String(Number(top.toFixed(2)))}`);
-    expect(now).toContain(` ${String(Number(top.toFixed(2)))}`);
+    expect(then).toContain(" 0");
     // Three grid lines, a baseline, value labels at the top, middle and zero (R232), no reading box beside the bucket.
-    expect(svg).toContain('<path class="guides" d="M0 65H1000M0 130H1000M0 195H1000" />');
-    expect(svg).toContain('<path class="baseline"');
+    expect(svg.match(/<line class="guides"/g)).toHaveLength(3);
+    expect(svg).toContain('<line class="baseline"');
     expect(svg).toContain(
       '<div class="y-axis"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div>',
     );
@@ -372,14 +365,14 @@ describe("the Traffic chart", () => {
     const svg = draw([full("a", 10), full("b", null), full("c", 7)], null);
     expect(svg).not.toContain('class="then"');
     expect(svg).toContain('<rect class="gap"');
-    expect(svg).toContain('height="260"');
+    expect(svg).toContain('height="100%"');
   });
 
-  test("R158: no marker is drawn, and the open bucket has no segment into it (amended by I6)", () => {
+  test("R158, R343: no marker is drawn, and the open bucket is an incomplete bar", () => {
     const svg = draw([full("a", 5, { estimate: true }), full("b", 6), full("c", 7)], null, 2);
     expect(svg).not.toContain("marker");
-    const now = /<path class="now" d="([^"]*)"/.exec(svg)?.[1] ?? "";
-    expect(now.match(/[ML]/g)).toHaveLength(2);
+    const classes = [...svg.matchAll(/<rect class="(bar[^"]*)"/g)].map((m) => m[1]);
+    expect(classes).toEqual(["bar estimate", "bar", "bar partial"]);
   });
 
   test("R160: a bucket reads as its figure with the noun before its marks, and 'vs' the same bucket before", () => {

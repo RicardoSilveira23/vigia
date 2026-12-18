@@ -331,17 +331,6 @@ describe("the Traffic page", () => {
     expect(detail(1700).page?.path).toBe("/launch");
   });
 
-  test("R342: per hour the referrer and the page are omitted", async () => {
-    seedSpike();
-    const body = await fx
-      .handler()(request(`/site/${SITE}?range=7d&end=2024-01-06&grain=hour`))
-      .text();
-    const line = /<p class="peak-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
-    expect(line).not.toBe("");
-    expect(text(line)).not.toContain("came from");
-    expect(text(line)).not.toContain("/launch");
-  });
-
   test("R271: a flat range has no tag and no line", async () => {
     const rows = [];
     for (let t = Date.parse("2023-12-01T00:00:00Z"); t < NOW.getTime(); t += HOUR_MS) {

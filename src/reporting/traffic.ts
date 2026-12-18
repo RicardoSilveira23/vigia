@@ -5,7 +5,6 @@ import { DAY_MS, floorHour, HOUR_MS } from "../collection/window";
 import { card, rowFigure } from "./card";
 import { renderChange } from "./change-mark";
 import {
-  type ChartType,
   NO_RANGE_DATA,
   peakOf,
   type ReadingWords,
@@ -17,11 +16,9 @@ import {
   renderMeasureChart,
   renderTable,
   SWATCH_BAR,
-  SWATCH_NOW,
   SWATCH_THEN,
   stateItems,
 } from "./chart";
-import { renderChartTypes } from "./chart-type";
 import { readState } from "./check-figures";
 import { bannerEntries, type Check, STATE_WORD, siteStatus } from "./checks";
 import { type Chrome, type Leads, renderChrome } from "./chrome";
@@ -32,7 +29,7 @@ import { html, type SafeHtml } from "./escape";
 import { shareWords } from "./health";
 import { type HoursNotCollected, hoursNotCollected } from "./incomplete-hours";
 import { rangeQuery, sitePath, tabHref } from "./links";
-import { chartResolution, isCount, notFoundFigures, offersHour, speedFigures } from "./measures";
+import { chartResolution, isCount, notFoundFigures, speedFigures } from "./measures";
 import { renderMovers } from "./movers-card";
 import { earlierName, renderSentence } from "./overview-sentence";
 import { findPeak, renderPeakLine } from "./peak";
@@ -51,13 +48,7 @@ import {
   type SeriesRow,
   type TrafficFigures,
 } from "./read-store";
-import {
-  DEFAULT_MEASURE,
-  DEFAULT_TAB,
-  type GrainName,
-  type MeasureName,
-  type Query,
-} from "./rules";
+import { DEFAULT_MEASURE, DEFAULT_TAB, type MeasureName, type Query } from "./rules";
 import {
   buildPoints,
   type ChangeValue,
@@ -746,8 +737,6 @@ export function peakReading(
   words: ReadingWords,
   text: (value: number) => string,
   open: number,
-  /** The key of this period's figure: the bar key of the one-page legend, or the line's. */
-  type: ChartType = "bars",
 ): SafeHtml {
   let at = -1;
   for (const [i, p] of points.entries()) {
@@ -764,16 +753,7 @@ export function peakReading(
     words,
     at === open,
   );
-  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${type === "line" ? SWATCH_NOW : SWATCH_BAR}<span class="r-val">${lines.now}</span></span>${lines.before === "" ? null : html`<span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`}`;
-}
-
-/** R159: per day / per hour as two links that keep the other parameters; it is shown only where hours are offered. */
-function renderGrains(path: string, query: OkQuery, measure: MeasureName): SafeHtml {
-  const link = (grain: GrainName, label: string) =>
-    html`<a href="${tabHref(path, query, query.tab, measure, query, query.page, grain)}"${query.grain === grain ? html` aria-current="true"` : null}>${label}</a>
-`;
-  return html`<div class="grains" role="group" aria-label="Buckets">
-${link("day", "Per day")}${link("hour", "Per hour")}</div>`;
+  return html`<span class="r-day"><span class="r-tag visually-hidden">Peak: </span><span class="r-name">${timeAs(peak.key, peak.label)}</span></span><span class="r-cur">${SWATCH_BAR}<span class="r-val">${lines.now}</span></span>${lines.before === "" ? null : html`<span class="r-prev">${SWATCH_THEN}<span class="r-val">${lines.before}</span></span>`}`;
 }
 
 /** R270: one measure of the row: its name, figure, change and the figure it is compared with, as a link. */
@@ -834,7 +814,7 @@ export function readTrafficChart(
   const t = readTotals(store, site, range, now);
   const chosenMeasure = MEASURE_LIST.find((m) => m.name === query.measure) ?? MEASURE_LIST[0];
   if (chosenMeasure === undefined) throw new Error("no measure");
-  const resolution = chartResolution(range, chosenMeasure.name, query.grain);
+  const resolution = chartResolution(range, chosenMeasure.name);
   const dayResolution = resolution === "hour" ? "day" : resolution;
   const countRows = (span: Span) =>
     store.hourlySeries(site, span.start, span.end, keyLength(resolution));
@@ -948,8 +928,8 @@ function storedFrom(store: ReportingStore, site: string, points: readonly Point[
 
 /**
  * R270, R158 to R160: the Traffic tab: one card with two measures (visits and page views) as tiles, each a link that sets the
- * measure; under them the reading line, the per day / per hour control where hours are offered, the
- * chosen measure as a line over the range before, the marks it uses and its figures. R271: a peak
+ * measure; under them the reading line, the
+ * chosen measure as bars over the range before, the marks it uses and its figures. R271: a peak
  * is tagged on the chart and explained by the line under it. Loading speed and the not-found share
  * are Health figures and stay in the CSV file; an address that names one reads as visits.
  */
@@ -959,7 +939,6 @@ export function renderTrafficTab(
   range: ResolvedRange,
   now: Date,
   query: OkQuery,
-  type: ChartType = "bars",
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const shown = isCount(query.measure) ? query : { ...query, measure: DEFAULT_MEASURE };
   const { figures, chosen, resolution, open, estimate } = readTrafficChart(
@@ -1000,24 +979,21 @@ export function renderTrafficTab(
           referrer: resolution === "hour" ? null : detail.referrer,
         });
   const markup = html`<section id="traffic">
-<div class="card chart-card measure-card${resolution === "hour" ? " per-hour" : ""}">
+<div class="card chart-card measure-card">
 <h2 class="visually-hidden">${title}</h2>
 <ul class="measures">
 ${measures}</ul>
 <div class="measure-body">
 <div class="measure-head">
-<p class="chart-readout" aria-live="polite">${peakReading(chosen.points, previous, words, text, open, type)}</p>
-${renderChartTypes(tabHref(path, query, query.tab), type)}
-${offersHour(range, chosen.measure.name) ? renderGrains(path, query, chosen.measure.name) : null}</div>
+<p class="chart-readout" aria-live="polite">${peakReading(chosen.points, previous, words, text, open)}</p></div>
 ${renderMeasureChart({
   title: `${title} for ${site}`,
-  description: `${type === "line" ? "Line" : "Bar"} chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", with the period before as a dashed line"}. The same figures follow as a table.`,
+  description: `Bar chart of ${chosen.measure.label.toLowerCase()}, one point per ${noun}${previous === null ? "" : ", with the period before as a dashed line"}. The same figures follow as a table.`,
   current: chosen.points,
   previous,
   format,
   axis: chosen.measure.axis,
   open,
-  type,
   storedFrom: storedFrom(store, site, chosen.points),
   ...(query.range === "24h" && resolution === "hour" ? { hours: true } : {}),
   ...(peak === null

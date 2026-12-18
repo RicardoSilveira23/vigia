@@ -445,7 +445,7 @@ describe("ranges", () => {
     return `from=${from.toISOString().slice(0, 10)}&to=${to.toISOString().slice(0, 10)}`;
   }
 
-  test("R343: custom ranges of 7, 8, 90 and 91 days draw daily, daily, daily and monthly points; per hour is the choice of a short one", async () => {
+  test("R343: custom ranges of 7, 8, 90 and 91 days draw daily, daily, daily and monthly points, never hourly", async () => {
     seedTraffic(fx.store, base());
     expect(await Promise.all([7, 8, 90, 91].map((d) => resolutionOf(span(d))))).toEqual([
       "day",
@@ -453,7 +453,6 @@ describe("ranges", () => {
       "day",
       "month",
     ]);
-    expect(await resolutionOf(`${span(7)}&grain=hour`)).toBe("hour");
   });
 
   test("R159: the named ranges draw hourly, daily and monthly points as stated", async () => {
@@ -471,16 +470,13 @@ describe("ranges", () => {
       const table = /<caption>Visits[^<]*<\/caption>[\s\S]*?<\/table>/.exec(body)?.[0] ?? "";
       return count(table, /<tr[^>]*><th scope="row">/g);
     };
-    // R335: the whole days of the range, and one more bar for today (24 more hours per hour).
+    // R335: the whole days of the range, and one more bar for today (24 hours at 24h).
     expect(await rows("range=24h")).toBe(24);
     expect(await rows("range=7d")).toBe(7 + 1);
-    expect(await rows("range=7d&grain=hour")).toBe((7 + 1) * 24);
     expect(await rows("range=30d")).toBe(30 + 1);
-    expect(await rows("range=30d&grain=hour")).toBe((30 + 1) * 24);
-    expect(await rows("range=90d&grain=hour")).toBe(90 + 1);
+    expect(await rows("range=90d")).toBe(90 + 1);
     expect(await rows("range=12m")).toBe(13);
     expect(await rows(span(7))).toBe(7);
-    expect(await rows(`${span(7)}&grain=hour`)).toBe(168);
   });
 
   test("R31: the range is kept in the navigation and in the links to sites; there is no custom-dates control", async () => {
@@ -600,8 +596,8 @@ describe("without scripting", () => {
     const options = base();
     seedTraffic(fx.store, options);
     for (const m of MEASURES) {
-      const site = await getTraffic(`/site/example.com?range=7d&grain=hour&measure=${m.name}`);
-      for (let t = NOW.getTime() - 7 * DAY_MS; t < NOW.getTime(); t += HOUR_MS) {
+      const site = await getTraffic(`/site/example.com?range=24h&measure=${m.name}`);
+      for (let t = NOW.getTime() - DAY_MS; t < NOW.getTime(); t += HOUR_MS) {
         const hour = new Date(t).toISOString().replace(".000Z", "Z");
         const value = expectedBucket(options, "example.com", m.key, hour);
         expect(value).not.toBeNull();
@@ -1188,23 +1184,18 @@ describe("traffic tab chart", () => {
     expect(all.body).toContain("no preceding range");
   });
 
-  test("R158: the previous line is dashed in the previous token, the range is solid in the accent and thinner per hour", async () => {
+  test("R158, R343: the previous line is dashed in the previous token, and the range has no line or area style", async () => {
     const css = (await get("/assets/vigia.css")).body;
     expect(css).toMatch(
       /\.measure-chart path\.then \{[^}]*stroke: var\(--previous\);[^}]*stroke-width: 1.5;[^}]*stroke-dasharray: 5 5/,
     );
-    expect(css).toMatch(
-      /\.measure-chart path\.now \{[^}]*stroke: var\(--accent\);[^}]*stroke-width: 2\.5/,
-    );
-    expect(css).not.toMatch(/\.measure-chart path\.now \{[^}]*dasharray/);
-    expect(css).toMatch(/\.per-hour \.measure-chart path\.now \{[^}]*stroke-width: 1\.5/);
-    expect(css).toMatch(/\.area-top \{[^}]*stop-color: var\(--accent\);[^}]*stop-opacity: 0\.2/);
-    expect(css).toMatch(/\.area-bottom \{[^}]*stop-opacity: 0;/);
+    expect(css).not.toMatch(/path\.now|path\.soft|\.area-top|\.area-bottom|\.per-hour/);
     seedTraffic(fx.store, base());
-    const day = (await get("/site/example.com?range=30d")).body;
-    const hour = (await get("/site/example.com?range=7d&grain=hour")).body;
-    expect(day).not.toContain("per-hour");
-    expect(hour).toContain('<div class="card chart-card measure-card per-hour">');
+    for (const search of ["range=30d", "range=24h"]) {
+      const { body } = await get(`/site/example.com?${search}`);
+      expect(body).not.toContain("per-hour");
+      expect(body).not.toContain('class="now"');
+    }
   });
 
   test("R270: loading speed and the not-found share are not on Traffic: no tile, and an address that names one reads as visits", async () => {
@@ -1238,7 +1229,7 @@ describe("traffic tab chart", () => {
     expect(count(body, /<a class="measure"[^>]* aria-current/g)).toBe(1);
   });
 
-  test("R158: the axis names the day and month alone, in every grain, as the board does (amended by I6)", async () => {
+  test("R158: the axis names the day and month alone, at every resolution, as the board does (amended by I6)", async () => {
     seedTraffic(fx.store, base());
     const axis = (body: string) =>
       [
@@ -1251,9 +1242,9 @@ describe("traffic tab chart", () => {
       "31 Dec", // the middle of the 31 buckets, the 16th
       "15 Jan", // today, the unfinished bar
     ]);
-    const hourly = axis((await getTraffic("/site/example.com?range=7d&grain=hour")).body);
-    expect(hourly).toHaveLength(3);
-    for (const label of hourly) expect(label).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/);
+    const week = axis((await getTraffic("/site/example.com?range=7d")).body);
+    expect(week).toHaveLength(3);
+    for (const label of week) expect(label).toMatch(/^\d{1,2} [A-Z][a-z]{2}$/);
     // The phone shows start and end only: the middle label is hidden by the style sheet.
     const css = (await get("/assets/vigia.css")).body;
     expect(css).toMatch(
@@ -1394,27 +1385,23 @@ describe("traffic tab chart", () => {
     }
   });
 
-  test("R44: the line chart, its legend and its tiles use no style attribute, and the lines differ by dashes", async () => {
+  test("R44: the bar chart, its legend and its tiles use no style attribute, and the comparison line is dashed", async () => {
     seedTraffic(fx.store, base({ missingDays: ["2024-01-10"] }));
     for (const measure of ["visits", "views", "speed", "notfound"]) {
-      for (const grain of ["day", "hour"]) {
-        const { body } = await get(`/site/example.com?range=30d&measure=${measure}&grain=${grain}`);
-        expect(body).not.toMatch(/\sstyle=|<style|\son[a-z]+=/i);
-      }
+      const { body } = await get(`/site/example.com?range=30d&measure=${measure}`);
+      expect(body).not.toMatch(/\sstyle=|<style|\son[a-z]+=/i);
     }
     const css = (await get("/assets/vigia.css")).body;
     expect(css).toMatch(/\.measure-chart path\.then \{[^}]*stroke-dasharray/);
-    expect(css).toMatch(/\.measure-chart path\.now \{[^}]*stroke: var\(--accent\)/);
-    expect(css).not.toMatch(/\.measure-chart path\.now \{[^}]*dasharray/);
-    // The script reads every chart that carries its plot bounds, the line chart too.
+    // The script reads every chart that carries its plot bounds.
     expect((await get("/assets/vigia.js")).body).toContain("svg[data-plot-left]");
   });
 });
 
 describe("measure in the address", () => {
-  test("R157: an unknown measure or grain reads as visits per day, a repeated one gets 400 naming it, never its value", async () => {
+  test("R157: an unknown measure reads as visits per day, a repeated one gets 400 naming it, never its value", async () => {
     seedTraffic(fx.store, base());
-    for (const search of ["measure=zzz", "measure=", "measure=Visits", "grain=zzz", "grain="]) {
+    for (const search of ["measure=zzz", "measure=", "measure=Visits"]) {
       const { response, body } = await get(`/site/example.com?${search}`);
       expect(response.status).toBe(200);
       expect(body).toContain(
@@ -1423,10 +1410,7 @@ describe("measure in the address", () => {
       expect(body).toContain("<title>Visits per day for example.com</title>");
       expect(body).not.toContain("zzz");
     }
-    for (const [search, name] of [
-      ["measure=visits&measure=views", "measure"],
-      ["grain=hour&grain=day", "grain"],
-    ] as const) {
+    for (const [search, name] of [["measure=visits&measure=views", "measure"]] as const) {
       const { response, body } = await get(`/site/example.com?${search}`);
       expect(response.status).toBe(400);
       expect(body).toContain(`The parameter ${name} is not valid (V301).`);
@@ -1439,31 +1423,27 @@ describe("measure in the address", () => {
     expect((await get("/site/nobody.example.com?measure=zzz")).response.status).toBe(404);
   });
 
-  test("R72: measure links keep range, tab and grain, and range links keep the measure and the grain", async () => {
+  test("R72: measure links keep range and tab, and range links keep the measure", async () => {
     seedTraffic(fx.store, base());
-    const page = (await get("/site/example.com?range=7d&measure=views&grain=hour")).body;
+    const page = (await get("/site/example.com?range=7d&measure=views")).body;
     const hrefs = [...page.matchAll(/<a class="measure" href="([^"]*)"/g)].map((m) => m[1]);
     expect(hrefs).toEqual([
-      "/site/example.com?range=7d&amp;grain=hour",
-      "/site/example.com?range=7d&amp;measure=views&amp;grain=hour",
+      "/site/example.com?range=7d",
+      "/site/example.com?range=7d&amp;measure=views",
     ]);
     expect(page).toContain(
-      '<a class="measure" href="/site/example.com?range=7d&amp;measure=views&amp;grain=hour" aria-current="true">',
+      '<a class="measure" href="/site/example.com?range=7d&amp;measure=views" aria-current="true">',
     );
-    // Range links and the switcher keep the measure and the grain; the default range, measure and grain add nothing.
+    // Range links and the switcher keep the measure; the default range and measure add nothing.
     expect(page).toContain('<input type="hidden" name="measure" value="views">');
-    expect(page).toContain('<input type="hidden" name="grain" value="hour">');
     // The tabs keep them too, so that Traffic is as it was left.
+    expect(page).toContain('href="/site/example.com?range=7d&amp;tab=pages&amp;measure=views"');
     expect(page).toContain(
-      'href="/site/example.com?range=7d&amp;tab=pages&amp;measure=views&amp;grain=hour"',
-    );
-    expect(page).toContain(
-      '<a href="/site/example.com?range=7d&amp;measure=views&amp;grain=hour" aria-current="page">Traffic</a>',
+      '<a href="/site/example.com?range=7d&amp;measure=views" aria-current="page">Traffic</a>',
     );
     const plain = (await get("/site/example.com")).body;
     expect(plain).toContain('<a class="measure" href="/site/example.com" aria-current="true">');
     expect(plain).not.toContain('name="measure"');
-    expect(plain).not.toContain('name="grain"');
     expect(plain).not.toMatch(/range=24h&amp;measure/);
     // A custom range keeps its dates in the measure links.
     const custom = (await get("/site/example.com?from=2024-01-01&to=2024-01-31&measure=views"))
@@ -1530,11 +1510,6 @@ describe("traffic tab chart, edges", () => {
     expect(body).toMatch(
       /<th scope="row">2024-01-10<\/th><td>~[\d,]+ \(estimate\)<\/td><td>[\d,]+<\/td><td><span class="chg [^"]*">[→↗↘] ~[+-]?\d+% \(estimate\)<\/span><\/td>/,
     );
-    fx.close();
-    fx = fixture();
-    seedTraffic(fx.store, base({ sampledDays: [{ site: "example.com", day: "2024-01-10" }] }));
-    const hourly = await getTraffic("/site/example.com?range=7d&grain=hour");
-    expect(count(hourly.body, /~[\d,]+ \(estimate\)<\/td>/g)).toBe(24);
   });
 });
 

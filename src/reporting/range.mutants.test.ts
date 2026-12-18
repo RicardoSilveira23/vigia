@@ -17,7 +17,6 @@ function query(overrides: Partial<Ok>): Ok {
     end: undefined,
     tab: "traffic",
     measure: "visits",
-    grain: "day",
     page: undefined,
     ...overrides,
   };

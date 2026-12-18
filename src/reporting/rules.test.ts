@@ -84,7 +84,6 @@ describe("query rules", () => {
         end: undefined,
         tab,
         measure: "visits",
-        grain: "day",
         page: undefined,
       });
     }
@@ -121,15 +120,21 @@ describe("query rules", () => {
     expect(q("tab=x&measure=x")).toEqual({ ok: false, parameter: "tab" });
   });
 
-  test("R159: grain is day or hour, absent or unknown means day, a repeat is named", () => {
-    expect(q("grain=hour")).toMatchObject({ ok: true, grain: "hour" });
-    expect(q("grain=day")).toMatchObject({ ok: true, grain: "day" });
-    expect(q("")).toMatchObject({ grain: "day" });
-    for (const query of ["grain=x", "grain=", "grain=Hour", `grain=${"a".repeat(5000)}`]) {
-      expect(q(query)).toMatchObject({ ok: true, grain: "day" });
+  test("R343: grain is no parameter: it is ignored whatever its value, once or repeated", () => {
+    const plain = q("");
+    expect(plain).not.toHaveProperty("grain");
+    for (const query of [
+      "grain=hour",
+      "grain=day",
+      "grain=x",
+      "grain=",
+      `grain=${"a".repeat(5000)}`,
+      "grain=hour&grain=day",
+    ]) {
+      expect(q(query)).toEqual(plain);
     }
-    expect(q("grain=hour&grain=day")).toEqual({ ok: false, parameter: "grain" });
     expect(q("range=x&grain=hour")).toEqual({ ok: false, parameter: "range" });
+    expect(q("range=7d&grain=hour")).toEqual(q("range=7d"));
   });
 
   test("R54: page is a path of at most 1024 characters with no control character, on the Traffic tab and with no measure", () => {
@@ -163,7 +168,6 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
-      grain: "day",
       page: undefined,
     });
     for (const range of ["24h", "7d", "30d", "90d", "12m", "all"] as const) {
@@ -175,7 +179,6 @@ describe("query rules", () => {
         end: undefined,
         tab: "traffic",
         measure: "visits",
-        grain: "day",
         page: undefined,
       });
     }
@@ -187,7 +190,6 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
-      grain: "day",
       page: undefined,
     });
   });
@@ -201,7 +203,6 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
-      grain: "day",
       page: undefined,
     });
   });
@@ -233,7 +234,6 @@ describe("query rules", () => {
       end: undefined,
       tab: "traffic",
       measure: "visits",
-      grain: "day",
       page: undefined,
     });
   });

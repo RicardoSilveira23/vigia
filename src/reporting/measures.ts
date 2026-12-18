@@ -1,4 +1,4 @@
-// The four measures of the Traffic chart (R157) and the buckets it draws them in (R159). The two
+// The four measures of the Traffic chart (R157) and the buckets it draws them in (R343). The two
 // counts come from the stored hourly totals; loading speed and the not-found share are read from
 // the stored complete days, as the Health tab reads them.
 import { DAY_MS, floorDay } from "../collection/window";
@@ -6,14 +6,11 @@ import { dayWindow } from "./breakdowns";
 import { dueEnd } from "./due";
 import type { Resolution, ResolvedRange, Span } from "./range";
 import type { ReportingStore } from "./read-store";
-import type { GrainName, MeasureName } from "./rules";
+import type { MeasureName } from "./rules";
 import { buildPoints, type Point } from "./series";
 import { METRICS, median } from "./speed";
 
-/** R159: per hour is offered for ranges up to this many days. */
-export const HOURLY_DAYS = 30;
-
-/** Whether the measure is a count: the two a chart can draw per hour. */
+/** Whether the measure is a count: the two a chart can draw per hour at one day. */
 export function isCount(measure: MeasureName): boolean {
   return measure === "visits" || measure === "views";
 }
@@ -22,26 +19,12 @@ function daysOf(range: Span): number {
   return (range.end.getTime() - range.start.getTime()) / DAY_MS;
 }
 
-/** R159: whether the per day / per hour control is shown: a count, and a range of 2 to 30 days. */
-export function offersHour(range: Span, measure: MeasureName): boolean {
-  const days = daysOf(range);
-  return isCount(measure) && days > 1 && days <= HOURLY_DAYS;
-}
-
 /**
- * R159: the buckets the chart draws. A count over 30 days or less follows the grain, and a single
- * day is always hours; longer ranges and the other measures use days, or months past 180 days.
+ * R343: the buckets the chart draws. A count over one day is drawn per hour; every other range,
+ * and the other measures, take the range's own resolution: days, or months past 90 days.
  */
-export function chartResolution(
-  range: ResolvedRange,
-  measure: MeasureName,
-  grain: GrainName,
-): Resolution {
-  if (isCount(measure)) {
-    const days = daysOf(range);
-    if (days <= 1) return "hour";
-    if (days <= HOURLY_DAYS) return grain === "hour" ? "hour" : "day";
-  }
+export function chartResolution(range: ResolvedRange, measure: MeasureName): Resolution {
+  if (isCount(measure) && daysOf(range) <= 1) return "hour";
   return range.resolution === "month" ? "month" : "day";
 }
 

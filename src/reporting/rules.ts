@@ -42,7 +42,6 @@ export type Route =
   | { readonly kind: "status" }
   | { readonly kind: "health" }
   | { readonly kind: "theme" }
-  | { readonly kind: "chart" }
   | { readonly kind: "asset"; readonly name: "css" | "script" }
   | { readonly kind: "file"; readonly path: string }
   | { readonly kind: "site"; readonly host: string }
@@ -57,7 +56,6 @@ export function matchRoute(pathname: string): Route {
   if (pathname === "/status") return { kind: "status" };
   if (pathname === "/health") return { kind: "health" };
   if (pathname === "/theme") return { kind: "theme" };
-  if (pathname === "/chart") return { kind: "chart" };
   if (pathname === "/assets/vigia.css") return { kind: "asset", name: "css" };
   if (pathname === "/assets/vigia.js") return { kind: "asset", name: "script" };
   // R376, R370: a font or an icon answers at its hashed address only; the handler looks it up.
@@ -91,11 +89,6 @@ export const MEASURES = ["visits", "views", "speed", "notfound"] as const;
 export type MeasureName = (typeof MEASURES)[number];
 export const DEFAULT_MEASURE: MeasureName = "visits";
 
-/** R159: the buckets of the Traffic chart for counts, as the address writes them. */
-export const GRAINS = ["day", "hour"] as const;
-export type GrainName = (typeof GRAINS)[number];
-export const DEFAULT_GRAIN: GrainName = "day";
-
 export type QueryParameter =
   | "range"
   | "from"
@@ -103,7 +96,6 @@ export type QueryParameter =
   | "end"
   | "tab"
   | "measure"
-  | "grain"
   | "check"
   | "page"
   | "order"
@@ -129,8 +121,6 @@ export type Query =
       readonly tab: TabName;
       /** The measure of the Traffic chart; `visits` when the address names none or an unknown one. */
       readonly measure: MeasureName;
-      /** R159: the buckets of the Traffic chart; `day` when the address names none or an unknown one. */
-      readonly grain: GrainName;
       /** R352: the check the Health band shows; undefined reads as the worst one. */
       readonly check?: CheckId | undefined;
       /** R68: the path a site page is narrowed to; Traffic tab only, and not with a measure. */
@@ -177,10 +167,6 @@ function isMeasure(value: string): value is MeasureName {
   return (MEASURES as readonly string[]).includes(value);
 }
 
-function isGrain(value: string): value is GrainName {
-  return (GRAINS as readonly string[]).includes(value);
-}
-
 function isCheck(value: string): value is CheckId {
   return (CHECK_IDS as readonly string[]).includes(value);
 }
@@ -192,7 +178,7 @@ function isRange(value: string): value is RangeName {
 /**
  * R54: the parameter that is not valid is named by its fixed name, never by its value. Order:
  * duplicates, then `range`, `from`, `to`, `end`, `tab`, `page`, `order`, `more`, `filter`. Other parameters are ignored. An unknown
- * `measure` or `grain` is not an error: it reads as the default, visits and per day.
+ * `measure` is not an error: it reads as the default, visits.
  * `end` must be before the current UTC day, which `now` says; without `now` only its form is checked.
  */
 export function parseQuery(params: URLSearchParams, now?: Date): Query {
@@ -203,7 +189,6 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
     "end",
     "tab",
     "measure",
-    "grain",
     "check",
     "page",
     "order",
@@ -229,8 +214,6 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
   if (tab.length > MAX_VALUE_LENGTH || !isTab(tab)) return { ok: false, parameter: "tab" };
   const named = params.get("measure") ?? DEFAULT_MEASURE;
   const measure = named.length <= MAX_VALUE_LENGTH && isMeasure(named) ? named : DEFAULT_MEASURE;
-  const grained = params.get("grain") ?? DEFAULT_GRAIN;
-  const grain = grained.length <= MAX_VALUE_LENGTH && isGrain(grained) ? grained : DEFAULT_GRAIN;
   // R352: a name that is unknown reads as the worst check, not as an error; Good and unmeasured ones are told apart when read.
   const asked = params.get("check") ?? undefined;
   const check = asked !== undefined && isCheck(asked) ? asked : undefined;
@@ -259,7 +242,6 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
     end,
     tab,
     measure,
-    grain,
     check,
     page,
     order,
@@ -271,7 +253,7 @@ export function parseQuery(params: URLSearchParams, now?: Date): Query {
 type RangeQuery =
   | Omit<
       Extract<Query, { ok: true }>,
-      "end" | "tab" | "measure" | "grain" | "check" | "page" | "order" | "more" | "filter"
+      "end" | "tab" | "measure" | "check" | "page" | "order" | "more" | "filter"
     >
   | { readonly ok: false; readonly parameter: QueryParameter };
 

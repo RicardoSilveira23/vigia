@@ -5,22 +5,12 @@ import { dayIso } from "../collection/store";
 import { DAY_MS, floorDay } from "../collection/window";
 import { dayWindow } from "./breakdowns";
 import { renderChange } from "./change-mark";
-import {
-  axisLabels,
-  type ChartType,
-  countAxis,
-  peakHeight,
-  peakMark,
-  SWATCH_BAR,
-  SWATCH_NOW,
-  SWATCH_THEN,
-} from "./chart";
+import { axisLabels, countAxis, peakHeight, peakMark, SWATCH_BAR, SWATCH_THEN } from "./chart";
 import { comparisonPath } from "./comparison-line";
 import type { CsvBlock } from "./csv";
 import { formatWeekday, timeAs, timeDayShort } from "./dates";
 import { wholeDayEnd } from "./due";
 import { html, type SafeHtml } from "./escape";
-import { linePaths } from "./line-drawing";
 import { readListing } from "./pages-list";
 import { pathChangeValue } from "./path-changes";
 import { findPeak } from "./peak";
@@ -238,7 +228,6 @@ function renderBars(
   path: string,
   last: number,
   top: number,
-  type: ChartType,
 ): SafeHtml {
   const n = Math.max(1, points.length);
   const largest = top;
@@ -256,24 +245,7 @@ function renderBars(
     beforePath.line === "" && beforePath.dots === ""
       ? null
       : html`<svg class="pv-before" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true">${beforePath.line === "" ? null : html`<path d="${beforePath.line}"/>`}${beforePath.dots === "" ? null : html`<path class="then dot" d="${beforePath.dots}"/>`}</svg>`;
-  // R290: with line, the range is the accent line over its soft area (the function of the Traffic chart).
-  const drawn =
-    type === "line"
-      ? linePaths(
-          points.map((p) => (p.pending ? { ...p, value: null } : p)),
-          -1,
-          (i) => Number((((i + 0.5) * 100) / n).toFixed(3)),
-          (v) => Number((BARS_HEIGHT - (v / largest) * BARS_HEIGHT).toFixed(3)),
-          BARS_HEIGHT,
-        )
-      : null;
-  const stroke = (cls: string, d: string) =>
-    d === "" ? null : html`<path class="${cls}" d="${d}"/>`;
-  const lineSvg =
-    drawn === null
-      ? null
-      : html`<svg class="pv-line" x="0" y="0" width="100%" height="${String(BARS_HEIGHT)}" viewBox="0 0 100 ${String(BARS_HEIGHT)}" preserveAspectRatio="none" aria-hidden="true">${stroke("area", drawn.area)}${stroke("ln", drawn.solid)}${stroke("ln partial", drawn.dashed)}</svg>`;
-  // R294: as on Traffic, the bucket read is marked by a guide line, its bar (the slot) or its point on the line, and a dot on the preceding range's line; the script moves them.
+  // R294: as on Traffic, the bucket read is marked by a guide line, its bar (the slot), and a dot on the preceding range's line; the script moves them.
   const heightOf = (p: Point | undefined): string =>
     p === undefined || p.pending || p.value === null || largest <= 0
       ? "-"
@@ -282,18 +254,11 @@ function renderBars(
     from.some((p) => heightOf(p) !== "-")
       ? html`<circle class="read ${cls}" data-pct="" display="none" cx="0" cy="0" r="4" data-y="${from.map(heightOf).join(" ")}"/>`
       : null;
-  const nowMark =
-    drawn === null
-      ? null
-      : readMark(
-          "now",
-          points.map((p) => (p.pending || p.unlisted === true ? undefined : p)),
-        );
   const thenMark = readMark(
     "then",
     points.map((_, i) => earlier[i]),
   );
-  const marks = html`<line class="guide" display="none" x1="0" x2="0" y1="0" y2="100%"/>${nowMark}${thenMark}`;
+  const marks = html`<line class="guide" display="none" x1="0" x2="0" y1="0" y2="100%"/>${thenMark}`;
   const slot = (p: Point, i: number): SafeHtml => {
     const x = `${Number((i * pitch).toFixed(4))}%`;
     const width = `${Number(pitch.toFixed(4))}%`;
@@ -303,7 +268,7 @@ function renderBars(
       ? html`<svg class="pv-wait" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 2)}"><rect/></svg>`
       : p.unlisted === true
         ? html`<rect class="pv-box" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 10)}" rx="6"/><rect class="pv-box-in" x="${x}" y="-2" width="${width}" height="${String(BARS_HEIGHT + 10)}" rx="7"/>`
-        : p.value === null || drawn !== null
+        : p.value === null
           ? null
           : html`<rect class="pv-bar" x="${x}" y="${String(Number((BARS_HEIGHT - Math.max(1, (p.value / largest) * BARS_HEIGHT) - 2).toFixed(2)))}" width="${width}" height="${String(Number((Math.max(1, (p.value / largest) * BARS_HEIGHT) + 10).toFixed(2)))}" rx="6"/>`;
     return html`<g class="slot${current}" data-day="${dayOf(p)}" data-text="${readingOf(p)}"${before === null ? null : html` data-before="${before}"`}>${shape}<rect class="hit" x="${x}" y="0" width="${width}" height="${String(BARS_HEIGHT)}"/></g>
@@ -311,7 +276,7 @@ function renderBars(
   };
   return html`<svg class="day-bars" role="img" aria-label="Page views per ${points.length > 0 && points[0]?.key.length === 7 ? "month" : "day"} for ${path}" width="100%" height="${String(BARS_HEIGHT)}">
 ${[25, 50, 75].map((at) => html`<line class="pv-grid" x1="0" x2="100%" y1="${String(at)}%" y2="${String(at)}%"/>`)}
-${points.map(slot)}${lineSvg}${line}${marks}</svg>`;
+${points.map(slot)}${line}${marks}</svg>`;
 }
 
 interface PathRead {
@@ -411,8 +376,6 @@ export function renderPathView(
   range: ResolvedRange,
   now: Date,
   backHref: string,
-  type: ChartType = "bars",
-  control: SafeHtml | null = null,
 ): { readonly markup: SafeHtml; readonly estimate: boolean } {
   const read = readPath(store, site, path, range, now);
   const { window, current, before, edge, browser, listing } = read;
@@ -516,12 +479,12 @@ ${title}
 </div>
 </div>
 <div class="card path-card" data-bars>
-<div class="pv-head"><p class="path-readout" aria-live="polite"><span class="r-day"><span class="r-name">${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</span></span><span class="r-cur">${type === "line" ? SWATCH_NOW : SWATCH_BAR}<span class="r-val">${shown === undefined ? NO_DATA : readingOf(shown)}</span></span>${beforeSpan(prior[last])}</p>
-${control}</div>
+<div class="pv-head"><p class="path-readout" aria-live="polite"><span class="r-day"><span class="r-name">${shown === undefined ? null : timeAs(shown.key, dayOf(shown))}</span></span><span class="r-cur">${SWATCH_BAR}<span class="r-val">${shown === undefined ? NO_DATA : readingOf(shown)}</span></span>${beforeSpan(prior[last])}</p>
+</div>
 <div class="path-plot">
 ${axisLabels(top, countAxis)}
 <div class="day-plot">
-${renderBars(points, prior, path, last, top, type)}${peakOf}</div>
+${renderBars(points, prior, path, last, top)}${peakOf}</div>
 <ul class="visually-hidden">
 ${points.map(
   (p) => html`<li>${timeAs(p.key, dayOf(p))}: ${readingOf(p)}</li>
@@ -529,7 +492,7 @@ ${points.map(
 )}</ul>
 <div class="path-axis"><span>${tick(points[0])}</span><span>${tick(middle)}</span><span>${tick(end)}</span></div>
 </div>
-<p class="path-legend"><span class="key">${type === "line" ? SWATCH_NOW : SWATCH_BAR}Page views that day</span><span class="key"><span class="swatch pv-box"></span>Not listed: outside that day's top 200</span></p>
+<p class="path-legend"><span class="key">${SWATCH_BAR}Page views that day</span><span class="key"><span class="swatch pv-box"></span>Not listed: outside that day's top 200</span></p>
 </div>
 <p class="meta path-note">${PATH_NOTE}</p>
 </section>`;

@@ -49,10 +49,7 @@ describe("the link", () => {
       [...body.matchAll(/<a class="csv" href="([^"]*)" download/g)].map((m) => m[1]);
     const base = `/site/${SITE}`;
     const cases = [
-      [
-        `${base}?range=7d&measure=views&grain=hour`,
-        `${base}?range=7d&amp;measure=views&amp;grain=hour&amp;format=csv`,
-      ],
+      [`${base}?range=7d&measure=views`, `${base}?range=7d&amp;measure=views&amp;format=csv`],
       [`${base}?tab=pages&order=changed`, `${base}?tab=pages&amp;order=changed&amp;format=csv`],
       [`${base}?tab=health&range=90d`, `${base}?range=90d&amp;tab=health&amp;format=csv`],
       [base, `${base}?format=csv`],

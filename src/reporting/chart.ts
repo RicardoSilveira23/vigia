@@ -4,7 +4,6 @@ import { comparisonPath } from "./comparison-line";
 import { formatDayShort, timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { renderExplain } from "./explain";
-import { linePaths } from "./line-drawing";
 import { AXIS_STEPS, scaleTop } from "./scale";
 import {
   changeValue,
@@ -369,20 +368,15 @@ export function soFarText(text: string): string {
     : `${text} (${plain("soFar")})`;
 }
 
-/** The two drawings of a count per bucket (R289, R290). */
-export type ChartType = "bars" | "line";
-
 // R158: the Traffic chart is drawn in a box of 1000 by 260 units, stretched to its card; every
 // stroke keeps its width and a marker is a point with a round cap, so nothing is distorted.
 const M_W = 1000;
 const M_H = 260;
 
 /**
- * R158, R39, R41, R104: the chart of the Traffic card: the range as a line over a soft area, the
- * preceding range as a dashed line, on one scale. A missing bucket breaks the line and keeps its
- * full-height box; the segment into a partial bucket is dashed, and the bucket not over yet has no
- * segment into it. The board draws no marker: the marks are in the figures of the table. The pointer rule is hidden as served and
- * moved by the script. No style attribute, no script.
+ * R158, R343, R39, R41, R104: the chart of the Traffic card: the range as bars, the preceding
+ * range as a dashed line, on one scale. A missing bucket is the full-height box of its state. The
+ * pointer rule is hidden as served and moved by the script. No style attribute, no script.
  */
 export function renderMeasureChart(input: {
   readonly title: string;
@@ -399,11 +393,8 @@ export function renderMeasureChart(input: {
   readonly storedFrom?: string | null;
   /** R273: hourly buckets over one day: the axis shows hours. */
   readonly hours?: boolean;
-  /** R289, R290: bars (the default) or a line over an area. */
-  readonly type?: ChartType;
 }): SafeHtml {
   const { current } = input;
-  const bars = input.type !== "line";
   const lead = missingLead(current);
   const previous = (input.previous ?? []).slice(0, current.length);
   const top = scaleTop(
@@ -415,7 +406,6 @@ export function renderMeasureChart(input: {
   const step = M_W / Math.max(current.length, 1);
   const x = (i: number) => n((i + 0.5) * step);
   const y = (value: number) => n(M_H - (value / top) * M_H);
-  const width = n(Math.max(step * 0.8, 0.5));
   const boxes: SafeHtml[] = [];
   // Hourly buckets are too narrow for an edge each: a run of the same missing kind is one outlined
   // box, and each bucket in it keeps its fill and its readout without an edge of its own.
@@ -428,26 +418,6 @@ export function renderMeasureChart(input: {
 `,
     );
   }
-  for (const [i, point] of current.entries()) {
-    if (bars || i < lead) continue;
-    const label = `${point.label}: ${input.format(point)}`;
-    const kind = missingKind(point);
-    if (kind === null) continue;
-    const at = thin ? n(i * step) : n(i * step + (step - width) / 2);
-    boxes.push(
-      html`<rect class="${kind}${thin ? " thin" : ""}" fill="none" x="${at}" y="0" width="${thin ? n(step) : width}" height="${M_H}" data-label="${label}"><title>${point.pending ? NOT_YET : point.unlisted === true ? NOT_LISTED : NO_DATA}</title></rect>
-`,
-    );
-    if (thin && missingKind(current[i - 1]) !== kind) {
-      let end = i;
-      while (missingKind(current[end + 1]) === kind) end++;
-      boxes.push(
-        html`<rect class="${kind} run" fill="none" x="${n(i * step)}" y="0" width="${n((end - i + 1) * step)}" height="${M_H}" aria-hidden="true" />
-`,
-      );
-    }
-  }
-  const now = linePaths(current, input.open, x, y, M_H);
   const then = comparisonPath(
     previous.map((p) => p.value),
     x,
@@ -458,23 +428,11 @@ export function renderMeasureChart(input: {
       ? null
       : html`<path class="${cls}" d="${d}" />
 `;
-  const layer = bars ? barLayer(input, lead, top, thin) : null;
-  const svg = html`${layer === null ? null : layer.svg}<svg class="measure-chart" role="img" data-plot-left="0" data-plot-width="${M_W}" viewBox="0 0 ${M_W} ${M_H}" preserveAspectRatio="none">
+  const layer = barLayer(input, lead, top, thin);
+  const svg = html`${layer.svg}<svg class="measure-chart" role="img" data-plot-left="0" data-plot-width="${M_W}" viewBox="0 0 ${M_W} ${M_H}" preserveAspectRatio="none">
 <title>${input.title}</title>
 <desc>${input.description}</desc>
-${
-  bars
-    ? null
-    : html`<defs><linearGradient id="measure-area" x1="0" y1="0" x2="0" y2="1"><stop class="area-top" offset="0" /><stop class="area-bottom" offset="1" /></linearGradient></defs>
-<path class="guides" d="M0 ${M_H / 4}H${M_W}M0 ${M_H / 2}H${M_W}M0 ${(M_H * 3) / 4}H${M_W}" />
-<path class="baseline" d="M0 ${M_H - 0.5}H${M_W}" />
-`
-}${boxes}${path("then", then.line)}${path("then dot", then.dots)}${
-  bars || now.area === ""
-    ? null
-    : html`<path class="soft" fill="url(#measure-area)" d="${now.area}" />
-`
-}${bars ? null : path("now", now.solid)}${bars ? null : path("now partial", now.dashed)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
+${boxes}${path("then", then.line)}${path("then dot", then.dots)}<line class="guide" display="none" x1="0" y1="0" x2="0" y2="${M_H}" />
 </svg>`;
   const first = current[lead];
   const before =
@@ -497,7 +455,7 @@ ${
             peakHeight(current[input.tag.index]?.value ?? 0, top),
             PLOT_HEIGHTS,
           )
-    }${layer === null ? null : layer.marks}`,
+    }${layer.marks}`,
   });
 }
 
@@ -750,11 +708,10 @@ export function peakOf(points: readonly Point[], format: Format = formatPoint): 
     : html`Peak: ${timeAs(best.key, best.label)}, ${format(best)}`;
 }
 
-/** The key swatch of a series: a square for bars, a short accent line for the Line type (R289). */
+/** The key swatch of a series: a square for a bar. */
 export const SWATCH_BAR = html`<span class="swatch pv-bar"></span>`;
 /** The dashed swatch of the preceding range in a chart readout (R160, R279). */
 export const SWATCH_THEN = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-then" d="M0 2h16"/></svg>`;
-export const SWATCH_NOW = html`<svg class="r-sw" width="16" height="4" viewBox="0 0 16 4" aria-hidden="true" focusable="false"><path class="sw-now" d="M0 2h16"/></svg>`;
 
 export const NO_RANGE_DATA = "No data in this range";
 

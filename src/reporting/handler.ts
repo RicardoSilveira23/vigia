@@ -4,8 +4,6 @@ import { RUN_INTERVAL_MS } from "../collection/scheduler";
 import { floorHour } from "../collection/window";
 import { type ErrorCode, errorLine } from "../errors/catalogue";
 import { CSS, IMMUTABLE, SCRIPT, STATIC_FILES } from "./assets";
-import type { ChartType } from "./chart";
-import { chartCookie, chartTypeOf, isChartType } from "./chart-type";
 import { type Chrome, renderChrome } from "./chrome";
 import { formatCsv } from "./csv";
 import { formatTime, timeAs } from "./dates";
@@ -209,7 +207,7 @@ function statusPage(deps: HandlerDeps): Page {
   };
 }
 
-function sitePage(deps: HandlerDeps, host: string, url: URL, type: ChartType): Page {
+function sitePage(deps: HandlerDeps, host: string, url: URL): Page {
   // An unknown site is answered before the parameters are looked at (R54).
   if (!deps.sites.includes(host))
     return generic(404, "Not found", "There is nothing at this address", "V303");
@@ -251,7 +249,6 @@ function sitePage(deps: HandlerDeps, host: string, url: URL, type: ChartType): P
       deps.clock.now(),
       deps.watchedPaths ?? [],
       deps.sites,
-      type,
     );
     return viewPage(view.title, view, lastUpdated(deps));
   });
@@ -265,16 +262,6 @@ function themeRoute(url: URL): Page {
   const to = url.searchParams.get("to");
   const back = redirect(safeBack(url.searchParams.get("back")));
   return isTheme(to) ? { ...back, setCookie: themeCookie(to) } : back;
-}
-
-/**
- * R308, R311: `GET /chart?to=bars|line&back=/path` works as `/theme` does: it sets the pick and returns
- * to a path on this origin (the overview for any other address). A `to` other than the two sets nothing.
- */
-function chartLink(url: URL): Page {
-  const to = url.searchParams.get("to");
-  const back = redirect(safeBack(url.searchParams.get("back")));
-  return isChartType(to) ? { ...back, setCookie: chartCookie(to) } : back;
 }
 
 /** R179: the picked theme is a class on the root element, so the page arrives in it with no flash. */
@@ -296,11 +283,10 @@ function generationOf(deps: HandlerDeps): string {
  * R286: the overview and the site pages, kept by path and query until the generation changes. Only a
  * 200 that sets no cookie and moves nowhere is kept; an error or a redirect is rendered each time.
  */
-function remembered(deps: HandlerDeps, url: URL, render: () => Page, variant = ""): Page {
+function remembered(deps: HandlerDeps, url: URL, render: () => Page): Page {
   const cache = deps.pages;
   if (cache === undefined) return render();
-  // R309: the chart type changes the page, so a page is kept once per type.
-  const key = `${variant}${url.pathname}${url.search}`;
+  const key = `${url.pathname}${url.search}`;
   const before = generationOf(deps);
   const kept = cache.get(before, key);
   if (kept !== null) return kept;
@@ -340,22 +326,18 @@ function route(deps: HandlerDeps, request: Request): Page {
   } catch {
     return generic(400, "Bad request", "The request could not be read", "V300");
   }
-  // R309: read once, here, and passed down as a value.
-  const type = chartTypeOf(request.headers.get("cookie"));
   const found = matchRoute(url.pathname);
   switch (found.kind) {
     case "overview":
       return remembered(deps, url, () => overview(deps, url));
     case "site":
-      return remembered(deps, url, () => sitePage(deps, found.host, url, type), type);
+      return remembered(deps, url, () => sitePage(deps, found.host, url));
     case "status":
       return statusPage(deps);
     case "health":
       return health(deps);
     case "theme":
       return themeRoute(url);
-    case "chart":
-      return chartLink(url);
     case "asset":
       return found.name === "css"
         ? { status: 200, type: "css", body: CSS }

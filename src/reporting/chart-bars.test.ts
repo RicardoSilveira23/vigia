@@ -50,7 +50,7 @@ function rects(markup: string) {
 }
 
 describe("the Traffic chart as bars", () => {
-  test("R289: every bucket is one bar from the baseline, and the line's drawing is not there", () => {
+  test("R289, R343: every bucket is one bar from the baseline, and no line or area is drawn for the range", () => {
     const svg = draw(many(12), { previous: many(12) });
     expect(svg.match(/<rect class="bar"/g)).toHaveLength(12);
     expect(svg).toContain('<svg class="bars"');
@@ -59,22 +59,6 @@ describe("the Traffic chart as bars", () => {
     // Each bar ends on the baseline.
     for (const m of svg.matchAll(/<rect class="bar"[^>]* y="([\d.]+)%" [^>]*height="([\d.]+)%"/g))
       expect(Number(m[1]) + Number(m[2])).toBeCloseTo(100, 2);
-  });
-
-  test("R290: with line the range is a line over an area and no bars are drawn", () => {
-    const svg = renderMeasureChart({
-      title: "t",
-      description: "d",
-      current: many(5),
-      previous: many(5),
-      format,
-      open: -1,
-      type: "line",
-    }).toString();
-    expect(svg).toContain('<path class="now" d="M');
-    expect(svg).toContain('<path class="soft"');
-    expect(svg).not.toContain('class="bars"');
-    expect(svg).not.toContain("<rect");
   });
 
   test("R291: a bar is 80% of its bucket and centred up to 90 buckets, and the bars touch at 91", () => {
@@ -142,12 +126,10 @@ describe("the Traffic chart as bars", () => {
     expect(CSS).toContain(".bars rect.bar.on");
   });
 
-  test("R289: the reading line's key is the one-page legend's bar key with bars, the line key with line", () => {
+  test("R289, R343: the reading line's key is the bar key", () => {
     const words = { noun: "visits", same: "day" };
-    const read = (type?: "bars" | "line") =>
-      peakReading(many(3), null, words, String, -1, type).toString();
-    expect(read()).toContain('<span class="swatch pv-bar"></span>');
-    expect(read()).not.toContain("sw-now");
-    expect(read("line")).toContain('class="sw-now"');
+    const read = peakReading(many(3), null, words, String, -1).toString();
+    expect(read).toContain('<span class="swatch pv-bar"></span>');
+    expect(read).not.toContain("sw-now");
   });
 });

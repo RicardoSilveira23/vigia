@@ -2,8 +2,6 @@
 // rendered per request (R64, R67, R72, R76, R151). Only reads.
 
 import { renderBanner } from "./banner";
-import type { ChartType } from "./chart";
-import { renderChartTypes } from "./chart-type";
 import { readState } from "./check-figures";
 import { type Check, otherChecks, type RangeFigures, siteStatus, worstCheck } from "./checks";
 import { type Chrome, renderChrome } from "./chrome";
@@ -83,29 +81,18 @@ function renderTab(
   figures: RangeFigures,
   checks: readonly Check[],
   watchedPaths: readonly WatchedConfig[],
-  type: ChartType,
 ): Tab {
   switch (query.tab) {
     case "traffic":
       // R68: with a path the tab shows that path only.
       if (query.page !== undefined) {
         const back = tabHref(sitePath(site), query, "pages");
-        const here = tabHref(sitePath(site), query, query.tab);
-        return renderPathView(
-          store,
-          site,
-          query.page,
-          range,
-          now,
-          back,
-          type,
-          renderChartTypes(here, type),
-        );
+        return renderPathView(store, site, query.page, range, now, back);
       }
       // R161, R162, R164: under the chart, the pages, referrers and countries, and the hours.
       return joined([
         renderSiteBanner(site, query, figures, checks),
-        renderTrafficTab(store, site, range, now, query, type),
+        renderTrafficTab(store, site, range, now, query),
         renderTrafficLists(store, site, range, now, query),
       ]);
     case "pages": {
@@ -204,7 +191,6 @@ export function renderSitePage(
   now: Date,
   watchedPaths: readonly WatchedConfig[] = [],
   sites: readonly string[] = [site],
-  type: ChartType = "bars",
 ): {
   readonly main: SafeHtml;
   readonly chrome: Chrome;
@@ -214,7 +200,7 @@ export function renderSitePage(
   readonly note?: string;
 } {
   const { range, figures, checks } = readSite(store, site, query, now);
-  const tab = renderTab(store, site, query, range, now, figures, checks, watchedPaths, type);
+  const tab = renderTab(store, site, query, range, now, figures, checks, watchedPaths);
   const here = sitePath(site);
   // The site's name is the first row of the header, so the page holds it as a heading no one sees twice;
   // the Health tab's own visible "Health" heading is its one h1.

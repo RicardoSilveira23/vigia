@@ -17,7 +17,7 @@ function paths(): string[] {
   const list = ["", "?range=90d", "status", "health"];
   for (const site of PREVIEW_SITES) {
     const base = `site/${site}`;
-    list.push(base, `${base}?range=90d`, `${base}?range=7d&grain=hour`);
+    list.push(base, `${base}?range=90d`, `${base}?range=24h`);
     for (const measure of ["views", "speed", "notfound"]) list.push(`${base}?measure=${measure}`);
     for (const tab of ["pages", "health"]) list.push(`${base}?tab=${tab}`);
     list.push(`${base}?page=${encodeURIComponent("/page/0")}`);

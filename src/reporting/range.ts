@@ -1,13 +1,6 @@
 // Plain functions: no I/O. Turns the chosen range (R31, R333 to R337) into UTC bounds and a point resolution.
 import { DAY_MS, floorDay, floorHour, HOUR_MS } from "../collection/window";
-import {
-  DEFAULT_GRAIN,
-  DEFAULT_MEASURE,
-  DEFAULT_TAB,
-  isCalendarDate,
-  type Query,
-  type RangeName,
-} from "./rules";
+import { DEFAULT_MEASURE, DEFAULT_TAB, isCalendarDate, type Query, type RangeName } from "./rules";
 
 export type Resolution = "hour" | "day" | "month";
 
@@ -270,7 +263,6 @@ export function stateRange(now: Date): ResolvedRange {
       end: undefined,
       tab: DEFAULT_TAB,
       measure: DEFAULT_MEASURE,
-      grain: DEFAULT_GRAIN,
       page: undefined,
     },
     now,

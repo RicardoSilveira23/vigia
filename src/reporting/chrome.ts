@@ -9,14 +9,7 @@ import { STATE_WORD } from "./checks";
 import { html, type SafeHtml } from "./escape";
 import { rangeParams, rangeQuery, sitePath, tabHref } from "./links";
 import { type RangeTarget, stepRange } from "./range";
-import {
-  DEFAULT_GRAIN,
-  DEFAULT_MEASURE,
-  DEFAULT_TAB,
-  type Query,
-  TABS,
-  type TabName,
-} from "./rules";
+import { DEFAULT_MEASURE, DEFAULT_TAB, type Query, TABS, type TabName } from "./rules";
 import { renderStateShape, type State } from "./state-mark";
 import { plain } from "./terms";
 
@@ -191,7 +184,6 @@ function siteSwitcher(site: string, sites: readonly string[], query: OkQuery, cl
     ...rangeParams(query),
     ...(tab === DEFAULT_TAB ? [] : [`tab=${tab}`]),
     ...(query.measure === DEFAULT_MEASURE ? [] : [`measure=${query.measure}`]),
-    ...(query.grain === DEFAULT_GRAIN ? [] : [`grain=${query.grain}`]),
     // R165: the order of the Pages list survives a change of site.
     ...(tab === "pages" && query.page === undefined && query.order === "changed"
       ? ["order=changed"]

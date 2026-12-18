@@ -22,7 +22,6 @@ import {
   shouldGate,
 } from "./perf-stats";
 import { createHandler, createPageCache, openReadStore, startServer } from "./reporting";
-import { CHART_COOKIE } from "./reporting/chart-type";
 import {
   seedBreakdown,
   seedRules,
@@ -153,14 +152,10 @@ export function seedAll(store: Store, from: Date, to: Date): void {
   }
 }
 
-async function timeOne(
-  base: string,
-  path: string,
-  line = false,
-): Promise<{ ms: number; bytes: number }> {
+async function timeOne(base: string, path: string): Promise<{ ms: number; bytes: number }> {
   const start = performance.now();
   const response = await fetch(`${base}${path}`, {
-    headers: { Host: HOST, ...(line ? { Cookie: `${CHART_COOKIE}=line` } : {}) },
+    headers: { Host: HOST },
   });
   const body = await response.arrayBuffer();
   const ms = performance.now() - start;
@@ -168,8 +163,8 @@ async function timeOne(
   return { ms, bytes: body.byteLength };
 }
 
-function plan(): { route: string; range: string; path: string; line?: true }[] {
-  const pages: { route: string; range: string; path: string; line?: true }[] = [];
+function plan(): { route: string; range: string; path: string }[] {
+  const pages: { route: string; range: string; path: string }[] = [];
   for (const range of ["30d", "90d", "12m", "all"]) {
     pages.push({ route: "/", range, path: `/?range=${range}` });
     for (const site of SITES) {
@@ -189,31 +184,6 @@ function plan(): { route: string; range: string; path: string; line?: true }[] {
         const route = `/site/${site}?tab=${tab}`;
         pages.push({ route, range, path: `/site/${site}?range=${range}&tab=${tab}` });
       }
-    }
-  }
-  // R159: per hour, offered for visits at 7 and 30 days.
-  for (const range of ["7d", "30d"]) {
-    for (const site of SITES) {
-      pages.push({
-        route: `/site/${site}?grain=hour`,
-        range,
-        path: `/site/${site}?range=${range}&grain=hour`,
-      });
-    }
-  }
-  // R305: the same count charts with the line type: Traffic per day and per hour, and one page.
-  for (const site of SITES) {
-    for (const [label, query] of [
-      ["chart=line", "range=30d"],
-      ["grain=hour&chart=line", "range=30d&grain=hour"],
-      ["page&chart=line", `range=30d&page=${encodeURIComponent(PATH)}`],
-    ] as const) {
-      pages.push({
-        route: `/site/${site}?${label}`,
-        range: "30d",
-        path: `/site/${site}?${query}`,
-        line: true,
-      });
     }
   }
   // R70: a range that ends on an earlier day reads differently from one that ends now; the budget
@@ -312,13 +282,13 @@ async function main(): Promise<number> {
     for (const page of plan()) {
       let first = Number.NaN;
       for (let i = 0; i < WARMUPS; i++) {
-        const one = await timeOne(base, page.path, page.line === true);
+        const one = await timeOne(base, page.path);
         if (i === 0) first = one.ms;
       }
       const samples: number[] = [];
       let bytes = 0;
       for (let i = 0; i < REQUESTS; i++) {
-        const one = await timeOne(base, page.path, page.line === true);
+        const one = await timeOne(base, page.path);
         samples.push(one.ms);
         bytes = one.bytes;
       }
@@ -326,11 +296,11 @@ async function main(): Promise<number> {
     }
     const rendered: Measured[] = [];
     for (const page of plan().filter((p) => RENDER_RANGES.includes(p.range))) {
-      for (let i = 0; i < WARMUPS; i++) await timeOne(renderBase, page.path, page.line === true);
+      for (let i = 0; i < WARMUPS; i++) await timeOne(renderBase, page.path);
       const samples: number[] = [];
       let bytes = 0;
       for (let i = 0; i < REQUESTS; i++) {
-        const one = await timeOne(renderBase, page.path, page.line === true);
+        const one = await timeOne(renderBase, page.path);
         samples.push(one.ms);
         bytes = one.bytes;
       }

@@ -3,15 +3,7 @@
 
 import type { CheckId } from "./checks";
 import type { RangeTarget } from "./range";
-import {
-  DEFAULT_GRAIN,
-  DEFAULT_MEASURE,
-  DEFAULT_TAB,
-  type GrainName,
-  type MeasureName,
-  type Query,
-  type TabName,
-} from "./rules";
+import { DEFAULT_MEASURE, DEFAULT_TAB, type MeasureName, type Query, type TabName } from "./rules";
 
 type OkQuery = Extract<Query, { ok: true }>;
 
@@ -31,7 +23,6 @@ export function rangeParams(query: RangeTarget): string[] {
 export function rangeQuery(query: OkQuery): string {
   const params = rangeParams(query);
   if (query.measure !== DEFAULT_MEASURE) params.push(`measure=${query.measure}`);
-  if (query.grain !== DEFAULT_GRAIN) params.push(`grain=${query.grain}`);
   return params.length === 0 ? "" : `?${params.join("&")}`;
 }
 
@@ -47,13 +38,11 @@ export function tabHref(
   measure: MeasureName = query.measure,
   range: RangeTarget = query,
   page: string | undefined = query.page,
-  grain: GrainName = query.grain,
   check?: CheckId,
 ): string {
   const params = rangeParams(range);
   if (tab !== DEFAULT_TAB) params.push(`tab=${tab}`);
   if (measure !== DEFAULT_MEASURE) params.push(`measure=${measure}`);
-  if (grain !== DEFAULT_GRAIN) params.push(`grain=${grain}`);
   // R352: the check a row leads to takes the top of the Health band; no other link carries one.
   if (check !== undefined && tab === "health") params.push(`check=${check}`);
   if (page !== undefined && tab === DEFAULT_TAB && measure === DEFAULT_MEASURE) {

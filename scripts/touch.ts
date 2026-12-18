@@ -348,7 +348,6 @@ async function views(page: Page, base: string): Promise<string[]> {
     `site/${SITE}`,
     `site/${SITE}?tab=pages`,
     `site/${SITE}?tab=health`,
-    `site/${SITE}?grain=hour`,
     "status",
     "site/nope.example.com",
   ]
@@ -468,11 +467,6 @@ async function readingAfterTap(page: Page, where: string, at: number): Promise<R
     };
   })()`);
   return { ...seen, where: `${where} at ${Math.round(at * 100)} % of the chart` };
-}
-
-/** R308: the reader's pick, set the way the control sets it (a link to `/chart`), so the pages after it draw that type. */
-async function pickChart(page: Page, base: string, type: "bars" | "line"): Promise<void> {
-  await page.navigate(`${base}chart?to=${type}&back=%2F`);
 }
 
 const scenarios: Scenario[] = [
@@ -1608,209 +1602,61 @@ const scenarios: Scenario[] = [
   },
   {
     id: "R83",
-    what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px, with bars and with the line (R105, R307); on the one-page chart the tap draws the guide, the marked bar or point and the comparison dot at that bucket (R294)",
+    what: "a tap at the first, middle and last bucket puts that bucket in the readout, and a reading that is shown stays inside the plot, at 375 and 1280 px (R105); on the one-page chart the tap draws the guide, the marked bar and the comparison dot at that bucket (R294)",
     async run(page, base) {
       const failures: string[] = [];
       try {
-        for (const type of ["bars", "line"] as const) {
-          await pickChart(page, base, type);
-          const samples: ReadingSample[] = [];
-          for (const kind of ["narrow", "desktop"] as const) {
-            await useWindow(page, kind, true);
-            await page.navigate(`${base}site/${SITE}`);
-            await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
-            for (const at of [0.02, 0.5, 0.98])
-              samples.push(
-                await readingAfterTap(page, `${type}, ${kind === "narrow" ? 375 : 1280} px`, at),
-              );
-          }
-          const texts = samples.map((s) => s.text);
-          const moved = followedFinger(texts.slice(0, 3)) && followedFinger(texts.slice(3));
-          failures.push(...readingFailures(samples));
-          if (!moved)
-            failures.push(`${type}: the readout does not follow taps at three places of the chart`);
-          for (const kind of ["narrow", "desktop"] as const) {
-            await useWindow(page, kind, true);
-            await page.navigate(`${base}site/${SITE}?page=%2F`);
-            await page.waitFor(`document.querySelector("svg.day-bars .hit")`, "the one-page chart");
-            const where = `one page, ${type}, ${kind === "narrow" ? 375 : 1280} px`;
-            const box = await page.box("svg.day-bars");
-            await page.tap(box.x + box.width * 0.5, box.y + box.height / 2);
-            const seen = await page.evaluate<{
-              guide: number | null;
-              point: number | null;
-              dot: number | null;
-              lit: number;
-              slots: number;
-              width: number;
-              hasPoint: boolean;
-              hasDot: boolean;
-            }>(`(() => {
-              const svg = document.querySelector("svg.day-bars");
-              const r = svg.getBoundingClientRect();
-              const slots = [...svg.querySelectorAll(".slot")];
-              const centre = (el) => {
-                if (!el || el.getAttribute("display") === "none") return null;
-                const b = el.getBoundingClientRect();
-                return (b.left + b.right) / 2 - r.left;
-              };
-              const point = svg.querySelector("circle.read.now");
-              const dot = svg.querySelector("circle.read.then");
-              return {
-                guide: centre(svg.querySelector("line.guide")),
-                point: centre(point),
-                dot: centre(dot),
-                lit: slots.findIndex((s) => s.classList.contains("on")),
-                slots: slots.length,
-                width: r.width,
-                hasPoint: point !== null,
-                hasDot: dot !== null,
-              };
-            })()`);
-            const at = seen.lit < 0 ? -1 : ((seen.lit + 0.5) / seen.slots) * seen.width;
-            const near = (x: number | null) => x !== null && Math.abs(x - at) <= 2;
-            if (seen.lit < 0) failures.push(`${where}: no bucket is marked after the tap`);
-            if (!near(seen.guide)) failures.push(`${where}: no guide line at the bucket tapped`);
-            if ((type === "line") !== seen.hasPoint)
-              failures.push(
-                `${where}: the line point mark is ${seen.hasPoint ? "drawn with bars" : "missing"}`,
-              );
-            if (seen.hasPoint && !near(seen.point))
-              failures.push(`${where}: the point is not marked at the bucket tapped`);
-            if (!seen.hasDot || !near(seen.dot))
-              failures.push(`${where}: no dot on the comparison line at the bucket tapped`);
-          }
+        const samples: ReadingSample[] = [];
+        for (const kind of ["narrow", "desktop"] as const) {
+          await useWindow(page, kind, true);
+          await page.navigate(`${base}site/${SITE}`);
+          await page.waitFor(`document.querySelector(".plot > svg")`, "the main chart");
+          for (const at of [0.02, 0.5, 0.98])
+            samples.push(await readingAfterTap(page, `${kind === "narrow" ? 375 : 1280} px`, at));
         }
-      } finally {
-        await useWindow(page, "phone");
-        await pickChart(page, base, "bars");
-      }
-      return failureText(failures);
-    },
-  },
-  {
-    id: "R307",
-    what: "the chart type control sits in the chart head beside Per day / Per hour on Traffic and beside the readout on the one-page view, at the grain control's height at 1280 px, beside the readout at 44 px targets at 375 px (R143), where a tap on Line draws the line, names its two segments and marks the current one",
-    async run(page, base) {
-      const failures: string[] = [];
-      type Seen = {
-        found: boolean;
-        names: string;
-        current: string;
-        shown: boolean;
-        height: number;
-        top: number;
-        right: number;
-        grainHeight: number | null;
-        grainTop: number | null;
-        grainLeft: number | null;
-        target: number;
-        left: number;
-        bottom: number;
-        readoutRight: number | null;
-        readoutTop: number | null;
-        readoutBottom: number | null;
-        prevLines: number;
-      };
-      const measure = (head: string) => `(() => {
-        const head = document.querySelector("${head}");
-        const el = head && head.querySelector(".ctype");
-        if (!el) return { found: false };
-        const grain = head.querySelector(".grains:not(.ctype)");
-        const r = el.getBoundingClientRect();
-        const g = grain ? grain.getBoundingClientRect() : null;
-        const readout = head.querySelector(".chart-readout, .path-readout");
-        const o = readout ? readout.getBoundingClientRect() : null;
-        const links = [...el.querySelectorAll("a")];
-        return {
-          found: true,
-          names: links.map((a) => a.textContent.trim() + "/" + a.title).join(","),
-          current: links.filter((a) => a.getAttribute("aria-current") === "true").map((a) => a.title).join(","),
-          shown: el.checkVisibility() && r.width > 0,
-          height: r.height, top: r.top, right: r.right,
-          grainHeight: g && g.height, grainTop: g && g.top, grainLeft: g && g.left,
-          target: Math.min(...links.flatMap((a) => { const b = a.getBoundingClientRect(); return [b.width, b.height]; })),
-          left: r.left, bottom: r.bottom,
-          readoutRight: o && o.right, readoutTop: o && o.top, readoutBottom: o && o.bottom,
-          prevLines: readout && readout.querySelector(".r-prev") ? readout.querySelector(".r-prev").getClientRects().length : 0,
-        };
-      })()`;
-      try {
-        await pickChart(page, base, "bars");
-        for (const [where, url, head] of [
-          ["Traffic", `${base}site/${SITE}?range=7d`, ".measure-head"],
-          ["one page", `${base}site/${SITE}?page=%2F`, ".pv-head"],
-        ] as const) {
-          for (const kind of ["desktop", "narrow"] as const) {
-            const size = kind === "desktop" ? 1280 : 375;
-            await useWindow(page, kind, true);
-            await page.navigate(url);
-            await page.waitFor(`document.querySelector("${head}")`, "the chart head");
-            const seen = await page.evaluate<Seen>(measure(head));
-            const here = `${where} at ${size} px`;
-            if (!seen.found) {
-              failures.push(`${here}: no chart type control in the chart head`);
-              continue;
-            }
-            if (seen.names !== "Bars/Bars,Line/Line")
-              failures.push(`${here}: the segments are named "${seen.names}"`);
-            if (seen.current !== "Bars")
-              failures.push(`${here}: the current segment is "${seen.current}"`);
-            if (kind === "narrow") {
-              if (!seen.shown) {
-                failures.push(`${here}: the control is not shown`);
-                continue;
-              }
-              if (seen.target < 44)
-                failures.push(`${here}: a segment is ${seen.target} px across, under 44`);
-              if (
-                seen.readoutRight === null ||
-                seen.readoutTop === null ||
-                seen.readoutBottom === null
-              )
-                failures.push(`${here}: no readout in the chart head`);
-              else if (
-                seen.left < seen.readoutRight - 0.5 ||
-                seen.top >= seen.readoutBottom ||
-                seen.bottom <= seen.readoutTop
-              )
-                failures.push(`${here}: the control is not beside the readout`);
-              if (seen.prevLines > 1)
-                failures.push(
-                  `${here}: "vs" and its figure are split over ${seen.prevLines} lines`,
-                );
-              // A tap on Line sets the pick and comes back to the same view drawn as a line.
-              try {
-                await page.tapOn(`${head} .ctype a[title="Line"]`);
-                await page.waitFor(
-                  `document.querySelector('${head} .ctype a[aria-current="true"]')?.title === "Line" && !document.querySelector(".plot svg.bars")`,
-                  `the tap on Line to draw the ${where} chart as a line`,
-                );
-              } catch (e) {
-                failures.push(`${here}: ${e instanceof Error ? e.message : String(e)}`);
-              }
-              await pickChart(page, base, "bars");
-              continue;
-            }
-            if (!seen.shown) {
-              failures.push(`${here}: the control is not shown`);
-              continue;
-            }
-            if (seen.target < 36)
-              failures.push(`${here}: a segment is ${seen.target} px high, under 36`);
-            if (seen.grainHeight !== null && seen.grainTop !== null && seen.grainLeft !== null) {
-              if (Math.abs(seen.height - seen.grainHeight) > 0.5)
-                failures.push(
-                  `${here}: the control is ${seen.height} px high, the grain control ${seen.grainHeight}`,
-                );
-              if (Math.abs(seen.top - seen.grainTop) > 0.5)
-                failures.push(`${here}: the control and the grain control are not on one line`);
-              if (seen.right > seen.grainLeft + 0.5)
-                failures.push(`${here}: the control is not before the grain control`);
-            } else if (where === "Traffic") {
-              failures.push(`${here}: no Per day / Per hour control to sit beside`);
-            }
-          }
+        const texts = samples.map((s) => s.text);
+        const moved = followedFinger(texts.slice(0, 3)) && followedFinger(texts.slice(3));
+        failures.push(...readingFailures(samples));
+        if (!moved) failures.push("the readout does not follow taps at three places of the chart");
+        for (const kind of ["narrow", "desktop"] as const) {
+          await useWindow(page, kind, true);
+          await page.navigate(`${base}site/${SITE}?page=%2F`);
+          await page.waitFor(`document.querySelector("svg.day-bars .hit")`, "the one-page chart");
+          const where = `one page, ${kind === "narrow" ? 375 : 1280} px`;
+          const box = await page.box("svg.day-bars");
+          await page.tap(box.x + box.width * 0.5, box.y + box.height / 2);
+          const seen = await page.evaluate<{
+            guide: number | null;
+            dot: number | null;
+            lit: number;
+            slots: number;
+            width: number;
+            hasDot: boolean;
+          }>(`(() => {
+            const svg = document.querySelector("svg.day-bars");
+            const r = svg.getBoundingClientRect();
+            const slots = [...svg.querySelectorAll(".slot")];
+            const centre = (el) => {
+              if (!el || el.getAttribute("display") === "none") return null;
+              const b = el.getBoundingClientRect();
+              return (b.left + b.right) / 2 - r.left;
+            };
+            const dot = svg.querySelector("circle.read.then");
+            return {
+              guide: centre(svg.querySelector("line.guide")),
+              dot: centre(dot),
+              lit: slots.findIndex((s) => s.classList.contains("on")),
+              slots: slots.length,
+              width: r.width,
+              hasDot: dot !== null,
+            };
+          })()`);
+          const at = seen.lit < 0 ? -1 : ((seen.lit + 0.5) / seen.slots) * seen.width;
+          const near = (x: number | null) => x !== null && Math.abs(x - at) <= 2;
+          if (seen.lit < 0) failures.push(`${where}: no bucket is marked after the tap`);
+          if (!near(seen.guide)) failures.push(`${where}: no guide line at the bucket tapped`);
+          if (!seen.hasDot || !near(seen.dot))
+            failures.push(`${where}: no dot on the comparison line at the bucket tapped`);
         }
       } finally {
         await useWindow(page, "phone");

@@ -232,12 +232,12 @@ describe("the worst check and the others", () => {
   test("R352: a link to a check carries it to Health only", () => {
     const query = parseQuery(new URLSearchParams());
     if (!query.ok) throw new Error("query");
-    expect(
-      tabHref("/site/a", query, "health", query.measure, query, undefined, query.grain, "speed"),
-    ).toBe("/site/a?tab=health&check=speed");
-    expect(
-      tabHref("/site/a", query, "pages", query.measure, query, undefined, query.grain, "speed"),
-    ).toBe("/site/a?tab=pages");
+    expect(tabHref("/site/a", query, "health", query.measure, query, undefined, "speed")).toBe(
+      "/site/a?tab=health&check=speed",
+    );
+    expect(tabHref("/site/a", query, "pages", query.measure, query, undefined, "speed")).toBe(
+      "/site/a?tab=pages",
+    );
   });
 
   test("R352: Health shows the check asked for first", async () => {

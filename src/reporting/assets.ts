@@ -330,7 +330,7 @@ main > section ~ p + p { margin-top: var(--sp-4); }
 .segmented { display: flex; gap: var(--sp-2); padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
 .segmented a { min-height: var(--target-wide); padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
 @media (hover: hover) { .segmented a:hover { background: var(--hover); } }
-.grains a[aria-current], .segmented a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); /* allow: the one 1px shadow of the selected segment */ color: var(--text); font-weight: var(--weight-strong); }
+.segmented a[aria-current] { background: var(--segon); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 20%, transparent); /* allow: the one 1px shadow of the selected segment */ color: var(--text); font-weight: var(--weight-strong); }
 input, button { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--ctl); border-radius: var(--radius-control); transition: background-color var(--dur-fade) ease-out; }
 select { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--ctl); border-radius: var(--radius-control); }
 input { width: 100%; }
@@ -539,7 +539,6 @@ ${READ_RULES}
 /* R105: the reading beside the bucket read, placed by the script; it never takes a hit from the pointer. */
 .reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: var(--sp-4) var(--sp-8); background: var(--card); border: 1px solid var(--ctl); border-radius: var(--radius-control); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); pointer-events: none; }
 .read { fill: var(--card); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
-.read.now { stroke: var(--accent); }
 .read.then { stroke: var(--previous); }
 .read.c2xx { stroke: var(--pos); }
 .read.c3xx { stroke: var(--ctl); }
@@ -627,30 +626,15 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .r-name { color: var(--text); font-weight: var(--weight-strong); }
 .r-prev { font-size: var(--text-body); }
 .r-sw { flex: none; }
-.sw-now { fill: none; stroke: var(--accent); stroke-width: 2.5; }
 .sw-then { fill: none; stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 4 3; }
-.grains { display: flex; gap: var(--sp-2); margin-left: auto; padding: var(--sp-4); background: var(--seg); border-radius: var(--radius-control); }
-.grains a { min-height: var(--target-wide); padding: 0 var(--sp-10); border-radius: var(--radius-inner); color: var(--muted); font-size: var(--text-meta); text-decoration: none; white-space: nowrap; }
-@media (hover: hover) { .grains a:hover { background: var(--hover); } }
-/* R307, R315: the chart type control is a grain control of icon segments; the fill of the line icon is a colour mix, not opacity. */
-.ctype { margin-right: var(--sp-8); }
-.grains.ctype + .grains { margin-left: 0; }
-.ct-ico { display: inline-flex; align-items: center; justify-content: center; min-width: 36px; }
-.ct-ico .ar { fill: color-mix(in srgb, currentColor 22%, transparent); stroke: none; }
 .pv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
 .measure-card .plot > svg { width: 100%; height: 260px; }
 .measure-card .guides, .measure-card .baseline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .measure-card .guides { stroke: var(--row); }
 .measure-card .baseline { stroke: var(--ctl); }
-.measure-chart path.then, .measure-chart path.now { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
-.measure-chart path.soft { stroke: none; }
-.area-top { stop-color: var(--accent); stop-opacity: 0.2; }
-.area-bottom { stop-color: var(--accent); stop-opacity: 0; }
+.measure-chart path.then { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .measure-chart path.then { stroke: var(--previous); stroke-width: 1.5; stroke-dasharray: 5 5; }
 .measure-chart path.then.dot { fill: none; stroke-width: 3; stroke-dasharray: none; stroke-linecap: round; }
-.measure-chart path.now { stroke: var(--accent); stroke-width: 2.5; }
-.measure-card.per-hour .measure-chart path.now { stroke-width: 1.5; }
-.measure-chart path.now.partial { stroke-dasharray: 2 4; }
 .measure-card .guide, .day-bars .guide { stroke-dasharray: none; stroke-opacity: 0.3; }
 .measure-card .x-axis span { font-size: var(--text-axis); }
 /* R271: the peak ring and its multiple sit over the plot and take no pointer; the line under the chart is the reading. */
@@ -844,11 +828,8 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
   .measure-body { gap: var(--sp-8); padding: var(--sp-12) var(--sp-16) var(--sp-14); }
   .measure-head { flex-wrap: nowrap; gap: var(--sp-8); min-height: 18px; }
   .measure-card .chart-readout, .path-readout { gap: 0 var(--sp-6); font-size: var(--text-meta); }
-  .r-sw, .grains:not(.ctype) { display: none; }
-  /* R307, R143: on a phone the chart type control stays, beside the readout, at 44 px targets; Per day / Per hour still goes. */
+  .r-sw { display: none; }
   .measure-card .chart-readout, .path-readout { flex: 1 1 auto; min-width: 0; }
-  .grains.ctype { flex: none; margin: 0; }
-  .grains.ctype a { min-width: var(--target); min-height: var(--target); }
   .m-vs { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .measure-card .chart-readout, .path-readout { display: block; }
   .r-day, .r-cur, .r-prev { display: inline; }
@@ -950,10 +931,6 @@ h2.page-name { overflow-wrap: anywhere; }
 svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
 .day-bars .pv-bar { fill: var(--bar); stroke: var(--card); stroke-width: 4px; }
 .day-bars .slot.on .pv-bar { fill: var(--barread); }
-.day-bars .pv-line { pointer-events: none; }
-.day-bars .pv-line .area { fill: var(--share); stroke: none; }
-.day-bars .pv-line .ln { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.day-bars .pv-line .ln.partial { stroke-dasharray: 2 4; }
 .day-bars .pv-box { fill: var(--ctl); stroke: var(--card); stroke-width: 4px; }
 .day-bars .pv-box-in { fill: color-mix(in srgb, var(--ctl) 25%, var(--card)); stroke: var(--card); stroke-width: 6px; }
 .day-bars .hit { fill: none; pointer-events: all; }
@@ -1030,20 +1007,17 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
   @keyframes fade { from { opacity: 0; } }
   @keyframes grow-y { from { transform: scaleY(0); } }
   @keyframes grow-x { from { transform: scaleX(0); } }
-  @keyframes draw { from { clip-path: inset(calc(-1 * var(--sp-4)) 100% calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4))); } to { clip-path: inset(calc(-1 * var(--sp-4))); } }
   .card { animation: rise var(--dur-rise) ease-out backwards; }
   /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
   html.swapped :is(.card, .share-bar > div, .share-name i) { animation: none; }
   .card:nth-child(2) { animation-delay: var(--dur-step); }
   .card:nth-child(3) { animation-delay: calc(2 * var(--dur-step)); }
   .card:nth-child(n+4) { animation-delay: calc(3 * var(--dur-step)); }
-  .measure-chart path.now { animation: draw var(--dur-draw) ease-out backwards; }
-  .measure-chart path.soft { animation: fade var(--dur-draw) ease-out backwards; }
   .bar, rect.pv-bar { transform-box: fill-box; transform-origin: bottom; animation: grow-y var(--dur-grow) ease-out backwards; }
   .share-bar > div, .share-name i { transform-origin: left; animation: grow-x var(--dur-grow) ease-out backwards; }
   details[open] > :not(summary) { animation: rise var(--dur-pop) ease-out; }
   .reading { animation: fade var(--dur-fade) ease-out; }
-  .presets a, .segmented a, .grains a { transition: background-color var(--dur-fade) ease-out; }
+  .presets a, .segmented a { transition: background-color var(--dur-fade) ease-out; }
   nav[aria-label="Tabs"] a { transition: background-color var(--dur-fade) ease-out; }
 }
 /* R365: each control is in the page once at each width; the copy not in use is display: none, so assistive technology does not find it either. */
