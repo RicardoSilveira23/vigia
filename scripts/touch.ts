@@ -139,14 +139,19 @@ async function readingsOnDrag(page: Page, drawing: string, readout: string): Pro
 }
 
 /** The selectors of a list row, as the style sheet names them; a column head is not a row. */
-const ROW_SELECTOR =
-  ":is(.site-row, .mover-row, .top-row, .page-row, .hl-row, .st-rows > li:not(.st-fold), .st-rows summary):not(.col-head)";
+const ROW_SELECTOR = ":is(.site-row, .mover-row, .top-row, .page-row, .hl-row):not(.col-head)";
+
+/**
+ * Rows on the page ground, with no card (Collection status, frame H7): alike among themselves.
+ * They join the rows above once the lists leave their cards.
+ */
+const GROUND_ROW_SELECTOR = ".st-rows > li:not(.st-fold), .st-rows summary";
 
 /**
  * The computed style of the elements of every role on the page in view (R256), as records without
  * the page and window size: what each element is, which property, and what it shows.
  */
-const COLLECT = `((exceptions, rowSelector) => {
+const COLLECT = `((exceptions, rowSelector, groundSelector) => {
   const out = [];
   const round = (value) => Math.round(value * 2) / 2 + "px";
   const name = (el) =>
@@ -188,6 +193,9 @@ const COLLECT = `((exceptions, rowSelector) => {
   for (const head of document.querySelectorAll(".col-head")) {
     style("column heads", head, ["minHeight", "fontSize", "fontWeight", "textTransform", "letterSpacing", "color", "borderTopWidth"]);
   }
+  for (const row of document.querySelectorAll(groundSelector)) {
+    style("rows on the ground", row, ["minHeight", "paddingLeft", "paddingRight", "borderTopWidth"]);
+  }
   for (const row of document.querySelectorAll(rowSelector)) {
     style("rows", row, ["minHeight", "paddingLeft", "paddingRight", "borderTopWidth"]);
     for (const figure of row.querySelectorAll(".c-visits, .c-views, .hl-num")) {
@@ -214,7 +222,7 @@ const COLLECT = `((exceptions, rowSelector) => {
   const pvBar = document.querySelector(".day-bars .slot:not(.on) .pv-bar");
   if (pvBar) style("chart bars", pvBar, ["fill"]);
   return { styles: out };
-})(${JSON.stringify(CARD_EXCEPTIONS.map((x) => x.selector))}, ${JSON.stringify(ROW_SELECTOR)})`;
+})(${JSON.stringify(CARD_EXCEPTIONS.map((x) => x.selector))}, ${JSON.stringify(ROW_SELECTOR)}, ${JSON.stringify(GROUND_ROW_SELECTOR)})`;
 
 /** Every page whose elements of one role must look alike, at the phone size and at a desktop one. */
 async function likeness(page: Page, base: string): Promise<string | null> {
@@ -369,7 +377,7 @@ function sweep(page: Page, base: string): Promise<Swept> {
   sweeping ??= (async () => {
     const found: Swept = { texts: [], targets: [], layout: [], styles: [], charts: [], claims: [] };
     const cfg = {
-      rowSelector: ROW_SELECTOR,
+      rowSelector: `${ROW_SELECTOR}, ${GROUND_ROW_SELECTOR}`,
       textExceptions: CONTRAST_EXCEPTIONS.map((x) => x.selector),
       targetExceptions: TARGET_EXCEPTIONS.map((x) => x.selector),
     };

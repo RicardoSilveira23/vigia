@@ -39,7 +39,10 @@ function runAll(
 const band = (body: string) => /<header class="band top">[\s\S]*?<\/header>/.exec(body)?.[0] ?? "";
 const lead = (body: string) => /<div class="status-lead">[\s\S]*?<\/div>/.exec(body)?.[0] ?? "";
 const heading = (body: string) =>
-  (/<h1>([\s\S]*?)<\/h1>/.exec(body)?.[1] ?? "").replace(/<svg[\s\S]*?<\/svg>/, "");
+  // The words are one span beside the dot, so the heading's gap never splits them around a time.
+  /^<span>([\s\S]*)<\/span>$/.exec(
+    (/<h1>([\s\S]*?)<\/h1>/.exec(body)?.[1] ?? "").replace(/<svg[\s\S]*?<\/svg>/, ""),
+  )?.[1] ?? "";
 const section = (body: string, id: string) =>
   new RegExp(`<section class="st-sec" aria-labelledby="${id}">[\\s\\S]*?</section>`).exec(
     body,

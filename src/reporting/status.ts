@@ -340,7 +340,7 @@ function leadLine(model: StatusModel, reading: Reading): SafeHtml {
 /** The band of the status page under the header's rows: the state with its dot, and the line under it. */
 function leadView(model: StatusModel, reading: Reading): SafeHtml {
   return html`<div class="status-lead">
-<h1>${renderStateMark(reading.state, reading.word)}</h1>
+<h1>${renderStateMark(reading.state, html`<span>${reading.word}</span>`)}</h1>
 <p>${leadLine(model, reading)}</p>
 </div>
 `;

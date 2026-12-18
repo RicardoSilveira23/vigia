@@ -54,7 +54,7 @@ export function renderRunNotice(run: FailedRun): SafeHtml {
   return html`<div class="run-failed"><p>${noticeCause(run)} ${run.notice.fix}</p>${
     link === undefined
       ? null
-      : html`<a href="${link}" target="_blank" rel="noreferrer noopener">Open the token<span aria-hidden="true"> ↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>`
+      : html`<a href="${link}" target="_blank" rel="noreferrer noopener">Open the token<span aria-hidden="true">&nbsp;↗</span><span class="visually-hidden"> (opens in a new tab)</span></a>`
   }</div>
 `;
 }

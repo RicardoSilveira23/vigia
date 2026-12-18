@@ -406,7 +406,7 @@ section .card-head .aside { margin: 0; color: var(--muted); font-size: var(--tex
 @media (hover: hover) { a.banner:hover { border-color: var(--warn); } }
 .banner .state { display: inline-block; flex: none; width: 8px; height: 8px; margin-top: var(--sp-6); }
 .look-body { flex: 1 1 0; min-width: 0; }
-.look-title, .notice-title { font-weight: var(--weight-strong); }
+.look-title { font-weight: var(--weight-strong); }
 .look-title::after { content: ":"; }
 .look-site::after { content: ", "; }
 .look-title { margin-right: var(--sp-4); }

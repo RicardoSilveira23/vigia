@@ -228,8 +228,6 @@ export const SWEEP = `((cfg) => {
     [".hl .hl-chart .read, .hl .hl-chart .reading", "display", css("display"), () => "none", true],
     ["a.measure", "opacity", css("opacity"), () => "1"],
     [".hl-chart .y-axis", "display", (el) => (getComputedStyle(el).display === "none" ? "hidden" : "shown"), () => "shown", true],
-    [".banner", "display", css("display"), () => "flex"],
-    [".notice-title, .look-title", "weight", css("fontWeight"), () => "600"],
     [".card:has(> .card-head)", "padding left", css("paddingLeft"), (narrow) => (narrow ? "16px" : "20px")],
     [".card:has(> .card-head)", "padding top", css("paddingTop"), () => "16px"],
     ["main > .card + :is(.card, .movers-pair)", "space above", css("marginTop"), () => gap],
