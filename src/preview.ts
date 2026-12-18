@@ -15,7 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DATASETS } from "./collection";
 import { openStore } from "./collection/store";
-import { errorLine } from "./errors/catalogue";
+import { CATALOGUE, type ErrorCode, errorLine } from "./errors/catalogue";
 import { PREVIEW_DAYS, PREVIEW_SITES, PREVIEW_WATCHED, seedPreview } from "./preview-seed";
 import { createHandler, createPageCache, openReadStore, startServer } from "./reporting";
 
@@ -37,6 +37,17 @@ export class PreviewScaleError extends Error {
   constructor() {
     super(errorLine("V402", "VIGIA_PREVIEW_SCALE: must be a whole number from 1 to 100000"));
   }
+}
+
+/**
+ * `VIGIA_PREVIEW_FAILED` names a code of the catalogue that the newest seeded run fails with, to
+ * show the notice of a failed run (R368); unset, or anything but a collection code, fails nothing.
+ */
+export function previewFailed(value: string | undefined): ErrorCode | undefined {
+  if (value === undefined || !/^V2\d\d$/.test(value) || !Object.hasOwn(CATALOGUE, value)) {
+    return undefined;
+  }
+  return value as ErrorCode;
 }
 
 /** `VIGIA_PREVIEW_SCALE` multiplies every seeded count: unset gives 1, anything but a whole number in range throws. */
@@ -151,6 +162,8 @@ export async function startPreview(options: {
   readonly root?: string;
   /** The instant the seed and the clock stand at; the real time when left out (a fixed one makes pages repeatable). */
   readonly now?: Date;
+  /** R368: the newest run fails whole with this code, so every page carries the notice. */
+  readonly failed?: ErrorCode;
 }): Promise<Preview> {
   const root = options.root ?? tmpdir();
   removeLeftovers(root);
@@ -173,7 +186,7 @@ export async function startPreview(options: {
     writeFileSync(join(dir, PID_FILE), String(process.pid));
     const store = openStore(dir);
     try {
-      seedPreview(store, options.now ?? new Date(), options.scale ?? 1);
+      seedPreview(store, options.now ?? new Date(), options.scale ?? 1, undefined, options.failed);
     } finally {
       store.close();
     }
@@ -223,8 +236,10 @@ async function main(): Promise<void> {
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGBREAK"] as const) {
     process.once(signal, onSignal);
   }
+  const failed = previewFailed(process.env.VIGIA_PREVIEW_FAILED);
   try {
     preview = await startPreview({
+      ...(failed === undefined ? {} : { failed }),
       port: previewPort(process.env.VIGIA_PREVIEW_PORT),
       scale: previewScale(process.env.VIGIA_PREVIEW_SCALE),
     });

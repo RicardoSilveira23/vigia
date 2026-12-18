@@ -16,6 +16,7 @@ import { CATALOGUE } from "./errors/catalogue";
 import {
   PreviewPortError,
   PreviewScaleError,
+  previewFailed,
   previewPort,
   previewScale,
   startPreview,
@@ -147,6 +148,16 @@ describe("the preview command", () => {
     expect(previewPort("8080")).toBe(8080);
     for (const bad of ["", "0", "65536", "-1", "80.5", "abc", "1e3", "0x50", " 80", "+80"]) {
       expect(previewPort(bad)).toBe(4173);
+    }
+  });
+});
+
+describe("the preview's failed run (R368)", () => {
+  test("R368: VIGIA_PREVIEW_FAILED takes a collection code of the catalogue and nothing else", () => {
+    expect(previewFailed("V204")).toBe("V204");
+    expect(previewFailed("V203")).toBe("V203");
+    for (const value of [undefined, "", "v204", "V299", "V306", "V001", " V204", "V204 ", "yes"]) {
+      expect(previewFailed(value)).toBeUndefined();
     }
   });
 });

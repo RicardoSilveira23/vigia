@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore, type Store } from "./collection/store";
 import { DAY_MS, HOUR_MS } from "./collection/window";
+import type { ErrorCode } from "./errors/catalogue";
+import { splitCode } from "./errors/reason";
 import { ERROR_LABELS, PREVIEW_DAYS, PREVIEW_SITES, seedPreview } from "./preview-seed";
 import { isUnavailable } from "./reporting/breakdowns";
 import { THRESHOLDS } from "./reporting/checks";
@@ -12,12 +14,12 @@ const NOW = new Date("2026-11-22T10:30:00Z");
 const dirs: string[] = [];
 
 /** A store seeded as of `now`, read back through the store's own readers. */
-function seeded(now: Date, days?: number) {
+function seeded(now: Date, days?: number, failed?: ErrorCode) {
   const dir = mkdtempSync(join(tmpdir(), "vigia-preview-seed-test-"));
   dirs.push(dir);
   const store: Store = openStore(dir);
   try {
-    seedPreview(store, now, 1, days);
+    seedPreview(store, now, 1, days, failed);
     return {
       hourly: store.readHourly(),
       daily: store.readDaily(),
@@ -341,5 +343,30 @@ describe("the preview seed", () => {
       rows.filter((r) => cut.has(r.hour.slice(0, 10)));
     expect(short.hourly).toEqual(keep(data.hourly));
     expect(short.runs).toEqual(data.runs);
+  });
+});
+
+describe("the preview's failed runs (R368)", () => {
+  const newest = (runs: Seeded["runs"]) => {
+    const last = runs.at(-1)?.endedAt;
+    return runs.filter((r) => r.endedAt === last);
+  };
+
+  test("R368: every seeded failure carries a code of the catalogue, and the newest run is good by default", () => {
+    const failed = data.runs.filter((r) => r.outcome === "failed");
+    expect(failed.length).toBeGreaterThan(0);
+    for (const run of failed) expect(splitCode(run.reason ?? "").code).toBeDefined();
+    for (const run of newest(data.runs)) expect(run.outcome).toBe("ok");
+  });
+
+  test("R368: with a code the newest run fails whole with it; the runs before stay as they are", () => {
+    const failing = seeded(NOW, undefined, "V204");
+    const last = newest(failing.runs);
+    expect(last.length).toBeGreaterThan(1);
+    for (const run of last) {
+      expect(run.outcome).toBe("failed");
+      expect(splitCode(run.reason ?? "").code).toBe("V204");
+    }
+    expect(failing.runs.slice(0, -last.length)).toEqual(data.runs.slice(0, -last.length));
   });
 });

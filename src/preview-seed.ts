@@ -19,6 +19,8 @@ import {
   type ZoneDailyRow,
 } from "./collection/store";
 import { DAY_MS, HOUR_MS } from "./collection/window";
+import type { ErrorCode } from "./errors/catalogue";
+import { coded } from "./errors/reason";
 
 /** The days of history the long-lived sites have, counted back from today. */
 export const PREVIEW_DAYS = 120;
@@ -940,8 +942,8 @@ const NO_BROWSER = new Set(
  */
 const RUN_HISTORY_HOURS = 11;
 const FAILED_RUNS = new Map<number, { dataset: string | null; reason: string }>([
-  [9, { dataset: "daily_countries", reason: "Cloudflare did not answer in time" }],
-  [4, { dataset: null, reason: "the token was refused for one run" }],
+  [9, { dataset: "daily_countries", reason: coded("V200", "daily_countries: no answer in time") }],
+  [4, { dataset: null, reason: coded("V203", "the token was refused for one run") }],
 ]);
 
 /**
@@ -949,9 +951,16 @@ const FAILED_RUNS = new Map<number, { dataset: string | null; reason: string }>(
  * run log of twelve hourly runs of every dataset. The result depends only on `now`'s hour: the
  * run log is stamped with the start of it. `scale` (a whole number) multiplies the counts and
  * nothing else: the sites, the gaps and the late-starting site stay as they are. `days` (a whole
- * number, at least 1) cuts the history short, for tests that need only the last weeks.
+ * number, at least 1) cuts the history short, for tests that need only the last weeks. With
+ * `failed` the newest run fails whole with that code, for the notice of R368.
  */
-export function seedPreview(store: Store, now: Date, scale = 1, days = PREVIEW_DAYS): void {
+export function seedPreview(
+  store: Store,
+  now: Date,
+  scale = 1,
+  days = PREVIEW_DAYS,
+  failed?: ErrorCode,
+): void {
   const to = Math.floor(now.getTime() / DAY_MS) * DAY_MS;
   const hourlyTo = Math.floor(now.getTime() / HOUR_MS) * HOUR_MS;
   const perDay = new Map<string, DaySums>();
@@ -992,15 +1001,18 @@ export function seedPreview(store: Store, now: Date, scale = 1, days = PREVIEW_D
   for (let back = RUN_HISTORY_HOURS; back >= 0; back--) {
     const stamp = new Date(hourlyTo - back * HOUR_MS).toISOString();
     for (const dataset of DATASETS) {
-      const failed = FAILED_RUNS.get(back);
+      const failure =
+        back === 0 && failed !== undefined
+          ? { dataset: null, reason: coded(failed, `${dataset.name}: the newest run failed`) }
+          : FAILED_RUNS.get(back);
       const hit =
-        failed !== undefined && (failed.dataset === null || failed.dataset === dataset.name);
+        failure !== undefined && (failure.dataset === null || failure.dataset === dataset.name);
       runs.push({
         dataset: dataset.name,
         startedAt: stamp,
         endedAt: stamp,
         outcome: hit ? "failed" : "ok",
-        reason: hit ? failed.reason : NO_BROWSER.has(dataset.name) ? note : null,
+        reason: hit ? failure.reason : NO_BROWSER.has(dataset.name) ? note : null,
       });
     }
   }
