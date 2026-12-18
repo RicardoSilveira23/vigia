@@ -2,7 +2,7 @@ import type { Clock } from "../collection/clock";
 import { hourlyTotals } from "../collection/hourly";
 import { floorHour } from "../collection/window";
 import { type ErrorCode, errorLine } from "../errors/catalogue";
-import { CSS, MARK, SCRIPT } from "./assets";
+import { CSS, IMMUTABLE, SCRIPT, STATIC_FILES } from "./assets";
 import type { ChartType } from "./chart";
 import { chartCookie, chartTypeOf, isChartType } from "./chart-type";
 import { formatCsv } from "./csv";
@@ -47,12 +47,14 @@ export type CachedPage = Page;
 
 interface Page {
   readonly status: number;
-  readonly body: string;
-  readonly type: "html" | "text" | "css" | "js" | "svg" | "csv";
+  readonly body: string | Uint8Array;
+  readonly type: "html" | "text" | "css" | "js" | "svg" | "csv" | "woff2" | "png";
   readonly disposition?: string;
   readonly allow?: string;
   readonly location?: string;
   readonly setCookie?: string;
+  /** In place of `no-store`: only a font or an icon, whose address changes with its bytes. */
+  readonly cache?: typeof IMMUTABLE;
 }
 
 const CONTENT_TYPES: Readonly<Record<Page["type"], string>> = {
@@ -62,16 +64,21 @@ const CONTENT_TYPES: Readonly<Record<Page["type"], string>> = {
   js: "text/javascript; charset=utf-8",
   svg: "image/svg+xml; charset=utf-8",
   csv: "text/csv; charset=utf-8",
+  woff2: "font/woff2",
+  png: "image/png",
 };
 
 function toResponse(page: Page, head: boolean): Response {
   const headers = new Headers(SECURITY_HEADERS);
   headers.set("Content-Type", CONTENT_TYPES[page.type]);
-  headers.set("Content-Length", String(new TextEncoder().encode(page.body).length));
+  const length =
+    typeof page.body === "string" ? new TextEncoder().encode(page.body).length : page.body.length;
+  headers.set("Content-Length", String(length));
   if (page.disposition !== undefined) headers.set("Content-Disposition", page.disposition);
   if (page.allow !== undefined) headers.set("Allow", page.allow);
   if (page.location !== undefined) headers.set("Location", page.location);
   if (page.setCookie !== undefined) headers.set("Set-Cookie", page.setCookie);
+  if (page.cache !== undefined) headers.set("Cache-Control", page.cache);
   return new Response(head ? null : page.body, { status: page.status, headers });
 }
 
@@ -259,7 +266,7 @@ function chartLink(url: URL): Page {
 
 /** R179: the picked theme is a class on the root element, so the page arrives in it with no flash. */
 function withTheme(page: Page, theme: Theme | null): Page {
-  if (theme === null || page.type !== "html") return page;
+  if (theme === null || page.type !== "html" || typeof page.body !== "string") return page;
   return { ...page, body: page.body.replace(ROOT_OPEN, `<html lang="en" class="${theme}">`) };
 }
 
@@ -287,7 +294,10 @@ function remembered(deps: HandlerDeps, url: URL, render: () => Page, variant = "
   const page = render();
   const keep = page.status === 200 && page.location === undefined && page.setCookie === undefined;
   // A page rendered across a new run or hour is served once but not kept.
-  if (keep && generationOf(deps) === before) cache.set(before, key, page, stringBytes(page.body));
+  if (keep && generationOf(deps) === before) {
+    const bytes = typeof page.body === "string" ? stringBytes(page.body) : page.body.length;
+    cache.set(before, key, page, bytes);
+  }
   return page;
 }
 
@@ -343,10 +353,15 @@ function route(deps: HandlerDeps, request: Request): Page {
     case "chart":
       return chartLink(url);
     case "asset":
-      if (found.name === "mark") return { status: 200, type: "svg", body: MARK };
       return found.name === "css"
         ? { status: 200, type: "css", body: CSS }
         : { status: 200, type: "js", body: SCRIPT };
+    case "file": {
+      const file = STATIC_FILES.get(found.path);
+      if (file === undefined)
+        return generic(404, "Not found", "There is nothing at this address", "V302");
+      return { status: 200, type: file.kind, body: file.bytes, cache: IMMUTABLE };
+    }
     case "notFound":
       return generic(404, "Not found", "There is nothing at this address", "V302");
   }

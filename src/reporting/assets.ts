@@ -1,11 +1,12 @@
-import { DARK, declarations, LIGHT } from "./tokens";
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { BAND, BAND_DARK, BAND_GROUND, DARK, declarations, gradient, ICON, LIGHT } from "./tokens";
 
-// The static files, served from the same origin: the style sheet that holds the look, the mark
-// and the one script. The look is recorded in docs/design.md.
+// The static files, served from the same origin: the style sheet that holds the look, the one
+// script, the typeface and the icons. The look is recorded in the look doc.
 
 export const CSS_PATH = "/assets/vigia.css";
 export const SCRIPT_PATH = "/assets/vigia.js";
-export const MARK_PATH = "/assets/mark.svg";
 
 /**
  * The mark's two shapes on a 24 px grid (R176): a ring 2.6 wide about a radius of 9.1, drawn as one
@@ -20,23 +21,119 @@ export function markShapes(ring: string, line: string): string {
   return `<path fill="${ring}" fill-rule="evenodd" d="${MARK_RING}"/><path fill="none" stroke="${line}" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${MARK_LINE}"/>`;
 }
 
+/** The icon's line on a 32 px grid, thicker than the header's so it holds at 16 px. */
+export const ICON_LINE = "M10.9 19.4l3-2.9 2.6 1.6 4.7-5.1";
+
 /**
- * The mark as a file, the page icon. A file cannot read the style sheet or follow the theme, so it
- * draws both shapes in the light accent token, which reads on light and dark tab bars. The namespace is what makes the file an image; nothing is fetched from it.
+ * The page icon and the home screen icon (the look doc, The mark): the mark on a ground of its
+ * own, the same in both themes, on a 32 px grid. The ring has no rivets, which are lost at 16 px.
+ * `radius` rounds the ground: 7 for the page icon, 0 for the home screen, whose corners the phone
+ * cuts. The namespace is what makes the file an image; nothing is fetched from it.
  */
-export const MARK = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><title>Vigia</title>${markShapes(LIGHT.accent, LIGHT.accent)}</svg>
+export function iconSvg(radius: number): string {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><title>Vigia</title><rect width="32" height="32" rx="${radius}" fill="${ICON.ground}"/><circle cx="16" cy="16" r="9.6" fill="none" stroke="${ICON.ring}" stroke-width="3"/><path d="${ICON_LINE}" fill="none" stroke="${ICON.line}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
 `;
+}
+
+export const ICON_SVG = iconSvg(7);
+export const HOME_ICON_SVG = iconSvg(0);
+
+/** The weights of Inter in the repository; text they do not cover falls back to the system font. */
+export const FONT_WEIGHTS = [400, 600] as const;
+
+/** The header of the fonts and icons only: their address changes with their bytes, so they never go stale. */
+export const IMMUTABLE = "public, max-age=31536000, immutable";
+
+/** A font or icon as served: its kind, which names its content type, and its bytes. */
+export type StaticFile = { readonly kind: "woff2" | "png" | "svg"; readonly bytes: Uint8Array };
+
+/** `name` with the first 8 hex digits of the SHA-256 of `bytes` before its extension: `inter-400.1a2b3c4d.woff2`. */
+export function hashedName(name: string, bytes: Uint8Array): string {
+  const hash = createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+  const dot = name.lastIndexOf(".");
+  return `${name.slice(0, dot)}.${hash}${name.slice(dot)}`;
+}
+
+function staticFile(name: string): Uint8Array {
+  return new Uint8Array(readFileSync(new URL(`./static/${name}`, import.meta.url)));
+}
+
+/**
+ * R376, R370: Inter in its two weights, the page icon and the PNGs drawn from the home screen
+ * icon, by their source name. Read once at start; each is served at its hashed address only.
+ */
+const SOURCES: Readonly<Record<string, StaticFile>> = {
+  "inter-400.woff2": { kind: "woff2", bytes: staticFile("inter-400.woff2") },
+  "inter-600.woff2": { kind: "woff2", bytes: staticFile("inter-600.woff2") },
+  "icon.svg": { kind: "svg", bytes: new TextEncoder().encode(ICON_SVG) },
+  "icon-180.png": { kind: "png", bytes: staticFile("icon-180.png") },
+  "icon-192.png": { kind: "png", bytes: staticFile("icon-192.png") },
+  "icon-512.png": { kind: "png", bytes: staticFile("icon-512.png") },
+};
+
+/** The address of each source file, `/assets/` and its hashed name. */
+export const ASSET_PATHS: Readonly<Record<string, string>> = Object.fromEntries(
+  Object.entries(SOURCES).map(([name, file]) => [name, `/assets/${hashedName(name, file.bytes)}`]),
+);
+
+/** The files by address: the only addresses of a font or icon that answer. */
+export const STATIC_FILES: ReadonlyMap<string, StaticFile> = new Map(
+  Object.entries(SOURCES).map(([name, file]) => [ASSET_PATHS[name] as string, file]),
+);
+
+/** The address of one source file. */
+export function assetPath(name: string): string {
+  const path = ASSET_PATHS[name];
+  if (path === undefined) throw new Error(`no file named ${name}`);
+  return path;
+}
+
+export const ICON_PATH = assetPath("icon.svg");
+export const TOUCH_ICON_PATH = assetPath("icon-180.png");
+export const FONT_PATHS = FONT_WEIGHTS.map((weight) => assetPath(`inter-${weight}.woff2`));
 
 /** The lists whose rows are subgrid lines of their card: one row rule for all of them. */
 const ROWS = ".site-row, .mover-row, .top-row, .page-row, .hl-row";
 
-const SANS = `system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
+/** R376: Inter first; a character it lacks, and the text before the files arrive, take the system font. */
+const SANS = `Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`;
 
-/**
- * The look: Calm. Colours are the tokens of docs/design.md, written once in tokens.ts, light by
- * default and dark when the browser asks for it; a tint is a mix of tokens. Type is 12, 13, 14, 16,
- * 20 and 24 px in weights 400 and 600.
- */
+/** The characters of the two Inter files, so text outside them goes to the system font without a request. */
+const LATIN =
+  "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD";
+
+/** R376: the two weights from this origin; `swap` shows the system font until a file arrives. */
+const FONT_FACES = FONT_WEIGHTS.map(
+  (weight) =>
+    `@font-face { font-family: Inter; font-style: normal; font-weight: ${weight}; font-display: swap; src: url("${assetPath(`inter-${weight}.woff2`)}") format("woff2"); unicode-range: ${LATIN}; }`,
+).join("\n");
+
+/** The steps of the hours grid, quiet to busy, in steps of `accent` (the look doc, Pages). */
+export const HOURS_STEPS = [
+  "var(--row)",
+  "color-mix(in srgb, var(--accent) 25%, var(--card))",
+  "color-mix(in srgb, var(--accent) 50%, var(--card))",
+  "color-mix(in srgb, var(--accent) 75%, var(--card))",
+  "var(--accent)",
+] as const;
+
+/** The steps of a share bar, largest first: shades of `accent`, the rest in `ctl`. */
+export const SHARE_STEPS = [
+  "var(--accent)",
+  "color-mix(in srgb, var(--accent) 70%, var(--card))",
+  "color-mix(in srgb, var(--accent) 45%, var(--card))",
+  "color-mix(in srgb, var(--accent) 25%, var(--card))",
+  "var(--ctl)",
+] as const;
+
+/** One rule per step: `<prefix>1` takes the first. */
+function stepRules(prefix: string, steps: readonly string[]): string {
+  return steps.map((step, i) => `${prefix}${i + 1} { background: ${step}; }`).join("\n");
+}
+
+/** The band's scope: `rect.band` is a chart's no-data column, not the band. */
+const BAND_SCOPE = ".band:not(rect)";
+
 /** R105: where the reading goes, in steps of 2 percent of the plot's width: after the bucket in the left half (rounded up), before it in the right half (rounded down), so it never covers the bucket. */
 const READ_RULES = [
   ...Array.from({ length: 26 }, (_, i) => i * 2).map(
@@ -63,19 +160,24 @@ ${declarations(LIGHT, "  ")}
   --font: ${SANS};
   --gutter: var(--sp-16);
   --target: 44px; --target-wide: 36px; --page-max: 1120px;
-  /* R246: type, spacing and radius come from these tokens only; R247 makes the check fail on a raw size. */
-  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-title: 16px; --text-figure: 20px; --text-key: 24px;
+  /* R246, R377: type, spacing, radius and duration come from these tokens only; R247 makes the check fail on a raw value. */
+  --text-axis: 12px; --text-meta: 13px; --text-body: 14px; --text-title: 16px; --text-figure: 21px; --text-key: 24px;
   --weight-regular: 400; --weight-strong: 600;
   --sp-2: 2px; --sp-4: 4px; --sp-6: 6px; --sp-8: 8px; --sp-10: 10px; --sp-12: 12px; --sp-14: 14px; --sp-16: 16px; --sp-20: 20px; --sp-24: 24px; --sp-32: 32px; --sp-40: 40px;
   --card-pad-y: var(--sp-16); --card-pad-x: var(--sp-16); --card-gap: var(--sp-16);
-  --radius-card: 14px; --radius-control: 10px; --radius-inner: 8px; --radius-mark: 2px;
+  --radius-card: 8px; --radius-control: 6px; --radius-inner: 5px; --radius-mark: 2px;
   --leading-axis: 16px; --leading-meta: 18px; --leading-line: 20px;
   --tracking-caps: 0.72px; --tracking-key: -0.24px;
+  --dur-step: 30ms; --dur-fade: 120ms; --dur-pop: 160ms; --dur-rise: 200ms; --dur-grow: 220ms; --dur-draw: 400ms;
 }
 /* R177, R179: with no class on the root the system decides; a pick is a class the server wrote. */
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
 ${declarations(DARK, "    ")}
+  }
+  :root:not(.light) ${BAND_SCOPE} {
+    --bg: ${gradient(BAND_GROUND.dark)};
+${declarations(BAND_DARK, "    ")}
   }
 }
 :root.dark {
@@ -83,6 +185,19 @@ ${declarations(DARK, "    ")}
 ${declarations(DARK, "  ")}
 }
 :root.light { color-scheme: light; }
+/* The band: dark in both themes, with its own values for the shared tokens (the look doc, Layout). */
+${BAND_SCOPE} {
+  color-scheme: dark;
+  --bg: ${gradient(BAND_GROUND.light)};
+${declarations(BAND, "  ")}
+  background: var(--bg);
+  color: var(--text);
+}
+:root.dark ${BAND_SCOPE} {
+  --bg: ${gradient(BAND_GROUND.dark)};
+${declarations(BAND_DARK, "  ")}
+}
+${FONT_FACES}
 @media (min-width: 700px) {
   :root { --target: var(--target-wide); --card-pad-x: var(--sp-20); }
 }
@@ -90,12 +205,12 @@ ${declarations(DARK, "  ")}
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scrollbar-gutter: stable; }
 body { display: flex; flex-direction: column; min-height: 100vh; margin: 0; background: var(--bg); color: var(--text); font: var(--weight-regular) var(--text-body)/1.5 var(--font); font-variant-numeric: tabular-nums lining-nums; overflow-wrap: anywhere; }
-a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--line2); text-underline-offset: var(--sp-4); transition: background-color 120ms ease-out; }
+a { display: inline-flex; align-items: center; min-height: var(--target); color: var(--text); text-decoration: underline; text-decoration-color: var(--ctl); text-underline-offset: var(--sp-4); transition: background-color var(--dur-fade) ease-out; }
 @media (hover: hover) { a:hover { text-decoration-color: var(--text); } }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 svg:focus:not(:focus-visible) { outline: none; }
 /* The first stop of the keyboard: out of sight until it takes the focus, then over the top left of the page. */
-.skip { position: absolute; top: var(--sp-8); left: var(--sp-8); z-index: 10; padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line2); border-radius: var(--radius-control); text-decoration: none; transform: translateY(-200%); }
+.skip { position: absolute; top: var(--sp-8); left: var(--sp-8); z-index: 10; padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--ctl); border-radius: var(--radius-control); text-decoration: none; transform: translateY(-200%); }
 .skip:focus { transform: none; }
 ::selection { background: color-mix(in srgb, var(--accent) 30%, transparent); }
 h1, h2, h3 { margin: 0; font-weight: var(--weight-strong); line-height: 1.25; }
@@ -113,7 +228,7 @@ a.brand { gap: var(--sp-8); font-size: var(--text-title); font-weight: var(--wei
 a.brand > svg { flex: none; width: 20px; height: 20px; }
 .mark { color: var(--accent); }
 .mark-line { color: var(--text); }
-.slash { width: 8px; height: 16px; fill: none; stroke: var(--line2); stroke-width: 1.2; }
+.slash { width: 8px; height: 16px; fill: none; stroke: var(--ctl); stroke-width: 1.2; }
 .where { color: var(--muted); font-size: var(--text-body); }
 .overview-header { display: flex; align-items: center; gap: var(--sp-12); padding-top: var(--sp-6); padding-bottom: var(--sp-6); }
 .overview-header .range-control { margin-left: auto; }
@@ -188,7 +303,7 @@ a.step { flex: none; justify-content: center; box-sizing: border-box; width: var
 a.step svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
 @media (hover: hover) { a.step[href]:hover { background: var(--hover); } }
 a.step:not([href]) { cursor: default; }
-a.step:not([href]) svg { stroke: var(--line2); }
+a.step:not([href]) svg { stroke: var(--ctl); }
 /* R152: below 700 px one button names the range, with its dates under it; it opens the named ranges as links, with or without script. */
 .range-menu { position: relative; flex: 1 1 0; min-width: 0; }
 .range-menu summary { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-control); cursor: pointer; list-style: none; }
@@ -203,8 +318,8 @@ a.step:not([href]) svg { stroke: var(--line2); }
 .range-menu li a[aria-current] { background: var(--seg); font-weight: var(--weight-strong); }
 .range-control.overview .range-menu { flex: none; }
 .range-control.overview .range-menu ul { left: auto; min-width: 160px; }
-input, button { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: var(--radius-control); transition: background-color 120ms ease-out; }
-select { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--line2); border-radius: var(--radius-control); }
+input, button { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--ctl); border-radius: var(--radius-control); transition: background-color var(--dur-fade) ease-out; }
+select { min-height: var(--target); padding: 0 var(--sp-12); background: var(--card); color: var(--text); font: inherit; border: 1px solid var(--ctl); border-radius: var(--radius-control); }
 input { width: 100%; }
 button { font-weight: var(--weight-strong); cursor: pointer; }
 @media (hover: hover) { button:hover { background: var(--hover); } }
@@ -241,16 +356,16 @@ caption { padding: var(--sp-4) 0; color: var(--muted); text-align: left; }
 th, td { padding: var(--sp-4) var(--sp-8); border-bottom: 1px solid var(--row); font-weight: var(--weight-regular); text-align: left; vertical-align: baseline; }
 td { text-align: right; }
 thead th + th { text-align: right; }
-thead th { background: var(--card); border-bottom-color: var(--line2); color: var(--muted); font-weight: var(--weight-strong); }
+thead th { background: var(--card); border-bottom-color: var(--ctl); color: var(--muted); font-weight: var(--weight-strong); }
 /* R111: a head or a figure breaks between words only, never inside one. */
 th, td { overflow-wrap: normal; word-break: keep-all; }
 
 .legend { display: flex; flex-wrap: wrap; gap: var(--sp-4) var(--sp-16); min-height: 24px; margin: var(--sp-8) 0 var(--sp-4); padding: 0; color: var(--muted); font-size: var(--text-meta); list-style: none; }
 .legend li { display: inline-flex; align-items: center; gap: var(--sp-8); }
 .dot { flex: none; width: 10px; height: 10px; background: var(--accent); border-radius: 50%; }
-.dot.c3xx { background: var(--c3xx); }
-.dot.cother { background: var(--line2); }
-.dot.k-gap { background: color-mix(in srgb, var(--previous) 12%, transparent); border: 1px dashed var(--line2); border-radius: var(--radius-mark); }
+.dot.c3xx { background: var(--ctl); }
+.dot.cother { background: var(--ctl); }
+.dot.k-gap { background: color-mix(in srgb, var(--previous) 12%, transparent); border: 1px dashed var(--ctl); border-radius: var(--radius-mark); }
 .dot.k-unlisted { background: color-mix(in srgb, var(--previous) 8%, transparent); border: 1px solid var(--muted); border-radius: var(--radius-mark); }
 .dot.k-pending { background: none; border: 1px dotted var(--muted); border-radius: var(--radius-mark); }
 .dot.k-estimate { background: color-mix(in srgb, var(--accent) 50%, transparent); border: 1px dotted var(--accent); border-radius: var(--radius-mark); }
@@ -298,7 +413,7 @@ main > a.banner, main > section#banners { margin-top: var(--sp-16); }
 /* R155: one site, one row of its card: state shape, name, visits, change. */
 /* One row: a subgrid line of its list, at least 44 px, a row divider above it; it runs the card's full width and its text keeps the card's padding. A figure is 14/600 and right-aligned. */
 ${ROWS} { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; gap: var(--sp-12); }
-${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); border-top: 1px solid var(--row); text-decoration: none; transition: background-color 120ms ease-out; }
+${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); border-top: 1px solid var(--row); text-decoration: none; transition: background-color var(--dur-fade) ease-out; }
 :is(${ROWS}) :is(.c-visits, .c-views, .hl-num) { font-weight: var(--weight-strong); text-align: right; }
 /* One column-head row: 12/400 capitals in muted, one height; the rows under it carry the divider. */
 .col-head { min-height: 36px; border-top: 0; color: var(--muted); font-size: var(--text-axis); font-weight: var(--weight-regular); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
@@ -339,7 +454,7 @@ ${ROWS}, .more-row, .status .rows li { align-items: center; min-height: 44px; ma
 .list-card { position: relative; }
 .share-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; gap: var(--sp-8); min-height: 44px; }
 .share-name { position: relative; display: block; min-width: 0; }
-.share-name i { position: absolute; top: var(--sp-4); bottom: var(--sp-4); left: 0; background: var(--soft); border-radius: var(--radius-inner); }
+.share-name i { position: absolute; top: var(--sp-4); bottom: var(--sp-4); left: 0; background: var(--share); border-radius: var(--radius-inner); }
 .share-name .trunc { position: relative; display: block; padding: var(--sp-6) var(--sp-8); }
 .c-share { color: var(--muted); font-size: var(--text-meta); text-align: right; }
 /* R162: the rows past the sixth open in place, in the same rows, under one "Show N more" row. */
@@ -355,11 +470,7 @@ section .card-head .aside.busiest strong { color: var(--text); }
 .day-long { display: none; }
 .hours-grid { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: var(--sp-2); }
 .hc { aspect-ratio: 1; border-radius: var(--radius-mark); }
-.hc.s1 { background: var(--hours1); }
-.hc.s2 { background: var(--hours2); }
-.hc.s3 { background: var(--hours3); }
-.hc.s4 { background: var(--hours4); }
-.hc.s5 { background: var(--hours5); }
+${stepRules(".hc.s", HOURS_STEPS)}
 .hours-axis { display: flex; justify-content: space-between; padding: var(--sp-8) 0 var(--sp-8) calc(var(--hours-days) + var(--sp-8)); color: var(--muted); font-size: var(--text-axis); }
 .axis-wide { display: none; }
 .share-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--sp-16); }
@@ -370,11 +481,7 @@ section .card-head .aside.busiest strong { color: var(--text); }
 .share-legend { display: flex; flex-wrap: wrap; gap: var(--sp-6) var(--sp-14); margin: 0; padding: 0; color: var(--text); font-size: var(--text-meta); list-style: none; }
 .share-legend li { display: flex; align-items: center; gap: var(--sp-6); }
 .sw { flex: none; width: 9px; height: 9px; border-radius: var(--radius-mark); }
-.sh1 { background: var(--share1); }
-.sh2 { background: var(--share2); }
-.sh3 { background: var(--share3); }
-.sh4 { background: var(--share4); }
-.sh5 { background: var(--share5); }
+${stepRules(".sh", SHARE_STEPS)}
 ${Array.from({ length: 100 }, (_, i) => `.fg${i + 1} { flex-grow: ${i + 1}; }`).join("\n")}
 ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join("\n")}
 @media (min-width: 700px) {
@@ -398,14 +505,14 @@ ${Array.from({ length: 21 }, (_, i) => `.pw${i * 5} { width: ${i * 5}%; }`).join
 /* A dot sits on the middle of the lowercase letters beside it, a little below the line's middle. */
 .state { translate: 0 1.5px; /* allow: optical nudge of the state mark onto the text line */ }
 .state-none { color: var(--muted); }
-.state.good { fill: var(--good); }
+.state.good { fill: var(--pos); }
 .state.warn { fill: var(--warn); }
-.state.bad { fill: var(--bad); }
+.state.bad { fill: var(--neg); }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 svg:is([role="img"], [role="group"]) { display: block; width: 100%; max-width: 832px; height: auto; overflow: visible; }
-.grid line { stroke: var(--grid); }
-.axis line { stroke: var(--line2); }
+.grid line { stroke: var(--row); }
+.axis line { stroke: var(--ctl); }
 /* R102: the labels are text around the plot at one fixed size, whatever the width of the card; the value labels sit on the grid lines of the plot. */
 .chart { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: var(--sp-8); padding-top: var(--sp-8); }
 .y-axis { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; justify-content: space-between; margin: calc(-1 * var(--sp-8)) 0; text-align: right; }
@@ -421,19 +528,19 @@ ${AT_RULES}
 ${ON_RULES}
 ${READ_RULES}
 /* R105: the reading beside the bucket read, placed by the script; it never takes a hit from the pointer. */
-.reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: var(--sp-4) var(--sp-8); background: var(--card); border: 1px solid var(--line2); border-radius: var(--radius-control); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); pointer-events: none; }
+.reading { position: absolute; top: 0; z-index: 2; width: max-content; margin: 0; padding: var(--sp-4) var(--sp-8); background: var(--card); border: 1px solid var(--ctl); border-radius: var(--radius-control); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); pointer-events: none; }
 .read { fill: var(--card); stroke: var(--text); stroke-width: 2; vector-effect: non-scaling-stroke; pointer-events: none; }
 .read.now { stroke: var(--accent); }
 .read.then { stroke: var(--previous); }
-.read.c2xx { stroke: var(--c2xx); }
-.read.c3xx { stroke: var(--c3xx); }
-.read.c4xx { stroke: var(--c4xx); }
-.read.c5xx { stroke: var(--c5xx); }
+.read.c2xx { stroke: var(--pos); }
+.read.c3xx { stroke: var(--ctl); }
+.read.c4xx { stroke: var(--warn); }
+.read.c5xx { stroke: var(--neg); }
 .bar { fill: var(--accent); rx: 2px; }
 .bar.estimate { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 1 2; }
 .bar.partial { fill: color-mix(in srgb, var(--accent) 50%, transparent); stroke: var(--accent); stroke-dasharray: 3 2; }
 .bar.zero { stroke: var(--muted); }
-.gap { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: var(--line2); stroke-dasharray: 2 3; }
+.gap { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: var(--ctl); stroke-dasharray: 2 3; }
 .unlisted { fill: color-mix(in srgb, var(--previous) 8%, transparent); stroke: var(--muted); }
 .pending { fill: none; stroke: var(--muted); stroke-dasharray: 1 3; }
 /* An hourly bucket inside a run keeps its fill and readout; the run's one box draws the edge. */
@@ -441,20 +548,20 @@ ${READ_RULES}
 .run { fill: none; pointer-events: none; }
 .threshold { stroke: var(--muted); stroke-dasharray: 6 3; }
 .bar.seg { rx: 0; stroke: var(--card); }
-.bar.seg.c2xx { fill: var(--c2xx); }
-.bar.seg.c3xx { fill: var(--c3xx); }
-.bar.seg.c4xx { fill: var(--c4xx); }
-.bar.seg.c5xx { fill: var(--c5xx); }
-.bar.seg.cother { fill: var(--line2); }
-.bar.seg.s0 { fill: var(--share1); }
-.bar.seg.s1 { fill: var(--share2); }
-.bar.seg.s2 { fill: var(--share3); }
-.bar.seg.s3 { fill: var(--share4); }
-.bar.seg.s4 { fill: color-mix(in srgb, var(--share4) 60%, var(--card)); }
-.bar.seg.s5 { fill: color-mix(in srgb, var(--share4) 35%, var(--card)); }
-.bar.seg.s6 { fill: color-mix(in srgb, var(--share5) 60%, var(--card)); }
-.bar.seg.s7 { fill: color-mix(in srgb, var(--share5) 35%, var(--card)); }
-.bar.seg.s8 { fill: var(--share5); }
+.bar.seg.c2xx { fill: var(--pos); }
+.bar.seg.c3xx { fill: var(--ctl); }
+.bar.seg.c4xx { fill: var(--warn); }
+.bar.seg.c5xx { fill: var(--neg); }
+.bar.seg.cother { fill: var(--ctl); }
+.bar.seg.s0 { fill: var(--accent); }
+.bar.seg.s1 { fill: color-mix(in srgb, var(--accent) 70%, var(--card)); }
+.bar.seg.s2 { fill: color-mix(in srgb, var(--accent) 45%, var(--card)); }
+.bar.seg.s3 { fill: color-mix(in srgb, var(--accent) 25%, var(--card)); }
+.bar.seg.s4 { fill: color-mix(in srgb, var(--accent) 15%, var(--card)); }
+.bar.seg.s5 { fill: color-mix(in srgb, var(--accent) 9%, var(--card)); }
+.bar.seg.s6 { fill: color-mix(in srgb, var(--ctl) 60%, var(--card)); }
+.bar.seg.s7 { fill: color-mix(in srgb, var(--ctl) 35%, var(--card)); }
+.bar.seg.s8 { fill: var(--ctl); }
 .bar.seg.partial, .bar.seg.estimate { stroke: var(--text); }
 .bar.seg.partial { stroke-dasharray: 2 2; }
 .bar.seg.estimate { stroke-dasharray: 1 2; }
@@ -487,7 +594,7 @@ p.sentence { max-width: 46rem; margin: var(--sp-16) 0 0; color: var(--text); fon
 .chart-card.measure-card { margin-top: 0; padding: 0; overflow: hidden; }
 .measures { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); margin: 0; padding: 0; border-bottom: 1px solid var(--line); list-style: none; }
 .measures li { display: grid; }
-a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-14) var(--card-pad-x) calc(var(--sp-14) - 3px); /* allow: the 3px bottom border is part of the 14 px */ background: var(--card); border-bottom: 3px solid transparent; text-decoration: none; transition: background-color 120ms ease-out; }
+a.measure { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-2); padding: var(--sp-14) var(--card-pad-x) calc(var(--sp-14) - 3px); /* allow: the 3px bottom border is part of the 14 px */ background: var(--card); border-bottom: 3px solid transparent; text-decoration: none; transition: background-color var(--dur-fade) ease-out; }
 a.measure[aria-current="true"] { border-bottom-color: var(--accent); }
 /* A measure not picked is told by its figure in muted, a colour that keeps 4.5:1, never by opacity; the picked one is in text with the accent bar under it. */
 a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
@@ -522,8 +629,8 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .pv-head { display: flex; align-items: center; justify-content: space-between; gap: var(--sp-12); }
 .measure-card .plot > svg { width: 100%; height: 260px; }
 .measure-card .guides, .measure-card .baseline { fill: none; stroke-width: 1; vector-effect: non-scaling-stroke; }
-.measure-card .guides { stroke: var(--grid); }
-.measure-card .baseline { stroke: var(--line2); }
+.measure-card .guides { stroke: var(--row); }
+.measure-card .baseline { stroke: var(--ctl); }
 .measure-chart path.then, .measure-chart path.now { fill: none; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .measure-chart path.soft { stroke: none; }
 .area-top { stop-color: var(--accent); stop-opacity: 0.2; }
@@ -566,7 +673,7 @@ a.measure:not([aria-current="true"]) .m-value { color: var(--muted); }
 .peak-tag span { padding: var(--sp-2) var(--sp-8); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius-inner); color: var(--text); font-size: var(--text-meta); line-height: var(--leading-meta); white-space: nowrap; }
 /* R272: the buckets before the first stored hour are one band with its edge; its label sits in it, or above the plot where it is narrower than the text with room either side (the longest label is about 8.5rem). */
 .measure-chart rect.band { fill: color-mix(in srgb, var(--previous) 12%, transparent); stroke: none; }
-.measure-chart path.band-edge { fill: none; stroke: var(--line2); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
+.measure-chart path.band-edge { fill: none; stroke: var(--ctl); stroke-width: 1; stroke-dasharray: 2 3; vector-effect: non-scaling-stroke; }
 .measure-card .plot > svg.band-mark { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
 .band-mark foreignObject { overflow: visible; }
 .band-box { container-type: inline-size; position: relative; display: flex; align-items: center; justify-content: center; height: 100%; }
@@ -609,9 +716,9 @@ main:focus { outline: none; }
 /* The label keeps its text baseline, so it lines up with the text beside it; the dot sits 1 px up from the baseline, centred on the figures and capitals. */
 .hl-state { display: inline-block; font-weight: var(--weight-strong); white-space: nowrap; }
 .hl-state > .state { vertical-align: 1px; /* allow: optical nudge of the state mark onto the text baseline */ translate: none; margin-right: var(--sp-6); }
-.hl-s-good { color: var(--good); }
+.hl-s-good { color: var(--pos); }
 .hl-s-warn { color: var(--warn); }
-.hl-s-bad { color: var(--bad); }
+.hl-s-bad { color: var(--neg); }
 .hl-s-none { color: var(--muted); }
 .hl-title h1 { font-size: var(--text-figure); }
 .hl-muted { color: var(--muted); font-size: var(--text-meta); }
@@ -619,8 +726,8 @@ main:focus { outline: none; }
 .hl-bold { font-weight: var(--weight-strong); }
 .hl-checks { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: var(--card-gap); }
 .hl .hl-check { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-4); min-height: 0; }
-.hl .hl-check.hl-warn { border-color: var(--warnline); }
-.hl .hl-check.hl-bad { border-color: color-mix(in srgb, var(--bad) 40%, var(--line)); }
+.hl .hl-check.hl-warn { background: var(--warnbg); border-color: var(--warnline); }
+.hl .hl-check.hl-bad { background: var(--badbg); border-color: color-mix(in srgb, var(--neg) 40%, var(--line)); }
 .hl-check .hl-state { font-size: var(--text-meta); }
 .hl-name { font-weight: var(--weight-strong); }
 .hl-value { font-size: var(--text-figure); font-weight: var(--weight-strong); }
@@ -630,55 +737,55 @@ main:focus { outline: none; }
 .hl-grow .hl-value { flex: none; min-width: 80px; text-align: right; font-size: var(--text-body); }
 svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; width: 120px; max-width: 120px; height: var(--sp-16); }
 @media (min-width: 700px) { svg.hl-days { display: block; margin-right: var(--sp-16); } }
-.hl-bar-good { fill: var(--good); }
+.hl-bar-good { fill: var(--pos); }
 .hl-bar-warn { fill: var(--warn); }
-.hl-bar-bad { fill: var(--bad); }
+.hl-bar-bad { fill: var(--neg); }
 .hl-figure { display: flex; align-items: baseline; gap: var(--sp-8); }
 .hl .hl-served { display: flex; flex-direction: column; gap: var(--sp-4); }
 .hl .hl-chart .chart-readout { height: auto; margin: 0; overflow: visible; color: var(--text); font-size: var(--text-body); line-height: 1.25; text-align: left; white-space: normal; }
 .hl .hl-chart .read, .hl .hl-chart .reading { display: none; }
 .hl .hl-chart .plot > svg { width: 100%; height: 200px; }
-.hl .hl-chart .axis line { stroke: var(--line2); vector-effect: non-scaling-stroke; }
+.hl .hl-chart .axis line { stroke: var(--ctl); vector-effect: non-scaling-stroke; }
 .hl .hl-chart .x-axis { color: var(--muted); font-size: var(--text-axis); }
 .dot.sq { border-radius: var(--radius-mark); }
-.dot.c2xx { background: var(--c2xx); }
-.dot.c4xx { background: var(--c4xx); }
-.dot.c5xx { background: var(--c5xx); }
+.dot.c2xx { background: var(--pos); }
+.dot.c4xx { background: var(--warn); }
+.dot.c5xx { background: var(--neg); }
 /* The other class would share the redirect colour; it takes the muted one here. */
 .hl .hl-chart .bar.seg.cother, .hl .hl-chart .dot.cother { fill: var(--muted); background: var(--muted); }
 .hl .hl-chart .legend { min-height: 0; margin: var(--sp-8) 0 0; }
 /* R283: the worst day above a share chart; each bar takes the colour its own day would be rated (all muted when the check is not measured) and its limits are dashed lines in the limit's colour. */
 .hl .hl-worst { margin-bottom: var(--sp-8); color: var(--text); font-size: var(--text-body); line-height: var(--leading-line); }
-.hl .hl-chart .bar.tone-good { fill: var(--good); }
+.hl .hl-chart .bar.tone-good { fill: var(--pos); }
 .hl .hl-chart .bar.tone-warn { fill: var(--warn); }
-.hl .hl-chart .bar.tone-bad { fill: var(--bad); }
+.hl .hl-chart .bar.tone-bad { fill: var(--neg); }
 .hl .hl-chart .bar.tone-none { fill: var(--muted); }
 .hl .hl-chart .limit { stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
 .hl .hl-chart .limit-warn { stroke: var(--warn); }
-.hl .hl-chart .limit-bad { stroke: var(--bad); }
+.hl .hl-chart .limit-bad { stroke: var(--neg); }
 .dot.k-lim-warn, .dot.k-lim-bad { width: 16px; height: 0; background: none; border-radius: 0; }
 .dot.k-lim-warn { border-top: 2px dashed var(--warn); }
-.dot.k-lim-bad { border-top: 2px dashed var(--bad); }
+.dot.k-lim-bad { border-top: 2px dashed var(--neg); }
 .hl-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: stretch; gap: var(--card-gap); }
 /* R281: the line, the Good band and the Bad limit share one plot; their names sit in a gutter beside it, never over the line. */
 .hl-plot { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--sp-40) * 3); align-items: start; align-self: stretch; gap: var(--sp-8); margin-top: var(--sp-8); }
 .hl-spark { display: block; width: 100%; height: 70px; overflow: hidden; }
 .hl-gutter { display: block; width: 100%; height: 70px; overflow: visible; }
 .hl-lim { fill: var(--muted); font-size: var(--text-axis); }
-.hl-band { fill: color-mix(in srgb, var(--good) 14%, transparent); }
-.hl-good { fill: none; stroke: var(--good); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.hl-limit { fill: none; stroke: var(--bad); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
+.hl-band { fill: color-mix(in srgb, var(--pos) 14%, transparent); }
+.hl-good { fill: none; stroke: var(--pos); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hl-limit { fill: none; stroke: var(--neg); stroke-width: 1; stroke-dasharray: 3 4; vector-effect: non-scaling-stroke; }
 .hl-line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 /* R281: each zone's copy of the line takes that zone's colour. */
-.hl-line.z-good { stroke: var(--good); }
+.hl-line.z-good { stroke: var(--pos); }
 .hl-line.z-warn { stroke: var(--warn); }
-.hl-line.z-bad { stroke: var(--bad); }
+.hl-line.z-bad { stroke: var(--neg); }
 .hl-rows { display: grid; grid-template-columns: minmax(0, 1fr) minmax(64px, auto); column-gap: var(--sp-12); }
 .hl-rows:has(> .hl-wrow) { grid-template-columns: minmax(0, 1fr) repeat(4, minmax(88px, auto)); }
 /* R284: the folded sections are one card of details rows; a row is a summary of at least 44 px and its section opens under it. */
 .hl-folds { padding-block: 0; overflow: clip; }
 .hl-fold + .hl-fold { border-top: 1px solid var(--row); }
-.hl-fold-head, .hl-raw-head { display: flex; align-items: center; gap: var(--sp-8); min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); cursor: pointer; list-style: none; transition: background-color 120ms ease-out; }
+.hl-fold-head, .hl-raw-head { display: flex; align-items: center; gap: var(--sp-8); min-height: 44px; margin-inline: calc(-1 * var(--card-pad-x)); padding-inline: var(--card-pad-x); cursor: pointer; list-style: none; transition: background-color var(--dur-fade) ease-out; }
 .hl-fold-head::-webkit-details-marker, .hl-raw-head::-webkit-details-marker { display: none; }
 @media (hover: hover) { .hl-fold-head:hover, .hl-raw-head:hover { background: var(--hover); } }
 .hl-fold-head:focus-visible, .hl-raw-head:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -699,6 +806,8 @@ svg.hl-days { display: none; overflow: hidden; flex: none; align-self: center; w
 .hl-mono { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: var(--text-meta); }
 .hl-wrow > span:not(:first-child) { text-align: right; white-space: nowrap; }
 .hl-cap > span { white-space: nowrap; }
+/* The Path head is cut like the paths under it, so wide figures never push it out of its column. */
+.hl-cap > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 /* A column head is one line that sizes its column: in words from 700 px, in one short word below, where the words stay for screen readers. */
 .hl-cap .hl-short { display: none; }
 @media (max-width: 699px) {
@@ -852,20 +961,20 @@ h2.page-name { overflow-wrap: anywhere; }
 /* The one-page readout is the Traffic chart's: the same parts, swatches and weights (R160, R279). */
 .path-readout { min-height: 22px; }
 .path-plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--sp-4) var(--sp-8); padding-top: var(--sp-8); }
-.day-plot { position: relative; border-bottom: 1px solid var(--line2); grid-column: 2; grid-row: 1; }
+.day-plot { position: relative; border-bottom: 1px solid var(--ctl); grid-column: 2; grid-row: 1; }
 /* R318: the one-page chart's peak ring and tag lie over the bars in percent of the plot and take no pointer. */
 .day-plot > svg.peak-mark { position: absolute; inset: 0 0 auto 0; width: 100%; height: 240px; overflow: visible; pointer-events: none; }
 .path-plot .path-axis { grid-column: 2; grid-row: 2; }
-.day-bars .pv-grid { stroke: var(--grid); stroke-width: 1px; }
+.day-bars .pv-grid { stroke: var(--row); stroke-width: 1px; }
 svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max-width: none; height: 240px; overflow: hidden; }
 .day-bars .pv-bar { fill: var(--bar); stroke: var(--card); stroke-width: 4px; }
 .day-bars .slot.on .pv-bar { fill: var(--barread); }
 .day-bars .pv-line { pointer-events: none; }
-.day-bars .pv-line .area { fill: var(--soft); stroke: none; }
+.day-bars .pv-line .area { fill: var(--share); stroke: none; }
 .day-bars .pv-line .ln { fill: none; stroke: var(--accent); stroke-width: 2px; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .day-bars .pv-line .ln.partial { stroke-dasharray: 2 4; }
-.day-bars .pv-box { fill: var(--line2); stroke: var(--card); stroke-width: 4px; }
-.day-bars .pv-box-in { fill: color-mix(in srgb, var(--line2) 25%, var(--card)); stroke: var(--card); stroke-width: 6px; }
+.day-bars .pv-box { fill: var(--ctl); stroke: var(--card); stroke-width: 4px; }
+.day-bars .pv-box-in { fill: color-mix(in srgb, var(--ctl) 25%, var(--card)); stroke: var(--card); stroke-width: 6px; }
 .day-bars .hit { fill: none; pointer-events: all; }
 /* R279: the preceding range is a dashed line over the bars; a day not collected yet is a dotted box. */
 .day-bars .pv-before { pointer-events: none; }
@@ -877,7 +986,7 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
 .key { display: inline-flex; align-items: center; gap: var(--sp-6); }
 .swatch { flex: none; width: 10px; height: 10px; border-radius: var(--radius-mark); }
 .swatch.pv-bar { background: var(--bar); }
-.swatch.pv-box { background: color-mix(in srgb, var(--line2) 25%, var(--card)); border: 1px solid var(--line2); border-radius: var(--radius-mark); }
+.swatch.pv-box { background: color-mix(in srgb, var(--ctl) 25%, var(--card)); border: 1px solid var(--ctl); border-radius: var(--radius-mark); }
 .path-note { margin: var(--sp-16) 0 0; }
 @media (max-width: 699px) {
   .page-tools { flex-direction: column; align-items: stretch; width: 100%; }
@@ -941,20 +1050,20 @@ svg.day-bars:is([role="img"], [role="group"]) { display: block; width: 100%; max
   @keyframes grow-y { from { transform: scaleY(0); } }
   @keyframes grow-x { from { transform: scaleX(0); } }
   @keyframes draw { from { clip-path: inset(calc(-1 * var(--sp-4)) 100% calc(-1 * var(--sp-4)) calc(-1 * var(--sp-4))); } to { clip-path: inset(calc(-1 * var(--sp-4))); } }
-  .card { animation: rise 200ms ease-out backwards; }
+  .card { animation: rise var(--dur-rise) ease-out backwards; }
   /* A view put in place without a reload does not rise again; only the figures that changed draw in. */
   html.swapped :is(.card, .share-bar > div, .share-name i) { animation: none; }
-  .card:nth-child(2) { animation-delay: 30ms; }
-  .card:nth-child(3) { animation-delay: 60ms; }
-  .card:nth-child(n+4) { animation-delay: 90ms; }
-  .measure-chart path.now { animation: draw 400ms ease-out backwards; }
-  .measure-chart path.soft { animation: fade 400ms ease-out backwards; }
-  .bar, rect.pv-bar { transform-box: fill-box; transform-origin: bottom; animation: grow-y 240ms ease-out backwards; }
-  .share-bar > div, .share-name i { transform-origin: left; animation: grow-x 240ms ease-out backwards; }
-  details[open] > :not(summary) { animation: rise 160ms ease-out; }
-  .reading { animation: fade 120ms ease-out; }
-  .presets a, .segmented a, .grains a { transition: background-color 120ms ease-out; }
-  nav[aria-label="Tabs"] a { transition: background-color 120ms ease-out; }
+  .card:nth-child(2) { animation-delay: var(--dur-step); }
+  .card:nth-child(3) { animation-delay: calc(2 * var(--dur-step)); }
+  .card:nth-child(n+4) { animation-delay: calc(3 * var(--dur-step)); }
+  .measure-chart path.now { animation: draw var(--dur-draw) ease-out backwards; }
+  .measure-chart path.soft { animation: fade var(--dur-draw) ease-out backwards; }
+  .bar, rect.pv-bar { transform-box: fill-box; transform-origin: bottom; animation: grow-y var(--dur-grow) ease-out backwards; }
+  .share-bar > div, .share-name i { transform-origin: left; animation: grow-x var(--dur-grow) ease-out backwards; }
+  details[open] > :not(summary) { animation: rise var(--dur-pop) ease-out; }
+  .reading { animation: fade var(--dur-fade) ease-out; }
+  .presets a, .segmented a, .grains a { transition: background-color var(--dur-fade) ease-out; }
+  nav[aria-label="Tabs"] a { transition: background-color var(--dur-fade) ease-out; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; }
@@ -1398,9 +1507,13 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     const url = new URL(link.href);
     if (!ours(url)) return;
     if (url.pathname === location.pathname && url.search === location.search && url.hash !== "") {
-      /* A link within the page (the skip link) scrolls as before, and the focus goes with it, which Chrome leaves on the body. */
+      /* A link within the page (the skip link) moves the focus to its target. The browser's own jump would run after the focus and leave it on the body, so the address is set here instead. */
       const target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
-      if (target && target.tabIndex === -1) target.focus();
+      if (target && target.tabIndex === -1) {
+        event.preventDefault();
+        if (location.hash !== url.hash) history.pushState(null, "", url.href);
+        target.focus();
+      }
       return;
     }
     event.preventDefault();

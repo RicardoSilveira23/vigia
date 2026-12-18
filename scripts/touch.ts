@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startPreview } from "../src/preview";
 import { DROPPED_PATH } from "../src/preview-seed";
-import { DARK, LIGHT, TOKEN_NAMES } from "../src/reporting/tokens";
+import { BAND, BAND_DARK, DARK, LIGHT, TOKEN_NAMES, type TokenName } from "../src/reporting/tokens";
 import { launch, type Page, pause } from "./browser";
 import {
   type AnimationRecord,
@@ -628,7 +628,11 @@ const scenarios: Scenario[] = [
         `document.activeElement === document.querySelector("main")`,
         "the focus on main",
       );
-      return null;
+      // The focus must stay there: a late jump to the address could still hand it to the body.
+      const kept = await page.evaluate<string>(
+        `new Promise((done) => setTimeout(() => done(document.activeElement.tagName), 400))`,
+      );
+      return kept === "MAIN" ? null : `the focus left main for ${kept.toLowerCase()}`;
     },
   },
   {
@@ -1058,14 +1062,20 @@ const scenarios: Scenario[] = [
     run: likeness,
   },
   {
-    id: "R143",
-    what: "every token resolves to its light value, and to its dark value under prefers-color-scheme: dark or a picked dark theme (R177)",
+    id: "R377",
+    what: "every token resolves to its light value, and to its dark value under prefers-color-scheme: dark or a picked dark theme (R177), and to the band's own value inside the band",
     async run(page, base) {
       await page.navigate(base);
-      const read = () =>
+      // The band's values, read from an element of the band put in the page for the reading.
+      const read = (inBand = false) =>
         page.evaluate<Record<string, string>>(`(() => {
-          const style = getComputedStyle(document.documentElement);
-          return Object.fromEntries(${JSON.stringify(TOKEN_NAMES)}.map((name) => [name, style.getPropertyValue("--" + name).trim()]));
+          const probe = document.createElement("div");
+          probe.className = "band";
+          if (${inBand}) document.body.append(probe);
+          const style = getComputedStyle(${inBand} ? probe : document.documentElement);
+          const out = Object.fromEntries(${JSON.stringify(TOKEN_NAMES.filter((n) => n !== "bg"))}.map((name) => [name, style.getPropertyValue("--" + name).trim()]));
+          probe.remove();
+          return out;
         })()`);
       const faults: string[] = [];
       const compare = (
@@ -1074,9 +1084,19 @@ const scenarios: Scenario[] = [
         want: Record<string, string>,
       ) => {
         for (const name of TOKEN_NAMES) {
+          if (name === "bg") continue;
           if (seen[name] !== want[name])
             faults.push(`${what}: --${name} is ${seen[name]}, not ${want[name]}`);
         }
+      };
+      const band = (theme: Record<TokenName, string>, dark: boolean) => ({
+        ...theme,
+        ...BAND,
+        ...(dark ? BAND_DARK : {}),
+      });
+      const both = async (what: string, theme: Record<TokenName, string>, dark: boolean) => {
+        compare(what, await read(), theme);
+        compare(`${what}, in the band`, await read(true), band(theme, dark));
       };
       try {
         const buttons = () =>
@@ -1086,20 +1106,20 @@ const scenarios: Scenario[] = [
             scheme: getComputedStyle(document.documentElement).colorScheme,
           }))()`);
         await useMedia(page, "light");
-        compare("light", await read(), LIGHT);
+        await both("light", LIGHT, false);
         faults.push(...themeButtonFailures("light", await buttons(), "light", false));
         await useMedia(page, "dark");
-        compare("dark", await read(), DARK);
+        await both("dark", DARK, true);
         faults.push(...themeButtonFailures("dark", await buttons(), "dark", false));
         // A theme the reader picked wins over the browser's: the root's class is set by the server.
         await page.evaluate(`document.documentElement.className = "light"`);
-        compare("light picked in a dark browser", await read(), LIGHT);
+        await both("light picked in a dark browser", LIGHT, false);
         faults.push(
           ...themeButtonFailures("light picked in a dark browser", await buttons(), "light", true),
         );
         await useMedia(page, "light");
         await page.evaluate(`document.documentElement.className = "dark"`);
-        compare("dark picked in a light browser", await read(), DARK);
+        await both("dark picked in a light browser", DARK, true);
         faults.push(
           ...themeButtonFailures("dark picked in a light browser", await buttons(), "dark", true),
         );
@@ -1119,8 +1139,8 @@ const scenarios: Scenario[] = [
     ),
   },
   {
-    id: "R144",
-    what: "every text is one of the six sizes and the two weights",
+    id: "R377",
+    what: "every text is one of the twelve sizes and the two weights",
     run: over(
       1000,
       (f) => f.texts.length,
@@ -1128,8 +1148,8 @@ const scenarios: Scenario[] = [
     ),
   },
   {
-    id: "R145",
-    what: "every corner is the card's, the control's, the inner or the mark's radius, and only the selected segment has a shadow",
+    id: "R377",
+    what: "every corner is the card's 8, the control's 6, the inner 5 or the mark's 2 px, and only the selected segment has a shadow",
     run: over(
       50,
       (f) => f.styles.length,

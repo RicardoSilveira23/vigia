@@ -2,6 +2,7 @@
 // own. The origin is a function from a request to a response, so tests run on a small fake one.
 
 import { CHART_COOKIE } from "../reporting/chart-type";
+import { SECURITY_HEADERS } from "../reporting/security-headers";
 import { THEME_COOKIE } from "../reporting/theme";
 import { NOT_FOUND_KEY, requestKey } from "./key";
 import { CARD_PATH, withLinkPreview } from "./link-preview";
@@ -143,7 +144,7 @@ export function formTargets(page: string, from: URL): URL[] {
   return out;
 }
 
-function extension(contentType: string): string {
+export function extension(contentType: string): string {
   const type = contentType.split(";")[0]?.trim().toLowerCase();
   switch (type) {
     case "text/html":
@@ -156,6 +157,10 @@ function extension(contentType: string): string {
       return "js";
     case "image/svg+xml":
       return "svg";
+    case "image/png":
+      return "png";
+    case "font/woff2":
+      return "woff2";
     case "text/plain":
       return "txt";
     default:
@@ -169,6 +174,10 @@ function recorded(response: Response): RecordedHeaders {
     const value = response.headers.get(name);
     if (value !== null) out[name] = value;
   }
+  // R376: a font or an icon is kept by the browser, at an address that changes with its bytes; the
+  // demo replays that header. Every other answer keeps the constant `no-store` (R53).
+  const cache = response.headers.get("Cache-Control");
+  if (cache !== null && cache !== SECURITY_HEADERS["Cache-Control"]) out["Cache-Control"] = cache;
   return out;
 }
 

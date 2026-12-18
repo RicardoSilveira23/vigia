@@ -12,7 +12,9 @@
 //    `false`/`true` forms): every value of 32 characters or more fails the next check anyway
 //    (not a date, not a name), so the length guard changes no result.
 // 229 `.slice(0, 33)` removed or `33` made `31`: same reason; the value fails the checks either way.
+
 import { describe, expect, test } from "bun:test";
+import { assetPath } from "./assets";
 import { isAllowedHost, isCalendarDate, matchRoute, normalizeHost, parseQuery } from "./rules";
 
 const q = (query: string, now?: Date) => parseQuery(new URLSearchParams(query), now);
@@ -46,7 +48,33 @@ describe("route rules, mutants", () => {
     expect(matchRoute("/theme")).toEqual({ kind: "theme" });
     expect(matchRoute("/assets/vigia.css")).toEqual({ kind: "asset", name: "css" });
     expect(matchRoute("/assets/vigia.js")).toEqual({ kind: "asset", name: "script" });
-    expect(matchRoute("/assets/mark.svg")).toEqual({ kind: "asset", name: "mark" });
+    // R376, R370: a font or an icon answers at its hashed address only.
+    for (const name of ["inter-400.woff2", "inter-600.woff2", "icon.svg", "icon-512.png"]) {
+      const path = assetPath(name);
+      expect(path).toMatch(/^\/assets\/[a-z0-9-]+\.[0-9a-f]{8}\.(woff2|svg|png)$/);
+      expect(matchRoute(path)).toEqual({ kind: "file", path });
+      expect(matchRoute(`/assets/${name}`)).toEqual({ kind: "notFound" });
+    }
+    expect(matchRoute("/assets/mark.svg")).toEqual({ kind: "notFound" });
+    expect(matchRoute("/assets/static/inter-400.woff2")).toEqual({ kind: "notFound" });
+    expect(matchRoute("/assets/../tokens.ts")).toEqual({ kind: "notFound" });
+    expect(matchRoute("/assets/toString")).toEqual({ kind: "notFound" });
+    for (const odd of [
+      "/assets/inter-400.0123ABCD.woff2",
+      "/assets/inter-400.0123456.woff2",
+      "/assets/inter-400.012345678.woff2",
+      "/assets/icon.01234567.gif",
+      "/assets/icon.01234567.svgz",
+      "/assets/Icon.01234567.svg",
+      "/x/assets/icon.01234567.svg",
+    ]) {
+      expect(matchRoute(odd)).toEqual({ kind: "notFound" });
+    }
+    // A well-shaped address of no file is a file route; the handler answers it 404.
+    expect(matchRoute("/assets/inter-400.00000000.woff2")).toEqual({
+      kind: "file",
+      path: "/assets/inter-400.00000000.woff2",
+    });
   });
 
   test("R54: only a path under /site/ names a site", () => {

@@ -1,4 +1,12 @@
-import { CSS_PATH, MARK_LINE, MARK_PATH, MARK_RING, SCRIPT_PATH } from "./assets";
+import {
+  CSS_PATH,
+  FONT_PATHS,
+  ICON_PATH,
+  MARK_LINE,
+  MARK_RING,
+  SCRIPT_PATH,
+  TOUCH_ICON_PATH,
+} from "./assets";
 import { html, type SafeHtml } from "./escape";
 
 /** The mark and the name as one link to the overview (`href` keeps the range); every header starts with it. */
@@ -36,6 +44,13 @@ export function themeButton(back: string, divider = true): SafeHtml {
 `;
 }
 
+/** R376: both weights of Inter asked for with the style sheet, from this origin, so the swap comes early. */
+const FONT_LINKS = html`${FONT_PATHS.map(
+  (path) =>
+    html`<link rel="preload" href="${path}" as="font" type="font/woff2" crossorigin>
+`,
+)}`;
+
 /** The title of the status page, which does not link to itself from its footer. */
 const STATUS_TITLE = "Collection status";
 
@@ -70,7 +85,8 @@ export function renderPage(
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title} - Vigia</title>
 <link rel="stylesheet" href="${CSS_PATH}">
-<link rel="icon" href="${MARK_PATH}" type="image/svg+xml">
+${FONT_LINKS}<link rel="icon" href="${ICON_PATH}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="${TOUCH_ICON_PATH}">
 ${
   options.script === true
     ? html`<script src="${SCRIPT_PATH}" defer></script>
