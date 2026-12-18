@@ -1,3 +1,5 @@
+import { meanOf } from "./usual";
+
 /**
  * R295, R296, R297: the preceding range as one path, shared by the one-page bars and the Traffic
  * chart. A vertex sits at the centre of each bucket at its value and the segments are straight, so
@@ -32,4 +34,13 @@ export function comparisonPath(
     d += " ";
   }
   return { line: d.trim(), dots: dots.trim() };
+}
+
+/**
+ * R341: the level of the dashed line: the mean per bucket of the period before, given as the whole
+ * buckets of it (a bucket with no figure is left out); at All, the mean of the buckets shown. Null
+ * without earlier figures, and then there is no line.
+ */
+export function comparisonLevel(values: readonly (number | null)[]): number | null {
+  return meanOf(values.filter((v): v is number => v !== null));
 }

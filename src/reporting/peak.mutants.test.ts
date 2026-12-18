@@ -30,6 +30,7 @@ describe("the peak", () => {
       index: 0,
       value: 30,
       median: 10,
+      usual: 10,
       multiple: 3,
     });
   });
@@ -39,6 +40,7 @@ describe("the peak", () => {
       index: 4,
       value: 40,
       median: 10,
+      usual: 10,
       multiple: 4,
     });
   });

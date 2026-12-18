@@ -98,10 +98,10 @@ describe("the sentence", () => {
     expect(hostile?.toString()).toContain("&lt;b&gt;x&lt;/b&gt;</a>");
   });
 
-  test("R264: with no earlier data it says so plainly", () => {
-    for (const change of ["no earlier data", "no preceding range", "n/a"]) {
+  test("R264: with no earlier figures it says so plainly", () => {
+    for (const change of ["no earlier figures", "no preceding range", "n/a"]) {
       expect(words(renderSentence({ ...BASE, change }))).toBe(
-        "20,848 visits, with no earlier data to compare.",
+        "20,848 visits, with no earlier figures to compare.",
       );
     }
     expect(words(renderSentence({ ...BASE, change: "incomplete data" }))).toBe(
@@ -113,7 +113,7 @@ describe("the sentence", () => {
     expect(words(renderSentence({ ...BASE, visits: 1, change: 0 }))).toBe(
       "1 visit, the same as the 30 days before.",
     );
-    expect(words(renderSentence({ ...BASE, visits: null, change: "no earlier data" }))).toBe(
+    expect(words(renderSentence({ ...BASE, visits: null, change: "no earlier figures" }))).toBe(
       "No visits are stored for this range.",
     );
   });

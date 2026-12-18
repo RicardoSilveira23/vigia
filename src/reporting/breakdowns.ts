@@ -4,7 +4,7 @@ import { isPlanRefusal } from "../collection/limits";
 import { dayIso } from "../collection/store";
 import { DAY_MS } from "../collection/window";
 import { splitCode } from "../errors/reason";
-import { dueEnd } from "./due";
+import { wholeDayEnd } from "./due";
 import type { ResolvedRange } from "./range";
 import type { BreakdownSpec, ReportingStore } from "./read-store";
 import { NOT_LISTED } from "./series";
@@ -99,15 +99,18 @@ export function displayValue(view: string, value: string, site: string): string 
 
 /**
  * The whole UTC days the lists add up (`YYYY-MM-DD`, `to` not included): from the first day of the
- * range up to the last day that is due, and how many that is. Today is never one of them.
+ * range up to yesterday, and how many that is (R333, R338). Today is never one of them; a day not stored
+ * yet is counted here and left out of a list as incomplete.
  */
 export function dayWindow(
   range: ResolvedRange,
   now: Date,
 ): { from: string; to: string; due: number } {
-  const from = dayIso(range.start);
+  // A range that starts inside a day (the last 24 hours) has no whole day before the next one.
+  const first = new Date(Math.ceil(range.start.getTime() / DAY_MS) * DAY_MS);
+  const from = dayIso(first);
   const afterRange = Date.parse(`${dayIso(new Date(range.end.getTime() - 1))}T00:00:00Z`) + DAY_MS;
-  const stop = Math.min(afterRange, dueEnd(now, "day").getTime());
+  const stop = Math.min(afterRange, wholeDayEnd(now).getTime());
   const due = Math.max(0, (stop - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
   return { from, to: dayIso(new Date(Math.max(stop, Date.parse(`${from}T00:00:00Z`)))), due };
 }

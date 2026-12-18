@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import { findPeak, type PeakWords, pickPage, pickReferrer, renderPeakLine, usualOf } from "./peak";
+import { readPeakDetail } from "./peak-read";
+import { resolveRange } from "./range";
+import { parseQuery } from "./rules";
 import type { Point } from "./series";
 import { type Fixture, fixture, request } from "./test-support";
 
@@ -22,6 +25,7 @@ describe("the peak", () => {
       index: 3,
       value: 30,
       median: 10,
+      usual: 10,
       multiple: 3,
     });
     // 5.6 times reads 6.
@@ -42,7 +46,13 @@ describe("the peak", () => {
       point(7, 5),
     ];
     // Open bucket is index 6: left out. Median of 10, 12, 10, 40 is 11.
-    expect(findPeak(points, 6)).toEqual({ index: 4, value: 40, median: 11, multiple: 4 });
+    expect(findPeak(points, 6)).toEqual({
+      index: 4,
+      value: 40,
+      median: 11,
+      usual: 11,
+      multiple: 4,
+    });
     // With bucket 7 counted the median of 10, 12, 10, 40, 5 is 10.
     expect(findPeak(points, 99)?.median).toBe(10);
     // An even count: the mean of the two middle figures.
@@ -109,25 +119,54 @@ describe("the page and the referrer", () => {
     expect(pickReferrer([])).toBeNull();
   });
 
-  test("R271: a page's usual figure is its median over the complete days, a day it is not listed counting as 0", () => {
-    const days = ["d1", "d2", "d3", "d4", "d5"];
-    expect(
-      usualOf(
-        days,
-        new Map([
-          ["d1", 10],
-          ["d2", 20],
-          ["d3", 30],
-        ]),
-      ),
-    ).toBe(10);
-    expect(usualOf(days, undefined)).toBe(0);
-    expect(usualOf([], new Map())).toBe(0);
+  test("R340: a page's usual is its mean on the same weekday of the other days, an unlisted day counting as 0", () => {
+    // 2024-01-01 is a Monday: the 1st, 8th and 15th are Mondays.
+    const days = ["2024-01-01", "2024-01-02", "2024-01-08", "2024-01-09", "2024-01-15"];
+    const counts = new Map([
+      ["2024-01-01", 10],
+      ["2024-01-08", 30],
+      ["2024-01-02", 500],
+    ]);
+    // The 15th: the other Mondays hold 10 and 30.
+    expect(usualOf(days, counts, "2024-01-15")).toBe(20);
+    // The 9th is a Tuesday with one other Tuesday: too few, so the mean of every other day.
+    expect(usualOf(days, counts, "2024-01-09")).toBe((10 + 500 + 30 + 0) / 4);
+    expect(usualOf(days, undefined, "2024-01-15")).toBe(0);
+    expect(usualOf([], new Map(), "2024-01-15")).toBe(0);
+  });
+});
+
+describe("the multiple and the page of a peak", () => {
+  test("R342: the multiple is the bar over its usual, over the median bucket when it has none", () => {
+    const points = series([10, 10, 10, 60, 10]);
+    expect(findPeak(points, 99, [null, null, null, 20, null])).toMatchObject({
+      index: 3,
+      median: 10,
+      usual: 20,
+      multiple: 3,
+    });
+    // No usual, or one of 0: the median bucket stands in.
+    expect(findPeak(points, 99, [null, null, null, null, null])?.multiple).toBe(6);
+    expect(findPeak(points, 99, [null, null, null, 0, null])?.multiple).toBe(6);
+    // The peak is still picked as R271 does: 3 times the median bucket.
+    expect(findPeak(series([10, 10, 10, 29, 10]), 99, [null, null, null, 5, null])).toBeNull();
+  });
+
+  test("R342: a page is named when its own rise is at least half of the bar's rise", () => {
+    const pages = [
+      { path: "/small", now: 130, usual: 100 },
+      { path: "/half", now: 150, usual: 100 },
+    ];
+    // The bar rose by 100: 50 is half, 30 is under.
+    expect(pickPage(pages, 100)?.path).toBe("/half");
+    expect(pickPage([pages[0] as (typeof pages)[number]], 100)).toBeNull();
+    expect(pickPage([{ path: "/x", now: 151, usual: 100 }], 102)?.path).toBe("/x");
+    expect(pickPage(pages)?.path).toBe("/half");
   });
 });
 
 describe("the line under the chart", () => {
-  const peak = { index: 1, value: 3584, median: 635, multiple: 6 };
+  const peak = { index: 1, value: 3584, median: 635, usual: 635, multiple: 6 };
   const words: PeakWords = {
     point: point(2, 3584, { key: "2024-01-02", label: "Tue 2 Jan" }),
     peak,
@@ -190,7 +229,7 @@ beforeEach(() => {
 afterEach(() => fx.close());
 
 /** Ten visits an hour, sixty on the spike day; and the pages and referrers of each day. */
-function seedSpike() {
+function seedSpike(launch = 1700) {
   const rows = [];
   for (let t = Date.parse("2023-12-01T00:00:00Z"); t < NOW.getTime(); t += HOUR_MS) {
     const hour = `${new Date(t).toISOString().slice(0, 13)}:00:00Z`;
@@ -236,7 +275,7 @@ function seedSpike() {
   const spike = (day: string) => day === SPIKE;
   write("browser_path", (day) => [
     ["/", spike(day) ? 700 : 400],
-    ["/launch", spike(day) ? 500 : 20],
+    ["/launch", spike(day) ? launch : 20],
     ["/about", 60],
   ]);
   write("browser_referrer", (day) => [
@@ -258,7 +297,7 @@ describe("the Traffic page", () => {
     expect(body).toContain('<div class="peak-tag"><span>6× a usual day</span></div>');
     const line = /<p class="peak-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
     expect(text(line)).toBe(
-      "Fri 5 Jan 2024: 1,440 visits against a usual 240. Most of the rise went to /launch (500 page views, usually 20), and came from search.example.",
+      "Fri 5 Jan 2024: 1,440 visits against a usual 240. Most of the rise went to /launch (1,700 page views, usually 20), and came from search.example.",
     );
   });
 
@@ -271,12 +310,28 @@ describe("the Traffic page", () => {
     const peak = blocks.find((b) => b.startsWith("Peak day\r\n")) ?? "";
     const [, header, row] = peak.split("\r\n");
     expect(header).toBe("bucket,visits,usual,multiple,page,page_views,page_usual,referrer");
-    expect(row).toBe("2024-01-05,1440,240,6,/launch,500,20,search.example");
+    expect(row).toBe("2024-01-05,1440,240,6,/launch,1700,20,search.example");
     const day = blocks.find((b) => b.startsWith("Visits per day\r\n")) ?? "";
     expect(day).toContain("\r\n2024-01-05,1440,");
   });
 
-  test("R271: per hour the referrer is omitted", async () => {
+  test("R342: a page is named by its rise against the day's rise in page views, not the chart's measure", () => {
+    // The spike day: 2,880 page views against a usual 480, so a rise of 2,400 and a half of 1,200.
+    // The chart shows visits, which rose by 1,200 (half: 600): a page that rose by 980 passes
+    // against visits and not against page views.
+    const detail = (launch: number) => {
+      seedSpike(launch);
+      const query = parseQuery(new URLSearchParams("range=30d"), NOW);
+      if (!query.ok) throw new Error("bad query");
+      return readPeakDetail(fx.reading, SITE, resolveRange(query, NOW, null), NOW, SPIKE);
+    };
+    expect(detail(1000).page).toBeNull();
+    fx.close();
+    fx = fixture();
+    expect(detail(1700).page?.path).toBe("/launch");
+  });
+
+  test("R342: per hour the referrer and the page are omitted", async () => {
     seedSpike();
     const body = await fx
       .handler()(request(`/site/${SITE}?range=7d&end=2024-01-06&grain=hour`))
@@ -284,7 +339,7 @@ describe("the Traffic page", () => {
     const line = /<p class="peak-line">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "";
     expect(line).not.toBe("");
     expect(text(line)).not.toContain("came from");
-    expect(text(line)).toContain("/launch (500 page views that day, usually 20 a day)");
+    expect(text(line)).not.toContain("/launch");
   });
 
   test("R271: a flat range has no tag and no line", async () => {

@@ -43,7 +43,7 @@ export function changeWords(change: ChangeValue, earlier: string): string {
     return `${formatNumber(percent)}% ${change > 0 ? "more" : "fewer"} than ${earlier}`;
   }
   if (change === "incomplete data") return "with the earlier data incomplete";
-  return "with no earlier data to compare";
+  return "with no earlier figures to compare";
 }
 
 /** R264: the opening sentence of the overview; null when there is no site. */

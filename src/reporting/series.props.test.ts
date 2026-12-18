@@ -61,7 +61,7 @@ describe("series properties", () => {
       (r) => ({ now: r.int(0, 99), before: r.int(1, 99) }),
       ({ now, before }) => {
         expect(changeValue(now, before, true)).toBe("incomplete data");
-        expect(changeValue(now, null, true)).toBe("no earlier data");
+        expect(changeValue(now, null, true)).toBe("no earlier figures");
       },
     );
   });

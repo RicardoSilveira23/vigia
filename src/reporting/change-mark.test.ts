@@ -23,7 +23,7 @@ describe("the change part", () => {
     expect(cls(renderChange(changeValue(102, 100)))).toBe("chg-pos");
     expect(read(renderChange(changeValue(98, 100)))).toBe("↘ -2%");
     // Words stand in place of a percentage, muted.
-    for (const words of ["no earlier data", "not listed"]) {
+    for (const words of ["no earlier figures", "not listed"]) {
       const word = renderChange(words);
       expect(read(word)).toBe(words);
       expect(cls(word)).toBe("chg-word");

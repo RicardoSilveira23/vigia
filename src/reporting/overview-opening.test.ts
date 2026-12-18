@@ -66,7 +66,7 @@ describe("the opening of the overview", () => {
   test("R264: a range with no preceding range says so and R265 shows no earlier figure", async () => {
     const body = await overview("/?range=all");
     expect(words(/<p class="sentence">[\s\S]*?<\/p>/.exec(body)?.[0] ?? "")).toContain(
-      "visits, with no earlier data to compare.",
+      "visits, with no earlier figures to compare.",
     );
     expect(body).not.toContain('class="t-prev">vs');
   });

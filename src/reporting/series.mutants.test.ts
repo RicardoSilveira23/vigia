@@ -228,13 +228,13 @@ describe("series change", () => {
     previous: sums(20),
   });
 
-  test("R29: paired change says no earlier data first, then no data, then incomplete data", () => {
+  test("R339: paired change says no earlier figures first, then no data, then incomplete data", () => {
     expect(pairedChange(paired(4, 4), "visits", true, false)).toEqual({
-      text: "no earlier data",
-      value: "no earlier data",
+      text: "no earlier figures",
+      value: "no earlier figures",
       partial: false,
     });
-    expect(pairedChange(paired(4, 4), "visits", false, false).text).toBe("no earlier data");
+    expect(pairedChange(paired(4, 4), "visits", false, false).text).toBe("no earlier figures");
     expect(pairedChange(paired(4, 4), "visits", false, true)).toEqual({
       text: "no data",
       value: "no data",
@@ -276,10 +276,10 @@ describe("series change", () => {
     expect(markChange("++5%", true, true)).toBe("++5%");
   });
 
-  test("R29: the change value is the unrounded percentage or the words, in order", () => {
+  test("R339: the change value is the unrounded percentage or the words, in order", () => {
     expect(changeValue(150, 100)).toBe(50);
-    expect(changeValue(5, null)).toBe("no earlier data");
-    expect(changeValue(null, null, true)).toBe("no earlier data");
+    expect(changeValue(5, null)).toBe("no earlier figures");
+    expect(changeValue(null, null, true)).toBe("no earlier figures");
     expect(changeValue(5, 10, true)).toBe("incomplete data");
     expect(changeValue(null, 0)).toBe("n/a");
     expect(changeValue(null, 10)).toBe("no data");

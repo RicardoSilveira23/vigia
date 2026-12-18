@@ -1,10 +1,11 @@
-// R271: the peak of the Traffic chart: the largest bucket when it is at least 3 times the median
-// bucket, the multiple that tags it, and the page and referrer the line under the chart names.
+// R271, R342: the peak of the Traffic chart: the largest bucket when it is at least 3 times the median
+// bucket, the multiple that tags it (over the bar's usual), and the page and referrer the line under the chart names.
 // Plain functions: no I/O.
 import { timeAs } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { formatNumber, type Point } from "./series";
 import { median } from "./speed";
+import { MIN_SAME, meanOf } from "./usual";
 
 /** R271: the largest bucket is a peak from this many times the median bucket. */
 export const PEAK_RATIO = 3;
@@ -15,17 +16,24 @@ export interface Peak {
   readonly value: number;
   /** The median of the buckets that have a figure. */
   readonly median: number;
-  /** The whole multiple of the median that the tag shows: 6 for 5.6 times. */
+  /** R342: what the bar is measured against: its usual (R340), or the median bucket when it has none. */
+  readonly usual: number;
+  /** The whole multiple of the usual that the tag shows: 6 for 5.6 times. */
   readonly multiple: number;
 }
 
 /**
- * R271: the peak of the points, or null. Only a bucket with a figure that is over counts, in the
+ * R271, R342: the peak of the points, or null. Only a bucket with a figure that is over counts, in the
  * median as well as for the peak (`open` is the bucket not over yet). The largest must be at least
  * 3 times the median; a median of 0 gives no multiple, so a range that is zero but for one bucket
- * has no peak. The first of equal largest buckets is the peak.
+ * has no peak. The first of equal largest buckets is the peak. Its multiple is its figure over its
+ * usual, `usuals` being one per point (R340), or over the median bucket when it has none or it is 0.
  */
-export function findPeak(points: readonly Point[], open: number): Peak | null {
+export function findPeak(
+  points: readonly Point[],
+  open: number,
+  usuals: readonly (number | null)[] = [],
+): Peak | null {
   const values: number[] = [];
   let at = -1;
   for (const [i, p] of points.entries()) {
@@ -37,7 +45,15 @@ export function findPeak(points: readonly Point[], open: number): Peak | null {
   const usual = median(values);
   if (largest === undefined || largest === null || usual === null || usual <= 0) return null;
   if (largest < PEAK_RATIO * usual) return null;
-  return { index: at, value: largest, median: usual, multiple: Math.round(largest / usual) };
+  const own = usuals[at];
+  const against = own === undefined || own === null || own <= 0 ? usual : own;
+  return {
+    index: at,
+    value: largest,
+    median: usual,
+    usual: against,
+    multiple: Math.round(largest / against),
+  };
 }
 
 /** A page of the peak bucket: its page views there and its median over the buckets of the range. */
@@ -47,15 +63,20 @@ export interface PageFigure {
   readonly usual: number;
 }
 
+/** R342: a page is named when its own rise is at least this share of the bar's rise. */
+export const PAGE_SHARE = 0.5;
+
 /**
- * R271: the page that gained most: the largest rise over its own median; a page that did not rise
- * is none. Equal rises go to the page with more views, then to the path that sorts first.
+ * R271, R342: the page that gained most: the largest rise over its own usual; a page that did not
+ * rise is none. With `barRise` (the bar's figure less its usual) a page whose rise is under half
+ * of it is none too. Equal rises go to the page with more views, then to the path that sorts first.
  */
-export function pickPage(pages: readonly PageFigure[]): PageFigure | null {
+export function pickPage(pages: readonly PageFigure[], barRise?: number): PageFigure | null {
   let best: PageFigure | null = null;
   for (const p of pages) {
     const gain = p.now - p.usual;
     if (gain <= 0) continue;
+    if (barRise !== undefined && gain < PAGE_SHARE * barRise) continue;
     if (best === null) {
       best = p;
       continue;
@@ -85,12 +106,21 @@ export function pickReferrer(
   return best === null ? null : best.name;
 }
 
-/** The median of the figures of a page over the days given, a day it is not listed counting as 0. */
+/**
+ * R340: the usual of a page on `day`: the mean of its figure on the same weekday of the other `days`,
+ * a day it is not listed counting as 0. With fewer than 2 such days, the mean of all the other days;
+ * 0 for none.
+ */
 export function usualOf(
   days: readonly string[],
   counts: ReadonlyMap<string, number> | undefined,
+  day: string,
 ): number {
-  return median(days.map((day) => counts?.get(day) ?? 0)) ?? 0;
+  const others = days.filter((d) => d !== day);
+  const weekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay();
+  const figure = (d: string) => counts?.get(d) ?? 0;
+  const same = others.filter((d) => weekday(d) === weekday(day)).map(figure);
+  return meanOf(same.length >= MIN_SAME ? same : others.map(figure)) ?? 0;
 }
 
 /** What the line under the chart says. */
@@ -114,7 +144,7 @@ export interface PeakWords {
 export function renderPeakLine(w: PeakWords): SafeHtml {
   const { point, peak, page, referrer } = w;
   const hourly = w.unit === "hour";
-  const lead = html`<strong>${timeAs(point.key, point.label)}</strong>: ${formatNumber(peak.value)} ${w.noun} against a usual ${formatNumber(Math.round(peak.median))}.`;
+  const lead = html`<strong>${timeAs(point.key, point.label)}</strong>: ${formatNumber(peak.value)} ${w.noun} against a usual ${formatNumber(Math.round(peak.usual))}.`;
   const went =
     page === null
       ? null

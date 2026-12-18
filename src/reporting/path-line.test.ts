@@ -48,7 +48,7 @@ describe("the one-page chart as a line", () => {
     // The comparison line, the readings and the legend stay.
     expect(markup).toContain('class="pv-before"');
     expect(markup).toContain("Page views that day");
-    expect(markup.match(/class="slot/g)).toHaveLength(30);
+    expect(markup.match(/class="slot/g)).toHaveLength(31);
   });
 
   test("R289: the one-page legend carries the line swatch with line and the bar swatch with bars", () => {
@@ -148,9 +148,9 @@ describe("the one-page chart marks the bucket read", () => {
       const then = /<circle class="read then" data-pct="" display="none"[^>]*data-y="([^"]*)"/.exec(
         markup,
       );
-      expect(then?.[1]?.split(" ")).toHaveLength(30);
+      expect(then?.[1]?.split(" ")).toHaveLength(31);
       const now = /<circle class="read now" data-pct=""[^>]*data-y="([^"]*)"/.exec(markup);
-      if (type === "line") expect(now?.[1]?.split(" ")).toHaveLength(30);
+      if (type === "line") expect(now?.[1]?.split(" ")).toHaveLength(31);
       else expect(now).toBeNull();
     });
   }

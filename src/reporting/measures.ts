@@ -96,7 +96,7 @@ function figures(
     if (before.due > 0) earlier = reader(before.from, before.to, length);
   }
   return {
-    points: pointsOf(range, resolution, current, dueEnd(now, "day")),
+    points: pointsOf(range.drawn, resolution, current, dueEnd(now, "day")),
     previousPoints:
       range.previous === null ? [] : pointsOf(range.previous, resolution, earlier, undefined),
     total: current.total,

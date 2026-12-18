@@ -183,7 +183,7 @@ function renderTab(
 function startNote(day: string | null): SafeHtml | null {
   return day === null
     ? null
-    : html`<span class="starts"> · no earlier data before ${timeDayShort(day)}</span>`;
+    : html`<span class="starts"> · no earlier figures before ${timeDayShort(day)}</span>`;
 }
 
 function readSite(store: ReportingStore, site: string, query: OkQuery, now: Date) {

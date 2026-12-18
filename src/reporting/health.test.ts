@@ -17,10 +17,10 @@ import {
 } from "./seed";
 import { type Fixture, fixture, getTabs, refusedReason } from "./test-support";
 
-// The fake clock starts at 2024-01-15T12:00:00Z; the days due of the default range are 2023-12-17
-// up to 2024-01-14.
-const FROM = new Date("2023-12-17T00:00:00Z");
-const TO = new Date("2024-01-14T00:00:00Z");
+// The fake clock starts at 2024-01-15T12:00:00Z; the 30 whole days of the default range are 2023-12-16
+// up to 2024-01-14 (R333).
+const FROM = new Date("2023-12-16T00:00:00Z");
+const TO = new Date("2024-01-15T00:00:00Z");
 const SITE = "example.com";
 const SCRIPTY = `<script>alert(1)</script>"'`;
 const ESCAPED = "&lt;script&gt;alert(1)&lt;/script&gt;&quot;&#39;";
@@ -122,7 +122,7 @@ describe("the served Health tab", () => {
     const ticks =
       /<div class="x-axis">([\s\S]*?)<\/div>/.exec(list(body, "Pages not found"))?.[1] ?? "";
     expect([...ticks.matchAll(/<time datetime="[^"]*">([^<]*)<\/time>/g)].map((m) => m[1])).toEqual(
-      ["17 Dec", "1 Jan", "15 Jan"],
+      ["16 Dec", "31 Dec", "15 Jan"],
     );
   });
 
@@ -745,13 +745,13 @@ describe("the state of one day of a check", () => {
   test("R282: the days of a range take their state from the stored figures, none where nothing is stored", () => {
     seedStatuses(fx.store, { site: SITE, from: FROM, to: TO, missingDays: ["2023-12-20"] });
     seedVitals(fx.store, { site: SITE, from: FROM, to: TO, emptyDays: ["2023-12-21"] });
-    const window = { from: "2023-12-17", to: "2024-01-14", due: 28 };
+    const window = { from: "2023-12-16", to: "2024-01-15", due: 30 };
     const days = dayStates(fx.reading, SITE, window);
     for (const id of ["errors", "speed", "responsiveness", "visualStability"] as const) {
       const states = days.get(id) ?? [];
-      expect(states).toHaveLength(28);
+      expect(states).toHaveLength(30);
       expect(states.filter((s) => s === null)).toHaveLength(1);
-      expect(states[id === "errors" ? 3 : 4]).toBeNull();
+      expect(states[id === "errors" ? 4 : 5]).toBeNull();
       expect(states[0]).not.toBeNull();
     }
     expect(days.has("cache")).toBe(false);

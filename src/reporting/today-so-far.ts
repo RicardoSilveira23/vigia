@@ -1,40 +1,31 @@
-// R266: visits so far today (UTC) against the median of the same stretch of the preceding days.
+// R266, R340: visits so far today (UTC) against the mean of the same hours of the 28 days before.
 // The rules are plain functions with no I/O; `readTodaySoFar` only reads, through the store interface.
 import { DAY_MS, floorDay, floorHour, HOUR_MS } from "../collection/window";
 import type { ReportingStore } from "./read-store";
+import { meanOf } from "./usual";
 
-/** R266: how many preceding days the usual figure looks back over. */
+/** R340: how many preceding days the usual figure looks back over. */
 export const LOOKBACK_DAYS = 28;
-/** R266: the fewest such days a usual figure needs; with fewer, today's figure stands alone. */
+/** R340: the fewest such days a usual figure needs; with fewer, today's figure stands alone. */
 export const MIN_DAYS = 7;
-
-/** The middle value, the mean of the two middle ones when there is an even number; null for none. */
-export function median(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = sorted.length >> 1;
-  const low = sorted[mid - 1] ?? 0;
-  const high = sorted[mid] ?? 0;
-  return sorted.length % 2 === 1 ? high : (low + high) / 2;
-}
 
 export interface TodaySoFar {
   /** Visits in the whole hours of today that have ended. */
   readonly visits: number;
   /** The hour those figures run to, 0 to 23: today's hours before it are counted. */
   readonly hour: number;
-  /** The median of the same hours on the preceding days; null with fewer than `MIN_DAYS` days. */
+  /** The mean of the same hours on the preceding days; null with fewer than `MIN_DAYS` days. */
   readonly usual: number | null;
   /** The percentage of today's figure over the usual one; null when there is no usual figure or it is 0. */
   readonly change: number | null;
 }
 
 /**
- * R266: today's figure against the median of `days`, the same figure on each preceding day that
+ * R340: today's figure against the mean of `days`, the same figure on each preceding day that
  * has it. With fewer than `MIN_DAYS` days the figure stands alone.
  */
 export function compareToday(visits: number, hour: number, days: readonly number[]): TodaySoFar {
-  const usual = days.length < MIN_DAYS ? null : median(days);
+  const usual = days.length < MIN_DAYS ? null : meanOf(days);
   const change = usual === null || usual === 0 ? null : ((visits - usual) / usual) * 100;
   return { visits, hour, usual, change };
 }

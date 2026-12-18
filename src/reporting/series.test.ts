@@ -90,14 +90,14 @@ describe("series", () => {
 
   test("R29: an incomplete preceding range gives words, not a percentage", () => {
     expect(changeText(5, 10, true)).toBe("incomplete data");
-    expect(changeText(5, null, true)).toBe("no earlier data");
+    expect(changeText(5, null, true)).toBe("no earlier figures");
   });
 
-  test("R29: the change is a percentage; no earlier data and a zero base have their own words", () => {
+  test("R339: the change is a percentage; no earlier figures and a zero base have their own words", () => {
     expect(changeText(150, 100)).toBe("+50.0%");
     expect(changeText(75, 100)).toBe("-25.0%");
     expect(changeText(100, 100)).toBe("0.0%");
-    expect(changeText(5, null)).toBe("no earlier data");
+    expect(changeText(5, null)).toBe("no earlier figures");
     expect(changeText(5, 0)).toBe("n/a");
     expect(changeText(null, 10)).toBe("no data");
   });

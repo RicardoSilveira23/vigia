@@ -263,7 +263,7 @@ export function pairHours(
 }
 
 /**
- * R29: the change over the paired units. Words when there is no earlier data, or when fewer than
+ * R29: the change over the paired units. Words when there is no earlier figures, or when fewer than
  * half of the due units pair up; `partial` is true when any due unit was left out.
  */
 export function pairedChange(
@@ -273,7 +273,7 @@ export function pairedChange(
   hasEarlier: boolean,
 ): { readonly text: string; readonly value: ChangeValue; readonly partial: boolean } {
   const words = (text: string) => ({ text, value: text, partial: false });
-  if (!hasEarlier) return words("no earlier data");
+  if (!hasEarlier) return words("no earlier figures");
   if (!hasCurrent) return words(NO_DATA);
   if (paired.pairs === 0 || paired.pairs * 2 < paired.dueUnits) return words("incomplete data");
   const [now, before] = [paired.current[measure], paired.previous[measure]];
@@ -299,7 +299,7 @@ export function changeValue(
   previous: number | null,
   incomplete = false,
 ): ChangeValue {
-  if (previous === null) return "no earlier data";
+  if (previous === null) return "no earlier figures";
   if (incomplete) return "incomplete data";
   if (previous === 0) return "n/a";
   if (current === null) return NO_DATA;

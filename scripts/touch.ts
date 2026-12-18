@@ -1768,7 +1768,7 @@ const scenarios: Scenario[] = [
     },
   },
   {
-    id: "R271",
+    id: "R342",
     what: "the seeded spike is tagged with its multiple beside its point (read as rendered text, inside the plot) and the line under the chart gives figures that agree with it, at 375 and 1280 px; Traffic offers two measures (R270)",
     async run(page, base) {
       const failures: string[] = [];

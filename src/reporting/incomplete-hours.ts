@@ -14,7 +14,7 @@ export interface HoursNotCollected {
 
 /**
  * R259: the hours of `[start, limit)` without a completed run. Hours before the first stored hour
- * are not counted: the site had no collection then, and the dates line says so ("no earlier data
+ * are not counted: the site had no collection then, and the dates line says so ("no earlier figures
  * before …"). With no gap after it the count is 0 and the note keeps its general sentence.
  * `of` is every hour of `[start, end)`. `stored` is how many hours are stored from the later of
  * `start` and `firstStored` up to `limit`, the end of the hours that are due.

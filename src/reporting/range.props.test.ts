@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DAY_MS, HOUR_MS } from "../collection/window";
 import { forAll, type Random } from "../test-props";
+import { dayWindow } from "./breakdowns";
 import { resolveRange, stepRange } from "./range";
 import { parseQuery } from "./rules";
 import { bucketKeys, expectedHours } from "./series";
@@ -38,7 +39,7 @@ function resolve(c: Case) {
 }
 
 describe("range properties", () => {
-  test("R31: the previous period has the same length and ends where the current one starts", () => {
+  test("R339: the previous period is the equal period that ends where the current one starts", () => {
     forAll(1, CASES, genCase, (c) => {
       const got = resolve(c);
       if (got === null) return;
@@ -48,16 +49,23 @@ describe("range properties", () => {
       expect(prev).not.toBeNull();
       if (prev === null) return;
       expect(prev.end.getTime()).toBe(range.start.getTime());
+      if (got.query.range === "12m") {
+        // Twelve whole months before: the same months a year earlier.
+        const [a, b] = [range.start, prev.start];
+        expect(b.getUTCMonth()).toBe(a.getUTCMonth());
+        expect(b.getUTCFullYear()).toBe(a.getUTCFullYear() - 1);
+        return;
+      }
       expect(prev.end.getTime() - prev.start.getTime()).toBe(
         range.end.getTime() - range.start.getTime(),
       );
     });
   });
 
-  test("R31: every range but 24h and 7d ends on a UTC day boundary", () => {
+  test("R333: every range but a plain 24h ends on a UTC day boundary, and none counts today", () => {
     forAll(2, CASES, genCase, (c) => {
       const got = resolve(c);
-      if (got === null || got.query.range === "24h" || got.query.range === "7d") return;
+      if (got === null || (got.query.range === "24h" && got.query.end === undefined)) return;
       expect(got.range.end.getTime() % DAY_MS).toBe(0);
     });
   });
@@ -99,6 +107,60 @@ describe("range properties", () => {
     );
   });
 
+  test("R337: neighbouring named periods share no day and leave none out", () => {
+    forAll(7, CASES, genCase, (c) => {
+      const got = resolve(c);
+      if (got === null || got.query.range === "custom" || got.query.range === "all") return;
+      const now = new Date(c.now);
+      const earlier = stepRange(got.query, now, "earlier", new Date(BASE - 5000 * DAY_MS));
+      if (earlier === null) return;
+      const search = `range=${earlier.range}&end=${earlier.end}`;
+      const query = parseQuery(new URLSearchParams(search), now);
+      if (!query.ok) return;
+      const prior = resolveRange(query, now, null);
+      if (got.query.range === "24h" && got.query.end === undefined) {
+        // The first step from the last 24 hours is yesterday as a whole day.
+        const today = Math.floor(c.now / DAY_MS) * DAY_MS;
+        expect(prior.start.getTime()).toBe(today - DAY_MS);
+        expect(prior.end.getTime()).toBe(today);
+        return;
+      }
+      expect(prior.end.getTime()).toBe(got.range.start.getTime());
+      // The step is the range's own previous period.
+      expect(prior.start.getTime()).toBe(got.range.previous?.start.getTime() ?? Number.NaN);
+    });
+  });
+
+  test("R333, R335, R338: the lists count whole days up to yesterday, and today is never in them", () => {
+    forAll(8, CASES, genCase, (c) => {
+      const got = resolve(c);
+      if (got === null) return;
+      const { range } = got;
+      const now = new Date(c.now);
+      const today = Math.floor(c.now / DAY_MS) * DAY_MS;
+      const window = dayWindow(range, now);
+      expect(Date.parse(`${window.to}T00:00:00Z`)).toBeLessThanOrEqual(today);
+      if (range.resolution === "hour") return;
+      // The figure is the sum of the whole days in [from, to); the bars add up to the same days.
+      const bars = bucketKeys(range, range.resolution).reduce(
+        (n, k) =>
+          n +
+          expectedHours(
+            k,
+            range.resolution,
+            range.start,
+            new Date(Math.min(today, range.end.getTime())),
+          ),
+        0,
+      );
+      expect(bars).toBe(window.due * 24);
+      if (range.unfinished !== null) {
+        expect(range.unfinished.end.getTime()).toBeGreaterThan(today);
+        expect(range.unfinished.start.getTime()).toBeLessThanOrEqual(today);
+      }
+    });
+  });
+
   test("R70: a named range steps earlier and later back to its own end day, with the same length", () => {
     forAll(5, CASES, genCase, (c) => {
       const got = resolve(c);
@@ -112,7 +174,12 @@ describe("range properties", () => {
       if (!query.ok) return;
       const back = stepRange(query, now, "later", null);
       expect(back).not.toBeNull();
-      expect(back?.end).toBe(got.query.end);
+      // At 12m the end day is any day of the last month shown, so only the month is the same.
+      if (got.query.range === "12m") {
+        if (back?.end !== undefined)
+          expect(back.end.slice(0, 7)).toBe(got.query.end?.slice(0, 7) ?? "");
+      } else expect(back?.end).toBe(got.query.end);
+      if (got.query.range === "12m") return;
       const [prior, mine] = [resolveRange(query, now, null), resolveRange(got.query, now, null)];
       expect(prior.end.getTime() - prior.start.getTime()).toBe(
         mine.end.getTime() - mine.start.getTime(),
