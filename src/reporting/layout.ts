@@ -1,48 +1,11 @@
-import {
-  CSS_PATH,
-  FONT_PATHS,
-  ICON_PATH,
-  MARK_LINE,
-  MARK_RING,
-  SCRIPT_PATH,
-  TOUCH_ICON_PATH,
-} from "./assets";
+import { CSS_PATH, FONT_PATHS, ICON_PATH, SCRIPT_PATH, TOUCH_ICON_PATH } from "./assets";
+import { type Chrome, renderChrome } from "./chrome";
 import { html, type SafeHtml } from "./escape";
 
-/** The mark and the name as one link to the overview (`href` keeps the range); every header starts with it. */
-export function brand(href = "/"): SafeHtml {
-  return html`<a class="brand" href="${href}"><svg class="mark" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="${MARK_RING}"/><path class="mark-line" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" d="${MARK_LINE}"/></svg><span class="brand-name">Vigia</span></a>`;
-}
-
-export const BRAND = brand();
-
-/** The theme a reader picked; with no pick the page follows the system (R177). */
-export type Theme = "light" | "dark";
+export type { Theme } from "./chrome";
 
 /** The opening tag of every page; the handler adds the picked theme as a class on it (R179). */
 export const ROOT_OPEN = '<html lang="en">';
-
-const MOON = html`<svg class="ti-moon" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>`;
-const SUN = html`<svg class="ti-sun" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><g fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></g></svg>`;
-
-/**
- * R178, R180: the theme button, a link to `/theme` that sets the cookie and returns to `back`. The
- * page holds both links (to dark with a moon, to light with a sun) and the style sheet shows the
- * one that matches the page: by the class the server wrote on the root, or with none by the
- * system's scheme, so the icon and the name are right in the first paint with or without script.
- * `divider` sets it off from the range control by a thin line.
- */
-export function themeButton(back: string, divider = true): SafeHtml {
-  const href = (to: Theme) => `/theme?to=${to}&back=${encodeURIComponent(back)}`;
-  return html`${
-    divider
-      ? html`<span class="theme-sep" aria-hidden="true"></span>
-`
-      : null
-  }<a class="btn theme to-dark" href="${href("dark")}" rel="nofollow" aria-label="Switch to dark">${MOON}</a>
-<a class="btn theme to-light" href="${href("light")}" rel="nofollow" aria-label="Switch to light">${SUN}</a>
-`;
-}
 
 /** R376: both weights of Inter asked for with the style sheet, from this origin, so the swap comes early. */
 const FONT_LINKS = html`${FONT_PATHS.map(
@@ -57,27 +20,32 @@ const STATUS_TITLE = "Collection status";
 /** R40: stated on every page. */
 export const UTC_NOTE = "Every day is a UTC day.";
 
+/** When the figures were last updated and when the next hourly run is due, as `time` elements. */
+export interface Updated {
+  readonly last: SafeHtml;
+  readonly next: SafeHtml;
+}
+
 /**
  * One plain semantic page. Links are relative to this server; nothing is loaded from elsewhere.
- * The header is the mark and the name as one link to the overview; the footer holds the UTC note
- * (with when the data was last updated, where the page knows) and the link to the status page.
+ * The chrome (header, range, bottom bar) comes from `renderChrome`; a page with none gets the plain
+ * header of the mark and the theme button. The footer says when the figures were updated and links
+ * to Collection status (the look doc, Layout).
  */
 export function renderPage(
   title: string,
   main: SafeHtml,
   options: {
     readonly script?: boolean;
-    readonly header?: SafeHtml;
-    /** The address the theme button of the default header returns to; the overview when none. */
-    readonly back?: string;
-    /** R323: the links of the footer row (CSV, Share view), which also holds Collection status; none on the other pages. */
-    readonly controls?: SafeHtml;
-    /** The end of the last successful hourly run as a `time` element; the footer says when the data was last updated. */
-    readonly updated?: SafeHtml | null;
+    readonly chrome?: Chrome;
+    /** The last successful hourly run and the next one; the footer says when the data was updated. */
+    readonly updated?: Updated | null;
     /** A note a page adds to the one footer, before the UTC sentence. */
     readonly note?: string;
   } = {},
 ): SafeHtml {
+  const chrome = options.chrome ?? renderChrome({ kind: "plain" });
+  const updated = options.updated ?? null;
   return html`<!doctype html>
 <html lang="en">
 <head>
@@ -95,13 +63,13 @@ ${
 }</head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+${chrome.header}
 ${
-  options.header ??
-  html`<header class="overview-header">
-${BRAND}
-${themeButton(options.back ?? "/", false)}</header>`
-}
-<main id="main" tabindex="-1">
+  chrome.range === null
+    ? null
+    : html`${chrome.range}
+`
+}<main id="main" tabindex="-1">
 ${main}
 </main>
 <footer>
@@ -110,19 +78,14 @@ ${
     ? null
     : html`<p>${options.note}</p>
 `
-}<p>${UTC_NOTE}${options.updated == null ? null : html`<span class="updated"> Updated hourly<span class="last">, last at ${options.updated}</span>.</span>`}</p>
+}<p>${updated === null ? null : html`<span class="updated">Updated ${updated.last}, next at ${updated.next}. </span>`}${UTC_NOTE}</p>
 ${
-  options.controls === undefined
-    ? title === STATUS_TITLE
-      ? null
-      : html`<a href="/status">Collection status</a>
-`
-    : html`<div class="footer-links">
-${options.controls}<a href="/status">Collection status</a>
-</div>
+  title === STATUS_TITLE
+    ? null
+    : html`<a href="/status">Collection status</a>
 `
 }</footer>
-</body>
+${chrome.bar}</body>
 </html>
 `;
 }

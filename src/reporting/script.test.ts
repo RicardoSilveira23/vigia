@@ -248,7 +248,7 @@ describe("keys", () => {
   function run(hrefs: { earlier: string | null; later: string | null }) {
     const visited: string[] = [];
     const submitted: string[] = [];
-    // The six links of the range menu: a digit follows one, as a link is followed.
+    // The six links of the range: a digit follows one, as a link is followed.
     const menu = ["24h", "7d", "30d", "90d", "12m", "all"].map((range) => ({
       getAttribute: () => `/?range=${range}`,
       click: () => submitted.push(range),
@@ -259,7 +259,7 @@ describe("keys", () => {
     });
     const listeners: Record<string, (event: unknown) => void> = {};
     const document = {
-      querySelectorAll: (selector: string) => (selector.includes(".range-menu a") ? menu : []),
+      querySelectorAll: (selector: string) => (selector.includes(".presets a") ? menu : []),
       querySelector: (selector: string) =>
         link(selector.includes(".earlier") ? hrefs.earlier : hrefs.later),
       addEventListener: (name: string, listener: (event: unknown) => void) => {
@@ -288,10 +288,12 @@ describe("keys", () => {
     const overview = await fx.handler()(request("/")).text();
     const site = await body();
     for (const markup of [overview, site]) {
-      expect(markup).toContain('<nav aria-label="Range">');
-      expect(markup).toContain('class="step earlier"');
-      expect(markup).toContain('class="step later"');
-      expect(markup).toMatch(/<nav aria-label="Range">.*?<details class="range-menu">.*?<li><a /s);
+      expect(markup).toContain('<nav class="range in-head" aria-label="Range">');
+      expect(markup).toContain('class="step earlier ib"');
+      expect(markup).toContain('class="step later ib"');
+      expect(markup).toMatch(
+        /<nav class="range in-head" aria-label="Range">.*?<div class="presets"[^>]*><a /s,
+      );
     }
     expect(site).toContain("data-plot-left");
 
@@ -305,7 +307,7 @@ describe("keys", () => {
     expect(later.press({ key: "ArrowLeft" })).toBe(false);
     expect(later.press({ key: "ArrowRight" })).toBe(true);
     expect(later.visited).toEqual(["/?range=7d"]);
-    // Digits 1 to 6 follow the named ranges in the order of the range menu, from inside the Range control only.
+    // Digits 1 to 6 follow the named ranges in their order, from inside the Range control only.
     const inRange = target('nav[aria-label="Range"]');
     for (const digit of ["1", "3", "6"]) expect(page.press({ key: digit })).toBe(false);
     expect(page.submitted).toHaveLength(0);
@@ -354,42 +356,87 @@ describe("keys", () => {
   });
 });
 
-describe("share view", () => {
-  /** SCRIPT run against a stand-in for the document with one Share view link and a copy command that works or not. */
+describe("the share menu", () => {
+  /**
+   * SCRIPT run against a stand-in for the document with one open share menu, its Copy link and its
+   * Download CSV, and a copy command that works or not. `setTimeout` runs only the first callback it
+   * is given, which writes the message, so the message stays to be read.
+   */
   function run(copyWorks: boolean) {
     const copied: string[] = [];
-    const label = { textContent: "Share view" };
-    let click: (event: { preventDefault: () => void }) => void = () => {};
-    const share = {
+    const focused: string[] = [];
+    const toasts: { className: string; role: string | null; textContent: string }[] = [];
+    const all: Record<string, ((event: unknown) => void)[]> = {};
+    const listeners: Record<string, (event: unknown) => void> = {};
+    const summary = { focus: () => focused.push("summary") };
+    const menu = {
+      open: true,
+      querySelector: () => summary,
+      contains: (node: unknown) => node === copy || node === csv || node === summary,
+    };
+    let copyClick: (event: { preventDefault: () => void }) => void = () => {};
+    let csvClick: () => void = () => {};
+    const copy = {
       getAttribute: () => "/site/example.com?range=7d",
-      focus: () => {},
-      querySelector: () => label,
-      addEventListener: (_name: string, listener: typeof click) => {
-        click = listener;
+      closest: () => menu,
+      addEventListener: (_name: string, listener: typeof copyClick) => {
+        copyClick = listener;
+      },
+    };
+    const csv = {
+      closest: () => menu,
+      addEventListener: (_name: string, listener: typeof csvClick) => {
+        csvClick = listener;
       },
     };
     const field = { className: "", readOnly: false, value: "", select: () => {}, remove: () => {} };
     const document = {
       baseURI: "http://127.0.0.1:4173/site/example.com",
-      querySelectorAll: (selector: string) => (selector === "a[data-share]" ? [share] : []),
+      querySelectorAll: (selector: string) =>
+        selector === "details.menu a.copy"
+          ? [copy]
+          : selector === "details.menu a.csv"
+            ? [csv]
+            : selector === "details.menu[open]" && menu.open
+              ? [menu]
+              : [],
       querySelector: () => null,
-      createElement: () => field,
+      createElement: (tag: string) => {
+        if (tag === "input") return field;
+        const toast = {
+          className: "",
+          role: null as string | null,
+          textContent: "",
+          setAttribute: (_name: string, value: string) => {
+            toast.role = value;
+          },
+          remove: () => {},
+        };
+        toasts.push(toast);
+        return toast;
+      },
       body: { append: () => {} },
       execCommand: () => {
         if (copyWorks) copied.push(field.value);
         return copyWorks;
       },
-      addEventListener: () => {},
+      addEventListener: (name: string, listener: (event: unknown) => void) => {
+        // Every listener of a kind hears the event, as in a browser.
+        all[name] = [...(all[name] ?? []), listener];
+        listeners[name] = (event) => {
+          for (const each of all[name] ?? []) each(event);
+        };
+      },
       activeElement: null,
     };
-    new Function("document", "setTimeout", SCRIPT)(document, () => 0);
-    let prevented = false;
-    click({
-      preventDefault: () => {
-        prevented = true;
-      },
-    });
-    return { copied, prevented, label };
+    let timers = 0;
+    const setTimeout = (callback: () => void) => {
+      timers += 1;
+      if (timers % 2 === 1) callback();
+      return 0;
+    };
+    new Function("document", "setTimeout", SCRIPT)(document, setTimeout);
+    return { copied, focused, toasts, menu, listeners, copyClick, csvClick: () => csvClick() };
   }
 
   test("R231: the script never builds markup from fetched text and never runs a fetched script", () => {
@@ -400,14 +447,57 @@ describe("share view", () => {
     expect(SCRIPT).not.toContain("innerHTML");
   });
 
-  test("R152: Share view copies the address of the page with script and stays a link when the copy is refused", () => {
+  test("R366: Copy link copies the address of the page, closes the menu, gives the focus back to its button and says so; a refused copy follows the link", () => {
     const done = run(true);
+    let prevented = false;
+    done.copyClick({
+      preventDefault: () => {
+        prevented = true;
+      },
+    });
     expect(done.copied).toEqual(["http://127.0.0.1:4173/site/example.com?range=7d"]);
-    expect(done.prevented).toBe(true);
-    expect(done.label.textContent).toBe("Address copied");
+    expect(prevented).toBe(true);
+    expect(done.menu.open).toBe(false);
+    expect(done.focused).toEqual(["summary"]);
+    expect(done.toasts.map((t) => [t.className, t.role, t.textContent])).toEqual([
+      ["toast band", "status", "Link copied"],
+    ]);
     const refused = run(false);
-    expect(refused.prevented).toBe(false);
-    expect(refused.label.textContent).toBe("Share view");
+    let followed = true;
+    refused.copyClick({
+      preventDefault: () => {
+        followed = false;
+      },
+    });
+    expect(followed).toBe(true);
+    expect(refused.menu.open).toBe(true);
+    expect(refused.toasts).toHaveLength(0);
+  });
+
+  test("R366: Download CSV is followed as the link it is, closes the menu and says so", () => {
+    const done = run(true);
+    done.csvClick();
+    expect(done.menu.open).toBe(false);
+    expect(done.focused).toEqual(["summary"]);
+    expect(done.toasts.map((t) => t.textContent)).toEqual(["Downloading the CSV"]);
+  });
+
+  test("R366: an open menu closes on a tap outside it and on Escape, which gives the focus back to its button", () => {
+    const inside = run(true);
+    inside.listeners.pointerdown?.({ target: inside.menu.querySelector() });
+    expect(inside.menu.open).toBe(true);
+    const outside = run(true);
+    outside.listeners.pointerdown?.({ target: {} });
+    expect(outside.menu.open).toBe(false);
+    // A tap outside does not move the focus: it is where the reader tapped.
+    expect(outside.focused).toEqual([]);
+    const escaped = run(true);
+    escaped.listeners.keydown?.({ key: "Escape" });
+    expect(escaped.menu.open).toBe(false);
+    expect(escaped.focused).toEqual(["summary"]);
+    const other = run(true);
+    other.listeners.keydown?.({ key: "Enter" });
+    expect(other.menu.open).toBe(true);
   });
 });
 

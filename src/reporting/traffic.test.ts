@@ -487,7 +487,7 @@ describe("ranges", () => {
   test("R31: the range is kept in the navigation and in the links to sites; there is no custom-dates control", async () => {
     seedTraffic(fx.store, base());
     const week = (await get("/?range=7d")).body;
-    expect(week).toContain('aria-current="true">7 days</a>');
+    expect(week).toContain('aria-label="7d, 7 days" aria-current="true">7d</a>');
     for (const r of ["24h", "7d", "30d", "90d", "12m", "all"]) {
       expect(week).toContain(r === "30d" ? 'href="/" aria-label' : `href="/?range=${r}"`);
     }
@@ -496,9 +496,7 @@ describe("ranges", () => {
     expect(week).not.toContain('type="date"');
 
     const page = (await get("/site/example.com?range=90d")).body;
-    expect(page).toContain(
-      'aria-current="true">Last 90 days</a>'.replace("Last 90 days", "90 days"),
-    );
+    expect(page).toContain('aria-label="90d, 90 days" aria-current="true">90d</a>');
 
     // A custom range keeps answering, and its dates stay in the links to sites.
     const custom = (await get("/?from=2024-01-01&to=2024-01-31")).body;
@@ -506,7 +504,8 @@ describe("ranges", () => {
       '<a class="site-row" href="/site/example.com?range=custom&amp;from=2024-01-01&amp;to=2024-01-31">',
     );
     expect(custom).not.toContain('name="from"');
-    expect(custom).toContain('<span class="range-name">Custom');
+    // A custom range is none of the six: no range is marked current.
+    expect(custom).not.toContain('aria-current="true"');
   });
 
   test("R31: the form can be submitted: the policy allows a form to this origin", async () => {

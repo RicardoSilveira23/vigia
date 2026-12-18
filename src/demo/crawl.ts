@@ -87,7 +87,7 @@ function followable(address: string, from: URL): URL | null {
 /** The chart type control of a page: its views are stored for each type (R312). */
 const CHART_CONTROL = /aria-label="Chart type"/;
 
-const STEP = /<a class="step (?:earlier|later)"[^>]*>[\s\S]*?<\/a>\n?/g;
+const STEP = /<a class="step (?:earlier|later)[^"]*"[^>]*>[\s\S]*?<\/a>\n?/g;
 
 /** R233: the page without its earlier and later period links, whose `end` views are not stored. */
 export function withoutSteps(page: string): string {

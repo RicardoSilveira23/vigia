@@ -80,14 +80,13 @@ describe("the look", () => {
       expect(body).toContain(`<link rel="apple-touch-icon" href="${assetPath("icon-180.png")}">`);
       const header = /<header[^>]*>([\s\S]*?)<\/header>/.exec(body)?.[1] ?? "";
       expect(header).toMatch(
-        /^\s*<a class="brand" href="\/"><svg class="mark" [^>]*>.*?<\/svg><span class="brand-name">Vigia<\/span><\/a>/s,
+        /^\s*<div class="bar">\s*<a class="brand(?: wide)?" href="\/"><svg class="mark" [^>]*>.*?<\/svg><span class="brand-name">Vigia<\/span><\/a>/s,
       );
       expect(header).toContain('fill="currentColor"');
-      // The status page and the rest hold the link alone; the overview and a site page add the range (R152).
-      // The theme button is two more links, only one of which is shown (R178).
-      if (path !== "/" && !path.startsWith("/site/")) {
-        expect(header.match(/<a /g)?.length).toBe(3);
-      }
+      // An error page holds the link alone and Collection status adds its link back; the overview and a
+      // site page add the range (R365). The theme button is two more links, only one of which is shown.
+      if (path === "/nothing-here") expect(header.match(/<a /g)?.length).toBe(3);
+      if (path === "/status") expect(header.match(/<a /g)?.length).toBe(4);
       // The UTC note sits in the footer of every page, and the link to the status page in every footer but its own.
       const footer = /<footer>([\s\S]*?)<\/footer>/.exec(body)?.[1] ?? "";
       if (path === "/status") expect(footer).not.toContain('href="/status"');

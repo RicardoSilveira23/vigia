@@ -283,17 +283,11 @@ test("R72: tab links keep the range and range links keep the tab", async () => {
     "/site/example.com?range=7d&amp;tab=pages",
     "/site/example.com?range=7d&amp;tab=health",
   ]);
-  const range = /<nav aria-label="Range">[\s\S]*?<\/nav>/.exec(week)?.[0] ?? "";
-  // The range choice is a form that keeps the tab; the step link keeps the tab and sets the range.
+  const range =
+    /<nav class="range in-head" aria-label="Range">[\s\S]*?<\/nav>/.exec(week)?.[0] ?? "";
+  // The ranges and the steps keep the tab and set the range.
   expect(hrefs(range)).toEqual([
     "/site/example.com?range=7d&amp;end=2024-01-07&amp;tab=pages",
-    "/site/example.com?range=24h&amp;tab=pages",
-    "/site/example.com?range=7d&amp;tab=pages",
-    "/site/example.com?tab=pages",
-    "/site/example.com?range=90d&amp;tab=pages",
-    "/site/example.com?range=12m&amp;tab=pages",
-    "/site/example.com?range=all&amp;tab=pages",
-    // The menu below 700 px holds the six named ranges.
     "/site/example.com?range=24h&amp;tab=pages",
     "/site/example.com?range=7d&amp;tab=pages",
     "/site/example.com?tab=pages",
@@ -353,31 +347,34 @@ test("R76: the tab bar is the same markup on every tab and range but for the cur
   }
 });
 
-test("R152, R321 to R326: the header holds mark, switcher, presets, steps, tabs, CSV, Share view and the theme button, and the footer CSV, Share view and Collection status; presets collapse below 700 px into one button", async () => {
+test("R365, R366: the header holds the mark, the switcher, the range and the icon buttons, share then theme, with the tabs under it; the share menu is a disclosure", async () => {
   seedAll();
   const body = await get(A, "?range=7d&tab=pages");
-  const header = /<header class="site-header">[\s\S]*?<\/header>/.exec(body)?.[0] ?? "";
+  const header = /<header class="band top">[\s\S]*?<\/header>/.exec(body)?.[0] ?? "";
   expect(body.match(/<header/g)).toHaveLength(1);
-  // In order: the mark linking to the overview, the switcher, the range with its steps, the tabs.
+  // In order: the mark linking to Sites with the range kept, the slash, the switcher, the range, the tools, then the tabs.
   const at = (needle: string) => header.indexOf(needle);
   expect(header).toStartWith(
-    '<header class="site-header">\n<a class="brand" href="/?range=7d"><svg class="mark"',
+    '<header class="band top">\n<div class="bar">\n<a class="brand wide" href="/?range=7d"><svg class="mark"',
   );
-  expect(at('class="switcher"')).toBeGreaterThan(at('<svg class="mark"'));
-  expect(at('<nav aria-label="Range">')).toBeGreaterThan(at('class="switcher"'));
-  expect(at('<nav aria-label="Tabs">')).toBeGreaterThan(at('<nav aria-label="Range">'));
-  // R321, R322, R326: after the tabs a divider, CSV, Share view and the one theme button (two links, one shown).
-  expect(at('<span class="theme-sep"')).toBeGreaterThan(at('<nav aria-label="Tabs">'));
-  expect(at('class="btn tool csv"')).toBeGreaterThan(at('<span class="theme-sep"'));
-  expect(at('class="btn tool share"')).toBeGreaterThan(at('class="btn tool csv"'));
-  expect(at('class="btn theme to-dark"')).toBeGreaterThan(at('class="btn tool share"'));
-  expect(header.match(/class="btn theme /g)).toHaveLength(2);
-  expect(header.match(/data-share/g)).toHaveLength(1);
-  expect(header).toContain(
-    '<a class="btn tool csv" href="/site/example.com?range=7d&amp;tab=pages&amp;format=csv" download aria-label="Download CSV"><svg',
+  expect(at('<span class="slash wide"')).toBeGreaterThan(at('<svg class="mark"'));
+  expect(at('class="switcher"')).toBeGreaterThan(at('<span class="slash wide"'));
+  expect(at('<nav class="range in-head" aria-label="Range">')).toBeGreaterThan(
+    at('class="switcher"'),
   );
-  expect(header).toContain(
-    '<a class="btn tool share" href="/site/example.com?range=7d&amp;tab=pages" data-share><svg',
+  expect(at('<span class="tools">')).toBeGreaterThan(at('<nav class="range in-head"'));
+  expect(at('<details class="menu share-menu">')).toBeGreaterThan(at('<span class="tools">'));
+  expect(at('class="ib theme to-dark"')).toBeGreaterThan(at("</details>"));
+  expect(at('<nav aria-label="Tabs">')).toBeGreaterThan(at('class="ib theme to-light"'));
+  expect(header.match(/class="ib theme /g)).toHaveLength(2);
+  // The share menu: a summary that names it, then Copy link (the page itself) and Download CSV.
+  const menu = /<details class="menu share-menu">[\s\S]*?<\/details>/.exec(header)?.[0] ?? "";
+  expect(menu).toContain('<summary class="ib" aria-label="Share or download"><svg');
+  expect(menu).toMatch(
+    /<a class="copy" href="\/site\/example.com\?range=7d&amp;tab=pages"><svg [^>]*>.*?<\/svg>Copy link<\/a>/,
+  );
+  expect(menu).toMatch(
+    /<a class="csv" href="\/site\/example.com\?range=7d&amp;tab=pages&amp;format=csv" download><svg [^>]*>.*?<\/svg>Download CSV<\/a>/,
   );
   // The title is not above the tabs: the dates line opens the page.
   expect(body).toMatch(
@@ -395,39 +392,14 @@ test("R152, R321 to R326: the header holds mark, switcher, presets, steps, tabs,
   ]);
   expect(switcher).toContain(`<option value="${A}" selected>`);
   expect(switcher).toContain('<button type="submit">Show</button>');
-  // The presets are six links, All included, the chosen one marked; the steps flank them.
-  const presets = /<div class="presets"[\s\S]*?<\/div>/.exec(header)?.[0] ?? "";
-  expect([...presets.matchAll(/>([^<]+)<\/a>/g)].map((m) => m[1])).toEqual([
-    "24h",
-    "7d",
-    "30d",
-    "90d",
-    "12m",
-    "All",
-  ]);
-  expect(presets.match(/aria-current/g)).toHaveLength(1);
-  expect(presets).toContain(
-    '<a href="/site/example.com?range=7d&amp;tab=pages" aria-label="7d, 7 days" aria-current="true">7d</a>',
-  );
-  const range = /<nav aria-label="Range">[\s\S]*?<\/nav>/.exec(header)?.[0] ?? "";
-  expect(at('class="step earlier"')).toBeLessThan(at('<div class="presets"'));
-  expect(range.indexOf('class="step later"')).toBeGreaterThan(range.indexOf("</details>"));
-  // Below 700 px the presets give way to one button between the steps, with the dates under its name; from 700 px they show.
-  expect(range).toContain('<details class="range-menu">');
-  expect(range).toContain('<span class="range-name">Last 7 days');
-  expect(range).toContain('<span class="range-dates">');
   // No custom-dates control.
   expect(header).not.toContain("Custom");
   expect(header).not.toContain('type="date"');
-  // Share view is a link to the page's own address; with script it copies the address instead.
+  // The footer holds when the figures were updated and Collection status, and no control of the header.
   const footer = /<footer>[\s\S]*?<\/footer>/.exec(body)?.[0] ?? "";
   expect(footer).not.toContain("theme");
-  expect(footer).not.toContain("<svg");
-  expect(footer.indexOf("Collection status")).toBeGreaterThan(footer.indexOf("Share view"));
-  expect(footer).toContain('&amp;format=csv"');
-  expect(footer).toContain(
-    '<a class="share foot-only" href="/site/example.com?range=7d&amp;tab=pages" data-share>',
-  );
+  expect(footer).not.toContain("format=csv");
+  expect(footer).toContain('<a href="/status">Collection status</a>');
   // The switcher sends the site; the answer is the chosen site with the range and tab kept.
   const handler = fx.handler({ sites: [A, B, CLEAN] });
   const moved = handler(request(`/site/${A}?site=${B}&range=7d&tab=pages`));
@@ -436,13 +408,69 @@ test("R152, R321 to R326: the header holds mark, switcher, presets, steps, tabs,
   // The measure is kept too, and the mark keeps the range (R72).
   const speed = await get(A, "?range=7d&measure=speed");
   expect(speed).toContain('<input type="hidden" name="measure" value="speed">');
-  expect(speed).toContain(
-    '<header class="site-header">\n<a class="brand" href="/?range=7d&amp;measure=speed">',
-  );
+  expect(speed).toContain('<a class="brand wide" href="/?range=7d&amp;measure=speed">');
   const sent = handler(request(`/site/${A}?site=${B}&range=7d&measure=speed`));
   expect(sent.headers.get("location")).toBe(`/site/${B}?range=7d&measure=speed`);
   // A name that is no configured site changes nothing.
   expect(handler(request(`/site/${A}?site=nope.example.com`)).status).toBe(200);
+});
+
+test("R365: each control is in the page once at each width: a copy for one width only is hidden at the others by its class", async () => {
+  seedAll();
+  // The classes that hide a copy, and the widths they hide it at (the style sheet's last rules).
+  const page = await get(A, "?tab=health");
+  const view = await get(A, "?page=%2F");
+  // Below 700 px: the switcher is the title and the mark, the slash and the tabs give way; the bar sits at the bottom.
+  expect(page).toContain('<a class="brand wide"');
+  expect(page).toContain('<span class="slash wide"');
+  expect(page).toMatch(/<form class="switcher" /);
+  expect(page).toContain('<nav class="tabbar narrow" aria-label="Sections">');
+  // On one page's view the phone's title is the link back with the site's name; the switcher is for wider windows.
+  expect(view).toMatch(/<form class="switcher wide" /);
+  expect(view).toMatch(
+    /<a class="back title narrow" href="\/site\/example.com\?tab=pages"><svg [^>]*>.*?<\/svg>example.com<\/a>/,
+  );
+  // One share menu and one theme button at every width.
+  for (const body of [page, view]) {
+    expect(body.match(/<details class="menu share-menu">/g)).toHaveLength(1);
+    expect(body.match(/<a class="ib theme to-dark"/g)).toHaveLength(1);
+    expect(body.match(/<nav aria-label="Tabs">/g)).toHaveLength(1);
+    expect(body.match(/aria-label="Sections"/g)).toHaveLength(1);
+    // The range twice: in the header from 1024 px, in its row below.
+    expect(body.match(/<nav class="range in-head" aria-label="Range">/g)).toHaveLength(1);
+    expect(body.match(/<nav class="range in-row" aria-label="Range">/g)).toHaveLength(1);
+  }
+  // The style sheet hides each copy by display, so assistive technology does not find it either.
+  const { CSS } = await import("./assets");
+  expect(CSS).toContain(
+    '@media (max-width: 699px) { .wide, nav[aria-label="Tabs"] { display: none !important; } }',
+  );
+  expect(CSS).toContain("@media (min-width: 700px) { .narrow { display: none !important; } }");
+  expect(CSS).toContain("@media (max-width: 1023px) { nav.in-head { display: none; } }");
+  expect(CSS).toContain("@media (min-width: 1024px) { nav.in-row { display: none; } }");
+  expect(CSS).not.toMatch(/\.(wide|narrow|in-head|in-row)[^{}]*\{[^}]*visually-hidden/);
+});
+
+test("R363: from a site's pages the bottom bar leads to that site's tabs with the range kept; Health carries the state's shape", async () => {
+  seedAll();
+  const bar = (body: string) =>
+    /<nav class="tabbar narrow" aria-label="Sections">[\s\S]*?<\/nav>/.exec(body)?.[0] ?? "";
+  const pages = bar(await get(A, "?range=7d&tab=pages"));
+  expect(hrefs(pages)).toEqual([
+    "/?range=7d",
+    "/site/example.com?range=7d",
+    "/site/example.com?range=7d&amp;tab=pages",
+    "/site/example.com?range=7d&amp;tab=health",
+  ]);
+  expect(text(pages)).toBe("Sites Traffic Pages Health");
+  expect(pages.match(/aria-current="page"/g)).toHaveLength(1);
+  expect(pages).toMatch(/<a href="[^"]*tab=pages" aria-current="page">/);
+  // One page's view is a part of Pages.
+  expect(bar(await get(A, "?page=%2F"))).toMatch(/<a href="[^"]*tab=pages" aria-current="page">/);
+  // The state's shape: bad, warning, and none when all is well.
+  expect(bar(await get(A))).toContain('<svg class="state bad"');
+  expect(bar(await get(B))).toContain('<svg class="state warn"');
+  expect(bar(await get(CLEAN))).not.toContain('class="state');
 });
 
 test("R151: tab=visitors — a visitors link redirects to traffic with its parameters", async () => {

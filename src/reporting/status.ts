@@ -4,11 +4,13 @@ import { RUN_INTERVAL_MS } from "../collection/scheduler";
 import { DAY_MS } from "../collection/window";
 import { datasetUnavailable } from "./breakdowns";
 import { card } from "./card";
+import { type Chrome, renderChrome } from "./chrome";
 import { formatTime, formatWeekday, timeAs, timeDay, timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
-import { brand, renderPage, themeButton } from "./layout";
+import { renderPage } from "./layout";
 import { CHEVRON } from "./pages-list";
 import { GAP_SOURCES, type GapReport, type ReportingStore, type RunEntry } from "./read-store";
+import { parseQuery } from "./rules";
 import { formatNumber } from "./series";
 import { metricRefused } from "./speed";
 import { renderStateMark, renderStateShape, type State } from "./state-mark";
@@ -468,18 +470,22 @@ ${model.failures.map(
   });
 }
 
+/** The chrome of the status page when the caller names no sites to lead to: the bottom bar leads to Sites. */
+function statusChrome(model: StatusModel): Chrome {
+  const query = parseQuery(new URLSearchParams(), new Date(model.now));
+  if (!query.ok) throw new Error("the default query is always valid");
+  return renderChrome({ kind: "status", query, leads: { busiest: null, worst: null } });
+}
+
 /** R47, R129, R130, R140: the state, the facts, what is wrong, and the rest folded; times in UTC with the ISO form in `datetime`. */
-export function renderStatus(model: StatusModel): SafeHtml {
+export function renderStatus(model: StatusModel, chrome?: Chrome): SafeHtml {
   const reading = read(model);
   return renderPage(
     "Collection status",
     html`<div class="status">
 ${leadView(model, reading)}${factsView(model)}${unavailableView(model)}${problemsView(reading)}${foldView(reading)}${failuresView(model)}</div>`,
     {
-      header: html`<header class="overview-header status-header">
-${brand()}
-<span class="where">Collection status</span>
-${themeButton("/status", false)}</header>`,
+      chrome: chrome ?? statusChrome(model),
     },
   );
 }

@@ -1,31 +1,22 @@
-// A site page: a header of two rows (mark, site switcher, range presets and steps; the three tabs and
-// Share view), then the dates line and the one tab rendered per request (R64, R67, R72, R76, R151,
-// R152). Only reads.
+// A site page: the chrome (header, tabs, range, bottom bar), then the dates line and the one tab
+// rendered per request (R64, R67, R72, R76, R151). Only reads.
 
 import { renderBanner } from "./banner";
 import type { ChartType } from "./chart";
 import { renderChartTypes } from "./chart-type";
 import { readState } from "./check-figures";
-import {
-  type Check,
-  otherChecks,
-  type RangeFigures,
-  STATE_WORD,
-  siteStatus,
-  worstCheck,
-} from "./checks";
+import { type Check, otherChecks, type RangeFigures, siteStatus, worstCheck } from "./checks";
+import { type Chrome, renderChrome } from "./chrome";
 import { type CsvBlock, safeFileName } from "./csv";
 import { timeDayShort } from "./dates";
 import { html, type SafeHtml } from "./escape";
 import { healthBlocks, renderHealthTab, shareWords } from "./health";
 import { hoursNotCollected } from "./incomplete-hours";
-import { brand, themeButton } from "./layout";
 import { PAGES_FOOT, pagesBlocks, renderPagesTab } from "./pages-list";
 import { pathBlocks, renderPathView } from "./path-view";
 import { resolveRange, showsStateDays } from "./range";
 import type { ReportingStore } from "./read-store";
-import { DEFAULT_MEASURE, type PageOrder, type Query, TABS, type TabName } from "./rules";
-import { renderStateShape } from "./state-mark";
+import { DEFAULT_MEASURE, type PageOrder, type Query, type TabName } from "./rules";
 import { plain } from "./terms";
 import {
   earliestOf,
@@ -33,9 +24,6 @@ import {
   incompleteNote,
   missedHoursNote,
   rangeDates,
-  rangeQuery,
-  renderRangeNav,
-  renderSiteSwitcher,
   renderTrafficTab,
   sitePath,
   tabHref,
@@ -62,43 +50,6 @@ function joined(tabs: readonly Tab[]): Tab {
     estimate: tabs.some((t) => t.estimate),
     markup: html`${tabs.map((t) => html`${t.markup}\n`)}`,
   };
-}
-
-/** R64, R151: three links; only the current marker and the targets differ from tab to tab. The Traffic link leaves a path view. */
-function renderTabBar(
-  checks: readonly Check[],
-  site: string,
-  query: OkQuery,
-  current: TabName,
-): SafeHtml {
-  const status = siteStatus(checks);
-  const worst = status.toCheck > 0 ? status.state : null;
-  return html`<nav aria-label="Tabs">
-${TABS.map((tab) => html`<a href="${tabHref(sitePath(site), { ...query, page: undefined }, tab)}"${tab === current ? html` aria-current="page"` : null}>${TAB_LABELS[tab]}${tab === "health" && worst !== null ? renderStateShape(worst, STATE_WORD[worst]) : null}</a>\n`)}</nav>`;
-}
-
-const DOWNLOAD = html`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 2v8M4.5 6.5 8 10l3.5-3.5M2.5 13.5h11" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-const LINK = html`<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M6.5 9.5l3-3M7 4.5l1.2-1.2a2.6 2.6 0 0 1 3.7 3.7L10.7 8.2M9 11.5l-1.2 1.2a2.6 2.6 0 0 1-3.7-3.7L5.3 7.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>`;
-
-/**
- * Share view: a link to the address of this page; with script it copies the address instead. R322, R323:
- * the page serves two copies, a button in the header from 700 px and a text link in the footer below it;
- * the style sheet hides the one not in use.
- */
-function renderShare(path: string, query: OkQuery, where: "header" | "footer"): SafeHtml {
-  const href = tabHref(path, query, query.tab);
-  return where === "header"
-    ? html`<a class="btn tool share" href="${href}" data-share>${LINK}<span aria-live="polite">Share view</span></a>`
-    : html`<a class="share foot-only" href="${href}" data-share><span aria-live="polite">Share view</span></a>`;
-}
-
-/** R172: the same address with `format=csv`; a plain link, so it needs no script. The one-page view offers it too. Two copies as for Share view. */
-function renderCsv(path: string, query: OkQuery, where: "header" | "footer"): SafeHtml {
-  const href = tabHref(path, query, query.tab);
-  const to = `${href}${href.includes("?") ? "&" : "?"}format=csv`;
-  return where === "header"
-    ? html`<a class="btn tool csv" href="${to}" download aria-label="Download CSV">${DOWNLOAD}CSV</a>`
-    : html`<a class="csv foot-only" href="${to}" download aria-label="Download CSV">CSV</a>`;
 }
 
 /** R153: the banner of the Traffic tab: the worst check, only when one is rated warning or bad. */
@@ -256,9 +207,7 @@ export function renderSitePage(
   type: ChartType = "bars",
 ): {
   readonly main: SafeHtml;
-  readonly header: SafeHtml;
-  /** R323: the footer row's CSV and Share view. */
-  readonly controls: SafeHtml;
+  readonly chrome: Chrome;
   readonly script: boolean;
   readonly title: string;
   /** The note the Pages tab adds to the page footer. */
@@ -277,23 +226,18 @@ export function renderSitePage(
 `
   }<p class="dates">${rangeDates(range)}${query.tab === "traffic" && query.page === undefined ? startNote(dataStartsOn(store, site, range)) : null}</p>
 ${query.tab === "traffic" && query.page === undefined ? missedHoursNote(hoursNotCollected(store, [site], range, now).missing) : null}${estimateNote(tab.estimate)}${incompleteNote(tab.markup, hoursNotCollected(store, [site], range, now))}${tab.markup}`;
-  // R152, R321, R322: row one holds the mark, the switcher, the range, a divider, CSV, Share view and the theme button; row two the tabs. R323: below 700 px CSV and Share view are in the footer.
-  const header = html`<header class="site-header">
-${brand(`/${rangeQuery(query)}`)}
-<svg class="slash" viewBox="0 0 8 16" aria-hidden="true" focusable="false"><path d="M7 1 1 15"/></svg>
-${renderSiteSwitcher(site, sites, query, query.tab)}
-${renderRangeNav(here, query, query.tab, now, earliestOf(store, [site], false), range, "site")}
-${renderTabBar(checks, site, query, query.page === undefined ? query.tab : "pages")}
-<span class="theme-sep" aria-hidden="true"></span>
-${renderCsv(here, query, "header")}
-${renderShare(here, query, "header")}
-${themeButton(tabHref(here, query, query.tab), false)}</header>`;
-  const controls = html`${renderCsv(here, query, "footer")}
-${renderShare(here, query, "footer")}
-`;
+  const status = siteStatus(checks);
+  const chrome = renderChrome({
+    kind: "site",
+    site,
+    sites,
+    query,
+    range: { path: here, tab: query.tab, now, earliest: earliestOf(store, [site], false) },
+    state: status.toCheck > 0 ? status.state : null,
+  });
   // R151: each tab has a title of its own ("Health · example.com"); a page of the site names its path.
   const title =
     query.page === undefined ? `${TAB_LABELS[query.tab]} · ${site}` : `${site}: ${query.page}`;
   const onList = query.tab === "pages" && query.page === undefined;
-  return { main, header, controls, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
+  return { main, chrome, script: true, title, ...(onList ? { note: PAGES_FOOT } : {}) };
 }
