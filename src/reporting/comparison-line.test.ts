@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { comparisonPath } from "./comparison-line";
+import { comparisonLevel, comparisonPath } from "./comparison-line";
 
 const x = (i: number) => 10 + i * 20;
 const y = (v: number) => 100 - v;
@@ -35,5 +35,18 @@ describe("the preceding range as one path", () => {
       expect(source).toContain('from "./comparison-line"');
       expect(source).toContain("comparisonPath(");
     }
+  });
+});
+
+describe("the level of the dashed line", () => {
+  test("R341: the level is the mean per bucket of the period before, a bucket with no figure left out", () => {
+    expect(comparisonLevel([10, 20, 60])).toBe(30);
+    expect(comparisonLevel([10, null, 30])).toBe(20);
+    expect(comparisonLevel([0, 0, 6])).toBe(2);
+  });
+
+  test("R341: without earlier figures there is no level and so no line", () => {
+    expect(comparisonLevel([])).toBeNull();
+    expect(comparisonLevel([null, null])).toBeNull();
   });
 });
