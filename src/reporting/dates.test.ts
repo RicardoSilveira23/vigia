@@ -155,17 +155,16 @@ describe("the formatter", () => {
     }
   }, 180_000);
 
-  test("R140: the status page gives times as the time of day with UTC and its date", async () => {
+  test("R140, R368: the status page gives times as the time of day and its date; the store row says days are UTC days", async () => {
     const preview = await servePreview();
     try {
       const status = preview.pages[preview.paths.indexOf("/status")] ?? "";
-      // The last and the next copy: the time of day with UTC; a failure: its weekday and date too.
+      // The last and the next run: the time of day, as frame H7; a failed run: its date too.
+      expect(status).toMatch(/<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z">\d{2}:\d{2}<\/time>/);
       expect(status).toMatch(
-        /<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z">\d{2}:\d{2} UTC<\/time>/,
+        /<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z">\d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2}<\/time>/,
       );
-      expect(status).toMatch(
-        /<time datetime="\d{4}-\d{2}-\d{2}T\d{2}:\d{2}Z">[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}, \d{2}:\d{2} UTC<\/time>/,
-      );
+      expect(status).toContain("every day is a UTC day");
       expect(status).toMatch(
         /<time datetime="\d{4}-\d{2}-\d{2}">\d{1,2} [A-Z][a-z]{2} \d{4}<\/time>/,
       );

@@ -185,7 +185,9 @@ describe("missed hours are a note", () => {
       reason: "Cloudflare did not answer in time",
     });
     const page = await body("/status");
-    expect(page).toContain("Pages: the last run failed.");
+    expect(page).toContain(
+      '<span class="st-name">Pages</span><span class="st-sub">Daily, the last run failed</span>',
+    );
     // The failed run is not a check: the site stays Good.
     expect(rowState(await body("/", [GAPPED]))).toBe("good");
   });
