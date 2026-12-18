@@ -64,15 +64,15 @@ describe("the sentence", () => {
     expect(words(shared)).toContain(
       "needs a look: loading speed, about 20 in every 1,000 requests.",
     );
-    // R353, R351: the others are counted, and away from the latest 30 days the words say which days.
+    // R351: away from the latest 30 days the words say which days. The sentence already counts sites,
+    // so a site's other checks are counted on its row (R353), not here.
     const counted = renderSentence({
       ...BASE,
       window: true,
       needing: [{ ...needing("a.example.com", SLOW), more: 2 }],
     });
-    expect(words(counted)).toContain(
-      "needs a look: pages are slow to load, 4.78 s, 2 more, last 30 days.",
-    );
+    expect(words(counted)).toContain("needs a look: pages are slow to load, 4.78 s, last 30 days.");
+    expect(words(counted)).not.toContain("2 more");
   });
 
   test("R264: several sites not Good name the first one and count the rest", () => {

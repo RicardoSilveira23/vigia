@@ -137,7 +137,7 @@ test("R153, R264: a Warning check shows one banner on Traffic; the overview says
     body.indexOf('<section id="sites" class="card rows-end">'),
   );
   expect(text(opening)).toContain(
-    "example.com and 1 more need a look: server errors, about 20 in every 1,000 requests, 2 more.",
+    "example.com and 1 more need a look: server errors, about 20 in every 1,000 requests.",
   );
   // The site name is a link to the check's section on Health, the range kept (R72).
   expect(opening).toContain(
