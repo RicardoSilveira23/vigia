@@ -628,7 +628,11 @@ const scenarios: Scenario[] = [
         `document.activeElement === document.querySelector("main")`,
         "the focus on main",
       );
-      return null;
+      // The focus must stay there: a late jump to the address could still hand it to the body.
+      const kept = await page.evaluate<string>(
+        `new Promise((done) => setTimeout(() => done(document.activeElement.tagName), 400))`,
+      );
+      return kept === "MAIN" ? null : `the focus left main for ${kept.toLowerCase()}`;
     },
   },
   {

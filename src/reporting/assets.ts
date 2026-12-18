@@ -1507,9 +1507,13 @@ if (typeof fetch === "function" && typeof DOMParser === "function" && typeof his
     const url = new URL(link.href);
     if (!ours(url)) return;
     if (url.pathname === location.pathname && url.search === location.search && url.hash !== "") {
-      /* A link within the page (the skip link) scrolls as before, and the focus goes with it, which Chrome leaves on the body. */
+      /* A link within the page (the skip link) moves the focus to its target. The browser's own jump would run after the focus and leave it on the body, so the address is set here instead. */
       const target = document.getElementById(decodeURIComponent(url.hash.slice(1)));
-      if (target && target.tabIndex === -1) target.focus();
+      if (target && target.tabIndex === -1) {
+        event.preventDefault();
+        if (location.hash !== url.hash) history.pushState(null, "", url.href);
+        target.focus();
+      }
       return;
     }
     event.preventDefault();
