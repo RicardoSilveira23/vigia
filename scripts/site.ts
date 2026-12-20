@@ -4,11 +4,9 @@
 //
 //   VIGIA_BROWSER=<path of the browser> bun run site
 
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { type Preview, startPreview } from "../src/preview";
-import { launch, type Page, pause } from "./browser";
+import { type Page, pause } from "./browser";
+import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
@@ -46,7 +44,7 @@ async function at(page: Page, path: string, what: string): Promise<void> {
   );
 }
 
-type Check = { what: string; run: (page: Page, url: string) => Promise<string | null> };
+type Check = ScreenCheck<string>;
 
 const CHECKS: Check[] = [
   {
@@ -153,43 +151,14 @@ const CHECKS: Check[] = [
   },
 ];
 
-const browser = process.env.VIGIA_BROWSER;
-if (browser === undefined || browser === "") {
-  console.error("site: set VIGIA_BROWSER to the path of a Chromium browser");
-  process.exit(2);
-}
+/** A site's screen on the seeded preview. */
+export const siteScreen: Screen<string> = {
+  name: "site",
+  async start(root) {
+    const preview: Preview = await startPreview({ port: 0, root, quiet: true });
+    return { context: preview.url, stop: () => preview.stop() };
+  },
+  checks: CHECKS,
+};
 
-const profile = mkdtempSync(join(tmpdir(), "vigia-site-"));
-let preview: Preview | undefined;
-let stopBrowser: (() => Promise<void>) | undefined;
-let failed = false;
-try {
-  mkdirSync(join(profile, "browser"));
-  preview = await startPreview({ port: 0, root: profile, quiet: true });
-  const driver = await launch(browser, join(profile, "browser"), (stop) => {
-    stopBrowser = stop;
-  });
-  stopBrowser = driver.stop;
-  await driver.page.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__vigiaBlocked = 0;
-      document.addEventListener("securitypolicyviolation", () => { window.__vigiaBlocked += 1; });`,
-  });
-  for (const check of CHECKS) {
-    let seen: string | null;
-    try {
-      seen = await check.run(driver.page, preview.url);
-    } catch (error) {
-      seen = error instanceof Error ? error.message : "failed";
-    }
-    if (seen !== null) failed = true;
-    console.log(seen === null ? `PASS ${check.what}` : `FAIL ${check.what}: ${seen}`);
-  }
-} catch (error) {
-  failed = true;
-  console.error(`site: ${error instanceof Error ? error.message : "failed"}`);
-} finally {
-  await stopBrowser?.();
-  await preview?.stop();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
-process.exit(failed ? 1 : 0);
+if (import.meta.main) await runScreen(siteScreen);

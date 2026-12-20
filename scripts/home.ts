@@ -8,28 +8,15 @@
 // `--shots <dir>` also writes Home in each state at both widths in both themes, for comparing
 // with F1, S1, S3b and S4 in tests/visual/frames/.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Server } from "bun";
-import { createLogger } from "../src/errors/logger";
-import { createHealth } from "../src/health/health";
-import {
-  PREVIEW_NOW,
-  PREVIEW_SITES,
-  PREVIEW_YEARS,
-  type Preview,
-  startPreview,
-} from "../src/preview";
-import { seedStore } from "../src/reporting/seed";
-import { startDashboard } from "../src/reporting/server";
-import { type CountedHit, openStore, type Store } from "../src/store";
-import { launch, type Page } from "./browser";
+import { PREVIEW_SITES } from "../src/preview";
+import type { Page } from "./browser";
+import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
+import { startStates, type Urls } from "./states";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
-const HOUR = 3_600_000;
-const DAY = 24 * HOUR;
 type Scheme = "light" | "dark";
 
 async function size(page: Page, wide: boolean): Promise<void> {
@@ -51,65 +38,7 @@ async function scheme(page: Page, value: Scheme): Promise<void> {
   });
 }
 
-function hit(siteId: number, at: number): CountedHit {
-  return {
-    siteId,
-    at,
-    page: "/",
-    referrer: "",
-    campaign: "",
-    browser: "Firefox",
-    system: "Linux",
-    size: "Laptop",
-    country: "PT",
-    siteVisit: true,
-    pageVisit: true,
-  };
-}
-
-/** A dashboard on an in-memory store, its time fixed at the preview's. */
-function serve(store: Store): Server<undefined> {
-  const log = createLogger({ write: () => {}, now: () => new Date(PREVIEW_NOW) });
-  const health = createHealth(
-    { storeReachable: () => true, lastHitAt: () => null, dropsToday: () => ({}) },
-    log,
-  );
-  return startDashboard(
-    {
-      store,
-      timeZone: "UTC",
-      now: () => PREVIEW_NOW,
-      health,
-      log,
-      ingestOrigin: "https://count.example.com",
-    },
-    { hostname: "127.0.0.1", port: 0 },
-  );
-}
-
-const seeded = (now: number) => {
-  const store = openStore(":memory:");
-  seedStore(store, { years: PREVIEW_YEARS, sites: PREVIEW_SITES, seed: 2026, now });
-  return store;
-};
-
-/** The preview's sites, a site stopped since 23 Aug and one never hit (S3, S5). */
-function stoppedStore(): Store {
-  const store = seeded(PREVIEW_NOW);
-  const old = store.addSite("old-blog.example.com", PREVIEW_NOW - 400 * DAY);
-  store.applyBatch({ hits: [hit(old.id, Date.UTC(2026, 7, 23, 9, 40))] });
-  store.addSite("new-site.example.com", PREVIEW_NOW - 2 * DAY);
-  return store;
-}
-
-interface Urls {
-  readonly normal: string;
-  readonly empty: string;
-  readonly stopped: string;
-  readonly quiet: string;
-}
-
-type Check = { what: string; run: (page: Page, urls: Urls) => Promise<string | null> };
+type Check = ScreenCheck<Urls>;
 
 /** The computed type of every card's name, figure and change, one string per part. */
 const typeOfParts = (page: Page) =>
@@ -294,62 +223,15 @@ async function shots(page: Page, urls: Urls, dir: string): Promise<void> {
   }
 }
 
-const browser = process.env.VIGIA_BROWSER;
-if (browser === undefined || browser === "") {
-  console.error("home: set VIGIA_BROWSER to the path of a Chromium browser");
-  process.exit(2);
-}
-const shotsAt = process.argv.indexOf("--shots");
-const shotDir = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
+/** Home in each of its states. */
+export const homeScreen: Screen<Urls> = {
+  name: "home",
+  async start(root) {
+    const states = await startStates(root);
+    return { context: states.urls, stop: states.stop };
+  },
+  checks: CHECKS,
+  shots,
+};
 
-const profile = mkdtempSync(join(tmpdir(), "vigia-home-"));
-let preview: Preview | undefined;
-const servers: Server<undefined>[] = [];
-const stores: Store[] = [];
-let stopBrowser: (() => Promise<void>) | undefined;
-let failed = false;
-try {
-  mkdirSync(join(profile, "browser"));
-  preview = await startPreview({ port: 0, root: profile, quiet: true });
-  const at = (store: Store) => {
-    stores.push(store);
-    const server = serve(store);
-    servers.push(server);
-    return `http://127.0.0.1:${server.port}`;
-  };
-  const urls: Urls = {
-    normal: preview.url,
-    empty: at(openStore(":memory:")),
-    stopped: at(stoppedStore()),
-    quiet: at(seeded(PREVIEW_NOW - 7 * HOUR)),
-  };
-  const driver = await launch(browser, join(profile, "browser"), (stop) => {
-    stopBrowser = stop;
-  });
-  stopBrowser = driver.stop;
-  await driver.page.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__vigiaBlocked = 0;
-      document.addEventListener("securitypolicyviolation", () => { window.__vigiaBlocked += 1; });`,
-  });
-  for (const check of CHECKS) {
-    let seen: string | null;
-    try {
-      seen = await check.run(driver.page, urls);
-    } catch (error) {
-      seen = error instanceof Error ? error.message : "failed";
-    }
-    if (seen !== null) failed = true;
-    console.log(seen === null ? `PASS ${check.what}` : `FAIL ${check.what}: ${seen}`);
-  }
-  if (shotDir !== undefined) await shots(driver.page, urls, shotDir);
-} catch (error) {
-  failed = true;
-  console.error(`home: ${error instanceof Error ? error.message : "failed"}`);
-} finally {
-  await stopBrowser?.();
-  for (const server of servers) await server.stop(true);
-  for (const store of stores) store.close();
-  await preview?.stop();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
-process.exit(failed ? 1 : 0);
+if (import.meta.main) await runScreen(homeScreen);
