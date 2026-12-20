@@ -104,15 +104,26 @@ beside a restored store, they would be applied to it), put the copy in place, th
 ```sh
 docker compose stop vigia
 docker compose cp ~/vigia-backups/backup-2026-01-01.db vigia:/data/restore.db
-docker compose run --rm --no-deps vigia sh -c \
-  'cd /data && old="replaced-$(date +%Y%m%d-%H%M%S)" && mkdir "$old" &&
-   mv vigia.db vigia.db-wal vigia.db-shm "$old"/ 2>/dev/null; cp restore.db vigia.db && rm restore.db'
+docker compose run --rm --no-deps --user 0 vigia sh -c '
+  set -e
+  cd /data
+  [ -s restore.db ]
+  old="replaced-$(date +%Y%m%d-%H%M%S)"
+  mkdir "$old"
+  chown 10001:10001 "$old"
+  for f in vigia.db vigia.db-wal vigia.db-shm; do
+    if [ -e "$f" ]; then mv "$f" "$old/"; fi
+  done
+  install -o 10001 -g 10001 -m 600 restore.db vigia.db
+  rm restore.db'
 docker compose start vigia
 ```
 
-The copy is made inside the container so that Vigia's user owns the restored store: a file
-copied in with `docker compose cp` belongs to root, and Vigia cannot open it. Vigia also starts
-directly from a copy when `VIGIA_STORE` names it.
+The step runs as root because a file copied in with `docker compose cp` may belong to root and
+be readable by root only; `install` hands the restored store to Vigia's user (10001). It stops
+at the first failure, and before moving anything when `restore.db` is missing or empty. Check
+`/health` and the dashboard after the start. Vigia also starts directly from a copy when
+`VIGIA_STORE` names it.
 
 ## Upgrade and rollback
 
