@@ -1,0 +1,465 @@
+/* The shell and the shared pieces. Values come from tokens.css only (R63). */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--ground);
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+body {
+  min-height: 100dvh;
+  font-size: var(--text-body);
+  line-height: var(--leading-ui);
+  color: var(--ink);
+  background: var(--ground);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+::selection {
+  background: var(--selection);
+  color: var(--ink);
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
+:focus-visible {
+  outline: var(--outline) solid var(--ink);
+  outline-offset: var(--outline);
+  border-radius: var(--radius-nav);
+}
+
+.sr {
+  position: absolute;
+  width: var(--border);
+  height: var(--border);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* icons: one 24-unit grid, one stroke */
+svg.i {
+  width: var(--icon-sm);
+  height: var(--icon-sm);
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: var(--icon-stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* the mark: brass ring and rivets, the line in the text colour */
+.mark {
+  width: var(--mark);
+  height: var(--mark);
+  flex: none;
+}
+
+.mark .ring {
+  fill: none;
+  stroke: var(--mark-ring);
+  stroke-width: 2.6;
+}
+
+.mark .rivet {
+  fill: var(--mark-ring);
+}
+
+.mark .line {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- layout ---------- */
+.page {
+  padding-bottom: calc(var(--tab-item) + var(--space-1) + var(--space-4) + var(--space-6));
+}
+
+.wrap {
+  width: 100%;
+  max-width: var(--wrap);
+  margin: 0 auto;
+  padding: 0 var(--space-4);
+}
+
+/* ---------- header ---------- */
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--head);
+  padding-top: var(--space-2);
+}
+
+.home-mark,
+.icon-btn {
+  width: var(--control);
+  height: var(--control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: calc(-1 * var(--space-2));
+  border-radius: var(--radius);
+  flex: none;
+}
+
+.icon-btn {
+  border-radius: 50%;
+}
+
+/* the back arrow sits close to the title it belongs to */
+.head > .icon-btn {
+  margin-right: calc(var(--space-0) - var(--space-2));
+}
+
+.ttl {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+
+.ttl h1 {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--text-title);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-title);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ttl .pt h1 {
+  font-size: var(--text-lg);
+}
+
+.ttl .pt {
+  min-width: 0;
+}
+
+.ttl small {
+  display: block;
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.wide-only,
+.dk-only {
+  display: none;
+}
+
+.live {
+  flex: none;
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.live.warn {
+  color: var(--warn);
+  font-weight: var(--weight-strong);
+}
+
+.tbtn {
+  width: var(--control);
+  height: var(--control);
+  flex: none;
+  margin-right: calc(-1 * var(--space-2));
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink);
+}
+
+.tbtn svg.i {
+  width: var(--icon-theme);
+  height: var(--icon-theme);
+}
+
+/* the button shows the theme it switches to: the moon in light, the sun in dark */
+.tbtn .to-light,
+[data-theme="dark"] .tbtn .to-dark {
+  display: none;
+}
+
+[data-theme="dark"] .tbtn .to-light {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tbtn .to-dark {
+    display: none;
+  }
+
+  :root:not([data-theme="light"]) .tbtn .to-light {
+    display: block;
+  }
+}
+
+/* ---------- phone tab bar: card colour, a hairline on top ---------- */
+.tabbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: var(--space-1) var(--nudge) calc(var(--space-4) + env(safe-area-inset-bottom));
+  background: var(--card);
+  box-shadow: 0 calc(-1 * var(--border)) 0 var(--line);
+}
+
+.tabbar a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-height: var(--tab-item);
+  font-size: var(--text-2xs);
+  color: var(--ink-2);
+  border-radius: var(--radius-nav);
+}
+
+.tabbar a svg.i {
+  width: var(--icon);
+  height: var(--icon);
+}
+
+/* the selected item is coloured whole, icon and word, same weight, no underline */
+.tabbar a[aria-current],
+.rail nav a[aria-current] {
+  color: var(--nav-on);
+}
+
+.rail {
+  display: none;
+}
+
+/* ---------- shared pieces ---------- */
+.sec-h {
+  font-size: var(--text-section);
+  font-weight: var(--weight-strong);
+  margin: 0 var(--space-0) var(--nudge);
+}
+
+.card {
+  background: var(--card);
+  border: var(--border) solid var(--line);
+  border-radius: var(--radius);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(var(--row), auto);
+  gap: var(--nudge);
+  align-items: center;
+  min-height: var(--row);
+  padding: var(--nudge) var(--space-3);
+}
+
+.row.hot {
+  border-color: var(--brass);
+  box-shadow: inset 0 0 0 var(--border) var(--brass);
+}
+
+.row .nm {
+  min-width: 0;
+}
+
+.row .nm strong {
+  display: block;
+  font-weight: var(--weight-regular);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.row .nm small {
+  display: block;
+  font-size: var(--text-xs);
+  color: var(--ink-2);
+}
+
+.row .nm small.warn {
+  color: var(--warn);
+}
+
+.row .plot {
+  display: none;
+}
+
+.row .v {
+  text-align: right;
+  font-weight: var(--weight-strong);
+}
+
+.row .c {
+  text-align: right;
+  font-size: var(--text-change);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+}
+
+.row .c.up {
+  color: var(--up);
+}
+
+.row .c.down {
+  color: var(--down);
+}
+
+/* ---------- desktop: the phone laid out wider, with a rail ---------- */
+@media (min-width: 880px) {
+  .rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--rail-gap);
+    position: fixed;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--rail);
+    z-index: 3;
+    padding: var(--rail-pad) var(--space-3);
+    background: var(--card);
+    box-shadow: var(--border) 0 0 var(--line);
+  }
+
+  .rail .brand {
+    display: flex;
+    align-items: center;
+    gap: var(--nudge);
+    min-height: var(--control);
+    padding: 0 var(--nudge);
+    font-size: var(--text-brand);
+    font-weight: var(--weight-strong);
+    border-radius: var(--radius-nav);
+  }
+
+  .rail nav {
+    display: grid;
+    gap: var(--space-0);
+  }
+
+  .rail nav a {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--control);
+    padding: 0 var(--nudge);
+    border-radius: var(--radius-nav);
+    color: var(--ink-2);
+    font-size: var(--text-body);
+  }
+
+  .rail .sample {
+    margin-top: auto;
+    padding: 0 var(--nudge);
+    font-size: var(--text-meta);
+    color: var(--ink-2);
+  }
+
+  .page {
+    margin-left: var(--rail);
+    padding-bottom: var(--gutter-wide);
+  }
+
+  .tabbar,
+  .home-mark,
+  .ph-only {
+    display: none;
+  }
+
+  .dk-only {
+    display: inline;
+  }
+
+  .wide-only {
+    display: block;
+  }
+
+  .wrap {
+    padding: 0 var(--gutter-wide);
+  }
+
+  .head {
+    min-height: var(--head-wide);
+    padding-top: var(--space-3);
+    gap: var(--space-3);
+  }
+
+  .head > .icon-btn {
+    margin-right: calc(var(--space-0) - var(--space-3));
+  }
+
+  .ttl h1 {
+    font-size: var(--text-xl);
+  }
+
+  .live {
+    font-size: var(--text-meta-wide);
+    margin-right: calc(var(--space-1) + var(--space-0));
+  }
+
+  .row {
+    grid-template-columns: minmax(0, 1fr) var(--plot) var(--figure) var(--change);
+    min-height: var(--row-wide);
+    padding: var(--nudge) var(--space-4);
+    gap: var(--space-3);
+  }
+
+  .row .plot {
+    display: flex;
+    align-items: flex-end;
+    height: var(--mark);
+  }
+}
+
+/* hover only where a pointer hovers: a tap on a phone leaves no hover background */
+@media (hover: hover) {
+  .home-mark:hover,
+  .icon-btn:hover,
+  .tbtn:hover,
+  .row:hover,
+  .rail nav a:hover,
+  .rail .brand:hover {
+    background: var(--hover);
+  }
+}

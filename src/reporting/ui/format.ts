@@ -1,0 +1,55 @@
+// How figures, changes and times read on every screen. Plain functions, no I/O.
+
+const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+const MINUS = "\u2212";
+
+/** A whole figure in full, with thousands separators: 34,053 (I5: never shortened). */
+export function formatNumber(value: number): string {
+  return NUMBER.format(value);
+}
+
+/** A change in whole percent: "+8%", "\u22123%", "0%"; null (nothing to compare) is "". */
+export function formatChange(percent: number | null): string {
+  if (percent === null) return "";
+  if (percent > 0) return `+${formatNumber(percent)}%`;
+  if (percent < 0) return `${MINUS}${formatNumber(-percent)}%`;
+  return "0%";
+}
+
+function parts(at: number, timeZone: string, options: Intl.DateTimeFormatOptions) {
+  const out: Record<string, string> = {};
+  for (const p of new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).formatToParts(at)) {
+    out[p.type] = p.value;
+  }
+  return out;
+}
+
+/** The clock time in the instance's time zone: "14:02". */
+export function formatTime(at: number, timeZone: string): string {
+  const p = parts(at, timeZone, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  return `${p.hour}:${p.minute}`;
+}
+
+/** The calendar day in the instance's time zone: "8 Dec", with the year when it is not `now`'s. */
+export function formatDay(at: number, timeZone: string, now: number): string {
+  const p = parts(at, timeZone, { day: "numeric", month: "short", year: "numeric" });
+  const year = parts(now, timeZone, { year: "numeric" }).year;
+  return p.year === year ? `${p.day} ${p.month}` : `${p.day} ${p.month} ${p.year}`;
+}
+
+/** Whether two instants fall on the same calendar day in the time zone. */
+export function sameDay(a: number, b: number, timeZone: string): boolean {
+  const o: Intl.DateTimeFormatOptions = { year: "numeric", month: "2-digit", day: "2-digit" };
+  const x = parts(a, timeZone, o);
+  const y = parts(b, timeZone, o);
+  return x.year === y.year && x.month === y.month && x.day === y.day;
+}
+
+/**
+ * The heights of a chart's bars in percent of the tallest, one decimal (the chart scale shared by
+ * every chart). A bar of null (a day not counted) stays null; all zeros give all zeros.
+ */
+export function chartScale(values: readonly (number | null)[]): (number | null)[] {
+  const max = Math.max(0, ...values.map((v) => v ?? 0));
+  return values.map((v) => (v === null ? null : max === 0 ? 0 : Math.round((v / max) * 1000) / 10));
+}
