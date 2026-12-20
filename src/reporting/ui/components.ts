@@ -12,7 +12,8 @@ export function sectionHeading(text: string, id?: string): Html {
 }
 
 export interface CardRow {
-  readonly href: string;
+  /** Where the row leads; null for a row that names no one screen (Other), drawn alike but inert. */
+  readonly href: string | null;
   /** The row's name: a host or a path. */
   readonly name: string;
   /** A second line under the name ("Most new visits", a page title). */
@@ -41,7 +42,9 @@ export function cardRow(row: CardRow): Html {
     row.note === undefined
       ? ""
       : html`<small${row.warn === true ? html` class="warn"` : ""}>${row.note}</small>`;
-  return html`<a class="${cls}" href="${row.href}"><span class="nm"><strong>${row.name}</strong>${note}</span><span class="plot">${row.plot ?? ""}</span><span class="v">${row.value === null ? "" : formatNumber(row.value)}</span><span class="${changeClass(row.change)}">${formatChange(row.change)}</span></a>`;
+  const open =
+    row.href === null ? html`<div class="${cls}">` : html`<a class="${cls}" href="${row.href}">`;
+  return html`${open}<span class="nm"><strong>${row.name}</strong>${note}</span><span class="plot">${row.plot ?? ""}</span><span class="v">${row.value === null ? "" : formatNumber(row.value)}</span><span class="${changeClass(row.change)}">${formatChange(row.change)}</span>${row.href === null ? html`</div>` : html`</a>`}`;
 }
 
 /** The one line a site pastes into its pages (R49): count.js from the ingest origin. */

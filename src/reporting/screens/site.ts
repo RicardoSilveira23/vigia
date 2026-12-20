@@ -101,7 +101,8 @@ function pagesSection(screen: SiteScreen): Html {
       (n) => n !== "",
     );
     return cardRow({
-      href: pageHref(view.site.host, page.name, range),
+      // Other folds many pages into one row: it leads to no page's screen.
+      href: page.name === OTHER ? null : pageHref(view.site.host, page.name, range),
       name: page.name,
       ...(notes.length === 0 ? {} : { note: notes.join(" · ") }),
       value: page.visits,
