@@ -425,6 +425,24 @@ describe("ingest routes", () => {
     expect(await ingest?.health.dropsToday()).toMatchObject({ origin: 0, bot: 0, reload: 0 });
   });
 
+  test("R60: a port in use stops the start with V200", async () => {
+    const running = start();
+    expect(() =>
+      startIngest({
+        store,
+        log: createLogger({ write: (l) => lines.push(l), now: () => new Date() }),
+        timeZone: "UTC",
+        port: running.port,
+        hostname: "127.0.0.1",
+        addressHeader: null,
+        countryHeader: null,
+        clock,
+        script: compileScript(SCRIPT_SOURCE),
+      }),
+    ).toThrow();
+    expect(lines.some((l) => l.includes("V200"))).toBe(true);
+  });
+
   test("R61, I1: nothing is logged per hit, and never an address or a user agent", async () => {
     start();
     for (let i = 0; i < 5; i++)

@@ -382,24 +382,35 @@ export function startIngest(options: IngestOptions): Ingest {
 
   tick();
 
-  const server = Bun.serve({
-    port: options.port,
-    ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
-    maxRequestBodySize: 16 * 1024,
-    idleTimeout: 10,
-    development: false,
-    async fetch(req, srv): Promise<Response> {
-      const url = new URL(req.url);
-      const route = `${req.method} ${url.pathname}`;
-      if (route === "GET /count.js") return scriptResponse(script, req.headers);
-      if (route === "POST /count") return hit(req, url, srv, false);
-      if (route === "GET /count.gif") return hit(req, url, srv, true);
-      return empty(404);
-    },
-    error(): Response {
-      return empty(500);
-    },
-  });
+  const server = serve();
+  function serve() {
+    try {
+      return listen();
+    } catch (error) {
+      log.fail("V200", "the ingest listener could not be bound");
+      throw error;
+    }
+  }
+  function listen() {
+    return Bun.serve({
+      port: options.port,
+      ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
+      maxRequestBodySize: 16 * 1024,
+      idleTimeout: 10,
+      development: false,
+      async fetch(req, srv): Promise<Response> {
+        const url = new URL(req.url);
+        const route = `${req.method} ${url.pathname}`;
+        if (route === "GET /count.js") return scriptResponse(script, req.headers);
+        if (route === "POST /count") return hit(req, url, srv, false);
+        if (route === "GET /count.gif") return hit(req, url, srv, true);
+        return empty(404);
+      },
+      error(): Response {
+        return empty(500);
+      },
+    });
+  }
 
   const timer = setInterval(tick, options.flushMs ?? FLUSH_MS);
 
