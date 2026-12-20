@@ -30,6 +30,7 @@ function rawStatus(port: number, request: string): Promise<number> {
 }
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
+const INGEST = "https://count.example.com";
 const lines: string[] = [];
 const log = createLogger({ write: (l) => lines.push(l), now: () => new Date(NOW) });
 
@@ -66,7 +67,7 @@ beforeAll(() => {
     log,
   );
   server = startDashboard(
-    { store, timeZone: "UTC", now: () => NOW, health, log },
+    { store, timeZone: "UTC", now: () => NOW, health, log, ingestOrigin: INGEST },
     { hostname: "127.0.0.1", port: 0 },
   );
   base = `http://127.0.0.1:${server.port}`;
@@ -96,7 +97,11 @@ describe("dashboard listener", () => {
     await probe.stop(true);
     try {
       const running = await start(
-        { VIGIA_STORE: join(data, "vigia.db"), VIGIA_DASHBOARD_PORT: port },
+        {
+          VIGIA_STORE: join(data, "vigia.db"),
+          VIGIA_DASHBOARD_PORT: port,
+          VIGIA_INGEST_ORIGIN: "https://count.example.com",
+        },
         log,
       );
       expect(running).not.toBeNull();
@@ -176,6 +181,20 @@ describe("dashboard listener", () => {
       body: "",
     });
     expect(fetchSite.status).not.toBe(403);
+    // A form posted under the referrer policy no-referrer carries "Origin: null"; the browser still
+    // marks it same-origin. Cross-site with a null origin stays refused (the test above).
+    const nullOrigin = await get("/add", {
+      method: "POST",
+      headers: { origin: "null", "sec-fetch-site": "same-origin" },
+      body: "",
+    });
+    expect(nullOrigin.status).not.toBe(403);
+    const nullCrossSite = await get("/add", {
+      method: "POST",
+      headers: { origin: "null", "sec-fetch-site": "cross-site" },
+      body: "host=null-origin.example",
+    });
+    expect(nullCrossSite.status).toBe(403);
     expect((await get("/", { method: "PUT" })).status).toBe(405);
   });
 
@@ -261,6 +280,7 @@ describe("dashboard host check", () => {
       log,
       address: "127.0.0.1",
       proxyHosts: [PROXY],
+      ingestOrigin: INGEST,
     });
   const ask = (url: string, init: RequestInit = {}) => handler()(new Request(url, init));
 
@@ -292,9 +312,22 @@ describe("dashboard host check", () => {
   test("R51: a POST from the proxy name passes; another local port or name does not", async () => {
     const post = (origin: string) =>
       ask(`https://${PROXY}/add`, { method: "POST", headers: { host: PROXY, origin }, body: "" });
-    expect((await post(`https://${PROXY}`)).status).toBe(404);
+    // Past the origin check: the empty form comes back with its error.
+    expect((await post(`https://${PROXY}`)).status).toBe(422);
     expect((await post("http://localhost:3000")).status).toBe(403);
     expect((await post("https://other.example.com")).status).toBe(403);
+    // Only the proxy name's own origins: no other port, and no port the Host did not carry.
+    expect((await post(`http://${PROXY}`)).status).toBe(422);
+    expect((await post(`http://${PROXY}:9999`)).status).toBe(403);
+    expect((await post(`https://${PROXY}:8443`)).status).toBe(403);
+    const withPort = (origin: string) =>
+      ask(`https://${PROXY}:8443/add`, {
+        method: "POST",
+        headers: { host: `${PROXY}:8443`, origin },
+        body: "",
+      });
+    expect((await withPort(`https://${PROXY}:8443`)).status).toBe(422);
+    expect((await withPort(`https://${PROXY}:9999`)).status).toBe(403);
   });
 });
 
@@ -359,5 +392,127 @@ describe("preview", () => {
     } finally {
       if (existsSync(root)) rmSync(root, { recursive: true, force: true });
     }
+  });
+});
+
+describe("Add site", () => {
+  const post = (host: string, headers: Record<string, string> = { origin: base }) =>
+    get("/add", {
+      method: "POST",
+      redirect: "manual",
+      headers: { "content-type": "application/x-www-form-urlencoded", ...headers },
+      body: new URLSearchParams({ host }).toString(),
+    });
+
+  test("R49: the form posts the hostname to /add and shows the hint", async () => {
+    const page = await (await get("/add")).text();
+    expect(page).toContain('<form class="form" method="post" action="/add" novalidate>');
+    expect(page).toContain('<label for="host">Hostname</label>');
+    expect(page).toContain('placeholder="blog.example.com"');
+    expect(page).toContain("The site’s address without https:// or a path.");
+    expect(page).not.toContain('class="live');
+  });
+
+  test("R49: a valid host is added and leads to its snippet step", async () => {
+    const answer = await post("  Cork-Oak.Example ");
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get("location")).toBe("/add/snippet/cork-oak.example");
+    expect(store.sites().map((s) => s.host)).toContain("cork-oak.example");
+    const step = await get("/add/snippet/cork-oak.example");
+    expect(step.status).toBe(200);
+    const page = await step.text();
+    expect(page).toContain('<strong class="host">cork-oak.example</strong> is added.');
+    expect(page).toContain(
+      "<code>&lt;script defer src=&quot;https://count.example.com/count.js&quot;&gt;&lt;/script&gt;</code>",
+    );
+    expect(page).toContain('<a class="btn" href="/sites/cork-oak.example">Open site</a>');
+    expect(page).toContain('<a class="btn alt" href="/add">Add another</a>');
+    expect(page).toContain("data-copy");
+  });
+
+  test("R49: the snippet step of a site not listed is 404", async () => {
+    expect((await get("/add/snippet/never-added.example")).status).toBe(404);
+  });
+
+  test("R49: an invalid host comes back in the form with the error in place of the hint", async () => {
+    const before = store.sites().length;
+    const answer = await post(`https://x.example.com/"><script>alert(1)</script>`);
+    expect(answer.status).toBe(422);
+    expect(answer.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
+    const page = await answer.text();
+    expect(page).toContain("Use the hostname only, without https:// or a path: x.example.com");
+    expect(page).toContain('aria-describedby="host-err" aria-invalid="true" autofocus');
+    expect(page).not.toContain("The site’s address without https:// or a path.");
+    expect(page).toContain(
+      'value="https://x.example.com/&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"',
+    );
+    expect(page).not.toContain("<script>alert");
+    expect(store.sites()).toHaveLength(before);
+  });
+
+  test("R49: a host already listed comes back in the form with its error", async () => {
+    const answer = await post("EXAMPLE.com");
+    expect(answer.status).toBe(422);
+    const page = await answer.text();
+    expect(page).toContain("example.com is already added.");
+    expect(page).toContain('value="EXAMPLE.com"');
+  });
+
+  test("R51: a cross-origin POST adds nothing", async () => {
+    const before = store.sites().length;
+    const answer = await post("evil-added.example", { origin: "https://evil.example.com" });
+    expect(answer.status).toBe(403);
+    expect(store.sites()).toHaveLength(before);
+  });
+
+  test("R49: a body larger than a form is refused without adding", async () => {
+    const answer = await post(`${"a".repeat(5000)}.example.com`);
+    expect(answer.status).toBe(413);
+  });
+
+  /** A body sent in chunks, with no length: the listener learns its size only while reading. */
+  const chunked = (text: string, times: number) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        const chunk = new TextEncoder().encode(text);
+        for (let i = 0; i < times; i++) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+
+  test("R49: an oversized chunked body gets 413, adds nothing and logs no failure", async () => {
+    const before = store.sites().length;
+    const logged = lines.length;
+    const answer = await get("/add", {
+      method: "POST",
+      headers: { origin: base, "content-type": "application/x-www-form-urlencoded" },
+      body: chunked(`host=${"a".repeat(1019)}`, 64),
+    });
+    expect(answer.status).toBe(413);
+    expect(store.sites()).toHaveLength(before);
+    expect(lines.slice(logged).join("\n")).not.toContain("V301");
+  });
+
+  test("R49: the form limit counts bytes, not characters", async () => {
+    const handle = createDashboard({
+      store,
+      timeZone: "UTC",
+      now: () => NOW,
+      health: createHealth(
+        { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
+        log,
+      ),
+      log,
+      ingestOrigin: INGEST,
+    });
+    // 3,000 characters of two bytes each: under the limit in characters, over it in bytes.
+    const answer = await handle(
+      new Request(`${base}/add`, {
+        method: "POST",
+        headers: { host: new URL(base).host, origin: base },
+        body: chunked(`host=${"é".repeat(3000)}`, 1),
+      }),
+    );
+    expect(answer.status).toBe(413);
   });
 });

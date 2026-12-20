@@ -1,7 +1,7 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
-// It only adds the theme switch (R54) and the chart reading (R58); every page is
-// complete without it (R46). The theme follows the device; the button switches to the other
-// theme until the device's own scheme changes.
+// It only adds the theme switch (R54), the snippet's Copy button (R49) and the chart reading
+// (R58); every page is complete without it (R46). The theme follows the device; the button
+// switches to the other theme until the device's own scheme changes.
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -58,6 +58,50 @@
     const picked = next === device() ? null : next;
     write(picked);
     apply(picked);
+  });
+
+  /**
+   * Copy puts the snippet on the clipboard and says "Copied" for two seconds. Without the clipboard
+   * API (a page not served over https or from loopback) the selected line is copied the old way;
+   * where that fails too, the line stays selected so it can be copied by hand.
+   */
+  const COPIED_MS = 2000;
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    const button = target instanceof Element ? target.closest("[data-copy]") : null;
+    const code = button?.parentElement?.querySelector("code");
+    if (!button || !code) return;
+    const status = button.parentElement.parentElement.querySelector("[data-copy-status]");
+    const say = (text) => {
+      if (status) status.textContent = text;
+    };
+    const select = () => {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    };
+    const copied = () => {
+      button.setAttribute("data-copied", "");
+      say("Snippet copied");
+      clearTimeout(button.vigiaTimer);
+      button.vigiaTimer = setTimeout(() => button.removeAttribute("data-copied"), COPIED_MS);
+    };
+    const refused = () => {
+      select();
+      let done = false;
+      try {
+        done = document.execCommand("copy");
+      } catch {
+        // No copy command here: the line stays selected.
+      }
+      if (done) copied();
+      else say("Copy failed: select the line and copy it");
+    };
+    const text = code.textContent || "";
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(copied, refused);
+    else refused();
   });
 
   // The chart reading (R58): touching, hovering or arrow-keying a bar names it under the chart;

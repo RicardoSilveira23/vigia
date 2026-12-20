@@ -58,6 +58,7 @@ export async function start(env: Env, log: Logger = stderrLogger()): Promise<Run
         log,
         address: settings.address,
         proxyHosts: settings.hosts,
+        ingestOrigin: settings.ingestOrigin,
       },
       { hostname: settings.address, port: settings.port },
     );

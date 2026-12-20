@@ -8,6 +8,7 @@ export type Route =
   | { readonly screen: "site"; readonly host: string }
   | { readonly screen: "page"; readonly host: string; readonly path: string }
   | { readonly screen: "add" }
+  | { readonly screen: "snippet"; readonly host: string }
   | { readonly screen: "none" };
 
 export const DEFAULT_RANGE: Required<RangeChoice> = { length: "30d", back: 0 };
@@ -29,6 +30,11 @@ export function route(pathname: string): Route {
   if (pathname === "/") return { screen: "home" };
   if (pathname === "/add") return { screen: "add" };
   const parts = pathname.split("/");
+  if (parts[1] === "add") {
+    if (parts[2] !== "snippet" || parts.length !== 4) return { screen: "none" };
+    const host = decode(parts[3] ?? "");
+    return host === null || !HOST.test(host) ? { screen: "none" } : { screen: "snippet", host };
+  }
   if (parts[1] !== "sites" || parts.length < 3) return { screen: "none" };
   const host = decode(parts[2] ?? "");
   if (host === null || !HOST.test(host)) return { screen: "none" };
@@ -60,6 +66,9 @@ export function rangeQuery(choice: RangeChoice): string {
 
 export const homeHref = (choice: RangeChoice = DEFAULT_RANGE) => `/${rangeQuery(choice)}`;
 export const ADD_HREF = "/add";
+
+/** The step after adding a site: its snippet to copy. */
+export const snippetHref = (host: string) => `/add/snippet/${encodeURIComponent(host)}`;
 
 export function siteHref(host: string, choice: RangeChoice = DEFAULT_RANGE): string {
   return `/sites/${encodeURIComponent(host)}${rangeQuery(choice)}`;

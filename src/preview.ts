@@ -17,6 +17,8 @@ export const PREVIEW_NOW = Date.UTC(2026, 11, 18, 14, 5);
 export const PREVIEW_SITES = 6;
 export const PREVIEW_YEARS = 2;
 const SEED = 2026;
+/** The snippet origin the preview shows; a placeholder, nothing listens there. */
+export const PREVIEW_INGEST_ORIGIN = "https://count.example.com";
 
 /** `VIGIA_PREVIEW_PORT` picks the port; a value that is not a port gives the default. */
 export function previewPort(value: string | undefined): number {
@@ -61,7 +63,15 @@ export async function startPreview(options: PreviewOptions): Promise<Preview> {
       log,
     );
     const server = startDashboard(
-      { store: db, timeZone: "UTC", now: () => now, health, log, preview: true },
+      {
+        store: db,
+        timeZone: "UTC",
+        now: () => now,
+        health,
+        log,
+        preview: true,
+        ingestOrigin: PREVIEW_INGEST_ORIGIN,
+      },
       { hostname: ADDRESS, port: options.port },
     );
     return {

@@ -1,9 +1,12 @@
 // The four screens in their shell. Bodies are filled by the screen tickets; this module decides
 // each screen's header, last-hit slot and navigation. Reads only.
 import type { Site, Store } from "../store";
+import { type AddForm, addFormBody, snippetStepBody } from "./add";
 import { homeLastHit, siteLastHit } from "./last-hit";
-import type { RangeChoice } from "./queries";
+import { pageView, type RangeChoice } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
+import { homeBody } from "./screens/home";
+import { backHref, pageBody, pageHeading } from "./screens/page";
 import { type Html, html } from "./ui/html";
 import { renderShell, type Screen } from "./ui/shell";
 
@@ -13,6 +16,10 @@ export interface ScreenContext {
   readonly now: number;
   readonly range: Required<RangeChoice>;
   readonly preview: boolean;
+  /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
+  readonly ingestOrigin: string;
+  /** Add site shown again with the typed text and its error, after a refused POST. */
+  readonly addForm?: AddForm;
 }
 
 /** Where "Pages" leads when no site is open: the site hit last, then by host; Home without sites. */
@@ -57,6 +64,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
         heading: html`<h1><span class="ph-only">Vigia</span><span class="dk-only">Home</span></h1>`,
         lastHit: homeLastHit(sites, now, timeZone),
         links: links(sites, range),
+        body: homeBody(context),
       });
     case "add":
       return page(context, "add", {
@@ -64,7 +72,19 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
         heading: html`<h1>Add site</h1>`,
         lastHit: null,
         links: links(sites, range),
+        body: addFormBody(context.addForm),
       });
+    case "snippet": {
+      const site = sites.find((s) => s.host === route.host);
+      if (site === undefined) return null;
+      return page(context, "add", {
+        title: "Add site",
+        heading: html`<h1>Add site</h1>`,
+        lastHit: null,
+        links: links(sites, range),
+        body: snippetStepBody(site.host, context.ingestOrigin),
+      });
+    }
     case "site":
     case "page": {
       const site = sites.find((s) => s.host === route.host);
@@ -80,13 +100,14 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
           heading: html`<h1>${site.host}</h1>`,
         });
       }
-      const title = context.store.titles(site.id).get(route.path);
-      const note = title === undefined || title === "" ? site.host : `${title} · ${site.host}`;
+      const view = pageView(context, site.id, route.path, range);
+      if (view === null) return null;
       return page(context, "page", {
         ...base,
         title: route.path,
-        heading: html`<div class="pt"><h1>${route.path}</h1><small>${note}</small></div>`,
-        back: { href: siteHref(site.host, range), label: `Back to ${site.host}` },
+        heading: pageHeading(view),
+        back: { href: backHref(view, range), label: `Back to ${site.host}` },
+        body: pageBody(view, base.lastHit),
       });
     }
     case "none":

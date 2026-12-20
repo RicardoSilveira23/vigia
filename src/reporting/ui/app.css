@@ -369,14 +369,6 @@ svg.i {
   fill: var(--brass);
 }
 
-.chart.waiting {
-  cursor: default;
-}
-
-.chart.waiting rect {
-  fill: var(--skel);
-}
-
 .chart .b:not(.run) rect {
   fill: var(--bar);
 }
@@ -430,38 +422,6 @@ svg.i {
 .readout b {
   color: var(--ink);
   font-weight: var(--weight-strong);
-}
-
-/* waiting for figures (S2) */
-.sk {
-  display: block;
-  background: var(--skel);
-  border-radius: var(--sk-radius);
-}
-
-.total .lab-sk {
-  width: var(--sk-label-w);
-  height: var(--sk-text);
-  margin: var(--space-1) auto var(--space-2);
-}
-
-.total .big-sk {
-  width: var(--sk-big-w);
-  max-width: 100%;
-  height: var(--sk-big);
-  margin: 0 auto;
-}
-
-.hero .line-sk {
-  width: var(--sk-line-w);
-  height: var(--sk-text);
-  margin: var(--space-1) auto 0;
-}
-
-.readout .read-sk {
-  width: var(--sk-read-w);
-  height: var(--sk-small);
-  margin-top: var(--space-1);
 }
 
 /* ---------- phone tab bar: card colour, a hairline on top ---------- */
@@ -578,6 +538,169 @@ svg.i {
   color: var(--down);
 }
 
+/* ---------- screens without a chart: Add site and its snippet step ---------- */
+.plain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--plain-top) 0 var(--space-5);
+}
+
+.plain > * {
+  max-width: var(--form);
+}
+
+.plain .lead {
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+}
+
+.host {
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: calc(var(--space-4) + var(--space-0));
+}
+
+.field {
+  display: grid;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.field label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+
+.field input {
+  height: var(--field);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  font-size: var(--text-md);
+  background: var(--card);
+  border: var(--border-field) solid var(--line);
+  border-radius: var(--radius);
+  caret-color: var(--ink);
+}
+
+.field input::placeholder {
+  color: var(--ink-2);
+}
+
+.field input:focus-visible {
+  outline-offset: calc(var(--outline) / 2);
+  border-radius: var(--radius);
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--down);
+}
+
+.field .hint {
+  font-size: var(--text-hint);
+  color: var(--ink-2);
+}
+
+.field .err {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--space-1) + var(--space-0));
+  font-size: var(--text-meta-wide);
+  font-weight: var(--weight-medium);
+  color: var(--down);
+}
+
+/* the small icons of a field error and of Copy */
+svg.i-xs {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.err > svg.i-xs {
+  margin-top: calc(var(--border) / 2);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-1) + var(--space-0));
+  justify-self: start;
+  min-height: var(--field);
+  padding: 0 calc(var(--space-4) + var(--space-0));
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  color: var(--card);
+  background: var(--ink);
+  border-radius: var(--radius);
+}
+
+.btn.alt {
+  color: var(--ink);
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--border-field) var(--line);
+}
+
+.btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* the snippet keeps its one line and scrolls sideways; Copy sits at its end */
+.snip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  border: var(--border-field) solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.snip code {
+  padding: var(--space-3);
+  font: var(--text-code) / var(--leading-lead) var(--font-mono);
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--hover);
+  user-select: all;
+}
+
+.snip button {
+  min-width: var(--copy);
+  min-height: var(--control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  border-left: var(--border-field) solid var(--line);
+}
+
+.snip button:focus-visible {
+  outline-offset: calc(-1 * var(--outline));
+  border-radius: 0;
+}
+
+.snip button span {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.snip .cp-done,
+.snip [data-copied] .cp-idle {
+  display: none;
+}
+
+.snip [data-copied] .cp-done {
+  display: inline-flex;
+}
+
 /* ---------- desktop: the phone laid out wider, with a rail ---------- */
 @media (min-width: 880px) {
   .rail {
@@ -678,6 +801,10 @@ svg.i {
     gap: var(--space-3);
   }
 
+  .plain {
+    padding-top: var(--plain-top-wide);
+  }
+
   .row .plot {
     display: flex;
     align-items: flex-end;
@@ -706,13 +833,6 @@ svg.i {
     font-size: var(--text-hero-wide);
   }
 
-  .total .lab-sk,
-  .total .big-sk,
-  .hero .line-sk {
-    margin-left: 0;
-    margin-right: 0;
-  }
-
   .hero .lines {
     text-align: left;
   }
@@ -735,7 +855,152 @@ svg.i {
   .tbtn:hover,
   .row:hover,
   .rail nav a:hover,
-  .rail .brand:hover {
+  .rail .brand:hover,
+  .btn.alt:hover,
+  .snip button:hover {
     background: var(--hover);
   }
+
+  .btn:not(.alt):hover {
+    background: color-mix(in srgb, var(--ink) 86%, var(--card));
+  }
+}
+
+/* ---------- the change line under a total (R42): Home, a site, a page ---------- */
+.chg {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.chg b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+
+.chg b.up {
+  color: var(--up);
+}
+
+.chg b.down {
+  color: var(--down);
+}
+
+.chg b svg.i {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+@media (min-width: 880px) {
+  .chg {
+    justify-content: flex-start;
+  }
+}
+
+/* Home */
+/* ---------- Home: the site cards and first run (S1) ---------- */
+.cards {
+  display: grid;
+  gap: calc(var(--space-1) + var(--space-0));
+  margin-top: var(--space-3);
+}
+
+.row.wait .nm small {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.wait-dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+.row .mini {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.row .plot svg.mini rect {
+  fill: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.row .plot svg.mini rect.pk {
+  fill: color-mix(in srgb, var(--ink) 50%, transparent);
+}
+
+.row .plot svg.mini rect.run {
+  fill: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.first {
+  display: grid;
+  gap: var(--space-4);
+  max-width: calc(var(--wrap) / 1.8);
+  padding: calc(var(--space-5) - var(--space-0)) 0 var(--space-5);
+}
+
+.first .lead {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.first .lead strong {
+  font-weight: var(--weight-strong);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: calc(var(--space-1) + var(--space-0));
+  min-height: calc(var(--control) + var(--space-1));
+  padding: 0 calc(var(--space-4) + var(--space-0));
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--card);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+a.btn svg.i {
+  width: calc(var(--icon-sm) - var(--space-0));
+  height: calc(var(--icon-sm) - var(--space-0));
+}
+
+@media (min-width: 880px) {
+  .first {
+    padding-top: var(--space-6);
+  }
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    background: color-mix(in srgb, var(--ink) 85%, var(--card));
+  }
+}
+
+/* Page: one page of a site over time (F3) */
+[data-screen="page"] .lines .live {
+  margin-top: var(--space-0);
+}
+
+[data-screen="page"] .pv {
+  margin-top: var(--space-0);
+  font-size: var(--text-meta-wide);
+  color: var(--ink-2);
 }
