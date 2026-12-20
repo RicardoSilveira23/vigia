@@ -96,8 +96,27 @@ export function hostCheck(req: Request, allowed: ReadonlySet<string>): "ok" | "b
 }
 
 /**
+ * The exact origins a page served under a proxy name may post from: https and http on the name,
+ * and on the port the Host header carries when it carries one. No other port.
+ */
+export function proxyOrigins(proxies: readonly string[], host: string | null): Set<string> {
+  const port = host === null ? "" : (/:(\d{1,5})$/.exec(host)?.[1] ?? "");
+  const origins = new Set<string>();
+  for (const name of proxies) {
+    const h = hostName(name);
+    if (h === null) continue;
+    for (const scheme of ["https", "http"]) {
+      origins.add(`${scheme}://${h}`);
+      if (port !== "" && hostName(host ?? "") === h) origins.add(`${scheme}://${h}:${port}`);
+    }
+  }
+  return origins;
+}
+
+/**
  * A request that may change state comes from the dashboard's own page (R51): its Origin is this
- * origin on one of the allowed names, or a proxy name the settings list. Without an Origin, or with
+ * origin on one of the allowed names, or exactly one of a proxy name's origins (proxyOrigins).
+ * Without an Origin, or with
  * "null" (a form posted under the referrer policy no-referrer), the browser marks it same-origin.
  * Anything else is refused.
  */
@@ -118,7 +137,7 @@ export function sameOrigin(
     return false;
   }
   if (name === null || !allowed.has(name)) return false;
-  return origin === own || proxies.map(hostName).includes(name);
+  return origin === own || proxyOrigins(proxies, req.headers.get("host")).has(origin);
 }
 
 type Body = ConstructorParameters<typeof Response>[0];
@@ -137,13 +156,22 @@ const notFound = () => answer("Not found", 404, { "content-type": "text/plain; c
 
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
 
-/** The form fields of a POST, or null when the body is too large to be a form of this dashboard. */
+/**
+ * The form fields of a POST, or null when the body is too large to be a form of this dashboard,
+ * counted in bytes. A body the listener stops reading (over its limit, sent in chunks without a
+ * length) is too large as well.
+ */
 async function formOf(req: Request): Promise<URLSearchParams | null> {
   const length = Number(req.headers.get("content-length") ?? "0");
   if (length > MAX_FORM_BYTES) return null;
-  const text = await req.text();
-  if (text.length > MAX_FORM_BYTES) return null;
-  return new URLSearchParams(text);
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await req.arrayBuffer();
+  } catch {
+    return null;
+  }
+  if (bytes.byteLength > MAX_FORM_BYTES) return null;
+  return new URLSearchParams(new TextDecoder().decode(bytes));
 }
 
 /** The listener's request handler, without the socket: tests call it directly. */

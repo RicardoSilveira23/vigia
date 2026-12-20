@@ -34,7 +34,11 @@ const context = (store: Store) => ({
 });
 
 function home(store: Store): string {
-  const page = renderScreen(route("/"), { ...context(store), preview: false });
+  const page = renderScreen(route("/"), {
+    ...context(store),
+    preview: false,
+    ingestOrigin: "https://count.example.com",
+  });
   if (page === null) throw new Error("Home rendered nothing");
   return page;
 }

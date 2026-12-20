@@ -287,7 +287,18 @@ const ADD_CHECKS: Check[] = [
       if (shown.overflow) return "the page scrolls sideways at 390 px";
       const small = await targets(page);
       if (small !== null) return small;
+      // A tap leaves no hover background behind on Copy or Add another.
+      const backgrounds = () =>
+        page.evaluate<string[]>(`[".snip button", ".btns .btn.alt"].map((sel) =>
+          getComputedStyle(document.querySelector(sel)).backgroundColor)`);
+      const rest = await backgrounds();
+      await page.evaluate(`document.querySelector(".btns .btn.alt")
+        .addEventListener("click", (e) => e.preventDefault(), { once: true })`);
+      await page.tapOn(".btns .btn.alt");
       await page.tapOn(".snip button");
+      const tapped = await backgrounds();
+      if (tapped.join() !== rest.join())
+        return `after a tap Copy and Add another are ${tapped.join(" / ")}, at rest ${rest.join(" / ")}`;
       await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
       const said = await page.evaluate<string>(
         `document.querySelector("[data-copy-status]").textContent`,

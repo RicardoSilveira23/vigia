@@ -59,11 +59,14 @@ describe("dashboard settings", () => {
     expect(hosts.message).not.toContain("bad.example.com");
   });
 
-  test("R49: the snippet origin is a required https or http origin, named and never echoed", () => {
+  test("R49: the snippet origin is a required https origin (http on loopback), named and never echoed", () => {
     const origin = (value: string) =>
       readDashboardSettings({ ...BASE, VIGIA_INGEST_ORIGIN: value }).ingestOrigin;
     expect(origin("https://Count.Example.com/")).toBe("https://count.example.com");
     expect(origin("http://localhost:8080")).toBe("http://localhost:8080");
+    expect(origin("http://127.0.0.1:8080/")).toBe("http://127.0.0.1:8080");
+    expect(origin("http://[::1]:8080")).toBe("http://[::1]:8080");
+    expect(origin("https://192.0.2.7:8443")).toBe("https://192.0.2.7:8443");
     const missing = fails({ VIGIA_STORE: "/data/vigia.db" });
     expect(missing.code).toBe("V001");
     expect(missing.setting).toBe("VIGIA_INGEST_ORIGIN");
@@ -72,6 +75,14 @@ describe("dashboard settings", () => {
       "https://count.example.com/stats",
       "https://count.example.com/?a=1",
       "https://user:@count.example.com",
+      "http://count.example.com",
+      "https://count.example.com:0",
+      "https://count.example.com:70000",
+      'https://count.example.com"',
+      "https://count.example.com`",
+      "https://count.example.com/{x}",
+      "https://count.example.com$",
+      "https://count..example.com",
       "ftp://count.example.com",
       "javascript:alert(1)",
     ]) {

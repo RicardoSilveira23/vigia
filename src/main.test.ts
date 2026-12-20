@@ -58,6 +58,7 @@ test("R27, R62: start serves both listeners; a hit shows in /health and a stop w
       VIGIA_INGEST_PORT: String(ingestPort),
       VIGIA_INGEST_HOST: "127.0.0.1",
       VIGIA_DASHBOARD_PORT: String(dashboardPort),
+      VIGIA_INGEST_ORIGIN: "https://count.example.com",
     },
     createLogger({ write: (l) => lines.push(l), now: () => new Date() }),
   );
@@ -97,7 +98,11 @@ test("R27, R62: start serves both listeners; a hit shows in /health and a stop w
 
 test("R60: a wrong ingest setting stops the start with its code and the setting's name", async () => {
   running = await start(
-    { VIGIA_STORE: join(dir, "vigia.db"), VIGIA_INGEST_HOST: "not-an-address" },
+    {
+      VIGIA_STORE: join(dir, "vigia.db"),
+      VIGIA_INGEST_HOST: "not-an-address",
+      VIGIA_INGEST_ORIGIN: "https://count.example.com",
+    },
     createLogger({ write: (l) => lines.push(l), now: () => new Date() }),
   );
   expect(running).toBeNull();

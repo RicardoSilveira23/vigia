@@ -4,14 +4,7 @@
 import type { Site } from "../../store";
 import type { RangeLength } from "../dates";
 import type { LastHit } from "../last-hit";
-import {
-  LIST_DIMENSIONS,
-  type ListDimension,
-  OTHER,
-  type Row,
-  type Series,
-  type SiteView,
-} from "../queries";
+import { LIST_DIMENSIONS, type ListDimension, OTHER, type Row, type SiteView } from "../queries";
 import { pageHref, rangeQuery, siteHref } from "../routes";
 import { hero } from "../ui/chart";
 import { cardRow, changeLine, rowPlot, sectionHeading, snippetBox } from "../ui/components";

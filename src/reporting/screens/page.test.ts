@@ -35,6 +35,7 @@ beforeAll(() => {
     store,
     timeZone: "UTC",
     now: () => NOW,
+    ingestOrigin: "https://count.example.com",
     health: createHealth(
       { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
       log,

@@ -60,6 +60,50 @@
     apply(picked);
   });
 
+  /**
+   * Copy puts the snippet on the clipboard and says "Copied" for two seconds. Without the clipboard
+   * API (a page not served over https or from loopback) the selected line is copied the old way;
+   * where that fails too, the line stays selected so it can be copied by hand.
+   */
+  const COPIED_MS = 2000;
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    const button = target instanceof Element ? target.closest("[data-copy]") : null;
+    const code = button?.parentElement?.querySelector("code");
+    if (!button || !code) return;
+    const status = button.parentElement.parentElement.querySelector("[data-copy-status]");
+    const say = (text) => {
+      if (status) status.textContent = text;
+    };
+    const select = () => {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+    };
+    const copied = () => {
+      button.setAttribute("data-copied", "");
+      say("Snippet copied");
+      clearTimeout(button.vigiaTimer);
+      button.vigiaTimer = setTimeout(() => button.removeAttribute("data-copied"), COPIED_MS);
+    };
+    const refused = () => {
+      select();
+      let done = false;
+      try {
+        done = document.execCommand("copy");
+      } catch {
+        // No copy command here: the line stays selected.
+      }
+      if (done) copied();
+      else say("Copy failed: select the line and copy it");
+    };
+    const text = code.textContent || "";
+    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(copied, refused);
+    else refused();
+  });
+
   // The chart reading (R58): touching, hovering or arrow-keying a bar names it under the chart;
   // leaving the chart puts the busiest day back. Text only, never markup.
   const defaults = new WeakMap();
@@ -128,50 +172,6 @@
       event.preventDefault();
       show(chart, next);
     } else if (event.key === "Escape") show(chart, null);
-  });
-
-  /**
-   * Copy puts the snippet on the clipboard and says "Copied" for two seconds. Without the clipboard
-   * API (a page not served over https or from loopback) the selected line is copied the old way;
-   * where that fails too, the line stays selected so it can be copied by hand.
-   */
-  const COPIED_MS = 2000;
-  document.addEventListener("click", (event) => {
-    const target = event.target;
-    const button = target instanceof Element ? target.closest("[data-copy]") : null;
-    const code = button?.parentElement?.querySelector("code");
-    if (!button || !code) return;
-    const status = button.parentElement.parentElement.querySelector("[data-copy-status]");
-    const say = (text) => {
-      if (status) status.textContent = text;
-    };
-    const select = () => {
-      const range = document.createRange();
-      range.selectNodeContents(code);
-      const selection = getSelection();
-      selection?.removeAllRanges();
-      selection?.addRange(range);
-    };
-    const copied = () => {
-      button.setAttribute("data-copied", "");
-      say("Snippet copied");
-      clearTimeout(button.vigiaTimer);
-      button.vigiaTimer = setTimeout(() => button.removeAttribute("data-copied"), COPIED_MS);
-    };
-    const refused = () => {
-      select();
-      let done = false;
-      try {
-        done = document.execCommand("copy");
-      } catch {
-        // No copy command here: the line stays selected.
-      }
-      if (done) copied();
-      else say("Copy failed: select the line and copy it");
-    };
-    const text = code.textContent || "";
-    if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(copied, refused);
-    else refused();
   });
 
   // Site: the site picker closes on a tap or click outside it and on Escape, giving the focus
