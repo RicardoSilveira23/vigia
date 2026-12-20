@@ -353,20 +353,39 @@ class SqliteStore implements Store {
     ]);
   }
 
-  dayNameSeries(range: DayRange, dimension: Dimension): NameDayFigures[] {
+  dayNameSeries(
+    range: DayRange,
+    dimension: Dimension,
+    names: readonly string[],
+    by: "day" | "month" = "day",
+  ): NameDayFigures[] {
+    const ids = names.map((name) => this.lookup(name)).filter((id): id is number => id !== null);
+    if (ids.length === 0) return [];
+    // A month is keyed by its last counted day, so it falls inside the month and after the site
+    // was added; summing in SQL keeps a 12-month read to one row per name and month. Each day and
+    // name is looked up in the key (site, dimension, day, name) instead of scanning every name.
+    const month = by === "month";
+    const from = dayNumber(range.from);
+    const days = Array.from(
+      { length: Math.max(0, dayNumber(range.to) - from + 1) },
+      (_, i) => from + i,
+    );
+    if (days.length === 0) return [];
     const rows = this.db
       .query(
-        `SELECT n.value AS name, c.day AS key, c.page_views, c.visits
+        `SELECT n.value AS name, ${month ? "max(c.day)" : "c.day"} AS key,
+           ${month ? "sum(c.page_views)" : "c.page_views"} AS page_views,
+           ${month ? "sum(c.visits)" : "c.visits"} AS visits
          FROM day_counters c JOIN names n ON n.id = c.name_id
-         WHERE c.site_id = ? AND c.dimension = ? AND c.day BETWEEN ? AND ?
-         ORDER BY n.value, c.day`,
+         WHERE c.site_id = ? AND c.dimension = ?
+           AND c.day IN (${days.map(() => "?").join(", ")})
+           AND c.name_id IN (${ids.map(() => "?").join(", ")})
+         ${month ? "GROUP BY c.name_id, strftime('%Y-%m', c.day * 86400, 'unixepoch')" : ""}
+         ORDER BY n.value, key`,
       )
-      .all(
-        range.siteId,
-        DIMENSION_CODE[dimension],
-        dayNumber(range.from),
-        dayNumber(range.to),
-      ) as (FigureRow & { name: string })[];
+      .all(range.siteId, DIMENSION_CODE[dimension], ...days, ...ids) as (FigureRow & {
+      name: string;
+    })[];
     return rows.map((r) => ({
       name: r.name,
       day: dayString(r.key),
@@ -388,10 +407,12 @@ class SqliteStore implements Store {
   ): NameFigures[] {
     const rows = this.db
       .query(
-        `SELECT n.value AS name, sum(c.page_views) AS page_views, sum(c.visits) AS visits
-         FROM ${table} c JOIN names n ON n.id = c.name_id
-         WHERE c.site_id = ? AND c.dimension = ? AND c.${time} BETWEEN ? AND ?
-         GROUP BY c.name_id ORDER BY n.value`,
+        // Summed first, then named: one name lookup per value, not one per counter row.
+        `SELECT n.value AS name, g.page_views, g.visits
+         FROM (SELECT name_id, sum(page_views) AS page_views, sum(visits) AS visits FROM ${table}
+               WHERE site_id = ? AND dimension = ? AND ${time} BETWEEN ? AND ?
+               GROUP BY name_id) g
+         JOIN names n ON n.id = g.name_id ORDER BY n.value`,
       )
       .all(siteId, DIMENSION_CODE[dimension], from, to) as NameRow[];
     return rows.map((r) => ({ name: r.name, pageViews: r.page_views, visits: r.visits }));

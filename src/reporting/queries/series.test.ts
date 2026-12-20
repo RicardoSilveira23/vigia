@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { prng } from "../../ingest/rules/test-gen";
 import type { DayFigures } from "../../store";
 import { addDays, RANGE_LENGTHS, rangeAt, rangeBefore } from "../dates";
-import { DIRECT, mostNewVisits, NO_NAME, namedRows, OTHER, sortRows } from "./lists";
+import { capRows, DIRECT, mostNewVisits, NO_NAME, namedRows, OTHER, sortRows } from "./lists";
 import { bars, busiest, series, sumDays, totals } from "./series";
 
 const TODAY = "2026-03-15";
@@ -125,6 +125,16 @@ describe("series", () => {
 });
 
 describe("lists", () => {
+  test("R44, R64: a list past its limit folds the rest into one Other, last", () => {
+    const row = (name: string, visits: number) => ({ name, visits, pageViews: visits + 1 });
+    const rows = [row("/a", 9), row("/b", 8), row(OTHER, 7), row("/c", 3), row("/d", 2)];
+    expect(capRows(rows, 5)).toEqual({ rows, folded: false });
+    expect(capRows(rows, 3)).toEqual({
+      rows: [row("/a", 9), row("/b", 8), { name: OTHER, visits: 12, pageViews: 15 }],
+      folded: true,
+    });
+  });
+
   test("R44: lists sort by visits, then name, with Other last", () => {
     const rows = [
       { name: "b", visits: 3, pageViews: 9 },

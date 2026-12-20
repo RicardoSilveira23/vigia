@@ -361,7 +361,7 @@ describe("removing a site", () => {
 });
 
 describe("day totals", () => {
-  test("R64: each page's day totals come in one read, by name then day, inside the range", () => {
+  test("R64: the day or month totals of the pages asked for come in one read, by name then day", () => {
     const store = openAt();
     const site = store.addSite("example.com", T0);
     const other = store.addSite("other.example.com", T0);
@@ -376,8 +376,19 @@ describe("day totals", () => {
       ],
     });
     const range = { siteId: site.id, from: "2026-06-01", to: "2026-06-02" };
-    expect(store.dayNameSeries(range, "page")).toEqual([
+    expect(store.dayNameSeries(range, "page", ["/a", "/b", "/unknown"])).toEqual([
       { name: "/a", day: "2026-06-02", pageViews: 2, visits: 1 },
+      { name: "/b", day: "2026-06-01", pageViews: 1, visits: 1 },
+    ]);
+    // Only the names asked for.
+    expect(store.dayNameSeries(range, "page", ["/b"]).map((r) => r.name)).toEqual(["/b"]);
+    expect(store.dayNameSeries(range, "page", [])).toEqual([]);
+    // By month: one row per name and month, keyed by its last counted day.
+    const months = { siteId: site.id, from: "2026-05-01", to: "2026-07-31" };
+    store.applyBatch({ hits: [hit(site.id, { page: "/a", at: T0 + 40 * day })] });
+    expect(store.dayNameSeries(months, "page", ["/a", "/b"], "month")).toEqual([
+      { name: "/a", day: "2026-06-04", pageViews: 3, visits: 2 },
+      { name: "/a", day: "2026-07-11", pageViews: 1, visits: 1 },
       { name: "/b", day: "2026-06-01", pageViews: 1, visits: 1 },
     ]);
   });

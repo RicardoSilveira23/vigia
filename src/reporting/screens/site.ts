@@ -105,9 +105,9 @@ function pagesSection(screen: SiteScreen): Html {
       name: page.name,
       ...(notes.length === 0 ? {} : { note: notes.join(" · ") }),
       value: page.visits,
-      change: page.series.visitsChange,
+      change: page.series?.visitsChange ?? null,
       hot: page.mostNewVisits,
-      plot: rowPlot(page.series, range.length),
+      ...(page.series === null ? {} : { plot: rowPlot(page.series, range.length) }),
     });
   });
   const more =

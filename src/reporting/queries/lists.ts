@@ -76,3 +76,21 @@ export function mostNewVisits(
   }
   return best;
 }
+
+/**
+ * A sorted list cut to at most `limit` rows: past it, the rows after the first `limit - 1` that
+ * are not Other fold into one Other row, last (R44). `folded` says whether any row was folded.
+ */
+export function capRows(rows: readonly Row[], limit: number): { rows: Row[]; folded: boolean } {
+  if (rows.length <= limit) return { rows: [...rows], folded: false };
+  const kept = rows.filter((row) => row.name !== OTHER).slice(0, Math.max(0, limit - 1));
+  const keep = new Set(kept);
+  let visits = 0;
+  let pageViews = 0;
+  for (const row of rows) {
+    if (keep.has(row)) continue;
+    visits += row.visits;
+    pageViews += row.pageViews;
+  }
+  return { rows: [...kept, { name: OTHER, visits, pageViews }], folded: true };
+}
