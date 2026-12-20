@@ -4,6 +4,7 @@ import { Database, type Statement } from "bun:sqlite";
 import { dayNumber, dayOfHour, dayString, HOUR_MS, hourIndex, isTimeZone } from "./days";
 import { STORE_SITE_LISTED, STORE_ZONE_UNKNOWN, StoreError } from "./errors";
 import { migrate } from "./migrations";
+import { MonthCache, type MonthEntry, type MonthSum, monthOf, monthPieces } from "./month-cache";
 import {
   type Batch,
   type DayFigures,
@@ -12,6 +13,7 @@ import {
   type Dimension,
   type HourFigures,
   type HourRange,
+  type NameDayFigures,
   type NameFigures,
   type Only,
   type Site,
@@ -97,6 +99,8 @@ class SqliteStore implements Store {
   private readonly insertName: Statement;
   private readonly upsertHour: Statement;
   private readonly upsertDay: Statement;
+  /** Sums over whole months of day counters; see month-cache.ts for when they are forgotten. */
+  private readonly months = new MonthCache();
 
   constructor(
     private readonly db: Database,
@@ -177,6 +181,8 @@ class SqliteStore implements Store {
       })();
     } finally {
       this.names.clear();
+      // A later site may be given the same id.
+      this.months.forgetSite(siteId);
     }
     return removed;
   }
@@ -233,6 +239,12 @@ class SqliteStore implements Store {
 
     for (const cell of hours.values()) this.upsertHour.run(...cell);
     for (const cell of days.values()) this.upsertDay.run(...cell);
+    const written = new Set<string>();
+    for (const [site, , day] of days.values()) written.add(`${site}:${monthOf(day)}`);
+    for (const key of written) {
+      const [site, month] = key.split(":") as [string, string];
+      this.months.forgetMonth(Number(site), month);
+    }
     for (const [site, at] of lastHit) {
       this.db.run("UPDATE sites SET last_hit_at = max(coalesce(last_hit_at, ?), ?) WHERE id = ?", [
         at,
@@ -345,11 +357,179 @@ class SqliteStore implements Store {
       .all(siteId, dimension, from, to, name) as FigureRow[];
   }
 
+  // Whole months come from the month cache, summed once; the days around them are read live.
   dayBreakdown(range: DayRange, dimension: Dimension): NameFigures[] {
-    return this.breakdown("day_counters", "day", range.siteId, dimension, [
-      dayNumber(range.from),
-      dayNumber(range.to),
-    ]);
+    const code = DIMENSION_CODE[dimension];
+    const pieces = monthPieces(dayNumber(range.from), dayNumber(range.to));
+    if (!pieces.some((piece) => piece.whole)) {
+      return this.breakdown("day_counters", "day", range.siteId, dimension, [
+        dayNumber(range.from),
+        dayNumber(range.to),
+      ]);
+    }
+    const totals = new Map<string, { pageViews: number; visits: number }>();
+    const add = (name: string, pageViews: number, visits: number) => {
+      const total = totals.get(name);
+      if (total === undefined) totals.set(name, { pageViews, visits });
+      else {
+        total.pageViews += pageViews;
+        total.visits += visits;
+      }
+    };
+    for (const piece of pieces) {
+      if (piece.whole) {
+        for (const [name, sum] of this.wholeMonth(range.siteId, code, piece.month, piece)) {
+          if (sum !== null) add(name, sum.pageViews, sum.visits);
+        }
+      } else {
+        const live = this.breakdown("day_counters", "day", range.siteId, dimension, [
+          piece.from,
+          piece.to,
+        ]);
+        for (const row of live) add(row.name, row.pageViews, row.visits);
+      }
+    }
+    return [...totals]
+      .sort(([a], [b]) => compareNames(a, b))
+      .map(([name, total]) => ({ name, ...total }));
+  }
+
+  // Every value of one site, dimension and month, summed once and then kept.
+  private wholeMonth(
+    siteId: number,
+    code: number,
+    month: string,
+    days: { from: number; to: number },
+  ): Map<string, MonthSum | null> {
+    const held = this.months.get(siteId, code, month);
+    if (held?.complete) return held.sums;
+    const rows = this.db
+      .query(
+        `SELECT n.value AS name, g.page_views, g.visits, g.last_day
+         FROM (SELECT name_id, sum(page_views) AS page_views, sum(visits) AS visits,
+                 max(day) AS last_day FROM day_counters
+               WHERE site_id = ? AND dimension = ? AND day BETWEEN ? AND ?
+               GROUP BY name_id) g
+         JOIN names n ON n.id = g.name_id`,
+      )
+      .all(siteId, code, days.from, days.to) as (NameRow & { last_day: number })[];
+    const sums = new Map<string, MonthSum | null>(
+      rows.map((r) => [r.name, { pageViews: r.page_views, visits: r.visits, lastDay: r.last_day }]),
+    );
+    this.months.set(siteId, code, month, { complete: true, sums });
+    return sums;
+  }
+
+  dayNameSeries(
+    range: DayRange,
+    dimension: Dimension,
+    names: readonly string[],
+    by: "day" | "month" = "day",
+  ): NameDayFigures[] {
+    const wanted = new Map<string, number>();
+    for (const name of names) {
+      const id = this.lookup(name);
+      if (id !== null) wanted.set(name, id);
+    }
+    if (wanted.size === 0) return [];
+    const code = DIMENSION_CODE[dimension];
+    const from = dayNumber(range.from);
+    const to = dayNumber(range.to);
+    if (by === "day") return this.nameRows(range.siteId, code, [[from, to]], [...wanted.values()]);
+
+    // A month is keyed by its last counted day, so it falls inside the month and after the site
+    // was added. Whole months come from the month cache; the rest is summed in SQL.
+    const pieces = monthPieces(from, to);
+    const out = this.nameRows(
+      range.siteId,
+      code,
+      pieces.filter((piece) => !piece.whole).map((piece) => [piece.from, piece.to]),
+      [...wanted.values()],
+      true,
+    );
+    const whole = pieces.filter((piece) => piece.whole);
+    const entries = whole.map((piece) => {
+      const entry: MonthEntry = this.months.get(range.siteId, code, piece.month) ?? {
+        complete: false,
+        sums: new Map(),
+      };
+      const missing = entry.complete ? [] : [...wanted.keys()].filter((n) => !entry.sums.has(n));
+      return { piece, entry, missing };
+    });
+    const short = entries.filter((e) => e.missing.length > 0);
+    if (short.length > 0) {
+      const ids = [...new Set(short.flatMap((e) => e.missing))].map((n) => wanted.get(n) as number);
+      const found = new Map<string, MonthSum>();
+      const rows = this.nameRows(
+        range.siteId,
+        code,
+        short.map((e) => [e.piece.from, e.piece.to]),
+        ids,
+        true,
+      );
+      for (const row of rows) {
+        const key = `${monthOf(dayNumber(row.day))}:${row.name}`;
+        found.set(key, {
+          pageViews: row.pageViews,
+          visits: row.visits,
+          lastDay: dayNumber(row.day),
+        });
+      }
+      for (const { piece, entry, missing } of short) {
+        for (const name of missing) {
+          entry.sums.set(name, found.get(`${piece.month}:${name}`) ?? null);
+        }
+        this.months.set(range.siteId, code, piece.month, entry);
+      }
+    }
+    for (const { entry } of entries) {
+      for (const name of wanted.keys()) {
+        const sum = entry.sums.get(name);
+        if (sum) {
+          out.push({
+            name,
+            day: dayString(sum.lastDay),
+            pageViews: sum.pageViews,
+            visits: sum.visits,
+          });
+        }
+      }
+    }
+    return out.sort((a, b) => compareNames(a.name, b.name) || (a.day < b.day ? -1 : 1));
+  }
+
+  // Figures of the given names over runs of days, per day or summed per month. Each day and name
+  // is looked up in the key (site, dimension, day, name) instead of scanning every name.
+  private nameRows(
+    siteId: number,
+    code: number,
+    runs: readonly (readonly [number, number])[],
+    ids: readonly number[],
+    month = false,
+  ): NameDayFigures[] {
+    const days = runs.flatMap(([from, to]) =>
+      Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i),
+    );
+    if (days.length === 0 || ids.length === 0) return [];
+    const rows = this.db
+      .query(
+        `SELECT n.value AS name, ${month ? "max(c.day)" : "c.day"} AS key,
+           ${month ? "sum(c.page_views)" : "c.page_views"} AS page_views,
+           ${month ? "sum(c.visits)" : "c.visits"} AS visits
+         FROM day_counters c JOIN names n ON n.id = c.name_id
+         WHERE c.site_id = ? AND c.dimension = ?
+           AND c.day IN (${days.map(() => "?").join(", ")})
+           AND c.name_id IN (${ids.map(() => "?").join(", ")})
+         ${month ? "GROUP BY c.name_id, strftime('%Y-%m', c.day * 86400, 'unixepoch')" : ""}
+         ORDER BY n.value, key`,
+      )
+      .all(siteId, code, ...days, ...ids) as (FigureRow & { name: string })[];
+    return rows.map((r) => ({
+      name: r.name,
+      day: dayString(r.key),
+      pageViews: r.page_views,
+      visits: r.visits,
+    }));
   }
 
   hourBreakdown(range: HourRange, dimension: Dimension): NameFigures[] {
@@ -365,10 +545,12 @@ class SqliteStore implements Store {
   ): NameFigures[] {
     const rows = this.db
       .query(
-        `SELECT n.value AS name, sum(c.page_views) AS page_views, sum(c.visits) AS visits
-         FROM ${table} c JOIN names n ON n.id = c.name_id
-         WHERE c.site_id = ? AND c.dimension = ? AND c.${time} BETWEEN ? AND ?
-         GROUP BY c.name_id ORDER BY n.value`,
+        // Summed first, then named: one name lookup per value, not one per counter row.
+        `SELECT n.value AS name, g.page_views, g.visits
+         FROM (SELECT name_id, sum(page_views) AS page_views, sum(visits) AS visits FROM ${table}
+               WHERE site_id = ? AND dimension = ? AND ${time} BETWEEN ? AND ?
+               GROUP BY name_id) g
+         JOIN names n ON n.id = g.name_id ORDER BY n.value`,
       )
       .all(siteId, DIMENSION_CODE[dimension], from, to) as NameRow[];
     return rows.map((r) => ({ name: r.name, pageViews: r.page_views, visits: r.visits }));
@@ -390,6 +572,7 @@ class SqliteStore implements Store {
 
   // Day totals are a function of the hourly counters and the zone, nothing else.
   private rebuild(): void {
+    this.months.clear();
     this.db.run("DELETE FROM day_counters");
     this.db.run(
       "CREATE TEMP TABLE IF NOT EXISTS hour_day (hour INTEGER PRIMARY KEY, day INTEGER NOT NULL)",
@@ -417,6 +600,23 @@ class SqliteStore implements Store {
     }
     this.db.close(true);
   }
+}
+
+// SQLite orders text by its bytes in UTF-8, which is code point order; JavaScript compares UTF-16
+// units, which differs once a name holds characters beyond U+FFFF.
+function compareNames(a: string, b: string): number {
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) {
+    const x = a.charCodeAt(i);
+    const y = b.charCodeAt(i);
+    if (x !== y) return codeOrder(x) - codeOrder(y);
+  }
+  return a.length - b.length;
+}
+
+function codeOrder(unit: number): number {
+  if (unit < 0xd800) return unit;
+  return unit < 0xe000 ? unit + 0x2000 : unit - 0x800;
 }
 
 function hourBounds(range: HourRange): [number, number] {

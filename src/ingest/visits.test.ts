@@ -6,7 +6,15 @@ import { type CountedHit, openStore, type Store, type TitleChange } from "../sto
 import type { Clock } from "./clock";
 import type { ClassifiedHit } from "./rules";
 import { TITLE_REPLACE_AFTER } from "./rules/title";
-import { NO_NAME, RELOAD_LIMIT, RELOAD_MS, SALT_BYTES, type Visitor, Visits } from "./visits";
+import {
+  type CountedSite,
+  NO_NAME,
+  RELOAD_LIMIT,
+  RELOAD_MS,
+  SALT_BYTES,
+  type Visitor,
+  Visits,
+} from "./visits";
 
 class FakeClock implements Clock {
   constructor(public at: number) {}
@@ -21,11 +29,14 @@ class FakeClock implements Clock {
 let dir: string;
 let store: Store;
 let siteId: number;
+let site: CountedSite;
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "vigia-visits-"));
   store = openStore(join(dir, "vigia.db"));
-  siteId = store.addSite("example.com", 0).id;
+  const added = store.addSite("example.com", 0);
+  siteId = added.id;
+  site = { id: added.id, host: added.host, addedAt: added.addedAt };
 });
 
 afterEach(() => {
@@ -62,7 +73,7 @@ function setup(at = T0, timeZone = "UTC") {
 }
 
 function counted(visits: Visits, path: string, visitor = ALICE, more?: Partial<ClassifiedHit>) {
-  const result = visits.count(siteId, classified(path, more), visitor);
+  const result = visits.count(site, classified(path, more), visitor);
   if (!result.ok) throw new Error(`dropped: ${result.reason}`);
   return result;
 }
@@ -71,6 +82,34 @@ function counted(visits: Visits, path: string, visitor = ALICE, more?: Partial<C
 function flush(visits: Visits, hits: CountedHit[], titles: TitleChange[] = []): void {
   store.applyBatch({ hits, titles, seen: visits.takeSeen() });
 }
+
+/** Removes a site, then adds one the same day; the store may give it the removed site's id. */
+function replace(gone: CountedSite, host: string, at: number): CountedSite {
+  store.removeSite(gone.id);
+  const added = store.addSite(host, at);
+  return { id: added.id, host: added.host, addedAt: added.addedAt };
+}
+
+describe("R22: visits after a site is removed", () => {
+  test("R22, R50: a site given a removed site's id counts a returning visitor's first hit as a visit", () => {
+    const { clock, visits } = setup();
+    flush(visits, [counted(visits, "/").hit]);
+    clock.advance(60_000);
+    const next = replace(site, "example.org", clock.now());
+    expect(next.id).toBe(site.id);
+    const result = visits.count(next, classified("/"), ALICE);
+    expect(result.ok && [result.hit.siteVisit, result.hit.pageVisit]).toEqual([true, true]);
+  });
+
+  test("R22, R50: the same host removed and added again counts the visitor again", () => {
+    const { clock, visits } = setup();
+    flush(visits, [counted(visits, "/").hit]);
+    clock.advance(60_000);
+    const again = replace(site, site.host, clock.now());
+    const result = visits.count(again, classified("/"), ALICE);
+    expect(result.ok && [result.hit.siteVisit, result.hit.pageVisit]).toEqual([true, true]);
+  });
+});
 
 describe("R22: visits", () => {
   test("R22: the first hit counts a site visit and a page visit", () => {
@@ -111,7 +150,7 @@ describe("R22: visits", () => {
     const { visits } = setup();
     counted(visits, "/");
     expect(counted(visits, "/", BOB).hit.siteVisit).toBe(true);
-    const other = store.addSite("example.org", 0).id;
+    const other = store.addSite("example.org", 0);
     const result = visits.count(other, classified("/"), ALICE);
     expect(result.ok && result.hit.siteVisit && result.hit.pageVisit).toBe(true);
   });
@@ -144,24 +183,24 @@ describe("R14b: reload guard", () => {
     const { clock, visits } = setup();
     counted(visits, "/");
     clock.advance(RELOAD_MS - 1);
-    expect(visits.count(siteId, classified("/"), ALICE)).toEqual({ ok: false, reason: "reload" });
+    expect(visits.count(site, classified("/"), ALICE)).toEqual({ ok: false, reason: "reload" });
   });
 
   test("R14b: 10 s after the counted view the page counts again", () => {
     const { clock, visits } = setup();
     counted(visits, "/");
     clock.advance(5_000);
-    visits.count(siteId, classified("/"), ALICE);
+    visits.count(site, classified("/"), ALICE);
     clock.advance(5_000);
-    expect(visits.count(siteId, classified("/"), ALICE).ok).toBe(true);
+    expect(visits.count(site, classified("/"), ALICE).ok).toBe(true);
   });
 
   test("R14b: another page or another visitor within 10 s is not a reload", () => {
     const { clock, visits } = setup();
     counted(visits, "/");
     clock.advance(1_000);
-    expect(visits.count(siteId, classified("/about"), ALICE).ok).toBe(true);
-    expect(visits.count(siteId, classified("/"), BOB).ok).toBe(true);
+    expect(visits.count(site, classified("/about"), ALICE).ok).toBe(true);
+    expect(visits.count(site, classified("/"), BOB).ok).toBe(true);
   });
 
   test("R14b: the guard holds at most its limit, forgetting the oldest pair first", () => {
@@ -170,7 +209,7 @@ describe("R14b: reload guard", () => {
     for (let i = 0; i < RELOAD_LIMIT; i += 1) {
       counted(visits, "/", { address: `192.0.2.${i % 256}`, userAgent: `Example ${i}` });
     }
-    expect(visits.count(siteId, classified("/"), ALICE).ok).toBe(true);
+    expect(visits.count(site, classified("/"), ALICE).ok).toBe(true);
   });
 });
 
@@ -196,7 +235,7 @@ describe("R16a: titles", () => {
     const { visits } = setup();
     counted(visits, "/", ALICE);
     for (let i = 0; i <= TITLE_REPLACE_AFTER; i += 1) {
-      visits.count(siteId, classified("/", { title: "Reloaded" }), ALICE);
+      visits.count(site, classified("/", { title: "Reloaded" }), ALICE);
     }
     expect(counted(visits, "/", BOB, { title: "Other" }).title?.title).toBe("Other");
   });
@@ -263,7 +302,7 @@ describe("R23, R24: the daily salt", () => {
     const { clock, visits } = setup(Date.UTC(2026, 5, 1, 23, 59, 59));
     counted(visits, "/");
     clock.advance(2_000);
-    expect(visits.count(siteId, classified("/"), ALICE).ok).toBe(true);
+    expect(visits.count(site, classified("/"), ALICE).ok).toBe(true);
   });
 
   test("R23: startToday drops yesterday's salt with no hit, and is idempotent within the day", () => {
@@ -391,10 +430,10 @@ describe("R22, R25: a store read that fails", () => {
       },
     };
     const visits = new Visits({ store: flaky, clock, timeZone: "UTC" });
-    expect(() => visits.count(siteId, classified("/"), ALICE)).toThrow();
+    expect(() => visits.count(site, classified("/"), ALICE)).toThrow();
     expect(visits.takeSeen()).toHaveLength(0);
     failSecond = false;
-    const result = visits.count(siteId, classified("/"), ALICE);
+    const result = visits.count(site, classified("/"), ALICE);
     if (!result.ok) throw new Error(`dropped: ${result.reason}`);
     expect(result.hit.siteVisit).toBe(true);
     expect(result.hit.pageVisit).toBe(true);

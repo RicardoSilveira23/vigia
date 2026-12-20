@@ -30,6 +30,22 @@ export interface VisitDeps {
   readonly newSalt?: () => Uint8Array;
 }
 
+/**
+ * The site a hit is counted for. Its host and the time it was added go into the visitor key with
+ * its id: a site id can be given again after a removal, and a site removed and added again starts
+ * with no visitors, so neither may meet a key of the site it replaces.
+ */
+export interface CountedSite {
+  readonly id: number;
+  readonly host: string;
+  readonly addedAt: number;
+}
+
+/** One string per site identity (id, host, time added), for keys held in memory. */
+export function siteIdentity(site: CountedSite): string {
+  return JSON.stringify([site.id, site.host, site.addedAt]);
+}
+
 /** The request facts the key is made of; used in memory only. */
 export interface Visitor {
   readonly address: string;
@@ -101,10 +117,11 @@ export class Visits {
   }
 
   /** Counts one classified hit of a site; a reload of the same page within 10 s is dropped. */
-  count(siteId: number, hit: ClassifiedHit, visitor: Visitor): VisitResult {
+  count(counted: CountedSite, hit: ClassifiedHit, visitor: Visitor): VisitResult {
     this.startToday();
     const at = this.clock.now();
-    const parts = [visitor.address, visitor.userAgent ?? "", siteId];
+    const siteId = counted.id;
+    const parts = [visitor.address, visitor.userAgent ?? "", siteId, counted.host, counted.addedAt];
     const siteKey = this.key(JSON.stringify(parts));
     const pageKey = this.key(JSON.stringify([...parts, hit.path]));
     const page = hex(pageKey);
@@ -120,7 +137,7 @@ export class Visits {
     this.remember(page, at);
     if (siteVisit) this.pending.set(site, siteKey);
     if (pageVisit) this.pending.set(page, pageKey);
-    const newTitle = this.titles.record(`${siteId}\u0000${hit.path}`, hit.title);
+    const newTitle = this.titles.record(`${siteIdentity(counted)}\u0000${hit.path}`, hit.title);
     return {
       ok: true,
       hit: {

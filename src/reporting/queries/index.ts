@@ -1,4 +1,13 @@
-export { DIRECT, mostNewVisits, NO_NAME, namedRows, OTHER, type Row, sortRows } from "./lists";
+export {
+  capRows,
+  DIRECT,
+  mostNewVisits,
+  NO_NAME,
+  namedRows,
+  OTHER,
+  type Row,
+  sortRows,
+} from "./lists";
 export {
   type Bar,
   bars,
@@ -15,6 +24,7 @@ export {
   homeView,
   LIST_DIMENSIONS,
   type ListDimension,
+  MAX_PAGE_ROWS,
   type PageRow,
   type PageView,
   pageView,

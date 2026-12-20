@@ -2,7 +2,11 @@
 
 import type { DayFigures, Dimension, Site, Store } from "../../store";
 import { addedDay, type Range, type RangeLength, rangeAt, rangeBefore, todayIn } from "../dates";
-import { mostNewVisits, namedRows, type Row, sortRows } from "./lists";
+import { capRows, mostNewVisits, namedRows, OTHER, type Row, sortRows } from "./lists";
+
+/** The most rows a site's pages list holds (R64); past it, pages fold into Other. */
+export const MAX_PAGE_ROWS = 100;
+
 import { isCounted, type Series, series, sumDays } from "./series";
 
 /** What every query needs: the store, the instance's time zone (R24) and the time now. */
@@ -40,6 +44,9 @@ export interface PageRow extends Row {
   readonly title: string | null;
   /** The page with the largest rise in visits over the range before (R57). */
   readonly mostNewVisits: boolean;
+  /** The page's own bars and change over the range, for its row's plot; null for an Other row
+   * that folds pages past the list's limit (its figures are not one page's). */
+  readonly series: Series | null;
 }
 
 /** The dimensions listed under a site's pages (R64), in screen order. */
@@ -58,7 +65,7 @@ export interface SiteView {
   readonly range: Range;
   readonly site: Site;
   readonly series: Series;
-  /** Sorted by visits, then path, Other last (R44); empty when no day is counted. */
+  /** Sorted by visits, then path, Other last (R44), at most MAX_PAGE_ROWS; empty when no day is counted. */
   readonly pages: readonly PageRow[];
   /**
    * Each breakdown, sorted like pages. No referrer is the row Direct; no campaign is left out,
@@ -167,30 +174,66 @@ export function siteView(
 
   const counted = isCounted(window.range.to, first);
   const span = { siteId, from: laterOf(window.range.from, first), to: window.range.to };
+  // A row with no visits is left out (a campaign first seen on a later hit of a visit): every
+  // listed row is someone's way in, and "Show more" and Other count only those.
   const breakdown = (dimension: Dimension): Row[] =>
-    counted ? sortRows(namedRows(dimension, context.store.dayBreakdown(span, dimension))) : [];
+    counted
+      ? sortRows(
+          namedRows(dimension, context.store.dayBreakdown(span, dimension)).filter(
+            (row) => row.visits > 0,
+          ),
+        )
+      : [];
 
-  const pageRows = breakdown("page");
+  // At most MAX_PAGE_ROWS pages are listed (the rest fold into Other), and only those are read
+  // day by day (month by month on 12 months) for their plots and changes.
+  const capped = capRows(breakdown("page"), MAX_PAGE_ROWS);
+  const titles = context.store.titles(siteId);
+  const byPage = new Map<string, DayFigures[]>();
+  if (counted) {
+    const from = laterOf(window.before.from, first);
+    const names = capped.rows
+      .map((row) => row.name)
+      .filter((name) => !(capped.folded && name === OTHER));
+    const by = window.range.length === "12m" ? "month" : "day";
+    for (const { name, ...day } of context.store.dayNameSeries(
+      { siteId, from, to: window.range.to },
+      "page",
+      names,
+      by,
+    )) {
+      const days = byPage.get(name);
+      if (days === undefined) byPage.set(name, [day]);
+      else days.push(day);
+    }
+  }
+  const rows = capped.rows.map((row) => {
+    const folded = capped.folded && row.name === OTHER;
+    const days = byPage.get(row.name) ?? [];
+    return {
+      row,
+      series: folded ? null : series(window.range, days, window.before, days, first),
+    };
+  });
+  // R57 among the listed pages: their visits against the range before, when it was counted.
   let marked: string | null = null;
   if (counted && isCounted(window.before.to, first)) {
-    const spanBefore = {
-      siteId,
-      from: laterOf(window.before.from, first),
-      to: window.before.to,
-    };
+    const now = new Map<string, number>();
     const before = new Map<string, number>();
-    for (const row of context.store.dayBreakdown(spanBefore, "page")) {
-      before.set(row.name, row.visits);
+    for (const { row, series: s } of rows) {
+      if (s === null) continue;
+      now.set(row.name, row.visits);
+      before.set(row.name, s.previousVisits ?? 0);
     }
-    marked = mostNewVisits(new Map(pageRows.map((row) => [row.name, row.visits])), before);
+    marked = mostNewVisits(now, before);
   }
-  const titles = context.store.titles(siteId);
-  const pages = pageRows.map((row) => ({
+  const pages = rows.map(({ row, series: s }) => ({
     name: row.name,
     visits: row.visits,
     pageViews: row.pageViews,
     title: titles.get(row.name) ?? null,
     mostNewVisits: row.name === marked,
+    series: s,
   }));
 
   const lists = Object.fromEntries(

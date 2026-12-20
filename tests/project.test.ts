@@ -51,3 +51,42 @@ describe("toolchain", () => {
     );
   });
 });
+
+describe("slow test layers", () => {
+  const WORKFLOWS = ["ci.yml", "mutation.yml", "codeql.yml"];
+  const read = (file: string) => readText(join(".github", "workflows", file));
+
+  test("Test layers: CI runs perf gated, and visual and touch on pull requests and nightly", async () => {
+    const ci = await read("ci.yml");
+    for (const job of ["check", "container", "perf", "visual", "touch"]) {
+      expect(ci).toMatch(new RegExp(`^  ${job}:$`, "m"));
+    }
+    expect(ci).toContain("- run: bun run perf --gate");
+    expect(ci).toContain("- run: bun run visual");
+    expect(ci).toContain("- run: bun run touch");
+    const slow = /if: github\.event_name == 'pull_request' \|\| github\.event_name == 'schedule'/g;
+    expect(ci.match(slow)?.length).toBe(2);
+    expect(ci).toMatch(/schedule:\n\s+- cron: "[^"]+"/);
+    expect(ci.match(/timeout-minutes: \d+/g)?.length).toBe(3);
+  });
+
+  test("Test layers: mutation runs nightly and by hand, reporting only", async () => {
+    const mutation = await read("mutation.yml");
+    expect(mutation).toMatch(/schedule:\n\s+- cron: "[^"]+"/);
+    expect(mutation).toContain("workflow_dispatch:");
+    expect(mutation).toContain("- run: bun run mutation");
+    expect(mutation).toMatch(/pull_request:\n\s+paths:\n\s+- stryker\.config\.json/);
+    expect(mutation).toContain("timeout-minutes: 60");
+  });
+
+  test("Test layers: workflows read only, pin actions by full SHA and keep no credentials", async () => {
+    for (const file of WORKFLOWS) {
+      const text = await read(file);
+      expect(text).toMatch(/^permissions:\n {2}contents: read$/m);
+      for (const uses of text.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/);
+      const checkouts = text.match(/uses: actions\/checkout@/g)?.length ?? 0;
+      expect(text.match(/persist-credentials: false/g)?.length ?? 0).toBe(checkouts);
+      for (const run of text.match(/run: .*/g) ?? []) expect(run).not.toContain("${{");
+    }
+  });
+});

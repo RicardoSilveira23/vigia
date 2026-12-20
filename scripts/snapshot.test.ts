@@ -1,0 +1,140 @@
+import { describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  DEMO_NOTE,
+  fileOf,
+  headersFile,
+  inertForms,
+  linksOf,
+  rangePrefix,
+  rewritePage,
+  snapshot,
+  staticHref,
+  staticPath,
+} from "./snapshot";
+
+const BASE = new URL("http://127.0.0.1:4173/sites/example.com?r=7d&back=1");
+const ASSETS = new Set(["/assets/app.css", "/favicon.svg"]);
+const all = () => true;
+
+describe("#331: static addresses", () => {
+  test("#331: the default range has no prefix, others carry length and step back", () => {
+    expect(rangePrefix({ length: "30d", back: 0 })).toBe("");
+    expect(rangePrefix({ length: "7d", back: 0 })).toBe("/7d");
+    expect(rangePrefix({ length: "30d", back: 1 })).toBe("/30d/back-1");
+    expect(rangePrefix({ length: "12m", back: 1 })).toBe("/12m/back-1");
+  });
+
+  test("#331: a screen's static path ends in a slash and the query becomes a prefix", () => {
+    const at = (href: string) => staticPath(new URL(href, BASE));
+    expect(at("/")).toBe("/");
+    expect(at("/?r=12m")).toBe("/12m/");
+    expect(at("/sites/example.com?back=1&r=7d")).toBe("/7d/back-1/sites/example.com/");
+    expect(at("/sites/example.com/pages/")).toBe("/sites/example.com/pages/");
+    expect(at("/add/snippet/example.com")).toBe("/add/snippet/example.com/");
+  });
+
+  test("#331: assets keep their path, fragments stay, other origins are left alone", () => {
+    expect(staticHref("/assets/app.css", BASE, ASSETS, all)).toBe("/assets/app.css");
+    expect(staticHref("#main", BASE, ASSETS, all)).toBe("#main");
+    expect(staticHref("https://count.example.com/count.js", BASE, ASSETS, all)).toBe(
+      "https://count.example.com/count.js",
+    );
+  });
+
+  test("#331: a screen not written, or no screen at all, has no static address", () => {
+    expect(staticHref("/sites/example.com?back=2", BASE, ASSETS, () => false)).toBeNull();
+    expect(staticHref("/health", BASE, ASSETS, all)).toBeNull();
+  });
+
+  test("#331: a page's file is its decoded path's index.html; an unsafe segment throws", () => {
+    expect(fileOf("out", "/sites/example.com/pages/a%20b/")).toBe(
+      join("out", "sites", "example.com", "pages", "a b", "index.html"),
+    );
+    expect(fileOf("out", "/")).toBe(join("out", "index.html"));
+    expect(() => fileOf("out", "/sites/%2E%2E/")).toThrow();
+    expect(() => fileOf("out", "/sites/a%3Ab/")).toThrow();
+  });
+});
+
+describe("#331: pages rewritten for the demo", () => {
+  test("#331: links become static, a link not written loses its address, &amp; is read as &", () => {
+    const html = `<a href="/?r=7d&amp;back=1">Home</a><a href="/sites/example.com?r=7d&amp;back=2">Earlier</a><link href="/assets/app.css">`;
+    const written = (key: string) => !key.endsWith("|2");
+    const out = rewritePage(html, BASE, ASSETS, written);
+    expect(out).toContain(`<a href="/7d/back-1/">Home</a>`);
+    expect(out).toContain(`<a aria-disabled="true">Earlier</a>`);
+    expect(out).toContain(`<link href="/assets/app.css">`);
+    expect(linksOf(out)).not.toContain("/sites/example.com?r=7d&back=2");
+  });
+
+  test("#331: Add site posts nowhere, its button is off and the note is under the hint", () => {
+    const form = `<form class="form" method="post" action="/add" novalidate><div class="field"><input id="host"><p class="hint">Hint</p></div><button class="btn" type="submit">Add site</button></form>`;
+    const out = inertForms(form);
+    expect(out).not.toContain(`method="post"`);
+    expect(out).toContain(`action="#"`);
+    expect(out).toContain(`type="submit" disabled>`);
+    expect(out).toContain(
+      `<p class="hint">Hint</p><p class="hint" data-demo>${DEMO_NOTE}</p></div>`,
+    );
+  });
+
+  test("#331: Remove site posts nowhere and its warning says it is a demo", () => {
+    const html = `<details><summary><span class="sbt t-open"><strong>Remove x?</strong><small class="sbt-d">Its counts are deleted.</small></span></summary><form class="btns" method="post" action="/sites/x/remove"><button class="btn danger" type="submit">Remove</button></form></details>`;
+    const out = inertForms(html);
+    expect(out).toContain(`<small class="sbt-d">Its counts are deleted. ${DEMO_NOTE}</small>`);
+    expect(out).not.toContain("/remove");
+    expect(out).toContain("disabled>Remove</button>");
+  });
+
+  test("#331: the headers file puts the dashboard's content policy on every path", () => {
+    const text = headersFile();
+    expect(text.startsWith("/*\n")).toBe(true);
+    expect(text).toContain("content-security-policy: default-src 'none'");
+  });
+});
+
+describe("#331: the snapshot of the seeded preview", () => {
+  test("#331: every view is written and every link of every page resolves to a written file", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vigia-snapshot-"));
+    try {
+      const result = await snapshot(dir);
+      expect(result.failures).toEqual([]);
+      expect(result.views).toBeGreaterThan(100);
+      for (const path of [
+        "index.html",
+        "7d/index.html",
+        "12m/index.html",
+        "30d/back-1/index.html",
+        "add/index.html",
+        "sites/example.com/index.html",
+        "sites/example.com/pages/index.html",
+        "sites/example.com/pages/blog/first-post/index.html",
+        "assets/app.css",
+        "assets/app.js",
+        "_headers",
+      ]) {
+        expect(existsSync(join(dir, path))).toBe(true);
+      }
+      const snippets = readdirSync(join(dir, "add", "snippet"));
+      expect(snippets.length).toBe(1);
+      expect(existsSync(join(dir, "add", "snippet", snippets[0] ?? "", "index.html"))).toBe(true);
+      const pages = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((p) =>
+        p.endsWith("index.html"),
+      );
+      for (const page of pages) {
+        const html = readFileSync(join(dir, page), "utf8");
+        expect(html).not.toContain(`method="post"`);
+        for (const link of linksOf(html)) {
+          if (!link.startsWith("/")) continue;
+          const file = link.endsWith("/") ? `${link}index.html` : link;
+          expect(existsSync(join(dir, decodeURIComponent(file)))).toBe(true);
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  }, 60_000);
+});

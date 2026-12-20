@@ -6,7 +6,14 @@ import { type CountedHit, openStore, type Store } from "../../store";
 import { RANGE_LENGTHS } from "../dates";
 import { seedStore } from "../seed";
 import { DIRECT, OTHER } from "./lists";
-import { homeView, LIST_DIMENSIONS, pageView, type QueryContext, siteView } from "./views";
+import {
+  homeView,
+  LIST_DIMENSIONS,
+  MAX_PAGE_ROWS,
+  pageView,
+  type QueryContext,
+  siteView,
+} from "./views";
 
 let dir: string;
 const open: Store[] = [];
@@ -88,6 +95,12 @@ describe("a site's figures on a small store", () => {
       ["/a", 2, 2, null, false],
       [OTHER, 5, 5, null, false],
     ]);
+    // R64: each page row carries its own bars and change, equal to the page's own series.
+    const [b, a] = view.pages;
+    expect(b?.series?.bars.map((bar) => bar.visits)).toEqual([0, 0, 0, 0, 1, 1, 1]);
+    expect(b?.series).toMatchObject({ visits: 3, previousVisits: 0, visitsChange: null });
+    expect(a?.series).toMatchObject({ visits: 2, previousVisits: 2, visitsChange: 0 });
+    expect(b?.series).toEqual(pageView(context, site.id, "/b", { length: "7d" })?.series);
     expect(view.lists.referrer.map((r) => [r.name, r.visits])).toEqual([
       [DIRECT, 9],
       ["news.example.com", 1],
@@ -134,6 +147,61 @@ describe("a site's figures on a small store", () => {
     const view = siteView({ store, timeZone: "Europe/Lisbon", now }, site.id, { length: "7d" });
     expect(view?.today).toBe("2026-07-01");
     expect(view?.series.bars.at(-1)).toMatchObject({ key: "2026-07-01", visits: 1, soFar: true });
+  });
+});
+
+describe("a site with many pages", () => {
+  test("R64: at most 100 pages are listed; the rest fold into Other, which has no plot", () => {
+    const store = storeAt("many.db");
+    const site = store.addSite("example.com", NOW - 40 * DAY);
+    const hits = Array.from({ length: 120 }, (_, i) =>
+      Array.from({ length: 1 + (i % 3) }, () =>
+        hit(site.id, NOW - 2 * DAY, { page: `/p${String(i).padStart(3, "0")}` }),
+      ),
+    ).flat();
+    store.applyBatch({ hits: [...hits, hit(site.id, NOW - 9 * DAY, { page: "/p000" })] });
+    const view = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
+    const pages = view?.pages ?? [];
+    expect(pages).toHaveLength(MAX_PAGE_ROWS);
+    expect(pages.at(-1)?.name).toBe(OTHER);
+    expect(pages.at(-1)?.series).toBeNull();
+    expect(sum(pages.map((p) => p.visits))).toBe(hits.length);
+    expect(pages.slice(0, -1).every((p) => p.series !== null)).toBe(true);
+    // The pages listed each have their own series, on 12 months month by month.
+    const year = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "12m" });
+    const first = year?.pages[0];
+    expect(first?.series?.bars.at(-1)?.visits).toBe(first?.visits as number);
+  });
+});
+
+describe("a value first seen on a later hit of a visit", () => {
+  test("R64: a breakdown row with no visits is not listed, in any list", () => {
+    const store = storeAt("zero.db");
+    const site = store.addSite("example.com", NOW - 10 * DAY);
+    const later = { siteVisit: false, pageVisit: false } as const;
+    store.applyBatch({
+      hits: [
+        hit(site.id, NOW - DAY, { campaign: "spring" }),
+        // The same visit's later hit brings values its entry hit did not have: 0 visits each.
+        hit(site.id, NOW - DAY, {
+          ...later,
+          campaign: "launch",
+          referrer: "news.example.com",
+          browser: "Chrome",
+          system: "Windows",
+          size: "Phone",
+          country: "ES",
+        }),
+      ],
+    });
+    const view = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
+    if (view === null) throw new Error("no view");
+    expect(view.lists.campaign.map((r) => [r.name, r.visits])).toEqual([["spring", 1]]);
+    expect(view.lists.referrer.map((r) => [r.name, r.visits])).toEqual([[DIRECT, 1]]);
+    for (const dimension of LIST_DIMENSIONS) {
+      expect(view.lists[dimension].every((r) => r.visits > 0)).toBe(true);
+      expect(view.lists[dimension]).toHaveLength(1);
+    }
   });
 });
 

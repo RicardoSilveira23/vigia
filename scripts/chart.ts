@@ -7,8 +7,7 @@
 // `--shots <dir>` also writes the chart at both widths in both themes, for comparing with the
 // hero of F1 and F3 in tests/visual/frames/.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   addDays,
@@ -24,7 +23,8 @@ import { hero, type RangeLink } from "../src/reporting/ui/chart";
 import { html } from "../src/reporting/ui/html";
 import { renderShell } from "../src/reporting/ui/shell";
 import type { DayFigures } from "../src/store";
-import { launch, type Page } from "./browser";
+import type { Page } from "./browser";
+import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
@@ -136,7 +136,7 @@ async function heights(page: Page): Promise<string | null> {
   })()`);
 }
 
-type Check = { what: string; run: (page: Page, url: string) => Promise<string | null> };
+type Check = ScreenCheck<string>;
 
 const CHECKS: Check[] = [
   {
@@ -308,46 +308,15 @@ async function shots(page: Page, url: string, dir: string): Promise<void> {
   }
 }
 
-const browser = process.env.VIGIA_BROWSER;
-if (browser === undefined || browser === "") {
-  console.error("chart: set VIGIA_BROWSER to the path of a Chromium browser");
-  process.exit(2);
-}
-const shotsAt = process.argv.indexOf("--shots");
-const shotDir = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
+/** The day chart on a fixture page of its own. */
+export const chartScreen: Screen<string> = {
+  name: "chart",
+  async start() {
+    const server = serve();
+    return { context: `http://127.0.0.1:${server.port}`, stop: () => server.stop(true) };
+  },
+  checks: CHECKS,
+  shots,
+};
 
-const profile = mkdtempSync(join(tmpdir(), "vigia-chart-"));
-const server = serve();
-const url = `http://127.0.0.1:${server.port}`;
-let stopBrowser: (() => Promise<void>) | undefined;
-let failed = false;
-try {
-  mkdirSync(join(profile, "browser"));
-  const driver = await launch(browser, join(profile, "browser"), (stop) => {
-    stopBrowser = stop;
-  });
-  stopBrowser = driver.stop;
-  await driver.page.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__vigiaBlocked = 0;
-      document.addEventListener("securitypolicyviolation", () => { window.__vigiaBlocked += 1; });`,
-  });
-  for (const check of CHECKS) {
-    let seen: string | null;
-    try {
-      seen = await check.run(driver.page, url);
-    } catch (error) {
-      seen = error instanceof Error ? error.message : "failed";
-    }
-    if (seen !== null) failed = true;
-    console.log(seen === null ? `PASS ${check.what}` : `FAIL ${check.what}: ${seen}`);
-  }
-  if (shotDir !== undefined) await shots(driver.page, url, shotDir);
-} catch (error) {
-  failed = true;
-  console.error(`chart: ${error instanceof Error ? error.message : "failed"}`);
-} finally {
-  await stopBrowser?.();
-  await server.stop(true);
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
-process.exit(failed ? 1 : 0);
+if (import.meta.main) await runScreen(chartScreen);

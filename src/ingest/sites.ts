@@ -1,5 +1,5 @@
-// Adding a site (R49): the hostname rule is a plain function; `addSite` applies it and writes
-// through the store. Ingest owns every write, so the dashboard adds sites through here.
+// Adding and removing a site (R49, R50): the hostname rule is a plain function; `addSite` and
+// `removeSite` write through the store. Ingest owns every write, so the dashboard goes through here.
 import { type Site, STORE_SITE_LISTED, type Store, StoreError } from "../store";
 
 /** The most sites one instance counts. */
@@ -15,8 +15,7 @@ const PORT = /^([^:]+):\d*$/;
 export const EXAMPLE_HOST = "blog.example.com";
 
 export type HostCheck =
-  | { readonly ok: true; readonly host: string }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly host: string } | { readonly ok: false; readonly error: string };
 
 const refuse = (error: string): HostCheck => ({ ok: false, error });
 
@@ -52,8 +51,7 @@ export function checkHost(input: string): HostCheck {
 }
 
 export type AddResult =
-  | { readonly ok: true; readonly site: Site }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly site: Site } | { readonly ok: false; readonly error: string };
 
 /** Adds the site the input names, or says why not: a refused name, a listed one, or 50 sites. */
 export function addSite(store: Store, input: string, now: number): AddResult {
@@ -74,4 +72,13 @@ export function addSite(store: Store, input: string, now: number): AddResult {
     if (error instanceof StoreError && error.code === STORE_SITE_LISTED) return listed();
     throw error;
   }
+}
+
+/**
+ * Removes the site the host names, with its counts and titles (R50); false when no such site is
+ * listed. Its hits are dropped from then on, as hits of an unknown site.
+ */
+export function removeSite(store: Store, host: string): boolean {
+  const site = store.sites().find((s) => s.host === host);
+  return site === undefined ? false : store.removeSite(site.id);
 }

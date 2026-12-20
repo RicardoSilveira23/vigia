@@ -1,0 +1,72 @@
+// R47 for the site screen at its heaviest: 2,000 pages a day for two years (this range and the
+// one before), read on 12 months. The first read sums every past month (cold); the rest find them
+// in the month cache (warm). Both times are reported only: `bun run perf --gate` (the CI perf job)
+// is the gate, since a busy machine is no measure.
+
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { LARGE_PAGES, seedLargeSite } from "../../../scripts/seed-large";
+import { createLogger } from "../../errors/logger";
+import { createHealth } from "../../health/health";
+import { openStore, type Store } from "../../store";
+import { createDashboard } from "../server";
+
+const NOW = Date.UTC(2026, 11, 18, 14, 5);
+const RUNS = 20;
+
+let dir: string;
+let store: Store;
+
+beforeAll(() => {
+  dir = mkdtempSync(join(tmpdir(), "vigia-site-perf-"));
+  const file = join(dir, "store.db");
+  seedLargeSite(file, NOW);
+  store = openStore(file, { timeZone: "UTC" });
+}, 120_000);
+
+afterAll(() => {
+  store.close();
+  if (process.env.VIGIA_KEEP_PERF_STORE) {
+    console.log(join(dir, "store.db"));
+    return;
+  }
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe("site screen timing", () => {
+  test("R47: the 12-month site screen of a site with 2,000 pages a day renders whole, its p95 reported against 300 ms", async () => {
+    const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
+    const health = createHealth(
+      { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
+      log,
+    );
+    const handle = createDashboard({
+      store,
+      timeZone: "UTC",
+      now: () => NOW,
+      health,
+      log,
+      ingestOrigin: "https://count.example.com",
+    });
+    let body = "";
+    const read = async () => {
+      const start = performance.now();
+      const answer = await handle(
+        new Request("http://127.0.0.1/sites/example.com?r=12m", { headers: { host: "127.0.0.1" } }),
+      );
+      body = await answer.text();
+      return performance.now() - start;
+    };
+    const cold = await read();
+    const times: number[] = [];
+    for (let i = 0; i < RUNS; i++) times.push(await read());
+    times.sort((a, b) => a - b);
+    const p95 = times[Math.ceil(RUNS * 0.95) - 1] ?? Number.POSITIVE_INFINITY;
+    console.log(
+      `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: cold ${cold.toFixed(0)} ms, warm p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
+    );
+    expect(body).toContain("Show more (94)");
+  }, 120_000);
+});

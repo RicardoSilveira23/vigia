@@ -315,7 +315,9 @@ svg.i {
 
 /* the later step at today: the same round shape, dimmed (R40) */
 .step[disabled],
-.step[disabled]:hover {
+.step[disabled]:hover,
+.step[aria-disabled="true"],
+.step[aria-disabled="true"]:hover {
   background: var(--card);
   color: var(--ink-2);
   opacity: var(--dim);
@@ -895,6 +897,11 @@ svg.i-xs {
   color: var(--down);
 }
 
+/* a stopped site with nothing in the range: the warning in place of the change (S3) */
+.chg.warn {
+  color: var(--warn);
+}
+
 .chg b svg.i {
   width: var(--space-4);
   height: var(--space-4);
@@ -1003,4 +1010,349 @@ a.btn svg.i {
   margin-top: var(--space-0);
   font-size: var(--text-meta-wide);
   color: var(--ink-2);
+}
+
+/* Site */
+/* ---------- a site's screen (F2, S3, S5): pages, breakdowns, snippet and Remove ---------- */
+
+/* the site picker in the header: the name opens the list of every site (R65) */
+.pick {
+  position: relative;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.pick > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  width: max-content;
+  min-height: var(--control);
+  max-width: 100%;
+  padding: 0 var(--space-1) 0 var(--space-0);
+  margin-left: calc(-1 * var(--space-0));
+  border-radius: var(--radius);
+  list-style: none;
+  cursor: pointer;
+}
+
+.pick > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* the name keeps its own width up to what fits beside the chevron. The summary is sized a hair
+   narrower than the laid-out name (its intrinsic width), so the gap is left out of the cap: a
+   name that fits never ends in "…" */
+.ttl .pick h1 {
+  flex: none;
+  max-width: calc(100% - var(--icon-xs));
+}
+
+.pick > summary svg.i {
+  flex: none;
+  color: var(--ink);
+}
+
+.pick[open] > summary svg.i {
+  transform: rotate(180deg);
+}
+
+.pick-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 4;
+  display: grid;
+  width: max-content;
+  min-width: var(--pick-w);
+  max-width: calc(100vw - 2 * var(--space-4));
+  max-height: var(--pick-h);
+  overflow-y: auto;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+}
+
+.pick-list a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pick-list a[aria-current="page"] {
+  font-weight: var(--weight-strong);
+}
+
+[data-screen="site"] .lines .live {
+  margin-top: var(--space-0);
+}
+
+/* the body under the chart */
+.site-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--space-3) + var(--space-0));
+  margin-top: var(--space-4);
+  padding-bottom: var(--space-5);
+}
+
+.site-pages .cards {
+  display: grid;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.site-pages .more-card {
+  margin-top: calc(var(--space-1) + var(--space-0));
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.panel {
+  --pad: calc(var(--space-3) + var(--space-0));
+  display: flex;
+  flex-direction: column;
+  padding: var(--pad) var(--pad) var(--space-1);
+}
+
+.rows {
+  list-style: none;
+  margin-bottom: var(--space-1);
+}
+
+.brow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  min-height: var(--brow);
+  padding: var(--space-2) var(--space-0);
+  border-bottom: var(--border) solid var(--line);
+  font-size: var(--text-row);
+}
+
+.rows > li:last-child {
+  border-bottom: 0;
+}
+
+.brow .nm {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brow .v {
+  text-align: right;
+  font-weight: var(--weight-strong);
+}
+
+/* the neutral share bar under a row: its width against the largest row that is not Other */
+.brow .sh {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: var(--share);
+  border-radius: var(--share);
+  background: var(--share-track);
+}
+
+.brow .sh-fill {
+  fill: var(--share-fill);
+  rx: calc(var(--share) / 2);
+}
+
+.empty-list {
+  padding: var(--space-3) var(--space-0) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.empty-list.solo {
+  padding: var(--space-4);
+}
+
+/* "Show more" opens a list in place without script: a checkbox inside its label. A list shows
+   6 rows (SHOWN_ROWS in screens/site.ts) until it is opened. */
+.site-pages:has(.more-t:not(:checked)) .cards > :nth-child(n + 7),
+.panel:has(.more-t:not(:checked)) .rows > :nth-child(n + 7) {
+  display: none;
+}
+
+.panel:has(.more-t:not(:checked)) .rows > :nth-child(6) {
+  border-bottom: 0;
+}
+
+.more {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control);
+  margin: auto calc(-1 * var(--pad)) 0;
+  border-top: var(--border) solid var(--line);
+  border-radius: 0 0 var(--radius) var(--radius);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+.more-card .more {
+  margin: 0;
+  border-top: 0;
+  border-radius: var(--radius);
+}
+
+.m-shut,
+.m-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.m-open,
+.more-t:checked ~ .m-shut {
+  display: none;
+}
+
+.more-t:checked ~ .m-open {
+  display: inline-flex;
+}
+
+.more:has(.more-t:focus-visible) {
+  outline: var(--outline) solid var(--ink);
+  outline-offset: calc(-1 * var(--outline));
+}
+
+/* Snippet and Remove at the end (R66): each row opens in place, one at a time */
+.tools {
+  padding: 0 var(--space-4);
+}
+
+.tool + .tool {
+  border-top: var(--border) solid var(--line);
+}
+
+.sbrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tool-row);
+  padding: var(--space-2) 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sbrow::-webkit-details-marker {
+  display: none;
+}
+
+.sbt {
+  min-width: 0;
+}
+
+.sbt-n {
+  display: block;
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.sbt-d {
+  display: block;
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+
+.lnk {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--control);
+  padding: 0 var(--nudge);
+  margin-right: calc(-1 * var(--nudge));
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+  text-underline-offset: var(--underline-gap);
+  text-decoration-color: var(--line);
+}
+
+.lnk.warn {
+  color: var(--down);
+}
+
+.t-open,
+.tool[open] .t-shut {
+  display: none;
+}
+
+.tool[open] .t-open {
+  display: inline;
+}
+
+.sbbody {
+  padding: 0 0 calc(var(--space-3) + var(--space-0));
+}
+
+.btn.danger {
+  color: var(--card);
+  background: var(--down);
+}
+
+.btn.danger:hover {
+  background: color-mix(in srgb, var(--down) 86%, var(--ink));
+}
+
+/* a form button that is off (the demo's Add site and Remove): dimmed like a step that goes
+   nowhere, and no hover answers it */
+.btn[disabled] {
+  opacity: var(--dim);
+  cursor: default;
+  pointer-events: none;
+}
+
+@media (min-width: 880px) {
+  .site-body {
+    gap: var(--space-4);
+    margin-top: calc(var(--space-4) + var(--space-0));
+  }
+
+  .panels {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .panel {
+    --pad: calc(var(--space-4) + var(--space-0));
+    padding: var(--space-4) var(--pad) var(--space-1);
+  }
+}
+
+@media (hover: hover) {
+  /* Other names no page: it keeps the card's colour under a pointer */
+  div.row:hover {
+    background: var(--card);
+  }
+
+  .pick > summary:hover,
+  .pick-list a:hover,
+  .more:hover,
+  .sbrow:hover .lnk {
+    background: var(--hover);
+  }
+
+  .sbrow:hover .lnk {
+    text-decoration-color: currentColor;
+  }
 }

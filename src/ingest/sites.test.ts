@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { openStore, type Store } from "../store";
-import { addSite, checkHost, MAX_SITES } from "./sites";
+import { addSite, checkHost, MAX_SITES, removeSite } from "./sites";
 
 const error = (input: string) => {
   const check = checkHost(input);
@@ -113,5 +113,47 @@ describe("adding a site", () => {
       error: "Vigia counts at most 50 sites. Remove one to add another.",
     });
     expect(store.sites()).toHaveLength(MAX_SITES);
+  });
+});
+
+describe("removing a site", () => {
+  let dir: string;
+  let store: Store;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "vigia-sites-"));
+    store = openStore(join(dir, "vigia.db"));
+  });
+  afterEach(() => {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  test("R50: the named site goes with its counts; the others stay", () => {
+    const gone = store.addSite("gone.example.com", 1_000);
+    store.addSite("kept.example.com", 1_000);
+    const hit = {
+      siteId: gone.id,
+      at: 2_000,
+      page: "/",
+      referrer: "",
+      campaign: "",
+      browser: "Firefox",
+      system: "Linux",
+      size: "Laptop",
+      country: "PT",
+      siteVisit: true,
+      pageVisit: true,
+    };
+    store.applyBatch({ hits: [hit] });
+    expect(removeSite(store, "gone.example.com")).toBe(true);
+    expect(store.sites().map((s) => s.host)).toEqual(["kept.example.com"]);
+    expect(store.days({ siteId: gone.id, from: "1970-01-01", to: "1970-01-01" })).toEqual([]);
+  });
+
+  test("R50: a host that is not listed removes nothing", () => {
+    store.addSite("kept.example.com", 1_000);
+    expect(removeSite(store, "unknown.example.com")).toBe(false);
+    expect(removeSite(store, "KEPT.example.com")).toBe(false);
+    expect(store.sites()).toHaveLength(1);
   });
 });

@@ -74,6 +74,10 @@ export interface NameFigures extends Figures {
   readonly name: string;
 }
 
+export interface NameDayFigures extends DayFigures {
+  readonly name: string;
+}
+
 /** Days `from` to `to`, both included, as `YYYY-MM-DD` in the store's time zone. */
 export interface DayRange {
   readonly siteId: number;
@@ -117,6 +121,16 @@ export interface Store {
   hours(range: HourRange, only?: Only): HourFigures[];
   /** Figures per value of a dimension, summed over the days, by name. */
   dayBreakdown(range: DayRange, dimension: Dimension): NameFigures[];
+  /**
+   * Figures of the named values of a dimension per day, or per month keyed by the month's last
+   * counted day; by name, then day; only days with counts. Names not stored are left out.
+   */
+  dayNameSeries(
+    range: DayRange,
+    dimension: Dimension,
+    names: readonly string[],
+    by?: "day" | "month",
+  ): NameDayFigures[];
   /** Figures per value of a dimension, summed over the hours, by name. */
   hourBreakdown(range: HourRange, dimension: Dimension): NameFigures[];
   /** Each page's stored title for the site, by path. */

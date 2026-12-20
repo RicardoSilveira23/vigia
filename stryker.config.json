@@ -1,0 +1,51 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "testRunner": "command",
+  "commandRunner": {
+    "command": "bun test src/ingest/rules src/reporting/dates.test.ts src/reporting/queries"
+  },
+  "coverageAnalysis": "off",
+  "mutate": [
+    "src/ingest/rules/*.ts",
+    "!src/ingest/rules/*.test.ts",
+    "!src/ingest/rules/test-gen.ts",
+    "src/reporting/dates.ts",
+    "src/reporting/queries/series.ts",
+    "src/reporting/queries/lists.ts"
+  ],
+  "reporters": ["clear-text", "html", "json"],
+  "clearTextReporter": {
+    "logTests": false
+  },
+  "htmlReporter": {
+    "fileName": "reports/mutation/mutation.html"
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "tsconfigFile": "tsconfig.json",
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": true,
+  "timeoutMS": 10000,
+  "ignorePatterns": [
+    "reports",
+    ".claude",
+    "node_modules",
+    ".stryker-tmp",
+    "tests/visual",
+    "/data",
+    "/config.json",
+    "/vigia.config.json",
+    ".env*",
+    "/cf-token.txt",
+    "/compose.yaml",
+    "*.db",
+    "*.db-wal",
+    "*.db-shm"
+  ],
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  }
+}
