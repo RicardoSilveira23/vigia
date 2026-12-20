@@ -61,11 +61,18 @@ describe("toolchain", () => {
     expect(uri.length).toBeLessThan(16 * 1024);
   });
 
-  test("#369: label-icon.svg is the app icon's mark, without its tile, filling the view", async () => {
+  test("#369: label-icon.svg is the app icon's mark all in amber, without its tile, filling the view", async () => {
     const app = await readText("src/reporting/assets/icons/icon.svg");
     const label = await readText("src/reporting/assets/icons/label-icon.svg");
-    const mark = /<g transform="[^"]*">(.*)<\/g>/.exec(app)?.[1];
+    // The line takes the ring's amber, so the mark reads on light and dark backgrounds alike.
+    const mark = /<g transform="[^"]*">(.*)<\/g>/
+      .exec(app)?.[1]
+      ?.replace(
+        '<path d="M6.6 15.6l3-2.9 2.5 1.5 5-5.4" fill="none" stroke="#F4EFE6"',
+        '<path d="M6.6 15.6l3-2.9 2.5 1.5 5-5.4" fill="none" stroke="#D49A4A"',
+      );
     expect(mark).toBeDefined();
+    expect(mark).not.toContain("#F4EFE6");
     expect(label).toBe(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.5 1.5 21 21"><title>Vigia</title>${mark}</svg>\n`,
     );
