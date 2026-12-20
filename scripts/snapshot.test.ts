@@ -107,12 +107,18 @@ describe("#367: the demo counts its own visits", () => {
     expect(beaconOrigin("")).toBeNull();
     expect(beaconOrigin(COUNTER)).toBe(COUNTER);
     expect(beaconOrigin(`${COUNTER}/`)).toBe(COUNTER);
+    expect(beaconOrigin("https://count.example.com:8443")).toBe("https://count.example.com:8443");
     for (const bad of [
       "http://count.example.com",
       "count.example.com",
       "https://count.example.com/count.js",
       "https://count.example.com?x=1",
       "https://count.example.com#top",
+      'https://count.example.com"onerror="x',
+      "https://count.example.com;script-src",
+      "https://*.example.com",
+      "https://count.example.com$\x27",
+      "https://localhost",
       'https://count.example.com"><script>',
     ]) {
       expect(() => beaconOrigin(bad)).toThrow(BEACON_SETTING);
@@ -188,6 +194,24 @@ describe("#331: the snapshot of the seeded preview", () => {
           const file = link.endsWith("/") ? `${link}index.html` : link;
           expect(existsSync(join(dir, decodeURIComponent(file)))).toBe(true);
         }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  }, 60_000);
+
+  test("#367: without a counter, no page loads one and the policy is the dashboard's", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vigia-snapshot-"));
+    try {
+      const result = await snapshot(dir);
+      expect(result.failures).toEqual([]);
+      expect(readFileSync(join(dir, "_headers"), "utf8")).toBe(headersFile());
+      const pages = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((p) =>
+        p.endsWith("index.html"),
+      );
+      expect(pages.length).toBeGreaterThan(100);
+      for (const page of pages) {
+        expect(readFileSync(join(dir, page), "utf8")).not.toContain(`count.js"></script></head>`);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });

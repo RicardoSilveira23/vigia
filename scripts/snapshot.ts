@@ -138,6 +138,9 @@ export function inertForms(html: string): string {
   );
 }
 
+/** A bare host name: labels of letters, digits and inner hyphens, at least two of them. */
+const HOST_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
 /** The setting naming the counter that counts the demo's own visits. */
 export const BEACON_SETTING = "DEMO_BEACON_ORIGIN";
 
@@ -154,6 +157,7 @@ export function beaconOrigin(value: string | undefined): string | null {
   if (
     url === null ||
     url.protocol !== "https:" ||
+    !HOST_NAME.test(url.hostname) ||
     (value !== url.origin && value !== `${url.origin}/`)
   ) {
     throw new Error(`${BEACON_SETTING} is not an https origin`);
@@ -164,7 +168,7 @@ export function beaconOrigin(value: string | undefined): string | null {
 /** The page with the counter's script, deferred, at the end of its head. */
 export function withBeacon(html: string, origin: string): string {
   if (html.split("</head>").length !== 2) throw new Error("a page without exactly one </head>");
-  return html.replace("</head>", `<script defer src="${origin}/count.js"></script></head>`);
+  return html.replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
 }
 
 /** The directives the counter needs: its script, its hit, and the pixel it falls back to. */
