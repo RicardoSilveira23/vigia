@@ -2,9 +2,12 @@
 // start and served from memory with an ETag. Nothing is fetched from anywhere else (I6).
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 
 export interface Asset {
   readonly body: Uint8Array;
+  /** Brotli and gzip bodies, compressed once at start; none for files already compressed. */
+  readonly encoded?: { readonly br: Uint8Array; readonly gzip: Uint8Array };
   readonly type: string;
   readonly etag: string;
 }
@@ -35,6 +38,18 @@ const TABLE: readonly (readonly [string, readonly string[], string])[] = [
   ],
 ];
 
+/** Text types gain from compression; fonts and PNGs are compressed already. */
+const COMPRESSIBLE = /^(text\/|image\/svg\+xml|application\/manifest\+json)/;
+
+function compress(body: Uint8Array): { br: Uint8Array; gzip: Uint8Array } {
+  return {
+    br: new Uint8Array(
+      brotliCompressSync(body, { params: { [constants.BROTLI_PARAM_QUALITY]: 11 } }),
+    ),
+    gzip: new Uint8Array(gzipSync(body, { level: 9 })),
+  };
+}
+
 function joined(paths: readonly string[]): Uint8Array {
   const parts = paths.map((p) => readFileSync(p));
   if (parts.length === 1) return new Uint8Array(parts[0] as Buffer);
@@ -46,7 +61,13 @@ export function loadAssets(): ReadonlyMap<string, Asset> {
   const assets = new Map<string, Asset>();
   for (const [path, files, type] of TABLE) {
     const body = joined(files);
-    assets.set(path, { body, type, etag: `"${Bun.hash(body).toString(36)}"` });
+    const etag = `"${Bun.hash(body).toString(36)}"`;
+    assets.set(
+      path,
+      COMPRESSIBLE.test(type)
+        ? { body, type, etag, encoded: compress(body) }
+        : { body, type, etag },
+    );
   }
   return assets;
 }
