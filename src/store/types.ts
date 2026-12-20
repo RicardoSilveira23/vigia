@@ -1,0 +1,128 @@
+// The shapes the store takes and gives. Ingest writes counted hits; reporting reads figures.
+
+/** Every dimension a hit is counted under, besides the site's total. */
+export const DIMENSIONS = [
+  "page",
+  "referrer",
+  "campaign",
+  "browser",
+  "system",
+  "size",
+  "country",
+] as const;
+
+export type Dimension = (typeof DIMENSIONS)[number];
+
+export interface Site {
+  readonly id: number;
+  /** Lower-case DNS hostname. */
+  readonly host: string;
+  /** When the site was added, in epoch milliseconds. */
+  readonly addedAt: number;
+  /** Time of the last counted hit, in epoch milliseconds; null before the first. */
+  readonly lastHitAt: number | null;
+}
+
+type DimensionValues = { readonly [D in Dimension]: string };
+
+/**
+ * One accepted hit, already cleaned and classified by ingest: one page view, with the
+ * name it is counted under in every dimension. Every dimension needs a value (ingest
+ * picks the label for none or unknown), so the rows of each dimension add up to the total.
+ */
+export interface CountedHit extends DimensionValues {
+  readonly siteId: number;
+  /** When the hit arrived, in epoch milliseconds. */
+  readonly at: number;
+  /** First hit of this visitor on the site today: adds a visit to the total and every dimension but page. */
+  readonly siteVisit: boolean;
+  /** First hit of this visitor on this page today: adds a visit to the page row. */
+  readonly pageVisit: boolean;
+}
+
+/** Sets a page's title; an empty title removes it. */
+export interface TitleChange {
+  readonly siteId: number;
+  readonly page: string;
+  readonly title: string;
+}
+
+/** Everything ingest writes at once; applied in one transaction. */
+export interface Batch {
+  readonly hits: readonly CountedHit[];
+  readonly titles?: readonly TitleChange[];
+  /** Visitor keys seen today, kept until the next `startDay`. */
+  readonly seen?: readonly Uint8Array[];
+}
+
+export interface Figures {
+  readonly pageViews: number;
+  readonly visits: number;
+}
+
+export interface DayFigures extends Figures {
+  /** Calendar day in the store's time zone, `YYYY-MM-DD`. */
+  readonly day: string;
+}
+
+export interface HourFigures extends Figures {
+  /** Start of the UTC hour, in epoch milliseconds. */
+  readonly hour: number;
+}
+
+export interface NameFigures extends Figures {
+  readonly name: string;
+}
+
+/** Days `from` to `to`, both included, as `YYYY-MM-DD` in the store's time zone. */
+export interface DayRange {
+  readonly siteId: number;
+  readonly from: string;
+  readonly to: string;
+}
+
+/** UTC hours whose start lies in `from` to `to`, both included, in epoch milliseconds. */
+export interface HourRange {
+  readonly siteId: number;
+  readonly from: number;
+  readonly to: number;
+}
+
+/** Narrows a series to one value of one dimension, for example one page. */
+export interface Only {
+  readonly dimension: Dimension;
+  readonly name: string;
+}
+
+export interface Store {
+  /** Adds a site; a host already listed fails with code V104. */
+  addSite(host: string, addedAt: number): Site;
+  /** Every site, by host. */
+  sites(): Site[];
+  /** Deletes the site, its counters, its titles and the names no other site uses. */
+  removeSite(siteId: number): boolean;
+
+  /** Applies one batch in one transaction; hits of a site no longer listed are skipped. */
+  applyBatch(batch: Batch): void;
+  /** The salt of `day`, or null when that day has none yet. */
+  daySalt(day: string): Uint8Array | null;
+  /** Starts `day`: deletes every salt and seen key, then keeps `salt` for the day. */
+  startDay(day: string, salt: Uint8Array): void;
+  /** Whether a visitor key was stored by a batch since the last `startDay`. */
+  isSeen(key: Uint8Array): boolean;
+
+  /** Day totals of the site (or of one value), ascending, only days with counts. */
+  days(range: DayRange, only?: Only): DayFigures[];
+  /** Hourly totals of the site (or of one value), ascending, only hours with counts. */
+  hours(range: HourRange, only?: Only): HourFigures[];
+  /** Figures per value of a dimension, summed over the days, by name. */
+  dayBreakdown(range: DayRange, dimension: Dimension): NameFigures[];
+  /** Figures per value of a dimension, summed over the hours, by name. */
+  hourBreakdown(range: HourRange, dimension: Dimension): NameFigures[];
+  /** Each page's stored title for the site, by path. */
+  titles(siteId: number): Map<string, string>;
+
+  /** Rebuilds the day totals from the hourly counters. */
+  rebuildDayTotals(): void;
+  close(): void;
+}
