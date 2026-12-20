@@ -551,6 +551,25 @@ describe("ingest under attack and failure", () => {
     expect(await ingest?.health.dropsToday()).toMatchObject({ bound: 1 });
   });
 
+  test("R10, I7: an answer that leaves a body unread closes the connection instead of draining it", async () => {
+    start();
+    const big = "x".repeat(1_000_000);
+    const notFound = await fetch(`${base()}/upload`, { method: "POST", body: big });
+    expect(notFound.status).toBe(404);
+    expect(notFound.headers.get("connection")).toBe("close");
+    expect(await notFound.text()).toBe("");
+    const put = await fetch(`${base()}/count`, { method: "PUT", body: big });
+    expect(put.status).toBe(404);
+    expect(put.headers.get("connection")).toBe("close");
+    for (let i = 0; i < 60; i++) await post({ page: `https://example.com/c${i}` });
+    const limited = await post({}, big);
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("connection")).toBe("close");
+    const read = await post({ page: "https://example.com/kept", client: "192.0.2.200" });
+    expect(read.status).toBe(204);
+    expect(read.headers.get("connection")).not.toBe("close");
+  });
+
   test("R27, I1: at midnight the tick writes the day's hits and keys before the new day deletes the keys", async () => {
     clock.at = LATE;
     start();

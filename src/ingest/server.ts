@@ -40,6 +40,24 @@ const PIXEL = Uint8Array.from(
 
 const NO_STORE = { "cache-control": "no-store", "x-content-type-options": "nosniff" } as const;
 
+/** A request that announces a body (a length above 0, or chunks) which was never read. */
+function hasUnreadBody(req: Request): boolean {
+  if (req.bodyUsed) return false;
+  const length = req.headers.get("content-length");
+  if (req.headers.has("transfer-encoding")) return true;
+  return length !== null && length.trim() !== "0";
+}
+
+function closeConnection(response: Response): Response {
+  response.headers.set("connection", "close");
+  return response;
+}
+
+/** An unread body is not drained: the connection is closed after the answer instead. */
+function closeIfUnread(req: Request, response: Response): Response {
+  return hasUnreadBody(req) ? closeConnection(response) : response;
+}
+
 function empty(status: number, extra: Record<string, string> = {}): Response {
   return new Response(null, { status, headers: { ...NO_STORE, ...extra } });
 }
@@ -409,6 +427,15 @@ export function startIngest(options: IngestOptions): Ingest {
       throw error;
     }
   }
+  async function route(req: Request, srv: Server<undefined>): Promise<Response> {
+    const url = new URL(req.url);
+    const route = `${req.method} ${url.pathname}`;
+    if (route === "GET /count.js") return scriptResponse(script, req.headers);
+    if (route === "POST /count") return hit(req, url, srv, false);
+    if (route === "GET /count.gif") return hit(req, url, srv, true);
+    return empty(404);
+  }
+
   function listen() {
     return Bun.serve({
       port: options.port,
@@ -420,16 +447,12 @@ export function startIngest(options: IngestOptions): Ingest {
       idleTimeout: 10,
       development: false,
       async fetch(req, srv): Promise<Response> {
-        const url = new URL(req.url);
-        const route = `${req.method} ${url.pathname}`;
-        if (route === "GET /count.js") return scriptResponse(script, req.headers);
-        if (route === "POST /count") return hit(req, url, srv, false);
-        if (route === "GET /count.gif") return hit(req, url, srv, true);
-        return empty(404);
+        const response = await route(req, srv);
+        return closeIfUnread(req, response);
       },
       error(): Response {
         unexpected();
-        return empty(500);
+        return closeConnection(empty(500));
       },
     });
   }
