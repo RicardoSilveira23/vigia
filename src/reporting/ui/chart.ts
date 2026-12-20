@@ -246,3 +246,26 @@ export function heroLoading(range: Range, href: (link: RangeLink) => string): Ht
   const off = (d: "left" | "right") => step(d, null, range, href);
   return html`<section class="hero" aria-label="Visits" aria-busy="true">${lengthTabs(range, href)}<div class="mid">${off("left")}<div class="total" aria-hidden="true"><span class="sk lab-sk"></span><span class="sk big-sk"></span></div>${off("right")}</div><div class="lines"><span class="sk line-sk"></span></div><div class="chart waiting" aria-hidden="true"><svg focusable="false">${bars}</svg></div><p class="readout"><span class="sk read-sk"></span></p><span class="sr" role="status">Loading visits</span></section>`;
 }
+
+/** The gap between a row plot's bars, in percent of its width. */
+const PLOT_GAP = 0.45;
+/** The least height of a row plot's bar, in percent, so a quiet day still shows. */
+const PLOT_FLOOR = 4;
+
+/**
+ * The small plot of a list row (F2): one bar per day or month of the series on the chart's one
+ * scale, the busiest darker, the running one lighter. Days not counted draw nothing. Wide only.
+ */
+export function rowPlot(series: Series): Html {
+  const n = series.bars.length;
+  const width = n === 0 ? 0 : (100 - PLOT_GAP * (n - 1)) / n;
+  const heights = chartScale(series.bars.map((b) => b.visits));
+  const bars = series.bars.map((bar, i) => {
+    const h = heights[i];
+    if (h === null || h === undefined) return "";
+    const height = Math.max(h, PLOT_FLOOR);
+    const cls = bar.key === series.busiest ? "pb pk" : bar.soFar ? "pb run" : "pb";
+    return html`<rect class="${cls}" x="${pct(i * (width + PLOT_GAP))}" y="${pct(100 - height)}" width="${pct(width)}" height="${pct(height)}"/>`;
+  });
+  return html`<svg class="rplot" aria-hidden="true" focusable="false">${bars}</svg>`;
+}
