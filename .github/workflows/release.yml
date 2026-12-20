@@ -1,0 +1,196 @@
+name: Release
+
+# A tag vX.Y.Z on a commit of main tests that commit, builds the image for amd64 and arm64,
+# smoke-tests it, pushes it to the GitHub container registry with its SBOM and provenance, and
+# creates the release from docs/releases/vX.Y.Z.md. A pull request that changes the release runs
+# it as a dry run: it tests, builds both platforms and smoke-tests, and logs in to nothing and
+# pushes nothing.
+on:
+  push:
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+      - .dockerignore
+      - scripts/container-smoke.sh
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, to tell whether the tagged commit is on main.
+          fetch-depth: 0
+
+      # Before anything is built: the tag is vX.Y.Z exactly, its commit is on main and its
+      # release notes exist.
+      - name: Check the tag
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "::error::The tag is not of the form vX.Y.Z"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tagged commit is not on main"
+            exit 1
+          fi
+          if [ ! -s "docs/releases/$TAG.md" ]; then
+            echo "::error::docs/releases has no release notes for this tag"
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image name, its tags and its labels. A dry run gets a placeholder version and no
+      # registry tag.
+      - name: Name the image
+        id: meta
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.ref_name }}
+          OWNER: ${{ github.repository_owner }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/vigia"
+          if [ "$EVENT" = push ]; then
+            version="${TAG#v}"
+            major="${version%%.*}"
+            rest="${version#*.}"
+            minor="${rest%%.*}"
+          else
+            version="0.0.0-dry-run"
+          fi
+          {
+            echo "image=$image"
+            echo "tags<<EOF_TAGS"
+            if [ "$EVENT" = push ]; then
+              printf '%s\n' "$image:$version" "$image:$major.$minor" "$image:$major" "$image:latest"
+            fi
+            echo "EOF_TAGS"
+            echo "labels<<EOF_LABELS"
+            printf '%s\n' \
+              "org.opencontainers.image.title=Vigia" \
+              "org.opencontainers.image.source=$SOURCE" \
+              "org.opencontainers.image.version=$version" \
+              "org.opencontainers.image.revision=$GITHUB_SHA" \
+              "org.opencontainers.image.licenses=GPL-3.0-or-later"
+            echo "EOF_LABELS"
+            echo "annotations<<EOF_ANNOTATIONS"
+            printf '%s\n' \
+              "index:org.opencontainers.image.title=Vigia" \
+              "index:org.opencontainers.image.source=$SOURCE" \
+              "index:org.opencontainers.image.version=$version" \
+              "index:org.opencontainers.image.revision=$GITHUB_SHA" \
+              "index:org.opencontainers.image.licenses=GPL-3.0-or-later"
+            echo "EOF_ANNOTATIONS"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      # The amd64 image into the local store, for the smoke test. The multi-platform build below
+      # reuses its layers from the builder's cache.
+      - name: Build the amd64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: vigia:smoke
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          sbom: false
+
+      - name: Smoke-test the image
+        run: sh scripts/container-smoke.sh vigia:smoke
+
+      - name: Log in to the registry
+        if: github.event_name == 'push'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      # Both platforms; pushed only for a tag. A dry run keeps the result in the builder's cache.
+      - name: Build both platforms
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name == 'push' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          sbom: true
+          provenance: mode=max
+
+      - name: Attest the pushed image
+        if: github.event_name == 'push'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.meta.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Log out of the registry
+        if: always() && github.event_name == 'push'
+        run: docker logout ghcr.io
+
+  release:
+    needs: image
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          notes="docs/releases/$TAG.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::docs/releases has no release notes for this tag"
+            exit 1
+          fi
+          gh release create "$TAG" --verify-tag --title "Vigia ${TAG#v}" --notes-file "$notes" --latest

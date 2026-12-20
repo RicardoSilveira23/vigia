@@ -9,9 +9,17 @@ Vigia is one process with two listeners on one SQLite file:
 
 ## The image
 
+Each release publishes `ghcr.io/ricardosilveira23/vigia` for `linux/amd64` and `linux/arm64`,
+tagged with its full version (`2.0.0`), its minor (`2.0`) and major (`2`) lines, and `latest`:
+
 ```sh
-docker build -t vigia:<version> .
+docker pull ghcr.io/ricardosilveira23/vigia:2.0.0
 ```
+
+Each image carries an SBOM and a build provenance attestation;
+`gh attestation verify oci://ghcr.io/ricardosilveira23/vigia:2.0.0 --repo RicardoSilveira23/vigia`
+checks it was built by this repository's release workflow. To build from source instead:
+`docker build -t vigia:<version> .`
 
 The image runs as a user other than root and writes only to `/data`, where the store lives
 (`/data/vigia.db`). It needs no network access of its own. `compose.example.yaml` is a starting
@@ -125,9 +133,25 @@ at the first failure, and before moving anything when `restore.db` is missing or
 `/health` and the dashboard after the start. Vigia also starts directly from a copy when
 `VIGIA_STORE` names it.
 
-## Upgrade and rollback
+## Upgrade
 
-Tag each image with its release and back up before starting a new one. To roll back, start the
-previous image on the same store. A release whose notes say it changes the schema cannot be
-rolled back that way: the older image stops with `V103` (the store is newer than the program),
-so restore the backup taken before the upgrade and start the previous image on it.
+Read the release notes, take a backup (above), then pull the new tag and start it on the same
+store:
+
+```sh
+docker compose exec vigia bun run backup /data/backup-before-upgrade.db
+# copy it off the volume as in Backup, then:
+docker compose pull vigia
+docker compose up -d vigia
+```
+
+With `image: ghcr.io/ricardosilveira23/vigia:2` the pull takes the latest 2.x release. To choose
+when to upgrade, pin the full version (`:2.0.0`) and change it for each release. A new major
+version may change what is kept: its notes say what to do.
+
+## Rollback
+
+Set the image back to the previous version (for example `:2.0.0`) and start it on the same
+store with `docker compose up -d vigia`. A release whose notes say it changes the schema cannot be
+rolled back that way: the older image refuses the newer store and stops with `V103`, so restore
+the backup taken before the upgrade (see Restore) and start the previous version on it.
