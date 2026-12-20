@@ -231,6 +231,239 @@ svg.i {
   }
 }
 
+/* ---------- the hero: length tabs, the total between its steps, the chart ---------- */
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--tab-gap);
+}
+
+.tabs a {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control);
+  font-size: var(--text-body);
+  color: var(--ink-2);
+  white-space: nowrap;
+  box-shadow: inset 0 calc(-1 * var(--tab-line)) 0 transparent;
+}
+
+.tabs a:hover {
+  color: var(--ink);
+}
+
+.tabs a[aria-current] {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+  box-shadow: inset 0 calc(-1 * var(--tab-line)) 0 var(--brass);
+}
+
+/* "Back to today": a pill at the tabs' end, shorter than a tab so the row never grows (R40a) */
+.tabs .now {
+  position: relative;
+  margin-left: auto;
+  min-height: var(--pill);
+  padding: 0 var(--pill-pad);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+  background: var(--card);
+  border: var(--border) solid var(--line);
+  border-radius: var(--pill);
+  box-shadow: none;
+}
+
+.tabs .now:hover {
+  background: var(--hover);
+}
+
+/* the pill's touch target reaches 44 px */
+.tabs .now::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--pill) - var(--control)) / 2) calc(-1 * var(--space-0));
+}
+
+.mid {
+  display: grid;
+  grid-template-columns: var(--control) minmax(0, 1fr) var(--control);
+  align-items: center;
+  margin: var(--space-2) calc(-1 * var(--space-2)) 0;
+}
+
+.step {
+  width: var(--control);
+  height: var(--control);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--card);
+  border: var(--border) solid var(--line);
+}
+
+.step:hover {
+  background: var(--hover);
+}
+
+.step svg.i {
+  width: var(--icon-theme);
+  height: var(--icon-theme);
+}
+
+/* the later step at today: the same round shape, dimmed (R40) */
+.step[disabled],
+.step[disabled]:hover {
+  background: var(--card);
+  color: var(--ink-2);
+  opacity: var(--dim);
+  cursor: default;
+}
+
+.total {
+  min-width: 0;
+  text-align: center;
+}
+
+.total .lab {
+  font-size: var(--text-period);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.total .big {
+  font-size: var(--text-hero);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-hero);
+  line-height: var(--leading-hero);
+}
+
+.hero .lines {
+  text-align: center;
+}
+
+.chart {
+  position: relative;
+  height: var(--chart);
+  margin-top: var(--chart-gap);
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.chart .hatch rect {
+  fill: var(--bar);
+}
+
+.chart .hatch-lit rect {
+  fill: var(--brass);
+}
+
+.chart.waiting {
+  cursor: default;
+}
+
+.chart.waiting rect {
+  fill: var(--skel);
+}
+
+.chart .b:not(.run) rect {
+  fill: var(--bar);
+}
+
+.chart .b line {
+  stroke: var(--bar);
+  stroke-width: calc(2 * var(--border));
+}
+
+.chart .lit:not(.run) rect {
+  fill: var(--brass);
+}
+
+.chart .lit line {
+  stroke: var(--brass);
+}
+
+/* the running day or month: hatched by its pattern fill, edged (R59) */
+.chart .b.run rect {
+  stroke: var(--bar);
+  stroke-width: var(--border);
+}
+
+.chart .lit.run rect {
+  stroke: var(--brass);
+}
+
+.chart .b.sel rect {
+  stroke: var(--ink);
+  stroke-width: var(--outline);
+}
+
+.chart .b.sel line {
+  stroke: var(--ink);
+}
+
+.chart:focus-visible {
+  border-radius: var(--border);
+}
+
+.readout {
+  min-height: var(--readout);
+  margin-top: var(--nudge);
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.readout b {
+  color: var(--ink);
+  font-weight: var(--weight-strong);
+}
+
+/* waiting for figures (S2) */
+.sk {
+  display: block;
+  background: var(--skel);
+  border-radius: var(--sk-radius);
+}
+
+.total .lab-sk {
+  width: var(--sk-label-w);
+  height: var(--sk-text);
+  margin: var(--space-1) auto var(--space-2);
+}
+
+.total .big-sk {
+  width: var(--sk-big-w);
+  max-width: 100%;
+  height: var(--sk-big);
+  margin: 0 auto;
+}
+
+.hero .line-sk {
+  width: var(--sk-line-w);
+  height: var(--sk-text);
+  margin: var(--space-1) auto 0;
+}
+
+.readout .read-sk {
+  width: var(--sk-read-w);
+  height: var(--sk-small);
+  margin-top: var(--space-1);
+}
+
 /* ---------- phone tab bar: card colour, a hairline on top ---------- */
 .tabbar {
   position: fixed;
@@ -449,6 +682,49 @@ svg.i {
     display: flex;
     align-items: flex-end;
     height: var(--mark);
+  }
+
+  /* the total on the left, both steps after it */
+  .mid {
+    display: flex;
+    align-items: flex-end;
+    gap: var(--space-2);
+    margin: var(--space-3) 0 0;
+  }
+
+  .mid .total {
+    order: -1;
+    margin-right: var(--space-3);
+    text-align: left;
+  }
+
+  .mid .step {
+    margin-bottom: var(--nudge);
+  }
+
+  .total .big {
+    font-size: var(--text-hero-wide);
+  }
+
+  .total .lab-sk,
+  .total .big-sk,
+  .hero .line-sk {
+    margin-left: 0;
+    margin-right: 0;
+  }
+
+  .hero .lines {
+    text-align: left;
+  }
+
+  .chart {
+    height: var(--chart-wide);
+    margin-top: var(--chart-gap-wide);
+  }
+
+  .readout {
+    margin-top: var(--space-3);
+    font-size: var(--text-meta-wide);
   }
 }
 
