@@ -44,5 +44,10 @@ describe("toolchain", () => {
     expect(pkg.engines?.bun).toBe(version);
     expect(pkg.devDependencies?.["@types/bun"]).toBe(version);
     expect(Bun.version).toBe(version);
+    // The image runs the same Bun, pinned by digest as well.
+    const dockerfile = await readText("Dockerfile");
+    expect(dockerfile).toMatch(
+      new RegExp(`^FROM oven/bun:${version.replaceAll(".", "\\.")}@sha256:[0-9a-f]{64}$`, "m"),
+    );
   });
 });

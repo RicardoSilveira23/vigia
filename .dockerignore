@@ -1,0 +1,16 @@
+.git
+.github
+.claude
+node_modules
+tests
+docs
+scripts
+**/*.test.ts
+data
+.env
+.env.*
+*.md
+compose.yaml
+compose.example.yaml
+Dockerfile
+.dockerignore
