@@ -34,7 +34,6 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 | `--ink`         | #17171A | #ECECEE | text                                             |
 | `--ink-2`       | #5C5C63 | #A2A3AA | secondary text                                   |
 | `--hover`       | #EAEAED | #202125 | hovered row or control                           |
-| `--skel`        | #E4E4E7 | #222327 | loading placeholders                             |
 | `--bar`         | #888B93 | #6A6C73 | day bars                                         |
 | `--brass`       | #A8741F | #E2A955 | busiest day, length-tab underline, most-new edge |
 | `--nav-on`      | #8A5A10 | #E2A955 | selected tab and rail item                       |
@@ -67,4 +66,4 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 - The theme is one icon button. It follows the device until pressed, and a press switches to the
   other theme. There is no light, dark and system picker.
 - Text never takes its dimness from opacity; use `--ink-2`.
-- A figure keeps its place at every range; skeletons fill the same box as the content.
+- A figure keeps its place at every range.
