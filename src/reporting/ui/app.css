@@ -102,7 +102,12 @@ svg.i {
 
 /* ---------- layout ---------- */
 .page {
-  padding-bottom: calc(var(--tab-item) + var(--space-1) + var(--space-4) + var(--space-6));
+  padding-bottom: calc(
+    var(--tab-item) +
+    var(--space-1) +
+    max(var(--space-1), env(safe-area-inset-bottom)) +
+    var(--space-6)
+  );
 }
 
 .wrap {
@@ -435,7 +440,8 @@ svg.i {
   z-index: 2;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  padding: var(--space-1) var(--nudge) calc(var(--space-4) + env(safe-area-inset-bottom));
+  /* the home indicator area is the only space under the items; a small edge where there is none */
+  padding: var(--space-1) var(--nudge) max(var(--space-1), env(safe-area-inset-bottom));
   background: var(--card);
   box-shadow: 0 calc(-1 * var(--border)) 0 var(--line);
 }
