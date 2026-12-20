@@ -153,6 +153,17 @@ describe("a site's screen", () => {
     expect(body).not.toContain('id="more-referrer"');
   });
 
+  test("R64: Other names no one page: drawn as a row, it links nowhere", async () => {
+    const body = await page("/sites/example.com");
+    expect(body).toMatch(/<div class="card row"><span class="nm"><strong>Other<\/strong>/);
+    expect(body).not.toContain('href="/sites/example.com/pages/"');
+    expect(body).not.toMatch(/<a [^>]*><span class="nm"><strong>Other</);
+    // Every other page row is a link to its page.
+    expect(
+      body.match(/<a class="card row[^"]*" href="\/sites\/example.com\/pages\//g)?.length,
+    ).toBe(7);
+  });
+
   test("R57: the page with the most new visits is edged and named", async () => {
     const body = await page("/sites/example.com");
     expect(body).toMatch(

@@ -1330,6 +1330,11 @@ a.btn svg.i {
 }
 
 @media (hover: hover) {
+  /* Other names no page: it keeps the card's colour under a pointer */
+  div.row:hover {
+    background: var(--card);
+  }
+
   .pick > summary:hover,
   .pick-list a:hover,
   .more:hover,

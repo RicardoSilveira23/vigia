@@ -9,3 +9,6 @@ node_modules/
 /compose.yaml
 /reports/
 /.stryker-tmp/
+*.db
+*.db-wal
+*.db-shm

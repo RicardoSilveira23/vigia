@@ -123,7 +123,26 @@ const CHECKS: Check[] = [
       await page.press("Enter", 13, "\r");
       await pause(100);
       const open = await page.evaluate<boolean>(`document.querySelector("details.rm").open`);
-      return open ? "Keep it left Remove open" : null;
+      if (open) return "Keep it left Remove open";
+      const on = await focused(page);
+      return on === "SUMMARY.tool rm" ? null : `after Keep it by key the focus is on ${on}`;
+    },
+  },
+  {
+    what: "390 touch: Keep it closes Remove and leaves no focus ring on its row",
+    run: async (page, url) => {
+      await size(page, false);
+      await page.navigate(`${url}${SITE}${RANGE}`);
+      await page.tapOn("details.rm > summary");
+      await page.waitFor(`document.querySelector("details.rm").open`, "Remove to ask");
+      await page.evaluate("document.activeElement.blur()");
+      await page.tapOn("details.rm [data-keep]");
+      await pause(100);
+      if (await page.evaluate<boolean>(`document.querySelector("details.rm").open`)) {
+        return "Keep it left Remove open";
+      }
+      const on = await focused(page);
+      return on === "SUMMARY.tool rm" ? "a tap on Keep it moved the focus to the row" : null;
     },
   },
   {

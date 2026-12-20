@@ -187,7 +187,9 @@
     if (keep && tool) {
       event.preventDefault();
       tool.open = false;
-      tool.querySelector("summary")?.focus();
+      // From the keyboard (a click with no pointer behind it) the focus goes back to the row it
+      // left; after a tap or a mouse click it stays where the pointer put it, with no ring.
+      if (event.detail === 0) tool.querySelector("summary")?.focus();
     }
   });
   document.addEventListener("keydown", (event) => {
