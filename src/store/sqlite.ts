@@ -1,9 +1,9 @@
 // The SQLite store: counters only, no row per hit. Opened in WAL mode, migrated at open.
 
 import { Database, type Statement } from "bun:sqlite";
-import { closeSync, openSync } from "node:fs";
+import { closeSync, lstatSync, openSync } from "node:fs";
 import { dayNumber, dayOfHour, dayString, HOUR_MS, hourIndex, isTimeZone } from "./days";
-import { STORE_SITE_LISTED, STORE_ZONE_UNKNOWN, StoreError } from "./errors";
+import { STORE_SITE_LISTED, STORE_UNREACHABLE, STORE_ZONE_UNKNOWN, StoreError } from "./errors";
 import { migrate } from "./migrations";
 import { MonthCache, type MonthEntry, type MonthSum, monthOf, monthPieces } from "./month-cache";
 import {
@@ -64,18 +64,21 @@ export function openStore(path: string, options: OpenOptions = {}): Store {
 }
 
 /**
- * Creates a missing store file readable and writable by its owner only; SQLite gives the
- * write-ahead log and shared-memory files the same mode. An existing file is left as it is.
+ * Refuses a symbolic link at the store path, then creates a missing store file readable and
+ * writable by its owner only; SQLite gives the write-ahead log and shared-memory files the same
+ * mode. An existing file is left as it is.
  */
 function createPrivate(path: string): void {
-  if (
-    process.platform === "win32" ||
-    path === "" ||
-    path === ":memory:" ||
-    path.startsWith("file:")
-  ) {
-    return;
+  if (path === "" || path === ":memory:" || path.startsWith("file:")) return;
+  let link = false;
+  try {
+    link = lstatSync(path).isSymbolicLink();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }
+  if (link) throw new StoreError(STORE_UNREACHABLE, "the store setting names a symbolic link");
+  // File modes do not apply on Windows.
+  if (process.platform === "win32") return;
   try {
     closeSync(openSync(path, "wx", 0o600));
   } catch (error) {
@@ -128,8 +131,11 @@ class SqliteStore implements Store {
   private readonly upsertDay: Statement;
   /** Sums over whole months of day counters; see month-cache.ts for when they are forgotten. */
   private readonly months = new MonthCache();
-  /** I1: the start of a day left old pages in the write-ahead log that are not yet copied back. */
-  private checkpointDue = false;
+  /**
+   * I1: old pages may still sit in the write-ahead log: after a day starts, and at open, since a
+   * checkpoint held up before a restart is not remembered.
+   */
+  private checkpointDue = true;
 
   constructor(
     private readonly db: Database,

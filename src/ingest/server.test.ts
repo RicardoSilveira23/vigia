@@ -35,11 +35,12 @@ let clock: FakeClock;
 let lines: string[];
 let ingest: Ingest | null;
 let failWrites: boolean;
+let failCheckpoints: boolean;
 
 function failingStore(inner: Store): Store {
   return new Proxy(inner, {
     get(target, key, receiver) {
-      if (key === "applyBatch" && failWrites) {
+      if ((key === "applyBatch" && failWrites) || (key === "checkpoint" && failCheckpoints)) {
         return () => {
           throw new Error("disk I/O error");
         };
@@ -76,6 +77,7 @@ beforeEach(() => {
   lines = [];
   ingest = null;
   failWrites = false;
+  failCheckpoints = false;
 });
 
 afterEach(async () => {
@@ -605,6 +607,23 @@ describe("ingest under attack and failure", () => {
     ingest?.tick();
     expect(statSync(wal).size).toBe(0);
     expect(lines).toEqual([]);
+  });
+
+  test("I1, R61: a failing checkpoint logs V102 once, and once more when it works again", async () => {
+    start();
+    failCheckpoints = true;
+    for (let i = 0; i < 3; i++) {
+      expect((await post({ page: `https://example.com/p${i}` })).status).toBe(204);
+      ingest?.tick();
+    }
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(" error V102 ");
+    failCheckpoints = false;
+    ingest?.tick();
+    ingest?.tick();
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(" info ");
+    expect(dayTotal("2026-06-01").pageViews).toBe(3);
   });
 
   test("R22, R24: a hit after midnight before the tick counts a new day's visit", async () => {

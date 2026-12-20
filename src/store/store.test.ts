@@ -1,6 +1,16 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CountedHit, openStore, STORE_NEWER, type Store, StoreError } from "./index";
@@ -325,6 +335,60 @@ describe("what the store holds", () => {
       chmodSync(file, 0o640);
       openAt().addSite("example.com", T0);
       expect(statSync(file).mode & 0o777).toBe(0o640);
+    },
+  );
+
+  test("I1: a checkpoint held up before a restart is finished after it", () => {
+    const store = openAt();
+    const site = store.addSite("example.com", T0);
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    store.startDay("2026-06-01", salt);
+    store.applyBatch({ hits: [hit(site.id)], seen: [crypto.getRandomValues(new Uint8Array(32))] });
+
+    // The reader stays connected, so closing the store does not empty the log either.
+    const reader = new Database(file);
+    try {
+      reader.run("BEGIN");
+      reader.query("SELECT count(*) FROM salt").get();
+      store.startDay("2026-06-02", new Uint8Array(32).fill(9));
+      store.close();
+      reader.run("COMMIT");
+      const inFiles = () =>
+        readdirSync(dir).some(
+          (name) => Buffer.from(readFileSync(join(dir, name))).indexOf(Buffer.from(salt)) !== -1,
+        );
+      expect(inFiles()).toBe(true);
+
+      const reopened = openAt();
+      expect(reopened.checkpoint()).toBe(true);
+      expect(inFiles()).toBe(false);
+      expect(reopened.daySalt("2026-06-02")).toEqual(new Uint8Array(32).fill(9));
+    } finally {
+      reader.close();
+    }
+  });
+
+  // Making a symbolic link needs extra rights on Windows.
+  test.skipIf(process.platform === "win32")(
+    "R30: a symbolic link at the store path stops the start with V100, naming no path",
+    () => {
+      const target = join(dir, "elsewhere.db");
+      symlinkSync(target, file);
+      const missing = (() => {
+        try {
+          openStore(file);
+        } catch (error) {
+          return error;
+        }
+      })();
+      expect(missing).toBeInstanceOf(StoreError);
+      expect((missing as StoreError).code).toBe("V100");
+      expect((missing as StoreError).message).not.toContain(dir);
+      expect(existsSync(target)).toBe(false);
+
+      writeFileSync(target, "");
+      expect(() => openStore(file)).toThrow(StoreError);
+      expect(readFileSync(target).byteLength).toBe(0);
     },
   );
 

@@ -35,8 +35,8 @@ export const CATALOGUE = {
   },
   V100: {
     title: "The store cannot be reached",
-    cause: "The database file cannot be opened, or a probe of it failed",
-    fix: "Check that the data folder exists, is writable and has free space, then restart Vigia",
+    cause: "The database file cannot be opened or is a symbolic link, or a probe of it failed",
+    fix: "Check that the data folder exists, is writable and has free space, and that the store setting names the file itself, not a link, then restart Vigia",
   },
   V101: {
     title: "A write to the store failed",
