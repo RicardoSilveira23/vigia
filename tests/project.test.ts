@@ -51,14 +51,24 @@ describe("toolchain", () => {
     );
   });
 
-  test("#369: the image's icon label is the app icon, as a data URI under 16 KB", async () => {
+  test("#369: the image's icon label is label-icon.svg, as a data URI under 16 KB", async () => {
     const dockerfile = await readText("Dockerfile");
     const labels = [...dockerfile.matchAll(/^LABEL dev\.dozzle\.icon="([^"]*)"$/gm)];
     expect(labels.length).toBe(1);
-    const icon = await readFile(join(ROOT, "src/reporting/assets/icons/icon.svg"));
+    const icon = await readFile(join(ROOT, "src/reporting/assets/icons/label-icon.svg"));
     const uri = `data:image/svg+xml;base64,${icon.toString("base64")}`;
     expect(labels[0]?.[1]).toBe(uri);
     expect(uri.length).toBeLessThan(16 * 1024);
+  });
+
+  test("#369: label-icon.svg is the app icon's mark, without its tile, filling the view", async () => {
+    const app = await readText("src/reporting/assets/icons/icon.svg");
+    const label = await readText("src/reporting/assets/icons/label-icon.svg");
+    const mark = /<g transform="[^"]*">(.*)<\/g>/.exec(app)?.[1];
+    expect(mark).toBeDefined();
+    expect(label).toBe(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.5 1.5 21 21"><title>Vigia</title>${mark}</svg>\n`,
+    );
   });
 });
 
