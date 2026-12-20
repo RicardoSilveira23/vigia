@@ -15,8 +15,7 @@ const PORT = /^([^:]+):\d*$/;
 export const EXAMPLE_HOST = "blog.example.com";
 
 export type HostCheck =
-  | { readonly ok: true; readonly host: string }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly host: string } | { readonly ok: false; readonly error: string };
 
 const refuse = (error: string): HostCheck => ({ ok: false, error });
 
@@ -52,8 +51,7 @@ export function checkHost(input: string): HostCheck {
 }
 
 export type AddResult =
-  | { readonly ok: true; readonly site: Site }
-  | { readonly ok: false; readonly error: string };
+  { readonly ok: true; readonly site: Site } | { readonly ok: false; readonly error: string };
 
 /** Adds the site the input names, or says why not: a refused name, a listed one, or 50 sites. */
 export function addSite(store: Store, input: string, now: number): AddResult {
