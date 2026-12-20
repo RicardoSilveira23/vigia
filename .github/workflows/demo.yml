@@ -124,4 +124,7 @@ jobs:
           WRANGLER_SEND_METRICS: "false"
           # Errors only: on an auth failure the tool otherwise prints the account's details.
           WRANGLER_LOG: "error"
-        run: npx --yes wrangler@4.170.0 deploy --config "$RUNNER_TEMP/wrangler.json"
+        # The deploy tool is the one the locked install above put in node_modules (exact version and
+        # integrity in bun.lock); `bun run` fails rather than fetch it when it is missing. The install
+        # runs before this step, so no install script sees the secrets.
+        run: bun run wrangler deploy --config "$RUNNER_TEMP/wrangler.json"

@@ -179,6 +179,12 @@ describe("beacon in a browser", () => {
     expect(parseHitBody(seen[0]?.body ?? "")?.page).toBe(`${origin}/foreign-canonical`);
   });
 
+  test("R1: the page address is sent without its fragment", async () => {
+    await visit(`${origin}/frag?a=1#section-2`, HUMAN);
+    expect(seen).toHaveLength(1);
+    expect(new URLSearchParams(seen[0]?.body ?? "").get("p")).toBe(`${origin}/frag?a=1`);
+  });
+
   test("R4: nothing is sent from a frame", async () => {
     await visit(`${origin}/framed`, HUMAN);
     expect(seen).toHaveLength(0);

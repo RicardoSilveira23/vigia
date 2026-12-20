@@ -279,6 +279,27 @@ export function startIngest(options: IngestOptions): Ingest {
     } catch {
       storeFailed("V102", "the day or the site list could not be read");
     }
+    checkpoint();
+  }
+
+  let checkpointFailing = false;
+  /**
+   * I1: a checkpoint a reader held up at midnight is tried again on each tick until it is done.
+   * It logs once when it starts failing and once when the log is emptied again, apart from the
+   * hit writes; a checkpoint that is only busy is not yet a recovery.
+   */
+  function checkpoint(): void {
+    let done: boolean;
+    try {
+      done = store.checkpoint();
+    } catch {
+      if (!checkpointFailing) log.fail("V101", "the write-ahead log could not be emptied");
+      checkpointFailing = true;
+      return;
+    }
+    if (!checkpointFailing || !done) return;
+    checkpointFailing = false;
+    log.info("the write-ahead log is emptied again");
   }
 
   /** R25: while a batch waits for the store (or the day could not start), hits are not taken. */
