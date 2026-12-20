@@ -88,6 +88,12 @@ describe("a site's figures on a small store", () => {
       ["/a", 2, 2, null, false],
       [OTHER, 5, 5, null, false],
     ]);
+    // R64: each page row carries its own bars and change, equal to the page's own series.
+    const [b, a] = view.pages;
+    expect(b?.series.bars.map((bar) => bar.visits)).toEqual([0, 0, 0, 0, 1, 1, 1]);
+    expect(b?.series).toMatchObject({ visits: 3, previousVisits: 0, visitsChange: null });
+    expect(a?.series).toMatchObject({ visits: 2, previousVisits: 2, visitsChange: 0 });
+    expect(b?.series).toEqual(pageView(context, site.id, "/b", { length: "7d" })?.series);
     expect(view.lists.referrer.map((r) => [r.name, r.visits])).toEqual([
       [DIRECT, 9],
       ["news.example.com", 1],

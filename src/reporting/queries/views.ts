@@ -40,6 +40,8 @@ export interface PageRow extends Row {
   readonly title: string | null;
   /** The page with the largest rise in visits over the range before (R57). */
   readonly mostNewVisits: boolean;
+  /** The page's own bars and change over the range, for its row's plot. */
+  readonly series: Series;
 }
 
 /** The dimensions listed under a site's pages (R64), in screen order. */
@@ -185,13 +187,29 @@ export function siteView(
     marked = mostNewVisits(new Map(pageRows.map((row) => [row.name, row.visits])), before);
   }
   const titles = context.store.titles(siteId);
-  const pages = pageRows.map((row) => ({
-    name: row.name,
-    visits: row.visits,
-    pageViews: row.pageViews,
-    title: titles.get(row.name) ?? null,
-    mostNewVisits: row.name === marked,
-  }));
+  const byPage = new Map<string, DayFigures[]>();
+  if (counted) {
+    const from = laterOf(window.before.from, first);
+    for (const { name, ...day } of context.store.dayNameSeries(
+      { siteId, from, to: window.range.to },
+      "page",
+    )) {
+      const days = byPage.get(name);
+      if (days === undefined) byPage.set(name, [day]);
+      else days.push(day);
+    }
+  }
+  const pages = pageRows.map((row) => {
+    const days = byPage.get(row.name) ?? [];
+    return {
+      name: row.name,
+      visits: row.visits,
+      pageViews: row.pageViews,
+      title: titles.get(row.name) ?? null,
+      mostNewVisits: row.name === marked,
+      series: series(window.range, days, window.before, days, first),
+    };
+  });
 
   const lists = Object.fromEntries(
     LIST_DIMENSIONS.map((dimension) => [dimension, breakdown(dimension)]),
