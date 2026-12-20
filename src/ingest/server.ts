@@ -63,7 +63,8 @@ export interface IngestOptions {
   /** IANA time zone the day is cut in (R24); the store must be opened with the same. */
   readonly timeZone: string;
   readonly port: number;
-  readonly hostname?: string;
+  /** Address to bind; absent or null binds every interface. */
+  readonly hostname?: string | null;
   /** Lower-case header holding the client address, or null for the socket (R20). */
   readonly addressHeader: string | null;
   /** Lower-case header holding the country code, or null for Unknown (R20). */
@@ -79,6 +80,8 @@ export interface Ingest {
   readonly health: HealthSources;
   /** Writes the waiting hits now; false when the store refused them (they wait for the next try). */
   flush(): boolean;
+  /** Does the timer's work now: write the batch, start a new day, reload the sites. */
+  tick(): void;
   /** Stops listening, waits for requests in flight, then writes what waits (R27). */
   stop(): Promise<void>;
 }
@@ -188,7 +191,8 @@ export function startIngest(options: IngestOptions): Ingest {
     log.fail(code, what);
   }
   function storeRecovered(): void {
-    if (!failing) return;
+    // A batch still waiting means the failure goes on, whatever else succeeded.
+    if (!failing || retry !== null) return;
     failing = false;
     log.info("store answers again");
   }
@@ -201,20 +205,21 @@ export function startIngest(options: IngestOptions): Ingest {
   }
 
   function flush(): boolean {
+    // The keys belong to the day the visit counter is on, which may be behind `today()`.
+    const keysDay = visits.currentDay;
     const seen = visits.takeSeen();
     if (buffer.hits.length === 0 && buffer.titles.length === 0 && seen.length === 0) {
       if (retry === null) return true;
     }
-    const on = today();
-    let batch: Pending = { ...buffer, seen, day: on };
+    let batch: Pending = { ...buffer, seen, day: keysDay };
     buffer = { hits: [], titles: [] };
     if (retry !== null) {
       batch = {
         hits: [...retry.hits, ...batch.hits],
         titles: [...retry.titles, ...batch.titles],
         // Keys of a day that has ended were deleted with its salt; they are not written back.
-        seen: retry.day === on ? [...retry.seen, ...batch.seen] : batch.seen,
-        day: on,
+        seen: retry.day === keysDay ? [...retry.seen, ...batch.seen] : batch.seen,
+        day: keysDay,
       };
     }
     try {
@@ -230,6 +235,15 @@ export function startIngest(options: IngestOptions): Ingest {
   }
 
   let startedDay = "";
+  let unexpectedAt = Number.NEGATIVE_INFINITY;
+  /** One coded line a minute at most, carrying nothing of the request. */
+  function unexpected(): void {
+    // A monotonic timer, not the clock: the clock may be what failed.
+    const now = performance.now();
+    if (now - unexpectedAt < 60_000) return;
+    unexpectedAt = now;
+    log.fail("V201", "a hit could not be answered");
+  }
   function tick(): void {
     // Yesterday's hits and keys are written before the new day deletes the keys.
     flush();
@@ -240,6 +254,11 @@ export function startIngest(options: IngestOptions): Ingest {
     } catch {
       storeFailed("V102", "the day or the site list could not be read");
     }
+  }
+
+  /** R25: while a batch waits for the store (or the day could not start), hits are not taken. */
+  function refusing(): boolean {
+    return retry !== null || startedDay === "" || buffer.hits.length >= BUFFER_LIMIT;
   }
 
   /** Counts one parsed hit; the answer is the same whether it is counted or dropped. */
@@ -272,6 +291,8 @@ export function startIngest(options: IngestOptions): Ingest {
       drop(classified.reason);
       return answer(pixel);
     }
+    // Checked again here: a write may have failed while the body was being read.
+    if (refusing()) return empty(503, { "retry-after": "60" });
     try {
       const sets = knownOf(siteId, today());
       const hit = capped(sets, classified.hit);
@@ -334,10 +355,7 @@ export function startIngest(options: IngestOptions): Ingest {
       drop("limit");
       return empty(429, { "retry-after": "60" });
     }
-    // R25: while the store refuses writes (or the day could not start), hits are not taken.
-    if (retry !== null || startedDay === "" || buffer.hits.length >= BUFFER_LIMIT) {
-      return empty(503, { "retry-after": "60" });
-    }
+    if (refusing()) return empty(503, { "retry-after": "60" });
 
     let parsed: ParsedHit | null;
     let host: string | null;
@@ -355,12 +373,12 @@ export function startIngest(options: IngestOptions): Ingest {
       const length = req.headers.get("content-length");
       if (length !== null && !(/^\d{1,10}$/.test(length) && Number(length) <= MAX_BODY_BYTES)) {
         drop("bound");
-        return empty(413);
+        return empty(413, { connection: "close" });
       }
       const bytes = await readBody(req);
       if (bytes === null) {
         drop("bound");
-        return empty(413);
+        return empty(413, { connection: "close" });
       }
       let text: string;
       try {
@@ -394,8 +412,11 @@ export function startIngest(options: IngestOptions): Ingest {
   function listen() {
     return Bun.serve({
       port: options.port,
-      ...(options.hostname === undefined ? {} : { hostname: options.hostname }),
-      maxRequestBodySize: 16 * 1024,
+      ...(options.hostname == null ? {} : { hostname: options.hostname }),
+      // Unlimited here so every over-long body gets this listener's own 413 and counts under
+      // bound: a stated length over 2,048 is refused before reading, a streamed body is cut
+      // after 2,048 bytes.
+      maxRequestBodySize: Number.MAX_SAFE_INTEGER,
       idleTimeout: 10,
       development: false,
       async fetch(req, srv): Promise<Response> {
@@ -407,6 +428,7 @@ export function startIngest(options: IngestOptions): Ingest {
         return empty(404);
       },
       error(): Response {
+        unexpected();
         return empty(500);
       },
     });
@@ -435,6 +457,7 @@ export function startIngest(options: IngestOptions): Ingest {
     port: server.port ?? options.port,
     health,
     flush,
+    tick,
     async stop() {
       clearInterval(timer);
       await server.stop();

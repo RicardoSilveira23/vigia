@@ -1,4 +1,5 @@
 // Integration: the real listener on a random port over a real temporary store.
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -20,7 +21,9 @@ const SCRIPT_SOURCE = "/* test beacon */ (function(){ var a = 1; return a; })();
 
 class FakeClock implements Clock {
   at = T0;
+  broken = false;
   now(): number {
+    if (this.broken) throw new Error("clock failed");
     return this.at;
   }
 }
@@ -50,7 +53,7 @@ function failingStore(inner: Store): Store {
 function start(): Ingest {
   ingest = startIngest({
     store: failingStore(store),
-    log: createLogger({ write: (l) => lines.push(l), now: () => new Date(clock.now()) }),
+    log: createLogger({ write: (l) => lines.push(l), now: () => new Date(T0) }),
     timeZone: "UTC",
     port: 0,
     hostname: "127.0.0.1",
@@ -456,5 +459,154 @@ describe("ingest routes", () => {
     expect(text).not.toContain("198.51.100.77");
     expect(text).not.toContain("Chrome");
     expect(text).not.toContain("example.com");
+  });
+});
+
+function dayTotal(day: string): { pageViews: number; visits: number } {
+  const [row] = store.days({ siteId, from: day, to: day });
+  return { pageViews: row?.pageViews ?? 0, visits: row?.visits ?? 0 };
+}
+
+function seenRows(): number {
+  const db = new Database(join(dir, "vigia.db"), { readonly: true });
+  try {
+    return (db.query("SELECT count(*) AS n FROM seen").get() as { n: number }).n;
+  } finally {
+    db.close();
+  }
+}
+
+const LATE = Date.UTC(2026, 5, 1, 23, 59, 50);
+const NEXT = Date.UTC(2026, 5, 2, 0, 0, 5);
+
+describe("ingest under attack and failure", () => {
+  test("R15, R20: a client writing its own X-Forwarded-For entries is still limited by the proxy's", async () => {
+    start();
+    for (let i = 0; i < 60; i++) {
+      const res = await post({
+        page: `https://example.com/x${i}`,
+        client: `198.51.100.${i}, 203.0.113.7`,
+      });
+      expect(res.status).toBe(204);
+    }
+    const res = await post({
+      page: "https://example.com/x60",
+      client: "198.51.100.60, 203.0.113.7",
+    });
+    expect(res.status).toBe(429);
+    expect(ingest?.flush()).toBe(true);
+    expect(total()).toEqual({ pageViews: 60, visits: 1 });
+  });
+
+  test("R25: a write that fails while a body is being read gets 503, and the visit is not counted twice", async () => {
+    start();
+    expect((await post({ page: "https://example.com/first" })).status).toBe(204);
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const encoder = new TextEncoder();
+    const text = body({ page: "https://example.com/second" });
+    const slow = new ReadableStream<Uint8Array>({
+      async start(controller) {
+        controller.enqueue(encoder.encode(text.slice(0, 10)));
+        await held;
+        controller.enqueue(encoder.encode(text.slice(10)));
+        controller.close();
+      },
+    });
+    const pending = fetch(`${base()}/count`, { method: "POST", headers: headers({}), body: slow });
+    await Bun.sleep(100);
+    failWrites = true;
+    expect(ingest?.flush()).toBe(false);
+    release();
+    expect((await pending).status).toBe(503);
+    failWrites = false;
+    expect(ingest?.flush()).toBe(true);
+    expect((await post({ page: "https://example.com/third" })).status).toBe(204);
+    expect(ingest?.flush()).toBe(true);
+    expect(total()).toEqual({ pageViews: 2, visits: 1 });
+  });
+
+  test("R25: a run of failures logs one line, however many hits and reads succeed meanwhile", async () => {
+    start();
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    failWrites = true;
+    expect(ingest?.flush()).toBe(false);
+    for (let i = 0; i < 3; i++) {
+      expect((await post({ page: `https://example.com/b${i}` })).status).toBe(503);
+      expect(ingest?.flush()).toBe(false);
+    }
+    expect(lines.filter((l) => l.includes("V101"))).toHaveLength(1);
+    failWrites = false;
+    expect(ingest?.flush()).toBe(true);
+    expect(lines.filter((l) => l.includes(" error "))).toHaveLength(1);
+  });
+
+  test("R13, I7: a body over Bun's own default bound still gets this listener's 413, counted as bound", async () => {
+    start();
+    const big = await post({}, "x".repeat(200_000));
+    expect(big.status).toBe(413);
+    expect(big.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(await ingest?.health.dropsToday()).toMatchObject({ bound: 1 });
+  });
+
+  test("R27, I1: at midnight the tick writes the day's hits and keys before the new day deletes the keys", async () => {
+    clock.at = LATE;
+    start();
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    clock.at = NEXT;
+    ingest?.tick();
+    expect(dayTotal("2026-06-01")).toEqual({ pageViews: 1, visits: 1 });
+    expect(seenRows()).toBe(0);
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    ingest?.tick();
+    expect(dayTotal("2026-06-02")).toEqual({ pageViews: 1, visits: 1 });
+    expect(seenRows()).toBe(2);
+  });
+
+  test("R22, R24: a hit after midnight before the tick counts a new day's visit", async () => {
+    clock.at = LATE;
+    start();
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    clock.at = NEXT;
+    expect((await post({ page: "https://example.com/b" })).status).toBe(204);
+    ingest?.tick();
+    expect(dayTotal("2026-06-01")).toEqual({ pageViews: 1, visits: 1 });
+    expect(dayTotal("2026-06-02")).toEqual({ pageViews: 1, visits: 1 });
+    expect(seenRows()).toBe(2);
+  });
+
+  test("I1, R25: a batch retried after midnight writes its hits but not the ended day's keys", async () => {
+    clock.at = LATE;
+    start();
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    failWrites = true;
+    expect(ingest?.flush()).toBe(false);
+    clock.at = NEXT;
+    ingest?.tick();
+    failWrites = false;
+    ingest?.tick();
+    expect(dayTotal("2026-06-01")).toEqual({ pageViews: 1, visits: 1 });
+    expect(seenRows()).toBe(0);
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    ingest?.flush();
+    expect(dayTotal("2026-06-02")).toEqual({ pageViews: 1, visits: 1 });
+  });
+
+  test("R60, I1: an unexpected failure answers 500 and logs one coded line without the request", async () => {
+    start();
+    clock.broken = true;
+    for (let i = 0; i < 3; i++) {
+      const res = await post({ client: "198.51.100.5" });
+      expect(res.status).toBe(500);
+      expect(await res.text()).toBe("");
+    }
+    clock.broken = false;
+    const coded = lines.filter((l) => l.includes("V201"));
+    expect(coded).toHaveLength(1);
+    expect(coded[0]).not.toContain("198.51.100.5");
+    expect(coded[0]).not.toContain("Chrome");
+    expect((await post({ page: "https://example.com/fine" })).status).toBe(204);
   });
 });
