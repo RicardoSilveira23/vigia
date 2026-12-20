@@ -112,7 +112,7 @@ describe("#367: the demo counts its own visits", () => {
       "count.example.com",
       "https://count.example.com/count.js",
       "https://count.example.com?x=1",
-      "https://user@count.example.com",
+      "https://count.example.com#top",
       'https://count.example.com"><script>',
     ]) {
       expect(() => beaconOrigin(bad)).toThrow(BEACON_SETTING);
