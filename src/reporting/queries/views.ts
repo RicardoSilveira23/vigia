@@ -53,10 +53,10 @@ export interface PageRow extends Row {
 export const LIST_DIMENSIONS = [
   "referrer",
   "campaign",
+  "country",
+  "size",
   "browser",
   "system",
-  "size",
-  "country",
 ] as const satisfies readonly Dimension[];
 export type ListDimension = (typeof LIST_DIMENSIONS)[number];
 

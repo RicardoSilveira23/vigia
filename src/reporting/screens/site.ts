@@ -1,4 +1,4 @@
-// A site's screen (F2, S3, S5): its chart, its pages, then where visitors came from and on what,
+// A site's screen (F2, S3, S5): its chart, its pages, then the lists that have rows, most useful first,
 // then the snippet and Remove (R64 to R66). Complete without script (R46): "Show more", the
 // snippet and Remove open in place with a checkbox or a <details>. Text in, escaped HTML out.
 import type { Site } from "../../store";
@@ -18,10 +18,10 @@ export const SHOWN_ROWS = 6;
 const TITLES: Readonly<Record<ListDimension, string>> = {
   referrer: "Referrers",
   campaign: "Campaigns",
+  country: "Countries",
+  size: "Screen sizes",
   browser: "Browsers",
   system: "Systems",
-  size: "Screen sizes",
-  country: "Countries",
 };
 
 const REGIONS = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
@@ -127,13 +127,6 @@ function shares(rows: readonly Row[]): number[] {
 function panel(dimension: ListDimension, rows: readonly Row[]): Html {
   const id = `sec-${dimension}`;
   const heading = sectionHeading(TITLES[dimension], id);
-  if (rows.length === 0) {
-    const empty =
-      dimension === "campaign"
-        ? "No campaigns in this period. Links tagged with utm_campaign show here."
-        : "No visits in this period.";
-    return html`<section class="card panel" aria-labelledby="${id}">${heading}<p class="empty-list">${empty}</p></section>`;
-  }
   const widths = shares(rows);
   const items = rows.map((row, i) => {
     const name = dimension === "country" ? countryName(row.name) : row.name;
@@ -176,6 +169,9 @@ export function siteBody(screen: SiteScreen): Html {
   if (view.pages.length === 0) {
     return html`${top}<div class="site-body"><p class="card empty-list solo">No visits in this period, so there are no pages, sources or visitors to list.</p>${siteTools(screen, true)}</div>`;
   }
-  const panels = LIST_DIMENSIONS.map((d) => panel(d, view.lists[d]));
+  // Most useful first; a list with nothing in it is left out.
+  const panels = LIST_DIMENSIONS.filter((d) => view.lists[d].length > 0).map((d) =>
+    panel(d, view.lists[d]),
+  );
   return html`${top}<div class="site-body">${pagesSection(screen)}<div class="panels">${panels}</div>${siteTools(screen, true)}</div>`;
 }
