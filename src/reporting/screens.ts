@@ -1,6 +1,7 @@
 // The four screens in their shell. Bodies are filled by the screen tickets; this module decides
 // each screen's header, last-hit slot and navigation. Reads only.
 import type { Site, Store } from "../store";
+import { type AddForm, addFormBody, snippetStepBody } from "./add";
 import { homeLastHit, siteLastHit } from "./last-hit";
 import type { RangeChoice } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
@@ -13,6 +14,10 @@ export interface ScreenContext {
   readonly now: number;
   readonly range: Required<RangeChoice>;
   readonly preview: boolean;
+  /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
+  readonly ingestOrigin: string;
+  /** Add site shown again with the typed text and its error, after a refused POST. */
+  readonly addForm?: AddForm;
 }
 
 /** Where "Pages" leads when no site is open: the site hit last, then by host; Home without sites. */
@@ -64,7 +69,19 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
         heading: html`<h1>Add site</h1>`,
         lastHit: null,
         links: links(sites, range),
+        body: addFormBody(context.addForm),
       });
+    case "snippet": {
+      const site = sites.find((s) => s.host === route.host);
+      if (site === undefined) return null;
+      return page(context, "add", {
+        title: "Add site",
+        heading: html`<h1>Add site</h1>`,
+        lastHit: null,
+        links: links(sites, range),
+        body: snippetStepBody(site.host, context.ingestOrigin),
+      });
+    }
     case "site":
     case "page": {
       const site = sites.find((s) => s.host === route.host);

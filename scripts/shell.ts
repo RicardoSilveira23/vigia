@@ -1,5 +1,5 @@
 // Drives the seeded preview's shell in a headless Chromium: with touch at 390 px and with mouse
-// and keys at 1280 px (R54, R46, R52, the 44 px targets and the nav selection). One PASS or FAIL
+// and keys at 1280 px (R54, R46, R52, the 44 px targets and the nav selection, Add site R49). One PASS or FAIL
 // line per behaviour; exits 1 on a FAIL, 2 without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run shell [--shots <dir>]
@@ -219,11 +219,130 @@ const CHECKS: Check[] = [
   },
 ];
 
+/** The Add site field's state: the note under it, the focus and the value. */
+const fieldState = (page: Page) =>
+  page.evaluate<{ err: string; hint: boolean; focus: string; value: string; invalid: string }>(`({
+    err: document.querySelector(".field .err")?.textContent ?? "",
+    hint: document.querySelector(".field .hint") !== null,
+    focus: document.activeElement?.id ?? "",
+    value: document.querySelector("#host")?.value ?? "",
+    invalid: document.querySelector("#host")?.getAttribute("aria-invalid") ?? "" })`);
+
+/** Waits for the page at a path to finish loading after a submit. */
+async function landed(page: Page, path: string): Promise<void> {
+  await page.waitFor(
+    `location.pathname === ${JSON.stringify(path)} && document.readyState === "complete"`,
+    `landing on ${path}`,
+  );
+}
+
+/** What the clipboard holds, read with the page's permission. */
+const clipboard = (page: Page) => page.evaluate<string>("navigator.clipboard.readText()");
+
+/** The snippet line the preview shows (its ingest origin is a placeholder). */
+const SNIPPET = '<script defer src="https://count.example.com/count.js"></script>';
+
+async function grantClipboard(page: Page, url: string): Promise<void> {
+  await page.send("Browser.grantPermissions", {
+    origin: url,
+    permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+  });
+}
+
+const ADD_CHECKS: Check[] = [
+  {
+    what: "390 touch: a bad name shows the error in place of the hint; a good one leads to the snippet; Copy works",
+    run: async (page, url) => {
+      await size(page, false);
+      await scheme(page, "light");
+      await grantClipboard(page, url);
+      await page.navigate(`${url}/add`);
+      await page.tapOn("#host");
+      if ((await fieldState(page)).focus !== "host") return "a tap on the field does not focus it";
+      await page.type("https://cork-oak.example/posts");
+      await page.tapOn(".form .btn");
+      await page.waitFor(`document.querySelector(".field .err")`, "the error");
+      const bad = await fieldState(page);
+      if (bad.err !== "Use the hostname only, without https:// or a path: cork-oak.example")
+        return `error says "${bad.err}"`;
+      if (bad.hint) return "the hint still shows beside the error";
+      if (bad.invalid !== "true") return "the field is not marked invalid";
+      if (bad.focus !== "host") return "the field does not have the focus after the error";
+      if (bad.value !== "https://cork-oak.example/posts") return "the typed text was lost";
+      await page.evaluate(`document.querySelector("#host").select()`);
+      await page.type("cork-oak.example");
+      await page.tapOn(".form .btn");
+      await landed(page, "/add/snippet/cork-oak.example");
+      const shown = await page.evaluate<{
+        code: string;
+        scrolls: boolean;
+        overflow: boolean;
+      }>(`(() => {
+        const code = document.querySelector(".snip code");
+        return { code: code.textContent, scrolls: code.scrollWidth > code.clientWidth,
+          overflow: document.documentElement.scrollWidth > innerWidth };
+      })()`);
+      if (shown.code !== SNIPPET) return `the snippet is "${shown.code}"`;
+      if (!shown.scrolls) return "the code box does not scroll sideways at 390 px";
+      if (shown.overflow) return "the page scrolls sideways at 390 px";
+      const small = await targets(page);
+      if (small !== null) return small;
+      await page.tapOn(".snip button");
+      await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
+      const said = await page.evaluate<string>(
+        `document.querySelector("[data-copy-status]").textContent`,
+      );
+      if (said !== "Snippet copied") return `the status says "${said}"`;
+      const held = await clipboard(page);
+      if (held !== SNIPPET) return `the clipboard holds "${held}"`;
+      return null;
+    },
+  },
+  {
+    what: "1280 mouse and keys: Tab reaches the field with a focus ring, Enter submits, a listed name is refused, Copy by key",
+    run: async (page, url) => {
+      await size(page, true);
+      await scheme(page, "dark");
+      await grantClipboard(page, url);
+      await page.navigate(`${url}/add`);
+      for (let i = 0; i < 12 && (await fieldState(page)).focus !== "host"; i++) {
+        await page.press("Tab", 9);
+      }
+      if ((await fieldState(page)).focus !== "host") return "Tab does not reach the field";
+      const ring = await page.evaluate<string>(
+        `getComputedStyle(document.querySelector("#host")).outlineStyle`,
+      );
+      if (ring === "none") return "the focused field shows no focus ring";
+      await page.type("SHOP.example.com");
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(`document.querySelector(".field .err")`, "the error");
+      const listed = await fieldState(page);
+      if (listed.err !== "shop.example.com is already added.") return `error says "${listed.err}"`;
+      if (listed.focus !== "host") return "the field does not have the focus after the error";
+      await page.evaluate(`document.querySelector("#host").select()`);
+      await page.type("pine.example");
+      await page.press("Enter", 13, "\r");
+      await landed(page, "/add/snippet/pine.example");
+      await page.evaluate(`document.querySelector(".snip button").focus()`);
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
+      if ((await clipboard(page)) !== SNIPPET) return "Enter on Copy did not copy the snippet";
+      const box = await page.box(".btns .btn");
+      await page.click(box.x + box.width / 2, box.y + box.height / 2);
+      await landed(page, "/sites/pine.example");
+      return null;
+    },
+  },
+];
+
 const SCREENS: readonly (readonly [string, string])[] = [
   ["home", "/"],
   ["site", "/sites/example.com"],
   ["page", "/sites/example.com/pages/docs/start"],
   ["add", "/add"],
+  // Shot after posting a refused name (see shots).
+  ["add-error", "/add"],
+  ["add-snippet", "/add/snippet/cork-oak.example"],
 ];
 
 async function shots(page: Page, url: string, dir: string): Promise<void> {
@@ -234,6 +353,11 @@ async function shots(page: Page, url: string, dir: string): Promise<void> {
       await scheme(page, theme);
       for (const [name, path] of SCREENS) {
         await page.navigate(`${url}${path}`);
+        if (name === "add-error") {
+          await page.evaluate(`(() => { const f = document.querySelector(".form");
+            f.host.value = "https://blog.example.com/posts"; f.requestSubmit(); })()`);
+          await page.waitFor(`document.querySelector(".field .err")`, "the error");
+        }
         await page.evaluate("document.fonts.ready.then(() => true)");
         const shot = (await page.send("Page.captureScreenshot", { format: "png" }, 20_000)) as {
           data: string;
@@ -268,7 +392,7 @@ try {
     source: `window.__vigiaBlocked = 0;
       document.addEventListener("securitypolicyviolation", () => { window.__vigiaBlocked += 1; });`,
   });
-  for (const check of CHECKS) {
+  for (const check of [...CHECKS, ...ADD_CHECKS]) {
     let seen: string | null;
     try {
       seen = await check.run(driver.page, preview.url);

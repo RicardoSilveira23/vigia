@@ -15,6 +15,8 @@ export const DASHBOARD_SETTINGS = {
   hosts: "VIGIA_DASHBOARD_HOSTS",
   /** IANA time zone the day is cut in (R24); default UTC. */
   timeZone: "VIGIA_TIME_ZONE",
+  /** Public origin of the ingest listener, put in the snippet (R49). Required. */
+  ingestOrigin: "VIGIA_INGEST_ORIGIN",
 } as const;
 
 export const DEFAULT_DASHBOARD_ADDRESS = "127.0.0.1";
@@ -27,6 +29,8 @@ export interface DashboardSettings {
   /** Extra names the Host header may carry (lower case); loopback and the address always pass. */
   readonly hosts: readonly string[];
   readonly timeZone: string;
+  /** Origin the snippet loads count.js from, like `https://count.example.com`. */
+  readonly ingestOrigin: string;
 }
 
 export type Env = Readonly<Record<string, string | undefined>>;
@@ -47,6 +51,26 @@ const HOST_NAME =
 
 /** An IPv4 or IPv6 address written out, or localhost. */
 const ADDRESS = /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)$/;
+
+/** An http or https origin with nothing after it but an optional "/"; null otherwise. */
+export function originOf(text: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return null;
+  }
+  const plain =
+    (url.protocol === "https:" || url.protocol === "http:") &&
+    url.username === "" &&
+    url.password === "" &&
+    url.pathname === "/" &&
+    url.search === "" &&
+    url.hash === "" &&
+    !text.endsWith("?") &&
+    !text.endsWith("#");
+  return plain ? url.origin : null;
+}
 
 function optional(env: Env, name: string): string | null {
   const value = env[name];
@@ -98,11 +122,24 @@ export function readDashboardSettings(env: Env): DashboardSettings {
       `${names.hosts} must be host names separated by commas`,
     );
   }
+  const originText = optional(env, names.ingestOrigin);
+  if (originText === null) {
+    throw new DashboardSettingError("V001", names.ingestOrigin, `${names.ingestOrigin} is not set`);
+  }
+  const ingestOrigin = originOf(originText);
+  if (ingestOrigin === null) {
+    throw new DashboardSettingError(
+      "V002",
+      names.ingestOrigin,
+      `${names.ingestOrigin} must be an http or https origin without a path`,
+    );
+  }
   return {
     storePath,
     address,
     port: portOf(env, names.port) ?? DEFAULT_DASHBOARD_PORT,
     hosts,
     timeZone,
+    ingestOrigin,
   };
 }

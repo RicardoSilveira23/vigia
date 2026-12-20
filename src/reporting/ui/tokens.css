@@ -44,15 +44,20 @@
 
   /* type */
   --font: "Inter", system-ui, sans-serif;
+  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --weight-regular: 400;
+  --weight-medium: 500;
   --weight-strong: 600;
   --text-2xs: 11px;
   --text-xs: 12px;
   --text-meta: 12.5px;
   --text-change: 13px;
+  --text-hint: 13px;
+  --text-code: 13px;
   --text-meta-wide: 13.5px;
   --text-sm: 14px;
   --text-body: 15px;
+  --text-lead: 15.5px;
   --text-md: 16px;
   --text-section: 17px;
   --text-lg: 18px;
@@ -69,6 +74,7 @@
   --leading-tight: 1.2;
   --leading-ui: 1.35;
   --leading-body: 1.5;
+  --leading-lead: 1.45;
 
   /* space */
   --space-0: 2px;
@@ -87,10 +93,14 @@
   --radius-nav: 8px;
   --border: 1px;
   --outline: 2px;
+  --border-field: 1.5px;
+  --field: 48px;
+  --copy: 88px;
   --control: 44px;
   --icon: 24px;
   --icon-theme: 22px;
   --icon-sm: 20px;
+  --icon-xs: 16px;
   --icon-stroke: 1.5;
   --mark: 28px;
 
@@ -128,6 +138,11 @@
   --sk-big-w: 190px;
   --sk-line-w: 170px;
   --sk-read-w: 220px;
+
+  /* Add site */
+  --form: 620px;
+  --plain-top: 34px;
+  --plain-top-wide: 44px;
 }
 
 [data-theme="light"] {
