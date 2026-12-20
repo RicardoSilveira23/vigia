@@ -1,6 +1,16 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CountedHit, openStore, STORE_NEWER, type Store, StoreError } from "./index";
@@ -275,6 +285,112 @@ describe("what the store holds", () => {
       for (const key of keys) expect(bytes.indexOf(Buffer.from(key))).toBe(-1);
     }
   });
+
+  test("I1: a reader still on the log delays the day's checkpoint, which a later call finishes", () => {
+    const store = openAt();
+    const site = store.addSite("example.com", T0);
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    store.startDay("2026-06-01", salt);
+    store.applyBatch({ hits: [hit(site.id)], seen: [crypto.getRandomValues(new Uint8Array(32))] });
+
+    const reader = new Database(file);
+    try {
+      reader.run("BEGIN");
+      reader.query("SELECT count(*) FROM salt").get();
+      const started = performance.now();
+      store.startDay("2026-06-02", new Uint8Array(32).fill(9));
+      // The busy reader is not waited for.
+      expect(performance.now() - started).toBeLessThan(1000);
+      expect(statSync(`${file}-wal`).size).toBeGreaterThan(0);
+      expect(store.checkpoint()).toBe(false);
+      reader.run("COMMIT");
+    } finally {
+      reader.close();
+    }
+
+    expect(store.checkpoint()).toBe(true);
+    expect(statSync(`${file}-wal`).size).toBe(0);
+    for (const name of readdirSync(dir)) {
+      expect(Buffer.from(readFileSync(join(dir, name))).indexOf(Buffer.from(salt))).toBe(-1);
+    }
+    expect(store.checkpoint()).toBe(true);
+  });
+
+  // File modes do not apply on Windows.
+  test.skipIf(process.platform === "win32")(
+    "R30: a new store file is readable and writable by its owner only",
+    () => {
+      const store = openAt();
+      store.addSite("example.com", T0);
+      for (const name of readdirSync(dir)) {
+        expect(statSync(join(dir, name)).mode & 0o777).toBe(0o600);
+      }
+    },
+  );
+
+  test.skipIf(process.platform === "win32")(
+    "R30: opening an existing store keeps its file mode",
+    () => {
+      openAt().close();
+      chmodSync(file, 0o640);
+      openAt().addSite("example.com", T0);
+      expect(statSync(file).mode & 0o777).toBe(0o640);
+    },
+  );
+
+  test("I1: a checkpoint held up before a restart is finished after it", () => {
+    const store = openAt();
+    const site = store.addSite("example.com", T0);
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    store.startDay("2026-06-01", salt);
+    store.applyBatch({ hits: [hit(site.id)], seen: [crypto.getRandomValues(new Uint8Array(32))] });
+
+    // The reader stays connected, so closing the store does not empty the log either.
+    const reader = new Database(file);
+    try {
+      reader.run("BEGIN");
+      reader.query("SELECT count(*) FROM salt").get();
+      store.startDay("2026-06-02", new Uint8Array(32).fill(9));
+      store.close();
+      reader.run("COMMIT");
+      const inFiles = () =>
+        readdirSync(dir).some(
+          (name) => Buffer.from(readFileSync(join(dir, name))).indexOf(Buffer.from(salt)) !== -1,
+        );
+      expect(inFiles()).toBe(true);
+
+      const reopened = openAt();
+      expect(reopened.checkpoint()).toBe(true);
+      expect(inFiles()).toBe(false);
+      expect(reopened.daySalt("2026-06-02")).toEqual(new Uint8Array(32).fill(9));
+    } finally {
+      reader.close();
+    }
+  });
+
+  // Making a symbolic link needs extra rights on Windows.
+  test.skipIf(process.platform === "win32")(
+    "R30: a symbolic link at the store path stops the start with V100, naming no path",
+    () => {
+      const target = join(dir, "elsewhere.db");
+      symlinkSync(target, file);
+      const missing = (() => {
+        try {
+          openStore(file);
+        } catch (error) {
+          return error;
+        }
+      })();
+      expect(missing).toBeInstanceOf(StoreError);
+      expect((missing as StoreError).code).toBe("V100");
+      expect((missing as StoreError).message).not.toContain(dir);
+      expect(existsSync(target)).toBe(false);
+
+      writeFileSync(target, "");
+      expect(() => openStore(file)).toThrow(StoreError);
+      expect(readFileSync(target).byteLength).toBe(0);
+    },
+  );
 
   test("R56: the site keeps the time of its last counted hit", () => {
     const store = openAt();

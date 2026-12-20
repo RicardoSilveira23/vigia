@@ -35,13 +35,14 @@ export const CATALOGUE = {
   },
   V100: {
     title: "The store cannot be reached",
-    cause: "The database file cannot be opened, or a probe of it failed",
-    fix: "Check that the data folder exists, is writable and has free space, then restart Vigia",
+    cause: "The database file cannot be opened or is a symbolic link, or a probe of it failed",
+    fix: "Check that the data folder exists, is writable and has free space, and that the store setting names the file itself, not a link, then restart Vigia",
   },
   V101: {
     title: "A write to the store failed",
-    cause: "The database refused a write: the disk is full, read-only or the file is locked",
-    fix: "Free disk space or fix the folder permissions; hits are not counted until writes work",
+    cause:
+      "The database refused a write or could not empty its write-ahead log: the disk is full, read-only or the file is locked",
+    fix: "Free disk space or fix the folder permissions; hits are not counted until writes work, and the log is emptied again once they do",
   },
   V102: {
     title: "A read from the store failed",

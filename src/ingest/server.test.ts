@@ -1,7 +1,7 @@
 // Integration: the real listener on a random port over a real temporary store.
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
@@ -35,11 +35,12 @@ let clock: FakeClock;
 let lines: string[];
 let ingest: Ingest | null;
 let failWrites: boolean;
+let failCheckpoints: boolean;
 
 function failingStore(inner: Store): Store {
   return new Proxy(inner, {
     get(target, key, receiver) {
-      if (key === "applyBatch" && failWrites) {
+      if ((key === "applyBatch" && failWrites) || (key === "checkpoint" && failCheckpoints)) {
         return () => {
           throw new Error("disk I/O error");
         };
@@ -76,6 +77,7 @@ beforeEach(() => {
   lines = [];
   ingest = null;
   failWrites = false;
+  failCheckpoints = false;
 });
 
 afterEach(async () => {
@@ -582,6 +584,62 @@ describe("ingest under attack and failure", () => {
     ingest?.tick();
     expect(dayTotal("2026-06-02")).toEqual({ pageViews: 1, visits: 1 });
     expect(seenRows()).toBe(2);
+  });
+
+  test("I1: a midnight checkpoint held up by a reader is finished by a later tick", async () => {
+    clock.at = LATE;
+    start();
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    const wal = join(dir, "vigia.db-wal");
+    const reader = new Database(join(dir, "vigia.db"));
+    try {
+      reader.run("BEGIN");
+      reader.query("SELECT count(*) FROM salt").get();
+      clock.at = NEXT;
+      ingest?.tick();
+      expect(statSync(wal).size).toBeGreaterThan(0);
+      ingest?.tick();
+      expect(statSync(wal).size).toBeGreaterThan(0);
+      reader.run("COMMIT");
+    } finally {
+      reader.close();
+    }
+    ingest?.tick();
+    expect(statSync(wal).size).toBe(0);
+    expect(lines).toEqual([]);
+  });
+
+  test("I1, R61: a failing checkpoint logs V101 once, and once more when the log is emptied", async () => {
+    clock.at = LATE;
+    start();
+    failCheckpoints = true;
+    for (let i = 0; i < 3; i++) {
+      expect((await post({ page: `https://example.com/p${i}` })).status).toBe(204);
+      ingest?.tick();
+    }
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain(" error V101 ");
+
+    // Working again but busy: a reader holds the log across midnight. Not yet a recovery.
+    const reader = new Database(join(dir, "vigia.db"));
+    try {
+      reader.run("BEGIN");
+      reader.query("SELECT count(*) FROM salt").get();
+      failCheckpoints = false;
+      clock.at = NEXT;
+      ingest?.tick();
+      ingest?.tick();
+      expect(lines).toHaveLength(1);
+      reader.run("COMMIT");
+    } finally {
+      reader.close();
+    }
+    ingest?.tick();
+    ingest?.tick();
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toContain(" info ");
+    expect(statSync(join(dir, "vigia.db-wal")).size).toBe(0);
+    expect(dayTotal("2026-06-01").pageViews).toBe(3);
   });
 
   test("R22, R24: a hit after midnight before the tick counts a new day's visit", async () => {
