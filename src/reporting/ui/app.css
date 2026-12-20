@@ -1314,6 +1314,14 @@ a.btn svg.i {
   background: color-mix(in srgb, var(--down) 86%, var(--ink));
 }
 
+/* a form button that is off (the demo's Add site and Remove): dimmed like a step that goes
+   nowhere, and no hover answers it */
+.btn[disabled] {
+  opacity: var(--dim);
+  cursor: default;
+  pointer-events: none;
+}
+
 @media (min-width: 880px) {
   .site-body {
     gap: var(--space-4);

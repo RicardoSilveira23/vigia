@@ -174,6 +174,37 @@ describe("a site with many pages", () => {
   });
 });
 
+describe("a value first seen on a later hit of a visit", () => {
+  test("R64: a breakdown row with no visits is not listed, in any list", () => {
+    const store = storeAt("zero.db");
+    const site = store.addSite("example.com", NOW - 10 * DAY);
+    const later = { siteVisit: false, pageVisit: false } as const;
+    store.applyBatch({
+      hits: [
+        hit(site.id, NOW - DAY, { campaign: "spring" }),
+        // The same visit's later hit brings values its entry hit did not have: 0 visits each.
+        hit(site.id, NOW - DAY, {
+          ...later,
+          campaign: "launch",
+          referrer: "news.example.com",
+          browser: "Chrome",
+          system: "Windows",
+          size: "Phone",
+          country: "ES",
+        }),
+      ],
+    });
+    const view = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
+    if (view === null) throw new Error("no view");
+    expect(view.lists.campaign.map((r) => [r.name, r.visits])).toEqual([["spring", 1]]);
+    expect(view.lists.referrer.map((r) => [r.name, r.visits])).toEqual([[DIRECT, 1]]);
+    for (const dimension of LIST_DIMENSIONS) {
+      expect(view.lists[dimension].every((r) => r.visits > 0)).toBe(true);
+      expect(view.lists[dimension]).toHaveLength(1);
+    }
+  });
+});
+
 describe("a seeded store", () => {
   test("I4, I5: list rows add up to the site's totals at every range", () => {
     const store = storeAt("seed.db");

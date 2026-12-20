@@ -9,6 +9,7 @@ import {
   defaultReading,
   type HeroOptions,
   hero,
+  MIN_RUN,
   OVERHANG,
   rangeLabel,
 } from "./chart";
@@ -130,6 +131,20 @@ describe("chart drawing", () => {
     expect(run[0]?.bold).toStartWith("Fri 18 Dec · ");
     expect(run[0]?.rest).toBe(" so far");
     expect(markup).toContain('<pattern id="t-hatch"');
+  });
+
+  test("R59: a running day with no hits yet is still drawn hatched, at a visible height", () => {
+    const s = make("30d");
+    const empty = {
+      ...s,
+      bars: s.bars.map((b) => (b.soFar ? { ...b, visits: 0, pageViews: 0 } : b)),
+    };
+    const markup = chart({ id: "t", range, today: TODAY, series: empty }).text;
+    const run = groups(markup).find((g) => g.cls.includes("run"));
+    expect(run?.inner).toContain('fill="url(#t-hatch)"');
+    expect(run?.inner).toContain(`y="${100 - MIN_RUN}%"`);
+    expect(run?.inner).toContain(`height="${MIN_RUN + OVERHANG}%"`);
+    expect(run?.bold).toBe("Fri 18 Dec · 0 visits");
   });
 
   test("R43, I5: a day not counted draws nothing and reads not counted; a day of 0 draws a line", () => {

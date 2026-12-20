@@ -32,6 +32,9 @@ export interface BarShape {
 const GAP: Readonly<Record<RangeLength, number>> = { "7d": 0.7, "30d": 0.7, "12m": 1.6 };
 /** How far a bar reaches under the box (in percent of its height), so only its top is rounded. */
 export const OVERHANG = 2;
+/** The least height (in percent of the box) the running bar is drawn at, so its hatch shows even
+ * before today has a hit (R59). */
+export const MIN_RUN = 8;
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
@@ -136,10 +139,12 @@ function barMarks(id: string, shape: BarShape): Html {
   const fill = shape.soFar
     ? html` fill="url(#${id}-${shape.busiest ? "hatch-lit" : "hatch"})"`
     : html``;
-  const top = html`<rect x="${x}" y="${pct(100 - shape.height)}" width="${width}" height="${pct(shape.height + OVERHANG)}"${fill}/>`;
+  // The running bar keeps a hatch tall enough to see whatever its count, 0 included.
+  const height = shape.soFar ? Math.max(shape.height, MIN_RUN) : shape.height;
+  const top = html`<rect x="${x}" y="${pct(100 - height)}" width="${width}" height="${pct(height + OVERHANG)}"${fill}/>`;
   // The baseline keeps a bar of 0, or one too small to see, a visible line (never nothing).
   const base = html`<line x1="${x}" x2="${pct(shape.x + shape.width)}" y1="100%" y2="100%"/>`;
-  return html`${shape.height > 0 ? top : ""}${base}`;
+  return html`${height > 0 ? top : ""}${base}`;
 }
 
 function hatch(id: string, name: string): Html {
