@@ -739,3 +739,171 @@ svg.i {
     background: var(--hover);
   }
 }
+
+/* Home */
+/* ---------- Home: the change line, the site cards, first run (S1) and loading (S2) ---------- */
+.chg {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.chg b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+
+.chg b.up {
+  color: var(--up);
+}
+
+.chg b.down {
+  color: var(--down);
+}
+
+.chg b svg.i {
+  width: var(--space-4);
+  height: var(--space-4);
+}
+
+.cards {
+  display: grid;
+  gap: calc(var(--space-1) + var(--space-0));
+  margin-top: var(--space-3);
+}
+
+.row.wait .nm small {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.wait-dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+.row .mini {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.row .plot svg.mini rect {
+  fill: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.row .plot svg.mini rect.pk {
+  fill: color-mix(in srgb, var(--ink) 50%, transparent);
+}
+
+.row .plot svg.mini rect.run {
+  fill: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.first {
+  display: grid;
+  gap: var(--space-4);
+  max-width: calc(var(--wrap) / 1.8);
+  padding: calc(var(--space-5) - var(--space-0)) 0 var(--space-5);
+}
+
+.first .lead {
+  font-size: var(--text-md);
+  line-height: var(--leading-body);
+}
+
+.first .lead strong {
+  font-weight: var(--weight-strong);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: calc(var(--space-1) + var(--space-0));
+  min-height: calc(var(--control) + var(--space-1));
+  padding: 0 calc(var(--space-4) + var(--space-0));
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--card);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+a.btn svg.i {
+  width: calc(var(--icon-sm) - var(--space-0));
+  height: calc(var(--icon-sm) - var(--space-0));
+}
+
+.sk-row .sk {
+  height: var(--sk-text);
+}
+
+.sk-row .v-sk {
+  width: var(--space-7);
+  justify-self: end;
+}
+
+.sk-row .c-sk {
+  width: calc(var(--space-6) + var(--space-0));
+  justify-self: end;
+}
+
+.sk-row .w0 {
+  width: var(--sk-label-w);
+}
+.sk-row .w1 {
+  width: calc(var(--sk-label-w) * 0.8);
+}
+.sk-row .w2 {
+  width: calc(var(--sk-label-w) * 1.267);
+}
+.sk-row .w3 {
+  width: calc(var(--sk-label-w) * 0.933);
+}
+.sk-row .w4 {
+  width: calc(var(--sk-label-w) * 1.067);
+}
+.sk-row .w5 {
+  width: calc(var(--sk-label-w) * 0.733);
+}
+.sk-row .w6 {
+  width: calc(var(--sk-label-w) * 1.133);
+}
+.sk-row .w7 {
+  width: calc(var(--sk-label-w) * 0.867);
+}
+
+@media (min-width: 880px) {
+  .chg {
+    justify-content: flex-start;
+  }
+
+  .first {
+    padding-top: var(--space-6);
+  }
+
+  .sk-row .v-sk {
+    justify-self: start;
+  }
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    background: color-mix(in srgb, var(--ink) 85%, var(--card));
+  }
+}

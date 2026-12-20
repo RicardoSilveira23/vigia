@@ -4,6 +4,7 @@ import type { Site, Store } from "../store";
 import { homeLastHit, siteLastHit } from "./last-hit";
 import type { RangeChoice } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
+import { homeBody } from "./screens/home";
 import { type Html, html } from "./ui/html";
 import { renderShell, type Screen } from "./ui/shell";
 
@@ -57,6 +58,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
         heading: html`<h1><span class="ph-only">Vigia</span><span class="dk-only">Home</span></h1>`,
         lastHit: homeLastHit(sites, now, timeZone),
         links: links(sites, range),
+        body: homeBody(context),
       });
     case "add":
       return page(context, "add", {
