@@ -95,6 +95,26 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "#371: 390 touch: the tab bar is one 48 px row with a 4 px edge, and the last row clears it",
+    run: async (page, url) => {
+      await size(page, false);
+      await scheme(page, "dark");
+      await page.navigate(`${url}/`);
+      const seen = await page.evaluate<{ bar: number; item: number; gap: number }>(`(() => {
+        const bar = document.querySelector(".tabbar").getBoundingClientRect();
+        const item = document.querySelector(".tabbar a").getBoundingClientRect();
+        scrollTo(0, document.documentElement.scrollHeight);
+        const rows = [...document.querySelectorAll("main *")].filter((el) => el.getClientRects().length > 0);
+        const last = Math.max(...rows.map((el) => el.getBoundingClientRect().bottom));
+        return { bar: bar.height, item: item.height, gap: bar.top - last };
+      })()`);
+      if (seen.item !== 48) return `a tab is ${seen.item} px tall`;
+      if (seen.bar !== 56) return `the bar is ${seen.bar} px tall without a safe area`;
+      if (seen.gap < 0) return `the bar covers the last ${-seen.gap} px of the page`;
+      return null;
+    },
+  },
+  {
     what: "390 touch: the selected tab is coloured whole, no underline, on every screen",
     run: async (page, url) => {
       for (const [path, theme] of [
