@@ -156,3 +156,11 @@ body {
   font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;
 }
+
+/* Names are words, not figures: Inter's tabular set also widens the hyphen ("first - post"). */
+.nm,
+h1,
+.host,
+.pick-list a {
+  font-variant-numeric: normal;
+}
