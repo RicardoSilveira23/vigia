@@ -141,6 +141,22 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "390 touch: a tapped header button keeps its rest background (no hover left behind)",
+    run: async (page, url) => {
+      await scheme(page, "light");
+      await page.navigate(`${url}/`);
+      await page.evaluate("localStorage.clear()");
+      await page.navigate(`${url}/`);
+      const background = () =>
+        page.evaluate<string>(`getComputedStyle(document.querySelector(".tbtn")).backgroundColor`);
+      const rest = await background();
+      await page.tapOn(".tbtn");
+      const tapped = await background();
+      await page.tapOn(".tbtn");
+      return tapped === rest ? null : `after a tap it is ${tapped}, at rest ${rest}`;
+    },
+  },
+  {
     what: "1280 mouse: rail of 208 px, targets at least 44 px, no tab bar",
     run: async (page, url) => {
       await size(page, true);
