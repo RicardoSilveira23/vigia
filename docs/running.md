@@ -112,7 +112,8 @@ beside a restored store, they would be applied to it), put the copy in place, th
 ```sh
 docker compose stop vigia
 docker compose cp ~/vigia-backups/backup-2026-01-01.db vigia:/data/restore.db
-docker compose run --rm --no-deps --user 0 vigia sh -c '
+docker compose run --rm --no-deps --user 0 \
+  --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER vigia sh -c '
   set -e
   cd /data
   [ -s restore.db ]
@@ -128,7 +129,9 @@ docker compose start vigia
 ```
 
 The step runs as root because a file copied in with `docker compose cp` may belong to root and
-be readable by root only; `install` hands the restored store to Vigia's user (10001). It stops
+be readable by root only; `install` hands the restored store to Vigia's user (10001). The
+example drops every capability, so this one step adds back the three it needs to move and hand
+over files in `/data`. It stops
 at the first failure, and before moving anything when `restore.db` is missing or empty. Check
 `/health` and the dashboard after the start. Vigia also starts directly from a copy when
 `VIGIA_STORE` names it.
