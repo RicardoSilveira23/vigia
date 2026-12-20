@@ -74,6 +74,11 @@ export const CATALOGUE = {
     cause: "A source the health answer reads threw an error, so that part of it is missing",
     fix: "Read the log lines around this one for the failing part, usually the store",
   },
+  V301: {
+    title: "A dashboard page failed",
+    cause: "Reading the store or drawing the page threw, so the request got a server error",
+    fix: "Read the log lines around this one and check the store with the health answer",
+  },
   V400: {
     title: "The command was used wrongly",
     cause: "The command was given no argument, or one it does not take",

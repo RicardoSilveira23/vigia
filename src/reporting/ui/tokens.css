@@ -16,35 +16,47 @@
   src: url("../assets/fonts/inter-latin-600-normal.woff2") format("woff2");
 }
 
+/*
+ * Each colour is light-dark(light, dark): the theme follows the device's colour scheme, and
+ * data-theme on the root forces one (the theme button, R54). One place per value.
+ */
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
 
   /* colour */
-  --ground: #f4f4f5;
-  --card: #ffffff;
-  --line: #e0e0e3;
-  --ink: #17171a;
-  --ink-2: #5c5c63;
-  --hover: #eaeaed;
-  --skel: #e4e4e7;
-  --bar: #888b93;
-  --brass: #a8741f;
-  --nav-on: #8a5a10;
-  --warn: #a85400;
-  --up: #1e7a4c;
-  --down: #b23a30;
-  --share-track: #e4e4e7;
-  --share-fill: #85858c;
+  --ground: light-dark(#f4f4f5, #111214);
+  --card: light-dark(#ffffff, #1b1c1f);
+  --line: light-dark(#e0e0e3, #2a2b30);
+  --ink: light-dark(#17171a, #ececee);
+  --ink-2: light-dark(#5c5c63, #a2a3aa);
+  --hover: light-dark(#eaeaed, #202125);
+  --skel: light-dark(#e4e4e7, #222327);
+  --bar: light-dark(#888b93, #6a6c73);
+  --brass: light-dark(#a8741f, #e2a955);
+  --nav-on: light-dark(#8a5a10, #e2a955);
+  --warn: light-dark(#a85400, #e0a458);
+  --up: light-dark(#1e7a4c, #6fd39b);
+  --down: light-dark(#b23a30, #ff9c8f);
+  --share-track: light-dark(#e4e4e7, #26272c);
+  --share-fill: light-dark(#85858c, #6e6e75);
+  --selection: light-dark(#d4d4d8, #3a3b40);
   --mark-ring: #d49a4a;
 
   /* type */
   --font: "Inter", system-ui, sans-serif;
   --weight-regular: 400;
   --weight-strong: 600;
+  --text-2xs: 11px;
   --text-xs: 12px;
+  --text-meta: 12.5px;
+  --text-change: 13px;
+  --text-meta-wide: 13.5px;
   --text-sm: 14px;
+  --text-body: 15px;
   --text-md: 16px;
+  --text-section: 17px;
   --text-lg: 18px;
+  --text-brand: 20px;
   --text-xl: 24px;
   --text-2xl: 32px;
   --text-3xl: 40px;
@@ -52,11 +64,14 @@
   --text-hero: 52px;
   --text-hero-wide: 64px;
   --tracking-hero: -0.04em;
+  --tracking-title: -0.01em;
   --leading-hero: 1.02;
   --leading-tight: 1.2;
+  --leading-ui: 1.35;
   --leading-body: 1.5;
 
   /* space */
+  --space-0: 2px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -64,34 +79,42 @@
   --space-5: 24px;
   --space-6: 32px;
   --space-7: 48px;
+  --nudge: 10px;
+  --gutter-wide: 40px;
 
   /* shape */
   --radius: 6px;
+  --radius-nav: 8px;
   --border: 1px;
+  --outline: 2px;
   --control: 44px;
   --icon: 24px;
+  --icon-theme: 22px;
+  --icon-sm: 20px;
   --icon-stroke: 1.5;
+  --mark: 28px;
+
+  /* layout */
+  --wrap: 1120px;
+  --head: 64px;
+  --head-wide: 76px;
+  --rail: 208px;
+  --rail-pad: 18px;
+  --rail-gap: 22px;
+  --tab-item: 56px;
+  --row: 52px;
+  --row-wide: 60px;
+  --plot: 240px;
+  --figure: 88px;
+  --change: 60px;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
 }
 
 [data-theme="dark"] {
   color-scheme: dark;
-
-  --ground: #111214;
-  --card: #1b1c1f;
-  --line: #2a2b30;
-  --ink: #ececee;
-  --ink-2: #a2a3aa;
-  --hover: #202125;
-  --skel: #222327;
-  --bar: #6a6c73;
-  --brass: #e2a955;
-  --nav-on: #e2a955;
-  --warn: #e0a458;
-  --up: #6fd39b;
-  --down: #ff9c8f;
-  --share-track: #26272c;
-  --share-fill: #6e6e75;
-  --mark-ring: #d49a4a;
 }
 
 body {
