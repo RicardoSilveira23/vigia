@@ -1,32 +1,29 @@
 // Vigia 2: one process, two listeners on one store. This file starts them and stops them.
 import type { Server } from "bun";
-import { DashboardSettingError, type Env, readDashboardSettings } from "./config/dashboard";
+import { type Env, SettingError } from "./config/common";
+import { readDashboardSettings } from "./config/dashboard";
+import { readIngestSettings } from "./config/ingest";
 import { type Logger, stderrLogger } from "./errors/logger";
 import { createHealth } from "./health/health";
+import { type Ingest, startIngest } from "./ingest/server";
 import { startDashboard } from "./reporting/server";
 import { openStore, type Store, StoreError } from "./store";
 
-/** Time of the last accepted hit of any site, or null. */
-function lastHitOf(store: Store): number | null {
-  const times = store
-    .sites()
-    .map((s) => s.lastHitAt)
-    .filter((t): t is number => t !== null);
-  return times.length === 0 ? null : Math.max(...times);
-}
-
 export interface Running {
   readonly dashboard: Server<undefined>;
+  readonly ingest: Ingest;
   stop(): Promise<void>;
 }
 
 /** Opens the store and starts the listeners; null when a setting, the store or a bind fails. */
 export async function start(env: Env, log: Logger = stderrLogger()): Promise<Running | null> {
   let settings: ReturnType<typeof readDashboardSettings>;
+  let ingestSettings: ReturnType<typeof readIngestSettings>;
   try {
     settings = readDashboardSettings(env);
+    ingestSettings = readIngestSettings(env);
   } catch (error) {
-    if (!(error instanceof DashboardSettingError)) throw error;
+    if (!(error instanceof SettingError)) throw error;
     log.fail(error.code, `setting ${error.setting} is wrong`);
     return null;
   }
@@ -39,15 +36,13 @@ export async function start(env: Env, log: Logger = stderrLogger()): Promise<Run
     return null;
   }
 
+  // The ingest listener starts after the dashboard; until then health has nothing to read.
+  let ingest: Ingest | null = null;
   const health = createHealth(
     {
-      storeReachable: () => {
-        store.sites();
-        return true;
-      },
-      lastHitAt: () => lastHitOf(store),
-      // Filled by the ingest listener's drop counts when it starts here (R28).
-      dropsToday: () => ({}),
+      storeReachable: () => ingest?.health.storeReachable() ?? false,
+      lastHitAt: () => ingest?.health.lastHitAt() ?? null,
+      dropsToday: () => ingest?.health.dropsToday() ?? {},
     },
     log,
   );
@@ -73,12 +68,32 @@ export async function start(env: Env, log: Logger = stderrLogger()): Promise<Run
   }
   log.info("dashboard listener started");
 
-  // Hook for the ingest listener: it starts here on the same store, after the dashboard, and its
-  // stop (which flushes the hit buffer, R27) runs before the store closes below.
+  let counting: Ingest;
+  try {
+    counting = startIngest({
+      store,
+      log,
+      timeZone: settings.timeZone,
+      port: ingestSettings.ingestPort,
+      hostname: ingestSettings.ingestHost,
+      addressHeader: ingestSettings.addressHeader,
+      countryHeader: ingestSettings.countryHeader,
+    });
+  } catch {
+    // startIngest has logged V200.
+    await dashboard.stop();
+    store.close();
+    return null;
+  }
+  ingest = counting;
+  log.info("ingest listener started");
 
   return {
     dashboard,
+    ingest: counting,
     async stop() {
+      // Ingest first: its stop writes the waiting hits (R27) while the store is still open.
+      await counting.stop();
       await dashboard.stop();
       store.close();
     },

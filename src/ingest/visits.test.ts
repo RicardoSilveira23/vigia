@@ -375,3 +375,29 @@ describe("I1: nothing about a visitor outlives the day", () => {
     }
   });
 });
+
+describe("R22, R25: a store read that fails", () => {
+  test("R22: a hit whose seen-key read fails leaves nothing pending, so its retry still counts the visit", () => {
+    const clock = new FakeClock(T0);
+    let reads = 0;
+    let failSecond = true;
+    const flaky = {
+      daySalt: (day: string) => store.daySalt(day),
+      startDay: (day: string, salt: Uint8Array) => store.startDay(day, salt),
+      isSeen: (key: Uint8Array) => {
+        reads += 1;
+        if (failSecond && reads === 2) throw new Error("disk I/O error");
+        return store.isSeen(key);
+      },
+    };
+    const visits = new Visits({ store: flaky, clock, timeZone: "UTC" });
+    expect(() => visits.count(siteId, classified("/"), ALICE)).toThrow();
+    expect(visits.takeSeen()).toHaveLength(0);
+    failSecond = false;
+    const result = visits.count(siteId, classified("/"), ALICE);
+    if (!result.ok) throw new Error(`dropped: ${result.reason}`);
+    expect(result.hit.siteVisit).toBe(true);
+    expect(result.hit.pageVisit).toBe(true);
+    expect(visits.takeSeen()).toHaveLength(2);
+  });
+});
