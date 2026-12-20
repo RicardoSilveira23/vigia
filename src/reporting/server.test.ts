@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Server } from "bun";
@@ -8,7 +9,25 @@ import { createHealth } from "../health/health";
 import { start } from "../main";
 import { startPreview } from "../preview";
 import { openStore, type Store } from "../store";
-import { CONTENT_SECURITY_POLICY, createDashboard, startDashboard } from "./server";
+import { CONTENT_SECURITY_POLICY, createDashboard, hostName, startDashboard } from "./server";
+
+/** The status line's code of a request written by hand to the listener. */
+function rawStatus(port: number, request: string): Promise<number> {
+  return new Promise((done, fail) => {
+    const socket = connect(port, "127.0.0.1", () => socket.write(request));
+    let text = "";
+    socket.on("data", (chunk) => {
+      text += chunk.toString("latin1");
+      const m = /^HTTP\/1\.[01] (\d{3})/.exec(text);
+      if (m) {
+        socket.destroy();
+        done(Number(m[1]));
+      }
+    });
+    socket.on("error", fail);
+    socket.on("end", () => fail(new Error(`no status line: ${text.slice(0, 40)}`)));
+  });
+}
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const lines: string[] = [];
@@ -276,6 +295,40 @@ describe("dashboard host check", () => {
     expect((await post(`https://${PROXY}`)).status).toBe(404);
     expect((await post("http://localhost:3000")).status).toBe(403);
     expect((await post("https://other.example.com")).status).toBe(403);
+  });
+});
+
+describe("garbled host", () => {
+  test("R48: a host name is a name or bracketed address with at most a port up to 65535", () => {
+    expect(hostName("LocalHost:8081")).toBe("localhost");
+    expect(hostName("[::1]:8081")).toBe("[::1]");
+    expect(hostName("127.0.0.1")).toBe("127.0.0.1");
+    for (const bad of [
+      "localhost:abc",
+      "localhost:99999",
+      "[::1]evil.example",
+      "::1",
+      "a b",
+      "",
+      "x:",
+    ]) {
+      expect(hostName(bad)).toBeNull();
+    }
+  });
+
+  test("R48: a missing or garbled Host gets 400 over a real socket, with no error logged", async () => {
+    const port = server.port ?? 0;
+    const before = lines.length;
+    for (const host of ["localhost:abc", "localhost:99999", "[::1]evil.example"]) {
+      expect(
+        await rawStatus(port, `GET / HTTP/1.1\r\nHost: ${host}\r\nConnection: close\r\n\r\n`),
+      ).toBe(400);
+    }
+    expect(await rawStatus(port, "GET / HTTP/1.0\r\n\r\n")).toBe(400);
+    expect(
+      await rawStatus(port, "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n"),
+    ).toBe(200);
+    expect(lines.slice(before).join("\n")).not.toContain("V301");
   });
 });
 
