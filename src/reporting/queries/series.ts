@@ -1,0 +1,146 @@
+// Bars, totals, the busiest bar and the change of one series. Pure: figures in, plain data out.
+
+import type { DayFigures } from "../../store";
+import { changePercent, type Range } from "../dates";
+
+/** One bar. Null figures mean the bar holds no counted day (R43): never shown as 0 (I5). */
+export interface Bar {
+  /** `YYYY-MM-DD` for a day, `YYYY-MM` for a month. */
+  readonly key: string;
+  readonly from: string;
+  readonly to: string;
+  readonly visits: number | null;
+  readonly pageViews: number | null;
+  /** The running day or month: drawn hatched and named "so far" (R59). */
+  readonly soFar: boolean;
+}
+
+export interface Series {
+  readonly bars: readonly Bar[];
+  /** Totals over the range; null when no day of the range is counted. */
+  readonly visits: number | null;
+  readonly pageViews: number | null;
+  /** Whole percent against the range before; null when it holds no counted day or 0 (R42). */
+  readonly visitsChange: number | null;
+  readonly pageViewsChange: number | null;
+  /** Visits of the range before; null when it holds no counted day. */
+  readonly previousVisits: number | null;
+  /** Key of the bar with the most visits, the earliest on a tie; null when every bar is 0 or not counted (R58). */
+  readonly busiest: string | null;
+}
+
+/** Totals of one range: null when none of its days is counted. */
+export interface Totals {
+  readonly visits: number | null;
+  readonly pageViews: number | null;
+}
+
+/**
+ * Whether a day is counted: on or after the first counted day. `firstCounted` null means no
+ * day is counted (for example a site added after the range).
+ */
+export function isCounted(day: string, firstCounted: string | null): boolean {
+  return firstCounted !== null && day >= firstCounted;
+}
+
+/** Sums the counted days of `days` that fall in `range`. */
+export function totals(
+  range: Range,
+  days: readonly DayFigures[],
+  firstCounted: string | null,
+): Totals {
+  if (!isCounted(range.to, firstCounted)) return { visits: null, pageViews: null };
+  let visits = 0;
+  let pageViews = 0;
+  for (const day of days) {
+    if (day.day < range.from || day.day > range.to || !isCounted(day.day, firstCounted)) continue;
+    visits += day.visits;
+    pageViews += day.pageViews;
+  }
+  return { visits, pageViews };
+}
+
+/** One bar per bucket of the range, from day totals (ascending or not). */
+export function bars(
+  range: Range,
+  days: readonly DayFigures[],
+  firstCounted: string | null,
+): Bar[] {
+  const out: Bar[] = [];
+  const last = range.buckets.length - 1;
+  let next = 0;
+  const sorted = [...days].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  range.buckets.forEach((bucket, index) => {
+    while (next < sorted.length && (sorted[next] as DayFigures).day < bucket.from) next += 1;
+    const counted = isCounted(bucket.to, firstCounted);
+    let visits = 0;
+    let pageViews = 0;
+    while (next < sorted.length && (sorted[next] as DayFigures).day <= bucket.to) {
+      const day = sorted[next] as DayFigures;
+      if (isCounted(day.day, firstCounted)) {
+        visits += day.visits;
+        pageViews += day.pageViews;
+      }
+      next += 1;
+    }
+    out.push({
+      key: bucket.key,
+      from: bucket.from,
+      to: bucket.to,
+      visits: counted ? visits : null,
+      pageViews: counted ? pageViews : null,
+      soFar: range.endsToday && index === last,
+    });
+  });
+  return out;
+}
+
+/** The key of the bar with the most visits, the earliest on a tie; null when none is above 0. */
+export function busiest(list: readonly Bar[]): string | null {
+  let best: Bar | null = null;
+  for (const bar of list) {
+    if (bar.visits === null || bar.visits === 0) continue;
+    if (best === null || bar.visits > (best.visits ?? 0)) best = bar;
+  }
+  return best === null ? null : best.key;
+}
+
+/** A whole series: bars over `range`, totals, and the change against `before`. */
+export function series(
+  range: Range,
+  days: readonly DayFigures[],
+  before: Range,
+  daysBefore: readonly DayFigures[],
+  firstCounted: string | null,
+): Series {
+  const list = bars(range, days, firstCounted);
+  const now = totals(range, days, firstCounted);
+  const then = totals(before, daysBefore, firstCounted);
+  return {
+    bars: list,
+    visits: now.visits,
+    pageViews: now.pageViews,
+    visitsChange: now.visits === null ? null : changePercent(now.visits, then.visits),
+    pageViewsChange: now.pageViews === null ? null : changePercent(now.pageViews, then.pageViews),
+    previousVisits: then.visits,
+    busiest: busiest(list),
+  };
+}
+
+/** Adds day totals of several series day by day (Home's all-sites total). */
+export function sumDays(lists: readonly (readonly DayFigures[])[]): DayFigures[] {
+  const byDay = new Map<string, { visits: number; pageViews: number }>();
+  for (const list of lists) {
+    for (const day of list) {
+      const found = byDay.get(day.day);
+      if (found === undefined) byDay.set(day.day, { visits: day.visits, pageViews: day.pageViews });
+      else {
+        found.visits += day.visits;
+        found.pageViews += day.pageViews;
+      }
+    }
+  }
+  return [...byDay.entries()]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([day, figures]) => ({ day, ...figures }));
+}
