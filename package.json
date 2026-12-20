@@ -26,7 +26,7 @@
     "mutation": "bun scripts/mutation.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.8",
+    "@biomejs/biome": "2.6.11",
     "@stryker-mutator/core": "10.2.0",
     "@types/bun": "1.5.0",
     "typescript": "7.0.2"
