@@ -45,9 +45,6 @@ run() {
 }
 
 docker volume create "$volume" >/dev/null
-# A site to count for; the dashboard's Add site does this in use.
-docker run --rm -v "$volume:/data" "$image" bun -e \
-  'import { openStore } from "./src/store"; const s = openStore(process.env.VIGIA_STORE); s.addSite("example.com", Date.now()); s.close();'
 
 run "$name" "$image"
 
@@ -60,6 +57,14 @@ done
 echo "smoke: /health answers"
 
 [ "$(docker exec "$name" id -u)" != 0 ] || fail "the process runs as root"
+
+# Add site, as the dashboard's form posts it from its own origin.
+status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$dash/add" \
+  -H "Origin: http://127.0.0.1:$dash" -H "Content-Type: application/x-www-form-urlencoded" \
+  --data 'host=example.com')
+[ "$status" = 303 ] || fail "Add site got $status"
+# The ingest listener reloads its sites once a second.
+sleep 2
 
 status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$ingest/count" \
   -H "Origin: https://example.com" -H "User-Agent: $ua" -H "Content-Type: text/plain" \
