@@ -1,7 +1,7 @@
 // Integration: the real listener on a random port over a real temporary store.
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
@@ -582,6 +582,29 @@ describe("ingest under attack and failure", () => {
     ingest?.tick();
     expect(dayTotal("2026-06-02")).toEqual({ pageViews: 1, visits: 1 });
     expect(seenRows()).toBe(2);
+  });
+
+  test("I1: a midnight checkpoint held up by a reader is finished by a later tick", async () => {
+    clock.at = LATE;
+    start();
+    expect((await post({ page: "https://example.com/a" })).status).toBe(204);
+    const wal = join(dir, "vigia.db-wal");
+    const reader = new Database(join(dir, "vigia.db"));
+    try {
+      reader.run("BEGIN");
+      reader.query("SELECT count(*) FROM salt").get();
+      clock.at = NEXT;
+      ingest?.tick();
+      expect(statSync(wal).size).toBeGreaterThan(0);
+      ingest?.tick();
+      expect(statSync(wal).size).toBeGreaterThan(0);
+      reader.run("COMMIT");
+    } finally {
+      reader.close();
+    }
+    ingest?.tick();
+    expect(statSync(wal).size).toBe(0);
+    expect(lines).toEqual([]);
   });
 
   test("R22, R24: a hit after midnight before the tick counts a new day's visit", async () => {

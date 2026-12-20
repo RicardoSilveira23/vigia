@@ -112,6 +112,11 @@ export interface Store {
   daySalt(day: string): Uint8Array | null;
   /** Starts `day`: deletes every salt and seen key, then keeps `salt` for the day. */
   startDay(day: string, salt: Uint8Array): void;
+  /**
+   * Empties the write-ahead log left by the last `startDay` when it could not be emptied then (a
+   * reader was still on it); true when nothing is left to empty.
+   */
+  checkpoint(): boolean;
   /** Whether a visitor key was stored by a batch since the last `startDay`. */
   isSeen(key: Uint8Array): boolean;
 

@@ -276,6 +276,8 @@ export function startIngest(options: IngestOptions): Ingest {
     try {
       if (on !== startedDay) startedDay = visits.startToday();
       refreshSites();
+      // I1: a checkpoint a reader held up at midnight is tried again on each tick until it is done.
+      store.checkpoint();
     } catch {
       storeFailed("V102", "the day or the site list could not be read");
     }

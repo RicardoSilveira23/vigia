@@ -1,6 +1,7 @@
 // The SQLite store: counters only, no row per hit. Opened in WAL mode, migrated at open.
 
 import { Database, type Statement } from "bun:sqlite";
+import { closeSync, openSync } from "node:fs";
 import { dayNumber, dayOfHour, dayString, HOUR_MS, hourIndex, isTimeZone } from "./days";
 import { STORE_SITE_LISTED, STORE_ZONE_UNKNOWN, StoreError } from "./errors";
 import { migrate } from "./migrations";
@@ -37,6 +38,7 @@ const DIMENSION_CODE: Readonly<Record<Dimension, number>> = {
   country: 7,
 };
 const NAME_CACHE_LIMIT = 50_000;
+const BUSY_TIMEOUT_MS = 5000;
 const HOUR_DAY_CACHE_LIMIT = 10_000;
 
 /** Opens (creating if needed) and migrates the store at `path`; `:memory:` gives a throwaway one. */
@@ -45,11 +47,12 @@ export function openStore(path: string, options: OpenOptions = {}): Store {
   if (!isTimeZone(timeZone)) {
     throw new StoreError(STORE_ZONE_UNKNOWN, "the time zone setting names no known time zone");
   }
+  createPrivate(path);
   const db = new Database(path, { create: true, strict: true });
   try {
     db.run("PRAGMA journal_mode = WAL");
     db.run("PRAGMA synchronous = NORMAL");
-    db.run("PRAGMA busy_timeout = 5000");
+    db.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     // I1: deleted salts and seen keys are overwritten, not left in free space.
     db.run("PRAGMA secure_delete = ON");
     migrate(db);
@@ -58,6 +61,30 @@ export function openStore(path: string, options: OpenOptions = {}): Store {
     db.close();
     throw error;
   }
+}
+
+/**
+ * Creates a missing store file readable and writable by its owner only; SQLite gives the
+ * write-ahead log and shared-memory files the same mode. An existing file is left as it is.
+ */
+function createPrivate(path: string): void {
+  if (
+    process.platform === "win32" ||
+    path === "" ||
+    path === ":memory:" ||
+    path.startsWith("file:")
+  ) {
+    return;
+  }
+  try {
+    closeSync(openSync(path, "wx", 0o600));
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+  }
+}
+
+interface CheckpointRow {
+  busy: number;
 }
 
 interface SiteRow {
@@ -101,6 +128,8 @@ class SqliteStore implements Store {
   private readonly upsertDay: Statement;
   /** Sums over whole months of day counters; see month-cache.ts for when they are forgotten. */
   private readonly months = new MonthCache();
+  /** I1: the start of a day left old pages in the write-ahead log that are not yet copied back. */
+  private checkpointDue = false;
 
   constructor(
     private readonly db: Database,
@@ -311,7 +340,22 @@ class SqliteStore implements Store {
       this.db.run("INSERT INTO salt (day, value) VALUES (?, ?)", [number, salt]);
     })();
     // I1: the write-ahead log still holds the old pages until it is copied back and emptied.
-    this.db.run("PRAGMA wal_checkpoint(TRUNCATE)");
+    this.checkpointDue = true;
+    this.checkpoint();
+  }
+
+  checkpoint(): boolean {
+    if (!this.checkpointDue) return true;
+    // A reader still on the log makes the checkpoint report busy rather than fail; it is tried
+    // again on the next call, so nothing waits for the reader here.
+    this.db.run("PRAGMA busy_timeout = 0");
+    try {
+      const row = this.db.query("PRAGMA wal_checkpoint(TRUNCATE)").get() as CheckpointRow | null;
+      this.checkpointDue = row === null || row.busy !== 0;
+    } finally {
+      this.db.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+    }
+    return !this.checkpointDue;
   }
 
   isSeen(key: Uint8Array): boolean {
