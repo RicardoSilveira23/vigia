@@ -1,4 +1,6 @@
 // Integration: the backup command on a real store file, taken while the whole process counts.
+
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -95,6 +97,18 @@ function figures(path: string): { pages: NameFigures[]; pageViews: number; visit
   }
 }
 
+/** Every day salt and seen key the store holds. */
+function visitorKeys(path: string): Uint8Array[] {
+  const db = new Database(path, { readonly: true });
+  try {
+    const salts = db.query("SELECT value FROM salt").all() as { value: Uint8Array }[];
+    const seen = db.query("SELECT key FROM seen").all() as { key: Uint8Array }[];
+    return [...salts.map((r) => r.value), ...seen.map((r) => r.key)];
+  } finally {
+    db.close();
+  }
+}
+
 describe("backup", () => {
   test("R34: a backup taken while hits are written is consistent, and Vigia starts from it", async () => {
     const first = await startOn(storePath);
@@ -138,6 +152,13 @@ describe("backup", () => {
     expect(copy.visits).toBe(copy.pages.reduce((sum, p) => sum + p.visits, 0));
     expect(readdirSync(dir).filter((f) => f.includes(".partial-"))).toEqual([]);
 
+    // I1: no day salt and no seen key reaches the copy, not even in a free page.
+    const secrets = visitorKeys(storePath);
+    expect(secrets.length).toBeGreaterThan(1);
+    expect(visitorKeys(copyPath)).toEqual([]);
+    const bytes = readFileSync(copyPath);
+    for (const secret of secrets) expect(bytes.includes(secret)).toBe(false);
+
     // Started from the copy, Vigia answers health and counts on top of what the copy holds.
     const second = await startOn(copyPath);
     running = second.running;
@@ -155,6 +176,22 @@ describe("backup", () => {
       ),
     );
     expect(lines.some((l) => l.includes(" error "))).toBe(false);
+  });
+
+  test("R34: a store that is not running is copied without being changed", () => {
+    const before = readFileSync(storePath);
+    const target = join(dir, "idle.db");
+    const out: string[] = [];
+    expect(
+      runBackup([target], { VIGIA_STORE: storePath }, { out: (l) => out.push(l), err: () => {} }),
+    ).toBe(0);
+    expect(out).toEqual(["backup written"]);
+    expect(readFileSync(storePath).equals(before)).toBe(true);
+    expect(figures(target).pages).toEqual([]);
+    // A read-only reader of a WAL store may leave its empty -wal and -shm files; nothing else.
+    const left = readdirSync(dir).filter((f) => !/^vigia\.db-(wal|shm)$/.test(f));
+    expect(left.sort()).toEqual(["idle.db", "vigia.db"]);
+    if (existsSync(`${storePath}-wal`)) expect(readFileSync(`${storePath}-wal`).length).toBe(0);
   });
 
   test("R34: the command refuses to replace a file that exists", () => {

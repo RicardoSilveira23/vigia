@@ -1,10 +1,14 @@
 // R34: a consistent copy of the store, written while Vigia runs. SQLite's VACUUM INTO reads one
 // snapshot of the file, so hits written during the copy are either all in it or all left out.
-// The copy is written beside the target under a temporary name and linked to it when complete,
-// so a failed backup never leaves a half-written file under the name asked for.
+// I1: the copy carries no day salt and no seen key; they are deleted from it and the file is
+// vacuumed again, so their bytes are in no page of it. A restore mid-day therefore counts a
+// returning visitor once more that day.
+// The copy is written beside the target under a temporary name, readable by its owner only, and
+// linked to the target when complete, so a failed backup never leaves a half-written file under
+// the name asked for.
 
 import { Database } from "bun:sqlite";
-import { existsSync, linkSync, rmSync } from "node:fs";
+import { closeSync, existsSync, linkSync, openSync, rmSync } from "node:fs";
 import { STORE_BACKUP, STORE_UNREACHABLE, StoreError } from "./errors";
 import { schemaVersion } from "./migrations";
 
@@ -15,16 +19,22 @@ export function backupStore(source: string, target: string): void {
   }
   let db: Database;
   try {
-    // Never created here: a wrong VIGIA_STORE must not leave an empty store behind.
-    db = new Database(source, { readwrite: true, create: false, strict: true });
+    // Read only: the backup never changes the store, and never creates one.
+    db = new Database(source, { readonly: true, strict: true });
   } catch {
     throw new StoreError(STORE_UNREACHABLE, "the store could not be opened");
   }
   const partial = `${target}.partial-${process.pid}`;
+  let created = false;
   try {
     if (!isStore(db)) throw new StoreError(STORE_UNREACHABLE, "the store is not a Vigia store");
     try {
+      // Created here, exclusively and empty (VACUUM INTO takes an empty file): only this run's
+      // file is ever removed below.
+      closeSync(openSync(partial, "wx", 0o600));
+      created = true;
       db.query("VACUUM INTO ?").run(partial);
+      dropVisitorKeys(partial);
       checkCopy(partial);
       // A link, not a rename: it fails rather than replace a file that appeared meanwhile.
       linkSync(partial, target);
@@ -33,7 +43,7 @@ export function backupStore(source: string, target: string): void {
     }
   } finally {
     db.close();
-    rmSync(partial, { force: true });
+    if (created) rmSync(partial, { force: true });
   }
 }
 
@@ -44,6 +54,19 @@ function isStore(db: Database): boolean {
     return schemaVersion(db) > 0;
   } catch {
     return false;
+  }
+}
+
+/** I1: the day salts and seen keys leave the copy, and no free page keeps their bytes. */
+function dropVisitorKeys(path: string): void {
+  const copy = new Database(path, { readwrite: true, create: false, strict: true });
+  try {
+    copy.run("PRAGMA secure_delete = ON");
+    copy.run("DELETE FROM salt");
+    copy.run("DELETE FROM seen");
+    copy.run("VACUUM");
+  } finally {
+    copy.close();
   }
 }
 
