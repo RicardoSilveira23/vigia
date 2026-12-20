@@ -6,7 +6,7 @@ here.
 
 | When the diff touches                                                      | Check                                                                                                                                          |
 | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/reporting/`                                                           | It only reads: no write to the store and no request to Cloudflare.                                                                             |
+| `src/reporting/`                                                           | It reads the store; any write goes through an `ingest` function, never to the store directly.                                                  |
 | `src/collection/`                                                          | Every request goes through the client interface, and the tests run on fixtures and the fake clock.                                             |
 | A rule function                                                            | It does no I/O and reads no clock.                                                                                                             |
 | A query against Cloudflare                                                 | It stays inside the plan's limits recorded in `docs/`.                                                                                         |
