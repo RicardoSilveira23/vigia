@@ -50,6 +50,33 @@ describe("toolchain", () => {
       new RegExp(`^FROM oven/bun:${version.replaceAll(".", "\\.")}@sha256:[0-9a-f]{64}$`, "m"),
     );
   });
+
+  test("#369: the image's icon label is label-icon.svg, as a data URI under 16 KB", async () => {
+    const dockerfile = await readText("Dockerfile");
+    const labels = [...dockerfile.matchAll(/^LABEL dev\.dozzle\.icon="([^"]*)"$/gm)];
+    expect(labels.length).toBe(1);
+    const icon = await readFile(join(ROOT, "src/reporting/assets/icons/label-icon.svg"));
+    const uri = `data:image/svg+xml;base64,${icon.toString("base64")}`;
+    expect(labels[0]?.[1]).toBe(uri);
+    expect(uri.length).toBeLessThan(16 * 1024);
+  });
+
+  test("#369: label-icon.svg is the app icon's mark all in amber, without its tile, filling the view", async () => {
+    const app = await readText("src/reporting/assets/icons/icon.svg");
+    const label = await readText("src/reporting/assets/icons/label-icon.svg");
+    // The line takes the ring's amber, so the mark reads on light and dark backgrounds alike.
+    const mark = /<g transform="[^"]*">(.*)<\/g>/
+      .exec(app)?.[1]
+      ?.replace(
+        '<path d="M6.6 15.6l3-2.9 2.5 1.5 5-5.4" fill="none" stroke="#F4EFE6"',
+        '<path d="M6.6 15.6l3-2.9 2.5 1.5 5-5.4" fill="none" stroke="#D49A4A"',
+      );
+    expect(mark).toBeDefined();
+    expect(mark).not.toContain("#F4EFE6");
+    expect(label).toBe(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.5 1.5 21 21"><title>Vigia</title>${mark}</svg>\n`,
+    );
+  });
 });
 
 describe("slow test layers", () => {

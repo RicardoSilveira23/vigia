@@ -3,6 +3,10 @@ FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a904
 
 WORKDIR /app
 
+# The app icon's mark, all in amber and without its tile, as an icon label for container
+# dashboards that read one. A test keeps it equal to src/reporting/assets/icons/label-icon.svg.
+LABEL dev.dozzle.icon="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjEuNSAxLjUgMjEgMjEiPjx0aXRsZT5WaWdpYTwvdGl0bGU+PGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iOS4yIiBmaWxsPSJub25lIiBzdHJva2U9IiNENDlBNEEiIHN0cm9rZS13aWR0aD0iMi42Ii8+PGNpcmNsZSBjeD0iMTIiIGN5PSIzLjkiIHI9Ii44IiBmaWxsPSIjRDQ5QTRBIi8+PGNpcmNsZSBjeD0iMTIiIGN5PSIyMC4xIiByPSIuOCIgZmlsbD0iI0Q0OUE0QSIvPjxjaXJjbGUgY3g9IjMuOSIgY3k9IjEyIiByPSIuOCIgZmlsbD0iI0Q0OUE0QSIvPjxjaXJjbGUgY3g9IjIwLjEiIGN5PSIxMiIgcj0iLjgiIGZpbGw9IiNENDlBNEEiLz48cGF0aCBkPSJNNi42IDE1LjZsMy0yLjkgMi41IDEuNSA1LTUuNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjRDQ5QTRBIiBzdHJva2Utd2lkdGg9IjIuMSIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIiBzdHJva2UtbGluZWpvaW49InJvdW5kIi8+PC9zdmc+Cg=="
+
 # No runtime dependencies: this is a no-op that fails if the lockfile is out of date.
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production
