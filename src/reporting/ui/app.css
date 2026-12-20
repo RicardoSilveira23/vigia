@@ -912,3 +912,41 @@ svg.i-xs {
     background: color-mix(in srgb, var(--ink) 86%, var(--card));
   }
 }
+
+/* Page: one page of a site over time (F3) */
+[data-screen="page"] .chg {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+[data-screen="page"] .chg b {
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+
+[data-screen="page"] .chg b.up {
+  color: var(--up);
+}
+
+[data-screen="page"] .chg b.down {
+  color: var(--down);
+}
+
+[data-screen="page"] .chg svg.i {
+  width: 1em;
+  height: 1em;
+  margin-right: var(--space-0);
+  vertical-align: -0.125em;
+}
+
+[data-screen="page"] .lines .live {
+  margin-top: var(--space-0);
+}
+
+[data-screen="page"] .pv {
+  margin-top: var(--space-0);
+  font-size: var(--text-meta-wide);
+  color: var(--ink-2);
+}

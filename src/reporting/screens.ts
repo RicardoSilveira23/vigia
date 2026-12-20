@@ -3,8 +3,9 @@
 import type { Site, Store } from "../store";
 import { type AddForm, addFormBody, snippetStepBody } from "./add";
 import { homeLastHit, siteLastHit } from "./last-hit";
-import type { RangeChoice } from "./queries";
+import { pageView, type RangeChoice } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
+import { backHref, pageBody, pageHeading } from "./screens/page";
 import { type Html, html } from "./ui/html";
 import { renderShell, type Screen } from "./ui/shell";
 
@@ -97,13 +98,14 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
           heading: html`<h1>${site.host}</h1>`,
         });
       }
-      const title = context.store.titles(site.id).get(route.path);
-      const note = title === undefined || title === "" ? site.host : `${title} · ${site.host}`;
+      const view = pageView(context, site.id, route.path, range);
+      if (view === null) return null;
       return page(context, "page", {
         ...base,
         title: route.path,
-        heading: html`<div class="pt"><h1>${route.path}</h1><small>${note}</small></div>`,
-        back: { href: siteHref(site.host, range), label: `Back to ${site.host}` },
+        heading: pageHeading(view),
+        back: { href: backHref(view, range), label: `Back to ${site.host}` },
+        body: pageBody(view, base.lastHit),
       });
     }
     case "none":
