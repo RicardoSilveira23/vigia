@@ -9,11 +9,17 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { startPreview } from "../src/preview";
+import { PREVIEW_NOW, startPreview } from "../src/preview";
+import { todayIn } from "../src/reporting/dates";
 import type { RangeChoice } from "../src/reporting/queries";
 import { DEFAULT_RANGE, rangeOf, route, snippetHref } from "../src/reporting/routes";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { loadAssets } from "../src/reporting/ui/assets";
+
+/** The preview's today (its clock is fixed, in UTC): a range is read as the preview reads it. */
+const TODAY = todayIn(PREVIEW_NOW, "UTC");
+/** The range of a dashboard address, as the preview reads it. */
+const rangeIn = (url: URL) => rangeOf(url.searchParams, TODAY);
 
 /** How many steps back a range is written; links further back lose their address. */
 export const BACK_STEPS = 1;
@@ -56,14 +62,14 @@ export function staticHref(
 /** The key of a screen's address: its path and range, the same however the query is spelled. */
 export function viewKey(url: URL): string | null {
   if (route(url.pathname).screen === "none") return null;
-  const range = rangeOf(url.searchParams);
+  const range = rangeIn(url);
   return `${url.pathname}|${range.length}|${range.back}`;
 }
 
 /** A screen's static path: the range prefix, then the path with a closing slash. */
 export function staticPath(url: URL): string {
   const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
-  return `${rangePrefix(rangeOf(url.searchParams))}${path}`;
+  return `${rangePrefix(rangeIn(url))}${path}`;
 }
 
 /** Where a static path's file goes under the folder: each segment decoded, then `index.html`. */
@@ -157,7 +163,7 @@ export async function snapshot(dir: string): Promise<SnapshotResult> {
     const enqueue = (url: URL) => {
       const key = viewKey(url);
       if (key === null || seen.has(key)) return;
-      if (rangeOf(url.searchParams).back > BACK_STEPS) return;
+      if (rangeIn(url).back > BACK_STEPS) return;
       seen.add(key);
       queue.push(url);
     };

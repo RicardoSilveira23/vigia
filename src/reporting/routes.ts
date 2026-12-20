@@ -1,6 +1,6 @@
 // The dashboard's addresses: what a request path names, and the links to each screen.
 // Plain functions, no I/O.
-import { isRangeLength } from "./dates";
+import { isRangeLength, maxBack } from "./dates";
 import type { RangeChoice } from "./queries";
 
 export type Route =
@@ -12,7 +12,7 @@ export type Route =
   | { readonly screen: "none" };
 
 export const DEFAULT_RANGE: Required<RangeChoice> = { length: "30d", back: 0 };
-/** The furthest a range may be stepped back; past it the query is ignored. */
+/** The furthest a range may be stepped back at any length; past it the query is ignored. */
 export const MAX_BACK = 9999;
 
 const HOST = /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/;
@@ -46,14 +46,18 @@ export function route(pathname: string): Route {
   return { screen: "page", host, path };
 }
 
-/** The range in `?r=7d|30d|12m&back=N`; a missing or wrong value gives the default. */
-export function rangeOf(params: URLSearchParams): Required<RangeChoice> {
+/**
+ * The range in `?r=7d|30d|12m&back=N` on `today`; a missing or wrong value gives the default. A
+ * `back` past `maxBack` for the length (its range or the one before would start before
+ * 1970) is wrong too.
+ */
+export function rangeOf(params: URLSearchParams, today: string): Required<RangeChoice> {
   const r = params.get("r") ?? "";
+  const length = isRangeLength(r) ? r : DEFAULT_RANGE.length;
   const back = params.get("back") ?? "";
-  return {
-    length: isRangeLength(r) ? r : DEFAULT_RANGE.length,
-    back: /^[0-9]{1,4}$/.test(back) && Number(back) <= MAX_BACK ? Number(back) : 0,
-  };
+  const n = Number(back);
+  const ok = /^[0-9]{1,4}$/.test(back) && n <= MAX_BACK && n <= maxBack(length, today);
+  return { length, back: ok ? n : DEFAULT_RANGE.back };
 }
 
 /** The query that keeps a range across links; empty for the default. */

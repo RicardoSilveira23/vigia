@@ -42,5 +42,12 @@ test("Mutation: the run fails only when the whole score is under the break thres
   expect(belowBreak(report, 60.1)).toBe(true);
   expect(belowBreak(report, 60)).toBe(false);
   expect(belowBreak(report, null)).toBe(false);
-  expect(belowBreak({ files: {} }, 90)).toBe(false);
+});
+
+test("Mutation: a report with no mutant fails the run when a break threshold is set", () => {
+  expect(belowBreak({ files: {} }, 90)).toBe(true);
+  expect(belowBreak({ files: { "src/a.ts": { mutants: [mutant("CompileError", 1)] } } }, 90)).toBe(
+    true,
+  );
+  expect(belowBreak({ files: {} }, null)).toBe(false);
 });

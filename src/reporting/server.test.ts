@@ -516,3 +516,43 @@ describe("Add site", () => {
     expect(answer.status).toBe(413);
   });
 });
+
+describe("ranges far back", () => {
+  test.each([
+    "/?r=12m&back=1926",
+    "/sites/example.com?r=12m&back=1926",
+    "/sites/example.com/pages/docs?r=12m&back=9999",
+    "/?back=2027",
+    "/?r=7d&back=9999",
+    "/sites/example.com?r=30d&back=5000",
+  ])("R40: %s is answered with the range ending today", async (path) => {
+    const res = await get(path);
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).not.toContain("Back to today");
+    expect(body).toContain('aria-label="Earlier range"');
+  });
+
+  test.each([
+    ["7d", 2970],
+    ["30d", 691],
+    ["12m", 55],
+  ] as const)(
+    "R40: %s at back %p is shown with earlier disabled; one more gives today's range",
+    async (length, last) => {
+      const at = await get(`/sites/example.com?r=${length}&back=${last}`);
+      expect(at.status).toBe(200);
+      const body = await at.text();
+      expect(body).toContain(
+        '<button type="button" class="step" disabled aria-label="Earlier range">',
+      );
+      expect(body).toContain("Back to today");
+      const past = await get(`/?r=${length}&back=${last + 1}`);
+      expect(past.status).toBe(200);
+      const today = await past.text();
+      expect(today).not.toContain("Back to today");
+      const query = length === "30d" ? "back=1" : `r=${length}&amp;back=1`;
+      expect(today).toContain(`href="/?${query}" aria-label="Earlier range"`);
+    },
+  );
+});

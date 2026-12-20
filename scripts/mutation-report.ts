@@ -44,10 +44,14 @@ export function total(report: Report): { detected: number; total: number } {
   };
 }
 
-/** True when `breakAt` is set and the whole score is under it (no mutant at all never fails). */
+/**
+ * True when `breakAt` is set and the whole score is under it. A report with no mutant fails too:
+ * a run that mutated nothing has proved nothing.
+ */
 export function belowBreak(report: Report, breakAt: number | null): boolean {
+  if (breakAt === null) return false;
   const whole = total(report);
-  return breakAt !== null && whole.total > 0 && (100 * whole.detected) / whole.total < breakAt;
+  return whole.total === 0 || (100 * whole.detected) / whole.total < breakAt;
 }
 
 /** One line a file, the survivors' places and kinds, then the whole and the break threshold. */

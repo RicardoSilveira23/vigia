@@ -212,6 +212,24 @@ describe("hero", () => {
     expect(markup).not.toContain("Back to today");
   });
 
+  test.each([
+    ["7d", 2969],
+    ["30d", 690],
+    ["12m", 54],
+  ] as const)(
+    "R40: %s: earlier is disabled at the furthest range, back %p + 1",
+    (length, before) => {
+      expect(heroOf(length, before)).toContain(
+        `href="/?r=${length}&amp;back=${before + 1}" aria-label="Earlier range"`,
+      );
+      const last = heroOf(length, before + 1);
+      expect(last).toContain(
+        '<button type="button" class="step" disabled aria-label="Earlier range">',
+      );
+      expect(last).toContain(`href="/?r=${length}&amp;back=${before}" aria-label="Later range"`);
+    },
+  );
+
   test("R40, R40a: a range stepped back steps both ways and offers Back to today after the tabs", () => {
     const markup = heroOf("7d", 2);
     expect(markup).toContain('href="/?r=7d&amp;back=3" aria-label="Earlier range"');

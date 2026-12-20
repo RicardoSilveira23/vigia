@@ -31,7 +31,9 @@ console.log("");
 for (const line of summaryLines(report, BREAK_AT)) console.log(line);
 console.log("mutation: full report in reports/mutation/mutation.html");
 if (belowBreak(report, BREAK_AT)) {
-  console.error(`mutation: the score is under the break threshold of ${BREAK_AT} %`);
+  console.error(
+    `mutation: the score is under the break threshold of ${BREAK_AT} %, or no mutant ran`,
+  );
   process.exit(1);
 }
 if (run.exitCode !== 0) {

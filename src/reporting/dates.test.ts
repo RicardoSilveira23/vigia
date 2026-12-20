@@ -4,7 +4,9 @@ import {
   addDays,
   addedDay,
   changePercent,
+  EARLIEST_DAY,
   isRangeLength,
+  maxBack,
   RANGE_LENGTHS,
   rangeAt,
   rangeBefore,
@@ -108,6 +110,37 @@ describe("ranges", () => {
         expect(range.buckets).toHaveLength(length === "7d" ? 7 : length === "30d" ? 30 : 12);
       }
     }
+  });
+});
+
+describe("how far back", () => {
+  test("R40, R42: the furthest back keeps its range and the one before from 1970 on (property)", () => {
+    const next = prng(1970);
+    for (let run = 0; run < 300; run += 1) {
+      const today = addDays("1975-01-01", Math.floor(next() * 60_000));
+      for (const length of RANGE_LENGTHS) {
+        const last = maxBack(length, today);
+        const range = rangeAt(length, today, last);
+        expect(rangeBefore(range, today).from >= EARLIEST_DAY).toBe(true);
+        expect(rangeAt(length, today, last + 2).from < EARLIEST_DAY).toBe(true);
+      }
+    }
+  });
+
+  test("R40: the bounds on 2026-12-18 and right after 1970", () => {
+    expect(RANGE_LENGTHS.map((length) => maxBack(length, "2026-12-18"))).toEqual([2970, 691, 55]);
+    expect(rangeBefore(rangeAt("12m", "2026-12-18", 55), "2026-12-18").from).toBe("1970-01-01");
+    expect(rangeBefore(rangeAt("7d", "1970-01-14", 0), "1970-01-14").from).toBe("1970-01-01");
+    expect(maxBack("7d", "1970-01-14")).toBe(0);
+    expect(maxBack("7d", "1970-01-21")).toBe(1);
+    expect(maxBack("30d", "1970-01-02")).toBe(0);
+    expect(maxBack("12m", "1970-06-01")).toBe(0);
+  });
+
+  test("R41: months before the year 100 end on their own last day", () => {
+    const old = rangeAt("12m", "0101-03-15", 1);
+    expect(old.buckets[0]).toEqual({ key: "0099-04", from: "0099-04-01", to: "0099-04-30" });
+    expect(old.buckets[10]).toEqual({ key: "0100-02", from: "0100-02-01", to: "0100-02-28" });
   });
 });
 
