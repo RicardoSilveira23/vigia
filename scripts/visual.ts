@@ -22,7 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { launch, type Page } from "./browser";
-import { browserPath } from "./screen";
+import { browserPath, removeProfile } from "./screen";
 import { startStates } from "./states";
 import { show, sizeTo, THEMES, themeTo, VIEWS, WIDTHS, type Width } from "./views";
 import {
@@ -209,7 +209,7 @@ try {
 } finally {
   await stopBrowser?.();
   await stopStates?.();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  removeProfile(profile, "visual");
 }
 console.log(`visual: ${((performance.now() - started) / 1000).toFixed(1)} s`);
 process.exit(failed ? 1 : 0);

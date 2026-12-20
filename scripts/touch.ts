@@ -5,7 +5,7 @@
 //
 //   VIGIA_BROWSER=<path of the browser> bun run touch
 
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -20,7 +20,7 @@ import { launch, type Page } from "./browser";
 import { chartScreen } from "./chart";
 import { homeScreen } from "./home";
 import { pageScreen } from "./page";
-import { browserPath, runChecks, type Screen, WATCH_BLOCKED } from "./screen";
+import { browserPath, removeProfile, runChecks, type Screen, WATCH_BLOCKED } from "./screen";
 import { shellScreen } from "./shell";
 import { siteScreen } from "./site";
 import { startStates, type Urls } from "./states";
@@ -122,7 +122,7 @@ try {
   console.error(`touch: ${error instanceof Error ? error.message : "failed"}`);
 } finally {
   await stopBrowser?.();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  removeProfile(profile, "touch");
 }
 console.log(`touch: ${((performance.now() - started) / 1000).toFixed(1)} s`);
 process.exit(failed ? 1 : 0);

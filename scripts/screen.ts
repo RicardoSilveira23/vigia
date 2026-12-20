@@ -56,6 +56,18 @@ export function browserPath(name: string): string {
   return browser;
 }
 
+/**
+ * Removes a run's temporary folder. A browser that is slow to let go of its profile (Windows locks
+ * open files) leaves it behind with a note; the run's result does not change.
+ */
+export function removeProfile(profile: string, name: string): void {
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch {
+    console.error(`${name}: could not remove ${profile}; the system clears it later`);
+  }
+}
+
 /** One screen script run from the command line: exits 1 on a FAIL, 2 without a browser. */
 export async function runScreen<C>(screen: Screen<C>): Promise<never> {
   const browser = browserPath(screen.name);
@@ -85,7 +97,7 @@ export async function runScreen<C>(screen: Screen<C>): Promise<never> {
   } finally {
     await stopBrowser?.();
     await stopServers?.();
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    removeProfile(profile, `${screen.name}`);
   }
   process.exit(failed ? 1 : 0);
 }

@@ -124,8 +124,15 @@ const CHECKS: Check[] = [
         `document.querySelector(".tbtn").getAttribute("aria-label")`,
       );
       if (label !== "Switch to dark theme") return `the button says "${label}" after the tap`;
-      await page.navigate(`${url}/add`);
-      if ((await ground(page)) !== GROUND.light) return "the switch did not hold on the next page";
+      const kept = await page.evaluate<string>(`localStorage.getItem("vigia-theme") ?? "nothing"`);
+      if (!kept.includes('"theme":"light"')) return `the page kept ${kept} after the tap`;
+      // On to the next page as a person goes: a tap on the tab bar.
+      await page.tapOn('.tabbar a[href="/add"]');
+      await landed(page, "/add");
+      if ((await ground(page)) !== GROUND.light) {
+        const now = await page.evaluate<string>(`localStorage.getItem("vigia-theme") ?? "nothing"`);
+        return `the switch did not hold on the next page (it keeps ${now})`;
+      }
       await scheme(page, "light");
       await page.navigate(`${url}/`);
       if ((await ground(page)) !== GROUND.light) return "a light device does not get light";

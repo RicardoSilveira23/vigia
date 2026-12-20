@@ -98,14 +98,23 @@ export class Page {
     return result.result?.value as T;
   }
 
-  /** Waits until an expression is truthy in the page, polling every 50 ms. */
+  /**
+   * Waits until an expression is truthy in the page, polling every 50 ms. While a navigation (a
+   * submitted form, a followed link) replaces the document, an evaluation can fail with no page to
+   * run in: that counts as not yet, and the last such failure is named if time runs out.
+   */
   async waitFor(expression: string, what: string, ms = STEP_MS): Promise<void> {
     const until = Date.now() + ms;
+    let failure = "";
     while (Date.now() < until) {
-      if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
+      try {
+        if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
+      } catch (error) {
+        failure = error instanceof Error ? ` (${error.message})` : "";
+      }
       await pause(50);
     }
-    throw new Error(`timed out: ${what}`);
+    throw new Error(`timed out: ${what}${failure}`);
   }
 
   async navigate(url: string): Promise<void> {
