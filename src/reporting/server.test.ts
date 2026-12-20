@@ -333,6 +333,18 @@ describe("garbled host", () => {
 });
 
 describe("preview", () => {
+  test("R46: a preview whose seeding fails closes its store, removes it and rethrows that error", async () => {
+    const root = mkdtempSync(join(tmpdir(), "vigia-preview-fail-"));
+    try {
+      await expect(startPreview({ port: 0, root, quiet: true, years: 0 })).rejects.toThrow(
+        "years must be above 0",
+      );
+      expect(readdirSync(root)).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("R46: the preview serves a seeded store, says Sample data and removes the store on stop", async () => {
     const root = mkdtempSync(join(tmpdir(), "vigia-preview-test-"));
     try {
