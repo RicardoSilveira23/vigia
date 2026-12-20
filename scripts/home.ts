@@ -75,7 +75,14 @@ function serve(store: Store): Server<undefined> {
     log,
   );
   return startDashboard(
-    { store, timeZone: "UTC", now: () => PREVIEW_NOW, health, log },
+    {
+      store,
+      timeZone: "UTC",
+      now: () => PREVIEW_NOW,
+      health,
+      log,
+      ingestOrigin: "https://count.example.com",
+    },
     { hostname: "127.0.0.1", port: 0 },
   );
 }

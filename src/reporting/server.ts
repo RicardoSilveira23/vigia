@@ -5,8 +5,10 @@
 import type { Server } from "bun";
 import type { Logger } from "../errors/logger";
 import type { Health } from "../health/health";
+import { addSite } from "../ingest/sites";
 import type { Store } from "../store";
-import { rangeOf, route } from "./routes";
+import type { AddForm } from "./add";
+import { ADD_HREF, rangeOf, route, snippetHref } from "./routes";
 import { renderScreen } from "./screens";
 import { type Asset, loadAssets } from "./ui/assets";
 
@@ -46,7 +48,12 @@ export interface DashboardDeps {
   readonly address?: string;
   /** Names a reverse proxy sends the dashboard under (VIGIA_DASHBOARD_HOSTS). */
   readonly proxyHosts?: readonly string[];
+  /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
+  readonly ingestOrigin: string;
 }
+
+/** The largest form body read; a hostname field needs far less. */
+export const MAX_FORM_BYTES = 4096;
 
 /** Names the dashboard answers to whatever the settings say. */
 export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
@@ -88,9 +95,29 @@ export function hostCheck(req: Request, allowed: ReadonlySet<string>): "ok" | "b
 }
 
 /**
+ * The exact origins a page served under a proxy name may post from: https and http on the name,
+ * and on the port the Host header carries when it carries one. No other port.
+ */
+export function proxyOrigins(proxies: readonly string[], host: string | null): Set<string> {
+  const port = host === null ? "" : (/:(\d{1,5})$/.exec(host)?.[1] ?? "");
+  const origins = new Set<string>();
+  for (const name of proxies) {
+    const h = hostName(name);
+    if (h === null) continue;
+    for (const scheme of ["https", "http"]) {
+      origins.add(`${scheme}://${h}`);
+      if (port !== "" && hostName(host ?? "") === h) origins.add(`${scheme}://${h}:${port}`);
+    }
+  }
+  return origins;
+}
+
+/**
  * A request that may change state comes from the dashboard's own page (R51): its Origin is this
- * origin on one of the allowed names, or a proxy name the settings list; without an Origin, the
- * browser marks it same-origin. Anything else is refused.
+ * origin on one of the allowed names, or exactly one of a proxy name's origins (proxyOrigins).
+ * Without an Origin, or with
+ * "null" (a form posted under the referrer policy no-referrer), the browser marks it same-origin.
+ * Anything else is refused.
  */
 export function sameOrigin(
   req: Request,
@@ -99,7 +126,9 @@ export function sameOrigin(
 ): boolean {
   const own = new URL(req.url).origin;
   const origin = req.headers.get("origin");
-  if (origin === null) return req.headers.get("sec-fetch-site") === "same-origin";
+  if (origin === null || origin === "null") {
+    return req.headers.get("sec-fetch-site") === "same-origin";
+  }
   let name: string | null;
   try {
     name = hostName(new URL(origin).host);
@@ -107,7 +136,7 @@ export function sameOrigin(
     return false;
   }
   if (name === null || !allowed.has(name)) return false;
-  return origin === own || proxies.map(hostName).includes(name);
+  return origin === own || proxyOrigins(proxies, req.headers.get("host")).has(origin);
 }
 
 type Body = ConstructorParameters<typeof Response>[0];
@@ -124,11 +153,56 @@ function serveAsset(req: Request, asset: Asset): Response {
 
 const notFound = () => answer("Not found", 404, { "content-type": "text/plain; charset=utf-8" });
 
+const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
+
+/**
+ * The form fields of a POST, or null when the body is too large to be a form of this dashboard,
+ * counted in bytes. A body the listener stops reading (over its limit, sent in chunks without a
+ * length) is too large as well.
+ */
+async function formOf(req: Request): Promise<URLSearchParams | null> {
+  const length = Number(req.headers.get("content-length") ?? "0");
+  if (length > MAX_FORM_BYTES) return null;
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await req.arrayBuffer();
+  } catch {
+    return null;
+  }
+  if (bytes.byteLength > MAX_FORM_BYTES) return null;
+  return new URLSearchParams(new TextDecoder().decode(bytes));
+}
+
 /** The listener's request handler, without the socket: tests call it directly. */
 export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<Response> {
   const assets = loadAssets();
   const proxies = deps.proxyHosts ?? [];
   const allowed = allowedHosts([...(deps.address === undefined ? [] : [deps.address]), ...proxies]);
+  const render = (url: URL, addForm?: AddForm) =>
+    renderScreen(route(url.pathname), {
+      store: deps.store,
+      timeZone: deps.timeZone,
+      now: deps.now(),
+      range: rangeOf(url.searchParams),
+      preview: deps.preview === true,
+      ingestOrigin: deps.ingestOrigin,
+      ...(addForm === undefined ? {} : { addForm }),
+    });
+
+  /** POST /add: the site is added and the snippet step follows (303), or the form comes back. */
+  const add = async (req: Request, url: URL): Promise<Response> => {
+    const form = await formOf(req);
+    if (form === null) return answer("Too large", 413, { "content-type": "text/plain" });
+    const value = form.get("host") ?? "";
+    const added = addSite(deps.store, value, deps.now());
+    if (added.ok) {
+      deps.log.info("site added");
+      return answer(null, 303, { location: snippetHref(added.site.host) });
+    }
+    const page = render(new URL(ADD_HREF, url), { value, error: added.error });
+    return answer(page, 422, HTML_HEADERS);
+  };
+
   return async (req) => {
     const host = hostCheck(req, allowed);
     if (host === "bad") return answer(null, 400);
@@ -144,7 +218,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       if (!sameOrigin(req, allowed, proxies)) {
         return answer("Forbidden", 403, { "content-type": "text/plain; charset=utf-8" });
       }
-      // No screen takes a POST yet: adding and removing a site arrive with their tickets.
+      if (url.pathname === ADD_HREF) return add(req, url);
       return notFound();
     }
     if (url.pathname === "/health") {
@@ -154,18 +228,9 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     }
     const asset = assets.get(url.pathname);
     if (asset !== undefined) return serveAsset(req, asset);
-    const page = renderScreen(route(url.pathname), {
-      store: deps.store,
-      timeZone: deps.timeZone,
-      now: deps.now(),
-      range: rangeOf(url.searchParams),
-      preview: deps.preview === true,
-    });
+    const page = render(url);
     if (page === null) return notFound();
-    return answer(req.method === "HEAD" ? null : page, 200, {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-store",
-    });
+    return answer(req.method === "HEAD" ? null : page, 200, HTML_HEADERS);
   };
 }
 
@@ -182,6 +247,7 @@ export function startDashboard(deps: DashboardDeps, listen: ListenOptions): Serv
   return Bun.serve({
     hostname: listen.hostname,
     port: listen.port,
+    maxRequestBodySize: MAX_FORM_BYTES * 4,
     fetch: async (req) => {
       try {
         return await handle(req);

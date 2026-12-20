@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { DashboardSettingError, readDashboardSettings } from "./dashboard";
 
-const BASE = { VIGIA_STORE: "/data/vigia.db" };
+const BASE = { VIGIA_STORE: "/data/vigia.db", VIGIA_INGEST_ORIGIN: "https://count.example.com" };
 
 function fails(env: Record<string, string>): DashboardSettingError {
   try {
@@ -21,6 +21,7 @@ describe("dashboard settings", () => {
       port: 8081,
       hosts: [],
       timeZone: "UTC",
+      ingestOrigin: "https://count.example.com",
     });
     expect(
       readDashboardSettings({
@@ -56,5 +57,39 @@ describe("dashboard settings", () => {
     });
     expect(hosts.code).toBe("V002");
     expect(hosts.message).not.toContain("bad.example.com");
+  });
+
+  test("R49: the snippet origin is a required https origin (http on loopback), named and never echoed", () => {
+    const origin = (value: string) =>
+      readDashboardSettings({ ...BASE, VIGIA_INGEST_ORIGIN: value }).ingestOrigin;
+    expect(origin("https://Count.Example.com/")).toBe("https://count.example.com");
+    expect(origin("http://localhost:8080")).toBe("http://localhost:8080");
+    expect(origin("http://127.0.0.1:8080/")).toBe("http://127.0.0.1:8080");
+    expect(origin("http://[::1]:8080")).toBe("http://[::1]:8080");
+    expect(origin("https://192.0.2.7:8443")).toBe("https://192.0.2.7:8443");
+    const missing = fails({ VIGIA_STORE: "/data/vigia.db" });
+    expect(missing.code).toBe("V001");
+    expect(missing.setting).toBe("VIGIA_INGEST_ORIGIN");
+    for (const bad of [
+      "count.example.com",
+      "https://count.example.com/stats",
+      "https://count.example.com/?a=1",
+      "https://user:@count.example.com",
+      "http://count.example.com",
+      "https://count.example.com:0",
+      "https://count.example.com:70000",
+      'https://count.example.com"',
+      "https://count.example.com`",
+      "https://count.example.com/{x}",
+      "https://count.example.com$",
+      "https://count..example.com",
+      "ftp://count.example.com",
+      "javascript:alert(1)",
+    ]) {
+      const error = fails({ ...BASE, VIGIA_INGEST_ORIGIN: bad });
+      expect(error.code).toBe("V002");
+      expect(error.setting).toBe("VIGIA_INGEST_ORIGIN");
+      expect(error.message).not.toContain("count.example");
+    }
   });
 });

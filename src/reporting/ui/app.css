@@ -538,6 +538,169 @@ svg.i {
   color: var(--down);
 }
 
+/* ---------- screens without a chart: Add site and its snippet step ---------- */
+.plain {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--plain-top) 0 var(--space-5);
+}
+
+.plain > * {
+  max-width: var(--form);
+}
+
+.plain .lead {
+  font-size: var(--text-lead);
+  line-height: var(--leading-lead);
+}
+
+.host {
+  overflow-wrap: anywhere;
+}
+
+.form {
+  display: grid;
+  gap: calc(var(--space-4) + var(--space-0));
+}
+
+.field {
+  display: grid;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.field label {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+}
+
+.field input {
+  height: var(--field);
+  min-width: 0;
+  padding: 0 var(--space-3);
+  font-size: var(--text-md);
+  background: var(--card);
+  border: var(--border-field) solid var(--line);
+  border-radius: var(--radius);
+  caret-color: var(--ink);
+}
+
+.field input::placeholder {
+  color: var(--ink-2);
+}
+
+.field input:focus-visible {
+  outline-offset: calc(var(--outline) / 2);
+  border-radius: var(--radius);
+}
+
+.field input[aria-invalid="true"] {
+  border-color: var(--down);
+}
+
+.field .hint {
+  font-size: var(--text-hint);
+  color: var(--ink-2);
+}
+
+.field .err {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--space-1) + var(--space-0));
+  font-size: var(--text-meta-wide);
+  font-weight: var(--weight-medium);
+  color: var(--down);
+}
+
+/* the small icons of a field error and of Copy */
+svg.i-xs {
+  width: var(--icon-xs);
+  height: var(--icon-xs);
+}
+
+.err > svg.i-xs {
+  margin-top: calc(var(--border) / 2);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--space-1) + var(--space-0));
+  justify-self: start;
+  min-height: var(--field);
+  padding: 0 calc(var(--space-4) + var(--space-0));
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  color: var(--card);
+  background: var(--ink);
+  border-radius: var(--radius);
+}
+
+.btn.alt {
+  color: var(--ink);
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--border-field) var(--line);
+}
+
+.btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* the snippet keeps its one line and scrolls sideways; Copy sits at its end */
+.snip {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  border: var(--border-field) solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.snip code {
+  padding: var(--space-3);
+  font: var(--text-code) / var(--leading-lead) var(--font-mono);
+  white-space: pre;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  background: var(--hover);
+  user-select: all;
+}
+
+.snip button {
+  min-width: var(--copy);
+  min-height: var(--control);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--space-3);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  border-left: var(--border-field) solid var(--line);
+}
+
+.snip button:focus-visible {
+  outline-offset: calc(-1 * var(--outline));
+  border-radius: 0;
+}
+
+.snip button span {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.snip .cp-done,
+.snip [data-copied] .cp-idle {
+  display: none;
+}
+
+.snip [data-copied] .cp-done {
+  display: inline-flex;
+}
+
 /* ---------- desktop: the phone laid out wider, with a rail ---------- */
 @media (min-width: 880px) {
   .rail {
@@ -638,6 +801,10 @@ svg.i {
     gap: var(--space-3);
   }
 
+  .plain {
+    padding-top: var(--plain-top-wide);
+  }
+
   .row .plot {
     display: flex;
     align-items: flex-end;
@@ -688,8 +855,14 @@ svg.i {
   .tbtn:hover,
   .row:hover,
   .rail nav a:hover,
-  .rail .brand:hover {
+  .rail .brand:hover,
+  .btn.alt:hover,
+  .snip button:hover {
     background: var(--hover);
+  }
+
+  .btn:not(.alt):hover {
+    background: color-mix(in srgb, var(--ink) 86%, var(--card));
   }
 }
 

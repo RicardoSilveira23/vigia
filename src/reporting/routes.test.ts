@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { homeHref, pageHref, rangeOf, rangeQuery, route, siteHref } from "./routes";
+import { homeHref, pageHref, rangeOf, rangeQuery, route, siteHref, snippetHref } from "./routes";
 
 describe("routes", () => {
   test("R40: each screen has its address", () => {
@@ -17,6 +17,24 @@ describe("routes", () => {
       path: "/docs/start",
     });
     expect(route("/sites/example.com/pages/caf%C3%A9")).toMatchObject({ path: "/café" });
+  });
+
+  test("R49: the snippet step has its address under Add site", () => {
+    expect(route(snippetHref("cork-oak.example"))).toEqual({
+      screen: "snippet",
+      host: "cork-oak.example",
+    });
+    for (const path of [
+      "/add/",
+      "/add/snippet",
+      "/add/snippet/",
+      "/add/snippet/Example.com",
+      "/add/snippet/%3Cb%3E",
+      "/add/snippet/example.com/more",
+      "/add/other/example.com",
+    ]) {
+      expect(route(path)).toEqual({ screen: "none" });
+    }
   });
 
   test("R52: anything else, a host that is not a host or a bad escape names no screen", () => {
