@@ -1,12 +1,12 @@
 // R26: POST /count answers within 5 ms at p95 at 200 hits a second on a seeded store.
-// Reported everywhere; it gates only in CI, where the machine is quiet.
+// Reported only: `bun run perf --gate` (the CI perf job) is the gate, on a quiet machine.
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { countLoad } from "../../scripts/load";
 import { createLogger } from "../errors/logger";
 import { type CountedHit, openStore, type Store } from "../store";
-import { countLoad } from "./load";
 import { compileScript } from "./script";
 import { type Ingest, startIngest } from "./server";
 
@@ -60,7 +60,7 @@ afterAll(async () => {
 });
 
 test(
-  "R26: POST /count at 200 hits a second answers within 5 ms at p95",
+  "R26: POST /count at 200 hits a second is counted, and its p95 reported against 5 ms",
   async () => {
     const url = `http://127.0.0.1:${ingest.port}/count`;
     const { latencies, statuses } = await countLoad(url, {
@@ -73,10 +73,9 @@ test(
     const p95 = latencies[Math.floor(latencies.length * 0.95)] ?? Number.POSITIVE_INFINITY;
     const p50 = latencies[Math.floor(latencies.length * 0.5)] ?? Number.POSITIVE_INFINITY;
     console.log(
-      `R26 POST /count: ${latencies.length} hits at ${RATE}/s, p50 ${p50.toFixed(2)} ms, p95 ${p95.toFixed(2)} ms (limit ${P95_MS} ms${process.env.CI ? ", gated" : ", reported only"})`,
+      `R26 POST /count: ${latencies.length} hits at ${RATE}/s, p50 ${p50.toFixed(2)} ms, p95 ${p95.toFixed(2)} ms (limit ${P95_MS} ms, reported; bun run perf --gate is the gate)`,
     );
     expect([...statuses]).toEqual([204]);
-    if (process.env.CI) expect(p95).toBeLessThan(P95_MS);
   },
   SECONDS * 1000 + 20_000,
 );

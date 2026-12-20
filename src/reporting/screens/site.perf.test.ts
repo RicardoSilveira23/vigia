@@ -1,21 +1,19 @@
 // R47 for the site screen at its heaviest: 2,000 pages a day for two years (this range and the
-// one before), read on 12 months. The time is reported; it gates only where CI is set, since a
-// busy machine is no measure.
+// one before), read on 12 months. The time is reported only: `bun run perf --gate` (the CI perf
+// job) is the gate, since a busy machine is no measure.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LARGE_PAGES, seedLargeSite } from "../../../scripts/seed-large";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { openStore, type Store } from "../../store";
-import { LARGE_PAGES, seedLargeSite } from "../seed-large";
 import { createDashboard } from "../server";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const RUNS = 20;
-/** R47: every page within 300 ms at p95. */
-const BUDGET_MS = 300;
 
 let dir: string;
 let store: Store;
@@ -37,7 +35,7 @@ afterAll(() => {
 });
 
 describe("site screen timing", () => {
-  test("R47: the 12-month site screen of a site with 2,000 pages a day renders within 300 ms at p95", async () => {
+  test("R47: the 12-month site screen of a site with 2,000 pages a day renders whole, its p95 reported against 300 ms", async () => {
     const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
     const health = createHealth(
       { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
@@ -63,8 +61,9 @@ describe("site screen timing", () => {
     }
     times.sort((a, b) => a - b);
     const p95 = times[Math.ceil(RUNS * 0.95) - 1] ?? Number.POSITIVE_INFINITY;
-    console.log(`R47 site screen, 12 months, ${LARGE_PAGES} pages a day: p95 ${p95.toFixed(0)} ms`);
+    console.log(
+      `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
+    );
     expect(body).toContain("Show more (94)");
-    if (process.env.CI) expect(p95).toBeLessThan(BUDGET_MS);
   }, 120_000);
 });

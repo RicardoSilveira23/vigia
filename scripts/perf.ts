@@ -12,13 +12,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../src/errors/logger";
 import { createHealth } from "../src/health/health";
-import { countLoad } from "../src/ingest/load";
 import { compileScript } from "../src/ingest/script";
 import { startIngest } from "../src/ingest/server";
 import { seedStore } from "../src/reporting/seed";
-import { LARGE_PAGES, LARGE_SITE, seedLargeSite } from "../src/reporting/seed-large";
 import { startDashboard } from "../src/reporting/server";
 import { openStore, type Store } from "../src/store";
+import { countLoad } from "./load";
 import {
   COUNT_P95_MS,
   COUNT_RATE,
@@ -28,6 +27,7 @@ import {
   percentile,
   shouldGate,
 } from "./perf-stats";
+import { LARGE_PAGES, LARGE_SITE, seedLargeSite } from "./seed-large";
 
 const YEARS = 5;
 const SITES = 10;

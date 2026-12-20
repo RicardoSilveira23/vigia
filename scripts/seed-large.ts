@@ -4,8 +4,8 @@
 // `bun run perf`.
 
 import { Database } from "bun:sqlite";
-import { openStore } from "../store";
-import { dayNumber } from "../store/days";
+import { openStore } from "../src/store";
+import { dayNumber } from "../src/store/days";
 
 const DAY = 86_400_000;
 export const LARGE_SITE = "example.com";
