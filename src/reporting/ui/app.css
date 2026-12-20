@@ -369,14 +369,6 @@ svg.i {
   fill: var(--brass);
 }
 
-.chart.waiting {
-  cursor: default;
-}
-
-.chart.waiting rect {
-  fill: var(--skel);
-}
-
 .chart .b:not(.run) rect {
   fill: var(--bar);
 }
@@ -430,38 +422,6 @@ svg.i {
 .readout b {
   color: var(--ink);
   font-weight: var(--weight-strong);
-}
-
-/* waiting for figures (S2) */
-.sk {
-  display: block;
-  background: var(--skel);
-  border-radius: var(--sk-radius);
-}
-
-.total .lab-sk {
-  width: var(--sk-label-w);
-  height: var(--sk-text);
-  margin: var(--space-1) auto var(--space-2);
-}
-
-.total .big-sk {
-  width: var(--sk-big-w);
-  max-width: 100%;
-  height: var(--sk-big);
-  margin: 0 auto;
-}
-
-.hero .line-sk {
-  width: var(--sk-line-w);
-  height: var(--sk-text);
-  margin: var(--space-1) auto 0;
-}
-
-.readout .read-sk {
-  width: var(--sk-read-w);
-  height: var(--sk-small);
-  margin-top: var(--space-1);
 }
 
 /* ---------- phone tab bar: card colour, a hairline on top ---------- */
@@ -873,13 +833,6 @@ svg.i-xs {
     font-size: var(--text-hero-wide);
   }
 
-  .total .lab-sk,
-  .total .big-sk,
-  .hero .line-sk {
-    margin-left: 0;
-    margin-right: 0;
-  }
-
   .hero .lines {
     text-align: left;
   }
@@ -913,34 +866,135 @@ svg.i-xs {
   }
 }
 
-/* Page: one page of a site over time (F3) */
-[data-screen="page"] .chg {
+/* ---------- the change line under a total (R42): Home, a site, a page ---------- */
+.chg {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-1);
   margin-top: var(--space-1);
   font-size: var(--text-sm);
   color: var(--ink-2);
 }
 
-[data-screen="page"] .chg b {
+.chg b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
   font-size: var(--text-body);
   font-weight: var(--weight-strong);
   color: var(--ink);
 }
 
-[data-screen="page"] .chg b.up {
+.chg b.up {
   color: var(--up);
 }
 
-[data-screen="page"] .chg b.down {
+.chg b.down {
   color: var(--down);
 }
 
-[data-screen="page"] .chg svg.i {
-  width: 1em;
-  height: 1em;
-  margin-right: var(--space-0);
-  vertical-align: -0.125em;
+.chg b svg.i {
+  width: var(--space-4);
+  height: var(--space-4);
 }
 
+@media (min-width: 880px) {
+  .chg {
+    justify-content: flex-start;
+  }
+}
+
+/* Home */
+/* ---------- Home: the site cards and first run (S1) ---------- */
+.cards {
+  display: grid;
+  gap: calc(var(--space-1) + var(--space-0));
+  margin-top: var(--space-3);
+}
+
+.row.wait .nm small {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.wait-dot {
+  flex: none;
+  width: var(--space-2);
+  height: var(--space-2);
+  border-radius: 50%;
+  background: var(--ink-2);
+}
+
+.row .mini {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.row .plot svg.mini rect {
+  fill: color-mix(in srgb, var(--ink) 28%, transparent);
+}
+
+.row .plot svg.mini rect.pk {
+  fill: color-mix(in srgb, var(--ink) 50%, transparent);
+}
+
+.row .plot svg.mini rect.run {
+  fill: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+.first {
+  display: grid;
+  gap: var(--space-4);
+  max-width: calc(var(--wrap) / 1.8);
+  padding: calc(var(--space-5) - var(--space-0)) 0 var(--space-5);
+}
+
+.first .lead {
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+.first .lead strong {
+  font-weight: var(--weight-strong);
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  gap: calc(var(--space-1) + var(--space-0));
+  min-height: calc(var(--control) + var(--space-1));
+  padding: 0 calc(var(--space-4) + var(--space-0));
+  border-radius: var(--radius);
+  background: var(--ink);
+  color: var(--card);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+}
+
+a.btn svg.i {
+  width: calc(var(--icon-sm) - var(--space-0));
+  height: calc(var(--icon-sm) - var(--space-0));
+}
+
+@media (min-width: 880px) {
+  .first {
+    padding-top: var(--space-6);
+  }
+}
+
+@media (hover: hover) {
+  .btn:hover {
+    background: color-mix(in srgb, var(--ink) 85%, var(--card));
+  }
+}
+
+/* Page: one page of a site over time (F3) */
 [data-screen="page"] .lines .live {
   margin-top: var(--space-0);
 }

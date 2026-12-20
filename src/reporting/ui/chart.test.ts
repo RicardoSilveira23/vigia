@@ -9,7 +9,6 @@ import {
   defaultReading,
   type HeroOptions,
   hero,
-  heroLoading,
   OVERHANG,
   rangeLabel,
 } from "./chart";
@@ -217,14 +216,6 @@ describe("hero", () => {
   test("I5: the total is in full; a range with no counted day shows no figure", () => {
     expect(heroOf("30d")).toMatch(/<div class="big">\d{2},\d{3}<\/div>/);
     expect(heroOf("30d", 0, null)).toContain('<div class="big" aria-label="Not counted">–</div>');
-  });
-
-  test("the waiting hero keeps the tabs and draws one waiting bar per bar of the range", () => {
-    const markup = heroLoading(rangeAt("30d", TODAY), href).text;
-    expect(markup).toContain('aria-current="true">30 days</a>');
-    expect(markup.match(/<rect /g)).toHaveLength(30);
-    expect(markup).toContain('role="status">Loading visits</span>');
-    expect(markup).not.toContain("style=");
   });
 });
 

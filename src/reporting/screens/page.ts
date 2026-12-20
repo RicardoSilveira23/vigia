@@ -2,29 +2,13 @@
 // hit on the phone and its page views as a quiet second figure. Nothing else. Reads only.
 import type { LastHit } from "../last-hit";
 import type { PageView, RangeChoice } from "../queries";
-import type { Series } from "../queries/series";
 import { pageHref, siteHref } from "../routes";
 import { hero } from "../ui/chart";
-import { formatChange, formatNumber } from "../ui/format";
+import { changeLine } from "../ui/components";
+import { formatNumber } from "../ui/format";
 import { type Html, html } from "../ui/html";
-import { icon } from "../ui/icons";
 
 const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
-
-/** The change line under the total: "+7% · 140 more visits", or why there is none (R42). */
-export function changeLine(series: Series): Html {
-  const { visits, previousVisits, visitsChange } = series;
-  if (visitsChange === null || visits === null || previousVisits === null) {
-    const why = visits ? "No visits in the period before" : "No visits in this period";
-    return html`<p class="chg">${why}</p>`;
-  }
-  const diff = visits - previousVisits;
-  if (diff === 0) {
-    return html`<p class="chg"><b class="flat">${icon("flat")}0%</b> · as many visits as before</p>`;
-  }
-  const up = diff > 0;
-  return html`<p class="chg"><b class="${up ? "up" : "down"}">${icon(up ? "rise" : "fall")}${formatChange(visitsChange)}</b> · ${formatNumber(Math.abs(diff))} ${up ? "more" : "fewer"} visits</p>`;
-}
 
 /** The page's title block: the path, then its title and site under it. */
 export function pageHeading(view: PageView): Html {
@@ -54,6 +38,6 @@ export function pageBody(view: PageView, lastHit: LastHit | null): Html {
     series,
     pageViews: true,
     href: (link) => pageHref(site.host, page, link),
-    lines: html`${changeLine(series)}${last}${views}`,
+    lines: html`${changeLine(series, { why: true })}${last}${views}`,
   });
 }
