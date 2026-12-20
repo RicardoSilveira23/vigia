@@ -1,0 +1,240 @@
+// `bun run snapshot <dir>`: the seeded preview written as static files for the public demo. It
+// crawls every view from Home (each site, every page, Add site and one snippet step) in each range
+// and one step back, and writes each as `index.html` under a folder of its own, with the
+// dashboard's assets beside them. A range lives in the path, not the query: `/7d/sites/<host>/` is
+// the site over 7 days, `/12m/back-1/` Home over the 12 months before. Links to anything not
+// written lose their address, so every link of the demo resolves to a file. The forms post nowhere
+// and their buttons are off: a static demo cannot add or remove a site. Exits 1 when any view
+// fails, 2 without a folder.
+
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { startPreview } from "../src/preview";
+import type { RangeChoice } from "../src/reporting/queries";
+import { DEFAULT_RANGE, rangeOf, route, snippetHref } from "../src/reporting/routes";
+import { SECURITY_HEADERS } from "../src/reporting/server";
+import { loadAssets } from "../src/reporting/ui/assets";
+
+/** How many steps back a range is written; links further back lose their address. */
+export const BACK_STEPS = 1;
+/** A guard against a crawl that never ends: far more than the seeded preview has. */
+const MAX_VIEWS = 2_000;
+
+/** The demo's note on its forms, shown where the form would act. */
+export const DEMO_NOTE = "This is a demo: nothing is added or removed here.";
+
+/** The path prefix of a range; empty for the default. */
+export function rangePrefix(range: Required<RangeChoice>): string {
+  if (range.length === DEFAULT_RANGE.length && range.back === 0) return "";
+  return `/${range.length}${range.back > 0 ? `/back-${range.back}` : ""}`;
+}
+
+/**
+ * The static address of a dashboard address, or null when the snapshot does not write it: an
+ * asset keeps its path, a screen gets its range prefix and a closing slash.
+ */
+export function staticHref(
+  value: string,
+  base: URL,
+  assets: ReadonlySet<string>,
+  written: (key: string) => boolean,
+): string | null {
+  if (value.startsWith("#")) return value;
+  let url: URL;
+  try {
+    url = new URL(value, base);
+  } catch {
+    return null;
+  }
+  if (url.origin !== base.origin) return value;
+  if (assets.has(url.pathname)) return url.pathname;
+  const key = viewKey(url);
+  if (key === null || !written(key)) return null;
+  return staticPath(url);
+}
+
+/** The key of a screen's address: its path and range, the same however the query is spelled. */
+export function viewKey(url: URL): string | null {
+  if (route(url.pathname).screen === "none") return null;
+  const range = rangeOf(url.searchParams);
+  return `${url.pathname}|${range.length}|${range.back}`;
+}
+
+/** A screen's static path: the range prefix, then the path with a closing slash. */
+export function staticPath(url: URL): string {
+  const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
+  return `${rangePrefix(rangeOf(url.searchParams))}${path}`;
+}
+
+/** Where a static path's file goes under the folder: each segment decoded, then `index.html`. */
+export function fileOf(dir: string, path: string): string {
+  const segments = path.split("/").filter((s) => s !== "");
+  for (const s of segments) {
+    const name = decodeURIComponent(s);
+    if (name === "." || name === ".." || /[\\/:*?"<>|]/.test(name)) {
+      throw new Error("a path segment cannot be written as a file name");
+    }
+  }
+  return join(dir, ...segments.map((s) => decodeURIComponent(s)), "index.html");
+}
+
+const LINK = /\b(href|src|action)="([^"]*)"/g;
+const fromAttr = (value: string) => value.replaceAll("&amp;", "&");
+const toAttr = (value: string) => value.replaceAll("&", "&amp;");
+
+/** The addresses a page names, unescaped. */
+export function linksOf(html: string): string[] {
+  return [...html.matchAll(LINK)].map((m) => fromAttr(m[2] ?? ""));
+}
+
+/**
+ * The page as the demo serves it: every address made static, an address not written dropped (the
+ * link stays as text, marked disabled), and each form made inert with the demo's note.
+ */
+export function rewritePage(
+  html: string,
+  base: URL,
+  assets: ReadonlySet<string>,
+  written: (key: string) => boolean,
+): string {
+  const linked = html.replace(LINK, (whole, attr: string, value: string) => {
+    if (attr === "action") return whole;
+    const target = staticHref(fromAttr(value), base, assets, written);
+    if (target !== null) return `${attr}="${toAttr(target)}"`;
+    return attr === "href" ? `aria-disabled="true"` : whole;
+  });
+  return inertForms(linked);
+}
+
+/**
+ * Forms post nowhere and their submit buttons are off. The demo's note goes where the page already
+ * has small print: under the hostname's hint on Add site, after the warning of Remove site.
+ */
+export function inertForms(html: string): string {
+  const forms = html.replace(
+    /<form\b([^>]*)>([\s\S]*?)<\/form>/g,
+    (_whole, attrs: string, body: string) => {
+      const kept = attrs
+        .replace(/\s+method="[^"]*"/, "")
+        .replace(/\s+action="[^"]*"/, ' action="#"');
+      const off = body.replace(/<button\b([^>]*\btype="submit"[^>]*)>/g, "<button$1 disabled>");
+      const noted = off.replace(
+        /(<div class="field">[\s\S]*?)(<\/div>)/,
+        `$1<p class="hint" data-demo>${DEMO_NOTE}</p>$2`,
+      );
+      return `<form${kept} data-demo>${noted}</form>`;
+    },
+  );
+  return forms.replace(
+    /(<span class="sbt t-open">[\s\S]*?<small class="sbt-d">)([^<]*)(<\/small>)/,
+    `$1$2 ${DEMO_NOTE}$3`,
+  );
+}
+
+/** The demo's headers file: the dashboard's security headers on every answer. */
+export function headersFile(): string {
+  const lines = Object.entries(SECURITY_HEADERS).map(([name, value]) => `  ${name}: ${value}`);
+  return `/*\n${lines.join("\n")}\n`;
+}
+
+export interface SnapshotResult {
+  readonly views: number;
+  readonly failures: readonly string[];
+}
+
+/** Crawls the seeded preview and writes the demo into `dir`. */
+export async function snapshot(dir: string): Promise<SnapshotResult> {
+  const preview = await startPreview({ port: 0, quiet: true });
+  const failures: string[] = [];
+  const pages = new Map<string, { url: URL; html: string }>();
+  try {
+    const origin = new URL(preview.url);
+    const assets = loadAssets();
+    const assetPaths = new Set(assets.keys());
+    const queue: URL[] = [new URL("/", origin), new URL("/add", origin)];
+    const seen = new Set<string>();
+    let snippetQueued = false;
+    const enqueue = (url: URL) => {
+      const key = viewKey(url);
+      if (key === null || seen.has(key)) return;
+      if (rangeOf(url.searchParams).back > BACK_STEPS) return;
+      seen.add(key);
+      queue.push(url);
+    };
+    for (const url of queue) seen.add(viewKey(url) ?? url.pathname);
+
+    while (queue.length > 0) {
+      const url = queue.shift() as URL;
+      if (pages.size >= MAX_VIEWS) {
+        failures.push(`more than ${MAX_VIEWS} views`);
+        break;
+      }
+      const response = await fetch(url, { redirect: "manual" });
+      const html = await response.text();
+      if (response.status !== 200) {
+        failures.push(`${url.pathname}${url.search}: ${response.status}`);
+        continue;
+      }
+      pages.set(viewKey(url) as string, { url, html });
+      for (const link of linksOf(html)) {
+        let target: URL;
+        try {
+          target = new URL(link, url);
+        } catch {
+          failures.push(`${url.pathname}: an address that does not parse`);
+          continue;
+        }
+        if (target.origin !== origin.origin || assetPaths.has(target.pathname)) continue;
+        const screen = route(target.pathname);
+        if (screen.screen === "site" && !snippetQueued) {
+          snippetQueued = true;
+          enqueue(new URL(snippetHref(screen.host), origin));
+        }
+        enqueue(target);
+      }
+    }
+
+    const written = (key: string) => pages.has(key);
+    for (const { url, html } of pages.values()) {
+      const file = fileOf(dir, staticPath(url));
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, rewritePage(html, url, assetPaths, written));
+      for (const link of linksOf(html)) {
+        const target = new URL(link, url);
+        if (target.origin === origin.origin && route(target.pathname).screen === "none") {
+          if (!assetPaths.has(target.pathname) && !/\/remove$/.test(target.pathname)) {
+            failures.push(`${url.pathname}: links to ${target.pathname}, which is not written`);
+          }
+        }
+      }
+    }
+    for (const [path, asset] of assets) {
+      const file = join(dir, ...path.split("/").filter((s) => s !== ""));
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, asset.body);
+    }
+    writeFileSync(join(dir, "_headers"), headersFile());
+
+    const kinds = new Set([...pages.values()].map((p) => route(p.url.pathname).screen));
+    for (const kind of ["home", "site", "page", "add", "snippet"] as const) {
+      if (!kinds.has(kind)) failures.push(`no ${kind} view was written`);
+    }
+  } catch (error) {
+    failures.push(error instanceof Error ? error.message : String(error));
+  } finally {
+    await preview.stop();
+  }
+  return { views: pages.size, failures };
+}
+
+if (import.meta.main) {
+  const dir = process.argv[2];
+  if (dir === undefined || dir === "" || process.argv.length > 3) {
+    console.error("usage: bun run snapshot <dir>");
+    process.exit(2);
+  }
+  const result = await snapshot(dir);
+  for (const failure of result.failures) console.error(`FAIL ${failure}`);
+  if (result.failures.length > 0) process.exit(1);
+  console.log(`snapshot: ${result.views} views written`);
+}
