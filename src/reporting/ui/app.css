@@ -142,12 +142,6 @@ svg.i {
   margin-right: calc(var(--space-0) - var(--space-2));
 }
 
-.home-mark:hover,
-.icon-btn:hover,
-.tbtn:hover {
-  background: var(--hover);
-}
-
 .ttl {
   flex: 1;
   min-width: 0;
@@ -298,10 +292,6 @@ svg.i {
   align-items: center;
   min-height: var(--row);
   padding: var(--nudge) var(--space-3);
-}
-
-.row:hover {
-  background: var(--hover);
 }
 
 .row.hot {
@@ -574,11 +564,6 @@ svg.i-xs {
     font-size: var(--text-body);
   }
 
-  .rail nav a:hover,
-  .rail .brand:hover {
-    background: var(--hover);
-  }
-
   .rail .sample {
     margin-top: auto;
     padding: 0 var(--nudge);
@@ -643,5 +628,17 @@ svg.i-xs {
     display: flex;
     align-items: flex-end;
     height: var(--mark);
+  }
+}
+
+/* hover only where a pointer hovers: a tap on a phone leaves no hover background */
+@media (hover: hover) {
+  .home-mark:hover,
+  .icon-btn:hover,
+  .tbtn:hover,
+  .row:hover,
+  .rail nav a:hover,
+  .rail .brand:hover {
+    background: var(--hover);
   }
 }

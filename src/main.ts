@@ -93,10 +93,16 @@ if (import.meta.main) {
     process.exitCode = 1;
   } else {
     const stop = () => {
-      void running.stop().then(() => {
-        log.info("stopped");
-        process.exit(0);
-      });
+      running.stop().then(
+        () => {
+          log.info("stopped");
+          process.exit(0);
+        },
+        () => {
+          log.fail("V100", "the store could not be closed cleanly on stop");
+          process.exit(1);
+        },
+      );
     };
     process.once("SIGINT", stop);
     process.once("SIGTERM", stop);

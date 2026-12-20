@@ -8,7 +8,7 @@ import { createLogger, stderrLogger } from "./errors/logger";
 import { createHealth } from "./health/health";
 import { seedStore } from "./reporting/seed";
 import { startDashboard } from "./reporting/server";
-import { openStore } from "./store";
+import { openStore, type Store } from "./store";
 
 const ADDRESS = "127.0.0.1";
 export const DEFAULT_PREVIEW_PORT = 4173;
@@ -40,27 +40,31 @@ export interface PreviewOptions {
   /** Where the temporary store goes; the system's temporary folder by default. */
   readonly root?: string;
   readonly quiet?: boolean;
+  /** Years of seeded traffic; the default suits the screens. */
+  readonly years?: number;
 }
 
 export async function startPreview(options: PreviewOptions): Promise<Preview> {
   const now = options.now ?? PREVIEW_NOW;
   const dir = mkdtempSync(join(options.root ?? tmpdir(), "vigia-preview-"));
   const remove = () => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+  let store: Store | undefined;
   try {
-    const store = openStore(join(dir, "preview.db"));
-    seedStore(store, { years: PREVIEW_YEARS, sites: PREVIEW_SITES, seed: SEED, now });
+    const db = openStore(join(dir, "preview.db"));
+    store = db;
+    seedStore(db, { years: options.years ?? PREVIEW_YEARS, sites: PREVIEW_SITES, seed: SEED, now });
     const log =
       options.quiet === true
         ? createLogger({ write: () => {}, now: () => new Date(now) })
         : stderrLogger();
-    const lastHit = () => Math.max(0, ...store.sites().map((s) => s.lastHitAt ?? 0)) || null;
+    const lastHit = () => Math.max(0, ...db.sites().map((s) => s.lastHitAt ?? 0)) || null;
     const health = createHealth(
       { storeReachable: () => true, lastHitAt: lastHit, dropsToday: () => ({}) },
       log,
     );
     const server = startDashboard(
       {
-        store,
+        store: db,
         timeZone: "UTC",
         now: () => now,
         health,
@@ -74,12 +78,22 @@ export async function startPreview(options: PreviewOptions): Promise<Preview> {
       url: `http://${ADDRESS}:${server.port}`,
       async stop() {
         await server.stop(true);
-        store.close();
+        db.close();
         remove();
       },
     };
   } catch (error) {
-    remove();
+    // The store holds the file open (Windows refuses to remove an open file): close it first.
+    try {
+      store?.close();
+    } catch {
+      // The original error is the one that matters.
+    }
+    try {
+      remove();
+    } catch {
+      // Left for the system to clear; the original error is rethrown.
+    }
     throw error;
   }
 }
