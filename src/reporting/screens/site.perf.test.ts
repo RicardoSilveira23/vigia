@@ -1,6 +1,7 @@
 // R47 for the site screen at its heaviest: 2,000 pages a day for two years (this range and the
-// one before), read on 12 months. The time is reported only: `bun run perf --gate` (the CI perf
-// job) is the gate, since a busy machine is no measure.
+// one before), read on 12 months. The first read sums every past month (cold); the rest find them
+// in the month cache (warm). Both times are reported only: `bun run perf --gate` (the CI perf job)
+// is the gate, since a busy machine is no measure.
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -49,20 +50,22 @@ describe("site screen timing", () => {
       log,
       ingestOrigin: "https://count.example.com",
     });
-    const times: number[] = [];
     let body = "";
-    for (let i = 0; i < RUNS; i++) {
+    const read = async () => {
       const start = performance.now();
       const answer = await handle(
         new Request("http://127.0.0.1/sites/example.com?r=12m", { headers: { host: "127.0.0.1" } }),
       );
       body = await answer.text();
-      times.push(performance.now() - start);
-    }
+      return performance.now() - start;
+    };
+    const cold = await read();
+    const times: number[] = [];
+    for (let i = 0; i < RUNS; i++) times.push(await read());
     times.sort((a, b) => a - b);
     const p95 = times[Math.ceil(RUNS * 0.95) - 1] ?? Number.POSITIVE_INFINITY;
     console.log(
-      `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
+      `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: cold ${cold.toFixed(0)} ms, warm p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
     );
     expect(body).toContain("Show more (94)");
   }, 120_000);
