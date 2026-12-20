@@ -1,20 +1,29 @@
 // Settings of the dashboard listener (R48), from environment variables. Pure: takes the
 // variables, returns the settings or throws an error whose message names the variable, never
 // its value.
-import { type ErrorCode, errorLine } from "../errors/catalogue";
-import { isTimeZone } from "../store/days";
+import {
+  type Env,
+  optional,
+  portOf,
+  SettingError,
+  SHARED_SETTINGS,
+  storePathOf,
+  timeZoneOf,
+} from "./common";
+
+export type { Env };
+/** The settings error, under the name the dashboard first gave it. */
+export { portOf, SettingError as DashboardSettingError };
 
 export const DASHBOARD_SETTINGS = {
-  /** Path of the SQLite store file. Required. */
-  store: "VIGIA_STORE",
+  store: SHARED_SETTINGS.store,
   /** Address the dashboard binds to; default loopback. */
   address: "VIGIA_DASHBOARD_ADDRESS",
   /** Port of the dashboard listener; default 8081. */
   port: "VIGIA_DASHBOARD_PORT",
   /** Names a reverse proxy reaches the dashboard under, comma-separated; optional. */
   hosts: "VIGIA_DASHBOARD_HOSTS",
-  /** IANA time zone the day is cut in (R24); default UTC. */
-  timeZone: "VIGIA_TIME_ZONE",
+  timeZone: SHARED_SETTINGS.timeZone,
   /** Public origin of the ingest listener, put in the snippet (R49). Required. */
   ingestOrigin: "VIGIA_INGEST_ORIGIN",
 } as const;
@@ -33,90 +42,57 @@ export interface DashboardSettings {
   readonly ingestOrigin: string;
 }
 
-export type Env = Readonly<Record<string, string | undefined>>;
-
-export class DashboardSettingError extends Error {
-  override readonly name = "DashboardSettingError";
-  constructor(
-    readonly code: ErrorCode,
-    readonly setting: string,
-    what: string,
-  ) {
-    super(errorLine(code, what));
-  }
-}
-
 const HOST_NAME =
   /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 /** An IPv4 or IPv6 address written out, or localhost. */
 const ADDRESS = /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)$/;
 
-/** An http or https origin with nothing after it but an optional "/"; null otherwise. */
+const IPV4 = /^(?:\d{1,3}\.){3}\d{1,3}$/;
+/** scheme://host[:port][/]: the host a DNS name, an IPv4 address or a bracketed IPv6 address. */
+const ORIGIN = /^(https?):\/\/([a-z0-9.-]+|\[[0-9a-f:.]+\])(?::(\d{1,5}))?\/?$/;
+
+/** Loopback names, where plain http is allowed for trying Vigia locally. */
+function isLoopback(host: string): boolean {
+  return host === "localhost" || host === "[::1]" || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(host);
+}
+
+/**
+ * An https origin (http only on loopback) whose host is a DNS name or an IP literal, with an
+ * optional port and nothing after it but an optional "/"; null otherwise. Nothing else gets in,
+ * so the origin is safe to put into the snippet.
+ */
 export function originOf(text: string): string | null {
-  let url: URL;
+  const lower = text.toLowerCase();
+  const match = ORIGIN.exec(lower);
+  if (match === null) return null;
+  const [, scheme, host = "", port] = match;
+  if (!(HOST_NAME.test(host) || IPV4.test(host) || host.startsWith("["))) return null;
+  if (port !== undefined && !(Number(port) >= 1 && Number(port) <= 65535)) return null;
+  if (scheme === "http" && !isLoopback(host)) return null;
   try {
-    url = new URL(text);
+    return new URL(lower).origin;
   } catch {
     return null;
   }
-  const plain =
-    (url.protocol === "https:" || url.protocol === "http:") &&
-    url.username === "" &&
-    url.password === "" &&
-    url.pathname === "/" &&
-    url.search === "" &&
-    url.hash === "" &&
-    !text.endsWith("?") &&
-    !text.endsWith("#");
-  return plain ? url.origin : null;
-}
-
-function optional(env: Env, name: string): string | null {
-  const value = env[name];
-  if (value === undefined) return null;
-  const trimmed = value.trim();
-  if (trimmed === "") throw new DashboardSettingError("V002", name, `${name} is set but empty`);
-  return trimmed;
-}
-
-/** A port from 1 to 65535; `null` when unset. */
-export function portOf(env: Env, name: string): number | null {
-  const text = optional(env, name);
-  if (text === null) return null;
-  const port = /^\d{1,5}$/.test(text) ? Number(text) : Number.NaN;
-  if (!(port >= 1 && port <= 65535)) {
-    throw new DashboardSettingError("V002", name, `${name} is not a port number from 1 to 65535`);
-  }
-  return port;
 }
 
 export function readDashboardSettings(env: Env): DashboardSettings {
   const names = DASHBOARD_SETTINGS;
-  const storePath = optional(env, names.store);
-  if (storePath === null) {
-    throw new DashboardSettingError("V001", names.store, `${names.store} is not set`);
-  }
+  const storePath = storePathOf(env);
   const address = optional(env, names.address) ?? DEFAULT_DASHBOARD_ADDRESS;
   if (!ADDRESS.test(address)) {
-    throw new DashboardSettingError(
+    throw new SettingError(
       "V002",
       names.address,
       `${names.address} is not an IP address or localhost`,
     );
   }
-  const timeZone = optional(env, names.timeZone) ?? "UTC";
-  if (!isTimeZone(timeZone)) {
-    throw new DashboardSettingError(
-      "V004",
-      names.timeZone,
-      `${names.timeZone} names no known time zone`,
-    );
-  }
+  const timeZone = timeZoneOf(env);
   const hostsText = optional(env, names.hosts);
   const hosts = hostsText === null ? [] : hostsText.split(",").map((h) => h.trim().toLowerCase());
   if (hosts.some((h) => !HOST_NAME.test(h))) {
-    throw new DashboardSettingError(
+    throw new SettingError(
       "V002",
       names.hosts,
       `${names.hosts} must be host names separated by commas`,
@@ -124,14 +100,14 @@ export function readDashboardSettings(env: Env): DashboardSettings {
   }
   const originText = optional(env, names.ingestOrigin);
   if (originText === null) {
-    throw new DashboardSettingError("V001", names.ingestOrigin, `${names.ingestOrigin} is not set`);
+    throw new SettingError("V001", names.ingestOrigin, `${names.ingestOrigin} is not set`);
   }
   const ingestOrigin = originOf(originText);
   if (ingestOrigin === null) {
-    throw new DashboardSettingError(
+    throw new SettingError(
       "V002",
       names.ingestOrigin,
-      `${names.ingestOrigin} must be an http or https origin without a path`,
+      `${names.ingestOrigin} must be an https origin (http on loopback) without a path`,
     );
   }
   return {

@@ -120,6 +120,27 @@
   --form: 620px;
   --plain-top: 34px;
   --plain-top-wide: 44px;
+
+  /* the hero: length tabs, total, steps, chart */
+  --tab-gap: 18px;
+  --tab-line: 3px;
+  --pill: 32px;
+  --pill-pad: 11px;
+  --text-period: 13px;
+  --chart: 120px;
+  --chart-wide: 150px;
+  --chart-gap: 14px;
+  --chart-gap-wide: 22px;
+  --readout: 18px;
+  --dim: 0.55;
+  --sk-radius: 6px;
+  --sk-text: 14px;
+  --sk-small: 12px;
+  --sk-big: 46px;
+  --sk-label-w: 150px;
+  --sk-big-w: 190px;
+  --sk-line-w: 170px;
+  --sk-read-w: 220px;
 }
 
 [data-theme="light"] {

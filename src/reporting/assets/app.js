@@ -1,7 +1,7 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
-// It only adds the theme switch (R54), the snippet's Copy button (R49) and, later, the chart
-// reading (R58); every page is complete without it (R46). The theme follows the device; the button switches to the other
-// theme until the device's own scheme changes.
+// It only adds the theme switch (R54), the snippet's Copy button (R49) and the chart reading
+// (R58); every page is complete without it (R46). The theme follows the device; the button
+// switches to the other theme until the device's own scheme changes.
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -102,5 +102,75 @@
     const text = code.textContent || "";
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(copied, refused);
     else refused();
+  });
+
+  // The chart reading (R58): touching, hovering or arrow-keying a bar names it under the chart;
+  // leaving the chart puts the busiest day back. Text only, never markup.
+  const defaults = new WeakMap();
+  const readoutOf = (chart) => document.getElementById(chart.getAttribute("aria-describedby"));
+  const barsOf = (chart) => [...chart.querySelectorAll("g.b")];
+  const show = (chart, index) => {
+    const out = readoutOf(chart);
+    if (!out) return;
+    if (!defaults.has(chart))
+      defaults.set(
+        chart,
+        [...out.childNodes].map((n) => n.cloneNode(true)),
+      );
+    const bars = barsOf(chart);
+    for (const bar of bars) bar.classList.remove("sel");
+    if (index === null) {
+      delete chart.dataset.at;
+      out.replaceChildren(...defaults.get(chart).map((n) => n.cloneNode(true)));
+      return;
+    }
+    const at = Math.max(0, Math.min(bars.length - 1, index));
+    const bar = bars[at];
+    if (!bar) return;
+    chart.dataset.at = String(at);
+    bar.classList.add("sel");
+    const bold = document.createElement("b");
+    bold.textContent = bar.dataset.b || "";
+    out.replaceChildren(bold, document.createTextNode(bar.dataset.t || ""));
+  };
+  const indexAt = (chart, x) => {
+    const box = chart.getBoundingClientRect();
+    return Math.floor(((x - box.left) / box.width) * barsOf(chart).length);
+  };
+  const chartFrom = (event) =>
+    event.target instanceof Element ? event.target.closest("[data-chart]") : null;
+  document.addEventListener("pointermove", (event) => {
+    const chart = chartFrom(event);
+    if (chart && event.pointerType === "mouse") show(chart, indexAt(chart, event.clientX));
+  });
+  document.addEventListener("pointerdown", (event) => {
+    const chart = chartFrom(event);
+    if (chart) show(chart, indexAt(chart, event.clientX));
+  });
+  document.addEventListener("pointerout", (event) => {
+    const chart = chartFrom(event);
+    if (!chart || event.pointerType !== "mouse") return;
+    if (chart.contains(event.relatedTarget) || document.activeElement === chart) return;
+    show(chart, null);
+  });
+  document.addEventListener("focusout", (event) => {
+    const chart = chartFrom(event);
+    if (chart) show(chart, null);
+  });
+  document.addEventListener("keydown", (event) => {
+    const chart = chartFrom(event);
+    if (!chart) return;
+    const count = barsOf(chart).length;
+    const at = chart.dataset.at === undefined ? null : Number(chart.dataset.at);
+    const next = {
+      ArrowLeft: at === null ? count - 1 : at - 1,
+      ArrowRight: at === null ? 0 : at + 1,
+      Home: 0,
+      End: count - 1,
+    }[event.key];
+    if (next !== undefined) {
+      event.preventDefault();
+      show(chart, next);
+    } else if (event.key === "Escape") show(chart, null);
   });
 })();
