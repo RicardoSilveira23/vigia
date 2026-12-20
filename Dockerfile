@@ -3,6 +3,10 @@ FROM oven/bun:1.5.0@sha256:01967713f1169462f5d7a800801b3371a1061262bb44b9425a904
 
 WORKDIR /app
 
+# The favicon as an icon label, for container dashboards that read one. A test keeps it equal to
+# src/reporting/assets/icons/favicon.svg.
+LABEL dev.dozzle.icon="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHRpdGxlPlZpZ2lhPC90aXRsZT48c3R5bGU+Lmx7c3Ryb2tlOiMxNzE3MUF9QG1lZGlhIChwcmVmZXJzLWNvbG9yLXNjaGVtZTpkYXJrKXsubHtzdHJva2U6I0VDRUNFRX19PC9zdHlsZT48Y2lyY2xlIGN4PSIxMiIgY3k9IjEyIiByPSI5LjIiIGZpbGw9Im5vbmUiIHN0cm9rZT0iI0Q0OUE0QSIgc3Ryb2tlLXdpZHRoPSIzLjIiLz48cGF0aCBjbGFzcz0ibCIgZD0iTTYuNiAxNS42bDMtMi45IDIuNSAxLjUgNS01LjQiIGZpbGw9Im5vbmUiIHN0cm9rZS13aWR0aD0iMi44IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4K"
+
 # No runtime dependencies: this is a no-op that fails if the lockfile is out of date.
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile --production

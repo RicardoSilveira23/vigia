@@ -50,6 +50,16 @@ describe("toolchain", () => {
       new RegExp(`^FROM oven/bun:${version.replaceAll(".", "\\.")}@sha256:[0-9a-f]{64}$`, "m"),
     );
   });
+
+  test("#369: the image's icon label is the favicon, as a data URI under 16 KB", async () => {
+    const dockerfile = await readText("Dockerfile");
+    const labels = [...dockerfile.matchAll(/^LABEL dev\.dozzle\.icon="([^"]*)"$/gm)];
+    expect(labels.length).toBe(1);
+    const favicon = await readFile(join(ROOT, "src/reporting/assets/icons/favicon.svg"));
+    const uri = `data:image/svg+xml;base64,${favicon.toString("base64")}`;
+    expect(labels[0]?.[1]).toBe(uri);
+    expect(uri.length).toBeLessThan(16 * 1024);
+  });
 });
 
 describe("slow test layers", () => {
