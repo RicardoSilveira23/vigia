@@ -143,6 +143,18 @@
   --form: 620px;
   --plain-top: 34px;
   --plain-top-wide: 44px;
+
+  /* Site */
+  --text-row: 14.5px;
+  --brow: 48px;
+  --share: 3px;
+  --tool-row: 60px;
+  --pick-w: 280px;
+  --pick-h: 60vh;
+  --underline-gap: 3px;
+  --plot-bar: 28%;
+  --plot-peak: 50%;
+  --plot-run: 12%;
 }
 
 [data-theme="light"] {

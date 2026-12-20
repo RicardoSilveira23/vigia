@@ -918,3 +918,384 @@ svg.i-xs {
     background: var(--hover);
   }
 }
+
+/* Site */
+/* ---------- a site's screen (F2, S3, S5): pages, breakdowns, snippet and Remove ---------- */
+
+/* the site picker in the header: the name opens the list of every site (R65) */
+.pick {
+  position: relative;
+  min-width: 0;
+}
+
+.pick > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--control);
+  max-width: 100%;
+  padding: 0 var(--space-1) 0 var(--space-0);
+  margin-left: calc(-1 * var(--space-0));
+  border-radius: var(--radius);
+  list-style: none;
+  cursor: pointer;
+}
+
+.pick > summary::-webkit-details-marker {
+  display: none;
+}
+
+.ttl .pick h1 {
+  flex: 0 1 auto;
+}
+
+.pick > summary svg.i {
+  flex: none;
+  color: var(--ink);
+}
+
+.pick[open] > summary svg.i {
+  transform: rotate(180deg);
+}
+
+.pick-list {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 4;
+  display: grid;
+  width: max-content;
+  min-width: var(--pick-w);
+  max-width: calc(100vw - 2 * var(--space-4));
+  max-height: var(--pick-h);
+  overflow-y: auto;
+  margin-top: var(--space-1);
+  padding: var(--space-1);
+}
+
+.pick-list a {
+  display: flex;
+  align-items: center;
+  min-height: var(--control);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pick-list a[aria-current="page"] {
+  font-weight: var(--weight-strong);
+}
+
+/* the change under the total, and on the phone the last hit */
+.chg {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.chg b {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-0);
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  vertical-align: bottom;
+}
+
+.chg b.up {
+  color: var(--up);
+}
+
+.chg b.down {
+  color: var(--down);
+}
+
+.chg b.flat {
+  color: var(--ink);
+}
+
+.chg.warn {
+  color: var(--warn);
+}
+
+.hero .lines .live {
+  margin-top: var(--space-0);
+}
+
+/* the body under the chart */
+.site-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: calc(var(--space-3) + var(--space-0));
+  margin-top: var(--space-4);
+  padding-bottom: var(--space-5);
+}
+
+.site-pages .cards {
+  display: grid;
+  gap: calc(var(--space-1) + var(--space-0));
+}
+
+.site-pages .more-card {
+  margin-top: calc(var(--space-1) + var(--space-0));
+}
+
+.row .plot .rplot {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.rplot .pb {
+  fill: color-mix(in srgb, var(--ink) var(--plot-bar), transparent);
+}
+
+.rplot .pk {
+  fill: color-mix(in srgb, var(--ink) var(--plot-peak), transparent);
+}
+
+.rplot .run {
+  fill: color-mix(in srgb, var(--ink) var(--plot-run), transparent);
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+.panel {
+  --pad: calc(var(--space-3) + var(--space-0));
+  display: flex;
+  flex-direction: column;
+  padding: var(--pad) var(--pad) var(--space-1);
+}
+
+.rows {
+  list-style: none;
+  margin-bottom: var(--space-1);
+}
+
+.brow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1) var(--space-3);
+  align-items: center;
+  min-height: var(--brow);
+  padding: var(--space-2) var(--space-0);
+  border-bottom: var(--border) solid var(--line);
+  font-size: var(--text-row);
+}
+
+.rows > li:last-child {
+  border-bottom: 0;
+}
+
+.brow .nm {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.brow .v {
+  text-align: right;
+  font-weight: var(--weight-strong);
+}
+
+/* the neutral share bar under a row: its width against the largest row that is not Other */
+.brow .sh {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: var(--share);
+  border-radius: var(--share);
+  background: var(--share-track);
+}
+
+.brow .sh-fill {
+  fill: var(--share-fill);
+  rx: calc(var(--share) / 2);
+}
+
+.empty-list {
+  padding: var(--space-3) var(--space-0) var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.empty-list.solo {
+  padding: var(--space-4);
+}
+
+/* "Show more" opens a list in place without script: a checkbox before it, its label after it.
+   A list shows 6 rows (SHOWN_ROWS in screens/site.ts) until it is opened. */
+.more-t:not(:checked) ~ .rows > :nth-child(n + 7),
+.more-t:not(:checked) ~ .cards > :nth-child(n + 7) {
+  display: none;
+}
+
+.more-t:not(:checked) ~ .rows > :nth-child(6) {
+  border-bottom: 0;
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--control);
+  margin: auto calc(-1 * var(--pad)) 0;
+  border-top: var(--border) solid var(--line);
+  border-radius: 0 0 var(--radius) var(--radius);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+
+.more-card .more {
+  margin: 0;
+  border-top: 0;
+  border-radius: var(--radius);
+}
+
+.m-shut,
+.m-open {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.m-open,
+.more-t:checked ~ .more .m-shut,
+.more-t:checked ~ .more-card .m-shut {
+  display: none;
+}
+
+.more-t:checked ~ .more .m-open,
+.more-t:checked ~ .more-card .m-open {
+  display: inline-flex;
+}
+
+.more-t:focus-visible ~ .more,
+.more-t:focus-visible ~ .more-card .more {
+  outline: var(--outline) solid var(--ink);
+  outline-offset: calc(-1 * var(--outline));
+}
+
+/* Snippet and Remove at the end (R66): each row opens in place, one at a time */
+.tools {
+  padding: 0 var(--space-4);
+}
+
+.tool + .tool {
+  border-top: var(--border) solid var(--line);
+}
+
+.sbrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: var(--tool-row);
+  padding: var(--space-2) 0;
+  list-style: none;
+  cursor: pointer;
+}
+
+.sbrow::-webkit-details-marker {
+  display: none;
+}
+
+.sbt {
+  min-width: 0;
+}
+
+.sbt-n {
+  display: block;
+  font-size: var(--text-body);
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+
+.sbt-d {
+  display: block;
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+}
+
+.lnk {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-height: var(--control);
+  padding: 0 var(--nudge);
+  margin-right: calc(-1 * var(--nudge));
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-strong);
+  text-decoration: underline;
+  text-underline-offset: var(--underline-gap);
+  text-decoration-color: var(--line);
+}
+
+.lnk.warn {
+  color: var(--down);
+}
+
+.t-open,
+.tool[open] .t-shut {
+  display: none;
+}
+
+.tool[open] .t-open {
+  display: inline;
+}
+
+.sbbody {
+  padding: 0 0 calc(var(--space-3) + var(--space-0));
+}
+
+.btn.danger {
+  color: var(--card);
+  background: var(--down);
+}
+
+.btn.danger:hover {
+  background: color-mix(in srgb, var(--down) 86%, var(--ink));
+}
+
+@media (min-width: 880px) {
+  .chg {
+    font-size: var(--text-sm);
+  }
+
+  .site-body {
+    gap: var(--space-4);
+    margin-top: calc(var(--space-4) + var(--space-0));
+  }
+
+  .panels {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+
+  .panel {
+    --pad: calc(var(--space-4) + var(--space-0));
+    padding: var(--space-4) var(--pad) var(--space-1);
+  }
+}
+
+@media (hover: hover) {
+  .pick > summary:hover,
+  .pick-list a:hover,
+  .more:hover,
+  .sbrow:hover .lnk {
+    background: var(--hover);
+  }
+
+  .sbrow:hover .lnk {
+    text-decoration-color: currentColor;
+  }
+}

@@ -5,11 +5,12 @@
 import type { Server } from "bun";
 import type { Logger } from "../errors/logger";
 import type { Health } from "../health/health";
-import { addSite } from "../ingest/sites";
+import { addSite, removeSite } from "../ingest/sites";
 import type { Store } from "../store";
 import type { AddForm } from "./add";
-import { ADD_HREF, rangeOf, route, snippetHref } from "./routes";
+import { ADD_HREF, homeHref, rangeOf, route, snippetHref } from "./routes";
 import { renderScreen } from "./screens";
+import { removePath } from "./screens/site";
 import { type Asset, loadAssets } from "./ui/assets";
 
 export const CONTENT_SECURITY_POLICY = [
@@ -175,6 +176,13 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     return answer(page, 422, HTML_HEADERS);
   };
 
+  /** POST /sites/<host>/remove: the site goes with its counts (R50) and Home follows (303). */
+  const remove = (host: string, url: URL): Response => {
+    if (!removeSite(deps.store, host)) return notFound();
+    deps.log.info("site removed");
+    return answer(null, 303, { location: homeHref(rangeOf(url.searchParams)) });
+  };
+
   return async (req) => {
     const host = hostCheck(req, allowed);
     if (host === "bad") return answer(null, 400);
@@ -191,6 +199,8 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
         return answer("Forbidden", 403, { "content-type": "text/plain; charset=utf-8" });
       }
       if (url.pathname === ADD_HREF) return add(req, url);
+      const removing = removePath(url.pathname);
+      if (removing !== null) return remove(removing, url);
       return notFound();
     }
     if (url.pathname === "/health") {
