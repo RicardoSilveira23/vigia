@@ -14,10 +14,11 @@ function failure(env: Record<string, string>): SettingError {
 }
 
 describe("ingest settings", () => {
-  test("R20, R24: defaults are port 8080, socket address, Unknown country and UTC", () => {
+  test("R20, R24: defaults are port 8080 on all interfaces, socket address, Unknown country and UTC", () => {
     expect(readIngestSettings(BASE)).toEqual({
       storePath: "/data/vigia.db",
       ingestPort: DEFAULT_INGEST_PORT,
+      ingestHost: null,
       addressHeader: null,
       countryHeader: null,
       timeZone: "UTC",
@@ -28,11 +29,13 @@ describe("ingest settings", () => {
     const settings = readIngestSettings({
       ...BASE,
       VIGIA_INGEST_PORT: "9000",
+      VIGIA_INGEST_HOST: "127.0.0.1",
       VIGIA_ADDRESS_HEADER: "CF-Connecting-IP",
       VIGIA_COUNTRY_HEADER: "CF-IPCountry",
       VIGIA_TIME_ZONE: "Europe/Lisbon",
     });
     expect(settings.ingestPort).toBe(9000);
+    expect(settings.ingestHost).toBe("127.0.0.1");
     expect(settings.addressHeader).toBe("cf-connecting-ip");
     expect(settings.countryHeader).toBe("cf-ipcountry");
     expect(settings.timeZone).toBe("Europe/Lisbon");
@@ -49,6 +52,7 @@ describe("ingest settings", () => {
       [{ VIGIA_INGEST_PORT: "70000" }, "V002", SETTINGS.ingestPort],
       [{ VIGIA_INGEST_PORT: "8o80" }, "V002", SETTINGS.ingestPort],
       [{ VIGIA_INGEST_PORT: "00000" }, "V002", SETTINGS.ingestPort],
+      [{ VIGIA_INGEST_HOST: "my-hidden-host" }, "V002", SETTINGS.ingestHost],
       [{ VIGIA_ADDRESS_HEADER: "x secret header" }, "V002", SETTINGS.addressHeader],
       [{ VIGIA_COUNTRY_HEADER: "  " }, "V002", SETTINGS.countryHeader],
       [{ VIGIA_TIME_ZONE: "Mars/secret_zone" }, "V004", SETTINGS.timeZone],

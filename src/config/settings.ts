@@ -1,5 +1,6 @@
 // Settings come from environment variables. Pure: takes the variables, returns the settings or
 // throws a SettingError whose message names the variable, never its value.
+import { isIP } from "node:net";
 import type { ErrorCode } from "../errors/catalogue";
 import { isTimeZone } from "../store/days";
 
@@ -8,6 +9,8 @@ export const SETTINGS = {
   store: "VIGIA_STORE",
   /** Port of the ingest listener (R10); default 8080. */
   ingestPort: "VIGIA_INGEST_PORT",
+  /** Address the ingest listener binds to, an IP literal; default all interfaces. */
+  ingestHost: "VIGIA_INGEST_HOST",
   /** Request header holding the client address, set by the proxy in front (R20). */
   addressHeader: "VIGIA_ADDRESS_HEADER",
   /** Request header holding the two-letter country code, set by the proxy in front (R20). */
@@ -21,6 +24,8 @@ export const DEFAULT_INGEST_PORT = 8080;
 export interface IngestSettings {
   readonly storePath: string;
   readonly ingestPort: number;
+  /** IP address to bind, or null for all interfaces. */
+  readonly ingestHost: string | null;
   /** Lower-case header name, or null to use the socket address. */
   readonly addressHeader: string | null;
   /** Lower-case header name, or null to count every country as Unknown. */
@@ -81,6 +86,15 @@ export function readIngestSettings(env: Env): IngestSettings {
     }
   }
 
+  const ingestHost = optional(env, SETTINGS.ingestHost);
+  if (ingestHost !== null && isIP(ingestHost) === 0) {
+    throw new SettingError(
+      "V002",
+      SETTINGS.ingestHost,
+      `${SETTINGS.ingestHost} is not an IP address`,
+    );
+  }
+
   const timeZone = optional(env, SETTINGS.timeZone) ?? "UTC";
   if (!isTimeZone(timeZone)) {
     throw new SettingError(
@@ -93,6 +107,7 @@ export function readIngestSettings(env: Env): IngestSettings {
   return {
     storePath,
     ingestPort,
+    ingestHost,
     addressHeader: headerName(env, SETTINGS.addressHeader),
     countryHeader: headerName(env, SETTINGS.countryHeader),
     timeZone,
