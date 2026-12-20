@@ -58,6 +58,12 @@ export const CATALOGUE = {
     cause: "A site with this hostname was added before",
     fix: "Use the listed site, or remove it first",
   },
+  V105: {
+    title: "The backup cannot be written",
+    cause:
+      "The backup file already exists, its folder is missing or not writable, the disk is full, or the file system has no hard links",
+    fix: "Name a new file in a writable folder with free space on a file system with hard links, then run the backup again",
+  },
   V200: {
     title: "A listener cannot be bound",
     cause: "The port is in use or Vigia may not listen on that address",

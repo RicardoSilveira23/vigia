@@ -15,6 +15,7 @@
     "home": "bun scripts/home.ts",
     "page": "bun scripts/page.ts",
     "explain": "bun src/errors/explain-command.ts",
+    "backup": "bun src/backup.ts",
     "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts"
   },
   "devDependencies": {
