@@ -42,17 +42,62 @@ export interface DashboardDeps {
   readonly log: Logger;
   /** The seeded preview: "Sample data" shows in the rail. */
   readonly preview?: boolean;
+  /** The bound address, answered as a Host besides the loopback names. */
+  readonly address?: string;
+  /** Names a reverse proxy sends the dashboard under (VIGIA_DASHBOARD_HOSTS). */
+  readonly proxyHosts?: readonly string[];
+}
+
+/** Names the dashboard answers to whatever the settings say. */
+export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
+
+/** A Host header or URL host without its port, lower-cased: "[::1]:8081" is "[::1]". */
+export function hostName(host: string): string {
+  const h = host.trim().toLowerCase();
+  if (h.startsWith("[")) {
+    const end = h.indexOf("]");
+    return end < 0 ? h : h.slice(0, end + 1);
+  }
+  const colon = h.indexOf(":");
+  return colon < 0 || colon !== h.lastIndexOf(":") ? h : h.slice(0, colon);
+}
+
+/** The names a request's Host may carry: loopback, the bound address and the proxy names. */
+export function allowedHosts(extra: readonly string[] = []): ReadonlySet<string> {
+  const names = extra.map((h) => (h.includes(":") && !h.startsWith("[") ? `[${h}]` : h));
+  return new Set([...LOOPBACK_HOSTS, ...names.map(hostName)]);
 }
 
 /**
- * A request that may change state comes from the dashboard's own page: its Origin names this
- * origin, or, without an Origin, the browser marks it same-origin. Anything else is refused (R51).
+ * Against DNS rebinding: a page whose own name was pointed at this address sends that name as
+ * its Host, so only the dashboard's own names are answered.
  */
-export function sameOrigin(req: Request): boolean {
+export function knownHost(req: Request, allowed: ReadonlySet<string>): boolean {
+  const host = req.headers.get("host") ?? new URL(req.url).host;
+  return allowed.has(hostName(host));
+}
+
+/**
+ * A request that may change state comes from the dashboard's own page (R51): its Origin is this
+ * origin on one of the allowed names, or a proxy name the settings list; without an Origin, the
+ * browser marks it same-origin. Anything else is refused.
+ */
+export function sameOrigin(
+  req: Request,
+  allowed: ReadonlySet<string> = allowedHosts(),
+  proxies: readonly string[] = [],
+): boolean {
   const own = new URL(req.url).origin;
   const origin = req.headers.get("origin");
-  if (origin !== null) return origin === own;
-  return req.headers.get("sec-fetch-site") === "same-origin";
+  if (origin === null) return req.headers.get("sec-fetch-site") === "same-origin";
+  let name: string;
+  try {
+    name = hostName(new URL(origin).host);
+  } catch {
+    return false;
+  }
+  if (!allowed.has(name)) return false;
+  return origin === own || proxies.map(hostName).includes(name);
 }
 
 type Body = ConstructorParameters<typeof Response>[0];
@@ -72,11 +117,14 @@ const notFound = () => answer("Not found", 404, { "content-type": "text/plain; c
 /** The listener's request handler, without the socket: tests call it directly. */
 export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<Response> {
   const assets = loadAssets();
+  const proxies = deps.proxyHosts ?? [];
+  const allowed = allowedHosts([...(deps.address === undefined ? [] : [deps.address]), ...proxies]);
   return async (req) => {
+    if (!knownHost(req, allowed)) return answer(null, 421);
     const url = new URL(req.url);
     if (req.method !== "GET" && req.method !== "HEAD") {
       if (req.method !== "POST") return answer(null, 405, { allow: "GET, HEAD, POST" });
-      if (!sameOrigin(req)) {
+      if (!sameOrigin(req, allowed, proxies)) {
         return answer("Forbidden", 403, { "content-type": "text/plain; charset=utf-8" });
       }
       // No screen takes a POST yet: adding and removing a site arrive with their tickets.

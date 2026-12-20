@@ -19,6 +19,7 @@ describe("dashboard settings", () => {
       storePath: "/data/vigia.db",
       address: "127.0.0.1",
       port: 8081,
+      hosts: [],
       timeZone: "UTC",
     });
     expect(
@@ -30,6 +31,12 @@ describe("dashboard settings", () => {
       }),
     ).toMatchObject({ address: "0.0.0.0", port: 9000, timeZone: "Europe/Lisbon" });
     expect(readDashboardSettings({ ...BASE, VIGIA_DASHBOARD_ADDRESS: "::1" }).address).toBe("::1");
+    expect(
+      readDashboardSettings({
+        ...BASE,
+        VIGIA_DASHBOARD_HOSTS: "Vigia.Example.com, stats.example.com",
+      }).hosts,
+    ).toEqual(["vigia.example.com", "stats.example.com"]);
   });
 
   test("R60: a wrong setting is named with its code, never its value", () => {
@@ -43,5 +50,11 @@ describe("dashboard settings", () => {
     expect(address.message).not.toContain("secret-host");
     expect(fails({ ...BASE, VIGIA_DASHBOARD_PORT: " " }).code).toBe("V002");
     expect(fails({ ...BASE, VIGIA_TIME_ZONE: "Mars/Base" }).code).toBe("V004");
+    const hosts = fails({
+      ...BASE,
+      VIGIA_DASHBOARD_HOSTS: "ok.example.com,https://bad.example.com",
+    });
+    expect(hosts.code).toBe("V002");
+    expect(hosts.message).not.toContain("bad.example.com");
   });
 });

@@ -8,7 +8,7 @@ import { createHealth } from "../health/health";
 import { start } from "../main";
 import { startPreview } from "../preview";
 import { openStore, type Store } from "../store";
-import { CONTENT_SECURITY_POLICY, startDashboard } from "./server";
+import { CONTENT_SECURITY_POLICY, createDashboard, startDashboard } from "./server";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const lines: string[] = [];
@@ -225,6 +225,57 @@ describe("dashboard listener", () => {
     }
     const favicon = await (await get("/favicon.svg")).text();
     expect(favicon).not.toContain('r=".8"');
+  });
+});
+
+describe("dashboard host check", () => {
+  const PROXY = "vigia.example.com";
+  const handler = () =>
+    createDashboard({
+      store,
+      timeZone: "UTC",
+      now: () => NOW,
+      health: createHealth(
+        { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
+        log,
+      ),
+      log,
+      address: "127.0.0.1",
+      proxyHosts: [PROXY],
+    });
+  const ask = (url: string, init: RequestInit = {}) => handler()(new Request(url, init));
+
+  test("R48: a GET under a name the dashboard does not answer to gets 421, empty, with the headers", async () => {
+    const answer = await ask("http://rebound.example.net:8081/", {
+      headers: { host: "rebound.example.net:8081" },
+    });
+    expect(answer.status).toBe(421);
+    expect(await answer.text()).toBe("");
+    expect(answer.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
+  });
+
+  test("R51: a POST from a rebound name gets 421 before the origin check", async () => {
+    const answer = await ask("http://rebound.example.net:8081/add", {
+      method: "POST",
+      headers: { host: "rebound.example.net:8081", origin: "http://rebound.example.net:8081" },
+      body: "",
+    });
+    expect(answer.status).toBe(421);
+  });
+
+  test("R48: loopback names, the address and a listed proxy name are answered", async () => {
+    for (const host of ["localhost:8081", "127.0.0.1:8081", "[::1]:8081", PROXY]) {
+      const answer = await ask(`http://${host}/`, { headers: { host } });
+      expect(answer.status).toBe(200);
+    }
+  });
+
+  test("R51: a POST from the proxy name passes; another local port or name does not", async () => {
+    const post = (origin: string) =>
+      ask(`https://${PROXY}/add`, { method: "POST", headers: { host: PROXY, origin }, body: "" });
+    expect((await post(`https://${PROXY}`)).status).toBe(404);
+    expect((await post("http://localhost:3000")).status).toBe(403);
+    expect((await post("https://other.example.com")).status).toBe(403);
   });
 });
 

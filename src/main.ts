@@ -55,7 +55,15 @@ export async function start(env: Env, log: Logger = stderrLogger()): Promise<Run
   let dashboard: Server<undefined>;
   try {
     dashboard = startDashboard(
-      { store, timeZone: settings.timeZone, now: () => Date.now(), health, log },
+      {
+        store,
+        timeZone: settings.timeZone,
+        now: () => Date.now(),
+        health,
+        log,
+        address: settings.address,
+        proxyHosts: settings.hosts,
+      },
       { hostname: settings.address, port: settings.port },
     );
   } catch {

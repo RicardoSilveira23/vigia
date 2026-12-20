@@ -11,6 +11,8 @@ export const DASHBOARD_SETTINGS = {
   address: "VIGIA_DASHBOARD_ADDRESS",
   /** Port of the dashboard listener; default 8081. */
   port: "VIGIA_DASHBOARD_PORT",
+  /** Names a reverse proxy reaches the dashboard under, comma-separated; optional. */
+  hosts: "VIGIA_DASHBOARD_HOSTS",
   /** IANA time zone the day is cut in (R24); default UTC. */
   timeZone: "VIGIA_TIME_ZONE",
 } as const;
@@ -22,6 +24,8 @@ export interface DashboardSettings {
   readonly storePath: string;
   readonly address: string;
   readonly port: number;
+  /** Extra names the Host header may carry (lower case); loopback and the address always pass. */
+  readonly hosts: readonly string[];
   readonly timeZone: string;
 }
 
@@ -37,6 +41,9 @@ export class DashboardSettingError extends Error {
     super(errorLine(code, what));
   }
 }
+
+const HOST_NAME =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/;
 
 /** An IPv4 or IPv6 address written out, or localhost. */
 const ADDRESS = /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)$/;
@@ -82,10 +89,20 @@ export function readDashboardSettings(env: Env): DashboardSettings {
       `${names.timeZone} names no known time zone`,
     );
   }
+  const hostsText = optional(env, names.hosts);
+  const hosts = hostsText === null ? [] : hostsText.split(",").map((h) => h.trim().toLowerCase());
+  if (hosts.some((h) => !HOST_NAME.test(h))) {
+    throw new DashboardSettingError(
+      "V002",
+      names.hosts,
+      `${names.hosts} must be host names separated by commas`,
+    );
+  }
   return {
     storePath,
     address,
     port: portOf(env, names.port) ?? DEFAULT_DASHBOARD_PORT,
+    hosts,
     timeZone,
   };
 }
