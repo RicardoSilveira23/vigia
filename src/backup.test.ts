@@ -1,0 +1,204 @@
+// Integration: the backup command on a real store file, taken while the whole process counts.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runBackup } from "./backup";
+import { createLogger } from "./errors/logger";
+import { type Running, start } from "./main";
+import { type NameFigures, openStore, type Store } from "./store";
+
+const UA =
+  "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+
+let dir: string;
+let storePath: string;
+let running: Running | null;
+let lines: string[];
+
+function freePort(): number {
+  const probe = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch: () => new Response(null) });
+  const port = probe.port ?? 0;
+  probe.stop(true);
+  return port;
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "vigia-backup-"));
+  storePath = join(dir, "vigia.db");
+  const store = openStore(storePath);
+  store.addSite("example.com", 0);
+  store.close();
+  running = null;
+  lines = [];
+});
+
+afterEach(async () => {
+  await running?.stop();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+async function startOn(path: string): Promise<{ running: Running; ingest: number; dash: number }> {
+  const ingest = freePort();
+  const dash = freePort();
+  const started = await start(
+    {
+      VIGIA_STORE: path,
+      VIGIA_INGEST_ORIGIN: "https://count.example.com",
+      VIGIA_INGEST_PORT: String(ingest),
+      VIGIA_INGEST_HOST: "127.0.0.1",
+      VIGIA_DASHBOARD_PORT: String(dash),
+      // Each hit its own visitor, so the per-client limit never drops one.
+      VIGIA_ADDRESS_HEADER: "x-test-address",
+    },
+    createLogger({ write: (l) => lines.push(l), now: () => new Date() }),
+  );
+  if (started === null) throw new Error(`start failed: ${lines.join(" | ")}`);
+  return { running: started, ingest, dash };
+}
+
+let visitor = 0;
+function hit(port: number, page: string): Promise<Response> {
+  visitor += 1;
+  return fetch(`http://127.0.0.1:${port}/count`, {
+    method: "POST",
+    headers: {
+      origin: "https://example.com",
+      "user-agent": UA,
+      "content-type": "text/plain",
+      "x-test-address": `10.0.${visitor >> 8}.${visitor & 255}`,
+    },
+    body: new URLSearchParams({
+      p: `https://example.com${page}`,
+      t: "",
+      r: "",
+      w: "1280",
+    }).toString(),
+  });
+}
+
+function today(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** Every page row of the one site today, and the day's totals. */
+function figures(path: string): { pages: NameFigures[]; pageViews: number; visits: number } {
+  const store: Store = openStore(path);
+  try {
+    const [site] = store.sites();
+    const range = { siteId: site?.id ?? 0, from: today(), to: today() };
+    const pages = store.dayBreakdown(range, "page").sort((a, b) => a.name.localeCompare(b.name));
+    const [day] = store.days(range);
+    return { pages, pageViews: day?.pageViews ?? 0, visits: day?.visits ?? 0 };
+  } finally {
+    store.close();
+  }
+}
+
+describe("backup", () => {
+  test("R34: a backup taken while hits are written is consistent, and Vigia starts from it", async () => {
+    const first = await startOn(storePath);
+    running = first.running;
+    for (let i = 0; i < 20; i++) expect((await hit(first.ingest, "/before")).status).toBe(204);
+    first.running.ingest.tick();
+
+    // The real command, in its own process, while this one keeps counting and writing.
+    const copyPath = join(dir, "copy.db");
+    const backup = Bun.spawn([process.execPath, join(import.meta.dir, "backup.ts"), copyPath], {
+      env: { ...process.env, VIGIA_STORE: storePath },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    let exited = false;
+    const done = backup.exited.then((code) => {
+      exited = true;
+      return code;
+    });
+    let during = 0;
+    while (!exited && during < 50) {
+      during += 1;
+      expect((await hit(first.ingest, `/during-${during}`)).status).toBe(204);
+      first.running.ingest.tick();
+    }
+    expect(await done).toBe(0);
+    expect(await new Response(backup.stdout).text()).toBe("backup written\n");
+    await first.running.stop();
+    running = null;
+
+    const source = figures(storePath);
+    const copy = figures(copyPath);
+    // Nothing written before the backup is missing; nothing is half there (I4 in the copy).
+    expect(copy.pages.find((p) => p.name === "/before")).toEqual({
+      name: "/before",
+      pageViews: 20,
+      visits: 20,
+    });
+    for (const page of copy.pages) expect(source.pages).toContainEqual(page);
+    expect(copy.pageViews).toBe(copy.pages.reduce((sum, p) => sum + p.pageViews, 0));
+    expect(copy.visits).toBe(copy.pages.reduce((sum, p) => sum + p.visits, 0));
+    expect(readdirSync(dir).filter((f) => f.includes(".partial-"))).toEqual([]);
+
+    // Started from the copy, Vigia answers health and counts on top of what the copy holds.
+    const second = await startOn(copyPath);
+    running = second.running;
+    const health = await fetch(`http://127.0.0.1:${second.dash}/health`);
+    expect(health.status).toBe(200);
+    expect(((await health.json()) as { status: string }).status).toBe("ok");
+    expect((await hit(second.ingest, "/after")).status).toBe(204);
+    await second.running.stop();
+    running = null;
+
+    const after = figures(copyPath);
+    expect(after.pages).toEqual(
+      [...copy.pages, { name: "/after", pageViews: 1, visits: 1 }].sort((a, b) =>
+        a.name.localeCompare(b.name),
+      ),
+    );
+    expect(lines.some((l) => l.includes(" error "))).toBe(false);
+  });
+
+  test("R34: the command refuses to replace a file that exists", () => {
+    const target = join(dir, "taken.db");
+    writeFileSync(target, "keep me");
+    const err: string[] = [];
+    const code = runBackup(
+      [target],
+      { VIGIA_STORE: storePath },
+      { out: () => {}, err: (l) => err.push(l) },
+    );
+    expect(code).toBe(1);
+    expect(err[0]).toStartWith("V105 ");
+    expect(err[0]).not.toContain(dir);
+    expect(readFileSync(target, "utf8")).toBe("keep me");
+  });
+
+  test("R34: a missing or wrong store is V100 and no store is created", () => {
+    const missing = join(dir, "missing.db");
+    const notStore = join(dir, "notes.txt");
+    writeFileSync(notStore, "not a database");
+    for (const source of [missing, notStore]) {
+      const err: string[] = [];
+      const target = join(dir, "out.db");
+      const code = runBackup(
+        [target],
+        { VIGIA_STORE: source },
+        { out: () => {}, err: (l) => err.push(l) },
+      );
+      expect(code).toBe(1);
+      expect(err[0]).toStartWith("V100 ");
+      expect(err[0]).not.toContain(dir);
+      expect(existsSync(target)).toBe(false);
+    }
+    expect(existsSync(missing)).toBe(false);
+  });
+
+  test("R60: no file, two files or no VIGIA_STORE are refused with a code", () => {
+    const err: string[] = [];
+    const io = { out: () => {}, err: (l: string) => err.push(l) };
+    expect(runBackup([], { VIGIA_STORE: storePath }, io)).toBe(2);
+    expect(runBackup(["a.db", "b.db"], { VIGIA_STORE: storePath }, io)).toBe(2);
+    expect(runBackup([join(dir, "out.db")], {}, io)).toBe(1);
+    expect(err.map((l) => l.slice(0, 4))).toEqual(["V400", "V400", "V001"]);
+    expect(err[2]).toContain("VIGIA_STORE");
+  });
+});
