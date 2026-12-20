@@ -29,6 +29,9 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      tags: ${{ steps.decide.outputs.tags }}
+      latest: ${{ steps.decide.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -59,6 +62,20 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
+
+      # Which image tags this release moves, and whether it is the latest release
+      # (scripts/release-tags.ts), decided here, in a read-only job, from the release tags on main.
+      # It fails closed: no tags read, or this tag not among them, fails the release.
+      - name: Decide the tags
+        id: decide
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          decision=$(git tag -l 'v*.*.*' --merged origin/main | bun scripts/release-tags.ts "$TAG")
+          printf '%s\n' "$decision" >> "$GITHUB_OUTPUT"
+
       - run: bun install --frozen-lockfile
       - run: bun run check
 
@@ -126,36 +143,31 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    outputs:
-      latest: ${{ steps.meta.outputs.latest }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          # Every tag, to tell whether this release is the highest.
-          fetch-depth: 0
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
 
-      # The image name, the tags this release moves (scripts/release-tags.ts) and the labels.
+      # The image name, the tags the test job decided, and the labels.
       - name: Name the image
         id: meta
         env:
           TAG: ${{ github.ref_name }}
+          TAGS: ${{ needs.test.outputs.tags }}
           OWNER: ${{ github.repository_owner }}
           SOURCE: ${{ github.server_url }}/${{ github.repository }}
         run: |
+          set -euo pipefail
+          if [ -z "$TAGS" ]; then
+            echo "::error::The test job gave no tags"
+            exit 1
+          fi
           image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/vigia"
           version="${TAG#v}"
-          decision=$(git tag -l 'v*.*.*' | bun scripts/release-tags.ts "$TAG")
-          latest=$(printf '%s\n' "$decision" | sed -n 's/^latest=//p')
-          tags=$(printf '%s\n' "$decision" | sed -n 's/^tags=//p')
           {
             echo "image=$image"
-            echo "latest=$latest"
             echo "tags<<EOF_TAGS"
-            for t in $tags; do echo "$image:$t"; done
+            for t in $TAGS; do echo "$image:$t"; done
             echo "EOF_TAGS"
             echo "labels<<EOF_LABELS"
             printf '%s\n' \
@@ -243,7 +255,7 @@ jobs:
         run: docker logout ghcr.io
 
   release:
-    needs: publish
+    needs: [test, publish]
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -253,13 +265,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Marked latest only when it is the highest release (scripts/release-tags.ts).
+      # Marked latest only when it is the highest release, as the test job decided.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
-          LATEST: ${{ needs.publish.outputs.latest }}
+          LATEST: ${{ needs.test.outputs.latest }}
         run: |
           notes="docs/releases/$TAG.md"
           if [ ! -s "$notes" ]; then
@@ -267,7 +279,7 @@ jobs:
             exit 1
           fi
           if [ "$LATEST" != true ] && [ "$LATEST" != false ]; then
-            echo "::error::The publish job gave no latest decision"
+            echo "::error::The test job gave no latest decision"
             exit 1
           fi
           gh release create "$TAG" --verify-tag --title "Vigia ${TAG#v}" --notes-file "$notes" --latest="$LATEST"

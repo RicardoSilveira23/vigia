@@ -4,10 +4,11 @@
 // image tag and the GitHub release mark) only when it is the highest release of all. A fix to an
 // older line therefore never moves a newer line's tags.
 //
-//   git tag -l 'v*.*.*' | bun scripts/release-tags.ts v2.0.0
+//   git tag -l 'v*.*.*' --merged origin/main | bun scripts/release-tags.ts v2.0.0
 //
-// prints `latest=true|false` and `tags=<space-separated tags>`, for $GITHUB_OUTPUT. It exits 1
-// when the tag is not vX.Y.Z.
+// prints `latest=true|false` and `tags=<space-separated tags>`, for $GITHUB_OUTPUT. It exits 1,
+// printing nothing on standard output, when the tag is not vX.Y.Z or is not in the list read
+// (an empty list included).
 
 type Version = readonly [number, number, number];
 
@@ -31,10 +32,14 @@ export interface ReleaseTags {
   readonly latest: boolean;
 }
 
-/** The tags `tag` moves, given every tag in the repository (it may include `tag` itself). */
+/**
+ * The tags `tag` moves, given every release tag on main. The list must hold `tag` itself: an
+ * empty list or one without it means the tags were not read, and the decision fails closed.
+ */
 export function releaseTags(tag: string, existing: readonly string[]): ReleaseTags {
   const version = parseTag(tag);
   if (!version) throw new Error("the tag is not of the form vX.Y.Z");
+  if (!existing.includes(tag)) throw new Error("the tag is not in the list of tags on main");
   const others = existing.map(parseTag).filter((v): v is Version => v !== undefined);
   const highest = (same: (v: Version) => boolean) =>
     others.filter(same).every((v) => compare(v, version) <= 0);
@@ -50,14 +55,21 @@ export function releaseTags(tag: string, existing: readonly string[]): ReleaseTa
 async function main(args: readonly string[]): Promise<number> {
   const tag = args[0] ?? "";
   if (args.length !== 1 || !parseTag(tag)) {
-    console.error("usage: git tag -l 'v*.*.*' | bun scripts/release-tags.ts vX.Y.Z");
+    console.error(
+      "usage: git tag -l 'v*.*.*' --merged origin/main | bun scripts/release-tags.ts vX.Y.Z",
+    );
     return 1;
   }
   const existing = (await Bun.stdin.text()).split(/\s+/).filter((t) => t !== "");
-  const { tags, latest } = releaseTags(tag, existing);
-  console.log(`latest=${latest}`);
-  console.log(`tags=${tags.join(" ")}`);
-  return 0;
+  try {
+    const { tags, latest } = releaseTags(tag, existing);
+    console.log(`latest=${latest}`);
+    console.log(`tags=${tags.join(" ")}`);
+    return 0;
+  } catch (error) {
+    console.error(`release-tags: ${(error as Error).message}`);
+    return 1;
+  }
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

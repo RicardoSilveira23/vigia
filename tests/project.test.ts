@@ -119,8 +119,9 @@ interface Step {
 }
 
 interface Job {
-  readonly needs?: string;
+  readonly needs?: string | string[];
   readonly if?: string;
+  readonly outputs?: Record<string, string>;
   readonly permissions?: Record<string, string>;
   readonly "timeout-minutes"?: number;
   readonly steps: Step[];
@@ -161,7 +162,7 @@ describe("release", () => {
     expect(jobs.test?.steps.map((step) => step.run)).toContain("bun run check");
     expect(jobs["dry-run"]?.needs).toBe("test");
     expect(jobs.publish?.needs).toBe("test");
-    expect(jobs.release?.needs).toBe("publish");
+    expect(jobs.release?.needs).toEqual(["test", "publish"]);
   });
 
   test("Release: only jobs that never run pull request code can write", async () => {
@@ -221,13 +222,38 @@ describe("release", () => {
     expect(jobs.release?.if).toBe(PUSH_ONLY);
   });
 
-  test("Release: the release is marked latest only when the tag decision says so", async () => {
+  test("Release: the read-only test job decides the tags, failing closed, from tags on main", async () => {
     const { jobs } = await load();
+    const testJob = jobs.test;
+    expect(testJob?.permissions).toBeUndefined();
+    const decide = testJob?.steps.find((s) => s.name === "Decide the tags");
+    expect(decide?.if).toBe(PUSH_ONLY);
+    expect(decide?.run).toMatch(/^set -euo pipefail$/m);
+    expect(decide?.run).toContain(
+      "git tag -l 'v*.*.*' --merged origin/main | bun scripts/release-tags.ts \"$TAG\"",
+    );
+    expect(testJob?.outputs).toEqual({
+      tags: "${{ steps.decide.outputs.tags }}",
+      latest: "${{ steps.decide.outputs.latest }}",
+    });
     const name = jobs.publish?.steps.find((s) => s.name === "Name the image");
-    expect(name?.run).toContain("git tag -l 'v*.*.*' | bun scripts/release-tags.ts \"$TAG\"");
+    expect(name?.env?.TAGS).toBe("${{ needs.test.outputs.tags }}");
+    expect(name?.run).toMatch(/^set -euo pipefail$/m);
     const create = jobs.release?.steps.find((s) => s.name === "Create the release");
     expect(create?.run).toContain('--latest="$LATEST"');
-    expect(create?.env?.LATEST).toBe("${{ needs.publish.outputs.latest }}");
+    expect(create?.env?.LATEST).toBe("${{ needs.test.outputs.latest }}");
+  });
+
+  test("Release: the publish job runs no Bun and no repository script but the smoke test", async () => {
+    const { jobs } = await load();
+    const steps = jobs.publish?.steps ?? [];
+    expect(steps.some((s) => s.uses?.startsWith("oven-sh/setup-bun@"))).toBe(false);
+    for (const step of steps) {
+      expect(step.run ?? "").not.toMatch(/\bbun\b/);
+      for (const script of (step.run ?? "").match(/scripts\/\S+/g) ?? []) {
+        expect(script).toBe("scripts/container-smoke.sh");
+      }
+    }
   });
 
   test("Release: actions are pinned to a full SHA with their version, and no secret but the job's token is used", async () => {

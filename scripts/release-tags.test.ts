@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { parseTag, releaseTags } from "./release-tags";
 
 describe("release tags", () => {
@@ -16,10 +17,30 @@ describe("release tags", () => {
       tags: ["2.0.0", "2.0", "2", "latest"],
       latest: true,
     });
-    expect(releaseTags("v2.0.0", [])).toEqual({
-      tags: ["2.0.0", "2.0", "2", "latest"],
-      latest: true,
+  });
+
+  test("Release: an empty tag list, or one without the tag, fails closed", () => {
+    expect(() => releaseTags("v2.0.0", [])).toThrow("not in the list");
+    expect(() => releaseTags("v2.0.1", ["v2.0.0", "v1.0.0"])).toThrow("not in the list");
+  });
+
+  test("Release: the command prints nothing on stdout and exits 1 when it fails closed", async () => {
+    const run = async (tag: string, stdin: string) => {
+      const proc = Bun.spawn(["bun", join(import.meta.dir, "release-tags.ts"), tag], {
+        stdin: new TextEncoder().encode(stdin),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      const out = await new Response(proc.stdout).text();
+      return { code: await proc.exited, out };
+    };
+    expect(await run("v2.0.0", "v1.0.0\nv2.0.0\n")).toEqual({
+      code: 0,
+      out: "latest=true\ntags=2.0.0 2.0 2 latest\n",
     });
+    expect(await run("v2.0.0", "")).toEqual({ code: 1, out: "" });
+    expect(await run("v2.0.1", "v2.0.0\n")).toEqual({ code: 1, out: "" });
+    expect(await run("v2.0", "v2.0\n")).toEqual({ code: 1, out: "" });
   });
 
   test("Release: the highest release moves every tag, compared as numbers", () => {
