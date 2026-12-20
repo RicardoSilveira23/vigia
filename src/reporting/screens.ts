@@ -54,6 +54,18 @@ function page(
   });
 }
 
+/** The page for an address that names nothing: the shell, with a way back to Home. */
+export function renderMissing(context: ScreenContext): string {
+  const sites = context.store.sites();
+  return page(context, "missing", {
+    title: "Not found",
+    heading: html`<h1>Not found</h1>`,
+    lastHit: null,
+    links: links(sites, context.range),
+    body: html`<p class="empty-list solo">Nothing is at this address. <a class="lnk" href="${homeHref(context.range)}">Go to Home</a></p>`,
+  });
+}
+
 /** The page for a route, or null when it names nothing (an unknown site, a wrong path). */
 export function renderScreen(route: Route, context: ScreenContext): string | null {
   const sites = context.store.sites();

@@ -12,7 +12,7 @@ import type { Store } from "../store";
 import type { AddForm } from "./add";
 import { todayIn } from "./dates";
 import { ADD_HREF, homeHref, rangeOf, route, snippetHref } from "./routes";
-import { renderScreen } from "./screens";
+import { renderMissing, renderScreen } from "./screens";
 import { removePath } from "./screens/site";
 import { type Asset, loadAssets } from "./ui/assets";
 
@@ -210,9 +210,9 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
   const proxies = deps.proxyHosts ?? [];
   const allowed = allowedHosts([...(deps.address === undefined ? [] : [deps.address]), ...proxies]);
   const rangeIn = (url: URL, now: number) => rangeOf(url.searchParams, todayIn(now, deps.timeZone));
-  const render = (url: URL, addForm?: AddForm) => {
+  const contextOf = (url: URL, addForm?: AddForm) => {
     const now = deps.now();
-    return renderScreen(route(url.pathname), {
+    return {
       store: deps.store,
       timeZone: deps.timeZone,
       now,
@@ -220,8 +220,10 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       preview: deps.preview === true,
       ingestOrigin: deps.ingestOrigin,
       ...(addForm === undefined ? {} : { addForm }),
-    });
+    };
   };
+  const render = (url: URL, addForm?: AddForm) =>
+    renderScreen(route(url.pathname), contextOf(url, addForm));
 
   /** POST /add: the site is added and the snippet step follows (303), or the form comes back. */
   const add = async (req: Request, url: URL): Promise<Response> => {
@@ -272,7 +274,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     const asset = assets.get(url.pathname);
     if (asset !== undefined) return serveAsset(req, asset);
     const page = render(url);
-    if (page === null) return notFound();
+    if (page === null) return servePage(req, renderMissing(contextOf(url)), 404);
     return servePage(req, page, 200);
   };
 }
