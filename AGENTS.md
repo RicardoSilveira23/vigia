@@ -12,6 +12,7 @@ is in history at commit 76a22f9.
 - `bun run start` - runs `src/main.ts`; for now it prints a usage line and exits 2.
 - `bun run preview` - the dashboard on a seeded temporary store at `127.0.0.1:4173` (`VIGIA_PREVIEW_PORT`), fixed time, store removed on exit.
 - `bun run shell` - drives the preview's shell in headless Chromium (`VIGIA_BROWSER`, exits 2 when unset) at 390 px touch and 1280 px mouse; `--shots <dir>` saves screenshots.
+- `bun run chart` - drives the day chart on a fixture page the same way (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
 - `bun run check:exposure` - keeps identifiers, local paths and personal addresses out of tracked files; run before a push.
 
 ## Rules
