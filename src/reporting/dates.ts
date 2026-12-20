@@ -49,10 +49,9 @@ function monthKey(index: number): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
+/** The day before the first of the next month. */
 function lastDayOfMonth(index: number): string {
-  const year = Math.floor(index / 12);
-  const month = index - year * 12;
-  return dayString(Date.UTC(year, month + 1, 0) / 86_400_000);
+  return addDays(`${monthKey(index + 1)}-01`, -1);
 }
 
 /** Adds whole days to a `YYYY-MM-DD` day. */

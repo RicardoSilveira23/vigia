@@ -58,6 +58,23 @@ describe("ranges", () => {
     expect(() => rangeAt("7d", "2026-12-20", -1)).toThrow(RangeError);
     expect(() => rangeAt("7d", "2026-12-20", 0.5)).toThrow(RangeError);
     expect(() => rangeAt("7d", "2026-02-30")).toThrow(RangeError);
+    expect(() => rangeAt("12m", "2026-02-30")).toThrow(RangeError);
+    expect(() => rangeAt("30d", "2026-12-20", -1)).toThrow(
+      "back must be a whole number of ranges, 0 or more",
+    );
+  });
+
+  test("R41: 12-month keys keep four-digit years and months end on their last day", () => {
+    const old = rangeAt("12m", "0999-06-15", 1);
+    expect(old.buckets[0]).toEqual({ key: "0997-07", from: "0997-07-01", to: "0997-07-31" });
+    expect(old.buckets[11]).toEqual({ key: "0998-06", from: "0998-06-01", to: "0998-06-30" });
+    const january = rangeAt("12m", "2027-01-10", 1).buckets[11];
+    expect(january).toEqual({ key: "2026-01", from: "2026-01-01", to: "2026-01-31" });
+    expect(rangeAt("12m", "2027-01-10").buckets[10]).toEqual({
+      key: "2026-12",
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
   });
 
   test("R40: the lengths are 7 days, 30 days and 12 months", () => {

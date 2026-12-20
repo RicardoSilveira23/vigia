@@ -66,10 +66,8 @@ export function mostNewVisits(
   for (const [key, visits] of now) {
     if (key === OTHER) continue;
     const rise = visits - (before.get(key) ?? 0);
-    if (
-      rise > bestRise ||
-      (rise === bestRise && rise > 0 && best !== null && byName(key, best) < 0)
-    ) {
+    // A tie needs a best already, so it is a rise above 0.
+    if (rise > bestRise || (rise === bestRise && best !== null && byName(key, best) < 0)) {
       best = key;
       bestRise = rise;
     }

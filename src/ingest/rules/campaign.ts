@@ -10,22 +10,17 @@ function tidy(value: string | null): string | null {
     .replace(/\p{Cc}+/gu, " ")
     .trim()
     .toLowerCase();
-  if (text === "") return null;
   let end = Math.min(text.length, MAX_CAMPAIGN);
+  // URLSearchParams gives well-formed text, so a high surrogate always has its pair after it.
   const code = text.charCodeAt(end - 1);
-  if (end < text.length && code >= 0xd800 && code <= 0xdbff) end -= 1;
+  if (code >= 0xd800 && code <= 0xdbff) end -= 1;
   const out = text.slice(0, end).trim();
   return out === "" ? null : out;
 }
 
 /** `search` is the query as written, with or without the leading `?`. */
 export function classifyCampaign(search: string | null | undefined): string | null {
-  let params: URLSearchParams;
-  try {
-    params = new URLSearchParams(search ?? "");
-  } catch {
-    return null;
-  }
+  const params = new URLSearchParams(search ?? undefined);
   for (const key of [...FIRST, ...THEN]) {
     const found = tidy(params.get(key));
     if (found !== null) return found;

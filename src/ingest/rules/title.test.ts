@@ -57,3 +57,68 @@ describe("R16a: title tracker", () => {
     expect(tracker.record("s/a", "Two")).toBeNull();
   });
 });
+
+describe("R16a: title cleaning at the edges", () => {
+  test("R16a: a run of control characters becomes one space", () => {
+    expect(cleanTitle("A\u0000\u0001\u2028\u2029B")).toBe("A B");
+  });
+
+  test.each([
+    ["U+10000 (lowest pair)", "\u{10000}"],
+    ["U+10FC00 (highest lead)", "\u{10FC00}"],
+  ])("R16a: a cut never splits a surrogate pair: %s", (_what, char) => {
+    expect(cleanTitle(`${"x".repeat(MAX_TITLE - 1)}${char}yy`)).toBe("x".repeat(MAX_TITLE - 1));
+  });
+
+  test("R16a: a character above the surrogates is kept whole at the cut", () => {
+    expect(cleanTitle(`${"x".repeat(MAX_TITLE - 1)}\uff41yy`)).toBe(
+      `${"x".repeat(MAX_TITLE - 1)}\uff41`,
+    );
+  });
+
+  test("R16a: a title that needs no cut keeps its last unit, even a lone lead", () => {
+    const exact = `${"x".repeat(MAX_TITLE - 1)}\ud83d`;
+    expect(cleanTitle(exact)).toBe(exact);
+    expect(cleanTitle("a\ud83d")).toBe("a\ud83d");
+  });
+
+  test("R16a: a cut that ends on a space leaves no space at the end", () => {
+    expect(cleanTitle(`${"x".repeat(MAX_TITLE - 1)} yy`)).toBe("x".repeat(MAX_TITLE - 1));
+  });
+});
+
+describe("R16a: title tracker limits", () => {
+  test("R16a: the stored title seen again never counts towards replacing itself", () => {
+    const tracker = new TitleTracker();
+    expect(tracker.record("s/a", "One")).toBe("One");
+    for (let i = 0; i < 30; i += 1) expect(tracker.record("s/a", "One")).toBeNull();
+  });
+
+  test("R16a: a replacement forgets the counts of the other candidates", () => {
+    const tracker = new TitleTracker();
+    tracker.record("s/a", "One");
+    for (let i = 0; i < 5; i += 1) tracker.record("s/a", "Two");
+    for (let i = 0; i < 11; i += 1) tracker.record("s/a", "Three");
+    for (let i = 1; i <= 10; i += 1) expect(tracker.record("s/a", "Two")).toBeNull();
+    expect(tracker.record("s/a", "Two")).toBe("Two");
+  });
+
+  test("R16a: past 20 candidates for a page, a new title is not counted", () => {
+    const tracker = new TitleTracker();
+    tracker.record("s/a", "One");
+    for (let c = 1; c <= 20; c += 1) tracker.record("s/a", `Candidate ${c}`);
+    for (let i = 0; i < 30; i += 1) expect(tracker.record("s/a", "Late")).toBeNull();
+    // A candidate counted before the limit still counts on.
+    for (let i = 2; i <= 10; i += 1) expect(tracker.record("s/a", "Candidate 1")).toBeNull();
+    expect(tracker.record("s/a", "Candidate 1")).toBe("Candidate 1");
+  });
+
+  test("R16a: past 5,000 pages the oldest page is forgotten, the others are kept", () => {
+    const tracker = new TitleTracker();
+    for (let p = 0; p < 5000; p += 1) expect(tracker.record(`s/${p}`, `T${p}`)).toBe(`T${p}`);
+    expect(tracker.record("s/1", "T1")).toBeNull();
+    expect(tracker.record("s/new", "New")).toBe("New");
+    expect(tracker.record("s/1", "T1")).toBeNull();
+    expect(tracker.record("s/0", "T0")).toBe("T0");
+  });
+});

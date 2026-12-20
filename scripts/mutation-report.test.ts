@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { type Mutant, scores, summaryLines } from "./mutation-report";
+import { belowBreak, type Mutant, scores, summaryLines } from "./mutation-report";
 
 const mutant = (status: string, line: number, mutatorName = "ConditionalExpression"): Mutant => ({
   status,
@@ -28,10 +28,19 @@ test("Mutation: killed and timed-out mutants are detected; survivors and uncover
   expect(dates?.survivors.map((m) => m.location.start.line)).toEqual([9]);
 });
 
-test("Mutation: one line a file with its survivors, then the whole score, reporting only", () => {
-  expect(summaryLines(report)).toEqual([
+test("Mutation: one line a file with its survivors, then the whole score and the break threshold", () => {
+  expect(summaryLines(report, 90)).toEqual([
     "src/ingest/rules/bot.ts: 50.0 % (1/2); survived at lines 7 (ConditionalExpression 1)",
     "src/reporting/dates.ts: 66.7 % (2/3); survived at lines 9 (StringLiteral 1)",
-    "mutation score: 60.0 % (3/5), reporting only",
+    "mutation score: 60.0 % (3/5), break at 90 %",
   ]);
+  expect(summaryLines(report, null).at(-1)).toBe("mutation score: 60.0 % (3/5), reporting only");
+});
+
+test("Mutation: the run fails only when the whole score is under the break threshold", () => {
+  expect(belowBreak(report, 90)).toBe(true);
+  expect(belowBreak(report, 60.1)).toBe(true);
+  expect(belowBreak(report, 60)).toBe(false);
+  expect(belowBreak(report, null)).toBe(false);
+  expect(belowBreak({ files: {} }, 90)).toBe(false);
 });

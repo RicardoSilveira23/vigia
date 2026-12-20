@@ -16,8 +16,10 @@ function bareHost(host: string): string {
 
 /** The lower-case host of an http(s) address without `www.`; null for anything else. */
 export function referrerHost(raw: string | null | undefined): string | null {
-  const text = (raw ?? "").trim();
-  if (text === "" || text.length > 2048) return null;
+  if (raw == null) return null;
+  const text = raw.trim();
+  // An empty text fails to parse below.
+  if (text.length > 2048) return null;
   let url: URL;
   try {
     url = new URL(text);
@@ -31,14 +33,14 @@ export function referrerHost(raw: string | null | undefined): string | null {
 
 /** The Android package of an `android-app://` referrer, lower case; null for anything else. */
 export function androidPackage(raw: string | null | undefined): string | null {
-  const m = /^android-app:\/\/([a-z0-9_.]+)(?:[/?#]|$)/i.exec((raw ?? "").trim());
+  if (raw == null) return null;
+  const m = /^android-app:\/\/([a-z0-9_.]+)(?:[/?#]|$)/i.exec(raw.trim());
   return m?.[1] === undefined ? null : m[1].toLowerCase();
 }
 
 /** The registrable domain, without a public suffix list: the last two labels, three under `co.uk`-like. */
 export function registrableDomain(host: string): string {
   const labels = bareHost(host).split(".");
-  if (labels.length <= 2) return labels.join(".");
   const last = labels[labels.length - 1] ?? "";
   const second = labels[labels.length - 2] ?? "";
   const take = last.length === 2 && SECOND_LEVEL.has(second) ? 3 : 2;
@@ -63,7 +65,7 @@ export function isSpamReferrer(raw: string | null | undefined): boolean {
 export function classifyReferrer(
   raw: string | null | undefined,
   siteHost: string,
-  siteHosts: readonly string[] = [],
+  siteHosts: readonly string[],
 ): string | null {
   const pkg = androidPackage(raw);
   if (pkg !== null) {
@@ -80,5 +82,5 @@ export function classifyReferrer(
       return group.name;
     }
   }
-  return host.length > MAX_REFERRER ? host.slice(0, MAX_REFERRER) : host;
+  return host.slice(0, MAX_REFERRER);
 }

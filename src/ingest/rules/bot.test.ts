@@ -52,3 +52,14 @@ describe("R14: prefetch headers", () => {
     expect(isPrefetch(["navigate"])).toBe(false);
   });
 });
+
+describe("R14: user-agent edges", () => {
+  test.each([
+    ["10 characters with a slash", "Moz/1.0 ab", false],
+    ["under 10 once trimmed", "   Moz/1.0   ", true],
+    ["a space and no slash", "Mozilla compatible client", false],
+    ["a slash and no space", "Mozilla/5.0(X11)", false],
+  ])("R14: %s", (_what, ua, bot) => {
+    expect(isBotUserAgent(ua)).toBe(bot);
+  });
+});

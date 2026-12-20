@@ -2,7 +2,16 @@ import { describe, expect, test } from "bun:test";
 import { prng } from "../../ingest/rules/test-gen";
 import type { DayFigures } from "../../store";
 import { addDays, RANGE_LENGTHS, rangeAt, rangeBefore } from "../dates";
-import { capRows, DIRECT, mostNewVisits, NO_NAME, namedRows, OTHER, sortRows } from "./lists";
+import {
+  capRows,
+  DIRECT,
+  mostNewVisits,
+  NO_NAME,
+  namedRows,
+  OTHER,
+  type Row,
+  sortRows,
+} from "./lists";
 import { bars, busiest, series, sumDays, totals } from "./series";
 
 const TODAY = "2026-03-15";
@@ -199,5 +208,122 @@ describe("lists", () => {
       ),
     ).toBe("/a");
     expect(mostNewVisits(new Map(), before)).toBeNull();
+  });
+});
+
+function shuffled<T>(list: readonly T[], next: () => number): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(next() * (i + 1));
+    [out[i], out[j]] = [out[j] as T, out[i] as T];
+  }
+  return out;
+}
+
+describe("order of the input", () => {
+  test("R41: bars are the same whatever the order of the days (property)", () => {
+    const next = prng(41);
+    for (let run = 0; run < 100; run += 1) {
+      const length = RANGE_LENGTHS[Math.floor(next() * 3)] ?? "7d";
+      const range = rangeAt(length, TODAY);
+      const days: DayFigures[] = [];
+      for (let d = addDays(range.from, -5); d <= range.to; d = addDays(d, 1)) {
+        if (next() < 0.8) days.push(day(d, 1 + Math.floor(next() * 50)));
+      }
+      const expected = bars(range, days, "2020-01-01");
+      expect(bars(range, shuffled(days, next), "2020-01-01")).toEqual(expected);
+      expect(bars(range, [...days].reverse(), "2020-01-01")).toEqual(expected);
+    }
+  });
+
+  test("I5: Home's total lists days oldest first whatever the order of the sites' days (property)", () => {
+    const next = prng(55);
+    for (let run = 0; run < 100; run += 1) {
+      const lists = Array.from({ length: 3 }, () =>
+        shuffled(
+          Array.from({ length: 12 }, (_, i) => day(addDays(TODAY, -i), 1)).filter(
+            () => next() < 0.7,
+          ),
+          next,
+        ),
+      );
+      const total = sumDays(lists);
+      const keys = total.map((d) => d.day);
+      expect(keys).toEqual([...keys].sort());
+      expect(new Set(keys).size).toBe(keys.length);
+      const all = lists.flat();
+      expect(total.reduce((s, d) => s + d.visits, 0)).toBe(all.length);
+    }
+  });
+});
+
+describe("list edges", () => {
+  const row = (name: string, visits: number) => ({ name, visits, pageViews: visits + 1 });
+
+  test("R44: the folded row is named Other and the no-referrer row Direct", () => {
+    expect(capRows([row("/a", 3), row("/b", 2), row("/c", 1)], 2).rows.at(-1)?.name).toBe("Other");
+    expect(namedRows("referrer", [row(NO_NAME, 1)])).toEqual([
+      { name: "Direct", visits: 1, pageViews: 2 },
+    ]);
+  });
+
+  test("R44: no Direct row when every visit had a referrer", () => {
+    const rows = [row("a.example.com", 3), row("b.example.com", 1)];
+    expect(namedRows("referrer", rows)).toEqual(rows);
+    expect(namedRows("referrer", [])).toEqual([]);
+  });
+
+  test("R44: a row already named Direct joins the no-referrer row", () => {
+    expect(namedRows("referrer", [row(NO_NAME, 5), row(DIRECT, 2), row("x.example", 1)])).toEqual([
+      row("x.example", 1),
+      { name: DIRECT, visits: 7, pageViews: 9 },
+    ]);
+  });
+
+  test("R44: Other among the first rows is folded, never kept as a row", () => {
+    expect(capRows([row("/a", 9), row(OTHER, 8), row("/b", 7), row("/c", 1)], 3)).toEqual({
+      rows: [row("/a", 9), row("/b", 7), { name: OTHER, visits: 9, pageViews: 11 }],
+      folded: true,
+    });
+  });
+
+  test("R44: the order is the same whatever the order of the rows (property)", () => {
+    const next = prng(44);
+    const names = ["/a", "/b", "/c", "/d", "/e", "/f", OTHER];
+    for (let run = 0; run < 200; run += 1) {
+      const rows = names.map((name) => row(name, Math.floor(next() * 3)));
+      const expected = sortRows(rows);
+      expect(sortRows(shuffled(rows, next))).toEqual(expected);
+      expect(expected.at(-1)?.name).toBe(OTHER);
+      for (let i = 1; i < expected.length - 1; i += 1) {
+        const [a, b] = [expected[i - 1], expected[i]] as [Row, Row];
+        expect(a.visits > b.visits || (a.visits === b.visits && a.name < b.name)).toBe(true);
+      }
+    }
+  });
+
+  test("R57: a smaller rise never wins, and a tie goes to the first name in either order", () => {
+    expect(
+      mostNewVisits(
+        new Map([
+          ["/b", 10],
+          ["/a", 3],
+        ]),
+        new Map(),
+      ),
+    ).toBe("/b");
+    const tie = (order: [string, number][]) => mostNewVisits(new Map(order), new Map());
+    expect(
+      tie([
+        ["/a", 4],
+        ["/b", 4],
+      ]),
+    ).toBe("/a");
+    expect(
+      tie([
+        ["/b", 4],
+        ["/a", 4],
+      ]),
+    ).toBe("/a");
   });
 });

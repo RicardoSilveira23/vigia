@@ -1,7 +1,8 @@
 name: Mutation
 
-# Reporting only: the score never fails the run. Surviving mutants become issues. It also runs on a
-# pull request that changes the mutation set-up itself.
+# Fails when the whole score is under thresholds.break in stryker.config.json (bun run mutation
+# exits 1). Surviving mutants become issues. It also runs on a pull request that changes the
+# mutation set-up itself.
 on:
   pull_request:
     paths:
