@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { parseBody, parsePixelQuery } from "./body";
 import { loadScript, PLACEHOLDER_SCRIPT, pickEncoding } from "./script";
 
@@ -55,6 +56,12 @@ describe("count script", () => {
     expect(pickEncoding("gzip;q=0.5, br;q=0")).toBe("gzip");
     expect(pickEncoding("br;q=0, gzip;q=0")).toBe("identity");
     expect(pickEncoding(null)).toBe("identity");
+  });
+
+  test("R8: the beacon script is served as written", () => {
+    const script = loadScript();
+    const source = readFileSync(new URL("../beacon/count.js", import.meta.url), "utf8");
+    expect(new TextDecoder().decode(script.bodies.identity)).toBe(source);
   });
 
   test("R8: without the beacon file the placeholder is served", () => {

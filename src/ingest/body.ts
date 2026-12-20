@@ -1,10 +1,9 @@
 // R7, R13: the hit carried by `POST /count` (body) and `GET /count.gif` (query). Pure.
-// The format is the beacon's: a query string with p (page address, with its query), t (title),
-// r (referrer) and w (screen width in CSS pixels), each once and nothing else.
-// TODO(#321): the beacon ticket exports `parseHitBody` from src/beacon/body.ts for this format;
-// once it is merged, `parseFields` becomes a call to it.
+// The format is the beacon's (src/beacon/body.ts): a query string with p (page address, with its
+// query), t (title), r (referrer) and w (screen width in CSS pixels), each once and nothing else.
+import { type Hit, MAX_BODY_BYTES, parseHitBody } from "../beacon/body";
 
-export const MAX_BODY_BYTES = 2_048;
+export { MAX_BODY_BYTES };
 
 export interface HitFields {
   /** The page address as sent: an absolute URL, or for a bare pixel a path. */
@@ -25,28 +24,15 @@ export interface ParsedHit {
   readonly width: number | null;
 }
 
-const FIELDS = new Set(["p", "t", "r", "w"]);
-
-/** The four fields of a beacon hit, or null when one is missing, repeated, unknown or malformed. */
+/** The beacon's four fields, empty title and referrer as none. */
 export function parseFields(text: string): HitFields | null {
-  const seen = new Map<string, string>();
-  for (const [key, value] of new URLSearchParams(text)) {
-    if (!FIELDS.has(key) || seen.has(key)) return null;
-    seen.set(key, value);
-  }
-  const page = seen.get("p");
-  const title = seen.get("t");
-  const referrer = seen.get("r");
-  const width = seen.get("w");
-  if (page === undefined || page === "" || title === undefined || referrer === undefined) {
-    return null;
-  }
-  if (width === undefined || !/^[0-9]{1,5}$/.test(width)) return null;
+  const hit: Hit | null = parseHitBody(text);
+  if (hit === null) return null;
   return {
-    page,
-    title: title === "" ? null : title,
-    referrer: referrer === "" ? null : referrer,
-    width: Number(width),
+    page: hit.page,
+    title: hit.title === "" ? null : hit.title,
+    referrer: hit.referrer === "" ? null : hit.referrer,
+    width: hit.width,
   };
 }
 

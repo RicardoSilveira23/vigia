@@ -6,7 +6,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 /** Where the beacon script lives in the source tree. */
 export const SCRIPT_PATH = new URL("../beacon/count.js", import.meta.url);
 
-// TODO(#321): the beacon ticket adds src/beacon/count.js; until then this stands in for it.
+// Served only when src/beacon/count.js is missing from the build.
 export const PLACEHOLDER_SCRIPT = "/* Vigia count script: not built yet */\n";
 
 export const SCRIPT_MAX_AGE = 86_400;
