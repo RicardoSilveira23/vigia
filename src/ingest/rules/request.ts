@@ -12,17 +12,19 @@ export function parseCountry(value: string | null | undefined): string {
 }
 
 /**
- * The client address: the first entry of the configured header's value when it is an IP address
- * (a proxy list such as `a, b` yields `a`), else the socket address.
+ * The client address: the last entry of the configured header's value when it is an IP address,
+ * else the socket address. In a proxy list such as `a, b` the client can write `a`; only the
+ * last entry, added by the nearest proxy, can be trusted.
  */
 export function parseClientAddress(
   headerValue: string | null | undefined,
   socketAddress: string,
 ): string {
-  const first =
+  const last =
     (headerValue ?? "")
-      .split(",")[0]
+      .split(",")
+      .at(-1)
       ?.trim()
       .replace(/^\[|\]$/g, "") ?? "";
-  return isIP(first) !== 0 ? first : socketAddress;
+  return isIP(last) !== 0 ? last : socketAddress;
 }
