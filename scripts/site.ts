@@ -146,6 +146,37 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "1280 mouse: a disabled Remove button is dimmed like the disabled step, and stays so on hover",
+    run: async (page, url) => {
+      await size(page, true);
+      await page.navigate(`${url}${SITE}`);
+      const look = `((el) => { const s = getComputedStyle(el);
+        return s.opacity + " " + s.cursor + " " + s.backgroundColor; })`;
+      const step = await page.evaluate<string>(
+        `getComputedStyle(document.querySelector(".step[disabled]")).opacity`,
+      );
+      await page.evaluate(`document.querySelector("details.rm").open = true, true`);
+      const live = await page.evaluate<string>(
+        `${look}(document.querySelector(".tools .btn.danger"))`,
+      );
+      // The demo snapshot turns every submit button off this way.
+      await page.evaluate(`document.querySelector(".tools .btn.danger").disabled = true, true`);
+      const off = await page.evaluate<string>(
+        `${look}(document.querySelector(".tools .btn.danger"))`,
+      );
+      if (off === live) return `a disabled Remove looks enabled (${off})`;
+      if (!off.startsWith(`${step} default `)) {
+        return `a disabled Remove (${off}) is not dimmed like the disabled step (${step})`;
+      }
+      const box = await page.box(".tools .btn.danger");
+      await page.hover(box.x + box.width / 2, box.y + box.height / 2);
+      const hovered = await page.evaluate<string>(
+        `${look}(document.querySelector(".tools .btn.danger"))`,
+      );
+      return hovered === off ? null : `hover changes a disabled Remove (${off} to ${hovered})`;
+    },
+  },
+  {
     what: "no blocked script or style on a site's screen",
     run: async (page, url) => {
       await page.navigate(`${url}${SITE}`);

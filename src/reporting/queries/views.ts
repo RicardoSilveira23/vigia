@@ -174,8 +174,16 @@ export function siteView(
 
   const counted = isCounted(window.range.to, first);
   const span = { siteId, from: laterOf(window.range.from, first), to: window.range.to };
+  // A row with no visits is left out (a campaign first seen on a later hit of a visit): every
+  // listed row is someone's way in, and "Show more" and Other count only those.
   const breakdown = (dimension: Dimension): Row[] =>
-    counted ? sortRows(namedRows(dimension, context.store.dayBreakdown(span, dimension))) : [];
+    counted
+      ? sortRows(
+          namedRows(dimension, context.store.dayBreakdown(span, dimension)).filter(
+            (row) => row.visits > 0,
+          ),
+        )
+      : [];
 
   // At most MAX_PAGE_ROWS pages are listed (the rest fold into Other), and only those are read
   // day by day (month by month on 12 months) for their plots and changes.
