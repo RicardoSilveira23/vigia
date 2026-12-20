@@ -86,8 +86,12 @@ jobs:
             exit 1
           fi
 
-      # A failing snapshot fails the job before anything is deployed.
-      - run: bun run snapshot "$RUNNER_TEMP/demo"
+      # A failing snapshot fails the job before anything is deployed. When the optional variable
+      # names a counter, every page of the demo loads it and the content policy allows it.
+      - name: Snapshot
+        env:
+          DEMO_BEACON_ORIGIN: ${{ vars.DEMO_BEACON_ORIGIN }}
+        run: bun run snapshot "$RUNNER_TEMP/demo"
 
       # The deploy config lives in the runner's temp folder, never in the repository. Static files
       # only: a path ending in a slash is its index.html, and the _headers file in the snapshot

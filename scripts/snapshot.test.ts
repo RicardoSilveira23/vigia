@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  BEACON_SETTING,
+  beaconOrigin,
   DEMO_NOTE,
   fileOf,
   headersFile,
@@ -13,6 +15,7 @@ import {
   snapshot,
   staticHref,
   staticPath,
+  withBeacon,
 } from "./snapshot";
 
 const BASE = new URL("http://127.0.0.1:4173/sites/example.com?r=7d&back=1");
@@ -96,11 +99,66 @@ describe("#331: pages rewritten for the demo", () => {
   });
 });
 
+const COUNTER = "https://count.example.com";
+
+describe("#367: the demo counts its own visits", () => {
+  test("#367: unset or empty means none; only a bare https origin is taken", () => {
+    expect(beaconOrigin(undefined)).toBeNull();
+    expect(beaconOrigin("")).toBeNull();
+    expect(beaconOrigin(COUNTER)).toBe(COUNTER);
+    expect(beaconOrigin(`${COUNTER}/`)).toBe(COUNTER);
+    expect(beaconOrigin("https://count.example.com:8443")).toBe("https://count.example.com:8443");
+    for (const bad of [
+      "http://count.example.com",
+      "count.example.com",
+      "https://count.example.com/count.js",
+      "https://count.example.com?x=1",
+      "https://count.example.com#top",
+      'https://count.example.com"onerror="x',
+      "https://count.example.com;script-src",
+      "https://*.example.com",
+      "https://count.example.com$\x27",
+      "https://localhost",
+      'https://count.example.com"><script>',
+    ]) {
+      expect(() => beaconOrigin(bad)).toThrow(BEACON_SETTING);
+      expect(() => beaconOrigin(bad)).not.toThrow(bad);
+    }
+  });
+
+  test("#367: the script goes once at the end of the head, deferred", () => {
+    const out = withBeacon("<html><head><title>x</title></head><body></body></html>", COUNTER);
+    expect(out).toBe(
+      `<html><head><title>x</title><script defer src="${COUNTER}/count.js"></script></head><body></body></html>`,
+    );
+    expect(() => withBeacon("<p>no head</p>", COUNTER)).toThrow();
+  });
+
+  test("#367: the policy allows its origin for script, connect and img only", () => {
+    const policy = (text: string) =>
+      new Map(
+        (/content-security-policy: (.*)/.exec(text)?.[1] ?? "")
+          .split("; ")
+          .map((d) => [d.split(" ")[0], d] as const),
+      );
+    const plain = policy(headersFile());
+    const counted = policy(headersFile(COUNTER));
+    for (const [name, value] of plain) {
+      const expected = ["script-src", "connect-src", "img-src"].includes(name ?? "")
+        ? `${value} ${COUNTER}`
+        : value;
+      expect(counted.get(name)).toBe(expected);
+    }
+    expect(counted.size).toBe(plain.size);
+    expect(headersFile()).not.toContain("example.com");
+  });
+});
+
 describe("#331: the snapshot of the seeded preview", () => {
   test("#331: every view is written and every link of every page resolves to a written file", async () => {
     const dir = mkdtempSync(join(tmpdir(), "vigia-snapshot-"));
     try {
-      const result = await snapshot(dir);
+      const result = await snapshot(dir, COUNTER);
       expect(result.failures).toEqual([]);
       expect(result.views).toBeGreaterThan(100);
       for (const path of [
@@ -118,6 +176,7 @@ describe("#331: the snapshot of the seeded preview", () => {
       ]) {
         expect(existsSync(join(dir, path))).toBe(true);
       }
+      expect(readFileSync(join(dir, "_headers"), "utf8")).toContain(`script-src 'self' ${COUNTER}`);
       const snippets = readdirSync(join(dir, "add", "snippet"));
       expect(snippets.length).toBe(1);
       expect(existsSync(join(dir, "add", "snippet", snippets[0] ?? "", "index.html"))).toBe(true);
@@ -127,11 +186,32 @@ describe("#331: the snapshot of the seeded preview", () => {
       for (const page of pages) {
         const html = readFileSync(join(dir, page), "utf8");
         expect(html).not.toContain(`method="post"`);
+        expect(html.split(`<script defer src="${COUNTER}/count.js"></script></head>`).length).toBe(
+          2,
+        );
         for (const link of linksOf(html)) {
           if (!link.startsWith("/")) continue;
           const file = link.endsWith("/") ? `${link}index.html` : link;
           expect(existsSync(join(dir, decodeURIComponent(file)))).toBe(true);
         }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    }
+  }, 60_000);
+
+  test("#367: without a counter, no page loads one and the policy is the dashboard's", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "vigia-snapshot-"));
+    try {
+      const result = await snapshot(dir);
+      expect(result.failures).toEqual([]);
+      expect(readFileSync(join(dir, "_headers"), "utf8")).toBe(headersFile());
+      const pages = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((p) =>
+        p.endsWith("index.html"),
+      );
+      expect(pages.length).toBeGreaterThan(100);
+      for (const page of pages) {
+        expect(readFileSync(join(dir, page), "utf8")).not.toContain(`count.js"></script></head>`);
       }
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });

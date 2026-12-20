@@ -5,7 +5,8 @@
 // the site over 7 days, `/12m/back-1/` Home over the 12 months before. Links to anything not
 // written lose their address, so every link of the demo resolves to a file. The forms post nowhere
 // and their buttons are off: a static demo cannot add or remove a site. Exits 1 when any view
-// fails, 2 without a folder.
+// fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When that setting names an https
+// origin, every page loads its counter and the content policy allows that origin (#367).
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -137,9 +138,57 @@ export function inertForms(html: string): string {
   );
 }
 
-/** The demo's headers file: the dashboard's security headers on every answer. */
-export function headersFile(): string {
-  const lines = Object.entries(SECURITY_HEADERS).map(([name, value]) => `  ${name}: ${value}`);
+/** A bare host name: labels of letters, digits and inner hyphens, at least two of them. */
+const HOST_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+
+/** The setting naming the counter that counts the demo's own visits. */
+export const BEACON_SETTING = "DEMO_BEACON_ORIGIN";
+
+/**
+ * The origin of the counter that counts the demo's own visits: an https origin with nothing after
+ * it, or null when the setting is unset or empty. Anything else throws, naming the setting.
+ */
+export function beaconOrigin(value: string | undefined): string | null {
+  if (value === undefined || value === "") return null;
+  let url: URL | null = null;
+  try {
+    url = new URL(value);
+  } catch {}
+  if (
+    url === null ||
+    url.protocol !== "https:" ||
+    !HOST_NAME.test(url.hostname) ||
+    (value !== url.origin && value !== `${url.origin}/`)
+  ) {
+    throw new Error(`${BEACON_SETTING} is not an https origin`);
+  }
+  return url.origin;
+}
+
+/** The page with the counter's script, deferred, at the end of its head. */
+export function withBeacon(html: string, origin: string): string {
+  if (html.split("</head>").length !== 2) throw new Error("a page without exactly one </head>");
+  return html.replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
+}
+
+/** The directives the counter needs: its script, its hit, and the pixel it falls back to. */
+const BEACON_DIRECTIVES = ["script-src", "connect-src", "img-src"];
+
+/**
+ * The demo's headers file: the dashboard's security headers on every answer. With a counter, its
+ * origin is allowed beside 'self' for the directives it needs, and for nothing else.
+ */
+export function headersFile(beacon: string | null = null): string {
+  const policy = (value: string) =>
+    value
+      .split("; ")
+      .map((d) =>
+        beacon !== null && BEACON_DIRECTIVES.includes(d.split(" ")[0] ?? "") ? `${d} ${beacon}` : d,
+      )
+      .join("; ");
+  const lines = Object.entries(SECURITY_HEADERS).map(
+    ([name, value]) => `  ${name}: ${name === "content-security-policy" ? policy(value) : value}`,
+  );
   return `/*\n${lines.join("\n")}\n`;
 }
 
@@ -148,8 +197,8 @@ export interface SnapshotResult {
   readonly failures: readonly string[];
 }
 
-/** Crawls the seeded preview and writes the demo into `dir`. */
-export async function snapshot(dir: string): Promise<SnapshotResult> {
+/** Crawls the seeded preview and writes the demo into `dir`; each page loads `beacon`'s counter when given. */
+export async function snapshot(dir: string, beacon: string | null = null): Promise<SnapshotResult> {
   const preview = await startPreview({ port: 0, quiet: true });
   const failures: string[] = [];
   const pages = new Map<string, { url: URL; html: string }>();
@@ -204,7 +253,8 @@ export async function snapshot(dir: string): Promise<SnapshotResult> {
     for (const { url, html } of pages.values()) {
       const file = fileOf(dir, staticPath(url));
       mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, rewritePage(html, url, assetPaths, written));
+      const page = rewritePage(html, url, assetPaths, written);
+      writeFileSync(file, beacon === null ? page : withBeacon(page, beacon));
       for (const link of linksOf(html)) {
         const target = new URL(link, url);
         if (target.origin === origin.origin && route(target.pathname).screen === "none") {
@@ -219,7 +269,7 @@ export async function snapshot(dir: string): Promise<SnapshotResult> {
       mkdirSync(dirname(file), { recursive: true });
       writeFileSync(file, asset.body);
     }
-    writeFileSync(join(dir, "_headers"), headersFile());
+    writeFileSync(join(dir, "_headers"), headersFile(beacon));
 
     const kinds = new Set([...pages.values()].map((p) => route(p.url.pathname).screen));
     for (const kind of ["home", "site", "page", "add", "snippet"] as const) {
@@ -239,7 +289,14 @@ if (import.meta.main) {
     console.error("usage: bun run snapshot <dir>");
     process.exit(2);
   }
-  const result = await snapshot(dir);
+  let beacon: string | null;
+  try {
+    beacon = beaconOrigin(process.env[BEACON_SETTING]);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(2);
+  }
+  const result = await snapshot(dir, beacon);
   for (const failure of result.failures) console.error(`FAIL ${failure}`);
   if (result.failures.length > 0) process.exit(1);
   console.log(`snapshot: ${result.views} views written`);
