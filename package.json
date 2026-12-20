@@ -18,7 +18,8 @@
     "explain": "bun src/errors/explain-command.ts",
     "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts",
     "visual": "bun scripts/visual.ts",
-    "touch": "bun scripts/touch.ts"
+    "touch": "bun scripts/touch.ts",
+    "perf": "bun scripts/perf.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

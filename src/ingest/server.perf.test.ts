@@ -6,14 +6,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../errors/logger";
 import { type CountedHit, openStore, type Store } from "../store";
+import { countLoad } from "./load";
 import { compileScript } from "./script";
 import { type Ingest, startIngest } from "./server";
 
 const RATE = 200;
 const SECONDS = 5;
 const P95_MS = 5;
-const UA =
-  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
 
 let dir: string;
 let store: Store;
@@ -64,40 +63,12 @@ test(
   "R26: POST /count at 200 hits a second answers within 5 ms at p95",
   async () => {
     const url = `http://127.0.0.1:${ingest.port}/count`;
-    const latencies: number[] = [];
-    const statuses = new Set<number>();
-    const send = async (i: number) => {
-      const body = new URLSearchParams({
-        p: `https://example.com/page/${i % 700}?utm_source=s${i % 30}`,
-        t: `Page ${i % 700}`,
-        r: i % 3 === 0 ? `https://ref${i % 300}.example.net/x` : "",
-        w: String(360 + (i % 1600)),
-      }).toString();
-      const started = performance.now();
-      const res = await fetch(url, {
-        method: "POST",
-        headers: {
-          origin: "https://example.com",
-          "user-agent": UA,
-          "content-type": "text/plain;charset=UTF-8",
-          // A client per 50 hits keeps every client under the rate limit.
-          "x-client": `198.51.${(i / 50) >> 8}.${(i / 50) & 255}`,
-        },
-        body,
-      });
-      await res.arrayBuffer();
-      latencies.push(performance.now() - started);
-      statuses.add(res.status);
-    };
-    const pending: Promise<void>[] = [];
-    const startedAt = performance.now();
-    for (let i = 0; i < RATE * SECONDS; i++) {
-      const due = startedAt + (i * 1000) / RATE;
-      const wait = due - performance.now();
-      if (wait > 0) await Bun.sleep(wait);
-      pending.push(send(i));
-    }
-    await Promise.all(pending);
+    const { latencies, statuses } = await countLoad(url, {
+      rate: RATE,
+      seconds: SECONDS,
+      origin: "https://example.com",
+      addressHeader: "x-client",
+    });
     latencies.sort((a, b) => a - b);
     const p95 = latencies[Math.floor(latencies.length * 0.95)] ?? Number.POSITIVE_INFINITY;
     const p50 = latencies[Math.floor(latencies.length * 0.5)] ?? Number.POSITIVE_INFINITY;
