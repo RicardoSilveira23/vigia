@@ -57,23 +57,35 @@ async function stillStyle(page: Page): Promise<void> {
   });
 }
 
-async function fullPage(page: Page): Promise<Buffer> {
+/**
+ * The whole page in one shot: the window is made as tall as the page first, so that what is fixed
+ * to the window (the phone's tab bar) is drawn once at the bottom, as on a phone scrolled to the end.
+ */
+async function fullPage(page: Page, width: Width): Promise<Buffer> {
   const metrics = (await page.send("Page.getLayoutMetrics")) as {
     cssContentSize?: { width: number; height: number };
   };
   const size = metrics.cssContentSize;
   if (size === undefined) throw new Error("the page has no size");
-  const shot = (await page.send(
-    "Page.captureScreenshot",
-    {
-      format: "png",
-      captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: Math.ceil(size.width), height: Math.ceil(size.height), scale: 1 },
-    },
-    SHOT_MS,
-  )) as { data?: string };
-  if (shot.data === undefined) throw new Error("no screenshot");
-  return Buffer.from(shot.data, "base64");
+  const height = Math.max(WIDTHS[width].height, Math.ceil(size.height));
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    width: WIDTHS[width].width,
+    height,
+    deviceScaleFactor: 1,
+    mobile: width === 390,
+  });
+  try {
+    await page.evaluate(
+      `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`,
+    );
+    const shot = (await page.send("Page.captureScreenshot", { format: "png" }, SHOT_MS)) as {
+      data?: string;
+    };
+    if (shot.data === undefined) throw new Error("no screenshot");
+    return Buffer.from(shot.data, "base64");
+  } finally {
+    await sizeTo(page, width);
+  }
 }
 
 /** The comparison, run in a blank page: sizes, the count of differing pixels, and a diff image when over the limit. */
@@ -169,7 +181,7 @@ try {
         try {
           await show(page, view, states.urls);
           await stillStyle(page);
-          const render = await fullPage(page);
+          const render = await fullPage(page, width);
           writeFileSync(join(OUT, name), render);
           if (args.update) {
             writeFileSync(join(REFERENCES, name), render);

@@ -25,7 +25,11 @@ export const VIEWS: readonly View[] = [
     prepare: async (page) => {
       await page.evaluate(`(() => { const f = document.querySelector(".form");
         f.host.value = "https://blog.example.com/posts"; f.requestSubmit(); })()`);
-      await page.waitFor(`document.querySelector(".field .err")`, "the error");
+      // The post replaces the document: wait for the new one, loaded, with its error.
+      await page.waitFor(
+        `document.readyState === "complete" && document.querySelector(".field .err")`,
+        "the refused name to come back with its error",
+      );
     },
   },
   // The step after adding the new site of S5.
