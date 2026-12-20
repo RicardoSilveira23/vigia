@@ -14,6 +14,10 @@ is in history at commit 76a22f9.
 - `bun run shell` - drives the preview's shell in headless Chromium (`VIGIA_BROWSER`, exits 2 when unset) at 390 px touch and 1280 px mouse; `--shots <dir>` saves screenshots.
 - `bun run chart` - drives the day chart on a fixture page the same way (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
 - `bun run page` - drives one page's screen on the preview the same way (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
+- Slow layers (`VIGIA_BROWSER` names a Chromium for the first two): `bun run touch` (every screen
+  script's checks, contrast, 44 px targets); `bun run visual [--update]` (references per platform in
+  `tests/visual/<platform>/`; CI compares `linux`, taken from its `visual-renders` artifact or from
+  `--update` on Linux); `bun run perf [--gate]` (gates in CI); `bun run mutation` (nightly, reports).
 - `bun run check:exposure` - keeps identifiers, local paths and personal addresses out of tracked files; run before a push.
 
 ## Rules
