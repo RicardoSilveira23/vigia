@@ -1,0 +1,101 @@
+/* The only file that holds raw values of the look. Everything else uses var(--...). */
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 300 500;
+  font-display: swap;
+  src: url("../assets/fonts/inter-latin-400-normal.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 600 800;
+  font-display: swap;
+  src: url("../assets/fonts/inter-latin-600-normal.woff2") format("woff2");
+}
+
+:root {
+  color-scheme: light;
+
+  /* colour */
+  --ground: #f4f4f5;
+  --card: #ffffff;
+  --line: #e0e0e3;
+  --ink: #17171a;
+  --ink-2: #5c5c63;
+  --hover: #eaeaed;
+  --skel: #e4e4e7;
+  --bar: #888b93;
+  --brass: #a8741f;
+  --nav-on: #8a5a10;
+  --warn: #a85400;
+  --up: #1e7a4c;
+  --down: #b23a30;
+  --share-track: #e4e4e7;
+  --share-fill: #85858c;
+  --mark-ring: #d49a4a;
+
+  /* type */
+  --font: "Inter", system-ui, sans-serif;
+  --weight-regular: 400;
+  --weight-strong: 600;
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-md: 16px;
+  --text-lg: 18px;
+  --text-xl: 24px;
+  --text-2xl: 32px;
+  --text-3xl: 40px;
+  --text-title: 22px;
+  --text-hero: 52px;
+  --text-hero-wide: 64px;
+  --tracking-hero: -0.04em;
+  --leading-hero: 1.02;
+  --leading-tight: 1.2;
+  --leading-body: 1.5;
+
+  /* space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+
+  /* shape */
+  --radius: 6px;
+  --border: 1px;
+  --control: 44px;
+  --icon: 24px;
+  --icon-stroke: 1.5;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --ground: #111214;
+  --card: #1b1c1f;
+  --line: #2a2b30;
+  --ink: #ececee;
+  --ink-2: #a2a3aa;
+  --hover: #202125;
+  --skel: #222327;
+  --bar: #6a6c73;
+  --brass: #e2a955;
+  --nav-on: #e2a955;
+  --warn: #e0a458;
+  --up: #6fd39b;
+  --down: #ff9c8f;
+  --share-track: #26272c;
+  --share-fill: #6e6e75;
+  --mark-ring: #d49a4a;
+}
+
+body {
+  font-family: var(--font);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
