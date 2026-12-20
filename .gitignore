@@ -7,6 +7,8 @@ node_modules/
 !.env.example
 /cf-token.txt
 /compose.yaml
+/reports/
+/.stryker-tmp/
 *.db
 *.db-wal
 *.db-shm

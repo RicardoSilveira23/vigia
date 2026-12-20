@@ -7,11 +7,11 @@
 // `--shots <dir>` also writes a screenshot of every screen at both widths in both themes, for
 // comparing with the frames in tests/visual/frames/.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Preview, startPreview } from "../src/preview";
-import { launch, type Page } from "./browser";
+import type { Page } from "./browser";
+import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
@@ -44,7 +44,7 @@ async function scheme(page: Page, value: Scheme): Promise<void> {
 const ground = (page: Page) =>
   page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
 
-type Check = { what: string; run: (page: Page, url: string) => Promise<string | null> };
+type Check = ScreenCheck<string>;
 
 /** Every nav link and header control shown at this width is at least 44 by 44 px. */
 async function targets(page: Page): Promise<string | null> {
@@ -124,8 +124,15 @@ const CHECKS: Check[] = [
         `document.querySelector(".tbtn").getAttribute("aria-label")`,
       );
       if (label !== "Switch to dark theme") return `the button says "${label}" after the tap`;
-      await page.navigate(`${url}/add`);
-      if ((await ground(page)) !== GROUND.light) return "the switch did not hold on the next page";
+      const kept = await page.evaluate<string>(`localStorage.getItem("vigia-theme") ?? "nothing"`);
+      if (!kept.includes('"theme":"light"')) return `the page kept ${kept} after the tap`;
+      // On to the next page as a person goes: a tap on the tab bar.
+      await page.tapOn('.tabbar a[href="/add"]');
+      await landed(page, "/add");
+      if ((await ground(page)) !== GROUND.light) {
+        const now = await page.evaluate<string>(`localStorage.getItem("vigia-theme") ?? "nothing"`);
+        return `the switch did not hold on the next page (it keeps ${now})`;
+      }
       await scheme(page, "light");
       await page.navigate(`${url}/`);
       if ((await ground(page)) !== GROUND.light) return "a light device does not get light";
@@ -380,46 +387,15 @@ async function shots(page: Page, url: string, dir: string): Promise<void> {
   }
 }
 
-const browser = process.env.VIGIA_BROWSER;
-if (browser === undefined || browser === "") {
-  console.error("shell: set VIGIA_BROWSER to the path of a Chromium browser");
-  process.exit(2);
-}
-const shotsAt = process.argv.indexOf("--shots");
-const shotDir = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
+/** The shell and Add site on the seeded preview. */
+export const shellScreen: Screen<string> = {
+  name: "shell",
+  async start(root) {
+    const preview: Preview = await startPreview({ port: 0, root, quiet: true });
+    return { context: preview.url, stop: () => preview.stop() };
+  },
+  checks: [...CHECKS, ...ADD_CHECKS],
+  shots,
+};
 
-const profile = mkdtempSync(join(tmpdir(), "vigia-shell-"));
-let preview: Preview | undefined;
-let stopBrowser: (() => Promise<void>) | undefined;
-let failed = false;
-try {
-  mkdirSync(join(profile, "browser"));
-  preview = await startPreview({ port: 0, root: profile, quiet: true });
-  const driver = await launch(browser, join(profile, "browser"), (stop) => {
-    stopBrowser = stop;
-  });
-  stopBrowser = driver.stop;
-  await driver.page.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__vigiaBlocked = 0;
-      document.addEventListener("securitypolicyviolation", () => { window.__vigiaBlocked += 1; });`,
-  });
-  for (const check of [...CHECKS, ...ADD_CHECKS]) {
-    let seen: string | null;
-    try {
-      seen = await check.run(driver.page, preview.url);
-    } catch (error) {
-      seen = error instanceof Error ? error.message : "failed";
-    }
-    if (seen !== null) failed = true;
-    console.log(seen === null ? `PASS ${check.what}` : `FAIL ${check.what}: ${seen}`);
-  }
-  if (shotDir !== undefined) await shots(driver.page, preview.url, shotDir);
-} catch (error) {
-  failed = true;
-  console.error(`shell: ${error instanceof Error ? error.message : "failed"}`);
-} finally {
-  await stopBrowser?.();
-  await preview?.stop();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
-process.exit(failed ? 1 : 0);
+if (import.meta.main) await runScreen(shellScreen);

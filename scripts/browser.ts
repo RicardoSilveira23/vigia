@@ -98,14 +98,23 @@ export class Page {
     return result.result?.value as T;
   }
 
-  /** Waits until an expression is truthy in the page, polling every 50 ms. */
+  /**
+   * Waits until an expression is truthy in the page, polling every 50 ms. While a navigation (a
+   * submitted form, a followed link) replaces the document, an evaluation can fail with no page to
+   * run in: that counts as not yet, and the last such failure is named if time runs out.
+   */
   async waitFor(expression: string, what: string, ms = STEP_MS): Promise<void> {
     const until = Date.now() + ms;
+    let failure = "";
     while (Date.now() < until) {
-      if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
+      try {
+        if (await this.evaluate<boolean>(`Boolean(${expression})`)) return;
+      } catch (error) {
+        failure = error instanceof Error ? ` (${error.message})` : "";
+      }
       await pause(50);
     }
-    throw new Error(`timed out: ${what}`);
+    throw new Error(`timed out: ${what}${failure}`);
   }
 
   async navigate(url: string): Promise<void> {
@@ -264,6 +273,10 @@ export async function launch(
       "--no-default-browser-check",
       "--remote-debugging-port=0",
       "--force-prefers-reduced-motion",
+      // With the back-forward cache, Chrome on Linux may move a same-site navigation to a new
+      // renderer; the emulated colour scheme reaches it only after the page's first script ran,
+      // which reads as the device turning and forgets a theme pick. One renderer keeps it applied.
+      "--disable-back-forward-cache",
       // A headless browser on a server has no mouse, so it would report (hover: none) even where no
       // touch is emulated; this gives it the mouse a desktop has. Touch emulation still overrides it.
       "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",

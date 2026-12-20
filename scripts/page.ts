@@ -7,11 +7,11 @@
 // `--shots <dir>` also writes the screen at both widths in both themes, for comparing with F3
 // in tests/visual/frames/.
 
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Preview, startPreview } from "../src/preview";
-import { launch, type Page } from "./browser";
+import type { Page } from "./browser";
+import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
@@ -61,7 +61,7 @@ async function landedOnSite(page: Page): Promise<string | null> {
   return null;
 }
 
-type Check = { what: string; run: (page: Page, url: string) => Promise<string | null> };
+type Check = ScreenCheck<string>;
 
 const CHECKS: Check[] = [
   {
@@ -146,46 +146,15 @@ async function shots(page: Page, url: string, dir: string): Promise<void> {
   }
 }
 
-const browser = process.env.VIGIA_BROWSER;
-if (browser === undefined || browser === "") {
-  console.error("page: set VIGIA_BROWSER to the path of a Chromium browser");
-  process.exit(2);
-}
-const shotsAt = process.argv.indexOf("--shots");
-const shotDir = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
+/** One page's screen on the seeded preview. */
+export const pageScreen: Screen<string> = {
+  name: "page",
+  async start(root) {
+    const preview: Preview = await startPreview({ port: 0, root, quiet: true });
+    return { context: preview.url, stop: () => preview.stop() };
+  },
+  checks: CHECKS,
+  shots,
+};
 
-const profile = mkdtempSync(join(tmpdir(), "vigia-page-"));
-let preview: Preview | undefined;
-let stopBrowser: (() => Promise<void>) | undefined;
-let failed = false;
-try {
-  mkdirSync(join(profile, "browser"));
-  preview = await startPreview({ port: 0, root: profile, quiet: true });
-  const driver = await launch(browser, join(profile, "browser"), (stop) => {
-    stopBrowser = stop;
-  });
-  stopBrowser = driver.stop;
-  await driver.page.send("Page.addScriptToEvaluateOnNewDocument", {
-    source: `window.__vigiaBlocked = 0;
-      document.addEventListener("securitypolicyviolation", () => { window.__vigiaBlocked += 1; });`,
-  });
-  for (const check of CHECKS) {
-    let seen: string | null;
-    try {
-      seen = await check.run(driver.page, preview.url);
-    } catch (error) {
-      seen = error instanceof Error ? error.message : "failed";
-    }
-    if (seen !== null) failed = true;
-    console.log(seen === null ? `PASS ${check.what}` : `FAIL ${check.what}: ${seen}`);
-  }
-  if (shotDir !== undefined) await shots(driver.page, preview.url, shotDir);
-} catch (error) {
-  failed = true;
-  console.error(`page: ${error instanceof Error ? error.message : "failed"}`);
-} finally {
-  await stopBrowser?.();
-  await preview?.stop();
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
-}
-process.exit(failed ? 1 : 0);
+if (import.meta.main) await runScreen(pageScreen);
