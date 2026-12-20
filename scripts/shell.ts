@@ -184,6 +184,31 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "#375: 1280 mouse: names keep a plain hyphen (no tabular figures); counts stay tabular",
+    run: async (page, url) => {
+      await size(page, true);
+      await page.navigate(`${url}/sites/example.com`);
+      const seen = await page.evaluate<{
+        names: string[];
+        counts: string[];
+        hyphen: number[];
+      }>(`(() => {
+        const style = (sel) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).fontVariantNumeric);
+        const width = (el, tabular) => { const s = document.createElement("span"); s.textContent = "-"; if (tabular) s.style.fontVariantNumeric = "tabular-nums"; el.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; };
+        const name = document.querySelector(".row .nm strong");
+        return { names: style(".row .nm strong, .brow .nm, h1"), counts: style(".v"),
+          hyphen: [width(name, false), width(name, true)] };
+      })()`);
+      const tabular = seen.names.filter((v) => v !== "normal");
+      if (tabular.length > 0) return `${tabular.length} names use ${tabular[0]}`;
+      if (seen.counts.some((v) => v !== "tabular-nums")) return "a count lost its tabular figures";
+      const [plain = 0, tabularHyphen = 0] = seen.hyphen;
+      if (plain >= tabularHyphen)
+        return `a hyphen in a name is ${plain.toFixed(1)} px, as wide as a tabular one`;
+      return null;
+    },
+  },
+  {
     what: "1280 mouse: rail of 208 px, targets at least 44 px, no tab bar",
     run: async (page, url) => {
       await size(page, true);
