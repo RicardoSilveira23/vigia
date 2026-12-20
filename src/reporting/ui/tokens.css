@@ -48,6 +48,11 @@
   --text-xl: 24px;
   --text-2xl: 32px;
   --text-3xl: 40px;
+  --text-title: 22px;
+  --text-hero: 52px;
+  --text-hero-wide: 64px;
+  --tracking-hero: -0.04em;
+  --leading-hero: 1.02;
   --leading-tight: 1.2;
   --leading-body: 1.5;
 
