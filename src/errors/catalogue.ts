@@ -28,6 +28,11 @@ export const CATALOGUE = {
     cause: "The configured path does not exist, is not a file or is not readable by Vigia",
     fix: "Check the path, that the file is mounted into the container and that Vigia may read it",
   },
+  V004: {
+    title: "The time zone setting is unknown",
+    cause: "The configured time zone is not an IANA zone name this runtime knows",
+    fix: "Set it to a zone name such as Europe/Lisbon or UTC",
+  },
   V100: {
     title: "The store cannot be reached",
     cause: "The database file cannot be opened, or a probe of it failed",
@@ -42,6 +47,16 @@ export const CATALOGUE = {
     title: "A read from the store failed",
     cause: "The database refused a query or holds data Vigia cannot read",
     fix: "Restart Vigia; if it repeats, restore the store from a backup",
+  },
+  V103: {
+    title: "The store is newer than this program",
+    cause: "The store was last opened by a later version of Vigia; it is left untouched",
+    fix: "Run that later version, or restore a backup made by this version",
+  },
+  V104: {
+    title: "The site is already listed",
+    cause: "A site with this hostname was added before",
+    fix: "Use the listed site, or remove it first",
   },
   V200: {
     title: "A listener cannot be bound",
