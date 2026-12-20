@@ -9,6 +9,7 @@
     "test": "bun test",
     "check": "bun run typecheck && bun run lint && bun run test",
     "start": "bun src/main.ts",
+    "explain": "bun src/errors/explain-command.ts",
     "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts"
   },
   "devDependencies": {
