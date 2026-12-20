@@ -2,7 +2,7 @@
 // range's total, its length tabs and its steps (R40, R40a). Drawn on the server as SVG whose
 // geometry is in percent of the chart box, so no inline style is needed; the script only adds
 // the reading of a bar (R58). Plain functions, no I/O.
-import { RANGE_LENGTHS, type Range, type RangeLength } from "../dates";
+import { maxBack, RANGE_LENGTHS, type Range, type RangeLength } from "../dates";
 import type { Bar, Series } from "../queries/series";
 import { MAX_BACK } from "../routes";
 import { chartScale, formatDay, formatNumber } from "./format";
@@ -227,7 +227,9 @@ export interface HeroOptions extends ChartOptions {
  */
 export function hero(options: HeroOptions): Html {
   const { range, today, series, href } = options;
-  const earlier = range.back >= MAX_BACK ? null : range.back + 1;
+  // The next step would start before 1970, or past the furthest any address may go (R40).
+  const furthest = Math.min(MAX_BACK, maxBack(range.length, today));
+  const earlier = range.back >= furthest ? null : range.back + 1;
   const later = range.endsToday ? null : range.back - 1;
   const total =
     series.visits === null

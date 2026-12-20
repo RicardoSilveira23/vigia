@@ -1,5 +1,6 @@
 // Reads StrykerJS's JSON report (mutation-testing-elements schema) into the lines `bun run mutation`
-// prints: the score of every rule file and of the whole, and where mutants survived.
+// prints: the score of every rule file and of the whole, and where mutants survived; and whether the
+// whole falls below the break threshold of stryker.config.json.
 
 export type Mutant = {
   status: string;
@@ -34,8 +35,27 @@ export function scores(report: Report): FileScore[] {
 const percent = (detected: number, total: number) =>
   total === 0 ? "n/a" : `${((100 * detected) / total).toFixed(1)} %`;
 
-/** One line a file, the survivors' places and kinds, then the whole. */
-export function summaryLines(report: Report): string[] {
+/** Detected and total over every file. */
+export function total(report: Report): { detected: number; total: number } {
+  const all = scores(report);
+  return {
+    detected: all.reduce((n, s) => n + s.detected, 0),
+    total: all.reduce((n, s) => n + s.total, 0),
+  };
+}
+
+/**
+ * True when `breakAt` is set and the whole score is under it. A report with no mutant fails too:
+ * a run that mutated nothing has proved nothing.
+ */
+export function belowBreak(report: Report, breakAt: number | null): boolean {
+  if (breakAt === null) return false;
+  const whole = total(report);
+  return whole.total === 0 || (100 * whole.detected) / whole.total < breakAt;
+}
+
+/** One line a file, the survivors' places and kinds, then the whole and the break threshold. */
+export function summaryLines(report: Report, breakAt: number | null): string[] {
   const all = scores(report);
   const lines = all.map((s) => {
     const kinds = new Map<string, number>();
@@ -49,8 +69,10 @@ export function summaryLines(report: Report): string[] {
     const survived = s.survivors.length === 0 ? "" : `; survived at lines ${where} (${kindText})`;
     return `${s.file}: ${percent(s.detected, s.total)} (${s.detected}/${s.total})${survived}`;
   });
-  const detected = all.reduce((n, s) => n + s.detected, 0);
-  const total = all.reduce((n, s) => n + s.total, 0);
-  lines.push(`mutation score: ${percent(detected, total)} (${detected}/${total}), reporting only`);
+  const whole = total(report);
+  const gate = breakAt === null ? "reporting only" : `break at ${breakAt} %`;
+  lines.push(
+    `mutation score: ${percent(whole.detected, whole.total)} (${whole.detected}/${whole.total}), ${gate}`,
+  );
   return lines;
 }

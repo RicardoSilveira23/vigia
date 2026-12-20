@@ -49,15 +49,37 @@ function monthKey(index: number): string {
   return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}`;
 }
 
+/** The last day of a month, for any year from 0: day 0 of the next month. */
 function lastDayOfMonth(index: number): string {
-  const year = Math.floor(index / 12);
-  const month = index - year * 12;
-  return dayString(Date.UTC(year, month + 1, 0) / 86_400_000);
+  // setUTCFullYear keeps years 0 to 99 as written, where Date.UTC would read them as 19xx.
+  const date = new Date(0);
+  date.setUTCFullYear(0, index + 1, 0);
+  return date.toISOString().slice(0, 10);
 }
 
 /** Adds whole days to a `YYYY-MM-DD` day. */
 export function addDays(day: string, days: number): string {
   return dayString(dayNumber(day) + days);
+}
+
+/** No range, nor the range before it that the change reads (R42), starts before this day. */
+export const EARLIEST_DAY = "1970-01-01";
+
+/**
+ * The furthest `back` for `length` whose range and the range before it start on or after
+ * EARLIEST_DAY (R40); 0 at least, since the range ending today is always shown.
+ */
+export function maxBack(length: RangeLength, today: string): number {
+  if (length === "12m") {
+    // The range before `back` starts 12 * back + 23 months before today's month.
+    const months = monthIndex(today) - monthIndex(EARLIEST_DAY);
+    return Math.max(0, Math.floor((months - 23) / 12));
+  }
+  const size = length === "7d" ? 7 : 30;
+  // The range before `back` starts size * (back + 2) - 1 days before today.
+  // dayNumber counts days from 1970-01-01, which is EARLIEST_DAY.
+  const days = dayNumber(today);
+  return Math.max(0, Math.floor((days + 1 - 2 * size) / size));
 }
 
 /**

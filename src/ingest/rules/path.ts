@@ -12,33 +12,33 @@ export type CleanedPath =
 // (a slash, a query or fragment mark, a percent, a backslash) or are not safe to show.
 const KEEP_ENCODED = /[\p{Cc}%/?#\\"'>`{}|^\s\u2028\u2029\ufeff\ufffd]/u;
 
+// The result is lower-cased afterwards (R16), so hex digits are written in lower case here.
 function encodeChar(char: string): string {
-  return encodeURIComponent(char).replace(
-    /[!'()*]/g,
-    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
-  );
+  return encodeURIComponent(char).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16)}`);
 }
 
 /** Decode every run of %XX that is valid UTF-8, then re-encode the characters that must stay encoded. */
 function decodeWhereSafe(raw: string): string {
   return raw.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => {
-    const tokens = run.match(/%[0-9a-fA-F]{2}/g) ?? [];
+    // The run is whole %XX tokens: byte i is run.slice(3 * i, 3 * i + 3).
+    const bytes = run.length / 3;
     let out = "";
     let at = 0;
-    while (at < tokens.length) {
+    while (at < bytes) {
       // Greedy: the longest valid UTF-8 sequence at this byte (1 to 4 bytes), else keep the byte.
       let decoded: string | null = null;
       let used = 1;
-      for (let n = Math.min(4, tokens.length - at); n >= 1 && decoded === null; n -= 1) {
+      for (let n = Math.min(4, bytes - at); n >= 1; n -= 1) {
         try {
-          decoded = decodeURIComponent(tokens.slice(at, at + n).join(""));
+          decoded = decodeURIComponent(run.slice(3 * at, 3 * (at + n)));
           used = n;
+          break;
         } catch {
-          decoded = null;
+          // Not valid UTF-8 at this length: try one byte fewer.
         }
       }
       if (decoded === null) {
-        out += (tokens[at] ?? "").toUpperCase();
+        out += run.slice(3 * at, 3 * at + 3);
       } else {
         for (const char of decoded) out += KEEP_ENCODED.test(char) ? encodeChar(char) : char;
       }
@@ -55,7 +55,8 @@ function cut(text: string, max: number): string {
   const code = text.charCodeAt(end - 1);
   if (code >= 0xd800 && code <= 0xdbff) end -= 1;
   const percent = text.lastIndexOf("%", end - 1);
-  if (percent >= end - 2 && percent >= 0) end = percent;
+  // A %XX that the cut would split starts at end - 2 or end - 1; MAX_PATH leaves end far above 2.
+  if (percent >= end - 2) end = percent;
   return text.slice(0, end);
 }
 

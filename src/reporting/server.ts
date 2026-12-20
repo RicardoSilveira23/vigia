@@ -8,6 +8,7 @@ import type { Health } from "../health/health";
 import { addSite, removeSite } from "../ingest/sites";
 import type { Store } from "../store";
 import type { AddForm } from "./add";
+import { todayIn } from "./dates";
 import { ADD_HREF, homeHref, rangeOf, route, snippetHref } from "./routes";
 import { renderScreen } from "./screens";
 import { removePath } from "./screens/site";
@@ -179,16 +180,19 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
   const assets = loadAssets();
   const proxies = deps.proxyHosts ?? [];
   const allowed = allowedHosts([...(deps.address === undefined ? [] : [deps.address]), ...proxies]);
-  const render = (url: URL, addForm?: AddForm) =>
-    renderScreen(route(url.pathname), {
+  const rangeIn = (url: URL, now: number) => rangeOf(url.searchParams, todayIn(now, deps.timeZone));
+  const render = (url: URL, addForm?: AddForm) => {
+    const now = deps.now();
+    return renderScreen(route(url.pathname), {
       store: deps.store,
       timeZone: deps.timeZone,
-      now: deps.now(),
-      range: rangeOf(url.searchParams),
+      now,
+      range: rangeIn(url, now),
       preview: deps.preview === true,
       ingestOrigin: deps.ingestOrigin,
       ...(addForm === undefined ? {} : { addForm }),
     });
+  };
 
   /** POST /add: the site is added and the snippet step follows (303), or the form comes back. */
   const add = async (req: Request, url: URL): Promise<Response> => {
@@ -208,7 +212,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
   const remove = (host: string, url: URL): Response => {
     if (!removeSite(deps.store, host)) return notFound();
     deps.log.info("site removed");
-    return answer(null, 303, { location: homeHref(rangeOf(url.searchParams)) });
+    return answer(null, 303, { location: homeHref(rangeIn(url, deps.now())) });
   };
 
   return async (req) => {

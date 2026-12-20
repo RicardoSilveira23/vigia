@@ -4,7 +4,9 @@ import {
   addDays,
   addedDay,
   changePercent,
+  EARLIEST_DAY,
   isRangeLength,
+  maxBack,
   RANGE_LENGTHS,
   rangeAt,
   rangeBefore,
@@ -58,6 +60,23 @@ describe("ranges", () => {
     expect(() => rangeAt("7d", "2026-12-20", -1)).toThrow(RangeError);
     expect(() => rangeAt("7d", "2026-12-20", 0.5)).toThrow(RangeError);
     expect(() => rangeAt("7d", "2026-02-30")).toThrow(RangeError);
+    expect(() => rangeAt("12m", "2026-02-30")).toThrow(RangeError);
+    expect(() => rangeAt("30d", "2026-12-20", -1)).toThrow(
+      "back must be a whole number of ranges, 0 or more",
+    );
+  });
+
+  test("R41: 12-month keys keep four-digit years and months end on their last day", () => {
+    const old = rangeAt("12m", "0999-06-15", 1);
+    expect(old.buckets[0]).toEqual({ key: "0997-07", from: "0997-07-01", to: "0997-07-31" });
+    expect(old.buckets[11]).toEqual({ key: "0998-06", from: "0998-06-01", to: "0998-06-30" });
+    const january = rangeAt("12m", "2027-01-10", 1).buckets[11];
+    expect(january).toEqual({ key: "2026-01", from: "2026-01-01", to: "2026-01-31" });
+    expect(rangeAt("12m", "2027-01-10").buckets[10]).toEqual({
+      key: "2026-12",
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
   });
 
   test("R40: the lengths are 7 days, 30 days and 12 months", () => {
@@ -91,6 +110,37 @@ describe("ranges", () => {
         expect(range.buckets).toHaveLength(length === "7d" ? 7 : length === "30d" ? 30 : 12);
       }
     }
+  });
+});
+
+describe("how far back", () => {
+  test("R40, R42: the furthest back keeps its range and the one before from 1970 on (property)", () => {
+    const next = prng(1970);
+    for (let run = 0; run < 300; run += 1) {
+      const today = addDays("1975-01-01", Math.floor(next() * 60_000));
+      for (const length of RANGE_LENGTHS) {
+        const last = maxBack(length, today);
+        const range = rangeAt(length, today, last);
+        expect(rangeBefore(range, today).from >= EARLIEST_DAY).toBe(true);
+        expect(rangeAt(length, today, last + 2).from < EARLIEST_DAY).toBe(true);
+      }
+    }
+  });
+
+  test("R40: the bounds on 2026-12-18 and right after 1970", () => {
+    expect(RANGE_LENGTHS.map((length) => maxBack(length, "2026-12-18"))).toEqual([2970, 691, 55]);
+    expect(rangeBefore(rangeAt("12m", "2026-12-18", 55), "2026-12-18").from).toBe("1970-01-01");
+    expect(rangeBefore(rangeAt("7d", "1970-01-14", 0), "1970-01-14").from).toBe("1970-01-01");
+    expect(maxBack("7d", "1970-01-14")).toBe(0);
+    expect(maxBack("7d", "1970-01-21")).toBe(1);
+    expect(maxBack("30d", "1970-01-02")).toBe(0);
+    expect(maxBack("12m", "1970-06-01")).toBe(0);
+  });
+
+  test("R41: months before the year 100 end on their own last day", () => {
+    const old = rangeAt("12m", "0101-03-15", 1);
+    expect(old.buckets[0]).toEqual({ key: "0099-04", from: "0099-04-01", to: "0099-04-30" });
+    expect(old.buckets[10]).toEqual({ key: "0100-02", from: "0100-02-01", to: "0100-02-28" });
   });
 });
 

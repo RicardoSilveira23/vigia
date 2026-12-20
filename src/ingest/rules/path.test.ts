@@ -75,3 +75,48 @@ describe("R16: path", () => {
     }
   });
 });
+
+describe("R16: path decoding and cutting at the edges", () => {
+  const a = (n: number) => "a".repeat(n);
+
+  test.each([
+    ["/a%27b", "/a%27b"],
+    ["/caf%C3%A9%FF", "/café%ff"],
+    ["/%FF%C3%A9", "/%ffé"],
+    ["/%41%42%43%44%45%46", "/abcdef"],
+    ["/a\u0000b\u001fc", "/abc"],
+    ["/a%0%41", "/a%0a"],
+  ])("R16: %p becomes %p", (raw, expected) => {
+    expect(ok(raw)).toBe(expected);
+  });
+
+  test("R16: a path of exactly 255 is kept whole, even ending on a lone %", () => {
+    const path = `/${a(252)}%2`;
+    expect(ok(path)).toBe(path);
+  });
+
+  test.each([
+    ["U+10000 (lowest pair)", "\u{10000}"],
+    ["U+10FC00 (highest lead)", "\u{10FC00}"],
+  ])("R16: a cut never splits a surrogate pair: %s", (_what, char) => {
+    expect(ok(`/${a(253)}${char}b`)).toBe(`/${a(253)}`);
+  });
+
+  test("R16: a character above the surrogates is kept whole at the cut", () => {
+    expect(ok(`/${a(253)}\uff41b`)).toBe(`/${a(253)}\uff41`);
+  });
+
+  test("R16: a %XX starting two before the cut is dropped whole", () => {
+    expect(ok(`/${a(252)}%2fzz`)).toBe(`/${a(252)}`);
+  });
+
+  test("R16: a %XX that the cut does not reach changes nothing", () => {
+    expect(ok(`/${a(254)}b%2f`)).toBe(`/${a(254)}`);
+    expect(ok(`/%2f${a(300)}`)).toBe(`/%2f${a(251)}`);
+  });
+
+  test("R16: queryOf without a fragment keeps the whole query", () => {
+    expect(queryOf("/a?x=1")).toBe("x=1");
+    expect(queryOf("?utm_source=b")).toBe("utm_source=b");
+  });
+});

@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { classifyReferrer, referrerHost, registrableDomain } from "./referrer";
+import {
+  androidPackage,
+  classifyReferrer,
+  MAX_REFERRER,
+  referrerHost,
+  registrableDomain,
+} from "./referrer";
 
 const SITE = "example.com";
 const SITES = ["example.com", "blog.example.com", "example.org", "other.example.co.uk"];
@@ -69,5 +75,75 @@ describe("R17: referrer names", () => {
     expect(registrableDomain("www.example.com")).toBe("example.com");
     expect(referrerHost("https://EXAMPLE.com./x")).toBe("example.com");
     expect(referrerHost(undefined)).toBeNull();
+  });
+});
+
+describe("R17: referrer edges", () => {
+  test.each(["com", "org", "net", "gov", "edu", "ac", "or", "ne", "go", "co"])(
+    "R17: under a two-letter country, %p takes three labels",
+    (second) => {
+      expect(registrableDomain(`a.example.${second}.br`)).toBe(`example.${second}.br`);
+    },
+  );
+
+  test("R17: two labels or fewer are the domain as they are", () => {
+    expect(registrableDomain("co.uk")).toBe("co.uk");
+    expect(registrableDomain("localhost")).toBe("localhost");
+    expect(registrableDomain("example.com")).toBe("example.com");
+  });
+
+  test("R17: a second-level label only counts under a two-letter last label", () => {
+    expect(registrableDomain("a.b.com.net")).toBe("com.net");
+    expect(registrableDomain("a.example.xy.uk")).toBe("xy.uk");
+  });
+
+  test("R17: trailing dots and a leading www. are dropped, nothing else", () => {
+    expect(registrableDomain("www.example.com..")).toBe("example.com");
+    expect(referrerHost("https://new-www.example.net/")).toBe("new-www.example.net");
+    expect(referrerHost("https://www.www.example.net/")).toBe("www.example.net");
+  });
+
+  test("R17: surrounding white space is ignored", () => {
+    expect(referrerHost("\u00a0https://example.net/\u2028")).toBe("example.net");
+    expect(name("\u00a0android-app://com.example.app\u00a0")).toBe("com.example.app");
+  });
+
+  test("R17: an address longer than 2,048 characters counts as none", () => {
+    const at = (length: number) => `https://example.net/${"a".repeat(length - 20)}`;
+    expect(at(2048)).toHaveLength(2048);
+    expect(referrerHost(at(2048))).toBe("example.net");
+    expect(referrerHost(at(2049))).toBeNull();
+  });
+
+  test("R17: a host of dots only counts as none", () => {
+    expect(referrerHost("http://./")).toBeNull();
+    expect(name("http://../")).toBeNull();
+  });
+
+  test("R17: an android-app address only counts at the start", () => {
+    expect(androidPackage("https://example.net/?u=android-app://com.example.app")).toBeNull();
+    expect(name("https://example.net/?u=android-app://com.example.app")).toBe("example.net");
+    expect(androidPackage("android-app://com.example.app/path")).toBe("com.example.app");
+  });
+
+  test.each([undefined, null])("R17: %p counts as none", (raw) => {
+    expect(androidPackage(raw)).toBeNull();
+    expect(referrerHost(raw)).toBeNull();
+    expect(classifyReferrer(raw, SITE, SITES)).toBeNull();
+  });
+
+  test("R17: the site's own host counts as none even when no site is listed", () => {
+    expect(classifyReferrer("https://www.example.com/", "example.com", [])).toBeNull();
+    expect(classifyReferrer("https://blog.example.com/", "example.com", [])).toBe(
+      "blog.example.com",
+    );
+  });
+
+  test("R17: a host longer than 255 is cut to 255", () => {
+    const host = Array.from({ length: 5 }, (_, i) => String.fromCharCode(97 + i).repeat(60)).join(
+      ".",
+    );
+    expect(name(`https://${host}.net/`)).toBe(`${host}.net`.slice(0, MAX_REFERRER));
+    expect(name(`https://${host}.net/`)).toHaveLength(MAX_REFERRER);
   });
 });

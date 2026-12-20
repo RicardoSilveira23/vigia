@@ -69,7 +69,8 @@ export function bars(
   const out: Bar[] = [];
   const last = range.buckets.length - 1;
   let next = 0;
-  const sorted = [...days].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  // Equal days may land in either order: their figures add up the same.
+  const sorted = [...days].sort((a, b) => (a.day < b.day ? -1 : 1));
   range.buckets.forEach((bucket, index) => {
     while (next < sorted.length && (sorted[next] as DayFigures).day < bucket.from) next += 1;
     const counted = isCounted(bucket.to, firstCounted);
@@ -141,6 +142,6 @@ export function sumDays(lists: readonly (readonly DayFigures[])[]): DayFigures[]
     }
   }
   return [...byDay.entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a], [b]) => (a < b ? -1 : 1)) // days are unique keys here
     .map(([day, figures]) => ({ day, ...figures }));
 }

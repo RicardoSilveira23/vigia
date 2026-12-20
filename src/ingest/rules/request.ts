@@ -6,7 +6,8 @@ export const UNKNOWN_COUNTRY = "Unknown";
 
 /** Two letters, upper case; anything else (absent, `XX`, `T1`, a word) is Unknown. */
 export function parseCountry(value: string | null | undefined): string {
-  const code = (value ?? "").trim().toUpperCase();
+  if (value == null) return UNKNOWN_COUNTRY;
+  const code = value.trim().toUpperCase();
   if (!/^[A-Z]{2}$/.test(code) || code === "XX") return UNKNOWN_COUNTRY;
   return code;
 }
@@ -20,11 +21,10 @@ export function parseClientAddress(
   headerValue: string | null | undefined,
   socketAddress: string,
 ): string {
-  const last =
-    (headerValue ?? "")
-      .split(",")
-      .at(-1)
-      ?.trim()
-      .replace(/^\[|\]$/g, "") ?? "";
+  if (headerValue == null) return socketAddress;
+  const last = headerValue
+    .slice(headerValue.lastIndexOf(",") + 1)
+    .trim()
+    .replace(/^\[|\]$/g, "");
   return isIP(last) !== 0 ? last : socketAddress;
 }

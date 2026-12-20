@@ -53,10 +53,32 @@ describe("routes", () => {
   });
 
   test("R40: the range comes from ?r and ?back, a wrong value gives the default", () => {
-    expect(rangeOf(new URLSearchParams(""))).toEqual({ length: "30d", back: 0 });
-    expect(rangeOf(new URLSearchParams("r=12m&back=2"))).toEqual({ length: "12m", back: 2 });
-    expect(rangeOf(new URLSearchParams("r=1y&back=-1"))).toEqual({ length: "30d", back: 0 });
-    expect(rangeOf(new URLSearchParams("r=7d&back=99999"))).toEqual({ length: "7d", back: 0 });
+    const of = (query: string) => rangeOf(new URLSearchParams(query), "2026-12-18");
+    expect(of("")).toEqual({ length: "30d", back: 0 });
+    expect(of("r=12m&back=2")).toEqual({ length: "12m", back: 2 });
+    expect(of("r=1y&back=-1")).toEqual({ length: "30d", back: 0 });
+    expect(of("r=7d&back=99999")).toEqual({ length: "7d", back: 0 });
+    expect(of("r=7d&back=1.5")).toEqual({ length: "7d", back: 0 });
+  });
+
+  test.each([
+    ["7d", 2970],
+    ["30d", 691],
+    ["12m", 55],
+  ] as const)(
+    "R40: %s steps back at most %p ranges on 2026-12-18; one more gives the default",
+    (length, last) => {
+      const of = (back: number) =>
+        rangeOf(new URLSearchParams(`r=${length}&back=${back}`), "2026-12-18");
+      expect(of(last)).toEqual({ length, back: last });
+      expect(of(last + 1)).toEqual({ length, back: 0 });
+    },
+  );
+
+  test("R40: the bound on back moves with today", () => {
+    const of = (today: string) => rangeOf(new URLSearchParams("r=12m&back=56"), today);
+    expect(of("2027-11-30")).toEqual({ length: "12m", back: 0 });
+    expect(of("2027-12-01")).toEqual({ length: "12m", back: 56 });
   });
 
   test("R40: links keep a range that is not the default and round-trip through route", () => {
