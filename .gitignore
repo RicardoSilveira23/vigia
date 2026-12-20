@@ -7,3 +7,6 @@ node_modules/
 !.env.example
 /cf-token.txt
 /compose.yaml
+*.db
+*.db-wal
+*.db-shm

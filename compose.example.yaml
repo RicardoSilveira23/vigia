@@ -1,0 +1,30 @@
+# Copy to compose.yaml and adjust; docs/running.md explains each setting. Placeholders only:
+# keep real values out of tracked files.
+services:
+  vigia:
+    # A tag per release, so a rollback is starting the previous tag on the same store.
+    image: vigia:latest
+    build: .
+    read_only: true
+    restart: unless-stopped
+    environment:
+      # Required: the public origin your proxy or tunnel serves the ingest port under.
+      VIGIA_INGEST_ORIGIN: https://count.example.com
+      VIGIA_TIME_ZONE: UTC
+      # Required behind a proxy or tunnel, or every visitor shares the proxy's address: a header
+      # the proxy overwrites or appends the client address to. See docs/running.md.
+      VIGIA_ADDRESS_HEADER: X-Forwarded-For
+      # VIGIA_COUNTRY_HEADER: cf-ipcountry
+      # VIGIA_DASHBOARD_HOSTS: vigia.example.com
+    volumes:
+      - vigia-data:/data
+    tmpfs:
+      - /tmp
+    ports:
+      # Ingest: the only port meant for the internet. Point the proxy or tunnel here.
+      - "127.0.0.1:8080:8080"
+      # Dashboard and /health: host loopback only. Reach it over a private network.
+      - "127.0.0.1:8081:8081"
+
+volumes:
+  vigia-data:

@@ -1,0 +1,35 @@
+version: 2
+# The Bun version moves by hand, in .bun-version, packageManager, engines, @types/bun and the
+# Dockerfile together; updates below never change it.
+updates:
+  # Development dependencies. The bun ecosystem reads and updates bun.lock; npm would not.
+  - package-ecosystem: bun
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: "@types/bun"
+    groups:
+      development:
+        patterns: ["*"]
+  # The base image: a new digest for the same tag only.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: oven/bun
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+          - version-update:semver-patch
+    groups:
+      image:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]

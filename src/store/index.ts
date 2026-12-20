@@ -1,7 +1,10 @@
+export { backupStore } from "./backup";
 export { dayNumber, dayString, HOUR_MS, hourIndex, isTimeZone, localDay } from "./days";
 export {
+  STORE_BACKUP,
   STORE_NEWER,
   STORE_SITE_LISTED,
+  STORE_UNREACHABLE,
   STORE_ZONE_UNKNOWN,
   StoreError,
   type StoreErrorCode,
