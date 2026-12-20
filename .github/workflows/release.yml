@@ -1,0 +1,285 @@
+name: Release
+
+# A tag vX.Y.Z on a commit of main tests that commit, builds the image for amd64 and arm64,
+# smoke-tests both, pushes it to the GitHub container registry with its SBOM and provenance, and
+# creates the release from docs/releases/vX.Y.Z.md. A pull request that changes the release runs
+# the dry-run job instead: it builds and smoke-tests the same way with read-only permissions, and
+# logs in to nothing and pushes nothing. Code from a pull request never runs in a job that can
+# write.
+on:
+  push:
+    tags: ["v*.*.*"]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - Dockerfile
+      - .dockerignore
+      - scripts/container-smoke.sh
+      - scripts/release-tags.ts
+
+permissions:
+  contents: read
+
+# One release at a time, none cancelled. Dry runs queue apart, so they never displace a release.
+concurrency:
+  group: ${{ github.event_name == 'push' && 'release' || format('release-dry-run-{0}', github.ref) }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      tags: ${{ steps.decide.outputs.tags }}
+      latest: ${{ steps.decide.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The whole history, to tell whether the tagged commit is on main.
+          fetch-depth: 0
+
+      # Before anything is built: the tag is vX.Y.Z exactly, its commit is on main and its
+      # release notes exist.
+      - name: Check the tag
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! printf '%s\n' "$TAG" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'; then
+            echo "::error::The tag is not of the form vX.Y.Z"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::The tagged commit is not on main"
+            exit 1
+          fi
+          if [ ! -s "docs/releases/$TAG.md" ]; then
+            echo "::error::docs/releases has no release notes for this tag"
+            exit 1
+          fi
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      # Which image tags this release moves, and whether it is the latest release
+      # (scripts/release-tags.ts), decided here, in a read-only job, from the release tags on main.
+      # It fails closed: no tags read, or this tag not among them, fails the release.
+      - name: Decide the tags
+        id: decide
+        if: github.event_name == 'push'
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          decision=$(git tag -l 'v*.*.*' --merged origin/main | bun scripts/release-tags.ts "$TAG")
+          printf '%s\n' "$decision" >> "$GITHUB_OUTPUT"
+
+      - run: bun install --frozen-lockfile
+      - run: bun run check
+
+  # Pull requests only, read-only: the same builds and smoke tests as publish, nothing pushed.
+  dry-run:
+    needs: test
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+
+      - name: Build the amd64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: vigia:smoke-amd64
+          provenance: false
+          sbom: false
+      - name: Smoke-test the amd64 image
+        run: sh scripts/container-smoke.sh vigia:smoke-amd64
+
+      - name: Build the arm64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: vigia:smoke-arm64
+          provenance: false
+          sbom: false
+      - name: Smoke-test the arm64 image
+        run: sh scripts/container-smoke.sh vigia:smoke-arm64
+
+      # As publish builds it, with its SBOM and provenance; the result stays in the builder.
+      - name: Build both platforms
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: false
+          sbom: generator=docker.io/docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+          provenance: mode=max
+
+  # Tags only: the code here is the tagged commit on main, never a pull request's.
+  publish:
+    needs: test
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image name, the tags the test job decided, and the labels.
+      - name: Name the image
+        id: meta
+        env:
+          TAG: ${{ github.ref_name }}
+          TAGS: ${{ needs.test.outputs.tags }}
+          OWNER: ${{ github.repository_owner }}
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TAGS" ]; then
+            echo "::error::The test job gave no tags"
+            exit 1
+          fi
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/vigia"
+          version="${TAG#v}"
+          {
+            echo "image=$image"
+            echo "tags<<EOF_TAGS"
+            for t in $TAGS; do echo "$image:$t"; done
+            echo "EOF_TAGS"
+            echo "labels<<EOF_LABELS"
+            printf '%s\n' \
+              "org.opencontainers.image.title=Vigia" \
+              "org.opencontainers.image.source=$SOURCE" \
+              "org.opencontainers.image.version=$version" \
+              "org.opencontainers.image.revision=$GITHUB_SHA" \
+              "org.opencontainers.image.licenses=GPL-3.0-or-later"
+            echo "EOF_LABELS"
+            echo "annotations<<EOF_ANNOTATIONS"
+            printf '%s\n' \
+              "index:org.opencontainers.image.title=Vigia" \
+              "index:org.opencontainers.image.source=$SOURCE" \
+              "index:org.opencontainers.image.version=$version" \
+              "index:org.opencontainers.image.revision=$GITHUB_SHA" \
+              "index:org.opencontainers.image.licenses=GPL-3.0-or-later"
+            echo "EOF_ANNOTATIONS"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          image: docker.io/tonistiigi/binfmt:qemu-v10.2.3@sha256:400a4873b838d1b89194d982c45e5fb3cda4593fbfd7e08a02e76b03b21166f0
+          cache-image: false
+          platforms: arm64
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: image=moby/buildkit:v0.35.2@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c
+
+      # Each platform into the local store and smoke-tested before anything is pushed. The
+      # multi-platform build below reuses their layers from the builder's cache.
+      - name: Build the amd64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64
+          load: true
+          tags: vigia:smoke-amd64
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          sbom: false
+      - name: Smoke-test the amd64 image
+        run: sh scripts/container-smoke.sh vigia:smoke-amd64
+
+      - name: Build the arm64 image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/arm64
+          load: true
+          tags: vigia:smoke-arm64
+          labels: ${{ steps.meta.outputs.labels }}
+          provenance: false
+          sbom: false
+      - name: Smoke-test the arm64 image
+        run: sh scripts/container-smoke.sh vigia:smoke-arm64
+
+      - name: Log in to the registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GITHUB_TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Build both platforms and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          annotations: ${{ steps.meta.outputs.annotations }}
+          sbom: generator=docker.io/docker/buildkit-syft-scanner:1.13.0@sha256:a190379321cf51fba8c284a1834555b55e7bf58d577d574db23370461defc430
+          provenance: mode=max
+
+      - name: Attest the pushed image
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.meta.outputs.image }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Log out of the registry
+        if: always()
+        run: docker logout ghcr.io
+
+  release:
+    needs: [test, publish]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Marked latest only when it is the highest release, as the test job decided.
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+          LATEST: ${{ needs.test.outputs.latest }}
+        run: |
+          notes="docs/releases/$TAG.md"
+          if [ ! -s "$notes" ]; then
+            echo "::error::docs/releases has no release notes for this tag"
+            exit 1
+          fi
+          if [ "$LATEST" != true ] && [ "$LATEST" != false ]; then
+            echo "::error::The test job gave no latest decision"
+            exit 1
+          fi
+          gh release create "$TAG" --verify-tag --title "Vigia ${TAG#v}" --notes-file "$notes" --latest="$LATEST"

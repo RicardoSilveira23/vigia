@@ -39,7 +39,9 @@ wait_for_hit() {
 run() {
   container=$1
   shift
+  # The hardening compose.example.yaml sets.
   docker run -d --name "$container" --read-only --tmpfs /tmp -v "$volume:/data" \
+    --cap-drop ALL --security-opt no-new-privileges:true \
     -e VIGIA_INGEST_ORIGIN=https://count.example.com \
     -p "127.0.0.1:$ingest:8080" -p "127.0.0.1:$dash:8081" "$@" >/dev/null
 }

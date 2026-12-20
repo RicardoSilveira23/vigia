@@ -2,10 +2,15 @@
 # keep real values out of tracked files.
 services:
   vigia:
-    # A tag per release, so a rollback is starting the previous tag on the same store.
-    image: vigia:latest
-    build: .
+    # The published image, on the latest 2.x release. Pin a full version (2.0.0) to choose when
+    # to upgrade; a rollback is starting the previous version on the same store.
+    image: ghcr.io/ricardosilveira23/vigia:2
+    # To build from source instead, uncomment the line below and run `docker compose build`.
+    # build: .
     read_only: true
+    # No Linux capabilities and no privilege gain: Vigia needs neither.
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
     environment:
       # Required: the public origin your proxy or tunnel serves the ingest port under.

@@ -53,7 +53,7 @@ describe("toolchain", () => {
 });
 
 describe("slow test layers", () => {
-  const WORKFLOWS = ["ci.yml", "mutation.yml", "codeql.yml"];
+  const WORKFLOWS = ["ci.yml", "mutation.yml", "codeql.yml", "release.yml"];
   const read = (file: string) => readText(join(".github", "workflows", file));
 
   test("Test layers: CI runs perf gated, and visual and touch on pull requests and nightly", async () => {
@@ -86,7 +86,216 @@ describe("slow test layers", () => {
       for (const uses of text.match(/uses: \S+/g) ?? []) expect(uses).toMatch(/@[0-9a-f]{40}$/);
       const checkouts = text.match(/uses: actions\/checkout@/g)?.length ?? 0;
       expect(text.match(/persist-credentials: false/g)?.length ?? 0).toBe(checkouts);
-      for (const run of text.match(/run: .*/g) ?? []) expect(run).not.toContain("${{");
+      for (const script of runScripts(text)) expect(script).not.toContain("${{");
     }
+  });
+});
+
+/** The text of every `run:` step, a block scalar (`run: |`) with all its lines. */
+function runScripts(workflow: string): string[] {
+  const lines = workflow.split("\n");
+  const scripts: string[] = [];
+  lines.forEach((line, i) => {
+    const match = /^(\s*)(?:- )?run: (.*)$/.exec(line);
+    if (!match) return;
+    const indent = (match[1] ?? "").length;
+    const body = [match[2] ?? ""];
+    for (const next of lines.slice(i + 1)) {
+      if (next.trim() !== "" && next.length - next.trimStart().length <= indent) break;
+      body.push(next);
+    }
+    scripts.push(body.join("\n"));
+  });
+  return scripts;
+}
+
+interface Step {
+  readonly name?: string;
+  readonly uses?: string;
+  readonly run?: string;
+  readonly if?: string;
+  readonly with?: Record<string, unknown>;
+  readonly env?: Record<string, string>;
+}
+
+interface Job {
+  readonly needs?: string | string[];
+  readonly if?: string;
+  readonly outputs?: Record<string, string>;
+  readonly permissions?: Record<string, string>;
+  readonly "timeout-minutes"?: number;
+  readonly steps: Step[];
+}
+
+interface Workflow {
+  readonly on: Record<string, Record<string, string[]> | null>;
+  readonly permissions: Record<string, string>;
+  readonly concurrency: { group: string; "cancel-in-progress": boolean };
+  readonly jobs: Record<string, Job>;
+}
+
+describe("release", () => {
+  const FILE = join(".github", "workflows", "release.yml");
+  const load = async () => Bun.YAML.parse(await readText(FILE)) as Workflow;
+  const PUSH_ONLY = "github.event_name == 'push'";
+
+  test("Release: runs on a vX.Y.Z tag, and as a dry run on pull requests that change it", async () => {
+    const { on } = await load();
+    expect(Object.keys(on).sort()).toEqual(["pull_request", "push"]);
+    expect(on.push).toEqual({ tags: ["v*.*.*"] });
+    expect(on.pull_request?.paths).toContain(".github/workflows/release.yml");
+    expect(on.pull_request?.paths).toContain("Dockerfile");
+  });
+
+  test("Release: the tag is checked before anything is built", async () => {
+    const { jobs } = await load();
+    const check = jobs.test?.steps.find((step) => step.name === "Check the tag");
+    expect(check?.if).toBe(PUSH_ONLY);
+    const pattern = /grep -Eq '([^']+)'/.exec(check?.run ?? "")?.[1] ?? "";
+    const tag = new RegExp(pattern);
+    for (const good of ["v2.0.0", "v10.20.30", "v0.1.0"]) expect(tag.test(good)).toBe(true);
+    for (const bad of ["v2.0.0-rc.1", "2.0.0", "v2.0", "v02.0.0", "v2.0.0.1", "v2.0.0 "]) {
+      expect(tag.test(bad)).toBe(false);
+    }
+    expect(check?.run).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
+    expect(check?.run).toContain("docs/releases/$TAG.md");
+    expect(jobs.test?.steps.map((step) => step.run)).toContain("bun run check");
+    expect(jobs["dry-run"]?.needs).toBe("test");
+    expect(jobs.publish?.needs).toBe("test");
+    expect(jobs.release?.needs).toEqual(["test", "publish"]);
+  });
+
+  test("Release: only jobs that never run pull request code can write", async () => {
+    const workflow = await load();
+    expect(workflow.permissions).toEqual({ contents: "read" });
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      const scopes = Object.entries(job.permissions ?? {});
+      const writes = scopes.some(([scope, level]) => level === "write" || scope === "id-token");
+      if (writes) expect([name, job.if]).toEqual([name, PUSH_ONLY]);
+    }
+    expect(workflow.jobs.test?.permissions).toBeUndefined();
+    expect(workflow.jobs["dry-run"]?.permissions).toBeUndefined();
+    expect(workflow.jobs["dry-run"]?.if).toBe("github.event_name == 'pull_request'");
+    expect(workflow.jobs.publish?.permissions).toEqual({
+      contents: "read",
+      packages: "write",
+      "id-token": "write",
+      attestations: "write",
+    });
+    expect(workflow.jobs.release?.permissions).toEqual({ contents: "write" });
+  });
+
+  test("Release: one release at a time, none cancelled, and a time limit on each job", async () => {
+    const workflow = await load();
+    for (const job of Object.values(workflow.jobs)) expect(job["timeout-minutes"]).toBeNumber();
+    expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
+    expect(workflow.concurrency.group).toContain(`${PUSH_ONLY} && 'release'`);
+  });
+
+  test("Release: both platforms are smoke-tested before anything is pushed", async () => {
+    const { jobs } = await load();
+    for (const name of ["dry-run", "publish"]) {
+      const steps = jobs[name]?.steps ?? [];
+      const index = (step: string) => steps.findIndex((s) => s.name === step);
+      for (const arch of ["amd64", "arm64"]) {
+        const build = index(`Build the ${arch} image`);
+        const smoke = index(`Smoke-test the ${arch} image`);
+        expect(build).toBeGreaterThanOrEqual(0);
+        expect(smoke).toBeGreaterThan(build);
+        expect(steps[smoke]?.run).toBe(`sh scripts/container-smoke.sh vigia:smoke-${arch}`);
+        expect(steps[build]?.with?.push).toBeUndefined();
+        expect(steps[build]?.with?.platforms).toBe(`linux/${arch}`);
+      }
+      const multi = steps.find((s) => s.with?.platforms === "linux/amd64,linux/arm64");
+      expect(steps.indexOf(multi as Step)).toBeGreaterThan(index("Smoke-test the arm64 image"));
+      expect(multi?.with?.provenance).toBe("mode=max");
+    }
+    const dry = jobs["dry-run"]?.steps ?? [];
+    expect(dry.some((s) => s.with?.push === true)).toBe(false);
+    expect(dry.some((s) => s.uses?.startsWith("actions/attest"))).toBe(false);
+    expect(dry.some((s) => s.run?.includes("docker login"))).toBe(false);
+    const publish = jobs.publish?.steps ?? [];
+    const at = (name: string) => publish.findIndex((s) => s.name === name);
+    expect(at("Log in to the registry")).toBeGreaterThan(at("Smoke-test the arm64 image"));
+    expect(publish[at("Build both platforms and push")]?.with?.push).toBe(true);
+    expect(at("Attest the pushed image")).toBeGreaterThan(at("Build both platforms and push"));
+    expect(jobs.release?.if).toBe(PUSH_ONLY);
+  });
+
+  test("Release: the read-only test job decides the tags, failing closed, from tags on main", async () => {
+    const { jobs } = await load();
+    const testJob = jobs.test;
+    expect(testJob?.permissions).toBeUndefined();
+    const decide = testJob?.steps.find((s) => s.name === "Decide the tags");
+    expect(decide?.if).toBe(PUSH_ONLY);
+    expect(decide?.run).toMatch(/^set -euo pipefail$/m);
+    expect(decide?.run).toContain(
+      "git tag -l 'v*.*.*' --merged origin/main | bun scripts/release-tags.ts \"$TAG\"",
+    );
+    expect(testJob?.outputs).toEqual({
+      tags: "${{ steps.decide.outputs.tags }}",
+      latest: "${{ steps.decide.outputs.latest }}",
+    });
+    const name = jobs.publish?.steps.find((s) => s.name === "Name the image");
+    expect(name?.env?.TAGS).toBe("${{ needs.test.outputs.tags }}");
+    expect(name?.run).toMatch(/^set -euo pipefail$/m);
+    const create = jobs.release?.steps.find((s) => s.name === "Create the release");
+    expect(create?.run).toContain('--latest="$LATEST"');
+    expect(create?.env?.LATEST).toBe("${{ needs.test.outputs.latest }}");
+  });
+
+  test("Release: the publish job runs no Bun and no repository script but the smoke test", async () => {
+    const { jobs } = await load();
+    const steps = jobs.publish?.steps ?? [];
+    expect(steps.some((s) => s.uses?.startsWith("oven-sh/setup-bun@"))).toBe(false);
+    for (const step of steps) {
+      expect(step.run ?? "").not.toMatch(/\bbun\b/);
+      for (const script of (step.run ?? "").match(/scripts\/\S+/g) ?? []) {
+        expect(script).toBe("scripts/container-smoke.sh");
+      }
+    }
+  });
+
+  test("Release: actions are pinned to a full SHA with their version, and no secret but the job's token is used", async () => {
+    const text = await readText(FILE);
+    const uses = text.match(/uses: .*/g) ?? [];
+    expect(uses.length).toBeGreaterThan(0);
+    for (const line of uses) expect(line).toMatch(/^uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
+    expect(text).not.toContain("secrets.");
+    expect(text).not.toContain("pull_request_target");
+  });
+
+  test("Release: the images the build runs are pinned to a version and a digest", async () => {
+    const { jobs } = await load();
+    const DIGEST = "@sha256:[0-9a-f]{64}$";
+    let qemu = 0;
+    let buildx = 0;
+    let sboms = 0;
+    for (const job of Object.values(jobs)) {
+      for (const step of job.steps) {
+        if (step.uses?.startsWith("docker/setup-qemu-action@")) {
+          qemu++;
+          expect(step.with?.image).toMatch(
+            new RegExp(`^docker\\.io/tonistiigi/binfmt:qemu-v\\d+\\.\\d+\\.\\d+${DIGEST}`),
+          );
+          expect(step.with?.["cache-image"]).toBe(false);
+        }
+        if (step.uses?.startsWith("docker/setup-buildx-action@")) {
+          buildx++;
+          expect(step.with?.["driver-opts"]).toMatch(
+            new RegExp(`^image=moby/buildkit:v\\d+\\.\\d+\\.\\d+${DIGEST}`),
+          );
+        }
+        if (step.uses?.startsWith("docker/build-push-action@") && step.with?.sbom !== false) {
+          sboms++;
+          expect(step.with?.sbom).toMatch(
+            new RegExp(
+              `^generator=docker\\.io/docker/buildkit-syft-scanner:\\d+\\.\\d+\\.\\d+${DIGEST}`,
+            ),
+          );
+        }
+      }
+    }
+    expect([qemu, buildx, sboms]).toEqual([2, 2, 2]);
   });
 });

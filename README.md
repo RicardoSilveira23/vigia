@@ -41,7 +41,8 @@ One container image, two ports: ingest, the only one meant for the internet, and
 which stays private.
 
 1. **Start it.** Copy `compose.example.yaml` to `compose.yaml`, set `VIGIA_INGEST_ORIGIN` to your
-   counting address, then `docker compose up -d`, which builds the image from the `Dockerfile`.
+   counting address, then `docker compose up -d`, which pulls the published image
+   (`ghcr.io/ricardosilveira23/vigia:2`, for amd64 and arm64).
 2. **Put a proxy or tunnel in front of the ingest port only**, and set `VIGIA_ADDRESS_HEADER` to
    the header it puts the client address in.
 3. **Add a site** in the dashboard, then put its line in each page:
@@ -126,6 +127,9 @@ bun run check
 dashboard on sample data, and `bun run snapshot <dir>` writes it as static pages, as the demo
 does. Before a push, `bun run check:exposure` keeps identifiers, local paths and personal
 addresses out of the tracked files. [CONTRIBUTING.md](CONTRIBUTING.md) says more.
+
+To build the image yourself, `docker build -t vigia .`, or uncomment `build: .` in
+`compose.yaml` and run `docker compose build`.
 
 ## Layout
 
