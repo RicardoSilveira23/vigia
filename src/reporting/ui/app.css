@@ -895,6 +895,11 @@ svg.i-xs {
   color: var(--down);
 }
 
+/* a stopped site with nothing in the range: the warning in place of the change (S3) */
+.chg.warn {
+  color: var(--warn);
+}
+
 .chg b svg.i {
   width: var(--space-4);
   height: var(--space-4);
@@ -1079,11 +1084,6 @@ a.btn svg.i {
 
 .pick-list a[aria-current="page"] {
   font-weight: var(--weight-strong);
-}
-
-/* a stopped site with nothing in the range: the warning in place of the change (S3) */
-.chg.warn {
-  color: var(--warn);
 }
 
 [data-screen="site"] .lines .live {
