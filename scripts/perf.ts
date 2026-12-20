@@ -1,7 +1,8 @@
 // `bun run perf`: R47 and R26 on a store seeded with 5 years for 10 sites in a temporary folder.
 // Every dashboard page (Home, each site and one page of each, at every range, Add site and the
-// snippet step) is served over HTTP and timed; then `POST /count` takes 200 hits a second on the
-// same store. Over budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no
+// snippet step) is served over HTTP and timed, and the site screen of one site with 2,000 pages a
+// day on a store of its own; then `POST /count` takes 200 hits a second on the
+// 5-year store. Over budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no
 // measure, so elsewhere it is reported.
 //
 //   bun run perf [--gate]
@@ -15,8 +16,9 @@ import { countLoad } from "../src/ingest/load";
 import { compileScript } from "../src/ingest/script";
 import { startIngest } from "../src/ingest/server";
 import { seedStore } from "../src/reporting/seed";
+import { LARGE_PAGES, LARGE_SITE, seedLargeSite } from "../src/reporting/seed-large";
 import { startDashboard } from "../src/reporting/server";
-import { openStore } from "../src/store";
+import { openStore, type Store } from "../src/store";
 import {
   COUNT_P95_MS,
   COUNT_RATE,
@@ -59,6 +61,27 @@ async function timeOne(url: string): Promise<number> {
   return ms;
 }
 
+/** Times each page; prints those over budget and the slowest; returns how many are over. */
+async function timePages(base: string, paths: readonly string[], what: string): Promise<number> {
+  let over = 0;
+  let slowest = { path: "", p95: 0 };
+  for (const path of paths) {
+    for (let i = 0; i < WARMUPS; i++) await timeOne(`${base}${path}`);
+    const samples: number[] = [];
+    for (let i = 0; i < REQUESTS; i++) samples.push(await timeOne(`${base}${path}`));
+    const p95 = percentile(samples, 95);
+    if (p95 > slowest.p95) slowest = { path, p95 };
+    if (p95 >= PAGE_P95_MS) {
+      over++;
+      console.log(`over ${PAGE_P95_MS} ms at p95: ${path} ${p95.toFixed(1)} ms`);
+    }
+  }
+  console.log(
+    `R47, ${what}: ${paths.length} pages, ${REQUESTS} requests each; slowest ${slowest.path} at ${slowest.p95.toFixed(1)} ms p95 (limit ${PAGE_P95_MS} ms); ${over} over`,
+  );
+  return over;
+}
+
 async function main(args: readonly string[]): Promise<number> {
   if (!knownArguments(args)) {
     console.error("perf: usage: bun run perf [--gate]");
@@ -70,6 +93,8 @@ async function main(args: readonly string[]): Promise<number> {
   const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
   let dashboard: ReturnType<typeof startDashboard> | undefined;
   let ingest: Awaited<ReturnType<typeof startIngest>> | undefined;
+  let large: Store | undefined;
+  let largeDashboard: ReturnType<typeof startDashboard> | undefined;
   try {
     const seeding = performance.now();
     const sites = seedStore(store, { years: YEARS, sites: SITES, seed: 2026, now: NOW });
@@ -92,23 +117,29 @@ async function main(args: readonly string[]): Promise<number> {
       { hostname: "127.0.0.1", port: 0 },
     );
     const base = `http://127.0.0.1:${dashboard.port}`;
-    let over = 0;
-    let slowest = { path: "", p95: 0 };
     const paths = plan(sites.map((s) => s.host));
-    console.log(`R47: ${paths.length} pages, ${REQUESTS} timed requests each`);
-    for (const path of paths) {
-      for (let i = 0; i < WARMUPS; i++) await timeOne(`${base}${path}`);
-      const samples: number[] = [];
-      for (let i = 0; i < REQUESTS; i++) samples.push(await timeOne(`${base}${path}`));
-      const p95 = percentile(samples, 95);
-      if (p95 > slowest.p95) slowest = { path, p95 };
-      if (p95 >= PAGE_P95_MS) {
-        over++;
-        console.log(`over ${PAGE_P95_MS} ms at p95: ${path} ${p95.toFixed(1)} ms`);
-      }
-    }
-    console.log(
-      `R47: slowest page ${slowest.path} at ${slowest.p95.toFixed(1)} ms p95 (limit ${PAGE_P95_MS} ms); ${over} over`,
+    let over = await timePages(`${base}`, paths, `${YEARS} years for ${sites.length} sites`);
+
+    // The site screen at its heaviest: one site with 2,000 pages a day for two years.
+    const largeFile = join(dir, "large.db");
+    seedLargeSite(largeFile, NOW);
+    large = openStore(largeFile, { timeZone: "UTC" });
+    largeDashboard = startDashboard(
+      {
+        store: large,
+        timeZone: "UTC",
+        now: () => NOW,
+        health,
+        log,
+        ingestOrigin: "https://count.example.com",
+      },
+      { hostname: "127.0.0.1", port: 0 },
+    );
+    const site = `/sites/${LARGE_SITE}`;
+    over += await timePages(
+      `http://127.0.0.1:${largeDashboard.port}`,
+      [`${site}?r=12m`, `${site}?r=12m&back=1`, `${site}?r=30d`, `${site}/pages/docs/page-1?r=12m`],
+      `one site with ${LARGE_PAGES} pages a day`,
     );
 
     ingest = startIngest({
@@ -147,6 +178,8 @@ async function main(args: readonly string[]): Promise<number> {
   } finally {
     await ingest?.stop();
     await dashboard?.stop(true);
+    await largeDashboard?.stop(true);
+    large?.close();
     store.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
