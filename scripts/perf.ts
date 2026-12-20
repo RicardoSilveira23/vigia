@@ -61,12 +61,23 @@ async function timeOne(url: string): Promise<number> {
   return ms;
 }
 
-/** Times each page; prints those over budget and the slowest; returns how many are over. */
+/**
+ * Times each page; prints those over budget and the slowest; returns how many are over. The first
+ * request of a page is timed apart: it is the cold one, before the store's month sums are cached
+ * (pages read before it may have warmed some of them), and it is held to the same budget.
+ */
 async function timePages(base: string, paths: readonly string[], what: string): Promise<number> {
   let over = 0;
   let slowest = { path: "", p95: 0 };
+  let slowestFirst = { path: "", ms: 0 };
   for (const path of paths) {
-    for (let i = 0; i < WARMUPS; i++) await timeOne(`${base}${path}`);
+    const first = await timeOne(`${base}${path}`);
+    if (first > slowestFirst.ms) slowestFirst = { path, ms: first };
+    if (first >= PAGE_P95_MS) {
+      over++;
+      console.log(`over ${PAGE_P95_MS} ms on its first request: ${path} ${first.toFixed(1)} ms`);
+    }
+    for (let i = 1; i < WARMUPS; i++) await timeOne(`${base}${path}`);
     const samples: number[] = [];
     for (let i = 0; i < REQUESTS; i++) samples.push(await timeOne(`${base}${path}`));
     const p95 = percentile(samples, 95);
@@ -77,7 +88,7 @@ async function timePages(base: string, paths: readonly string[], what: string): 
     }
   }
   console.log(
-    `R47, ${what}: ${paths.length} pages, ${REQUESTS} requests each; slowest ${slowest.path} at ${slowest.p95.toFixed(1)} ms p95 (limit ${PAGE_P95_MS} ms); ${over} over`,
+    `R47, ${what}: ${paths.length} pages, ${REQUESTS} requests each; slowest ${slowest.path} at ${slowest.p95.toFixed(1)} ms p95, slowest first request ${slowestFirst.path} at ${slowestFirst.ms.toFixed(1)} ms (limit ${PAGE_P95_MS} ms); ${over} over`,
   );
   return over;
 }
