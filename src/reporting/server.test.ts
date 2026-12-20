@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import type { Server } from "bun";
 import { createLogger } from "../errors/logger";
 import { createHealth } from "../health/health";
@@ -237,6 +238,58 @@ describe("dashboard listener", () => {
     }
     const css = await (await get("/assets/app.css")).text();
     expect(css).not.toMatch(/url\((["']?)(https?:)?\/\//);
+  });
+
+  test("R53: text files and pages are sent compressed when the client accepts it, plain otherwise", async () => {
+    const raw = (path: string, accept: string, method = "GET") =>
+      fetch(`${base}${path}`, {
+        method,
+        headers: { "accept-encoding": accept },
+        decompress: false,
+      });
+    const decoded = (body: Uint8Array, encoding: string | null) =>
+      new TextDecoder().decode(
+        encoding === "br"
+          ? brotliDecompressSync(body)
+          : encoding === "gzip"
+            ? gunzipSync(body)
+            : body,
+      );
+    for (const path of [
+      "/assets/app.css",
+      "/assets/app.js",
+      "/favicon.svg",
+      "/sites/example.com",
+    ]) {
+      const plain = await raw(path, "identity");
+      expect(plain.headers.get("content-encoding")).toBeNull();
+      expect(plain.headers.get("vary")).toBe("Accept-Encoding");
+      const text = await plain.text();
+      for (const [accept, encoding] of [
+        ["gzip, deflate, br", "br"],
+        ["gzip", "gzip"],
+        ["br;q=0, gzip", "gzip"],
+        ["br;q=0, gzip;q=0", null],
+      ] as const) {
+        const answer = await raw(path, accept);
+        expect(answer.headers.get("content-encoding")).toBe(encoding);
+        const body = new Uint8Array(await answer.arrayBuffer());
+        if (encoding !== null) expect(body.byteLength).toBeLessThan(text.length);
+        expect(decoded(body, encoding)).toBe(text);
+      }
+    }
+    // A font is compressed already: sent as it is. HEAD has no body; a 304 has none either.
+    const font = await raw("/assets/fonts/inter-latin-400-normal.woff2", "br");
+    expect(font.headers.get("content-encoding")).toBeNull();
+    expect(font.headers.get("vary")).toBeNull();
+    expect((await (await raw("/", "br", "HEAD")).arrayBuffer()).byteLength).toBe(0);
+    const etag = (await raw("/assets/app.css", "br")).headers.get("etag") ?? "";
+    const again = await fetch(`${base}/assets/app.css`, {
+      headers: { "accept-encoding": "br", "if-none-match": etag },
+      decompress: false,
+    });
+    expect(again.status).toBe(304);
+    expect(again.headers.get("vary")).toBe("Accept-Encoding");
   });
 
   test("R55: the manifest names the mark on Graphite as the icon, and every icon is served", async () => {
