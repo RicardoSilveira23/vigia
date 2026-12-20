@@ -28,7 +28,8 @@ export const VIEWS: readonly View[] = [
       await page.waitFor(`document.querySelector(".field .err")`, "the error");
     },
   },
-  { name: "snippet", frame: "F5", url: (u) => `${u.normal}/add/snippet/cork-oak.example` },
+  // The step after adding the new site of S5.
+  { name: "snippet", frame: "F5", url: (u) => `${u.stopped}/add/snippet/${NEW_SITE}` },
   { name: "first-run", frame: "S1", url: (u) => `${u.empty}/` },
   { name: "stopped", frame: "S3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
   { name: "stopped-home", frame: "S3b", url: (u) => `${u.stopped}/` },
@@ -68,6 +69,11 @@ export async function show(page: Page, view: View, urls: Urls): Promise<void> {
   // A theme picked on an earlier view would win over the device's.
   await page.evaluate("localStorage.clear()");
   await page.navigate(view.url(urls));
+  if (!(await page.evaluate<boolean>(`document.querySelector(".rail, .tabbar") !== null`))) {
+    throw new Error(
+      `${view.name} did not load: "${await page.evaluate<string>("document.body.innerText.slice(0, 40)")}"`,
+    );
+  }
   if (view.prepare !== undefined) await view.prepare(page);
   await page.evaluate(`document.fonts.ready.then(() => document.fonts.status === "loaded")`);
   await page.evaluate(
