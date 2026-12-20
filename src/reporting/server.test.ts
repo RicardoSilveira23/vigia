@@ -316,6 +316,18 @@ describe("dashboard host check", () => {
     expect((await post(`https://${PROXY}`)).status).toBe(422);
     expect((await post("http://localhost:3000")).status).toBe(403);
     expect((await post("https://other.example.com")).status).toBe(403);
+    // Only the proxy name's own origins: no other port, and no port the Host did not carry.
+    expect((await post(`http://${PROXY}`)).status).toBe(422);
+    expect((await post(`http://${PROXY}:9999`)).status).toBe(403);
+    expect((await post(`https://${PROXY}:8443`)).status).toBe(403);
+    const withPort = (origin: string) =>
+      ask(`https://${PROXY}:8443/add`, {
+        method: "POST",
+        headers: { host: `${PROXY}:8443`, origin },
+        body: "",
+      });
+    expect((await withPort(`https://${PROXY}:8443`)).status).toBe(422);
+    expect((await withPort(`https://${PROXY}:9999`)).status).toBe(403);
   });
 });
 

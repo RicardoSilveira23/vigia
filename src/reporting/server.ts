@@ -95,8 +95,27 @@ export function hostCheck(req: Request, allowed: ReadonlySet<string>): "ok" | "b
 }
 
 /**
+ * The exact origins a page served under a proxy name may post from: https and http on the name,
+ * and on the port the Host header carries when it carries one. No other port.
+ */
+export function proxyOrigins(proxies: readonly string[], host: string | null): Set<string> {
+  const port = host === null ? "" : (/:(\d{1,5})$/.exec(host)?.[1] ?? "");
+  const origins = new Set<string>();
+  for (const name of proxies) {
+    const h = hostName(name);
+    if (h === null) continue;
+    for (const scheme of ["https", "http"]) {
+      origins.add(`${scheme}://${h}`);
+      if (port !== "" && hostName(host ?? "") === h) origins.add(`${scheme}://${h}:${port}`);
+    }
+  }
+  return origins;
+}
+
+/**
  * A request that may change state comes from the dashboard's own page (R51): its Origin is this
- * origin on one of the allowed names, or a proxy name the settings list. Without an Origin, or with
+ * origin on one of the allowed names, or exactly one of a proxy name's origins (proxyOrigins).
+ * Without an Origin, or with
  * "null" (a form posted under the referrer policy no-referrer), the browser marks it same-origin.
  * Anything else is refused.
  */
@@ -117,7 +136,7 @@ export function sameOrigin(
     return false;
   }
   if (name === null || !allowed.has(name)) return false;
-  return origin === own || proxies.map(hostName).includes(name);
+  return origin === own || proxyOrigins(proxies, req.headers.get("host")).has(origin);
 }
 
 type Body = ConstructorParameters<typeof Response>[0];
