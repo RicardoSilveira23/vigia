@@ -12,22 +12,23 @@ Only the latest version gets fixes.
 
 ## What matters most
 
-Vigia holds a Cloudflare API token and serves traffic figures, so these matter most:
+Vigia takes hits from the internet and keeps a private dashboard of the counts, so these matter
+most when you run it:
 
-- The API token comes from `VIGIA_CF_TOKEN` or from the file `VIGIA_CF_TOKEN_FILE` names. It is
-  held in an object that prints as `[redacted]`, is sent only in the `Authorization` header of the
-  requests to Cloudflare's GraphQL address, and never appears in a log, an error or a page. An
-  error names the setting, never its value.
-- Cloudflare is only read. The collector sends GraphQL queries to one address and nothing else
-  leaves the process; the token needs read access to analytics and nothing more. The dashboard
-  only reads the local store.
-- The server listens on `127.0.0.1` unless the `listen` setting says otherwise.
-- A request whose `Host` header is missing or not in `allowedHosts` gets `421` and no data, and
-  only `GET` and `HEAD` are served.
-- Every response the dashboard writes carries a content security policy, `X-Content-Type-Options: nosniff`,
-  `Referrer-Policy: no-referrer` and `Cache-Control: no-store`.
-- There is no login. Whenever other machines can reach Vigia, it belongs behind a reverse proxy
-  that signs people in; the README's section [No login](README.md#no-login) says how.
-- There are no runtime dependencies: `dependencies` in `package.json` stays empty.
+- The ingest listener is the only part meant to face the internet. It serves the beacon routes
+  and nothing else, and every request is held to size and rate limits. Point a proxy or tunnel at
+  the ingest port only.
+- The dashboard has no login. Keep its listener on loopback or on a private network that only
+  you can reach, and never publish its port. It answers only the host names it is configured
+  with, and accepts a form post only from its own origin.
+- Set `VIGIA_ADDRESS_HEADER` only when a proxy or tunnel in front sets that header on every
+  request, and the ingest port can be reached only through it.
+- The store holds counters, page titles and the site list, and for the current day only a salt
+  and the visitor keys hashed under it. The salt and the keys are deleted when the next day
+  starts. No address or user agent is ever written or logged. A new store file is readable by
+  its owner only; keep its folder and its backups the same.
+- Every page the dashboard writes carries a content security policy, and fonts, icons and script
+  are served by the dashboard itself. There are no runtime dependencies: `dependencies` in
+  `package.json` stays empty.
 
-Problems in Cloudflare itself belong to Cloudflare.
+[Running Vigia](docs/running.md) has the settings and the proxy setup.
