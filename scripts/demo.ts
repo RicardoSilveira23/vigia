@@ -69,7 +69,32 @@ async function scheme(page: Page, value: "light" | "dark"): Promise<void> {
 }
 
 /** What is wrong with the loaded view, or null. */
-async function look(page: Page): Promise<string | null> {
+/** The look of a step arrow that goes nowhere, per width, from the first view that has one. */
+const offLooks = new Map<number, string>();
+
+/**
+ * Every step arrow that goes nowhere (a real `disabled` at today, or a link the snapshot did not
+ * write) must look the same, here and on every other view at this width, and unlike a live one.
+ */
+async function stepsLook(page: Page, width: number): Promise<string | null> {
+  const steps = await page.evaluate<
+    { off: boolean; look: string }[]
+  >(`[...document.querySelectorAll(".step")].map((el) => {
+    const s = getComputedStyle(el);
+    return { off: el.matches("[disabled], [aria-disabled=\x27true\x27]"), look: s.opacity + " " + s.backgroundColor };
+  })`);
+  const off = new Set(steps.filter((s) => s.off).map((s) => s.look));
+  const live = new Set(steps.filter((s) => !s.off).map((s) => s.look));
+  for (const look of off) {
+    if (live.has(look)) return "a step that goes nowhere looks like a live one";
+    const first = offLooks.get(width);
+    if (first === undefined) offLooks.set(width, look);
+    else if (first !== look) return `steps that go nowhere look different (${first} and ${look})`;
+  }
+  return null;
+}
+
+async function look(page: Page, width: number): Promise<string | null> {
   const seen = await page.evaluate<{
     styled: boolean;
     fonts: boolean;
@@ -85,6 +110,8 @@ async function look(page: Page): Promise<string | null> {
   if (!seen.styled) return "no style sheet";
   if (!seen.fonts) return "fonts not loaded";
   if (seen.blocked > 0) return `${seen.blocked} content policy violation(s)`;
+  const steps = await stepsLook(page, width);
+  if (steps !== null) return steps;
   const before = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
   await page.evaluate(`document.querySelector("[data-theme-flip]").click(), true`);
   const after = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
@@ -131,7 +158,7 @@ try {
       let wrong: string | null;
       try {
         await page.navigate(`${origin}${path}`);
-        wrong = await look(page);
+        wrong = await look(page, wide ? WIDE.width : PHONE.width);
       } catch (error) {
         wrong = error instanceof Error ? error.message : "failed";
       }
