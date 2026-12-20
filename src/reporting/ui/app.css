@@ -748,9 +748,6 @@ svg.i {
 }
 
 [data-screen="page"] .chg b {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-0);
   font-size: var(--text-body);
   font-weight: var(--weight-strong);
   color: var(--ink);
@@ -767,6 +764,8 @@ svg.i {
 [data-screen="page"] .chg svg.i {
   width: 1em;
   height: 1em;
+  margin-right: var(--space-0);
+  vertical-align: -0.125em;
 }
 
 [data-screen="page"] .lines .live {
