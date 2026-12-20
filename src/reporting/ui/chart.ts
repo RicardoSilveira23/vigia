@@ -230,19 +230,3 @@ export function hero(options: HeroOptions): Html {
       : html`<div class="big">${formatNumber(series.visits)}</div>`;
   return html`<section class="hero" aria-label="Visits">${lengthTabs(range, href)}<div class="mid">${step("left", earlier, range, href)}<div class="total"><div class="lab">${rangeLabel(range, today)}</div>${total}</div>${step("right", later, range, href)}</div><div class="lines">${options.lines ?? ""}</div>${chart(options)}</section>`;
 }
-
-/** Heights of the waiting bars: a fixed, uneven skyline (S2). */
-const waiting = (i: number) => 22 + 10 * Math.abs(Math.sin(i * 1.7));
-
-/** The hero while its figures are on their way (S2): the tabs stay, the rest waits. */
-export function heroLoading(range: Range, href: (link: RangeLink) => string): Html {
-  const n = range.buckets.length;
-  const gap = GAP[range.length];
-  const width = (100 - gap * (n - 1)) / n;
-  const bars = range.buckets.map((_, i) => {
-    const h = waiting(i);
-    return html`<rect x="${pct(i * (width + gap))}" y="${pct(100 - h)}" width="${pct(width)}" height="${pct(h + OVERHANG)}"/>`;
-  });
-  const off = (d: "left" | "right") => step(d, null, range, href);
-  return html`<section class="hero" aria-label="Visits" aria-busy="true">${lengthTabs(range, href)}<div class="mid">${off("left")}<div class="total" aria-hidden="true"><span class="sk lab-sk"></span><span class="sk big-sk"></span></div>${off("right")}</div><div class="lines"><span class="sk line-sk"></span></div><div class="chart waiting" aria-hidden="true"><svg focusable="false">${bars}</svg></div><p class="readout"><span class="sk read-sk"></span></p><span class="sr" role="status">Loading visits</span></section>`;
-}

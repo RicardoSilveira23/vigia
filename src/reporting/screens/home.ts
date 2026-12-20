@@ -1,10 +1,9 @@
 // Home: all sites at a glance (F1). The total over every site with its change and chart, then one
-// card per site; first run (S1) says what to do; loading (S2) waits in skeletons. Reads only.
-import type { Range } from "../dates";
+// card per site; first run (S1) says what to do. Reads only.
 import { siteLastHit } from "../last-hit";
 import { homeView, type QueryContext, type RangeChoice, type SiteSummary } from "../queries";
 import { ADD_HREF, homeHref, siteHref } from "../routes";
-import { hero, heroLoading, type RangeLink } from "../ui/chart";
+import { hero, type RangeLink } from "../ui/chart";
 import { cardRow, changeLine, rowPlot } from "../ui/components";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
@@ -65,17 +64,4 @@ export function homeBody(context: HomeContext): Html {
   ];
   const cards = ordered.map((summary) => siteCard(summary, context));
   return html`${top}<nav class="cards" aria-label="Sites">${cards}</nav>`;
-}
-
-/** How many cards wait while Home loads, and their name widths in turn. */
-const WAITING_CARDS = 7;
-
-/** Home while its figures are on their way (S2): the hero waits, and so do the cards. */
-export function homeLoading(range: Range): Html {
-  const cards = Array.from(
-    { length: WAITING_CARDS },
-    (_, i) =>
-      html`<div class="card row sk-row"><span class="sk nm-sk w${i % 8}"></span><span class="sk v-sk"></span><span class="sk c-sk"></span></div>`,
-  );
-  return html`${heroLoading(range, href)}<div class="cards" aria-hidden="true">${cards}</div>`;
 }

@@ -1,13 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { type CountedHit, openStore, type Store } from "../../store";
-import { rangeAt } from "../dates";
 import { homeView } from "../queries";
 import { DEFAULT_RANGE, route } from "../routes";
 import { renderScreen } from "../screens";
 import { seedStore } from "../seed";
 import { changeLine, rowPlot } from "../ui/components";
 import { formatChange, formatNumber } from "../ui/format";
-import { homeLoading } from "./home";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const DAY = 86_400_000;
@@ -160,13 +158,6 @@ describe("Home's states", () => {
     const site = store.addSite("example.com", NOW - 9 * DAY);
     store.applyBatch({ hits: [hit(site.id, NOW - 7 * 3_600_000)] });
     expect(home(store)).toContain('<p class="live warn">No hits since 07:05</p>');
-  });
-
-  test("R46, S2: loading keeps the tabs and shows skeletons in place of every figure", () => {
-    const body = homeLoading(rangeAt("30d", "2026-12-18")).text;
-    expect(body).toContain('aria-busy="true"');
-    expect(body.match(/class="card row sk-row"/g)?.length).toBe(7);
-    expect(body).not.toMatch(/class="(big|v|c)"/);
   });
 });
 

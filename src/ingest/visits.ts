@@ -95,6 +95,11 @@ export class Visits {
     return day;
   }
 
+  /** The day the salt and the pending keys belong to; empty before the first start. */
+  get currentDay(): string {
+    return this.day;
+  }
+
   /** Counts one classified hit of a site; a reload of the same page within 10 s is dropped. */
   count(siteId: number, hit: ClassifiedHit, visitor: Visitor): VisitResult {
     this.startToday();
@@ -108,10 +113,13 @@ export class Visits {
     if (last !== undefined && at - last >= 0 && at - last < RELOAD_MS) {
       return { ok: false, reason: "reload" };
     }
+    // Both reads come first: if the store fails, nothing of this hit is remembered or pending.
+    const site = hex(siteKey);
+    const siteVisit = this.isNew(siteKey, site);
+    const pageVisit = this.isNew(pageKey, page);
     this.remember(page, at);
-
-    const siteVisit = this.firstSeen(siteKey);
-    const pageVisit = this.firstSeen(pageKey, page);
+    if (siteVisit) this.pending.set(site, siteKey);
+    if (pageVisit) this.pending.set(page, pageKey);
     const newTitle = this.titles.record(`${siteId}\u0000${hit.path}`, hit.title);
     return {
       ok: true,
@@ -146,10 +154,8 @@ export class Visits {
     return new Uint8Array(createHmac("sha256", this.salt).update(text).digest());
   }
 
-  private firstSeen(key: Uint8Array, id = hex(key)): boolean {
-    if (this.pending.has(id) || this.store.isSeen(key)) return false;
-    this.pending.set(id, key);
-    return true;
+  private isNew(key: Uint8Array, id: string): boolean {
+    return !this.pending.has(id) && !this.store.isSeen(key);
   }
 
   private remember(page: string, at: number): void {

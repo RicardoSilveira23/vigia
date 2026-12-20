@@ -44,13 +44,22 @@ export function cardRow(row: CardRow): Html {
   return html`<a class="${cls}" href="${row.href}"><span class="nm"><strong>${row.name}</strong>${note}</span><span class="plot">${row.plot ?? ""}</span><span class="v">${row.value === null ? "" : formatNumber(row.value)}</span><span class="${changeClass(row.change)}">${formatChange(row.change)}</span></a>`;
 }
 
+export interface ChangeLineOptions {
+  /** With nothing to compare, say why ("No visits in the period before") instead of nothing. */
+  readonly why?: boolean;
+}
+
 /**
  * The line under a total: "+5% · 1,620 more visits" (R42). Nothing when the range before holds no
- * counted day; the colour and arrow follow the whole percent, the words the visits themselves.
+ * counted day, or with `why` the reason; the colour and arrow follow the whole percent, the words
+ * the visits themselves.
  */
-export function changeLine(series: Series): Html {
+export function changeLine(series: Series, options: ChangeLineOptions = {}): Html {
   const { visits, previousVisits, visitsChange } = series;
-  if (visits === null || previousVisits === null || visitsChange === null) return html``;
+  if (visits === null || previousVisits === null || visitsChange === null) {
+    if (options.why !== true) return html``;
+    return html`<p class="chg">${visits ? "No visits in the period before" : "No visits in this period"}</p>`;
+  }
   const diff = visits - previousVisits;
   const [cls, name] =
     visitsChange > 0

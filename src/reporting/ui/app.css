@@ -369,14 +369,6 @@ svg.i {
   fill: var(--brass);
 }
 
-.chart.waiting {
-  cursor: default;
-}
-
-.chart.waiting rect {
-  fill: var(--skel);
-}
-
 .chart .b:not(.run) rect {
   fill: var(--bar);
 }
@@ -430,38 +422,6 @@ svg.i {
 .readout b {
   color: var(--ink);
   font-weight: var(--weight-strong);
-}
-
-/* waiting for figures (S2) */
-.sk {
-  display: block;
-  background: var(--skel);
-  border-radius: var(--sk-radius);
-}
-
-.total .lab-sk {
-  width: var(--sk-label-w);
-  height: var(--sk-text);
-  margin: var(--space-1) auto var(--space-2);
-}
-
-.total .big-sk {
-  width: var(--sk-big-w);
-  max-width: 100%;
-  height: var(--sk-big);
-  margin: 0 auto;
-}
-
-.hero .line-sk {
-  width: var(--sk-line-w);
-  height: var(--sk-text);
-  margin: var(--space-1) auto 0;
-}
-
-.readout .read-sk {
-  width: var(--sk-read-w);
-  height: var(--sk-small);
-  margin-top: var(--space-1);
 }
 
 /* ---------- phone tab bar: card colour, a hairline on top ---------- */
@@ -706,13 +666,6 @@ svg.i {
     font-size: var(--text-hero-wide);
   }
 
-  .total .lab-sk,
-  .total .big-sk,
-  .hero .line-sk {
-    margin-left: 0;
-    margin-right: 0;
-  }
-
   .hero .lines {
     text-align: left;
   }
@@ -740,8 +693,7 @@ svg.i {
   }
 }
 
-/* Home */
-/* ---------- Home: the change line, the site cards, first run (S1) and loading (S2) ---------- */
+/* ---------- the change line under a total (R42): Home, a site, a page ---------- */
 .chg {
   display: flex;
   justify-content: center;
@@ -775,6 +727,14 @@ svg.i {
   height: var(--space-4);
 }
 
+@media (min-width: 880px) {
+  .chg {
+    justify-content: flex-start;
+  }
+}
+
+/* Home */
+/* ---------- Home: the site cards and first run (S1) ---------- */
 .cards {
   display: grid;
   gap: calc(var(--space-1) + var(--space-0));
@@ -849,56 +809,9 @@ a.btn svg.i {
   height: calc(var(--icon-sm) - var(--space-0));
 }
 
-.sk-row .sk {
-  height: var(--sk-text);
-}
-
-.sk-row .v-sk {
-  width: var(--space-7);
-  justify-self: end;
-}
-
-.sk-row .c-sk {
-  width: calc(var(--space-6) + var(--space-0));
-  justify-self: end;
-}
-
-.sk-row .w0 {
-  width: var(--sk-label-w);
-}
-.sk-row .w1 {
-  width: calc(var(--sk-label-w) * 0.8);
-}
-.sk-row .w2 {
-  width: calc(var(--sk-label-w) * 1.267);
-}
-.sk-row .w3 {
-  width: calc(var(--sk-label-w) * 0.933);
-}
-.sk-row .w4 {
-  width: calc(var(--sk-label-w) * 1.067);
-}
-.sk-row .w5 {
-  width: calc(var(--sk-label-w) * 0.733);
-}
-.sk-row .w6 {
-  width: calc(var(--sk-label-w) * 1.133);
-}
-.sk-row .w7 {
-  width: calc(var(--sk-label-w) * 0.867);
-}
-
 @media (min-width: 880px) {
-  .chg {
-    justify-content: flex-start;
-  }
-
   .first {
     padding-top: var(--space-6);
-  }
-
-  .sk-row .v-sk {
-    justify-self: start;
   }
 }
 
@@ -906,4 +819,15 @@ a.btn svg.i {
   .btn:hover {
     background: color-mix(in srgb, var(--ink) 85%, var(--card));
   }
+}
+
+/* Page: one page of a site over time (F3) */
+[data-screen="page"] .lines .live {
+  margin-top: var(--space-0);
+}
+
+[data-screen="page"] .pv {
+  margin-top: var(--space-0);
+  font-size: var(--text-meta-wide);
+  color: var(--ink-2);
 }
