@@ -1,6 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type CountedHit, openStore, STORE_NEWER, type Store, StoreError } from "./index";
@@ -258,6 +258,22 @@ describe("what the store holds", () => {
     expect(store.daySalt("2026-06-01")).toBeNull();
     expect(store.isSeen(key)).toBe(false);
     expect(store.days({ siteId: site.id, from: "2026-06-01", to: "2026-06-01" })).toHaveLength(1);
+  });
+
+  test("I1: after the next day starts no byte of the old salt or keys is left in the files", () => {
+    const store = openAt();
+    const site = store.addSite("example.com", T0);
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const keys = Array.from({ length: 20 }, () => crypto.getRandomValues(new Uint8Array(32)));
+    store.startDay("2026-06-01", salt);
+    for (const key of keys) store.applyBatch({ hits: [hit(site.id)], seen: [key] });
+    store.startDay("2026-06-02", new Uint8Array(32).fill(9));
+
+    const files = readdirSync(dir).map((name) => Buffer.from(readFileSync(join(dir, name))));
+    for (const bytes of files) {
+      expect(bytes.indexOf(Buffer.from(salt))).toBe(-1);
+      for (const key of keys) expect(bytes.indexOf(Buffer.from(key))).toBe(-1);
+    }
   });
 
   test("R56: the site keeps the time of its last counted hit", () => {
