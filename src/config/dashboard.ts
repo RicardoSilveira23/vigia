@@ -1,0 +1,91 @@
+// Settings of the dashboard listener (R48), from environment variables. Pure: takes the
+// variables, returns the settings or throws an error whose message names the variable, never
+// its value.
+import { type ErrorCode, errorLine } from "../errors/catalogue";
+import { isTimeZone } from "../store/days";
+
+export const DASHBOARD_SETTINGS = {
+  /** Path of the SQLite store file. Required. */
+  store: "VIGIA_STORE",
+  /** Address the dashboard binds to; default loopback. */
+  address: "VIGIA_DASHBOARD_ADDRESS",
+  /** Port of the dashboard listener; default 8081. */
+  port: "VIGIA_DASHBOARD_PORT",
+  /** IANA time zone the day is cut in (R24); default UTC. */
+  timeZone: "VIGIA_TIME_ZONE",
+} as const;
+
+export const DEFAULT_DASHBOARD_ADDRESS = "127.0.0.1";
+export const DEFAULT_DASHBOARD_PORT = 8081;
+
+export interface DashboardSettings {
+  readonly storePath: string;
+  readonly address: string;
+  readonly port: number;
+  readonly timeZone: string;
+}
+
+export type Env = Readonly<Record<string, string | undefined>>;
+
+export class DashboardSettingError extends Error {
+  override readonly name = "DashboardSettingError";
+  constructor(
+    readonly code: ErrorCode,
+    readonly setting: string,
+    what: string,
+  ) {
+    super(errorLine(code, what));
+  }
+}
+
+/** An IPv4 or IPv6 address written out, or localhost. */
+const ADDRESS = /^(?:localhost|(?:\d{1,3}\.){3}\d{1,3}|[0-9a-fA-F:]*:[0-9a-fA-F:.]*)$/;
+
+function optional(env: Env, name: string): string | null {
+  const value = env[name];
+  if (value === undefined) return null;
+  const trimmed = value.trim();
+  if (trimmed === "") throw new DashboardSettingError("V002", name, `${name} is set but empty`);
+  return trimmed;
+}
+
+/** A port from 1 to 65535; `null` when unset. */
+export function portOf(env: Env, name: string): number | null {
+  const text = optional(env, name);
+  if (text === null) return null;
+  const port = /^\d{1,5}$/.test(text) ? Number(text) : Number.NaN;
+  if (!(port >= 1 && port <= 65535)) {
+    throw new DashboardSettingError("V002", name, `${name} is not a port number from 1 to 65535`);
+  }
+  return port;
+}
+
+export function readDashboardSettings(env: Env): DashboardSettings {
+  const names = DASHBOARD_SETTINGS;
+  const storePath = optional(env, names.store);
+  if (storePath === null) {
+    throw new DashboardSettingError("V001", names.store, `${names.store} is not set`);
+  }
+  const address = optional(env, names.address) ?? DEFAULT_DASHBOARD_ADDRESS;
+  if (!ADDRESS.test(address)) {
+    throw new DashboardSettingError(
+      "V002",
+      names.address,
+      `${names.address} is not an IP address or localhost`,
+    );
+  }
+  const timeZone = optional(env, names.timeZone) ?? "UTC";
+  if (!isTimeZone(timeZone)) {
+    throw new DashboardSettingError(
+      "V004",
+      names.timeZone,
+      `${names.timeZone} names no known time zone`,
+    );
+  }
+  return {
+    storePath,
+    address,
+    port: portOf(env, names.port) ?? DEFAULT_DASHBOARD_PORT,
+    timeZone,
+  };
+}
