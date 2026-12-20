@@ -1,8 +1,8 @@
 // Store failures carry a stable code; the catalogue in src/errors gives cause and fix.
 
-export const STORE_NEWER = "V101";
-export const STORE_ZONE_UNKNOWN = "V102";
-export const STORE_SITE_LISTED = "V103";
+export const STORE_NEWER = "V103";
+export const STORE_ZONE_UNKNOWN = "V004";
+export const STORE_SITE_LISTED = "V104";
 
 export type StoreErrorCode =
   | typeof STORE_NEWER

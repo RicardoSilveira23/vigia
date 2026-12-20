@@ -75,7 +75,7 @@ export function schemaVersion(db: Database): number {
 
 /**
  * Brings the store to the last migration, all pending steps in one transaction. A store
- * from a newer version is refused with V101 and left untouched.
+ * from a newer version is refused with V103 and left untouched.
  */
 export function migrate(db: Database, migrations: readonly Migration[] = MIGRATIONS): number {
   migrations.forEach((m, i) => {

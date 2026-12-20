@@ -95,7 +95,7 @@ export interface Only {
 }
 
 export interface Store {
-  /** Adds a site; a host already listed fails with code V103. */
+  /** Adds a site; a host already listed fails with code V104. */
   addSite(host: string, addedAt: number): Site;
   /** Every site, by host. */
   sites(): Site[];

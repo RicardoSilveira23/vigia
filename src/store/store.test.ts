@@ -80,7 +80,7 @@ describe("migrations", () => {
     raw((db) => expect(schemaVersion(db)).toBe(MIGRATIONS.length));
   });
 
-  test("R32: a store from a newer version stops the start with V101 and is left as it was", () => {
+  test("R32: a store from a newer version stops the start with V103 and is left as it was", () => {
     openAt().close();
     raw((db) => db.run(`PRAGMA user_version = ${MIGRATIONS.length + 1}`));
 
@@ -269,15 +269,15 @@ describe("what the store holds", () => {
     expect(store.sites()[0]?.lastHitAt).toBe(T0 + 5000);
   });
 
-  test("R49: a host already listed fails with V103", () => {
+  test("R49: a host already listed fails with V104", () => {
     const store = openAt();
     store.addSite("example.com", T0);
     expect(() => store.addSite("example.com", T0)).toThrow(StoreError);
     expect(store.sites()).toHaveLength(1);
   });
 
-  test("R24: an unknown time zone stops the start with V102", () => {
-    expect(() => openAt("Nowhere/Place")).toThrow("V102");
+  test("R24: an unknown time zone stops the start with V004", () => {
+    expect(() => openAt("Nowhere/Place")).toThrow("V004");
   });
 });
 
