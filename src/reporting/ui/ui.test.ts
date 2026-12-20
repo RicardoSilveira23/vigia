@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import { cardRow, sectionHeading } from "./components";
+import { chartScale, formatChange, formatDay, formatNumber, formatTime } from "./format";
+import { escapeHtml, html, trusted } from "./html";
+import { ICON_NAMES, icon, MARK } from "./icons";
+
+describe("html", () => {
+  test("R52: every value put into a template is escaped", () => {
+    const name = `<script>alert("x")</script>&'`;
+    expect(html`<b title="${name}">${name}</b>`.text).toBe(
+      '<b title="&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;&#39;">&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;&amp;&#39;</b>',
+    );
+    expect(escapeHtml("a<b")).toBe("a&lt;b");
+  });
+
+  test("R52: markup made here goes in as it is, arrays are joined, empty values vanish", () => {
+    const inner = html`<i>${"<"}</i>`;
+    expect(html`${inner}${[inner, trusted("<br>")]}${null}${undefined}${false}`.text).toBe(
+      "<i>&lt;</i><i>&lt;</i><br>",
+    );
+  });
+});
+
+describe("format", () => {
+  test("I5: figures are whole and in full, with thousands separators", () => {
+    expect(formatNumber(34053)).toBe("34,053");
+    expect(formatNumber(1234567)).toBe("1,234,567");
+    expect(formatNumber(0)).toBe("0");
+  });
+
+  test("R42: a change reads as a signed whole percent, none for null", () => {
+    expect(formatChange(8)).toBe("+8%");
+    expect(formatChange(-3)).toBe("\u22123%");
+    expect(formatChange(0)).toBe("0%");
+    expect(formatChange(null)).toBe("");
+  });
+
+  test("R56: times and days are read in the instance's time zone", () => {
+    const at = Date.UTC(2026, 11, 8, 23, 30);
+    expect(formatTime(at, "UTC")).toBe("23:30");
+    expect(formatTime(at, "Europe/Lisbon")).toBe("23:30");
+    expect(formatTime(at, "Asia/Tokyo")).toBe("08:30");
+    expect(formatDay(at, "UTC", Date.UTC(2026, 11, 20))).toBe("8 Dec");
+    expect(formatDay(at, "Asia/Tokyo", Date.UTC(2026, 11, 20))).toBe("9 Dec");
+    expect(formatDay(at, "UTC", Date.UTC(2027, 0, 2))).toBe("8 Dec 2026");
+  });
+
+  test("R41: the chart scale gives heights in percent of the tallest, keeping days not counted", () => {
+    expect(chartScale([5, 10, null, 0])).toEqual([50, 100, null, 0]);
+    expect(chartScale([0, 0])).toEqual([0, 0]);
+    expect(chartScale([1, 3])).toEqual([33.3, 100]);
+  });
+});
+
+describe("components", () => {
+  test("R52: the section heading escapes its text", () => {
+    expect(sectionHeading("Pages & more").text).toBe('<h2 class="sec-h">Pages &amp; more</h2>');
+  });
+
+  test("R57, R44: a card row shows name, note, figure and change, escaped, edged when it rose most", () => {
+    const row = cardRow({
+      href: "/sites/example.com",
+      name: "<b>example.com",
+      note: "Most new visits",
+      value: 12480,
+      change: -3,
+      hot: true,
+    }).text;
+    expect(row).toContain('class="card row hot"');
+    expect(row).toContain("&lt;b&gt;example.com");
+    expect(row).toContain("<small>Most new visits</small>");
+    expect(row).toContain('<span class="v">12,480</span>');
+    expect(row).toContain('<span class="c down">\u22123%</span>');
+  });
+
+  test("R43: a row without a figure or change leaves both empty", () => {
+    const row = cardRow({ href: "/", name: "new.example.com", value: null, change: null }).text;
+    expect(row).toContain('<span class="v"></span><span class="c"></span>');
+    expect(row).toContain('class="card row"');
+  });
+});
+
+describe("icons", () => {
+  test("R53: every icon is an inline outline on the 24-unit grid, hidden from assistive technology", () => {
+    for (const name of ICON_NAMES) {
+      const svg = icon(name).text;
+      expect(svg).toStartWith('<svg class="i" viewBox="0 0 24 24" aria-hidden="true">');
+      expect(svg).not.toMatch(/fill="#|stroke="#|style=/);
+    }
+  });
+
+  test("R55: the mark carries its colours by class, from the tokens", () => {
+    expect(MARK.text).toContain('class="ring"');
+    expect(MARK.text.match(/class="rivet"/g)?.length).toBe(4);
+    expect(MARK.text).not.toMatch(/#[0-9a-fA-F]{3,6}/);
+  });
+});
