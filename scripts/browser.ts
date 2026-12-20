@@ -3,9 +3,16 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { debuggingPort } from "./touch-checks";
 
 const STEP_MS = 5_000;
+
+/** The port in the first line of the browser's `DevToolsActivePort` file, or null while it is not there. */
+export function debuggingPort(file: string): number | null {
+  const first = file.split("\n")[0]?.trim() ?? "";
+  if (!/^[0-9]+$/.test(first)) return null;
+  const port = Number(first);
+  return port >= 1 && port <= 65535 ? port : null;
+}
 
 export const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

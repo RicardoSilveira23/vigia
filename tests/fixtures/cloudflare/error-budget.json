@@ -1,9 +1,0 @@
-{
-  "data": null,
-  "errors": [
-    {
-      "message": "example: query budget spent for this token",
-      "extensions": { "code": "budget" }
-    }
-  ]
-}
