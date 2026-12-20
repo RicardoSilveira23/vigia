@@ -16,7 +16,8 @@
     "page": "bun scripts/page.ts",
     "site": "bun scripts/site.ts",
     "explain": "bun src/errors/explain-command.ts",
-    "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts"
+    "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts",
+    "visual": "bun scripts/visual.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

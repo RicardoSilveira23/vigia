@@ -1,0 +1,76 @@
+// Every view of the dashboard the frames draw, for `bun run visual` and the sweeps of `bun run touch`.
+
+import type { Page } from "./browser";
+import { NEW_SITE, STOPPED_SITE, type Urls } from "./states";
+
+export interface View {
+  /** The reference name: `<name>-<width>-<theme>.png`. */
+  readonly name: string;
+  /** Which frame it answers to. */
+  readonly frame: string;
+  readonly url: (urls: Urls) => string;
+  /** Brings the loaded page to the state drawn, as posting a refused name. */
+  readonly prepare?: (page: Page) => Promise<void>;
+}
+
+export const VIEWS: readonly View[] = [
+  { name: "home", frame: "F1", url: (u) => `${u.normal}/` },
+  { name: "site", frame: "F2", url: (u) => `${u.normal}/sites/example.com` },
+  { name: "page", frame: "F3", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
+  { name: "add", frame: "F4", url: (u) => `${u.normal}/add` },
+  {
+    name: "add-error",
+    frame: "F4",
+    url: (u) => `${u.normal}/add`,
+    prepare: async (page) => {
+      await page.evaluate(`(() => { const f = document.querySelector(".form");
+        f.host.value = "https://blog.example.com/posts"; f.requestSubmit(); })()`);
+      await page.waitFor(`document.querySelector(".field .err")`, "the error");
+    },
+  },
+  { name: "snippet", frame: "F5", url: (u) => `${u.normal}/add/snippet/cork-oak.example` },
+  { name: "first-run", frame: "S1", url: (u) => `${u.empty}/` },
+  { name: "stopped", frame: "S3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
+  { name: "stopped-home", frame: "S3b", url: (u) => `${u.stopped}/` },
+  { name: "quiet", frame: "S4", url: (u) => `${u.quiet}/` },
+  { name: "new-site", frame: "S5", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
+];
+
+export const WIDTHS = { 390: { width: 390, height: 844 }, 1280: { width: 1280, height: 900 } };
+export type Width = keyof typeof WIDTHS;
+export type Theme = "light" | "dark";
+export const THEMES: readonly Theme[] = ["light", "dark"];
+
+/** The window at a width: a phone with touch at 390, a desktop with a mouse at 1280. */
+export async function sizeTo(page: Page, width: Width, scale = 1): Promise<void> {
+  const phone = width === 390;
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    ...WIDTHS[width],
+    deviceScaleFactor: scale,
+    mobile: phone,
+  });
+  await page.send("Emulation.setTouchEmulationEnabled", { enabled: phone, maxTouchPoints: 5 });
+}
+
+/** The device's theme, with motion reduced. */
+export async function themeTo(page: Page, theme: Theme): Promise<void> {
+  await page.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-color-scheme", value: theme },
+      { name: "prefers-reduced-motion", value: "reduce" },
+    ],
+  });
+}
+
+/** Loads a view and waits for its fonts and two frames, so that it is drawn whole. */
+export async function show(page: Page, view: View, urls: Urls): Promise<void> {
+  await page.navigate(view.url(urls));
+  // A theme picked on an earlier view would win over the device's.
+  await page.evaluate("localStorage.clear()");
+  await page.navigate(view.url(urls));
+  if (view.prepare !== undefined) await view.prepare(page);
+  await page.evaluate(`document.fonts.ready.then(() => document.fonts.status === "loaded")`);
+  await page.evaluate(
+    `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`,
+  );
+}
