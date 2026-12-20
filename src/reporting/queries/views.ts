@@ -1,0 +1,223 @@
+// The figures of each screen, read from the store. Reads only (reporting never writes).
+
+import type { DayFigures, Dimension, Site, Store } from "../../store";
+import { addedDay, type Range, type RangeLength, rangeAt, rangeBefore, todayIn } from "../dates";
+import { mostNewVisits, namedRows, type Row, sortRows } from "./lists";
+import { isCounted, type Series, series, sumDays } from "./series";
+
+/** What every query needs: the store, the instance's time zone (R24) and the time now. */
+export interface QueryContext {
+  readonly store: Store;
+  readonly timeZone: string;
+  /** Epoch milliseconds; from the clock, or fixed in tests. */
+  readonly now: number;
+}
+
+/** Which range to read: its length and how many whole ranges back from today (R40). */
+export interface RangeChoice {
+  readonly length: RangeLength;
+  readonly back?: number;
+}
+
+export interface SiteSummary {
+  readonly site: Site;
+  readonly series: Series;
+  /** The site with the largest rise in visits over the range before (R57). */
+  readonly mostNewVisits: boolean;
+}
+
+export interface HomeView {
+  readonly today: string;
+  readonly range: Range;
+  /** All sites added together, day by day. */
+  readonly total: Series;
+  /** Sorted by visits, then host. */
+  readonly sites: readonly SiteSummary[];
+}
+
+export interface PageRow extends Row {
+  /** The page's stored title; null when it has none. */
+  readonly title: string | null;
+  /** The page with the largest rise in visits over the range before (R57). */
+  readonly mostNewVisits: boolean;
+}
+
+/** The dimensions listed under a site's pages (R64), in screen order. */
+export const LIST_DIMENSIONS = [
+  "referrer",
+  "campaign",
+  "browser",
+  "system",
+  "size",
+  "country",
+] as const satisfies readonly Dimension[];
+export type ListDimension = (typeof LIST_DIMENSIONS)[number];
+
+export interface SiteView {
+  readonly today: string;
+  readonly range: Range;
+  readonly site: Site;
+  readonly series: Series;
+  /** Sorted by visits, then path, Other last (R44); empty when no day is counted. */
+  readonly pages: readonly PageRow[];
+  /**
+   * Each breakdown, sorted like pages. No referrer is the row Direct; no campaign is left out,
+   * so campaign rows add up to the visits that came with a campaign, not to the total.
+   */
+  readonly lists: { readonly [D in ListDimension]: readonly Row[] };
+}
+
+export interface PageView {
+  readonly today: string;
+  readonly range: Range;
+  readonly site: Site;
+  readonly page: string;
+  readonly title: string | null;
+  /** The page's visits and page views over the range (R45). */
+  readonly series: Series;
+}
+
+interface Window {
+  readonly today: string;
+  readonly range: Range;
+  readonly before: Range;
+}
+
+function windowOf(context: QueryContext, choice: RangeChoice): Window {
+  const today = todayIn(context.now, context.timeZone);
+  const range = rangeAt(choice.length, today, choice.back ?? 0);
+  return { today, range, before: rangeBefore(range, today) };
+}
+
+function laterOf(a: string, b: string): string {
+  return a > b ? a : b;
+}
+
+/** Day totals over the range before and the range, in one read; days before `first` left out. */
+function readDays(
+  context: QueryContext,
+  siteId: number,
+  window: Window,
+  first: string,
+  page?: string,
+): DayFigures[] {
+  const from = laterOf(window.before.from, first);
+  if (from > window.range.to) return [];
+  const range = { siteId, from, to: window.range.to };
+  return page === undefined
+    ? context.store.days(range)
+    : context.store.days(range, { dimension: "page", name: page });
+}
+
+function findSite(context: QueryContext, siteId: number): Site | null {
+  return context.store.sites().find((site) => site.id === siteId) ?? null;
+}
+
+/** Home: every site's series and the all-sites total over one range. */
+export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
+  const window = windowOf(context, choice);
+  const read = context.store.sites().map((site) => {
+    const first = addedDay(site.addedAt, context.timeZone);
+    const days = readDays(context, site.id, window, first);
+    return { site, first, days, series: series(window.range, days, window.before, days, first) };
+  });
+
+  const firsts = read.map((entry) => entry.first).sort();
+  const earliest = firsts[0] ?? null;
+  const all = sumDays(read.map((entry) => entry.days));
+  const total = series(window.range, all, window.before, all, earliest);
+
+  const now = new Map<string, number>();
+  const before = new Map<string, number>();
+  for (const entry of read) {
+    if (entry.series.previousVisits === null || entry.series.visits === null) continue;
+    now.set(entry.site.host, entry.series.visits);
+    before.set(entry.site.host, entry.series.previousVisits);
+  }
+  const marked = mostNewVisits(now, before);
+
+  const sites = sortRows(
+    read.map((entry) => ({
+      name: entry.site.host,
+      visits: entry.series.visits ?? 0,
+      pageViews: entry.series.pageViews ?? 0,
+      summary: {
+        site: entry.site,
+        series: entry.series,
+        mostNewVisits: entry.site.host === marked,
+      },
+    })),
+  ).map((row) => row.summary);
+
+  return { today: window.today, range: window.range, total, sites };
+}
+
+/** A site's screen: its series, its pages with titles, and each breakdown list. */
+export function siteView(
+  context: QueryContext,
+  siteId: number,
+  choice: RangeChoice,
+): SiteView | null {
+  const site = findSite(context, siteId);
+  if (site === null) return null;
+  const window = windowOf(context, choice);
+  const first = addedDay(site.addedAt, context.timeZone);
+  const days = readDays(context, siteId, window, first);
+  const siteSeries = series(window.range, days, window.before, days, first);
+
+  const counted = isCounted(window.range.to, first);
+  const span = { siteId, from: laterOf(window.range.from, first), to: window.range.to };
+  const breakdown = (dimension: Dimension): Row[] =>
+    counted ? sortRows(namedRows(dimension, context.store.dayBreakdown(span, dimension))) : [];
+
+  const pageRows = breakdown("page");
+  let marked: string | null = null;
+  if (counted && isCounted(window.before.to, first)) {
+    const spanBefore = {
+      siteId,
+      from: laterOf(window.before.from, first),
+      to: window.before.to,
+    };
+    const before = new Map<string, number>();
+    for (const row of context.store.dayBreakdown(spanBefore, "page")) {
+      before.set(row.name, row.visits);
+    }
+    marked = mostNewVisits(new Map(pageRows.map((row) => [row.name, row.visits])), before);
+  }
+  const titles = context.store.titles(siteId);
+  const pages = pageRows.map((row) => ({
+    name: row.name,
+    visits: row.visits,
+    pageViews: row.pageViews,
+    title: titles.get(row.name) ?? null,
+    mostNewVisits: row.name === marked,
+  }));
+
+  const lists = Object.fromEntries(
+    LIST_DIMENSIONS.map((dimension) => [dimension, breakdown(dimension)]),
+  ) as { [D in ListDimension]: Row[] };
+
+  return { today: window.today, range: window.range, site, series: siteSeries, pages, lists };
+}
+
+/** One page of a site: its visits and page views over the range (R45). */
+export function pageView(
+  context: QueryContext,
+  siteId: number,
+  page: string,
+  choice: RangeChoice,
+): PageView | null {
+  const site = findSite(context, siteId);
+  if (site === null) return null;
+  const window = windowOf(context, choice);
+  const first = addedDay(site.addedAt, context.timeZone);
+  const days = readDays(context, siteId, window, first, page);
+  return {
+    today: window.today,
+    range: window.range,
+    site,
+    page,
+    title: context.store.titles(siteId).get(page) ?? null,
+    series: series(window.range, days, window.before, days, first),
+  };
+}
