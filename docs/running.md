@@ -35,7 +35,7 @@ All settings are environment variables. Error messages name a variable, never it
 | `VIGIA_INGEST_ORIGIN`     | required                                          | Public https origin the snippet loads `/count.js` from, for example `https://count.example.com` (plain http only on loopback) |
 | `VIGIA_INGEST_PORT`       | `8080`                                            | Port of the ingest listener                                                                                                   |
 | `VIGIA_INGEST_HOST`       | all interfaces                                    | IP address the ingest listener binds to                                                                                       |
-| `VIGIA_ADDRESS_HEADER`    | unset: the socket address                         | Header holding the client address                                                                                             |
+| `VIGIA_ADDRESS_HEADER`    | unset: the socket address                         | Header holding the client address; required behind a proxy or tunnel                                                          |
 | `VIGIA_COUNTRY_HEADER`    | unset: every country is Unknown                   | Header holding a two-letter country code                                                                                      |
 | `VIGIA_DASHBOARD_PORT`    | `8081`                                            | Port of the dashboard listener                                                                                                |
 | `VIGIA_DASHBOARD_ADDRESS` | `127.0.0.1`; `0.0.0.0` in the image               | Address the dashboard binds to                                                                                                |
@@ -46,7 +46,9 @@ All settings are environment variables. Error messages name a variable, never it
 Point the proxy or tunnel at the ingest port only, for example `https://count.example.com` to
 `127.0.0.1:8080`. Sites load `https://count.example.com/count.js`.
 
-Set `VIGIA_ADDRESS_HEADER` to the header your proxy puts the client address in. It must be a
+Set `VIGIA_ADDRESS_HEADER` whenever a proxy or tunnel is in front: without it every visitor
+shares the proxy's address, and is counted as one. Set it to the header your proxy puts the
+client address in, for example `X-Forwarded-For`. It must be a
 header the proxy **overwrites or appends to**: Vigia reads the last entry, so with a header the
 proxy passes through untouched, a visitor could choose the address they are counted under. When
 the header is set, the ingest port must be reachable only through that proxy. A header whose
@@ -78,24 +80,33 @@ Logs are one line per event on standard error, each failure with a code: `bun ru
 ## Backup
 
 ```sh
+mkdir -p ~/vigia-backups
 docker compose exec vigia bun run backup /data/backup-2026-01-01.db
-docker compose cp vigia:/data/backup-2026-01-01.db ./
+docker compose cp vigia:/data/backup-2026-01-01.db ~/vigia-backups/
+chmod 600 ~/vigia-backups/backup-2026-01-01.db
+docker compose exec vigia rm /data/backup-2026-01-01.db
 ```
 
 `bun run backup <file>` writes a consistent copy of the store named by `VIGIA_STORE` while
 Vigia runs: hits are written once a second, and each write is either all in the copy or not in
-it. The file must not exist yet. Keep copies off the host. Take one before every upgrade.
+it. The file must not exist yet, and is written readable by its owner only. Copy it to a folder
+outside the repository checkout, then delete it from the live volume. Keep copies off the host.
+Take one before every upgrade.
+
+A backup holds no day salt and no visitor key (I1), so after a restore in the middle of a day a
+visitor who returns that day is counted as a new visit once more.
 
 ## Restore
 
-Stop Vigia, put the copy in place of the store, and remove the store's `-wal` and `-shm` files:
-left beside a restored store, they would be applied to it. Then start Vigia.
+Stop Vigia, move the old store and its `-wal` and `-shm` files into a dated folder (left
+beside a restored store, they would be applied to it), put the copy in place, then start Vigia.
 
 ```sh
 docker compose stop vigia
-docker compose cp ./backup-2026-01-01.db vigia:/data/restore.db
+docker compose cp ~/vigia-backups/backup-2026-01-01.db vigia:/data/restore.db
 docker compose run --rm --no-deps vigia sh -c \
-  'cd /data && mkdir -p replaced && mv vigia.db vigia.db-wal vigia.db-shm replaced/ 2>/dev/null; cp restore.db vigia.db && rm restore.db'
+  'cd /data && old="replaced-$(date +%Y%m%d-%H%M%S)" && mkdir "$old" &&
+   mv vigia.db vigia.db-wal vigia.db-shm "$old"/ 2>/dev/null; cp restore.db vigia.db && rm restore.db'
 docker compose start vigia
 ```
 
