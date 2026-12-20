@@ -48,6 +48,8 @@ export function openStore(path: string, options: OpenOptions = {}): Store {
     db.run("PRAGMA journal_mode = WAL");
     db.run("PRAGMA synchronous = NORMAL");
     db.run("PRAGMA busy_timeout = 5000");
+    // I1: deleted salts and seen keys are overwritten, not left in free space.
+    db.run("PRAGMA secure_delete = ON");
     migrate(db);
     return new SqliteStore(db, timeZone);
   } catch (error) {
@@ -296,6 +298,8 @@ class SqliteStore implements Store {
       this.db.run("DELETE FROM seen");
       this.db.run("INSERT INTO salt (day, value) VALUES (?, ?)", [number, salt]);
     })();
+    // I1: the write-ahead log still holds the old pages until it is copied back and emptied.
+    this.db.run("PRAGMA wal_checkpoint(TRUNCATE)");
   }
 
   isSeen(key: Uint8Array): boolean {
