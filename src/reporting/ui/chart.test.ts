@@ -6,6 +6,7 @@ import {
   barName,
   chart,
   chartShapes,
+  countingSince,
   defaultReading,
   type HeroOptions,
   hero,
@@ -147,7 +148,7 @@ describe("chart drawing", () => {
     expect(run?.bold).toBe("Fri 18 Dec · 0 visits");
   });
 
-  test("R43, I5: a day not counted draws nothing and reads not counted; a day of 0 draws a line", () => {
+  test("R43, I5: a day not counted draws only a dotted baseline and reads not counted; a day of 0 draws a solid line", () => {
     const s = make("30d", 0, addDays(TODAY, -2));
     const zero = {
       ...s,
@@ -155,11 +156,34 @@ describe("chart drawing", () => {
     };
     const g = groups(chart({ id: "t", range, today: TODAY, series: zero }).text);
     expect(g[0]?.cls).toContain("none");
-    expect(g[0]?.inner).toBe("");
+    expect(g[0]?.inner).toMatch(/^<line class="nc" [^>]*\/>$/);
+    expect(g[28]?.inner).not.toContain('class="nc"');
     expect(g[0]?.bold).toBe("Thu 19 Nov · not counted");
     expect(g[28]?.inner).not.toContain("<rect");
     expect(g[28]?.inner).toContain("<line");
     expect(g[28]?.bold).toBe("Thu 17 Dec · 0 visits");
+  });
+
+  test("R43: counting since shows from two thirds of the range before counting began, centred on that part, and the label says it", () => {
+    // Counted from three days before today: 27 of 30 days come before.
+    const late = make("30d", 0, addDays(TODAY, -2));
+    const note = countingSince(late, "30d", TODAY);
+    expect(note?.text).toBe("Counting since 16 Dec");
+    expect(note?.middle).toBeCloseTo(45, 5);
+    const text = chart({ id: "t", range, today: TODAY, series: late }).text;
+    expect(text).toContain('<text class="since" x="45%"');
+    expect(text).toContain(
+      'aria-label="Visits per day, 19 Nov – 18 Dec. Counting since 16 Dec. Arrow keys read each day."',
+    );
+    // Exactly two thirds before: shown; one day fewer: not.
+    expect(countingSince(make("30d", 0, addDays(TODAY, -9)), "30d", TODAY)).not.toBeNull();
+    expect(countingSince(make("30d", 0, addDays(TODAY, -10)), "30d", TODAY)).toBeNull();
+    // Every day counted, or none: no note, and the label stays as it was.
+    expect(countingSince(make("30d"), "30d", TODAY)).toBeNull();
+    expect(countingSince(make("30d", 0, null), "30d", TODAY)).toBeNull();
+    expect(chart({ id: "t", range, today: TODAY, series: make("30d") }).text).not.toContain(
+      'class="since"',
+    );
   });
 
   test("R58: a range without a busiest day reads nothing by default; the readout keeps its place", () => {

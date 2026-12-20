@@ -389,6 +389,19 @@ svg.i {
   fill: var(--brass);
 }
 
+.chart .b.none line.nc {
+  pointer-events: none;
+  stroke: var(--bar);
+  stroke-width: var(--border);
+  stroke-dasharray: var(--dash-not-counted);
+}
+
+.chart .since {
+  pointer-events: none;
+  fill: var(--ink-2);
+  font-size: var(--text-sm);
+}
+
 .chart .lit line {
   stroke: var(--brass);
 }
