@@ -821,7 +821,7 @@ svg.i {
 }
 
 .first .lead {
-  font-size: var(--text-md);
+  font-size: var(--text-body);
   line-height: var(--leading-body);
 }
 
