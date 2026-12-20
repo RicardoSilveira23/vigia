@@ -115,6 +115,7 @@ interface Step {
   readonly run?: string;
   readonly if?: string;
   readonly with?: Record<string, unknown>;
+  readonly env?: Record<string, string>;
 }
 
 interface Job {
@@ -158,40 +159,75 @@ describe("release", () => {
     expect(check?.run).toContain('git merge-base --is-ancestor "$GITHUB_SHA" origin/main');
     expect(check?.run).toContain("docs/releases/$TAG.md");
     expect(jobs.test?.steps.map((step) => step.run)).toContain("bun run check");
-    expect(jobs.image?.needs).toBe("test");
-    expect(jobs.release?.needs).toBe("image");
+    expect(jobs["dry-run"]?.needs).toBe("test");
+    expect(jobs.publish?.needs).toBe("test");
+    expect(jobs.release?.needs).toBe("publish");
   });
 
-  test("Release: each job has only the permissions it needs, and a time limit", async () => {
+  test("Release: only jobs that never run pull request code can write", async () => {
     const workflow = await load();
     expect(workflow.permissions).toEqual({ contents: "read" });
+    for (const [name, job] of Object.entries(workflow.jobs)) {
+      const scopes = Object.entries(job.permissions ?? {});
+      const writes = scopes.some(([scope, level]) => level === "write" || scope === "id-token");
+      if (writes) expect([name, job.if]).toEqual([name, PUSH_ONLY]);
+    }
     expect(workflow.jobs.test?.permissions).toBeUndefined();
-    expect(workflow.jobs.image?.permissions).toEqual({
+    expect(workflow.jobs["dry-run"]?.permissions).toBeUndefined();
+    expect(workflow.jobs["dry-run"]?.if).toBe("github.event_name == 'pull_request'");
+    expect(workflow.jobs.publish?.permissions).toEqual({
       contents: "read",
       packages: "write",
       "id-token": "write",
       attestations: "write",
     });
     expect(workflow.jobs.release?.permissions).toEqual({ contents: "write" });
-    for (const job of Object.values(workflow.jobs)) expect(job["timeout-minutes"]).toBeNumber();
-    expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
-    expect(workflow.concurrency.group).toContain("${{ github.ref }}");
   });
 
-  test("Release: only a tag logs in, pushes, attests and releases; the smoke test runs first", async () => {
+  test("Release: one release at a time, none cancelled, and a time limit on each job", async () => {
+    const workflow = await load();
+    for (const job of Object.values(workflow.jobs)) expect(job["timeout-minutes"]).toBeNumber();
+    expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
+    expect(workflow.concurrency.group).toContain(`${PUSH_ONLY} && 'release'`);
+  });
+
+  test("Release: both platforms are smoke-tested before anything is pushed", async () => {
     const { jobs } = await load();
-    const steps = jobs.image?.steps ?? [];
-    const index = (name: string) => steps.findIndex((step) => step.name === name);
-    expect(steps[index("Log in to the registry")]?.if).toBe(PUSH_ONLY);
-    expect(steps[index("Attest the pushed image")]?.if).toBe(PUSH_ONLY);
-    expect(steps[index("Build both platforms")]?.with?.push).toBe(`\${{ ${PUSH_ONLY} }}`);
-    expect(steps[index("Build both platforms")]?.with?.platforms).toBe("linux/amd64,linux/arm64");
-    expect(steps[index("Build the amd64 image")]?.with?.push).toBeUndefined();
-    expect(index("Smoke-test the image")).toBeGreaterThan(index("Build the amd64 image"));
-    expect(index("Smoke-test the image")).toBeLessThan(index("Log in to the registry"));
-    expect(index("Log in to the registry")).toBeLessThan(index("Build both platforms"));
-    expect(steps[index("Smoke-test the image")]?.run).toContain("scripts/container-smoke.sh");
+    for (const name of ["dry-run", "publish"]) {
+      const steps = jobs[name]?.steps ?? [];
+      const index = (step: string) => steps.findIndex((s) => s.name === step);
+      for (const arch of ["amd64", "arm64"]) {
+        const build = index(`Build the ${arch} image`);
+        const smoke = index(`Smoke-test the ${arch} image`);
+        expect(build).toBeGreaterThanOrEqual(0);
+        expect(smoke).toBeGreaterThan(build);
+        expect(steps[smoke]?.run).toBe(`sh scripts/container-smoke.sh vigia:smoke-${arch}`);
+        expect(steps[build]?.with?.push).toBeUndefined();
+        expect(steps[build]?.with?.platforms).toBe(`linux/${arch}`);
+      }
+      const multi = steps.find((s) => s.with?.platforms === "linux/amd64,linux/arm64");
+      expect(steps.indexOf(multi as Step)).toBeGreaterThan(index("Smoke-test the arm64 image"));
+      expect(multi?.with?.provenance).toBe("mode=max");
+    }
+    const dry = jobs["dry-run"]?.steps ?? [];
+    expect(dry.some((s) => s.with?.push === true)).toBe(false);
+    expect(dry.some((s) => s.uses?.startsWith("actions/attest"))).toBe(false);
+    expect(dry.some((s) => s.run?.includes("docker login"))).toBe(false);
+    const publish = jobs.publish?.steps ?? [];
+    const at = (name: string) => publish.findIndex((s) => s.name === name);
+    expect(at("Log in to the registry")).toBeGreaterThan(at("Smoke-test the arm64 image"));
+    expect(publish[at("Build both platforms and push")]?.with?.push).toBe(true);
+    expect(at("Attest the pushed image")).toBeGreaterThan(at("Build both platforms and push"));
     expect(jobs.release?.if).toBe(PUSH_ONLY);
+  });
+
+  test("Release: the release is marked latest only when the tag decision says so", async () => {
+    const { jobs } = await load();
+    const name = jobs.publish?.steps.find((s) => s.name === "Name the image");
+    expect(name?.run).toContain("git tag -l 'v*.*.*' | bun scripts/release-tags.ts \"$TAG\"");
+    const create = jobs.release?.steps.find((s) => s.name === "Create the release");
+    expect(create?.run).toContain('--latest="$LATEST"');
+    expect(create?.env?.LATEST).toBe("${{ needs.publish.outputs.latest }}");
   });
 
   test("Release: actions are pinned to a full SHA with their version, and no secret but the job's token is used", async () => {
@@ -201,5 +237,39 @@ describe("release", () => {
     for (const line of uses) expect(line).toMatch(/^uses: [\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+$/);
     expect(text).not.toContain("secrets.");
     expect(text).not.toContain("pull_request_target");
+  });
+
+  test("Release: the images the build runs are pinned to a version and a digest", async () => {
+    const { jobs } = await load();
+    const DIGEST = "@sha256:[0-9a-f]{64}$";
+    let qemu = 0;
+    let buildx = 0;
+    let sboms = 0;
+    for (const job of Object.values(jobs)) {
+      for (const step of job.steps) {
+        if (step.uses?.startsWith("docker/setup-qemu-action@")) {
+          qemu++;
+          expect(step.with?.image).toMatch(
+            new RegExp(`^docker\\.io/tonistiigi/binfmt:qemu-v\\d+\\.\\d+\\.\\d+${DIGEST}`),
+          );
+          expect(step.with?.["cache-image"]).toBe(false);
+        }
+        if (step.uses?.startsWith("docker/setup-buildx-action@")) {
+          buildx++;
+          expect(step.with?.["driver-opts"]).toMatch(
+            new RegExp(`^image=moby/buildkit:v\\d+\\.\\d+\\.\\d+${DIGEST}`),
+          );
+        }
+        if (step.uses?.startsWith("docker/build-push-action@") && step.with?.sbom !== false) {
+          sboms++;
+          expect(step.with?.sbom).toMatch(
+            new RegExp(
+              `^generator=docker\\.io/docker/buildkit-syft-scanner:\\d+\\.\\d+\\.\\d+${DIGEST}`,
+            ),
+          );
+        }
+      }
+    }
+    expect([qemu, buildx, sboms]).toEqual([2, 2, 2]);
   });
 });
