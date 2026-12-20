@@ -218,7 +218,20 @@ export function siteView(
   return { today: window.today, range: window.range, site, series: siteSeries, pages, lists };
 }
 
-/** One page of a site: its visits and page views over the range (R45). */
+/** Whether the page has a counted day from the site's first day to today. */
+function wasCounted(
+  context: QueryContext,
+  siteId: number,
+  first: string,
+  today: string,
+  page: string,
+): boolean {
+  if (first > today) return false;
+  const only = { dimension: "page", name: page } as const;
+  return context.store.days({ siteId, from: first, to: today }, only).length > 0;
+}
+
+/** One page of a site: its visits and page views over the range (R45); null when unknown. */
 export function pageView(
   context: QueryContext,
   siteId: number,
@@ -229,13 +242,16 @@ export function pageView(
   if (site === null) return null;
   const window = windowOf(context, choice);
   const first = addedDay(site.addedAt, context.timeZone);
+  const title = context.store.titles(siteId).get(page) ?? null;
+  // A page with no title that the site never counted is unknown: its screen is a 404.
+  if (title === null && !wasCounted(context, siteId, first, window.today, page)) return null;
   const days = readDays(context, siteId, window, first, page);
   return {
     today: window.today,
     range: window.range,
     site,
     page,
-    title: context.store.titles(siteId).get(page) ?? null,
+    title,
     series: series(window.range, days, window.before, days, first),
   };
 }

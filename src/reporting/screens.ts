@@ -3,8 +3,10 @@
 import type { Site, Store } from "../store";
 import { type AddForm, addFormBody, snippetStepBody } from "./add";
 import { homeLastHit, siteLastHit } from "./last-hit";
-import { type RangeChoice, siteView } from "./queries";
+import { pageView, type RangeChoice, siteView } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
+import { homeBody } from "./screens/home";
+import { backHref, pageBody, pageHeading } from "./screens/page";
 import { siteBody, sitePicker } from "./screens/site";
 import { type Html, html } from "./ui/html";
 import { renderShell, type Screen } from "./ui/shell";
@@ -63,6 +65,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
         heading: html`<h1><span class="ph-only">Vigia</span><span class="dk-only">Home</span></h1>`,
         lastHit: homeLastHit(sites, now, timeZone),
         links: links(sites, range),
+        body: homeBody(context),
       });
     case "add":
       return page(context, "add", {
@@ -101,13 +104,14 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
           body: siteBody({ ...context, view, lastHit: base.lastHit }),
         });
       }
-      const title = context.store.titles(site.id).get(route.path);
-      const note = title === undefined || title === "" ? site.host : `${title} · ${site.host}`;
+      const view = pageView(context, site.id, route.path, range);
+      if (view === null) return null;
       return page(context, "page", {
         ...base,
         title: route.path,
-        heading: html`<div class="pt"><h1>${route.path}</h1><small>${note}</small></div>`,
-        back: { href: siteHref(site.host, range), label: `Back to ${site.host}` },
+        heading: pageHeading(view),
+        back: { href: backHref(view, range), label: `Back to ${site.host}` },
+        body: pageBody(view, base.lastHit),
       });
     }
     case "none":

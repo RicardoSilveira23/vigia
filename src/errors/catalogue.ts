@@ -63,6 +63,12 @@ export const CATALOGUE = {
     cause: "The port is in use or Vigia may not listen on that address",
     fix: "Free the port or change the listen setting, then start Vigia again",
   },
+  V201: {
+    title: "An unexpected error while answering a hit",
+    cause:
+      "The ingest listener failed in a way it does not expect; the hit got 500 and was not counted",
+    fix: "Report it with the log lines around this one; the listener keeps serving",
+  },
   V300: {
     title: "A health source failed",
     cause: "A source the health answer reads threw an error, so that part of it is missing",

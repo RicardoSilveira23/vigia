@@ -122,6 +122,13 @@ describe("a site's figures on a small store", () => {
 
     expect(siteView(context, 999, { length: "7d" })).toBeNull();
     expect(pageView(context, 999, "/", { length: "7d" })).toBeNull();
+
+    // R45: a page without a title is known by its counts, even in a range where it has none.
+    const early = pageView(context, site.id, "/a", { length: "7d", back: 3 });
+    expect(early).toMatchObject({ page: "/a", title: null });
+    expect(early?.series.visits).toBeNull();
+    // A page the site never counted and never titled is unknown.
+    expect(pageView(context, site.id, "/nowhere", { length: "7d" })).toBeNull();
   });
 
   test("R24: days are cut in the instance's time zone at query time", () => {

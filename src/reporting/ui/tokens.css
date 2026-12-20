@@ -30,7 +30,6 @@
   --ink: light-dark(#17171a, #ececee);
   --ink-2: light-dark(#5c5c63, #a2a3aa);
   --hover: light-dark(#eaeaed, #202125);
-  --skel: light-dark(#e4e4e7, #222327);
   --bar: light-dark(#888b93, #6a6c73);
   --brass: light-dark(#a8741f, #e2a955);
   --nav-on: light-dark(#8a5a10, #e2a955);
@@ -117,6 +116,9 @@
   --plot: 240px;
   --figure: 88px;
   --change: 60px;
+  --form: 620px;
+  --plain-top: 34px;
+  --plain-top-wide: 44px;
 
   /* the hero: length tabs, total, steps, chart */
   --tab-gap: 18px;
@@ -130,19 +132,6 @@
   --chart-gap-wide: 22px;
   --readout: 18px;
   --dim: 0.55;
-  --sk-radius: 6px;
-  --sk-text: 14px;
-  --sk-small: 12px;
-  --sk-big: 46px;
-  --sk-label-w: 150px;
-  --sk-big-w: 190px;
-  --sk-line-w: 170px;
-  --sk-read-w: 220px;
-
-  /* Add site */
-  --form: 620px;
-  --plain-top: 34px;
-  --plain-top-wide: 44px;
 
   /* Site */
   --text-row: 14.5px;
@@ -152,9 +141,6 @@
   --pick-w: 280px;
   --pick-h: 60vh;
   --underline-gap: 3px;
-  --plot-bar: 28%;
-  --plot-peak: 50%;
-  --plot-run: 12%;
 }
 
 [data-theme="light"] {

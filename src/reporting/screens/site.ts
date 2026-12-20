@@ -13,9 +13,9 @@ import {
   type SiteView,
 } from "../queries";
 import { pageHref, rangeQuery, siteHref } from "../routes";
-import { hero, rowPlot } from "../ui/chart";
-import { cardRow, sectionHeading, snippetBox } from "../ui/components";
-import { formatChange, formatDay, formatNumber, formatTime } from "../ui/format";
+import { hero } from "../ui/chart";
+import { cardRow, changeLine, rowPlot, sectionHeading, snippetBox } from "../ui/components";
+import { formatDay, formatNumber, formatTime } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
 
@@ -83,22 +83,6 @@ export function removePath(pathname: string): string | null {
   }
 }
 
-const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
-
-/** "↗ +8% · 924 more visits" against the range before (R42); none when there is nothing to compare. */
-export function changeLine(series: Series): Html {
-  const { visits, previousVisits, visitsChange } = series;
-  if (visits === null || previousVisits === null || visitsChange === null) return html``;
-  const diff = visits - previousVisits;
-  const cls = visitsChange > 0 ? "up" : visitsChange < 0 ? "down" : "flat";
-  const arrow = icon(visitsChange > 0 ? "rise" : visitsChange < 0 ? "fall" : "flat", "i-xs");
-  const rest =
-    diff === 0
-      ? "as many visits as before"
-      : plural(Math.abs(diff), diff > 0 ? "more visit" : "fewer visit");
-  return html`<p class="chg"><b class="${cls}">${arrow}${formatChange(visitsChange)}</b> · ${rest}</p>`;
-}
-
 /** Under the total: the change, then on the phone the last hit (in the header on wide screens). */
 function heroLines(screen: SiteScreen): Html {
   const { series } = screen.view;
@@ -130,7 +114,7 @@ function pagesSection(screen: SiteScreen): Html {
       value: page.visits,
       change: page.series.visitsChange,
       hot: page.mostNewVisits,
-      plot: rowPlot(page.series),
+      plot: rowPlot(page.series, range.length),
     });
   });
   const more =
