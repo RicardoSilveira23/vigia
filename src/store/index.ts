@@ -20,6 +20,7 @@ export {
   type Figures,
   type HourFigures,
   type HourRange,
+  type NameDayFigures,
   type NameFigures,
   type Only,
   type Site,

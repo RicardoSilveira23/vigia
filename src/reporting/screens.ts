@@ -3,10 +3,11 @@
 import type { Site, Store } from "../store";
 import { type AddForm, addFormBody, snippetStepBody } from "./add";
 import { homeLastHit, siteLastHit } from "./last-hit";
-import { pageView, type RangeChoice } from "./queries";
+import { pageView, type RangeChoice, siteView } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
 import { homeBody } from "./screens/home";
 import { backHref, pageBody, pageHeading } from "./screens/page";
+import { siteBody, sitePicker } from "./screens/site";
 import { type Html, html } from "./ui/html";
 import { renderShell, type Screen } from "./ui/shell";
 
@@ -94,10 +95,13 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
         links: links(sites, range, site.host),
       };
       if (route.screen === "site") {
+        const view = siteView(context, site.id, range);
+        if (view === null) return null;
         return page(context, "site", {
           ...base,
           title: site.host,
-          heading: html`<h1>${site.host}</h1>`,
+          heading: sitePicker(sites, site.host, range),
+          body: siteBody({ ...context, view, lastHit: base.lastHit }),
         });
       }
       const view = pageView(context, site.id, route.path, range);

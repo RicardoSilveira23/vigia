@@ -22,7 +22,7 @@ import {
   parseClientAddress,
 } from "./rules";
 import { type CountScript, loadScript, scriptResponse } from "./script";
-import { NO_NAME, Visits } from "./visits";
+import { type CountedSite, NO_NAME, siteIdentity, Visits } from "./visits";
 
 /** Longest request target taken for the pixel; a longer one is out of bounds (I7). */
 export const MAX_PIXEL_URL = 4_096;
@@ -124,7 +124,7 @@ export function startIngest(options: IngestOptions): Ingest {
   const visits = new Visits({ store, clock, timeZone });
   const limiter = new RateLimiter();
 
-  let sites = new Map<string, number>();
+  let sites = new Map<string, CountedSite>();
   let siteHosts: string[] = [];
   let buffer: Omit<Pending, "seen" | "day"> = { hits: [], titles: [] };
   let retry: Pending | null = null;
@@ -161,14 +161,16 @@ export function startIngest(options: IngestOptions): Ingest {
   }
 
   // R21: the distinct values counted today per site, seeded from the store at a site's first hit.
-  let known = new Map<number, Known>();
+  // Held by site identity, so a removed site's values never pass to a site given its id again.
+  let known = new Map<string, Known>();
   let knownDay = "";
-  function knownOf(siteId: number, on: string): Known {
+  function knownOf(site: CountedSite, on: string): Known {
+    const siteId = site.id;
     if (on !== knownDay) {
       known = new Map();
       knownDay = on;
     }
-    let sets = known.get(siteId);
+    let sets = known.get(siteIdentity(site));
     if (sets === undefined) {
       const seed = (dimension: Dimension) =>
         new Set(
@@ -178,7 +180,7 @@ export function startIngest(options: IngestOptions): Ingest {
             .filter((name) => name !== NO_NAME && name !== OTHER),
         );
       sets = { pages: seed("page"), referrers: seed("referrer"), campaigns: seed("campaign") };
-      known.set(siteId, sets);
+      known.set(siteIdentity(site), sets);
     }
     return sets;
   }
@@ -216,8 +218,13 @@ export function startIngest(options: IngestOptions): Ingest {
   }
 
   function refreshSites(): void {
-    const next = new Map<string, number>();
-    for (const site of store.sites()) next.set(site.host, site.id);
+    const next = new Map<string, CountedSite>();
+    for (const site of store.sites()) {
+      next.set(site.host, { id: site.id, host: site.host, addedAt: site.addedAt });
+    }
+    // A removed site's counted values go with it.
+    const listed = new Set([...next.values()].map(siteIdentity));
+    for (const identity of known.keys()) if (!listed.has(identity)) known.delete(identity);
     sites = next;
     siteHosts = [...next.keys()];
   }
@@ -288,8 +295,8 @@ export function startIngest(options: IngestOptions): Ingest {
     address: string,
     pixel: boolean,
   ): Response {
-    const siteId = sites.get(host);
-    if (siteId === undefined || origin === null || URL.parse(origin)?.hostname !== host) {
+    const site = sites.get(host);
+    if (site === undefined || origin === null || URL.parse(origin)?.hostname !== host) {
       drop("origin");
       return answer(pixel);
     }
@@ -312,9 +319,9 @@ export function startIngest(options: IngestOptions): Ingest {
     // Checked again here: a write may have failed while the body was being read.
     if (refusing()) return empty(503, { "retry-after": "60" });
     try {
-      const sets = knownOf(siteId, today());
+      const sets = knownOf(site, today());
       const hit = capped(sets, classified.hit);
-      const visit = visits.count(siteId, hit, { address, userAgent });
+      const visit = visits.count(site, hit, { address, userAgent });
       if (!visit.ok) {
         drop(visit.reason);
         return answer(pixel);

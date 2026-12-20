@@ -1,7 +1,7 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
-// It only adds the theme switch (R54), the snippet's Copy button (R49) and the chart reading
-// (R58); every page is complete without it (R46). The theme follows the device; the button
-// switches to the other theme until the device's own scheme changes.
+// It only adds the theme switch (R54), the chart reading (R58), the snippet's Copy button (R49)
+// and the closing of the site picker; every page is complete without it (R46). The theme follows
+// the device; the button switches to the other theme until the device's own scheme changes.
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -172,5 +172,31 @@
       event.preventDefault();
       show(chart, next);
     } else if (event.key === "Escape") show(chart, null);
+  });
+
+  // Site: the site picker closes on a tap or click outside it and on Escape, giving the focus
+  // back to its name; "Keep it" closes Remove in place. Without script both still work: the
+  // picker closes from its name, "Keep it" reloads the screen.
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    for (const pick of document.querySelectorAll("details[data-pick][open]")) {
+      if (!target || !pick.contains(target)) pick.open = false;
+    }
+    const keep = target?.closest("[data-keep]");
+    const tool = keep?.closest("details");
+    if (keep && tool) {
+      event.preventDefault();
+      tool.open = false;
+      // From the keyboard (a click with no pointer behind it) the focus goes back to the row it
+      // left; after a tap or a mouse click it stays where the pointer put it, with no ring.
+      if (event.detail === 0) tool.querySelector("summary")?.focus();
+    }
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    for (const pick of document.querySelectorAll("details[data-pick][open]")) {
+      pick.open = false;
+      pick.querySelector("summary")?.focus();
+    }
   });
 })();
