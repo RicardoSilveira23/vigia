@@ -1,0 +1,274 @@
+// Drives the seeded preview's shell in a headless Chromium: with touch at 390 px and with mouse
+// and keys at 1280 px (R54, R46, R52, the 44 px targets and the nav selection). One PASS or FAIL
+// line per behaviour; exits 1 on a FAIL, 2 without a browser.
+//
+//   VIGIA_BROWSER=<path of the browser> bun run shell [--shots <dir>]
+//
+// `--shots <dir>` also writes a screenshot of every screen at both widths in both themes, for
+// comparing with the frames in tests/visual/frames/.
+
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { type Preview, startPreview } from "../src/preview";
+import { launch, type Page } from "./browser";
+
+const PHONE = { width: 390, height: 844 };
+const WIDE = { width: 1280, height: 900 };
+/** The selected nav colour per theme (tokens.css --nav-on). */
+const NAV_ON = { light: "rgb(138, 90, 16)", dark: "rgb(226, 169, 85)" } as const;
+/** The page ground per theme (tokens.css --ground). */
+const GROUND = { light: "rgb(244, 244, 245)", dark: "rgb(17, 18, 20)" } as const;
+
+type Scheme = "light" | "dark";
+
+async function size(page: Page, wide: boolean): Promise<void> {
+  const s = wide ? WIDE : PHONE;
+  await page.send("Emulation.setDeviceMetricsOverride", {
+    ...s,
+    deviceScaleFactor: wide ? 1 : 2,
+    mobile: !wide,
+  });
+  await page.send("Emulation.setTouchEmulationEnabled", { enabled: !wide, maxTouchPoints: 5 });
+}
+
+async function scheme(page: Page, value: Scheme): Promise<void> {
+  await page.send("Emulation.setEmulatedMedia", {
+    features: [
+      { name: "prefers-color-scheme", value },
+      { name: "prefers-reduced-motion", value: "reduce" },
+    ],
+  });
+}
+
+const ground = (page: Page) =>
+  page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
+
+type Check = { what: string; run: (page: Page, url: string) => Promise<string | null> };
+
+/** Every nav link and header control shown at this width is at least 44 by 44 px. */
+async function targets(page: Page): Promise<string | null> {
+  const small = await page.evaluate<string[]>(`[...document.querySelectorAll(
+      ".tabbar a, .rail a, .home-mark, .icon-btn, .tbtn")]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => [el, el.getBoundingClientRect()])
+    .filter(([, r]) => r.width < 44 || r.height < 44)
+    .map(([el, r]) => (el.textContent.trim() || el.className) + " " + Math.round(r.width) + "x" + Math.round(r.height))`);
+  return small.length === 0 ? null : `under 44 px: ${small.join(", ")}`;
+}
+
+/** The selected item is coloured whole, the others are not, and nothing is underlined. */
+async function selection(page: Page, nav: string, theme: Scheme): Promise<string | null> {
+  const seen = await page.evaluate<{ on: string[]; off: string[]; lines: string[] }>(`(() => {
+    const links = [...document.querySelectorAll(${JSON.stringify(`${nav} a`)})];
+    const colour = (el) => getComputedStyle(el).color;
+    const lines = links.flatMap((a) => [a, ...a.querySelectorAll("*")]).filter((el) => {
+      const s = getComputedStyle(el);
+      return s.textDecorationLine !== "none" || (s.boxShadow !== "none" && s.boxShadow !== "") ||
+        parseFloat(s.borderBottomWidth) > 0;
+    }).map((el) => el.tagName);
+    const on = links.filter((a) => a.getAttribute("aria-current") === "page");
+    const icon = on.map((a) => getComputedStyle(a.querySelector("svg")).stroke);
+    return { on: [...on.map(colour), ...icon], off: links.filter((a) => !on.includes(a)).map(colour), lines };
+  })()`);
+  const want = NAV_ON[theme];
+  if (seen.on.length !== 2) return `expected one selected item, saw ${seen.on.length / 2}`;
+  if (seen.on.some((c) => c !== want))
+    return `selected item is ${seen.on.join(", ")}, want ${want}`;
+  if (seen.off.some((c) => c === want)) return "an unselected item has the selected colour";
+  if (seen.lines.length > 0) return `underline or line on ${seen.lines.join(", ")}`;
+  return null;
+}
+
+const CHECKS: Check[] = [
+  {
+    what: "390 touch: header and tab bar targets are at least 44 px; no rail",
+    run: async (page, url) => {
+      await size(page, false);
+      await scheme(page, "light");
+      await page.navigate(`${url}/`);
+      const rail = await page.evaluate<boolean>(
+        `document.querySelector(".rail").getClientRects().length > 0`,
+      );
+      if (rail) return "the rail shows on the phone";
+      return targets(page);
+    },
+  },
+  {
+    what: "390 touch: the selected tab is coloured whole, no underline, on every screen",
+    run: async (page, url) => {
+      for (const [path, theme] of [
+        ["/", "light"],
+        ["/sites/example.com", "dark"],
+        ["/add", "light"],
+      ] as const) {
+        await scheme(page, theme);
+        await page.navigate(`${url}${path}`);
+        const fault = await selection(page, ".tabbar", theme);
+        if (fault !== null) return `${path} ${theme}: ${fault}`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "390 touch: the theme follows the device, a tap switches it and it holds across pages",
+    run: async (page, url) => {
+      await page.navigate(`${url}/`);
+      await page.evaluate("localStorage.clear()");
+      await scheme(page, "dark");
+      await page.navigate(`${url}/`);
+      if ((await ground(page)) !== GROUND.dark) return "a dark device does not get the dark theme";
+      await page.tapOn(".tbtn");
+      if ((await ground(page)) !== GROUND.light) return "a tap did not switch to light";
+      const label = await page.evaluate<string>(
+        `document.querySelector(".tbtn").getAttribute("aria-label")`,
+      );
+      if (label !== "Switch to dark theme") return `the button says "${label}" after the tap`;
+      await page.navigate(`${url}/add`);
+      if ((await ground(page)) !== GROUND.light) return "the switch did not hold on the next page";
+      await scheme(page, "light");
+      await page.navigate(`${url}/`);
+      if ((await ground(page)) !== GROUND.light) return "a light device does not get light";
+      await scheme(page, "dark");
+      await page.waitFor(
+        `getComputedStyle(document.body).backgroundColor === ${JSON.stringify(GROUND.dark)}`,
+        "the theme to follow the device",
+      );
+      // The light pick was made against a dark device that has since turned: it stays forgotten.
+      await page.navigate(`${url}/add`);
+      if ((await ground(page)) !== GROUND.dark) return "an old pick came back on a dark device";
+      return null;
+    },
+  },
+  {
+    what: "1280 mouse: rail of 208 px, targets at least 44 px, no tab bar",
+    run: async (page, url) => {
+      await size(page, true);
+      await scheme(page, "light");
+      await page.navigate(`${url}/`);
+      const shown = await page.evaluate<{ rail: number; bar: boolean }>(`({
+        rail: document.querySelector(".rail").getBoundingClientRect().width,
+        bar: document.querySelector(".tabbar").getClientRects().length > 0 })`);
+      if (shown.rail !== 208) return `the rail is ${shown.rail} px wide`;
+      if (shown.bar) return "the tab bar shows on the desktop";
+      return targets(page);
+    },
+  },
+  {
+    what: "1280 mouse: the selected rail item is coloured whole, no underline, both themes",
+    run: async (page, url) => {
+      for (const [path, theme] of [
+        ["/", "dark"],
+        ["/sites/example.com/pages/", "light"],
+        ["/add", "dark"],
+      ] as const) {
+        await scheme(page, theme);
+        await page.navigate(`${url}${path}`);
+        const fault = await selection(page, ".rail nav", theme);
+        if (fault !== null) return `${path} ${theme}: ${fault}`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "1280 mouse and keys: a click and the Enter key each switch the theme",
+    run: async (page, url) => {
+      await page.navigate(`${url}/`);
+      await page.evaluate("localStorage.clear()");
+      await scheme(page, "light");
+      await page.navigate(`${url}/`);
+      const box = await page.box(".tbtn");
+      await page.click(box.x + box.width / 2, box.y + box.height / 2);
+      if ((await ground(page)) !== GROUND.dark) return "a click did not switch to dark";
+      await page.evaluate(`document.querySelector(".tbtn").focus()`);
+      await page.press("Enter", 13, "\r");
+      if ((await ground(page)) !== GROUND.light) return "Enter did not switch back to light";
+      return null;
+    },
+  },
+  {
+    what: "no request to another origin and no blocked script or style on any screen",
+    run: async (page, url) => {
+      for (const path of ["/", "/sites/example.com", "/sites/example.com/pages/blog", "/add"]) {
+        await page.navigate(`${url}${path}`);
+        const seen = await page.evaluate<{ blocked: number; foreign: string[] }>(`({
+          blocked: window.__vigiaBlocked ?? -1,
+          foreign: performance.getEntriesByType("resource").map((e) => e.name)
+            .filter((n) => !n.startsWith(location.origin)) })`);
+        if (seen.blocked !== 0) return `${path}: ${seen.blocked} content security policy reports`;
+        if (seen.foreign.length > 0) return `${path}: fetched ${seen.foreign.join(", ")}`;
+      }
+      return null;
+    },
+  },
+];
+
+const SCREENS: readonly (readonly [string, string])[] = [
+  ["home", "/"],
+  ["site", "/sites/example.com"],
+  ["page", "/sites/example.com/pages/docs/start"],
+  ["add", "/add"],
+];
+
+async function shots(page: Page, url: string, dir: string): Promise<void> {
+  mkdirSync(dir, { recursive: true });
+  for (const wide of [false, true]) {
+    await size(page, wide);
+    for (const theme of ["light", "dark"] as const) {
+      await scheme(page, theme);
+      for (const [name, path] of SCREENS) {
+        await page.navigate(`${url}${path}`);
+        await page.evaluate("document.fonts.ready.then(() => true)");
+        const shot = (await page.send("Page.captureScreenshot", { format: "png" }, 20_000)) as {
+          data: string;
+        };
+        const file = join(dir, `${name}-${wide ? 1280 : 390}-${theme}.png`);
+        writeFileSync(file, Buffer.from(shot.data, "base64"));
+      }
+    }
+  }
+}
+
+const browser = process.env.VIGIA_BROWSER;
+if (browser === undefined || browser === "") {
+  console.error("shell: set VIGIA_BROWSER to the path of a Chromium browser");
+  process.exit(2);
+}
+const shotsAt = process.argv.indexOf("--shots");
+const shotDir = shotsAt > 0 ? process.argv[shotsAt + 1] : undefined;
+
+const profile = mkdtempSync(join(tmpdir(), "vigia-shell-"));
+let preview: Preview | undefined;
+let stopBrowser: (() => Promise<void>) | undefined;
+let failed = false;
+try {
+  mkdirSync(join(profile, "browser"));
+  preview = await startPreview({ port: 0, root: profile, quiet: true });
+  const driver = await launch(browser, join(profile, "browser"), (stop) => {
+    stopBrowser = stop;
+  });
+  stopBrowser = driver.stop;
+  await driver.page.send("Page.addScriptToEvaluateOnNewDocument", {
+    source: `window.__vigiaBlocked = 0;
+      document.addEventListener("securitypolicyviolation", () => { window.__vigiaBlocked += 1; });`,
+  });
+  for (const check of CHECKS) {
+    let seen: string | null;
+    try {
+      seen = await check.run(driver.page, preview.url);
+    } catch (error) {
+      seen = error instanceof Error ? error.message : "failed";
+    }
+    if (seen !== null) failed = true;
+    console.log(seen === null ? `PASS ${check.what}` : `FAIL ${check.what}: ${seen}`);
+  }
+  if (shotDir !== undefined) await shots(driver.page, preview.url, shotDir);
+} catch (error) {
+  failed = true;
+  console.error(`shell: ${error instanceof Error ? error.message : "failed"}`);
+} finally {
+  await stopBrowser?.();
+  await preview?.stop();
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}
+process.exit(failed ? 1 : 0);
