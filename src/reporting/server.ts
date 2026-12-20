@@ -2,9 +2,11 @@
 // Bound to loopback unless a setting says otherwise (R48); every page carries a content security
 // policy with no inline script (R52); a request that changes state must come from the
 // dashboard's own origin (R51).
+import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import type { Server } from "bun";
 import type { Logger } from "../errors/logger";
 import type { Health } from "../health/health";
+import { pickEncoding } from "../ingest/script";
 import { addSite, removeSite } from "../ingest/sites";
 import type { Store } from "../store";
 import type { AddForm } from "./add";
@@ -148,9 +150,36 @@ function answer(body: Body, status: number, headers: Record<string, string> = {}
 }
 
 function serveAsset(req: Request, asset: Asset): Response {
-  const headers = { "content-type": asset.type, etag: asset.etag, "cache-control": "no-cache" };
+  const headers: Record<string, string> = {
+    "content-type": asset.type,
+    etag: asset.etag,
+    "cache-control": "no-cache",
+  };
+  if (asset.encoded !== undefined) headers.vary = "Accept-Encoding";
   if (req.headers.get("if-none-match") === asset.etag) return answer(null, 304, headers);
-  return answer(req.method === "HEAD" ? null : asset.body, 200, headers);
+  const encoding =
+    asset.encoded === undefined ? "identity" : pickEncoding(req.headers.get("accept-encoding"));
+  if (encoding !== "identity") headers["content-encoding"] = encoding;
+  const body = encoding === "identity" ? asset.body : asset.encoded?.[encoding];
+  return answer(req.method === "HEAD" ? null : (body ?? asset.body), 200, headers);
+}
+
+/** Pages under this many bytes are sent as they are: compressing them saves next to nothing. */
+const COMPRESS_FROM = 1024;
+
+/** A page, compressed with what the client accepts (Brotli at a quick level, else gzip). */
+function servePage(req: Request, page: string, status: number): Response {
+  const headers: Record<string, string> = { ...HTML_HEADERS, vary: "Accept-Encoding" };
+  const encoding = pickEncoding(req.headers.get("accept-encoding"));
+  if (req.method === "HEAD" || encoding === "identity" || page.length < COMPRESS_FROM) {
+    return answer(req.method === "HEAD" ? null : page, status, headers);
+  }
+  headers["content-encoding"] = encoding;
+  const body =
+    encoding === "br"
+      ? brotliCompressSync(page, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } })
+      : gzipSync(page);
+  return answer(new Uint8Array(body), status, headers);
 }
 
 const notFound = () => answer("Not found", 404, { "content-type": "text/plain; charset=utf-8" });
@@ -207,7 +236,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       return answer(null, 303, { location: snippetHref(added.site.host) });
     }
     const page = render(new URL(ADD_HREF, url), { value, error: added.error });
-    return answer(page, 422, HTML_HEADERS);
+    return servePage(req, page ?? "", 422);
   };
 
   /** POST /sites/<host>/remove: the site goes with its counts (R50) and Home follows (303). */
@@ -245,11 +274,8 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     const asset = assets.get(url.pathname);
     if (asset !== undefined) return serveAsset(req, asset);
     const page = render(url);
-    if (page === null) {
-      const missing = renderMissing(contextOf(url));
-      return answer(req.method === "HEAD" ? null : missing, 404, HTML_HEADERS);
-    }
-    return answer(req.method === "HEAD" ? null : page, 200, HTML_HEADERS);
+    if (page === null) return servePage(req, renderMissing(contextOf(url)), 404);
+    return servePage(req, page, 200);
   };
 }
 

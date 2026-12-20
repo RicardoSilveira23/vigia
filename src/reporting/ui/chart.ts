@@ -133,7 +133,9 @@ export function defaultReading(series: Series, length: RangeLength, today: strin
 const pct = (n: number) => `${round(n)}%`;
 
 function barMarks(id: string, shape: BarShape): Html {
-  if (shape.height === null) return html``;
+  if (shape.height === null) {
+    return html`<line class="nc" x1="${pct(shape.x)}" x2="${pct(shape.x + shape.width)}" y1="100%" y2="100%"/>`;
+  }
   const x = pct(shape.x);
   const width = pct(shape.width);
   const fill = shape.soFar
@@ -179,8 +181,31 @@ export function chart(options: ChartOptions): Html {
       .join(" ");
     return html`<g class="${cls}" data-b="${reading.bold}" data-t="${reading.rest}">${barMarks(id, shape)}</g>`;
   });
-  const label = `Visits per ${unit}, ${rangeLabel(range, today)}. Arrow keys read each ${unit}.`;
-  return html`<div class="chart${range.length === "12m" ? " months" : ""}" data-chart tabindex="0" role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}</svg></div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
+  const note = countingSince(series, range.length, today);
+  const since =
+    note === null
+      ? ""
+      : html`<text class="since" x="${pct(note.middle)}" y="50%" text-anchor="middle" dominant-baseline="middle">${note.text}</text>`;
+  // The note is drawn inside the hidden picture, so the chart's own label says it too.
+  const label = `Visits per ${unit}, ${rangeLabel(range, today)}.${note === null ? "" : ` ${note.text}.`} Arrow keys read each ${unit}.`;
+  return html`<div class="chart${range.length === "12m" ? " months" : ""}" data-chart tabindex="0" role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}${since}</svg></div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
+}
+
+/**
+ * "Counting since <day>", and the middle of the bars before it, when at least two thirds of the
+ * range comes before counting began: wide enough for the words at the narrowest phone. Null when
+ * less of it does, or when no day of the range is counted.
+ */
+export function countingSince(
+  series: Series,
+  length: RangeLength,
+  today: string,
+): { text: string; middle: number } | null {
+  const first = series.bars.findIndex((b) => b.visits !== null);
+  if (first <= 0 || first * 3 < series.bars.length * 2) return null;
+  const key = (series.bars[first] as Bar).key;
+  const name = length === "12m" ? monthName(key, today) : dayName(key, today);
+  return { text: `Counting since ${name}`, middle: ((first / series.bars.length) * 100) / 2 };
 }
 
 const LENGTH_NAMES: Readonly<Record<RangeLength, string>> = {

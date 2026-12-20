@@ -209,6 +209,26 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "#380: 1280 mouse: text follows the browser's default font size; controls keep their size",
+    run: async (page, url) => {
+      await size(page, true);
+      await page.send("Page.setFontSizes", { fontSizes: { standard: 20 } });
+      try {
+        await page.navigate(`${url}/`);
+        const seen = await page.evaluate<{ body: number; mark: number }>(`({
+          body: parseFloat(getComputedStyle(document.body).fontSize),
+          mark: document.querySelector(".brand svg, header svg").getBoundingClientRect().width,
+        })`);
+        if (Math.abs(seen.body - 18.75) > 0.01)
+          return `body text is ${seen.body} px at a 20 px default, not 18.75`;
+        if (Math.abs(seen.mark - 28) > 0.5) return `the mark is ${seen.mark} px, not 28`;
+        return null;
+      } finally {
+        await page.send("Page.setFontSizes", { fontSizes: { standard: 16 } });
+      }
+    },
+  },
+  {
     what: "1280 mouse: rail of 208 px, targets at least 44 px, no tab bar",
     run: async (page, url) => {
       await size(page, true);
