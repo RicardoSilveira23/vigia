@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { MAX_BODY_BYTES, parseHitBody } from "./body";
 
-const body = (p: string, t = "Home", r = "", w = "393") => new URLSearchParams({ p, t, r, w }) + "";
+const body = (p: string, t = "Home", r = "", w = "393") =>
+  new URLSearchParams({ p, t, r, w }).toString();
 
 describe("hit body", () => {
   test("R1: a body with the four fields parses", () => {
