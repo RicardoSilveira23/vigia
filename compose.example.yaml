@@ -11,8 +11,9 @@ services:
       # Required: the public origin your proxy or tunnel serves the ingest port under.
       VIGIA_INGEST_ORIGIN: https://count.example.com
       VIGIA_TIME_ZONE: UTC
-      # The header your proxy or tunnel sets to the client address; see docs/running.md.
-      # VIGIA_ADDRESS_HEADER: x-forwarded-for
+      # Required behind a proxy or tunnel, or every visitor shares the proxy's address: a header
+      # the proxy overwrites or appends the client address to. See docs/running.md.
+      VIGIA_ADDRESS_HEADER: X-Forwarded-For
       # VIGIA_COUNTRY_HEADER: cf-ipcountry
       # VIGIA_DASHBOARD_HOSTS: vigia.example.com
     volumes:

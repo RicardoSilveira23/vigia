@@ -24,7 +24,8 @@ VOLUME /data
 USER 10001:10001
 EXPOSE 8080 8081
 
+# Follows VIGIA_DASHBOARD_PORT when it is changed at run time.
 HEALTHCHECK --interval=60s --timeout=5s --start-period=10s --retries=3 \
-  CMD ["bun", "-e", "const r = await fetch('http://127.0.0.1:8081/health'); process.exit(r.status === 200 ? 0 : 1)"]
+  CMD ["bun", "-e", "const port = process.env.VIGIA_DASHBOARD_PORT || '8081'; const r = await fetch(`http://127.0.0.1:${port}/health`); process.exit(r.status === 200 ? 0 : 1)"]
 
 CMD ["bun", "src/main.ts"]
