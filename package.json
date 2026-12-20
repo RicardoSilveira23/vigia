@@ -20,10 +20,12 @@
     "check:exposure": "bun test scripts/check-exposure.test.ts && bun scripts/check-exposure.ts",
     "visual": "bun scripts/visual.ts",
     "touch": "bun scripts/touch.ts",
-    "perf": "bun scripts/perf.ts"
+    "perf": "bun scripts/perf.ts",
+    "mutation": "bun scripts/mutation.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",
+    "@stryker-mutator/core": "10.2.0",
     "@types/bun": "1.5.0",
     "typescript": "7.0.2"
   },
