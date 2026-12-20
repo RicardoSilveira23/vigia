@@ -5,7 +5,7 @@ import { FONT_PRELOAD } from "./assets";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
 
-export type Screen = "home" | "site" | "page" | "add";
+export type Screen = "home" | "site" | "page" | "add" | "missing";
 type Destination = "home" | "pages" | "add";
 
 export interface ShellOptions {
@@ -31,11 +31,12 @@ const NAV: readonly (readonly [Destination, string])[] = [
   ["add", "Add site"],
 ];
 
-const SELECTED: Readonly<Record<Screen, Destination>> = {
+const SELECTED: Readonly<Record<Screen, Destination | null>> = {
   home: "home",
   site: "pages",
   page: "pages",
   add: "add",
+  missing: null,
 };
 
 function navItems(options: ShellOptions): Html[] {

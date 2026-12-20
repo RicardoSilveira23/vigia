@@ -204,6 +204,24 @@ describe("dashboard listener", () => {
     expect(await (await get("/add")).text()).not.toContain('class="live');
   });
 
+  test("R40: an unknown address is a 404 page in the shell, with a way back to Home and no tab selected", async () => {
+    for (const path of ["/elsewhere", "/sites/unknown.example.com?r=12m"]) {
+      const answer = await get(path);
+      expect(answer.status).toBe(404);
+      expect(answer.headers.get("content-type")).toBe("text/html; charset=utf-8");
+      expect(answer.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
+      const page = await answer.text();
+      expect(page).toContain("<title>Not found");
+      expect(page).toContain("<h1>Not found</h1>");
+      expect(page).not.toContain('aria-current="page"');
+      expect(page).toMatch(/<a class="lnk" href="\/(\?r=12m)?">Go to Home<\/a>/);
+    }
+    expect(await get("/sites/unknown.example.com?r=12m").then((r) => r.text())).toContain(
+      '<a class="lnk" href="/?r=12m">Go to Home</a>',
+    );
+    expect((await (await get("/elsewhere", { method: "HEAD" })).arrayBuffer()).byteLength).toBe(0);
+  });
+
   test("R40: an unknown site or address is 404; a range is kept in the nav links", async () => {
     expect((await get("/sites/unknown.example.com")).status).toBe(404);
     expect((await get("/elsewhere")).status).toBe(404);
