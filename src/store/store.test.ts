@@ -361,6 +361,27 @@ describe("removing a site", () => {
 });
 
 describe("day totals", () => {
+  test("R64: each page's day totals come in one read, by name then day, inside the range", () => {
+    const store = openAt();
+    const site = store.addSite("example.com", T0);
+    const other = store.addSite("other.example.com", T0);
+    const day = 86_400_000;
+    store.applyBatch({
+      hits: [
+        hit(site.id, { page: "/b" }),
+        hit(site.id, { page: "/a", at: T0 + day }),
+        hit(site.id, { page: "/a", at: T0 + day + 60_000, siteVisit: false, pageVisit: false }),
+        hit(site.id, { page: "/a", at: T0 + 3 * day }),
+        hit(other.id, { page: "/a" }),
+      ],
+    });
+    const range = { siteId: site.id, from: "2026-06-01", to: "2026-06-02" };
+    expect(store.dayNameSeries(range, "page")).toEqual([
+      { name: "/a", day: "2026-06-02", pageViews: 2, visits: 1 },
+      { name: "/b", day: "2026-06-01", pageViews: 1, visits: 1 },
+    ]);
+  });
+
   test("R35: days are cut in the store's time zone", () => {
     const store = openAt("America/New_York");
     const site = store.addSite("example.com", T0);

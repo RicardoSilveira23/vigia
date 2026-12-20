@@ -12,6 +12,7 @@ import {
   type Dimension,
   type HourFigures,
   type HourRange,
+  type NameDayFigures,
   type NameFigures,
   type Only,
   type Site,
@@ -350,6 +351,28 @@ class SqliteStore implements Store {
       dayNumber(range.from),
       dayNumber(range.to),
     ]);
+  }
+
+  dayNameSeries(range: DayRange, dimension: Dimension): NameDayFigures[] {
+    const rows = this.db
+      .query(
+        `SELECT n.value AS name, c.day AS key, c.page_views, c.visits
+         FROM day_counters c JOIN names n ON n.id = c.name_id
+         WHERE c.site_id = ? AND c.dimension = ? AND c.day BETWEEN ? AND ?
+         ORDER BY n.value, c.day`,
+      )
+      .all(
+        range.siteId,
+        DIMENSION_CODE[dimension],
+        dayNumber(range.from),
+        dayNumber(range.to),
+      ) as (FigureRow & { name: string })[];
+    return rows.map((r) => ({
+      name: r.name,
+      day: dayString(r.key),
+      pageViews: r.page_views,
+      visits: r.visits,
+    }));
   }
 
   hourBreakdown(range: HourRange, dimension: Dimension): NameFigures[] {
