@@ -285,17 +285,19 @@ export function startIngest(options: IngestOptions): Ingest {
   let checkpointFailing = false;
   /**
    * I1: a checkpoint a reader held up at midnight is tried again on each tick until it is done.
-   * It logs once when it starts failing and once when it works again, apart from the hit writes.
+   * It logs once when it starts failing and once when the log is emptied again, apart from the
+   * hit writes; a checkpoint that is only busy is not yet a recovery.
    */
   function checkpoint(): void {
+    let done: boolean;
     try {
-      store.checkpoint();
+      done = store.checkpoint();
     } catch {
-      if (!checkpointFailing) log.fail("V102", "the write-ahead log could not be emptied");
+      if (!checkpointFailing) log.fail("V101", "the write-ahead log could not be emptied");
       checkpointFailing = true;
       return;
     }
-    if (!checkpointFailing) return;
+    if (!checkpointFailing || !done) return;
     checkpointFailing = false;
     log.info("the write-ahead log is emptied again");
   }

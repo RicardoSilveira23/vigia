@@ -609,7 +609,8 @@ describe("ingest under attack and failure", () => {
     expect(lines).toEqual([]);
   });
 
-  test("I1, R61: a failing checkpoint logs V102 once, and once more when it works again", async () => {
+  test("I1, R61: a failing checkpoint logs V101 once, and once more when the log is emptied", async () => {
+    clock.at = LATE;
     start();
     failCheckpoints = true;
     for (let i = 0; i < 3; i++) {
@@ -617,12 +618,27 @@ describe("ingest under attack and failure", () => {
       ingest?.tick();
     }
     expect(lines).toHaveLength(1);
-    expect(lines[0]).toContain(" error V102 ");
-    failCheckpoints = false;
+    expect(lines[0]).toContain(" error V101 ");
+
+    // Working again but busy: a reader holds the log across midnight. Not yet a recovery.
+    const reader = new Database(join(dir, "vigia.db"));
+    try {
+      reader.run("BEGIN");
+      reader.query("SELECT count(*) FROM salt").get();
+      failCheckpoints = false;
+      clock.at = NEXT;
+      ingest?.tick();
+      ingest?.tick();
+      expect(lines).toHaveLength(1);
+      reader.run("COMMIT");
+    } finally {
+      reader.close();
+    }
     ingest?.tick();
     ingest?.tick();
     expect(lines).toHaveLength(2);
     expect(lines[1]).toContain(" info ");
+    expect(statSync(join(dir, "vigia.db-wal")).size).toBe(0);
     expect(dayTotal("2026-06-01").pageViews).toBe(3);
   });
 

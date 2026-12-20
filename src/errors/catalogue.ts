@@ -40,8 +40,9 @@ export const CATALOGUE = {
   },
   V101: {
     title: "A write to the store failed",
-    cause: "The database refused a write: the disk is full, read-only or the file is locked",
-    fix: "Free disk space or fix the folder permissions; hits are not counted until writes work",
+    cause:
+      "The database refused a write or could not empty its write-ahead log: the disk is full, read-only or the file is locked",
+    fix: "Free disk space or fix the folder permissions; hits are not counted until writes work, and the log is emptied again once they do",
   },
   V102: {
     title: "A read from the store failed",
