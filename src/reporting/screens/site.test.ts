@@ -145,7 +145,9 @@ describe("a site's screen", () => {
   test("R64: a list longer than six rows says how many more and holds them all in the HTML", async () => {
     const body = await page("/sites/example.com");
     expect(body).toContain('<input class="more-t sr" type="checkbox" id="more-pages">');
-    expect(body).toContain('<label class="more" for="more-pages">');
+    expect(body).toMatch(
+      /<label class="more"><input class="more-t sr" type="checkbox" id="more-pages"><span class="m-shut">Show more \(2\)/,
+    );
     expect(body).toContain("Show more (2)");
     // The short lists have no toggle.
     expect(body).not.toContain('id="more-referrer"');

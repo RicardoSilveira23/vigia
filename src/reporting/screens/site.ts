@@ -108,13 +108,13 @@ function heroLines(screen: SiteScreen): Html {
   return html`${changeLine(series)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
 }
 
-/** The checkbox and its label that open a list in place; nothing when every row shows. */
-function moreToggle(id: string, total: number): { box: Html; label: Html } {
-  if (total <= SHOWN_ROWS) return { box: html``, label: html`` };
-  return {
-    box: html`<input class="more-t sr" type="checkbox" id="${id}">`,
-    label: html`<label class="more" for="${id}"><span class="m-shut">Show more (${formatNumber(total - SHOWN_ROWS)})${icon("down", "i-xs")}</span><span class="m-open">Show fewer${icon("up", "i-xs")}</span></label>`,
-  };
+/**
+ * The control that opens a list in place: a checkbox inside its label, so focusing it never
+ * scrolls; app.css hides the rows past the sixth while it is unchecked. Nothing when all show.
+ */
+function moreToggle(id: string, total: number): Html {
+  if (total <= SHOWN_ROWS) return html``;
+  return html`<label class="more"><input class="more-t sr" type="checkbox" id="${id}"><span class="m-shut">Show more (${formatNumber(total - SHOWN_ROWS)})${icon("down", "i-xs")}</span><span class="m-open">Show fewer${icon("up", "i-xs")}</span></label>`;
 }
 
 function pagesSection(screen: SiteScreen): Html {
@@ -133,10 +133,11 @@ function pagesSection(screen: SiteScreen): Html {
       plot: rowPlot(page.series),
     });
   });
-  const more = moreToggle("more-pages", rows.length);
-  const label =
-    rows.length > SHOWN_ROWS ? html`<div class="card more-card">${more.label}</div>` : "";
-  return html`<section class="site-pages" aria-labelledby="sec-pages">${sectionHeading("Pages", "sec-pages")}${more.box}<div class="cards">${rows}</div>${label}</section>`;
+  const more =
+    rows.length > SHOWN_ROWS
+      ? html`<div class="card more-card">${moreToggle("more-pages", rows.length)}</div>`
+      : "";
+  return html`<section class="site-pages" aria-labelledby="sec-pages">${sectionHeading("Pages", "sec-pages")}<div class="cards">${rows}</div>${more}</section>`;
 }
 
 /** Share bars measure each row against the largest one that is not Other. */
@@ -161,7 +162,7 @@ function panel(dimension: ListDimension, rows: readonly Row[]): Html {
     return html`<li class="brow"><span class="nm">${name}</span><span class="v">${formatNumber(row.visits)}</span><svg class="sh" aria-hidden="true" focusable="false"><rect class="sh-fill" width="${widths[i] ?? 0}%" height="100%"/></svg></li>`;
   });
   const more = moreToggle(`more-${dimension}`, rows.length);
-  return html`<section class="card panel" aria-labelledby="${id}">${heading}${more.box}<ul class="rows">${items}</ul>${more.label}</section>`;
+  return html`<section class="card panel" aria-labelledby="${id}">${heading}<ul class="rows">${items}</ul>${more}</section>`;
 }
 
 /** Snippet and Remove (R66): each opens in place; one at a time. */

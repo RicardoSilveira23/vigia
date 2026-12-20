@@ -925,13 +925,16 @@ svg.i-xs {
 /* the site picker in the header: the name opens the list of every site (R65) */
 .pick {
   position: relative;
+  flex: 0 1 auto;
   min-width: 0;
+  max-width: 100%;
 }
 
 .pick > summary {
   display: flex;
   align-items: center;
   gap: var(--space-1);
+  width: max-content;
   min-height: var(--control);
   max-width: 100%;
   padding: 0 var(--space-1) 0 var(--space-0);
@@ -945,8 +948,12 @@ svg.i-xs {
   display: none;
 }
 
+/* the name keeps its own width up to what fits beside the chevron. The summary is sized a hair
+   narrower than the laid-out name (its intrinsic width), so the gap is left out of the cap: a
+   name that fits never ends in "…" */
 .ttl .pick h1 {
-  flex: 0 1 auto;
+  flex: none;
+  max-width: calc(100% - var(--icon-xs));
 }
 
 .pick > summary svg.i {
@@ -1130,18 +1137,19 @@ svg.i-xs {
   padding: var(--space-4);
 }
 
-/* "Show more" opens a list in place without script: a checkbox before it, its label after it.
-   A list shows 6 rows (SHOWN_ROWS in screens/site.ts) until it is opened. */
-.more-t:not(:checked) ~ .rows > :nth-child(n + 7),
-.more-t:not(:checked) ~ .cards > :nth-child(n + 7) {
+/* "Show more" opens a list in place without script: a checkbox inside its label. A list shows
+   6 rows (SHOWN_ROWS in screens/site.ts) until it is opened. */
+.site-pages:has(.more-t:not(:checked)) .cards > :nth-child(n + 7),
+.panel:has(.more-t:not(:checked)) .rows > :nth-child(n + 7) {
   display: none;
 }
 
-.more-t:not(:checked) ~ .rows > :nth-child(6) {
+.panel:has(.more-t:not(:checked)) .rows > :nth-child(6) {
   border-bottom: 0;
 }
 
 .more {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1168,18 +1176,15 @@ svg.i-xs {
 }
 
 .m-open,
-.more-t:checked ~ .more .m-shut,
-.more-t:checked ~ .more-card .m-shut {
+.more-t:checked ~ .m-shut {
   display: none;
 }
 
-.more-t:checked ~ .more .m-open,
-.more-t:checked ~ .more-card .m-open {
+.more-t:checked ~ .m-open {
   display: inline-flex;
 }
 
-.more-t:focus-visible ~ .more,
-.more-t:focus-visible ~ .more-card .more {
+.more:has(.more-t:focus-visible) {
   outline: var(--outline) solid var(--ink);
   outline-offset: calc(-1 * var(--outline));
 }
