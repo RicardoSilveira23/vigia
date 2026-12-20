@@ -457,4 +457,50 @@ describe("Add site", () => {
     const answer = await post(`${"a".repeat(5000)}.example.com`);
     expect(answer.status).toBe(413);
   });
+
+  /** A body sent in chunks, with no length: the listener learns its size only while reading. */
+  const chunked = (text: string, times: number) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        const chunk = new TextEncoder().encode(text);
+        for (let i = 0; i < times; i++) controller.enqueue(chunk);
+        controller.close();
+      },
+    });
+
+  test("R49: an oversized chunked body gets 413, adds nothing and logs no failure", async () => {
+    const before = store.sites().length;
+    const logged = lines.length;
+    const answer = await get("/add", {
+      method: "POST",
+      headers: { origin: base, "content-type": "application/x-www-form-urlencoded" },
+      body: chunked(`host=${"a".repeat(1019)}`, 64),
+    });
+    expect(answer.status).toBe(413);
+    expect(store.sites()).toHaveLength(before);
+    expect(lines.slice(logged).join("\n")).not.toContain("V301");
+  });
+
+  test("R49: the form limit counts bytes, not characters", async () => {
+    const handle = createDashboard({
+      store,
+      timeZone: "UTC",
+      now: () => NOW,
+      health: createHealth(
+        { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
+        log,
+      ),
+      log,
+      ingestOrigin: INGEST,
+    });
+    // 3,000 characters of two bytes each: under the limit in characters, over it in bytes.
+    const answer = await handle(
+      new Request(`${base}/add`, {
+        method: "POST",
+        headers: { host: new URL(base).host, origin: base },
+        body: chunked(`host=${"é".repeat(3000)}`, 1),
+      }),
+    );
+    expect(answer.status).toBe(413);
+  });
 });

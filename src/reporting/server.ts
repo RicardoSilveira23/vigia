@@ -136,13 +136,22 @@ const notFound = () => answer("Not found", 404, { "content-type": "text/plain; c
 
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
 
-/** The form fields of a POST, or null when the body is too large to be a form of this dashboard. */
+/**
+ * The form fields of a POST, or null when the body is too large to be a form of this dashboard,
+ * counted in bytes. A body the listener stops reading (over its limit, sent in chunks without a
+ * length) is too large as well.
+ */
 async function formOf(req: Request): Promise<URLSearchParams | null> {
   const length = Number(req.headers.get("content-length") ?? "0");
   if (length > MAX_FORM_BYTES) return null;
-  const text = await req.text();
-  if (text.length > MAX_FORM_BYTES) return null;
-  return new URLSearchParams(text);
+  let bytes: ArrayBuffer;
+  try {
+    bytes = await req.arrayBuffer();
+  } catch {
+    return null;
+  }
+  if (bytes.byteLength > MAX_FORM_BYTES) return null;
+  return new URLSearchParams(new TextDecoder().decode(bytes));
 }
 
 /** The listener's request handler, without the socket: tests call it directly. */
