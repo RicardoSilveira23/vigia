@@ -315,7 +315,9 @@ svg.i {
 
 /* the later step at today: the same round shape, dimmed (R40) */
 .step[disabled],
-.step[disabled]:hover {
+.step[disabled]:hover,
+.step[aria-disabled="true"],
+.step[aria-disabled="true"]:hover {
   background: var(--card);
   color: var(--ink-2);
   opacity: var(--dim);
