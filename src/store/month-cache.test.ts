@@ -9,7 +9,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dayNumber, dayString, HOUR_MS, hourIndex } from "./days";
 import { type CountedHit, DIMENSIONS, type Dimension, openStore, type Store } from "./index";
-import { MonthCache, monthPieces } from "./month-cache";
+import {
+  MONTH_CACHE_BYTES,
+  MONTH_CACHE_ENTRIES,
+  MonthCache,
+  monthPieces,
+  valueBytes,
+} from "./month-cache";
 
 const day = (s: string) => dayNumber(s);
 
@@ -29,15 +35,20 @@ describe("month pieces", () => {
 });
 
 describe("month cache bounds", () => {
-  const entry = (values: number) => ({
+  // Names of one length, so every value counts the same bytes.
+  const entry = (values: number, length = 4) => ({
     complete: true,
     sums: new Map(
-      Array.from({ length: values }, (_, i) => [`/${i}`, { pageViews: 1, visits: 1, lastDay: 0 }]),
+      Array.from({ length: values }, (_, i) => [
+        `/${String(i).padStart(length - 1, "0")}`,
+        { pageViews: 1, visits: 1, lastDay: 0 },
+      ]),
     ),
   });
+  const V = valueBytes("/000");
 
   test("R47: past its entry bound the least recently used entry goes first", () => {
-    const cache = new MonthCache(2, 1_000);
+    const cache = new MonthCache(2, 1_000 * V);
     cache.set(1, 1, "2026-01", entry(1));
     cache.set(1, 1, "2026-02", entry(1));
     cache.get(1, 1, "2026-01");
@@ -45,22 +56,37 @@ describe("month cache bounds", () => {
     expect(cache.get(1, 1, "2026-02")).toBeUndefined();
     expect(cache.get(1, 1, "2026-01")).toBeDefined();
     expect(cache.get(1, 1, "2026-03")).toBeDefined();
-    expect(cache.size).toEqual({ entries: 2, values: 2 });
+    expect(cache.size).toEqual({ entries: 2, bytes: 2 * V });
   });
 
-  test("R47: past its value bound entries go until the values fit, an entry grown counts again", () => {
-    const cache = new MonthCache(100, 10);
+  test("R47: past its byte bound entries go until the bytes fit, an entry grown counts again", () => {
+    const cache = new MonthCache(100, 10 * V);
     const grown = entry(2);
     cache.set(1, 1, "2026-01", grown);
     cache.set(1, 2, "2026-01", entry(4));
     grown.sums.set("/new", { pageViews: 1, visits: 1, lastDay: 0 });
     cache.set(1, 1, "2026-01", grown);
-    expect(cache.size).toEqual({ entries: 2, values: 7 });
+    expect(cache.size).toEqual({ entries: 2, bytes: 7 * V });
     cache.set(2, 1, "2026-01", entry(5));
     expect(cache.get(1, 2, "2026-01")).toBeUndefined();
-    expect(cache.size).toEqual({ entries: 2, values: 8 });
+    expect(cache.size).toEqual({ entries: 2, bytes: 8 * V });
     cache.set(2, 2, "2026-01", entry(11));
-    expect(cache.size).toEqual({ entries: 0, values: 0 });
+    expect(cache.size).toEqual({ entries: 0, bytes: 0 });
+  });
+
+  test("R47: filled with 255-character names the counted bytes stay under 32 MB", () => {
+    expect(MONTH_CACHE_BYTES).toBe(32 * 1024 * 1024);
+    expect(MONTH_CACHE_ENTRIES).toBe(8_192);
+    const cache = new MonthCache();
+    const long = entry(2_000, 255);
+    const perEntry = 2_000 * valueBytes("x".repeat(255));
+    for (let month = 0; month < 100; month++) {
+      cache.set(1, 1 + (month % 7), `20${String(month).padStart(4, "0")}`, long);
+      expect(cache.size.bytes).toBeLessThanOrEqual(MONTH_CACHE_BYTES);
+    }
+    const { entries, bytes } = cache.size;
+    expect(entries).toBe(Math.floor(MONTH_CACHE_BYTES / perEntry));
+    expect(bytes).toBe(entries * perEntry);
   });
 
   test("R47: forgetting a month or a site leaves the others", () => {
