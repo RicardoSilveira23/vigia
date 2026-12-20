@@ -111,6 +111,8 @@
   --rail-pad: 18px;
   --rail-gap: 22px;
   --tab-item: 48px;
+  /* a day before counting began: a dotted baseline, quieter than a counted day of 0 */
+  --dash-not-counted: 2 4;
   --row: 52px;
   --row-wide: 60px;
   --plot: 240px;
