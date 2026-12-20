@@ -101,16 +101,16 @@ function texts(body: string, pattern: RegExp): string[] {
 }
 
 describe("a site's screen", () => {
-  test("R64: pages, then Referrers, Campaigns, Browsers, Systems, Screen sizes, Countries, then Snippet and Remove (R66)", async () => {
+  test("R64: pages, then Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems, then Snippet and Remove (R66)", async () => {
     const body = await page("/sites/example.com");
     const order = [
       ">Pages</h2>",
       ">Referrers</h2>",
       ">Campaigns</h2>",
+      ">Countries</h2>",
+      ">Screen sizes</h2>",
       ">Browsers</h2>",
       ">Systems</h2>",
-      ">Screen sizes</h2>",
-      ">Countries</h2>",
       '<strong class="sbt-n">Snippet</strong>',
       '<strong class="sbt-n">Remove site</strong>',
     ].map((part) => body.indexOf(part));
@@ -126,20 +126,28 @@ describe("a site's screen", () => {
     const pages = texts(body, /<span class="nm"><strong>([^<]*)<\/strong>/g);
     expect(pages).toEqual(["/a", "/b", "/c", "/d", "/e", "/f", "/g", "Other"]);
     const rows = texts(body, /<li class="brow"><span class="nm">([^<]*)<\/span>/g);
-    // Referrers, Campaigns, Browsers, Systems, Screen sizes, Countries in turn.
+    // Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems in turn.
     // Direct (18 visits with no referrer) sorts like any row.
     expect(rows).toEqual([
       "Direct",
       "news.example.com",
       "launch",
+      "Portugal",
+      "Spain",
+      "Laptop",
       "Firefox",
       "Chrome",
       "Linux",
-      "Laptop",
-      "Portugal",
-      "Spain",
     ]);
     expect(body).toContain('<span class="v">10</span>');
+  });
+
+  test("R64: a list with nothing in the range is left out, heading and all", async () => {
+    const body = await page("/sites/stopped.example.com?r=12m");
+    expect(body).toContain(">Referrers</h2>");
+    expect(body).not.toContain(">Campaigns</h2>");
+    expect(body).not.toContain("No campaigns in this period");
+    expect(body).not.toContain('id="sec-campaign"');
   });
 
   test("R64: a list longer than six rows says how many more and holds them all in the HTML", async () => {
