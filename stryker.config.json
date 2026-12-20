@@ -14,10 +14,16 @@
     "src/reporting/queries/lists.ts"
   ],
   "reporters": ["clear-text", "html", "json"],
-  "clearTextReporter": { "logTests": false },
-  "htmlReporter": { "fileName": "reports/mutation/mutation.html" },
-  "jsonReporter": { "fileName": "reports/mutation/mutation.json" },
-  "tsconfigFile": "reports/mutation/none.tsconfig.json",
+  "clearTextReporter": {
+    "logTests": false
+  },
+  "htmlReporter": {
+    "fileName": "reports/mutation/mutation.html"
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "tsconfigFile": "tsconfig.json",
   "tempDirName": ".stryker-tmp",
   "cleanTempDir": true,
   "timeoutMS": 10000,
@@ -25,12 +31,21 @@
     "reports",
     ".claude",
     "node_modules",
+    ".stryker-tmp",
+    "tests/visual",
+    "/data",
+    "/config.json",
+    "/vigia.config.json",
     ".env*",
+    "/cf-token.txt",
+    "/compose.yaml",
     "*.db",
     "*.db-wal",
-    "*.db-shm",
-    ".stryker-tmp",
-    "tests/visual"
+    "*.db-shm"
   ],
-  "thresholds": { "high": 80, "low": 60, "break": null }
+  "thresholds": {
+    "high": 80,
+    "low": 60,
+    "break": null
+  }
 }

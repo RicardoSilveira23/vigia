@@ -56,7 +56,7 @@ describe("slow test layers", () => {
   const WORKFLOWS = ["ci.yml", "mutation.yml", "codeql.yml"];
   const read = (file: string) => readText(join(".github", "workflows", file));
 
-  test("Test layers: CI runs perf gated, and visual and touch on pull requests", async () => {
+  test("Test layers: CI runs perf gated, and visual and touch on pull requests and nightly", async () => {
     const ci = await read("ci.yml");
     for (const job of ["check", "container", "perf", "visual", "touch"]) {
       expect(ci).toMatch(new RegExp(`^  ${job}:$`, "m"));
@@ -64,7 +64,10 @@ describe("slow test layers", () => {
     expect(ci).toContain("- run: bun run perf --gate");
     expect(ci).toContain("- run: bun run visual");
     expect(ci).toContain("- run: bun run touch");
-    expect(ci.match(/if: github\.event_name == 'pull_request'/g)?.length).toBe(2);
+    const slow = /if: github\.event_name == 'pull_request' \|\| github\.event_name == 'schedule'/g;
+    expect(ci.match(slow)?.length).toBe(2);
+    expect(ci).toMatch(/schedule:\n\s+- cron: "[^"]+"/);
+    expect(ci.match(/timeout-minutes: \d+/g)?.length).toBe(3);
   });
 
   test("Test layers: mutation runs nightly and by hand, reporting only", async () => {
@@ -72,6 +75,8 @@ describe("slow test layers", () => {
     expect(mutation).toMatch(/schedule:\n\s+- cron: "[^"]+"/);
     expect(mutation).toContain("workflow_dispatch:");
     expect(mutation).toContain("- run: bun run mutation");
+    expect(mutation).toMatch(/pull_request:\n\s+paths:\n\s+- stryker\.config\.json/);
+    expect(mutation).toContain("timeout-minutes: 60");
   });
 
   test("Test layers: workflows read only, pin actions by full SHA and keep no credentials", async () => {

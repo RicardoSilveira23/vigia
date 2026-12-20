@@ -1,7 +1,13 @@
 name: Mutation
 
-# Reporting only: the score never fails the run. Surviving mutants become issues.
+# Reporting only: the score never fails the run. Surviving mutants become issues. It also runs on a
+# pull request that changes the mutation set-up itself.
 on:
+  pull_request:
+    paths:
+      - stryker.config.json
+      - .github/workflows/mutation.yml
+      - "scripts/mutation*.ts"
   schedule:
     - cron: "17 3 * * *"
   workflow_dispatch:
@@ -10,7 +16,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: mutation
+  group: mutation-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

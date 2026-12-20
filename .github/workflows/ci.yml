@@ -4,6 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The slow layers (perf, visual, touch) also run nightly on main.
+  schedule:
+    - cron: "41 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -38,6 +41,7 @@ jobs:
   # R26 and R47: every dashboard page and POST /count against their budgets, gated here.
   perf:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,11 +52,12 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bun run perf --gate
 
-  # Every view against tests/visual/linux/. Until those references exist it compares nothing; the
-  # renders are kept as an artifact either way, and that artifact is where they come from.
+  # Every view against tests/visual/linux/. The renders, with a diff image beside any view that
+  # fails, are kept as an artifact; new Linux references are taken from it.
   visual:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       # The Chrome the runner image ships.
       VIGIA_BROWSER: google-chrome
@@ -74,8 +79,9 @@ jobs:
           retention-days: 14
 
   touch:
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' || github.event_name == 'schedule'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     env:
       VIGIA_BROWSER: google-chrome
     steps:
