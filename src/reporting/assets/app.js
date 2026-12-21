@@ -106,30 +106,33 @@
   });
 
   // The chart reading (R58): touching, hovering or arrow-keying a bar names it under the chart;
-  // leaving the chart puts the busiest day back. Text only, never markup.
+  // leaving the chart puts the busiest day back. The days before counting began have nothing to read:
+  // there the busiest day stays. Text only, never markup.
   const defaults = new WeakMap();
   const readoutOf = (chart) =>
     chart.ownerDocument.getElementById(chart.getAttribute("aria-describedby"));
   const barsOf = (chart) => [...chart.querySelectorAll("g.b")];
-  const show = (chart, index) => {
+  const counted = (bar) => bar !== undefined && !bar.classList.contains("none");
+  const show = (chart, at) => {
     const out = readoutOf(chart);
-    if (!out) return;
+    const bars = barsOf(chart);
+    const index = at === null ? null : Math.max(0, Math.min(bars.length - 1, at));
+    const bar = index === null ? undefined : bars[index];
+    // The same bar, or still none: writing the readout again would cost a layout and say it again.
+    const now = chart.dataset.at;
+    if (!out || (counted(bar) ? now === String(index) : now === undefined)) return;
     if (!defaults.has(chart))
       defaults.set(
         chart,
         [...out.childNodes].map((n) => n.cloneNode(true)),
       );
-    const bars = barsOf(chart);
-    for (const bar of bars) bar.classList.remove("sel");
-    if (index === null) {
+    for (const other of bars) other.classList.remove("sel");
+    if (!counted(bar)) {
       delete chart.dataset.at;
       out.replaceChildren(...defaults.get(chart).map((n) => n.cloneNode(true)));
       return;
     }
-    const at = Math.max(0, Math.min(bars.length - 1, index));
-    const bar = bars[at];
-    if (!bar) return;
-    chart.dataset.at = String(at);
+    chart.dataset.at = String(index);
     bar.classList.add("sel");
     const bold = document.createElement("b");
     bold.textContent = bar.dataset.b || "";
@@ -162,17 +165,19 @@
   document.addEventListener("keydown", (event) => {
     const chart = chartFrom(event);
     if (!chart) return;
-    const count = barsOf(chart).length;
+    const bars = barsOf(chart);
+    const count = bars.length;
+    const first = bars.findIndex(counted);
     const at = chart.dataset.at === undefined ? null : Number(chart.dataset.at);
     const next = {
       ArrowLeft: at === null ? count - 1 : at - 1,
-      ArrowRight: at === null ? 0 : at + 1,
-      Home: 0,
+      ArrowRight: at === null ? first : at + 1,
+      Home: first,
       End: count - 1,
     }[event.key];
     if (next !== undefined) {
       event.preventDefault();
-      show(chart, next);
+      show(chart, Math.max(first, next));
     } else if (event.key === "Escape") show(chart, null);
   });
 
@@ -211,6 +216,8 @@
   const STALE_MS = 5_000;
   /** A screen left open is brought up to date this often while it is looked at. */
   const EVERY_MS = 60_000;
+  /** With no connection it is tried again this often. */
+  const RETRY_MS = 15_000;
   const KEPT = 10;
   const AHEAD = 14;
   const LANES = 3;
@@ -229,22 +236,89 @@
   /** The address of the screen shown; the location is ahead of it while a screen is on the way. */
   let shownHref = location.href;
 
+  /** The server cannot be reached: set by a fetch that got no answer, cleared by one that did. */
+  let offline = false;
+  /** Answers so far: a fetch that fails after a later one was answered says nothing about now. */
+  let answers = 0;
+  /** Last-hit slots that say so, with what they said before. */
+  const told = new WeakMap();
+  const slots = () => [...document.querySelectorAll(".live, [data-last]")];
+  const slotSeen = () => slots().some((slot) => slot.getClientRects().length > 0);
+
+  /** When the figures shown were read: the time today, else the day. */
+  const readAt = () => {
+    const at = new Date(shownAt);
+    return at.toDateString() === new Date().toDateString()
+      ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+      : at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  };
+
+  /** The last-hit slots say the last hit again. */
+  const untell = () => {
+    for (const slot of slots()) {
+      const was = told.get(slot);
+      if (!was) continue;
+      told.delete(slot);
+      slot.classList.toggle("warn", was.warn);
+      slot.textContent = was.text;
+    }
+  };
+
+  /** Without a connection the last-hit slot says so and how old the figures are; with one, the last hit. */
+  const tell = () => {
+    if (!offline) return untell();
+    for (const slot of slots()) {
+      if (!told.has(slot))
+        told.set(slot, { text: slot.textContent, warn: slot.classList.contains("warn") });
+      slot.classList.remove("warn");
+      slot.textContent = `No connection · ${readAt()}`;
+    }
+  };
+
+  /**
+   * A screen's request: when it was made, its text (null when it is no use) and, once that is known,
+   * whether it was lost: no answer came at all. `again` asks anew; the copy there is stays at hand
+   * until the new one has arrived.
+   */
   const page = (href, again = false) => {
     const had = fetched.get(href);
-    if (had && !again && Date.now() - had.at < KEEP_MS) return had.text;
-    const text = fetch(href, { signal: AbortSignal.timeout(WAIT_MS) })
+    if (had && !again && Date.now() - had.at < KEEP_MS) return had;
+    const before = answers;
+    const asked = { at: Date.now(), text: null, lost: true };
+    // A redirect is the browser's to follow: it may lead to another origin, a sign-in say.
+    asked.text = fetch(href, { redirect: "manual", signal: AbortSignal.timeout(WAIT_MS) })
       .then((answer) => {
+        asked.lost = false;
+        answers += 1;
+        if (offline) {
+          // Any answer will do: the slot is the last hit again, and the figures follow.
+          offline = false;
+          tell();
+          setTimeout(refresh);
+        }
         const type = answer.headers.get("content-type") || "";
-        if (answer.redirected || answer.status >= 500 || !type.startsWith("text/html")) return null;
+        if (answer.status >= 500 || !type.startsWith("text/html")) return null;
         return answer.text();
       })
-      .catch(() => null);
-    const entry = { at: Date.now(), text };
-    fetched.set(href, entry);
-    text.then((t) => {
-      if (t === null && fetched.get(href) === entry) fetched.delete(href);
+      .catch(() => {
+        // Out of time counts too: a network that drops what is sent never says no.
+        // An answer that broke off is lost as well.
+        asked.lost = true;
+        if (answers === before) {
+          offline = true;
+          tell();
+        }
+        return null;
+      });
+    const keeps = again && had !== undefined;
+    if (!keeps) fetched.set(href, asked);
+    asked.text.then((text) => {
+      const held = fetched.get(href);
+      if (text !== null) {
+        if (!held || held.at <= asked.at) fetched.set(href, asked);
+      } else if (held === asked || (held === had && !asked.lost)) fetched.delete(href);
     });
-    return text;
+    return asked;
   };
 
   /** The style sheet and script a document runs on; a page made for others is loaded whole. */
@@ -275,6 +349,7 @@
     shownAt = at;
     shownHref = location.href;
     label();
+    tell();
     setTimeout(() => {
       refresh();
       ahead();
@@ -359,12 +434,13 @@
    */
   const refresh = async () => {
     if (refreshing || document.visibilityState !== "visible") return;
-    if (document.body.dataset.screen === "add" || Date.now() - shownAt < STALE_MS) return;
+    if (document.body.dataset.screen === "add") return;
+    if (!offline && Date.now() - shownAt < STALE_MS) return;
     refreshing = true;
     const entry = shown;
     const at = Date.now();
     askedAt = at;
-    const text = await page(shownHref, true);
+    const text = await page(shownHref, true).text;
     while (pressed && entry === shown) await new Promise((done) => setTimeout(done, MARK_MS));
     refreshing = false;
     if (entry !== shown) {
@@ -372,6 +448,7 @@
       refresh();
       return;
     }
+    if (text === null) tell();
     if (text === null || at < shownAt) return;
     const doc = new DOMParser().parseFromString(text, "text/html");
     if (!doc.body.dataset.screen || files(doc) !== files(document)) return;
@@ -386,6 +463,8 @@
       if (fresh && defaults.has(fresh)) defaults.set(chart, defaults.get(fresh));
       else defaults.delete(chart);
     }
+    // The slot says the last hit again, so that it is compared with the new one.
+    untell();
     const focus = document.activeElement;
     patch(document.body, doc.body);
     // A row that moved lost the focus it had.
@@ -394,6 +473,7 @@
     document.title = doc.title;
     shownAt = at;
     label();
+    tell();
   };
 
   /** Undoes the mark on a tapped tab, if there is one. */
@@ -422,14 +502,19 @@
     const slow = setTimeout(() => {
       if (mine === turn) mark(link);
     }, MARK_MS);
-    const pending = page(href, same);
-    const at = fetched.get(href)?.at ?? Date.now();
-    const text = await pending;
+    const asked = page(href, same);
+    const text = await asked.text;
     clearTimeout(slow);
     if (mine !== turn) return;
     unmark();
+    if (text === null && asked.lost && slotSeen()) {
+      // The browser could only show its error page: stay on what there is, and say so.
+      offline = true;
+      tell();
+      return;
+    }
     const entry = same ? history.state : newEntry();
-    const drawn = draw(text, entry.vigia, at, () => {
+    const drawn = draw(text, entry.vigia, asked.at, () => {
       if (!same) history.pushState(entry, "", href);
     });
     if (!drawn) {
@@ -471,7 +556,7 @@
     ].filter((a) => inPlace(a) && a.href !== location.href && a.getClientRects().length > 0);
     const queue = [...new Set(links.map((a) => a.href))].slice(0, AHEAD);
     const lane = async () => {
-      while (queue.length > 0 && mine === turn) await page(queue.shift());
+      while (queue.length > 0 && mine === turn) await page(queue.shift()).text;
     };
     await Promise.all(Array.from({ length: LANES }, lane));
   };
@@ -509,10 +594,18 @@
     addEventListener("pointerup", lift);
     addEventListener("pointercancel", lift);
     setInterval(() => {
-      if (Date.now() - Math.max(shownAt, askedAt) >= EVERY_MS && !navigator.connection?.saveData)
+      if (
+        Date.now() - Math.max(shownAt, askedAt) >= (offline ? RETRY_MS : EVERY_MS) &&
+        !navigator.connection?.saveData
+      )
         refresh();
     }, STALE_MS);
     addEventListener("load", () => setTimeout(ahead, MARK_MS));
+    addEventListener("online", () => {
+      // One still waiting was sent into a network that is gone.
+      refreshing = false;
+      refresh();
+    });
     document.addEventListener("visibilitychange", () => {
       refresh();
       ahead();
@@ -535,15 +628,20 @@
       const mine = ++turn;
       unmark();
       const was = kept.get(entry);
-      if (was && Date.now() - was.at < KEEP_MS) {
+      const putBack = () => {
         put(was.nodes, was.title, was.screen, entry, was.at);
         if (byKeys) was.focus?.focus({ preventScroll: true });
-      } else {
-        const pending = page(location.href);
-        const at = fetched.get(location.href)?.at ?? Date.now();
-        const text = await pending;
+      };
+      if (was && (offline || Date.now() - was.at < KEEP_MS)) putBack();
+      else {
+        const asked = page(location.href);
+        const text = await asked.text;
         if (mine !== turn) return;
-        if (!draw(text, entry, at)) {
+        // With no connection an old screen, which says how old it is, beats the browser's error page.
+        if (text === null && asked.lost && was) {
+          offline = true;
+          putBack();
+        } else if (!draw(text, entry, asked.at)) {
           location.reload();
           return;
         }

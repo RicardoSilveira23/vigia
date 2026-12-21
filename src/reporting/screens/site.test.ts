@@ -6,7 +6,7 @@ import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { type CountedHit, openStore, type Store } from "../../store";
 import { createDashboard } from "../server";
-import { countryName, removePath } from "./site";
+import { countryName, panel, removePath } from "./site";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
@@ -161,6 +161,13 @@ describe("a site's screen", () => {
     expect(body).not.toContain('id="more-referrer"');
   });
 
+  test("R64: a list one row longer than six shows them all: the control would take that row's room", () => {
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ name: `Browser ${i}`, visits: 10, pageViews: 10 }));
+    expect(panel("browser", rows(7)).text).not.toContain("Show more");
+    expect(panel("browser", rows(8)).text).toContain("Show more (2)");
+  });
+
   test("R64: Other names no one page: drawn as a row, it links nowhere", async () => {
     const body = await page("/sites/example.com");
     expect(body).toMatch(/<div class="card row"><span class="nm"><strong>Other<\/strong>/);
@@ -210,7 +217,7 @@ describe("a site's screen", () => {
 
   test("S3: a stopped site with nothing in the range says so once and lists nothing", async () => {
     const body = await page("/sites/stopped.example.com");
-    expect(body).toContain('<p class="chg warn">No hits since 19 Oct</p>');
+    expect(body).toContain('<p class="chg warn" data-last>No hits since 19 Oct</p>');
     expect(body).not.toContain('class="live ph-only');
     expect(body).toContain(
       "No visits in this period, so there are no pages, sources or visitors to list.",

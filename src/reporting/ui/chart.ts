@@ -125,9 +125,9 @@ export function defaultReading(series: Series, length: RangeLength, today: strin
     running === undefined
       ? ""
       : length === "12m"
-        ? ` · ${MONTH.format(at(running.key))} so far is hatched`
-        : " · today so far is hatched";
-  return html`Busiest ${unit} <b>${name} · ${plural(best.visits, "visit")}</b>${hatch}`;
+        ? `· ${MONTH.format(at(running.key))} so far is hatched`
+        : "· today so far is hatched";
+  return html`Busiest ${unit} <b>${name} · ${plural(best.visits, "visit")}</b>${hatch === "" ? "" : html` <span class="hint">${hatch}</span>`}`;
 }
 
 const pct = (n: number) => `${round(n)}%`;
@@ -187,8 +187,10 @@ export function chart(options: ChartOptions): Html {
       ? ""
       : html`<text class="since" x="${pct(note.middle)}" y="50%" text-anchor="middle" dominant-baseline="middle">${note.text}</text>`;
   // The note is drawn inside the hidden picture, so the chart's own label says it too.
-  const label = `Visits per ${unit}, ${rangeLabel(range, today)}.${note === null ? "" : ` ${note.text}.`} Arrow keys read each ${unit}.`;
-  return html`<div class="chart${range.length === "12m" ? " months" : ""}" data-chart tabindex="0" role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}${since}</svg></div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
+  // A range that ends before counting began has no bar to read: it takes no touch, focus or keys.
+  const read = series.bars.some((b) => b.visits !== null);
+  const label = `Visits per ${unit}, ${rangeLabel(range, today)}.${note === null ? "" : ` ${note.text}.`}${read ? ` Arrow keys read each ${unit}.` : " Not counted."}`;
+  return html`<div class="chart${range.length === "12m" ? " months" : ""}" ${read ? html`data-chart tabindex="0" ` : ""}role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}${since}</svg></div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
 }
 
 /**

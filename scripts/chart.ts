@@ -160,13 +160,38 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a day not counted reads as not counted, never 0",
+    what: "both widths: days before counting began take no tap, hover or keys; a range with none counted takes no focus",
     run: async (page, url) => {
-      await page.navigate(`${url}/?fresh=1`);
-      const p = await barPoint(page, 0);
-      await page.tap(p.x, p.y);
-      const seen = await readout(page);
-      return seen.endsWith("· not counted") ? null : `the first bar reads "${seen}"`;
+      const lit = `document.querySelectorAll(".chart .sel").length`;
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        await page.navigate(`${url}/?fresh=1`);
+        const before = await readout(page);
+        const reach = (p: { x: number; y: number }) =>
+          wide ? page.hover(p.x, p.y) : page.tap(p.x, p.y);
+        await reach(await barPoint(page, 5));
+        if ((await readout(page)) !== before || (await page.evaluate<number>(lit)) !== 0)
+          return `${wide ? "hover" : "tap"}: a day not counted reads "${await readout(page)}"`;
+        await reach(await barPoint(page, 28));
+        if ((await readout(page)) !== (await reading(page, 28))) return "a counted day is not read";
+        await reach(await barPoint(page, 5));
+        if ((await readout(page)) !== before) return "moving to a day not counted kept the reading";
+      }
+      await page.evaluate(`document.querySelector(".chart").focus()`);
+      for (const [key, code] of [
+        ["Home", 36],
+        ["ArrowLeft", 37],
+      ] as const) {
+        await page.press(key, code);
+        if ((await readout(page)) !== (await reading(page, 27)))
+          return `${key} reads "${await readout(page)}", not the first counted day`;
+      }
+      await page.navigate(`${url}/?fresh=1&back=1`);
+      const stop = await page.evaluate<boolean>(
+        `document.querySelector(".chart").tabIndex >= 0 || document.querySelector("[data-chart]") !== null`,
+      );
+      await size(page, false);
+      return stop ? "a range with no counted day can be read" : null;
     },
   },
   {
@@ -268,6 +293,12 @@ const CHECKS: Check[] = [
       await page.hover(p.x, p.y);
       const seen = await readout(page);
       if (seen !== (await reading(page, 4))) return `hover reads "${seen}"`;
+      await page.evaluate(`(() => { window.written = 0;
+        new MutationObserver(() => { window.written += 1; }).observe(
+          document.querySelector(".readout"), { childList: true, subtree: true }); })()`);
+      for (const dx of [1, 2, 3]) await page.hover(p.x + dx, p.y);
+      if ((await page.evaluate<number>("window.written")) !== 0)
+        return "moving within one bar wrote the readout again";
       await page.hover(p.x, p.y - 400);
       return (await readout(page)) === before ? null : "moving off did not restore it";
     },

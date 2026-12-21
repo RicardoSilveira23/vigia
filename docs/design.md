@@ -67,3 +67,8 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
   other theme. There is no light, dark and system picker.
 - Text never takes its dimness from opacity; use `--ink-2`.
 - A figure keeps its place at every range.
+- With no connection the last-hit slot says "No connection · 14:02", the time the figures were read
+  (the day when it is not today), in `--ink-2` and never in `--warn`: it is not about the sites.
+- The chart keeps its place at every range. Days before counting began take no touch, hover or keys.
+- On a phone a site's first list is open and the rest are rows of one card, each with the entry that
+  leads; a tap opens one in place. Wide, every list is a card of its own.

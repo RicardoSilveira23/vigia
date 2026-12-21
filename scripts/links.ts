@@ -104,10 +104,10 @@ const CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "390 touch: with no answer, or files of another version, the browser loads the page itself",
+    what: "390 touch: with an answer that is no page, or files of another version, the browser loads the page itself",
     run: async (page, url) => {
       for (const [what, spoil] of [
-        ["no answer", "window.fetch = () => Promise.reject(new Error())"],
+        ["no page", "window.fetch = async () => new Response('', { status: 502 })"],
         [
           "another version",
           `document.querySelector("link[rel=stylesheet]").setAttribute("href", "/assets/app.css?v=old")`,
@@ -249,18 +249,22 @@ const REFRESH_CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "390 touch: with no answer the screen stays as it is; Add site is never refreshed",
+    what: "390 touch: with no answer the screen stays as it is, but for the last-hit slot; Add site is never refreshed",
     run: async (page, url) => {
       await start(page, url, SITE);
       await page.evaluate(LATER());
       await page.evaluate(
         "window.fetch = async () => { window.asked++; throw new Error(); }, true",
       );
-      const before = await page.evaluate<string>("document.querySelector('main').textContent");
+      const before = await page.evaluate<string>(
+        "document.querySelector('.site-body').textContent",
+      );
       await page.evaluate(LOOK_AGAIN);
       await page.waitFor("window.asked > 0", "a request");
       await Bun.sleep(200);
-      if ((await page.evaluate<string>("document.querySelector('main').textContent")) !== before)
+      if (
+        (await page.evaluate<string>("document.querySelector('.site-body').textContent")) !== before
+      )
         return "the screen changed";
       if (!(await stayed(page))) return "the page was loaded again";
       await start(page, url, "/add");
@@ -394,7 +398,7 @@ const REFRESH_CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "390 touch: a screen left open with no answer asks once a minute, not at every look at the clock",
+    what: "390 touch: a screen left open asks once a minute when its page cannot be used, every 15 s with no connection; a tap on the tab shown asks at once",
     run: async (page, url) => {
       // Fifty times the pace: a minute is 1.2 s, the clock is looked at every 100 ms.
       const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -405,17 +409,226 @@ const REFRESH_CHECKS: Check<string>[] = [
         })()`,
       })) as { identifier: string };
       try {
-        await start(page, url, SITE);
-        await page.evaluate(
-          `window.asked = 0, window.fetch = async (href) => {
-            if (href === location.href) window.asked++; throw new Error(); }, true`,
-        );
-        await Bun.sleep(3_000);
-        const asked = await page.evaluate<number>("window.asked");
-        return asked >= 1 && asked <= 3 ? null : `asked ${asked} times in two and a half minutes`;
+        for (const [what, answer, least, most] of [
+          ["no page", "return new Response('', { status: 502 })", 1, 3],
+          ["no connection", "throw new TypeError()", 6, 11],
+        ] as const) {
+          await start(page, url, SITE);
+          await page.evaluate(
+            `window.asked = 0, window.fetch = async (href) => {
+              if (href === location.href) window.asked++; ${answer}; }, true`,
+          );
+          await Bun.sleep(3_000);
+          const asked = await page.evaluate<number>("window.asked");
+          if (asked < least || asked > most)
+            return `${what}: asked ${asked} times in two and a half minutes`;
+        }
+        const more = await page.evaluate<number>(`(() => { const was = window.asked;
+          document.querySelector(".tabs [aria-current]").click(); return window.asked - was; })()`);
+        return more === 1 ? null : "a tap on the tab shown did not ask";
       } finally {
         await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
       }
+    },
+  },
+  {
+    what: "390 touch: with no connection the last-hit slot says so in grey and a tap stays here; back online it is the last hit",
+    run: async (page, url) => {
+      const slots = `[...document.querySelectorAll(".live")].filter((s) => s.getClientRects().length > 0)
+        .map((s) => s.textContent + (s.classList.contains("warn") ? " (warn)" : ""))`;
+      for (const [path, tab] of [
+        ["/", ""],
+        [SITE, ""],
+      ] as const) {
+        await start(page, url, `${path}${tab}`);
+        const [before = ""] = await page.evaluate<string[]>(slots);
+        const height = await page.evaluate<number>("document.querySelector('main').offsetHeight");
+        await page.evaluate(`(() => {
+          window.real = window.fetch;
+          const now = Date.now;
+          Date.now = () => now() + window.shift;
+          window.shift = 400_000;
+          window.fetch = async () => { throw new TypeError("no way there"); };
+        })()`);
+        await page.evaluate(LOOK_AGAIN);
+        await until<string[]>(
+          page,
+          slots,
+          (seen) => seen.length === 1 && /^No connection · \d\d:\d\d$/.test(seen[0] ?? ""),
+          `${path}: the slot to say so`,
+        );
+        const now = await page.evaluate<number>("document.querySelector('main').offsetHeight");
+        if (now !== height) return `${path}: the screen moved, ${height} to ${now} px`;
+        if (await page.evaluate<boolean>("document.documentElement.scrollWidth > innerWidth"))
+          return `${path}: the screen scrolls sideways`;
+        // Everything fetched ahead is too old by now: a tap has nothing to show.
+        await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
+        await Bun.sleep(300);
+        if (!(await stayed(page))) return `${path}: a tap left for the browser's error page`;
+        const on = await page.evaluate<string>(
+          `document.querySelector(".tabs [aria-current]").textContent`,
+        );
+        if (on !== "30 days") return `${path}: ${on} is selected though it was not shown`;
+        await page.evaluate("window.fetch = window.real, dispatchEvent(new Event('online'))");
+        await until<string[]>(
+          page,
+          slots,
+          (seen) => seen[0] === before,
+          `${path}: the last hit again`,
+        );
+      }
+      return null;
+    },
+  },
+  {
+    what: "390 touch: a warning slot turns grey with no connection and is a warning again after; a screen put back follows",
+    run: async (page, url) => {
+      await start(page, url, "/");
+      const slot = `(() => { const s = document.querySelector(".live"); return s.textContent + "|" + s.className; })()`;
+      await page.evaluate(`(() => {
+        const s = document.querySelector(".live");
+        s.textContent = "No hits since 04:10"; s.classList.add("warn");
+        window.real = window.fetch;
+        const now = Date.now;
+        Date.now = () => now() + 10_000;
+      })()`);
+      await Bun.sleep(600);
+      await page.evaluate("window.fetch = async () => { throw new TypeError(); }, true");
+      await page.evaluate(LOOK_AGAIN);
+      await until<string>(page, slot, (s) => /^No connection · .*\|live$/.test(s), "the grey slot");
+      // The site was fetched ahead: it opens, says so too, and Home is put back when online.
+      await page.evaluate(`document.querySelector('nav.cards a[href="${SITE}"]').click()`);
+      await at(page, SITE, "the site");
+      await page.waitFor(
+        `document.querySelector(".lines .live").textContent.startsWith("No connection")`,
+        "the site's slot",
+      );
+      await page.evaluate("window.fetch = window.real, dispatchEvent(new Event('online'))");
+      await page.waitFor(
+        `document.querySelector(".lines .live").textContent.startsWith("Last hit")`,
+        "the site's last hit",
+      );
+      await page.evaluate("window.fetch = () => new Promise(() => {}), true");
+      await back(page);
+      await at(page, "/", "Home");
+      const seen = await page.evaluate<string>(slot);
+      return seen === "No hits since 04:10|live warn" ? null : `Home's slot is "${seen}"`;
+    },
+  },
+  {
+    what: "390 touch: a network that drops everything is no connection too; the copies there were still open, and Back to an old screen",
+    run: async (page, url) => {
+      await start(page, url, SITE);
+      const slot = `document.querySelector(".lines .live").textContent`;
+      const range = (r: string) => `document.querySelector('.tabs a[href${r}]').click()`;
+      await Bun.sleep(1_000);
+      await page.evaluate(`(() => {
+        const now = Date.now;
+        window.shift = 10_000;
+        Date.now = () => now() + window.shift;
+        window.fetch = async () => { throw new DOMException("late", "TimeoutError"); };
+      })()`);
+      await page.evaluate(LOOK_AGAIN);
+      await page.waitFor(`${slot}.startsWith("No connection")`, "the slot after a time-out");
+      // Each opens from its copy while the refresh that follows, asked twice, waits for no one.
+      await page.evaluate("window.fetch = () => new Promise(() => {}), true");
+      for (const [link, path] of [
+        ['*="r=7d"', `${SITE}?r=7d`],
+        ['*="r=12m"', `${SITE}?r=12m`],
+        ['*="r=7d"', `${SITE}?r=7d`],
+      ] as const) {
+        await page.evaluate(range(link));
+        await at(page, path, `${path} from its copy`);
+        await Bun.sleep(300);
+        await page.evaluate("dispatchEvent(new Event('online')), true");
+      }
+      // Every copy is too old: a tap finds no one though others were answered since, and stays.
+      await page.evaluate("window.shift = 900_000");
+      await page.evaluate(`window.fetch = async (href) => {
+        if (String(href).includes("r=12m")) { await new Promise((r) => setTimeout(r, 300)); throw new TypeError(); }
+        return new Response("", { status: 500 });
+      }, true`);
+      await page.evaluate(range('*="r=12m"'));
+      await page.evaluate("document.dispatchEvent(new Event('visibilitychange')), true");
+      await Bun.sleep(600);
+      if (!(await stayed(page))) return "a lost tap left for the browser's error page";
+      await page.evaluate("window.fetch = async () => { throw new TypeError(); }, true");
+      await back(page);
+      await at(page, `${SITE}?r=12m`, "Back to an old screen");
+      await page.waitFor(
+        `document.querySelector(".tabs [aria-current]").textContent === "12 months"`,
+        "the old screen",
+      );
+      return (await stayed(page)) ? null : "a page was loaded";
+    },
+  },
+  {
+    what: "390 touch: figures that arrive as the connection goes keep the new last hit; a stopped site's line says so too",
+    run: async (page, url) => {
+      await start(page, url, SITE);
+      await Bun.sleep(1_000);
+      const slot = `document.querySelector(".lines .live").textContent`;
+      await page.evaluate(`(async () => {
+        const text = (await (await fetch(location.href)).text()).replaceAll(/Last hit [^<]*/g, "Last hit 23:59");
+        const now = Date.now;
+        Date.now = () => now() + 10_000;
+        window.real = window.fetch;
+        window.fetch = async () => ({ status: 200, headers: new Headers({ "content-type": "text/html" }),
+          text: () => new Promise((done) => { window.finish = () => done(text); }) });
+      })()`);
+      await page.evaluate(LOOK_AGAIN);
+      await page.waitFor("window.finish !== undefined", "the answer to begin");
+      // An address not fetched yet, so that the finger asks for it.
+      const press = (
+        q: string,
+      ) => `(() => { const a = document.querySelector(".tabs a:not([aria-current])");
+        a.href = "${SITE}?${q}"; a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+        dispatchEvent(new PointerEvent("pointerup")); })()`;
+      await page.evaluate("window.fetch = async () => { throw new TypeError(); }, true");
+      await page.evaluate(press("back=8"));
+      await Bun.sleep(50);
+      await page.evaluate("window.finish()");
+      await until<string>(page, slot, (s) => s.startsWith("No connection"), "the slot to say so");
+      await Bun.sleep(300);
+      const seen = await page.evaluate<string>(slot);
+      if (!seen.startsWith("No connection")) return `offline, the slot says "${seen}"`;
+      await page.evaluate("window.fetch = window.real, true");
+      await page.evaluate(press("back=9"));
+      await until<string>(page, slot, (s) => !s.startsWith("No connection"), "the last hit");
+      const last = await page.evaluate<string>(slot);
+      if (last !== "Last hit 23:59") return `back online the slot says "${last}"`;
+      await page.evaluate(`(() => {
+        document.querySelector(".lines").innerHTML = '<p class="chg warn" data-last>No hits since 04:10</p>';
+        window.fetch = async () => { throw new TypeError(); };
+        const now = Date.now;
+        Date.now = () => now() + 10_000;
+      })()`);
+      await page.evaluate(LOOK_AGAIN);
+      await page.waitFor(
+        `document.querySelector("[data-last]:not(.warn)")?.textContent.startsWith("No connection")`,
+        "the stopped site's line",
+      );
+      return null;
+    },
+  },
+  {
+    what: "390 touch: back online, a refresh still waiting on the old network does not hold up the next",
+    run: async (page, url) => {
+      await start(page, url, SITE);
+      await Bun.sleep(1_000);
+      await page.evaluate(`(() => {
+        const now = Date.now;
+        Date.now = () => now() + 10_000;
+        window.asked = 0;
+        window.fetch = () => { window.asked += 1; return new Promise((_, no) => { window.fail = no; }); };
+      })()`);
+      await page.evaluate("document.dispatchEvent(new Event('visibilitychange')), true");
+      await page.waitFor("window.asked > 0", "the refresh");
+      const before = await page.evaluate<number>("window.asked");
+      await page.evaluate("dispatchEvent(new Event('online')), true");
+      return (await page.evaluate<number>("window.asked")) === before + 1
+        ? null
+        : "online asked for nothing";
     },
   },
 ];

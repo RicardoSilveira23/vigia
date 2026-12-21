@@ -203,8 +203,8 @@ describe("the change line and the row plot", () => {
       },
       "7d",
     ).text;
-    expect(plot.match(/<rect/g)?.length).toBe(2);
-    expect(plot.match(/class="pk"/g)?.length).toBe(1);
-    expect(plot).toContain('y="50%"');
+    expect(plot.match(/<path/g)?.length).toBe(2);
+    expect(plot).toMatch(/<path d="M[\d.]+ 100V50h[\d.]+V100z"\/>/);
+    expect(plot).toMatch(/<path class="pk" d="M[\d.]+ 100V0h[\d.]+V100z"\/>/);
   });
 });

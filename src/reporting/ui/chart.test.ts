@@ -120,7 +120,7 @@ describe("chart drawing", () => {
     expect(lit).toHaveLength(1);
     expect(lit[0]?.bold).toBe("Tue 8 Dec · 1,711 visits");
     expect(markup).toContain(
-      '<p class="readout" id="t-read" aria-live="polite">Busiest day <b>8 Dec · 1,711 visits</b> · today so far is hatched</p>',
+      '<p class="readout" id="t-read" aria-live="polite">Busiest day <b>8 Dec · 1,711 visits</b> <span class="hint">· today so far is hatched</span></p>',
     );
   });
 
@@ -192,6 +192,11 @@ describe("chart drawing", () => {
     expect(chart({ id: "t", range, today: TODAY, series: s }).text).toContain(
       '<p class="readout" id="t-read" aria-live="polite"></p>',
     );
+    // Nothing to read: no touch, focus or keys, and the label does not promise them.
+    const text = chart({ id: "t", range, today: TODAY, series: s }).text;
+    expect(text).not.toContain("tabindex");
+    expect(text).not.toContain("data-chart");
+    expect(text).toContain('aria-label="Visits per day, 19 Nov – 18 Dec. Not counted."');
   });
 
   test("R41, R59: on 12 months the busiest month is named and the running month is hatched", () => {
@@ -199,7 +204,7 @@ describe("chart drawing", () => {
     const s = make("12m");
     const markup = chart({ id: "t", range: year, today: TODAY, series: s }).text;
     expect(markup).toContain("Busiest month <b>");
-    expect(markup).toContain(" · Dec so far is hatched");
+    expect(markup).toContain(">· Dec so far is hatched<");
     expect(groups(markup)[11]?.bold).toStartWith("Dec 2026 · ");
     expect(markup).toContain('class="chart months"');
   });

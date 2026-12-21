@@ -354,8 +354,23 @@ svg.i {
   line-height: var(--leading-hero);
 }
 
+/* the room its lines take at most, kept when one has nothing to say: the chart stays put from one
+   range to the next */
 .hero .lines {
+  --change-line: calc(var(--text-body) * var(--leading-ui) + var(--space-1));
+  --last-line: calc(var(--text-meta) * var(--leading-ui) + var(--space-0));
+  --views-line: calc(var(--text-meta-wide) * var(--leading-ui) + var(--space-0));
+  display: flow-root;
+  min-height: var(--change-line);
   text-align: center;
+}
+
+[data-screen="site"] .lines {
+  min-height: calc(var(--change-line) + var(--last-line));
+}
+
+[data-screen="page"] .lines {
+  min-height: calc(var(--change-line) + var(--last-line) + var(--views-line));
 }
 
 .chart {
@@ -363,6 +378,9 @@ svg.i {
   height: var(--chart);
   margin-top: var(--chart-gap);
   touch-action: pan-y;
+}
+
+.chart:has(.sel) {
   cursor: crosshair;
 }
 
@@ -442,6 +460,18 @@ svg.i {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* with no room for all of it, what the hatch means goes whole: it drops to a second line, not shown */
+.readout:has(.hint) {
+  height: max(var(--readout), 1lh);
+  clip-path: inset(0 0 calc(100% - 1lh) 0);
+  white-space: normal;
+}
+
+.hint {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .readout b {
@@ -863,6 +893,14 @@ svg.i-xs {
     text-align: left;
   }
 
+  [data-screen="site"] .lines {
+    min-height: var(--change-line);
+  }
+
+  [data-screen="page"] .lines {
+    min-height: calc(var(--change-line) + var(--views-line));
+  }
+
   .chart {
     height: var(--chart-wide);
     margin-top: var(--chart-gap-wide);
@@ -965,15 +1003,15 @@ svg.i-xs {
   height: 100%;
 }
 
-.row .plot svg.mini rect {
+.row .plot svg.mini path {
   fill: color-mix(in srgb, var(--ink) 28%, transparent);
 }
 
-.row .plot svg.mini rect.pk {
+.row .plot svg.mini path.pk {
   fill: color-mix(in srgb, var(--ink) 50%, transparent);
 }
 
-.row .plot svg.mini rect.run {
+.row .plot svg.mini path.run {
   fill: color-mix(in srgb, var(--ink) 12%, transparent);
 }
 
@@ -1202,6 +1240,98 @@ a.btn svg.i {
 
 .empty-list.solo {
   padding: var(--space-4);
+}
+
+/* the lists after the first: rows of one card on the phone, each opening in place; cards of their own
+   on wide screens */
+.fold-h {
+  position: relative;
+}
+
+.fold-t {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+@media (max-width: 879.98px) {
+  .folds {
+    background: var(--card);
+    border: var(--border) solid var(--line);
+    border-radius: var(--radius);
+  }
+
+  .fold {
+    padding-block: 0;
+    background: none;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .fold + .fold::before {
+    content: "";
+    border-top: var(--border) solid var(--line);
+  }
+
+  .fold-h {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: var(--space-3);
+    min-height: var(--tool-row);
+    padding: var(--space-2) var(--space-0);
+  }
+
+  .fold .sec-h {
+    margin: 0;
+    font-size: var(--text-body);
+  }
+
+  .fold-n small {
+    display: block;
+    overflow: hidden;
+    font-size: var(--text-meta);
+    color: var(--ink-2);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .fold-h .v {
+    font-weight: var(--weight-strong);
+  }
+
+  .fold:not(:has(.fold-t:checked)) > :not(.fold-h) {
+    display: none;
+  }
+
+  /* open, the list says what the row did */
+  .fold:has(.fold-t:checked) :is(.fold-n small, .fold-h .v) {
+    visibility: hidden;
+  }
+
+  .fold-t:checked ~ svg.i {
+    rotate: 180deg;
+  }
+
+  .fold-h:has(.fold-t:focus-visible) {
+    outline: var(--outline) solid var(--ink);
+    outline-offset: calc(-1 * var(--outline));
+  }
+}
+
+@media (min-width: 880px) {
+  .folds {
+    display: contents;
+  }
+
+  .fold-h > :not(.fold-n),
+  .fold-n small {
+    display: none;
+  }
 }
 
 /* "Show more" opens a list in place without script: a checkbox inside its label. A list shows

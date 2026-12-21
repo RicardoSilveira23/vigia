@@ -123,7 +123,7 @@ const CHECKS: Check[] = [
       const missing = await page.evaluate<number>(
         `[...document.querySelectorAll(".cards .row")].filter((c) => {
           const r = c.querySelector(".plot svg")?.getBoundingClientRect();
-          return !r || r.width < 200 || r.height < 20 || c.querySelectorAll(".plot rect").length === 0; }).length`,
+          return !r || r.width < 200 || r.height < 20 || c.querySelectorAll(".plot path").length === 0; }).length`,
       );
       if (missing > 0) return `${missing} cards without a plot`;
       return opensItsSite(page, urls.normal, false);
