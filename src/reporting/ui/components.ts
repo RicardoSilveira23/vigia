@@ -92,14 +92,21 @@ export function changeLine(series: Series, options: ChangeLineOptions = {}): Htm
 
 /**
  * The small plot in a row card on wide screens: one bar per day (month), the busiest darker, the
- * running one fainter. Geometry in percent of the plot box, like the chart; nothing for no bars.
+ * running one fainter. One path for each of the three, not one shape a bar: a long list of pages
+ * would otherwise be mostly bars, which a phone builds and never shows. Its box is 100 by 100,
+ * stretched over the plot; nothing for no bars.
  */
 export function rowPlot(series: Series, length: RangeLength): Html {
   const shapes = chartShapes(series.bars, series.busiest, length);
-  const rects = shapes.map((s) => {
-    if (s.height === null || s.height === 0) return "";
-    const cls = s.busiest ? "pk" : s.soFar ? "run" : "";
-    return html`<rect${cls === "" ? "" : html` class="${cls}"`} x="${s.x}%" y="${Math.round((100 - s.height) * 1000) / 1000}%" width="${s.width}%" height="${s.height}%"/>`;
-  });
-  return html`<svg class="mini" aria-hidden="true" focusable="false">${rects}</svg>`;
+  const drawn = { "": "", pk: "", run: "" };
+  const short = (n: number) => Math.round(n * 100) / 100;
+  for (const s of shapes) {
+    if (s.height === null || s.height === 0) continue;
+    drawn[s.busiest ? "pk" : s.soFar ? "run" : ""] +=
+      `M${short(s.x)} 100V${short(100 - s.height)}h${short(s.width)}V100z`;
+  }
+  const paths = Object.entries(drawn).map(([cls, d]) =>
+    d === "" ? "" : html`<path${cls === "" ? "" : html` class="${cls}"`} d="${d}"/>`,
+  );
+  return html`<svg class="mini" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" focusable="false">${paths}</svg>`;
 }

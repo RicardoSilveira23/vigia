@@ -3,7 +3,8 @@
 // in the month cache (warm). Both times are reported only: `bun run perf --gate` (the CI perf job)
 // is the gate, since a busy machine is no measure.
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ import { LARGE_PAGES, seedLargeSite } from "../../../scripts/seed-large";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { openStore, type Store } from "../../store";
+import { dayNumber } from "../../store/days";
 import { createDashboard } from "../server";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
@@ -36,6 +38,29 @@ afterAll(() => {
 });
 
 describe("site screen timing", () => {
+  test("R47: one page's days are found in the key, not among every page of the site", () => {
+    const range = { siteId: 1, from: "2024-12-20", to: "2026-12-18" };
+    const only = { dimension: "page", name: "/docs/page-7" } as const;
+    const db = new Database(join(dir, "store.db"), { readonly: true });
+    const scan = db.query(
+      `SELECT date(day * 86400, 'unixepoch') AS day, page_views AS pageViews, visits FROM day_counters
+       WHERE site_id = 1 AND dimension = 1 AND day BETWEEN ? AND ? AND name_id = 7 ORDER BY day`,
+    );
+    const asked = spyOn(Database.prototype, "query");
+    const days = store.days(range, only);
+    const sql = String(asked.mock.calls.at(-1)?.[0]);
+    asked.mockRestore();
+    expect(days.length).toBe(729);
+    expect(days).toEqual(scan.all(dayNumber(range.from), dayNumber(range.to)) as typeof days);
+    // The plan, not a time: a busy machine is no measure.
+    const plan = db.query(`EXPLAIN QUERY PLAN ${sql}`);
+    const steps = (plan.all(1, 2, 1, 1, 7) as { detail: string }[]).map((s) => s.detail).join("\n");
+    expect(steps).toContain("day=? AND name_id=?");
+    scan.finalize();
+    plan.finalize();
+    db.close();
+  });
+
   test("R47: the 12-month site screen of a site with 2,000 pages a day renders whole, its p95 reported against 300 ms", async () => {
     const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
     const health = createHealth(
@@ -68,5 +93,7 @@ describe("site screen timing", () => {
       `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: cold ${cold.toFixed(0)} ms, warm p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
     );
     expect(body).toContain("Show more (94)");
+    // A row's plot is at most three paths, however many bars it has.
+    expect(body.match(/<path/g)?.length ?? 0).toBeLessThan(500);
   }, 120_000);
 });

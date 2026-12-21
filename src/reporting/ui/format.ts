@@ -16,9 +16,22 @@ export function formatChange(percent: number | null): string {
   return "0%";
 }
 
+/** Kept by zone and shape: making one costs far more than using it, and a chart names every bar. */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function formatter(timeZone: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${timeZone} ${Object.entries(options).join(" ")}`;
+  let found = formatters.get(key);
+  if (found === undefined) {
+    found = new Intl.DateTimeFormat("en-GB", { timeZone, ...options });
+    formatters.set(key, found);
+  }
+  return found;
+}
+
 function parts(at: number, timeZone: string, options: Intl.DateTimeFormatOptions) {
   const out: Record<string, string> = {};
-  for (const p of new Intl.DateTimeFormat("en-GB", { timeZone, ...options }).formatToParts(at)) {
+  for (const p of formatter(timeZone, options).formatToParts(at)) {
     out[p.type] = p.value;
   }
   return out;

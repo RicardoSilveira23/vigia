@@ -81,16 +81,17 @@ function heroLines(screen: SiteScreen): Html {
   const { series } = screen.view;
   const last = screen.lastHit;
   // A stopped site with nothing in the range says so in place of the change, at every width (S3).
-  if (series.visits === 0 && last.warn) return html`<p class="chg warn">${last.text}</p>`;
+  if (series.visits === 0 && last.warn) return html`<p class="chg warn" data-last>${last.text}</p>`;
   return html`${changeLine(series)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
 }
 
 /**
  * The control that opens a list in place: a checkbox inside its label, so focusing it never
- * scrolls; app.css hides the rows past the sixth while it is unchecked. Nothing when all show.
+ * scrolls; app.css hides the rows past the sixth while it is unchecked. Nothing when all show, or
+ * when only one would be hidden: the control takes the room of that row.
  */
 function moreToggle(id: string, total: number): Html {
-  if (total <= SHOWN_ROWS) return html``;
+  if (total <= SHOWN_ROWS + 1) return html``;
   return html`<label class="more"><input class="more-t sr" type="checkbox" id="${id}"><span class="m-shut">Show more (${formatNumber(total - SHOWN_ROWS)})${icon("down", "i-xs")}</span><span class="m-open">Show fewer${icon("up", "i-xs")}</span></label>`;
 }
 
@@ -112,7 +113,7 @@ function pagesSection(screen: SiteScreen): Html {
     });
   });
   const more =
-    rows.length > SHOWN_ROWS
+    rows.length > SHOWN_ROWS + 1
       ? html`<div class="card more-card">${moreToggle("more-pages", rows.length)}</div>`
       : "";
   return html`<section class="site-pages" aria-labelledby="sec-pages">${sectionHeading("Pages", "sec-pages")}<div class="cards">${rows}</div>${more}</section>`;
@@ -124,15 +125,26 @@ function shares(rows: readonly Row[]): number[] {
   return rows.map((r) => Math.min(100, Math.round((r.visits / top) * 1000) / 10));
 }
 
-function panel(dimension: ListDimension, rows: readonly Row[]): Html {
+/**
+ * One list of the site's screen: a card with its heading, rows and share bars. A folded one is a
+ * row on the phone, its heading with the entry that leads, and opens in place with a checkbox over
+ * that row; on wide screens it is a card like the others.
+ */
+export function panel(dimension: ListDimension, rows: readonly Row[], folded = false): Html {
   const id = `sec-${dimension}`;
   const heading = sectionHeading(TITLES[dimension], id);
   const widths = shares(rows);
+  const nameOf = (row: Row) => (dimension === "country" ? countryName(row.name) : row.name);
   const items = rows.map((row, i) => {
-    const name = dimension === "country" ? countryName(row.name) : row.name;
+    const name = nameOf(row);
     return html`<li class="brow"><span class="nm">${name}</span><span class="v">${formatNumber(row.visits)}</span><svg class="sh" aria-hidden="true" focusable="false"><rect class="sh-fill" width="${widths[i] ?? 0}%" height="100%"/></svg></li>`;
   });
   const more = moreToggle(`more-${dimension}`, rows.length);
+  const first = rows[0];
+  if (folded && first !== undefined) {
+    const head = html`<div class="fold-h"><input class="fold-t" type="checkbox" id="fold-${dimension}" aria-labelledby="${id}"><span class="fold-n">${heading}<small>${nameOf(first)} leads</small></span><span class="v">${formatNumber(first.visits)}</span>${icon("down", "i-xs")}</div>`;
+    return html`<section class="card panel fold" aria-labelledby="${id}">${head}<ul class="rows">${items}</ul>${more}</section>`;
+  }
   return html`<section class="card panel" aria-labelledby="${id}">${heading}<ul class="rows">${items}</ul>${more}</section>`;
 }
 
@@ -170,8 +182,8 @@ export function siteBody(screen: SiteScreen): Html {
     return html`${top}<div class="site-body"><p class="card empty-list solo">No visits in this period, so there are no pages, sources or visitors to list.</p>${siteTools(screen, true)}</div>`;
   }
   // Most useful first; a list with nothing in it is left out.
-  const panels = LIST_DIMENSIONS.filter((d) => view.lists[d].length > 0).map((d) =>
-    panel(d, view.lists[d]),
-  );
+  // The first stays open on the phone; the rest are rows there, in one card, that open in place.
+  const [lead, ...rest] = LIST_DIMENSIONS.filter((d) => view.lists[d].length > 0);
+  const panels = html`${lead === undefined ? "" : panel(lead, view.lists[lead])}${rest.length === 0 ? "" : html`<div class="folds">${rest.map((d) => panel(d, view.lists[d], true))}</div>`}`;
   return html`${top}<div class="site-body">${pagesSection(screen)}<div class="panels">${panels}</div>${siteTools(screen, true)}</div>`;
 }

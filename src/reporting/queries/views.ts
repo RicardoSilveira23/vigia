@@ -268,9 +268,14 @@ export function pageView(
   const window = windowOf(context, choice);
   const first = addedDay(site.addedAt, context.timeZone);
   const title = context.store.titles(siteId).get(page) ?? null;
-  // A page with no title that the site never counted is unknown: its screen is a 404.
-  if (title === null && !wasCounted(context, siteId, first, window.today, page)) return null;
   const days = readDays(context, siteId, window, first, page);
+  // A page with no title that the site never counted is unknown: its screen is a 404.
+  if (
+    title === null &&
+    days.length === 0 &&
+    !wasCounted(context, siteId, first, window.today, page)
+  )
+    return null;
   return {
     today: window.today,
     range: window.range,

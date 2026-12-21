@@ -391,12 +391,20 @@ class SqliteStore implements Store {
     [from, to]: [number, number],
     only: Only | undefined,
   ): FigureRow[] {
-    let dimension = TOTAL;
-    let name: number | null = TOTAL_NAME;
     if (only !== undefined) {
-      dimension = DIMENSION_CODE[only.dimension];
-      name = this.lookup(only.name);
+      const name = this.lookup(only.name);
       if (name === null) return [];
+      // The key holds the time before the name: over a range it would read every name of the site.
+      // Asked for one time after another, each is found in the key.
+      return this.db
+        .query(
+          `WITH RECURSIVE times(at) AS (
+             SELECT ?1 WHERE ?1 <= ?2 UNION ALL SELECT at + 1 FROM times WHERE at < ?2)
+           SELECT c.${time} AS key, c.page_views, c.visits FROM times CROSS JOIN ${table} c
+             ON c.site_id = ?3 AND c.dimension = ?4 AND c.${time} = times.at AND c.name_id = ?5
+           ORDER BY times.at`,
+        )
+        .all(from, to, siteId, DIMENSION_CODE[only.dimension], name) as FigureRow[];
     }
     return this.db
       .query(
@@ -404,7 +412,7 @@ class SqliteStore implements Store {
          WHERE site_id = ? AND dimension = ? AND ${time} BETWEEN ? AND ? AND name_id = ?
          ORDER BY ${time}`,
       )
-      .all(siteId, dimension, from, to, name) as FigureRow[];
+      .all(siteId, TOTAL, from, to, TOTAL_NAME) as FigureRow[];
   }
 
   // Whole months come from the month cache, summed once; the days around them are read live.

@@ -60,6 +60,45 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "both widths: the chart keeps its place at every range, with or without a period before",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        for (const path of ["/", SITE, "/sites/app.example.com", `${SITE}/pages/docs/start`]) {
+          const tops = new Set<number>();
+          for (const range of ["?r=7d", "?r=30d", "?r=12m", "?r=12m&back=2"]) {
+            await page.navigate(`${url}${path}${range}`);
+            tops.add(
+              await page.evaluate<number>(
+                `Math.round(document.querySelector(".chart").getBoundingClientRect().top + scrollY)`,
+              ),
+            );
+          }
+          if (tops.size > 1)
+            return `${wide ? 1280 : 390} ${path}: the chart starts at ${[...tops].join(", ")} px`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "360 touch: the line under the chart says what the hatch is whole or not at all",
+    run: async (page, url) => {
+      await size(page, false);
+      await page.navigate(`${url}${SITE}`);
+      const shown = (figure: string, width: number) =>
+        page.evaluate<string>(`(() => {
+          const out = document.querySelector(".readout"); out.style.width = "${width}px";
+          out.querySelector("b").textContent = "15 Dec · ${figure} visits";
+          const box = out.getBoundingClientRect(), hint = out.querySelector(".hint").getBoundingClientRect();
+          const clip = parseFloat(getComputedStyle(out).lineHeight);
+          return hint.top >= box.top + clip - 1 && getComputedStyle(out).clipPath !== "none" ? "none" : hint.right <= box.right + 1 && hint.bottom <= box.bottom + 1 ? "whole" : "cut"; })()`);
+      const roomy = await shown("70", 358);
+      const tight = await shown("9,999,999", 328);
+      return roomy === "whole" && tight === "none" ? null : `roomy: ${roomy}, tight: ${tight}`;
+    },
+  },
+  {
     what: "390 touch: Show more opens the pages in place, without scrolling",
     run: async (page, url) => {
       await page.navigate(`${url}${SITE}${RANGE}`);
@@ -73,6 +112,46 @@ const CHECKS: Check[] = [
       if (before !== 6) return `${before} pages before Show more`;
       if (after <= before) return `still ${after} pages after Show more`;
       return moved === 0 ? null : `the page scrolled by ${moved} px`;
+    },
+  },
+  {
+    what: "both widths: on the phone the lists after the first are rows that open in place and stay open on a refresh; wide, all are open",
+    run: async (page, url) => {
+      const lists = ".panels .rows";
+      await size(page, false);
+      await page.navigate(`${url}${SITE}`);
+      const all = await page.evaluate<number>(`document.querySelectorAll("${lists}").length`);
+      if ((await count(page, lists)) !== 1)
+        return `${await count(page, lists)} lists open at first`;
+      await page.evaluate(
+        `document.querySelector("#fold-country").scrollIntoView({ block: "center" })`,
+      );
+      const y = await page.evaluate<number>("scrollY");
+      const top = `document.querySelector("#fold-country").getBoundingClientRect().top`;
+      const was = await page.evaluate<number>(top);
+      await page.tapOn("#fold-country");
+      await pause(100);
+      const open = await page.evaluate<string>(
+        `[...document.querySelectorAll("${lists}")].filter((l) => l.getClientRects().length).at(-1).closest("section").getAttribute("aria-labelledby")`,
+      );
+      if ((await count(page, lists)) !== 2 || open !== "sec-country") return `a tap opened ${open}`;
+      if (
+        (await page.evaluate<number>("scrollY")) !== y ||
+        (await page.evaluate<number>(top)) !== was
+      )
+        return "the tapped row moved";
+      await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 10_000;
+        document.dispatchEvent(new Event("visibilitychange")); })()`);
+      await pause(500);
+      if ((await count(page, lists)) !== 2) return "a refresh closed the list";
+      await page.tapOn("#fold-country");
+      await pause(100);
+      if ((await count(page, lists)) !== 1) return "a second tap did not close it";
+      await size(page, true);
+      const wide = await count(page, lists);
+      const boxes = await count(page, ".fold-t");
+      await size(page, false);
+      return wide === all && boxes === 0 ? null : `wide: ${wide} of ${all} lists, ${boxes} boxes`;
     },
   },
   {
