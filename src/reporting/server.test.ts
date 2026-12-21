@@ -145,7 +145,7 @@ describe("dashboard listener", () => {
       if (!PAGES.includes(path)) continue;
       const page = await answer.text();
       for (const tag of page.match(/<script\b[^>]*>/g) ?? []) {
-        expect(tag).toBe('<script src="/assets/app.js">');
+        expect(tag).toMatch(/^<script src="\/assets\/app\.js\?v=[a-z0-9]+">$/);
       }
       // Every tag: no handler or style attribute and no script link (escaped text holds no "<").
       for (const tag of page.match(/<[a-z][^>]*>/gi) ?? []) {
@@ -256,6 +256,27 @@ describe("dashboard listener", () => {
     }
     const css = await (await get("/assets/app.css")).text();
     expect(css).not.toMatch(/url\((["']?)(https?:)?\/\//);
+  });
+
+  test("R53: a page names its files by version, and only that version is kept without asking", async () => {
+    const page = await (await get("/")).text();
+    const named = [...page.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1] ?? "");
+    expect(named).toHaveLength(4);
+    for (const href of named) {
+      expect(href).toMatch(/\?v=[a-z0-9]+$/);
+      const answer = await get(href);
+      expect(answer.status).toBe(200);
+      expect(answer.headers.get("cache-control")).toBe("max-age=31536000, immutable");
+      // Another version, or none, may change under its address: it is asked for each time.
+      const path = href.split("?")[0] ?? "";
+      for (const other of [path, `${path}?v=old`, `${path}?v=`]) {
+        expect((await get(other)).headers.get("cache-control")).toBe("no-cache");
+      }
+    }
+    // The style sheet names the very font addresses the page preloads, so each loads once.
+    const css = await (await get(named.find((h) => h.includes("app.css")) ?? "")).text();
+    const fonts = [...css.matchAll(/url\("([^"]+)"\)/g)].map((m) => m[1]);
+    expect(fonts.sort()).toEqual(named.filter((h) => h.includes("/fonts/")).sort());
   });
 
   test("R53: text files and pages are sent compressed when the client accepts it, plain otherwise", async () => {

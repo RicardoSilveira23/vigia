@@ -54,6 +54,11 @@ button {
   border-radius: var(--radius-nav);
 }
 
+/* Takes the focus when a link opens in place, so reading starts at the new screen; not a control. */
+#main:focus {
+  outline: none;
+}
+
 .sr {
   position: absolute;
   width: var(--border);

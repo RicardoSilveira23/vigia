@@ -263,6 +263,7 @@ export async function launch(
   browser: string,
   profile: string,
   started: (stop: () => Promise<void>) => void,
+  { backForwardCache = false }: { backForwardCache?: boolean } = {},
 ): Promise<{ page: Page; stop: () => Promise<void> }> {
   const run = Bun.spawn(
     [
@@ -276,7 +277,7 @@ export async function launch(
       // With the back-forward cache, Chrome on Linux may move a same-site navigation to a new
       // renderer; the emulated colour scheme reaches it only after the page's first script ran,
       // which reads as the device turning and forgets a theme pick. One renderer keeps it applied.
-      "--disable-back-forward-cache",
+      ...(backForwardCache ? [] : ["--disable-back-forward-cache"]),
       // A headless browser on a server has no mouse, so it would report (hover: none) even where no
       // touch is emulated; this gives it the mouse a desktop has. Touch emulation still overrides it.
       "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
