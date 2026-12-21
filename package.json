@@ -23,6 +23,8 @@
     "visual": "bun scripts/visual.ts",
     "touch": "bun scripts/touch.ts",
     "perf": "bun scripts/perf.ts",
+    "links": "bun scripts/links.ts",
+    "phone": "bun scripts/phone.ts",
     "mutation": "bun scripts/mutation.ts"
   },
   "devDependencies": {

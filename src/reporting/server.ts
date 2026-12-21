@@ -149,11 +149,14 @@ function answer(body: Body, status: number, headers: Record<string, string> = {}
   return new Response(body, { status, headers: { ...SECURITY_HEADERS, ...headers } });
 }
 
-function serveAsset(req: Request, asset: Asset): Response {
+/** An address with the asset's own version never changes its body: kept for a year, never asked again. */
+const KEEP = "max-age=31536000, immutable";
+
+function serveAsset(req: Request, asset: Asset, version: string | null): Response {
   const headers: Record<string, string> = {
     "content-type": asset.type,
     etag: asset.etag,
-    "cache-control": "no-cache",
+    "cache-control": version === asset.version ? KEEP : "no-cache",
   };
   if (asset.encoded !== undefined) headers.vary = "Accept-Encoding";
   if (req.headers.get("if-none-match") === asset.etag) return answer(null, 304, headers);
@@ -272,7 +275,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       return answer(health.body, health.status, headers);
     }
     const asset = assets.get(url.pathname);
-    if (asset !== undefined) return serveAsset(req, asset);
+    if (asset !== undefined) return serveAsset(req, asset, url.searchParams.get("v"));
     const page = render(url);
     if (page === null) return servePage(req, renderMissing(contextOf(url)), 404);
     return servePage(req, page, 200);

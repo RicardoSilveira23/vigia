@@ -1,7 +1,7 @@
 // The frame every screen sits in: the desktop rail, the header and the phone tab bar.
 // Complete in the HTML (R46); the one script only adds the theme switch and the chart reading.
 import type { LastHit } from "../last-hit";
-import { FONT_PRELOAD } from "./assets";
+import { assetHref, FONT_PRELOAD } from "./assets";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
 
@@ -78,14 +78,14 @@ export function renderShell(options: ShellOptions): string {
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-${FONT_PRELOAD.map((href) => html`<link rel="preload" href="${href}" as="font" type="font/woff2" crossorigin>\n`)}<link rel="stylesheet" href="/assets/app.css">
-<script src="/assets/app.js"></script>
+${FONT_PRELOAD.map((href) => html`<link rel="preload" href="${assetHref(href)}" as="font" type="font/woff2" crossorigin>\n`)}<link rel="stylesheet" href="${assetHref("/assets/app.css")}">
+<script src="${assetHref("/assets/app.js")}"></script>
 </head>
 <body data-screen="${options.screen}">
 <aside class="rail"><a class="brand" href="${options.links.home}">${MARK}<span>Vigia</span></a><nav aria-label="Main">${items}</nav>${options.preview ? html`<p class="sample">Sample data</p>` : ""}</aside>
 <div class="page">
 <div class="wrap">${header(options)}</div>
-<main id="main" class="wrap">${options.body}</main>
+<main id="main" class="wrap" tabindex="-1">${options.body}</main>
 </div>
 <nav class="tabbar" aria-label="Main">${items}</nav>
 </body>

@@ -54,7 +54,7 @@ export function staticHref(
     return null;
   }
   if (url.origin !== base.origin) return value;
-  if (assets.has(url.pathname)) return url.pathname;
+  if (assets.has(url.pathname)) return `${url.pathname}${url.search}`;
   const key = viewKey(url);
   if (key === null || !written(key)) return null;
   return staticPath(url);
@@ -165,10 +165,15 @@ export function beaconOrigin(value: string | undefined): string | null {
   return url.origin;
 }
 
-/** The page with the counter's script, deferred, at the end of its head. */
+/**
+ * The page with the counter's script, deferred, at the end of its head. The counter counts page
+ * loads, so the page's links load pages (`data-plain-links`, read by app.js) and each is counted.
+ */
 export function withBeacon(html: string, origin: string): string {
   if (html.split("</head>").length !== 2) throw new Error("a page without exactly one </head>");
-  return html.replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
+  return html
+    .replace(/<html\b/, "<html data-plain-links")
+    .replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
 }
 
 /** The directives the counter needs: its script, its hit, and the pixel it falls back to. */
