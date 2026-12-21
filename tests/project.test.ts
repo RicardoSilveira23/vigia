@@ -80,7 +80,7 @@ describe("toolchain", () => {
 });
 
 describe("slow test layers", () => {
-  const WORKFLOWS = ["ci.yml", "mutation.yml", "codeql.yml", "release.yml"];
+  const WORKFLOWS = ["ci.yml", "audit.yml", "mutation.yml", "codeql.yml", "release.yml"];
   const read = (file: string) => readText(join(".github", "workflows", file));
 
   test("Test layers: CI runs perf gated, and visual and touch on pull requests and nightly", async () => {
@@ -104,6 +104,14 @@ describe("slow test layers", () => {
     expect(mutation).toContain("- run: bun run mutation");
     expect(mutation).toMatch(/pull_request:\n\s+paths:\n\s+- stryker\.config\.json/);
     expect(mutation).toContain("timeout-minutes: 60");
+  });
+
+  test("Test layers: the dependency audit runs on lockfile changes, nightly and by hand", async () => {
+    const audit = await read("audit.yml");
+    expect(audit).toMatch(/pull_request:\n\s+paths:\n\s+- bun\.lock/);
+    expect(audit).toMatch(/schedule:\n\s+- cron: "[^"]+"/);
+    expect(audit).toContain("workflow_dispatch:");
+    expect(runScripts(audit).map((script) => script.trim())).toEqual(["bun audit"]);
   });
 
   test("Test layers: workflows read only, pin actions by full SHA and keep no credentials", async () => {
