@@ -108,7 +108,7 @@ describe("slow test layers", () => {
 
   test("Test layers: the dependency audit runs on lockfile changes, nightly and by hand", async () => {
     const audit = await read("audit.yml");
-    expect(audit).toMatch(/pull_request:\n\s+paths:\n\s+- bun\.lock/);
+    expect(audit).toMatch(/pull_request:\n\s+paths:\n\s+- bun\.lock\n\s+- "\*\*\/package\.json"\n/);
     expect(audit).toMatch(/schedule:\n\s+- cron: "[^"]+"/);
     expect(audit).toContain("workflow_dispatch:");
     expect(runScripts(audit).map((script) => script.trim())).toEqual(["bun audit"]);
