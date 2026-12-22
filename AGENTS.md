@@ -20,6 +20,7 @@ is in history at commit 76a22f9.
   script's checks, contrast, 44 px targets); `bun run visual [--update]` (references per platform in
   `tests/visual/<platform>/`; CI compares `linux`, refreshed from its `visual-renders` artifact or
   `--update` on Linux); `bun run perf [--gate]` (gates in CI); `bun run mutation` (nightly; fails under 90 %).
+- `bun audit` - checks `bun.lock` against published advisories; `audit.yml` runs it on lockfile changes and nightly. An `overrides` entry in `package.json` holds a patched version until the parent package asks for it.
 - `bun run check:exposure` - keeps identifiers, local paths and personal addresses out of tracked files; run before a push.
 
 ## Rules
