@@ -99,8 +99,8 @@ export function hostCheck(req: Request, allowed: ReadonlySet<string>): "ok" | "b
 }
 
 /**
- * The exact origins a page served under a proxy name may post from: https and http on the name,
- * and on the port the Host header carries when it carries one. No other port.
+ * The exact origins a page served under a proxy name may post from: https and http on the name, on
+ * the port the Host header carries, or on the scheme's own port when it carries none. No other port.
  */
 export function proxyOrigins(proxies: readonly string[], host: string | null): Set<string> {
   const port = host === null ? "" : (/:(\d{1,5})$/.exec(host)?.[1] ?? "");
@@ -109,30 +109,30 @@ export function proxyOrigins(proxies: readonly string[], host: string | null): S
     const h = hostName(name);
     if (h === null) continue;
     for (const scheme of ["https", "http"]) {
-      origins.add(`${scheme}://${h}`);
-      if (port !== "" && hostName(host ?? "") === h) origins.add(`${scheme}://${h}:${port}`);
+      const at = port !== "" && hostName(host ?? "") === h ? `:${port}` : "";
+      // Through URL, as a browser leaves the scheme's own port out. A name no URL can hold has none.
+      const origin = URL.parse(`${scheme}://${h}${at}`)?.origin;
+      if (origin !== undefined) origins.add(origin);
     }
   }
   return origins;
 }
 
 /**
- * A request that may change state comes from the dashboard's own page (R51): its Origin is this
- * origin on one of the allowed names, or exactly one of a proxy name's origins (proxyOrigins).
- * Without an Origin, or with
- * "null" (a form posted under the referrer policy no-referrer), the browser marks it same-origin.
- * Anything else is refused.
+ * A request that may change state comes from the dashboard's own page (R51), on one of the allowed
+ * names. The browser's own mark decides when there is one: only same-origin passes, with an Origin
+ * on such a name, or none, or "null" (a form posted under the referrer policy no-referrer).
+ * Without the mark, the Origin is this origin or exactly one of a proxy name's (proxyOrigins).
  */
 export function sameOrigin(
   req: Request,
   allowed: ReadonlySet<string> = allowedHosts(),
   proxies: readonly string[] = [],
 ): boolean {
-  const own = new URL(req.url).origin;
+  const site = req.headers.get("sec-fetch-site");
+  if (site !== null && site !== "same-origin") return false;
   const origin = req.headers.get("origin");
-  if (origin === null || origin === "null") {
-    return req.headers.get("sec-fetch-site") === "same-origin";
-  }
+  if (origin === null || origin === "null") return site !== null;
   let name: string | null;
   try {
     name = hostName(new URL(origin).host);
@@ -140,7 +140,10 @@ export function sameOrigin(
     return false;
   }
   if (name === null || !allowed.has(name)) return false;
-  return origin === own || proxyOrigins(proxies, req.headers.get("host")).has(origin);
+  if (site !== null) return true;
+  return (
+    origin === new URL(req.url).origin || proxyOrigins(proxies, req.headers.get("host")).has(origin)
+  );
 }
 
 type Body = ConstructorParameters<typeof Response>[0];

@@ -20,6 +20,18 @@ describe("R16a: title cleaning", () => {
     expect(cutAtPair).toBe("x".repeat(199));
   });
 
+  test("R16a: a cut title does not keep the text it was cut from in memory", () => {
+    const tail = "y".repeat(20_000);
+    const kept: (string | null)[] = [];
+    Bun.gc(true);
+    const before = process.memoryUsage().rss;
+    for (let i = 0; i < 5_000; i += 1) kept.push(cleanTitle(`${i} ${tail}${i}`.split("").join("")));
+    Bun.gc(true);
+    // The whole texts are 100 MB, the titles 1 MB.
+    expect(process.memoryUsage().rss - before).toBeLessThan(60_000_000);
+    expect(kept).toHaveLength(5_000);
+  });
+
   test("R16a: cleaning twice gives the same result", () => {
     const once = cleanTitle(`  ${"é".repeat(150)}\n${"z".repeat(100)} `);
     expect(cleanTitle(once)).toBe(once);

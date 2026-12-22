@@ -194,6 +194,40 @@ describe("backup", () => {
     if (existsSync(`${storePath}-wal`)) expect(readFileSync(`${storePath}-wal`).length).toBe(0);
   });
 
+  test("I1: no day salt and no seen key is on disk at any moment of a backup, so a stop leaves none", async () => {
+    const salt = crypto.getRandomValues(new Uint8Array(32));
+    const db = new Database(storePath);
+    db.query("INSERT INTO salt (day, value) VALUES (1, ?)").run(salt);
+    // Enough rows, in the table left out and in one that is copied, for the run to be watched.
+    const rows = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 150000)";
+    db.run(`${rows} INSERT INTO seen SELECT randomblob(16) FROM n`);
+    db.run(`${rows} INSERT INTO names (value) SELECT '/page-' || i FROM n`);
+    const [key] = db.query("SELECT key FROM seen LIMIT 1").values()[0] as [Uint8Array];
+    db.close();
+    const backup = Bun.spawn(
+      [process.execPath, join(import.meta.dir, "backup.ts"), join(dir, "watched.db")],
+      { env: { ...process.env, VIGIA_STORE: storePath }, stdout: "ignore", stderr: "ignore" },
+    );
+    let looks = 0;
+    let found = 0;
+    while (backup.exitCode === null) {
+      for (const file of readdirSync(dir).filter((f) => f.startsWith("watched.db"))) {
+        let bytes: Buffer;
+        try {
+          bytes = readFileSync(join(dir, file));
+        } catch {
+          continue; // gone since the folder was read
+        }
+        if (bytes.length > 0) looks += 1;
+        if (bytes.includes(salt) || bytes.includes(key)) found += 1;
+      }
+      await Bun.sleep(1);
+    }
+    expect(backup.exitCode).toBe(0);
+    expect(looks).toBeGreaterThan(0);
+    expect(found).toBe(0);
+  }, 30_000);
+
   test("R34: the command refuses to replace a file that exists", () => {
     const target = join(dir, "taken.db");
     writeFileSync(target, "keep me");

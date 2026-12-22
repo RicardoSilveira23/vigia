@@ -144,6 +144,18 @@ at the first failure, and before moving anything when `restore.db` is missing or
 `/health` and the dashboard after the start. Vigia also starts directly from a copy when
 `VIGIA_STORE` names it.
 
+Then delete the dated folder, the same day: the old store in it still holds that day's salt and
+visitor keys (I1), and Vigia clears only the store it has open. To keep the old counts, back that
+store up first; the copy holds no keys and can leave the volume as in Backup.
+
+```sh
+docker compose exec vigia ls /data
+# only to keep the old counts:
+docker compose exec -e VIGIA_STORE=/data/replaced-20260101-120000/vigia.db vigia \
+  bun run backup /data/replaced-2026-01-01.db
+docker compose exec vigia rm -r /data/replaced-20260101-120000
+```
+
 ## Upgrade
 
 Read the release notes, take a backup (above), then pull the new tag and start it on the same
