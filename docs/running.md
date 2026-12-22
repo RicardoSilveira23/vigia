@@ -15,7 +15,7 @@ when it is the highest of its minor line, its major line or all releases. Both p
 smoke-tested before anything is pushed (arm64 under emulation).
 
 ```sh
-docker pull ghcr.io/ricardosilveira23/vigia:2.2.0
+docker pull ghcr.io/ricardosilveira23/vigia:2.2.1
 ```
 
 Each image carries an SBOM and a build provenance attestation. This checks that an image was
