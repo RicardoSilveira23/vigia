@@ -6,6 +6,8 @@ import { capRows, mostNewVisits, namedRows, OTHER, type Row, sortRows } from "./
 
 /** The most rows a site's pages list holds (R64); past it, pages fold into Other. */
 export const MAX_PAGE_ROWS = 100;
+/** The most rows each breakdown list holds; past it, names fold into Other. */
+export const MAX_LIST_ROWS = 100;
 
 import { isCounted, type Series, series, sumDays } from "./series";
 
@@ -68,7 +70,7 @@ export interface SiteView {
   /** Sorted by visits, then path, Other last (R44), at most MAX_PAGE_ROWS; empty when no day is counted. */
   readonly pages: readonly PageRow[];
   /**
-   * Each breakdown, sorted like pages. No referrer is the row Direct; no campaign is left out,
+   * Each breakdown, sorted like pages, at most MAX_LIST_ROWS rows. No referrer is the row Direct; no campaign is left out,
    * so campaign rows add up to the visits that came with a campaign, not to the total.
    */
   readonly lists: { readonly [D in ListDimension]: readonly Row[] };
@@ -237,7 +239,10 @@ export function siteView(
   }));
 
   const lists = Object.fromEntries(
-    LIST_DIMENSIONS.map((dimension) => [dimension, breakdown(dimension)]),
+    LIST_DIMENSIONS.map((dimension) => [
+      dimension,
+      capRows(breakdown(dimension), MAX_LIST_ROWS).rows,
+    ]),
   ) as { [D in ListDimension]: Row[] };
 
   return { today: window.today, range: window.range, site, series: siteSeries, pages, lists };

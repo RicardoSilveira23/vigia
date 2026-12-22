@@ -10,7 +10,13 @@ import { createHealth } from "../health/health";
 import { start } from "../main";
 import { startPreview } from "../preview";
 import { openStore, type Store } from "../store";
-import { CONTENT_SECURITY_POLICY, createDashboard, hostName, startDashboard } from "./server";
+import {
+  CONTENT_SECURITY_POLICY,
+  createDashboard,
+  hostName,
+  proxyOrigins,
+  startDashboard,
+} from "./server";
 
 /** The status line's code of a request written by hand to the listener. */
 function rawStatus(port: number, request: string): Promise<number> {
@@ -420,6 +426,33 @@ describe("dashboard host check", () => {
       });
     expect((await withPort(`https://${PROXY}:8443`)).status).toBe(422);
     expect((await withPort(`https://${PROXY}:9999`)).status).toBe(403);
+    // The Host carries a port: a page on the name's default port is another service.
+    expect((await withPort(`https://${PROXY}`)).status).toBe(403);
+    expect((await withPort(`http://${PROXY}`)).status).toBe(403);
+  });
+
+  test("R51: a proxy name that no URL can hold gives no origin and breaks no other", () => {
+    expect([...proxyOrigins(["256.1.1.1", PROXY], PROXY)]).toEqual([
+      `https://${PROXY}`,
+      `http://${PROXY}`,
+    ]);
+  });
+
+  test("R51: the browser's own mark decides over a proxy name's Origin", async () => {
+    const post = (origin: string, site: string, host = PROXY) =>
+      ask(`https://${host}/add`, {
+        method: "POST",
+        headers: { host, origin, "sec-fetch-site": site },
+        body: "",
+      });
+    expect((await post(`https://${PROXY}`, "same-origin")).status).toBe(422);
+    for (const site of ["same-site", "cross-site", "none"]) {
+      expect((await post(`https://${PROXY}`, site)).status).toBe(403);
+      expect((await post(`http://${PROXY}`, site)).status).toBe(403);
+    }
+    // Behind a proxy that passes on its own inner port, the mark still tells.
+    expect((await post(`https://${PROXY}`, "same-origin", `${PROXY}:8081`)).status).toBe(422);
+    expect((await post("https://other.example.com", "same-origin")).status).toBe(403);
   });
 });
 

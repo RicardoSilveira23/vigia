@@ -10,13 +10,19 @@ import {
   type System,
 } from "./lists/browsers";
 
+/** Only this much of a user agent is read: real ones are shorter, and a pattern's time is bounded. */
+export const MAX_USER_AGENT = 512;
+
+const readable = (userAgent: string | null | undefined) =>
+  (userAgent ?? "").slice(0, MAX_USER_AGENT);
+
 export function classifyBrowser(userAgent: string | null | undefined): Browser {
-  const ua = userAgent ?? "";
+  const ua = readable(userAgent);
   return BROWSER_PATTERNS.find(([, pattern]) => pattern.test(ua))?.[0] ?? "Other";
 }
 
 export function classifySystem(userAgent: string | null | undefined): System {
-  const ua = userAgent ?? "";
+  const ua = readable(userAgent);
   return SYSTEM_PATTERNS.find(([, pattern]) => pattern.test(ua))?.[0] ?? "Other";
 }
 

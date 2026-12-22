@@ -21,7 +21,7 @@ export const BROWSER_PATTERNS: readonly (readonly [Exclude<Browser, "Other">, Re
   ["Samsung Internet", /\bsamsungbrowser\//i],
   ["Firefox", /\b(?:firefox|fxios)\//i],
   ["Chrome", /\b(?:chrome|crios|chromium)\//i],
-  ["Safari", /\bversion\/[\d.]+.*\bsafari\//i],
+  ["Safari", /\bversion\/[\d.].*\bsafari\//i],
 ];
 
 export const SYSTEMS = [

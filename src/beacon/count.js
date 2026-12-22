@@ -5,8 +5,9 @@ p page address: the canonical link when on the same host, else the location, wit
 t title (200)  r referrer (300, may be empty)  w screen width in CSS px */
 ((d, l, n) => {
   try {
-    const c = d.querySelector("link[rel=canonical]");
-    const u = d.currentScript.src.slice(0, -3);
+    const g = (k) => Reflect.get(Document.prototype, k, d);
+    const c = g("querySelector").call(d, "link[rel=canonical]");
+    const u = g("currentScript").src.slice(0, -3);
     let k;
     if (
       n.webdriver ||
@@ -17,12 +18,12 @@ t title (200)  r referrer (300, may be empty)  w screen width in CSS px */
     )
       return;
     const f = () => {
-      if (k || d.visibilityState !== "visible") return;
+      if (k || g("visibilityState") !== "visible") return;
       k = 1;
       const b = `${new URLSearchParams({
         p: (c && new URL(c.href).host === l.host ? c.href : l.href).split("#")[0].slice(0, 300),
-        t: d.title.slice(0, 200),
-        r: d.referrer.slice(0, 300),
+        t: g("title").slice(0, 200),
+        r: g("referrer").slice(0, 300),
         w: screen.width,
       })}`;
       try {
@@ -31,6 +32,6 @@ t title (200)  r referrer (300, may be empty)  w screen width in CSS px */
       new Image().src = `${u}.gif?${b}`;
     };
     f();
-    d.addEventListener("visibilitychange", f);
+    g("addEventListener").call(d, "visibilitychange", f);
   } catch {}
 })(document, location, navigator);

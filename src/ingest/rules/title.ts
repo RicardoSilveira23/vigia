@@ -12,7 +12,8 @@ export function cleanTitle(raw: string | null | undefined): string | null {
   let end = Math.min(text.length, MAX_TITLE);
   const code = text.charCodeAt(end - 1);
   if (end < text.length && code >= 0xd800 && code <= 0xdbff) end -= 1;
-  return text.slice(0, end).trim();
+  // A slice shares the storage of the text it was cut from: the copy lets that text go.
+  return Buffer.from(text.slice(0, end).trim(), "utf16le").toString("utf16le");
 }
 
 interface PageTitles {

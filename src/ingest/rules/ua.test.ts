@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { BROWSERS, SIZES, SYSTEMS } from "./lists/browsers";
 import { prng, randomText } from "./test-gen";
-import { classifyBrowser, classifySize, classifySystem } from "./ua";
+import { classifyBrowser, classifySize, classifySystem, MAX_USER_AGENT } from "./ua";
 
 const AGENTS: [string, string, string, string][] = [
   [
@@ -118,6 +118,24 @@ describe("R19: screen size", () => {
     [undefined, "Unknown"],
   ])("R19: width %p is %p", (width, expected) => {
     expect(classifySize(width)).toBe(expected as never);
+  });
+
+  test("R19: only the first 512 characters of a user agent are read", () => {
+    const name = "Firefox/130.0";
+    const fits = "x".repeat(MAX_USER_AGENT - name.length - 1);
+    expect(classifyBrowser(`${fits} ${name}`)).toBe("Firefox");
+    expect(classifyBrowser(`${"x".repeat(MAX_USER_AGENT)} ${name}`)).toBe("Other");
+    expect(classifySystem(`${"x".repeat(MAX_USER_AGENT)} Windows`)).toBe("Other");
+  });
+
+  test("R19: the time to classify does not grow with the length of a user agent", () => {
+    // Unbounded, one of these takes over 100 ms; bounded, all of them take a few.
+    const started = performance.now();
+    for (const filler of ["1", "version/1", "1."]) {
+      const long = `Mozilla/5.0 version/${filler.repeat(Math.ceil(15_500 / filler.length))}`;
+      for (let i = 0; i < 10; i += 1) expect(classifyBrowser(long)).toBe("Other");
+    }
+    expect(performance.now() - started).toBeLessThan(500);
   });
 
   test("R19: every size is in the fixed list", () => {

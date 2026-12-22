@@ -9,6 +9,7 @@ import { DIRECT, OTHER } from "./lists";
 import {
   homeView,
   LIST_DIMENSIONS,
+  MAX_LIST_ROWS,
   MAX_PAGE_ROWS,
   pageView,
   type QueryContext,
@@ -171,6 +172,24 @@ describe("a site with many pages", () => {
     const year = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "12m" });
     const first = year?.pages[0];
     expect(first?.series?.bars.at(-1)?.visits).toBe(first?.visits as number);
+  });
+});
+
+describe("a site with many referrers and campaigns", () => {
+  test("R64, I4: at most 100 rows are listed; the rest fold into Other and the totals hold", () => {
+    const store = storeAt("names.db");
+    const site = store.addSite("example.com", NOW - 40 * DAY);
+    const hits = Array.from({ length: 150 }, (_, i) =>
+      hit(site.id, NOW - 2 * DAY, { referrer: `r${i}.example.com`, campaign: `c${i}` }),
+    );
+    store.applyBatch({ hits });
+    const view = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
+    for (const dimension of ["referrer", "campaign"] as const) {
+      const rows = view?.lists[dimension] ?? [];
+      expect(rows).toHaveLength(MAX_LIST_ROWS);
+      expect(rows.at(-1)?.name).toBe(OTHER);
+      expect(sum(rows.map((r) => r.visits))).toBe(hits.length);
+    }
   });
 });
 

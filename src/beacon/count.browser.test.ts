@@ -53,14 +53,14 @@ beforeAll(async () => {
           headers: { "content-type": "text/javascript" },
         });
       }
-      if (url.pathname === "/count" || url.pathname === "/count.gif") {
+      if (["/count", "/count.gif", "/elsewhere", "/elsewhere.gif"].includes(url.pathname)) {
         seen.push({
           method: request.method,
           path: url.pathname + url.search,
           body: request.method === "POST" ? await request.text() : "",
           referer: request.headers.get("referer"),
         });
-        return url.pathname === "/count.gif"
+        return url.pathname !== "/count"
           ? new Response(GIF, { headers: { "content-type": "image/gif" } })
           : new Response(null, { status: 204 });
       }
@@ -69,6 +69,11 @@ beforeAll(async () => {
       }
       if (url.pathname === "/foreign-canonical") {
         return html(fixture(`<link rel="canonical" href="https://other.example/x">`));
+      }
+      if (url.pathname === "/named") {
+        const markup = url.searchParams.get("markup") ?? "";
+        return html(`<!doctype html><title>Fixture title</title><body>${markup}
+          <script defer src="/count.js"></script>${markup}`);
       }
       if (url.pathname === "/framed") {
         return html(`<!doctype html><iframe src="/page"></iframe>`);
@@ -184,6 +189,24 @@ describe("beacon in a browser", () => {
     expect(seen).toHaveLength(1);
     expect(new URLSearchParams(seen[0]?.body ?? "").get("p")).toBe(`${origin}/frag?a=1`);
   });
+
+  test("R1: elements of the page named like document properties change nothing", async () => {
+    const other = `${origin}/elsewhere.js`;
+    for (const markup of [
+      `<img name="currentScript" src="${other}">`,
+      `<embed name="currentScript" src="${other}">`,
+      `<form name="currentScript"></form>`,
+      ...["title", "referrer", "visibilityState", "querySelector", "addEventListener"].map(
+        (name) => `<img name="${name}">`,
+      ),
+    ]) {
+      await visit(`${origin}/named?markup=${encodeURIComponent(markup)}`, HUMAN);
+      expect(seen.map((s) => s.path)).toEqual(["/count"]);
+      const hit = parseHitBody(seen[0]?.body ?? "");
+      expect(hit?.title).toBe("Fixture title");
+      expect(hit?.referrer).toBe("");
+    }
+  }, 30_000);
 
   test("R4: nothing is sent from a frame", async () => {
     await visit(`${origin}/framed`, HUMAN);

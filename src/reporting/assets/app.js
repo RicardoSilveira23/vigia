@@ -217,7 +217,13 @@
   /** A screen left open is brought up to date this often while it is looked at. */
   const EVERY_MS = 60_000;
   /** With no connection it is tried again this often. */
-  const RETRY_MS = 15_000;
+  const RETRY_MS = 3_000;
+  /** After this long without an answer a request may be lost: the next one is sent beside it. */
+  const AGAIN_MS = 2_000;
+  /** The most requests on their way: a lost one holds one of the browser's six connections. */
+  const MOST = 4;
+  /** How often the page looks whether one of these is due. */
+  const TICK_MS = 1_000;
   const KEPT = 10;
   const AHEAD = 14;
   const LANES = 3;
@@ -275,18 +281,48 @@
     }
   };
 
+  /** The first of some requests to be answered, or the last to be lost when none is. */
+  const first = (asks) =>
+    new Promise((done) => {
+      let left = asks.length;
+      for (const asked of asks)
+        asked.text.then(() => {
+          left -= 1;
+          if (!asked.lost || left === 0) done(asked);
+        });
+    });
+
+  /** The requests on their way, the oldest first. */
+  const waiting = new Set();
+  /** The address a tap or Back waits for, if one does. */
+  let wanted = null;
+
   /**
-   * A screen's request: when it was made, its text (null when it is no use) and, once that is known,
-   * whether it was lost: no answer came at all. `again` asks anew; the copy there is stays at hand
-   * until the new one has arrived.
+   * Sends a request for a page. Past MOST one is given up: the oldest one fetched ahead, else the
+   * refresh of the page shown. When all are for the page wanted, the oldest of them stays, as the
+   * likeliest to be answered on a slow network. `waiting` lasts until it is answered or lost.
    */
-  const page = (href, again = false) => {
-    const had = fetched.get(href);
-    if (had && !again && Date.now() - had.at < KEEP_MS) return had;
+  const send = (href) => {
     const before = answers;
-    const asked = { at: Date.now(), text: null, lost: true };
+    const end = new AbortController();
+    const timer = setTimeout(() => end.abort(), WAIT_MS);
+    const asked = { href, at: Date.now(), text: null, lost: true, waiting: true, dropped: false };
+    asked.drop = () => {
+      waiting.delete(asked);
+      if (fetched.get(href) === asked) fetched.delete(href);
+      asked.dropped = true;
+      end.abort();
+    };
+    if (waiting.size >= MOST) {
+      const all = [...waiting];
+      const spare = all.filter((old) => old.href !== wanted);
+      (spare.find((old) => old.href !== shownHref) || spare[0] || all[1]).drop();
+    }
+    waiting.add(asked);
     // A redirect is the browser's to follow: it may lead to another origin, a sign-in say.
-    asked.text = fetch(href, { redirect: "manual", signal: AbortSignal.timeout(WAIT_MS) })
+    // Past the browser's cache, which holds no page anyway: it would keep a second request for an
+    // address waiting for the first.
+    asked.text = fetch(href, { redirect: "manual", cache: "no-store", signal: end.signal })
       .then((answer) => {
         asked.lost = false;
         answers += 1;
@@ -304,12 +340,43 @@
         // Out of time counts too: a network that drops what is sent never says no.
         // An answer that broke off is lost as well.
         asked.lost = true;
-        if (answers === before) {
+        // One given up here says nothing about the connection.
+        if (answers === before && !asked.dropped) {
           offline = true;
           tell();
         }
         return null;
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        waiting.delete(asked);
+        asked.waiting = false;
       });
+    return asked;
+  };
+
+  /**
+   * A screen's request: when it was made, its text (null when it is no use) and, once that is known,
+   * whether it was lost: no answer came at all. `again` asks anew; the copy there is stays at hand
+   * until the new one has arrived. One that has waited too long may be lost with the network it was
+   * sent into: another is sent beside it, and the first answer serves both.
+   */
+  const page = (href, again = false) => {
+    const had = fetched.get(href);
+    const age = had ? Date.now() - had.at : 0;
+    if (had && !again && age < (had.waiting ? AGAIN_MS : KEEP_MS)) return had;
+    let asked = send(href);
+    if (had?.waiting) {
+      const both = [asked, had];
+      asked = { at: asked.at, text: null, lost: true, waiting: true };
+      const joined = asked;
+      joined.text = first(both).then((one) => {
+        joined.at = one.at;
+        joined.lost = one.lost;
+        joined.waiting = false;
+        return one.text;
+      });
+    }
     const keeps = again && had !== undefined;
     if (!keeps) fetched.set(href, asked);
     asked.text.then((text) => {
@@ -319,6 +386,27 @@
       } else if (held === asked || (held === had && !asked.lost)) fetched.delete(href);
     });
     return asked;
+  };
+
+  /**
+   * The request that answers a tap: asked again beside the first while no answer comes, so a tap
+   * made as the connection returns does not wait for one that was lost. It is lost when all are, or
+   * after WAIT_MS. Null once `mine` is over.
+   */
+  const reach = async (href, again, mine) => {
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    wanted = href;
+    const end = wait(WAIT_MS).then(() => ({ at: Date.now(), text: null, lost: true }));
+    const asks = [page(href, again)];
+    for (;;) {
+      const asked = await Promise.race([first(asks), end, wait(AGAIN_MS)]);
+      if (mine !== turn) return null;
+      if (asked) {
+        wanted = null;
+        return asked;
+      }
+      asks.push(page(href, again));
+    }
   };
 
   /** The style sheet and script a document runs on; a page made for others is loaded whole. */
@@ -502,10 +590,10 @@
     const slow = setTimeout(() => {
       if (mine === turn) mark(link);
     }, MARK_MS);
-    const asked = page(href, same);
-    const text = await asked.text;
+    const asked = await reach(href, same, mine);
     clearTimeout(slow);
-    if (mine !== turn) return;
+    if (!asked) return;
+    const text = await asked.text;
     unmark();
     if (text === null && asked.lost && slotSeen()) {
       // The browser could only show its error page: stay on what there is, and say so.
@@ -556,7 +644,12 @@
     ].filter((a) => inPlace(a) && a.href !== location.href && a.getClientRects().length > 0);
     const queue = [...new Set(links.map((a) => a.href))].slice(0, AHEAD);
     const lane = async () => {
-      while (queue.length > 0 && mine === turn) await page(queue.shift()).text;
+      while (queue.length > 0 && mine === turn) {
+        const asked = page(queue.shift());
+        await asked.text;
+        // Lost or given up: the rest would only take the place of what the reader asked for.
+        if (asked.lost) return;
+      }
     };
     await Promise.all(Array.from({ length: LANES }, lane));
   };
@@ -595,11 +688,14 @@
     addEventListener("pointercancel", lift);
     setInterval(() => {
       if (
-        Date.now() - Math.max(shownAt, askedAt) >= (offline ? RETRY_MS : EVERY_MS) &&
-        !navigator.connection?.saveData
+        Date.now() - Math.max(shownAt, askedAt) < (offline ? RETRY_MS : EVERY_MS) ||
+        navigator.connection?.saveData
       )
-        refresh();
-    }, STALE_MS);
+        return;
+      // With no connection one still waiting does not hold up the next.
+      if (offline) refreshing = false;
+      refresh();
+    }, TICK_MS);
     addEventListener("load", () => setTimeout(ahead, MARK_MS));
     addEventListener("online", () => {
       // One still waiting was sent into a network that is gone.
@@ -634,9 +730,9 @@
       };
       if (was && (offline || Date.now() - was.at < KEEP_MS)) putBack();
       else {
-        const asked = page(location.href);
+        const asked = await reach(location.href, false, mine);
+        if (!asked) return;
         const text = await asked.text;
-        if (mine !== turn) return;
         // With no connection an old screen, which says how old it is, beats the browser's error page.
         if (text === null && asked.lost && was) {
           offline = true;

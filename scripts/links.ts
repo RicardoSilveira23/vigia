@@ -398,7 +398,7 @@ const REFRESH_CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "390 touch: a screen left open asks once a minute when its page cannot be used, every 15 s with no connection; a tap on the tab shown asks at once",
+    what: "390 touch: a screen left open asks once a minute when its page cannot be used, every 3 s with no connection; a tap on the tab shown asks at once",
     run: async (page, url) => {
       // Fifty times the pace: a minute is 1.2 s, the clock is looked at every 100 ms.
       const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
@@ -411,7 +411,7 @@ const REFRESH_CHECKS: Check<string>[] = [
       try {
         for (const [what, answer, least, most] of [
           ["no page", "return new Response('', { status: 502 })", 1, 3],
-          ["no connection", "throw new TypeError()", 6, 11],
+          ["no connection", "throw new TypeError()", 25, 70],
         ] as const) {
           await start(page, url, SITE);
           await page.evaluate(
@@ -609,6 +609,124 @@ const REFRESH_CHECKS: Check<string>[] = [
         "the stopped site's line",
       );
       return null;
+    },
+  },
+  {
+    what: "390 touch: a tap whose request is lost is asked again and opens once the network is back; tapped again and again too",
+    run: async (page, url) => {
+      for (const taps of [1, 12]) {
+        await start(page, url, SITE);
+        await Bun.sleep(1_000);
+        // Copies are too old and what is sent now is never answered, until the network is back.
+        await page.evaluate(`(() => {
+          const now = Date.now, real = window.fetch;
+          Date.now = () => now() + 400_000;
+          window.held = 0, window.most = 0;
+          window.fetch = (_, { signal }) => new Promise((_, no) => {
+            window.most = Math.max(window.most, ++window.held);
+            signal.addEventListener("abort", () => { window.held--; no(signal.reason); });
+          });
+          document.dispatchEvent(new Event("visibilitychange"));
+          setTimeout(() => { window.fetch = real; }, 3_000);
+        })()`);
+        const from = Date.now();
+        for (let i = 0; i < taps; i++) {
+          if ((await page.evaluate<string>(HERE)) === `${SITE}?r=7d`) break;
+          await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
+          if (taps > 1) await Bun.sleep(500);
+        }
+        await at(page, `${SITE}?r=7d`, `${taps} taps: 7 days`);
+        const took = Date.now() - from;
+        if (!(await stayed(page))) return `${taps} taps: a page was loaded`;
+        if (took > 6_000) return `${taps} taps: it took ${took} ms`;
+        // A browser has six connections to a server: lost requests must not hold them all.
+        const most = await page.evaluate<number>("window.most");
+        if (most > 4) return `${taps} taps: ${most} requests waited at once`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "390 touch: on a slow network a tap is not given up for what comes after it: scrolling, a refresh, more taps",
+    run: async (page, url) => {
+      const press = `(() => { const rows = document.querySelectorAll(".site-pages a.card");
+        rows[window.row = (window.row ?? -1) + 1]?.dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+        dispatchEvent(new PointerEvent("pointercancel")); })()`;
+      const look = `document.dispatchEvent(new Event("visibilitychange")), true`;
+      const tap = `document.querySelector('.tabs a[href*="r=7d"]').click()`;
+      for (const [what, latency, after, times, every] of [
+        ["scrolling", 1_800, press, 5, 180],
+        ["a refresh", 1_500, look, 1, 300],
+        ["more taps", 8_800, tap, 21, 400],
+      ] as const) {
+        await start(page, url, SITE);
+        await Bun.sleep(1_000);
+        await page.evaluate(`(() => {
+          const now = Date.now, real = window.fetch;
+          Date.now = () => now() + 400_000;
+          window.fetch = (href, options) => new Promise((done, no) => {
+            const timer = setTimeout(() => done(real(href, options)), ${latency});
+            options.signal.addEventListener("abort", () => { clearTimeout(timer); no(options.signal.reason); });
+          });
+        })()`);
+        await page.evaluate(tap);
+        for (let i = 0; i < times; i++) {
+          await Bun.sleep(every);
+          await page.evaluate(after);
+        }
+        await at(page, `${SITE}?r=7d`, `${what}: 7 days`);
+        if (!(await stayed(page))) return `${what}: a page was loaded`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "390 touch: on a slow network, scrolling at once does not stop the refresh of a page looked at again",
+    run: async (page, url) => {
+      await start(page, url, SITE);
+      await Bun.sleep(1_000);
+      await page.evaluate(`(() => {
+        const now = Date.now, real = window.fetch;
+        Date.now = () => now() + 400_000;
+        window.fetch = (href, options) => new Promise((done, no) => {
+          const own = new URL(href, location.href).href === location.href;
+          const timer = setTimeout(() => { if (own) window.fresh = true; done(real(href, options)); }, 1_500);
+          options.signal.addEventListener("abort", () => { clearTimeout(timer); no(options.signal.reason); });
+        });
+        document.dispatchEvent(new Event("visibilitychange"));
+      })()`);
+      for (let row = 0; row < 3; row++) {
+        await Bun.sleep(200);
+        await page.evaluate(`document.querySelectorAll(".site-pages a.card")[${row}].dispatchEvent(
+          new PointerEvent("pointerdown", { bubbles: true, button: 0 })),
+          dispatchEvent(new PointerEvent("pointercancel"))`);
+      }
+      await Bun.sleep(1_800);
+      return (await page.evaluate<boolean>("window.fresh === true"))
+        ? null
+        : "the refresh was given up";
+    },
+  },
+  {
+    what: "390 touch: on a slow network, tapping again does not lose the answer already on its way",
+    run: async (page, url) => {
+      await start(page, url, SITE);
+      await Bun.sleep(1_000);
+      await page.evaluate(`(() => {
+        const now = Date.now, real = window.fetch;
+        Date.now = () => now() + 400_000;
+        window.fetch = async (...of) => { await new Promise((r) => setTimeout(r, 2_800)); return real(...of); };
+      })()`);
+      const from = Date.now();
+      while (Date.now() - from < 8_000) {
+        if ((await page.evaluate<string>(HERE)) === `${SITE}?r=7d`) break;
+        await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
+        await Bun.sleep(400);
+      }
+      await at(page, `${SITE}?r=7d`, "7 days");
+      const took = Date.now() - from;
+      return took < 4_500 ? null : `it took ${took} ms`;
     },
   },
   {

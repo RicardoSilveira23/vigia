@@ -1,14 +1,16 @@
-// R34: a consistent copy of the store, written while Vigia runs. SQLite's VACUUM INTO reads one
-// snapshot of the file, so hits written during the copy are either all in it or all left out.
-// I1: the copy carries no day salt and no seen key; they are deleted from it and the file is
-// vacuumed again, so their bytes are in no page of it. A restore mid-day therefore counts a
-// returning visitor once more that day.
+// R34: a consistent copy of the store, written while Vigia runs. The tables are copied inside one
+// read transaction, so hits written during the copy are either all in it or all left out.
+// I1: the copy carries no day salt and no seen key: their rows are never written to it, so a run
+// stopped halfway leaves none behind either. A restore mid-day therefore counts a returning
+// visitor once more that day.
 // The copy is written beside the target under a temporary name, readable by its owner only, and
 // linked to the target when complete, so a failed backup never leaves a half-written file under
 // the name asked for.
 
-import { Database } from "bun:sqlite";
+import { constants, Database } from "bun:sqlite";
 import { closeSync, existsSync, linkSync, openSync, rmSync } from "node:fs";
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { STORE_BACKUP, STORE_UNREACHABLE, StoreError } from "./errors";
 import { schemaVersion } from "./migrations";
 
@@ -29,12 +31,10 @@ export function backupStore(source: string, target: string): void {
   try {
     if (!isStore(db)) throw new StoreError(STORE_UNREACHABLE, "the store is not a Vigia store");
     try {
-      // Created here, exclusively and empty (VACUUM INTO takes an empty file): only this run's
-      // file is ever removed below.
+      // Created here, exclusively and empty: only this run's file is ever removed below.
       closeSync(openSync(partial, "wx", 0o600));
       created = true;
-      db.query("VACUUM INTO ?").run(partial);
-      dropVisitorKeys(partial);
+      copyWithoutKeys(source, partial);
       checkCopy(partial);
       // A link, not a rename: it fails rather than replace a file that appeared meanwhile.
       linkSync(partial, target);
@@ -57,14 +57,38 @@ function isStore(db: Database): boolean {
   }
 }
 
-/** I1: the day salts and seen keys leave the copy, and no free page keeps their bytes. */
-function dropVisitorKeys(path: string): void {
-  const copy = new Database(path, { readwrite: true, create: false, strict: true });
+/** I1: tables that reach the copy empty. */
+const KEY_TABLES = new Set(["salt", "seen"]);
+
+/**
+ * Copies the schema, its version and every other table's rows, all of one snapshot. SQLite's own
+ * tables are left out: the schema uses none (AUTOINCREMENT or ANALYZE would add one).
+ */
+function copyWithoutKeys(source: string, path: string): void {
+  // The URI flag lets the store be attached read only: the backup never changes it.
+  const { SQLITE_OPEN_READWRITE, SQLITE_OPEN_URI } = constants;
+  const copy = new Database(resolve(path), SQLITE_OPEN_READWRITE | SQLITE_OPEN_URI);
   try {
-    copy.run("PRAGMA secure_delete = ON");
-    copy.run("DELETE FROM salt");
-    copy.run("DELETE FROM seen");
-    copy.run("VACUUM");
+    copy.run("PRAGMA busy_timeout = 5000");
+    copy.query("ATTACH DATABASE ? AS live").run(`${pathToFileURL(resolve(source)).href}?mode=ro`);
+    copy.transaction(() => {
+      const { user_version } = copy.query("PRAGMA live.user_version").get() as {
+        user_version: number;
+      };
+      const parts = copy
+        .query(
+          `SELECT type, name, sql FROM live.sqlite_schema
+           WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type = 'table' DESC`,
+        )
+        .all() as { type: string; name: string; sql: string }[];
+      for (const { type, name, sql } of parts) {
+        copy.run(sql);
+        if (type === "table" && !KEY_TABLES.has(name)) {
+          copy.run(`INSERT INTO main."${name}" SELECT * FROM live."${name}"`);
+        }
+      }
+      copy.run(`PRAGMA main.user_version = ${user_version}`);
+    })();
   } finally {
     copy.close();
   }
