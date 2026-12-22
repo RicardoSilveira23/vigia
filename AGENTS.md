@@ -1,6 +1,6 @@
 # Vigia
 
-Vigia 2, in progress: one Bun + TypeScript + SQLite process that counts visits to sites through a
+One Bun + TypeScript + SQLite process that counts visits to sites through a
 small beacon and serves a private server-rendered dashboard. Vigia 1 (the Cloudflare collector)
 is in history at commit 76a22f9.
 
@@ -9,7 +9,7 @@ is in history at commit 76a22f9.
 - `bun install --frozen-lockfile` - install development dependencies from the lockfile.
 - `bun run check` - type check, lint and tests; must pass before any change is done.
 - `bun run typecheck`, `bun run lint`, `bun run test` - the three parts of `check`.
-- `bun run start` - runs `src/main.ts`; for now it prints a usage line and exits 2.
+- `bun run start` - runs `src/main.ts`: opens the store and starts the ingest and dashboard listeners. Settings: `docs/running.md`.
 - `bun run preview` - the dashboard on a seeded temporary store at `127.0.0.1:4173` (`VIGIA_PREVIEW_PORT`), fixed time, store removed on exit.
 - `bun run shell` - drives the preview's shell in headless Chromium (`VIGIA_BROWSER`, exits 2 when unset) at 390 px touch and 1280 px mouse; `--shots <dir>` saves screenshots.
 - `bun run chart` - drives the day chart on a fixture page the same way (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
@@ -40,5 +40,5 @@ is in history at commit 76a22f9.
 
 ## Design
 
-- `docs/design.md` says what the dashboard is for and the rules of the look (written for v1).
+- `docs/design.md` says what the dashboard is for and the rules of the look.
   Read it before styling anything. Approved frames win over it; nothing is shown that a frame lacks.
