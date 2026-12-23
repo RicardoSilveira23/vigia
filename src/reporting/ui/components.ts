@@ -6,9 +6,10 @@ import { formatChange, formatNumber } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
 
-/** The heading above a list or panel ("Pages", "Referrers"). */
-export function sectionHeading(text: string, id?: string): Html {
-  return html`<h2 class="sec-h"${id === undefined ? "" : html` id="${id}"`}>${text}</h2>`;
+/** The heading above a list or panel ("Pages", "Referrers"), with a quiet note beside it if any. */
+export function sectionHeading(text: string, id?: string, note?: string): Html {
+  const beside = note === undefined ? "" : html` <span class="since">${note}</span>`;
+  return html`<h2 class="sec-h"${id === undefined ? "" : html` id="${id}"`}>${text}${beside}</h2>`;
 }
 
 /** The class a list and its heading carry when no row has a change: no room is kept for one (R484). */

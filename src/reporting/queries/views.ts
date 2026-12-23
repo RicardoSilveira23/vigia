@@ -6,6 +6,8 @@ import {
   type Figures,
   HOUR_MS,
   hourIndex,
+  PAIR_KINDS,
+  type PairKind,
   type Site,
   type Store,
 } from "../../store";
@@ -124,6 +126,10 @@ export interface PageView {
   readonly title: string | null;
   /** The page's visits and page views over the range (R45). */
   readonly series: Series;
+  /** What its visits came with, sorted and capped like a site's lists (R413). */
+  readonly lists: { readonly [K in PairKind]: readonly Row[] };
+  /** The first day the lists count, when the range drawn starts before it; null otherwise (R416). */
+  readonly listsSince: string | null;
 }
 
 interface Window {
@@ -329,6 +335,15 @@ function readPages(
   };
 }
 
+/**
+ * A list's rows: named and sorted. A row with no visits is left out (a campaign first seen on a
+ * later hit of a visit): every listed row is someone's way in, and "Show more" and Other count
+ * only those.
+ */
+function listRows(dimension: Dimension, rows: readonly Row[]): Row[] {
+  return sortRows(namedRows(dimension, rows).filter((row) => row.visits > 0));
+}
+
 /** A site's screen: its series, its pages with titles, and each breakdown list. */
 export function siteView(
   context: QueryContext,
@@ -343,16 +358,8 @@ export function siteView(
 
   const counted = isCounted(window.range.to, first);
   const span = { siteId, from: laterOf(window.range.from, first), to: window.range.to };
-  // A row with no visits is left out (a campaign first seen on a later hit of a visit): every
-  // listed row is someone's way in, and "Show more" and Other count only those.
   const breakdown = (dimension: Dimension): Row[] =>
-    counted
-      ? sortRows(
-          namedRows(dimension, context.store.dayBreakdown(span, dimension)).filter(
-            (row) => row.visits > 0,
-          ),
-        )
-      : [];
+    counted ? listRows(dimension, context.store.dayBreakdown(span, dimension)) : [];
 
   // At most MAX_PAGE_ROWS pages are listed (the rest fold into Other), and only those are read
   // day by day (month by month on 12 months) for their plots and changes.
@@ -409,7 +416,7 @@ function wasCounted(
   return context.store.days({ siteId, from: first, to: today }, only).length > 0;
 }
 
-/** One page of a site: its visits and page views over the range (R45); null when unknown. */
+/** One page of a site: its visits, page views and sources over the range (R45, R413); null when unknown. */
 export function pageView(
   context: QueryContext,
   siteId: number,
@@ -429,6 +436,19 @@ export function pageView(
     !wasCounted(context, siteId, first, window.today, page)
   )
     return null;
+  // Read from the day the lists name (R416): sources of the hours counted on the day before it are
+  // left out, so that the rows add up to the visits since that day.
+  const since = context.store.pairsSince(site);
+  const { from, to } = window.range;
+  const span = { siteId, from: laterOf(from, since), to };
+  const lists = Object.fromEntries(
+    PAIR_KINDS.map((kind) => [
+      kind,
+      since > to
+        ? []
+        : capRows(listRows(kind, context.store.dayPairs(span, kind, { page })), MAX_LIST_ROWS).rows,
+    ]),
+  ) as { [K in PairKind]: Row[] };
   return {
     today: window.today,
     range: window.range,
@@ -436,5 +456,7 @@ export function pageView(
     page,
     title,
     series: pageSeries,
+    lists,
+    listsSince: from < since ? since : null,
   };
 }

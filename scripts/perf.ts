@@ -100,7 +100,7 @@ async function main(args: readonly string[]): Promise<number> {
   }
   const gate = shouldGate(process.env, args);
   const dir = mkdtempSync(join(tmpdir(), "vigia-perf-"));
-  const store = openStore(join(dir, "perf.db"), { timeZone: "UTC" });
+  const store = openStore(join(dir, "perf.db"), { timeZone: "UTC", now: () => 0 });
   const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
   let dashboard: ReturnType<typeof startDashboard> | undefined;
   let ingest: Awaited<ReturnType<typeof startIngest>> | undefined;

@@ -1,6 +1,7 @@
 // The dashboard in each state the frames draw, for the browser checks and `bun run visual`: the
 // seeded preview, first run with no sites (S1), a stopped site and a new one (S3, S5), and no hits
-// lately (S4), and the first weeks of counting (P9). Each is a dashboard of its own, its time fixed.
+// lately (S4), the first weeks of counting (P9) and just after an upgrade (P1). Each is a dashboard
+// of its own, its time fixed.
 
 import type { Server } from "bun";
 import { createLogger } from "../src/errors/logger";
@@ -23,6 +24,9 @@ export const STOPPED_SITE = "old-blog.example.com";
 /** The site of S5: added two days ago, never hit. */
 export const NEW_SITE = "new-site.example.com";
 
+/** When the store of the upgraded state began to count page sources: 13 Dec 2026, 10:20 UTC. */
+const UPGRADED_AT = Date.UTC(2026, 11, 13, 10, 20);
+
 /** The time of the first weeks' states (P9): 23 Dec 2026, 16:03 UTC. */
 const EARLY_NOW = Date.UTC(2026, 11, 23, 16, 3);
 /** The site whose own screen P9 shows on the fourth day. */
@@ -43,6 +47,8 @@ export interface Urls {
   readonly day4: string;
   /** The third week, three sites (P9). */
   readonly week3: string;
+  /** The preview's sites, their page sources counted since 14 Dec, as after an upgrade (P1). */
+  readonly upgraded: string;
   /** Four seeded sites and one added three days ago (P9). */
   readonly mixed: string;
 }
@@ -84,8 +90,11 @@ function serve(store: Store, now: number): Server<undefined> {
   );
 }
 
-const seeded = (now: number, sites = PREVIEW_SITES) => {
-  const store = openStore(":memory:");
+/** A store that counted page sources from `began`: from the first hit, unless named. */
+const opened = (began = 0) => openStore(":memory:", { now: () => began });
+
+const seeded = (now: number, sites = PREVIEW_SITES, began = 0) => {
+  const store = opened(began);
   seedStore(store, { years: PREVIEW_YEARS, sites, seed: 2026, now });
   return store;
 };
@@ -147,16 +156,16 @@ function earlyStores(): Record<"day1" | "day4" | "week3" | "mixed", Store> {
   const demo = "demo.example.com";
   const blog = "blog.example.com";
   return {
-    day1: plant(openStore(":memory:"), [
+    day1: plant(opened(), [
       { host: EARLY_SITE, added: today + 9 * HOUR, days: [2], last: today + 15.6 * HOUR },
       { host: blog, added: today + 10 * HOUR, days: [] },
     ]),
-    day4: plant(openStore(":memory:"), [
+    day4: plant(opened(), [
       { host: demo, added: fourth, days: [1, 2, 1, 1], last: Date.UTC(2026, 11, 23, 2, 53) },
       { host: EARLY_SITE, added: fourth, days: [1, 2, 2, 0] },
       { host: blog, added: fourth, days: [1, 1, 1, 0] },
     ]),
-    week3: plant(openStore(":memory:"), [
+    week3: plant(opened(), [
       {
         host: EARLY_SITE,
         added: third,
@@ -200,9 +209,10 @@ export async function startStates(root: string): Promise<{ urls: Urls; stop(): P
     const early = earlyStores();
     const urls: Urls = {
       normal: preview.url,
-      empty: at(openStore(":memory:")),
+      empty: at(opened()),
       stopped: at(stoppedStore()),
       quiet: at(seeded(PREVIEW_NOW - 7 * HOUR)),
+      upgraded: at(seeded(PREVIEW_NOW, PREVIEW_SITES, UPGRADED_AT)),
       day1: at(early.day1, EARLY_NOW),
       day4: at(early.day4, EARLY_NOW),
       week3: at(early.week3, EARLY_NOW),

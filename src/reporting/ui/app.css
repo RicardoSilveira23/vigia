@@ -522,6 +522,15 @@ svg.i {
   margin: 0 var(--space-0) var(--nudge);
 }
 
+/* since when a list counts, when the range starts before (R416) */
+.sec-h .since {
+  margin-left: var(--space-1);
+  font-size: var(--text-meta);
+  font-weight: var(--weight-regular);
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
 /* a list's heading with the name of its column of figures, which sits over them (R483) */
 .list-h {
   display: flex;
@@ -1381,7 +1390,7 @@ a.btn svg.i {
 }
 
 /* "Show more" opens a list in place without script: a checkbox inside its label. A list shows
-   6 rows (SHOWN_ROWS in screens/site.ts) until it is opened. */
+   6 rows (SHOWN_ROWS in ui/panels.ts) until it is opened. */
 .site-pages:has(.more-t:not(:checked)) .cards > :nth-child(n + 7),
 .panel:has(.more-t:not(:checked)) .rows > :nth-child(n + 7) {
   display: none;
@@ -1531,6 +1540,12 @@ a.btn svg.i {
   .panels {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: stretch;
+  }
+
+  /* a page's two or three lists share the width, as many beside each other as leave a heading and its
+     "Since" on one line */
+  [data-screen="page"] .panels {
+    grid-template-columns: repeat(auto-fit, minmax(var(--list-min), 1fr));
   }
 
   .panel {
