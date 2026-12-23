@@ -1,6 +1,7 @@
 // Settings of the dashboard listener (R48), from environment variables. Pure: takes the
 // variables, returns the settings or throws an error whose message names the variable, never
 // its value.
+import type { PushProxy } from "../push";
 import {
   type Env,
   optional,
@@ -26,6 +27,10 @@ export const DASHBOARD_SETTINGS = {
   timeZone: SHARED_SETTINGS.timeZone,
   /** Public origin of the ingest listener, put in the snippet (R49). Required. */
   ingestOrigin: "VIGIA_INGEST_ORIGIN",
+  /** Address a push service can reach the owner at; without it no notification is sent. */
+  pushContact: "VIGIA_PUSH_CONTACT",
+  /** HTTP proxy every push message goes through (R459h); optional. */
+  pushProxy: "VIGIA_PUSH_PROXY",
 } as const;
 
 export const DEFAULT_DASHBOARD_ADDRESS = "127.0.0.1";
@@ -40,6 +45,9 @@ export interface DashboardSettings {
   readonly timeZone: string;
   /** Origin the snippet loads count.js from, like `https://count.example.com`. */
   readonly ingestOrigin: string;
+  /** A `mailto:` or `https:` address, or null: notifications are then off. */
+  readonly pushContact: string | null;
+  readonly pushProxy: PushProxy | null;
 }
 
 const HOST_NAME =
@@ -75,6 +83,56 @@ export function originOf(text: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** scheme://[user[:password]@]host[:port][/], in any case; nothing after it. */
+const PROXY =
+  /^(https?):\/\/(?:([^\s:@/?#\\]+)(?::([^\s@/?#\\]*))?@)?([a-z0-9.-]+|\[[0-9a-f:.]+\])(?::(\d{1,5}))?\/?$/i;
+
+/** The proxy a text names (R459i), or null when it is anything but an http or https origin. */
+export function proxyOf(text: string): PushProxy | null {
+  const match = PROXY.exec(text);
+  if (match === null) return null;
+  const [, scheme = "", user, password = "", name = "", portText] = match;
+  const secure = scheme.toLowerCase() === "https";
+  const port = portText === undefined ? (secure ? 443 : 80) : Number(portText);
+  if (!(port >= 1 && port <= 65535)) return null;
+  if (!name.startsWith("[") && !HOST_NAME.test(name.toLowerCase())) return null;
+  // The parser writes an IP address in its one form and refuses one that is none.
+  const host = URL.parse(`http://${name}/`)?.hostname.replace(/^\[|\]$/g, "");
+  if (host === undefined) return null;
+  if (user === undefined) return { secure, host, port, authorization: null };
+  try {
+    const id = decodeURIComponent(user);
+    // The header parts name and password at the first colon.
+    if (id.includes(":")) return null;
+    const pair = Buffer.from(`${id}:${decodeURIComponent(password)}`).toString("base64");
+    return { secure, host, port, authorization: `Basic ${pair}` };
+  } catch {
+    return null;
+  }
+}
+
+const MAIL = /^mailto:[a-z0-9.!$'*+/=^_`{|}~-]+@([a-z0-9.-]+)$/;
+const PAGE = /^https:\/\/([a-z0-9.-]+)(?::\d{1,5})?(?:\/[!-~]*)?$/;
+
+/** An address a push service takes as contact, its scheme in lower case; null for another. */
+export function contactOf(text: string): string | null {
+  const lower = text.toLowerCase();
+  const host = (MAIL.exec(lower) ?? PAGE.exec(lower))?.[1];
+  if (host === undefined || !HOST_NAME.test(host) || text.length > 256) return null;
+  if (!URL.canParse(text)) return null;
+  const scheme = lower.slice(0, lower.indexOf(":"));
+  return scheme + text.slice(scheme.length);
+}
+
+/** An optional setting read by `parse`; what it cannot read stops the start with V002. */
+function parsed<T>(env: Env, name: string, parse: (text: string) => T | null, kind: string) {
+  const text = optional(env, name);
+  if (text === null) return null;
+  const value = parse(text);
+  if (value === null) throw new SettingError("V002", name, `${name} must be ${kind}`);
+  return value;
 }
 
 export function readDashboardSettings(env: Env): DashboardSettings {
@@ -117,5 +175,17 @@ export function readDashboardSettings(env: Env): DashboardSettings {
     hosts,
     timeZone,
     ingestOrigin,
+    pushContact: parsed(
+      env,
+      names.pushContact,
+      contactOf,
+      "one mailto: address or an https: address",
+    ),
+    pushProxy: parsed(
+      env,
+      names.pushProxy,
+      proxyOf,
+      "an http or https origin, with or without credentials",
+    ),
   };
 }

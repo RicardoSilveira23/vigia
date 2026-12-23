@@ -21,6 +21,8 @@ services:
       VIGIA_ADDRESS_HEADER: X-Forwarded-For
       # VIGIA_COUNTRY_HEADER: cf-ipcountry
       # VIGIA_DASHBOARD_HOSTS: vigia.example.com
+      # VIGIA_PUSH_CONTACT: https://example.com/contact
+      # VIGIA_PUSH_PROXY: http://proxy.example.com:3128
     volumes:
       - vigia-data:/data
     tmpfs:

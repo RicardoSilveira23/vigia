@@ -30,8 +30,9 @@ gh attestation verify oci://ghcr.io/ricardosilveira23/vigia:<version> --repo Ric
 To build from source instead: `docker build -t vigia:<version> .`
 
 The image runs as a user other than root and writes only to `/data`, where the store lives
-(`/data/vigia.db`). It needs no network access of its own. `compose.example.yaml` is a starting
-point: copy it to `compose.yaml` (ignored by git), adjust it, then `docker compose up -d`.
+(`/data/vigia.db`). It opens no connection of its own except to send
+notifications (below). `compose.example.yaml` is a starting point: copy it to `compose.yaml`
+(ignored by git), adjust it, then `docker compose up -d`.
 
 Inside the container the dashboard listens on all interfaces so its port can be published.
 Publish it on the host's loopback only (`127.0.0.1:8081:8081`), as the example does.
@@ -56,6 +57,8 @@ All settings are environment variables. Error messages name a variable, never it
 | `VIGIA_DASHBOARD_PORT`    | `8081`                                            | Port of the dashboard listener                                                                                                |
 | `VIGIA_DASHBOARD_ADDRESS` | `127.0.0.1`; `0.0.0.0` in the image               | Address the dashboard binds to                                                                                                |
 | `VIGIA_DASHBOARD_HOSTS`   | none                                              | Comma-separated names a private proxy reaches the dashboard under, for example `vigia.example.com`                            |
+| `VIGIA_PUSH_CONTACT`      | unset: no notifications                           | `mailto:` or `https:` address where a push service can reach you, for example `https://example.com/contact`                   |
+| `VIGIA_PUSH_PROXY`        | unset: straight to the push service               | HTTP proxy every notification goes through, for example `http://proxy.example.com:3128`                                       |
 
 ## Behind a proxy or tunnel
 
@@ -71,6 +74,26 @@ the header is set, the ingest port must be reachable only through that proxy. A 
 last entry is not an IP address falls back to the socket address.
 
 `VIGIA_COUNTRY_HEADER` works the same way for a country header your proxy or CDN sets.
+
+## Notifications through a proxy
+
+A notification goes to the push service of the browser it is for, encrypted so that only that
+device can read it. The push service sees the address in `VIGIA_PUSH_CONTACT`; without that
+setting nothing is sent. Vigia connects to port 443 of these names and no other:
+
+- `fcm.googleapis.com` (Chrome)
+- `updates.push.services.mozilla.com` (Firefox)
+- names below `push.apple.com` (Safari)
+- names below `notify.windows.com` (Edge)
+
+Where Vigia has no way out of its own, set `VIGIA_PUSH_PROXY` to an HTTP proxy that takes
+`CONNECT` and allows those names. It is `http://` or `https://`, an IP address or a name of
+letters, digits, hyphens and dots (no underscore), and an optional port (80 or 443 when left
+out), with nothing after it. Credentials go before the name (`http://user:password@proxy:3128`),
+with any special character percent-encoded.
+
+With the setting, no notification goes around the proxy, also when it is down: the message is
+tried again. `NO_PROXY`, `HTTPS_PROXY` and the like are not read, with or without it.
 
 ## Health
 
