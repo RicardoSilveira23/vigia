@@ -293,11 +293,26 @@ svg.i {
   background: var(--hover);
 }
 
-/* the pill's touch target reaches 44 px */
+/* the pill's touch target reaches 44 px; the inset counts from inside the border */
 .tabs .now::after {
   content: "";
   position: absolute;
-  inset: calc((var(--pill) - var(--control)) / 2) calc(-1 * var(--space-0));
+  inset: calc((var(--pill) - var(--control)) / 2 - var(--border)) calc(-1 * var(--space-0));
+}
+
+/* the narrowest phones: closer tabs, and the pill's words on two lines within its height (#420) */
+@media (max-width: 359.98px) {
+  .tabs {
+    gap: var(--space-3);
+  }
+
+  .tabs .now {
+    flex: 0 1 auto;
+    padding: 0 var(--space-2);
+    line-height: var(--leading-tight);
+    text-align: center;
+    white-space: normal;
+  }
 }
 
 .mid {

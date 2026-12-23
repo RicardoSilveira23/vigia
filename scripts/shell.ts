@@ -20,6 +20,14 @@ const NAV_ON = { light: "rgb(138, 90, 16)", dark: "rgb(226, 169, 85)" } as const
 /** The page ground per theme (tokens.css --ground). */
 const GROUND = { light: "rgb(244, 244, 245)", dark: "rgb(17, 18, 20)" } as const;
 
+/** Home, a site, a page and a source: the screens that step back to an earlier range. */
+const STEPPED = [
+  "/",
+  "/sites/example.com",
+  "/sites/example.com/pages/docs/start",
+  "/sites/example.com/referrer?name=Google",
+] as const;
+
 type Scheme = "light" | "dark";
 
 async function size(page: Page, wide: boolean): Promise<void> {
@@ -271,6 +279,48 @@ const CHECKS: Check[] = [
       await page.evaluate(`document.querySelector(".tbtn").focus()`);
       await page.press("Enter", 13, "\r");
       if ((await ground(page)) !== GROUND.light) return "Enter did not switch back to light";
+      return null;
+    },
+  },
+  {
+    what: "#420: 320 to 1440 px: a screen stepped back is no wider than the window; the lengths and Back to today take 44 px of touch on one row",
+    run: async (page, url) => {
+      for (const width of [320, 340, 359, 360, 390, 600, 768, 879, 880, 1024, 1280, 1440]) {
+        await page.send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: width < 880,
+        });
+        for (const path of STEPPED) {
+          for (const range of ["r=7d", "r=30d", "r=12m"]) {
+            const address = `${path}${path.includes("?") ? "&" : "?"}${range}&back=1`;
+            await page.navigate(`${url}${address}`);
+            const seen = await page.evaluate<{
+              wide: number;
+              row: number;
+              small: string[];
+            }>(`(() => {
+              const root = document.documentElement;
+              const links = [...document.querySelectorAll(".tabs a")];
+              // The touch target, which may reach past the box: what a finger hits just inside 22 px from the middle.
+              const small = links.filter((a) => {
+                const r = a.getBoundingClientRect();
+                const x = r.x + r.width / 2, y = r.y + r.height / 2;
+                return ![[0, -21.5], [0, 21.5], [-21.5, 0], [21.5, 0]]
+                  .every(([dx, dy]) => document.elementFromPoint(x + dx, y + dy) === a);
+              }).map((a) => a.textContent);
+              if (links.length !== 4) small.push(links.length + " links");
+              return { wide: root.scrollWidth - Math.min(root.clientWidth, ${width}),
+                row: document.querySelector(".tabs").getBoundingClientRect().height, small };
+            })()`);
+            const where = `${width} px, ${address}`;
+            if (seen.wide > 0) return `${where}: ${seen.wide} px too wide`;
+            if (seen.small.length > 0) return `${where}: under 44 px: ${seen.small.join(", ")}`;
+            if (seen.row !== 44) return `${where}: the row is ${seen.row} px high`;
+          }
+        }
+      }
       return null;
     },
   },
