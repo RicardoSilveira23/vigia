@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger, stderrLogger } from "./errors/logger";
 import { createHealth } from "./health/health";
-import { seedStore } from "./reporting/seed";
+import { seedMarks, seedStore } from "./reporting/seed";
 import { startDashboard } from "./reporting/server";
 import { openStore, type Store } from "./store";
 
@@ -54,6 +54,7 @@ export async function startPreview(options: PreviewOptions): Promise<Preview> {
     const db = openStore(join(dir, "preview.db"), { now: () => 0 });
     store = db;
     seedStore(db, { years: options.years ?? PREVIEW_YEARS, sites: PREVIEW_SITES, seed: SEED, now });
+    seedMarks(db, now);
     const log =
       options.quiet === true
         ? createLogger({ write: () => {}, now: () => new Date(now) })

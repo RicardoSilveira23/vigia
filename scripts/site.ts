@@ -46,7 +46,247 @@ async function at(page: Page, path: string, what: string): Promise<void> {
 
 type Check = ScreenCheck<string>;
 
+const TOOL = ".tools details:has(#mark-form)";
+const LIST = `[...document.querySelectorAll(".notes li")].map((li) => li.innerText.replace(/\\s+/g, " ")).join("|")`;
+const READOUT = `document.querySelector(".readout").textContent`;
+
+/** Opens Marked days with a tap or a click, and waits for its form. */
+async function openMarks(page: Page, touch: boolean): Promise<void> {
+  if (touch) await page.tapOn(`${TOOL} > summary`);
+  else {
+    const box = await page.box(`${TOOL} > summary`);
+    await page.click(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  await page.waitFor(`document.querySelector("${TOOL}").open`, "Marked days to open");
+}
+
+/** What is wrong with the marked bar when it is read by touch, or null. */
+async function readMarked(page: Page, text: string): Promise<string | null> {
+  const seen = await page.evaluate<{ x: number; y: number; off: number; gap: number }>(`(() => {
+    const g = document.querySelector("g.b[data-m]"), bar = g.querySelector("line").getBoundingClientRect();
+    const chart = document.querySelector(".chart");
+    chart.scrollIntoView({ block: "center" });
+    const line = g.querySelector("line").getBoundingClientRect(), box = chart.getBoundingClientRect();
+    const dot = [...document.querySelectorAll(".dots circle")].map((c) => c.getBoundingClientRect())
+      .sort((a, b) => Math.abs(a.x - line.x) - Math.abs(b.x - line.x))[0];
+    const read = document.querySelector(".readout").getBoundingClientRect();
+    return { x: line.x + line.width / 2, y: box.y + box.height / 2,
+      off: Math.abs(dot.x + dot.width / 2 - line.x - line.width / 2),
+      gap: Math.min(dot.top - box.bottom, read.top - dot.bottom) }; })()`);
+  if (seen.off > 0.6) return `the dot is ${seen.off} px off the middle of its bar`;
+  if (seen.gap < 0) return `the dot reaches ${-seen.gap} px into the chart or the text`;
+  await page.tap(seen.x, seen.y);
+  const read = await page.evaluate<string>(READOUT);
+  return read.endsWith(` · ${text}`) ? null : `the marked bar reads "${read}"`;
+}
+
+const MARK_CHECKS: Check[] = [
+  {
+    what: "both widths: a marked bar has a dot under it and reads its text last, on a site, a page and a source",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        for (const path of [SITE, `${SITE}/pages/docs`, `${SITE}/referrer?name=Google`]) {
+          await page.navigate(`${url}${path}`);
+          const wrong = await readMarked(page, "New docs published");
+          if (wrong !== null) return `${wide ? 1280 : 390} ${path}: ${wrong}`;
+        }
+        await page.navigate(`${url}/`);
+        if ((await count(page, ".dots, [data-m]")) !== 0) return "Home shows a mark";
+      }
+      return null;
+    },
+  },
+  {
+    what: "320 to 1440 px: the longest text read shows whole and moves nothing under it, and nothing is wider than the window",
+    run: async (page, url) => {
+      const texts = [
+        "A longer text of sixty characters, as many as a mark can hol",
+        "BLACK FRIDAY SALE STARTED AND THE NEWSLETTER WENT OUT TO ALL",
+        "🎉".repeat(30),
+      ];
+      const paths = [SITE, `${SITE}/pages/docs`, `${SITE}/referrer?name=Google`];
+      for (const [path, text] of paths.flatMap((p) => texts.map((t) => [p, t] as const))) {
+        await size(page, false);
+        await page.navigate(`${url}${path}`);
+        await page.evaluate(`(() => { document.querySelector("g.b[data-m]").dataset.m = ${JSON.stringify(text)};
+          document.querySelector("g.b[data-m]").dataset.t = " · 12,345 visits · 23,456 page views";
+          for (const t of document.querySelectorAll(".nt bdi")) t.textContent = "W".repeat(60);
+          const tool = document.querySelector("${TOOL}"); if (tool) tool.open = true; })()`);
+        for (let width = 320; width <= 1440; width += 40) {
+          await page.send("Emulation.setDeviceMetricsOverride", {
+            width,
+            height: 844,
+            deviceScaleFactor: 1,
+            mobile: false,
+          });
+          await page.evaluate("document.activeElement.blur()");
+          const spot = `(() => { const b = document.querySelector(".site-body").getBoundingClientRect(); return b.top + scrollY; })()`;
+          await page.evaluate("scrollTo(0, 0)");
+          const before = await page.evaluate<number>(spot);
+          const at = await page.evaluate<{ x: number; y: number }>(
+            `(() => { const b = document.querySelector("g.b[data-m] line").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y - 20 }; })()`,
+          );
+          await page.click(at.x, at.y);
+          const now = await page.evaluate<{
+            top: number;
+            wide: number;
+            hidden: number;
+            read: string;
+          }>(`(() => {
+            const out = document.querySelector(".readout"), range = document.createRange();
+            range.selectNodeContents(out);
+            const low = Math.max(...[...range.getClientRects()].map((r) => r.bottom));
+            const style = getComputedStyle(out), box = out.querySelector("span").getBoundingClientRect();
+            // Whole: nothing cuts the lines, each is on the box's own ground and is on top there.
+            const top = [...out.querySelector("bdi").getClientRects()].every((r) => {
+              out.querySelector("span").style.pointerEvents = "auto";
+              const over = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              out.querySelector("span").style.pointerEvents = "";
+              return over !== null && out.contains(over);
+            });
+            const cut = style.overflow !== "visible" || style.clipPath !== "none" || !top;
+            return { top: ${spot}, wide: document.documentElement.scrollWidth - innerWidth,
+              hidden: cut ? 1 : Math.max(0, low - box.bottom), read: out.textContent }; })()`);
+          if (!now.read.endsWith(text)) return `${width} ${path}: reads "${now.read}"`;
+          if (now.top !== before)
+            return `${width} ${path}: what follows moved by ${now.top - before} px`;
+          if (now.hidden > 0) return `${width} ${path}: the end of "${text}" is cut or covered`;
+          if (now.wide > 0) return `${width} ${path}: ${now.wide} px wider than the window`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "390 touch: a day is marked by the form and shows on the chart and in the list; Remove takes it away; Back marks nothing twice",
+    run: async (page, url) => {
+      await size(page, false);
+      await page.navigate(`${url}${SITE}?r=7d`);
+      await openMarks(page, true);
+      await page.tapOn("#mark-text");
+      await page.type("פוסט <b>חדש</b> 🎉");
+      await page.tapOn("#mark-form .btn");
+      await page.waitFor(
+        `document.readyState === "complete" && document.querySelector("g.b[data-m]")`,
+        "the dot",
+      );
+      await at(page, `${SITE}?r=7d`, "the site at the same range");
+      const wrong = await readMarked(page, "פוסט <b>חדש</b> 🎉");
+      if (wrong !== null) return wrong;
+      const marked =
+        "18 Dec פוסט <b>חדש</b> 🎉 Remove|7 Dec Newsletter sent Remove|24 Nov New docs published Remove";
+      await openMarks(page, true);
+      if ((await page.evaluate<string>(LIST)) !== marked)
+        return `listed: ${await page.evaluate<string>(LIST)}`;
+      await page.evaluate("setTimeout(() => history.back()), true");
+      await pause(500);
+      await page.navigate(`${url}${SITE}?r=7d`);
+      await openMarks(page, true);
+      if ((await page.evaluate<string>(LIST)) !== marked) return "Back changed the list";
+      await page.tapOn(".notes li:first-child button");
+      await page.waitFor(
+        `document.readyState === "complete" && !document.querySelector("g.b[data-m]")`,
+        "the dot to go",
+      );
+      await at(page, `${SITE}?r=7d`, "the site at the same range");
+      await openMarks(page, true);
+      const left = await page.evaluate<string>(LIST);
+      return left === marked.split("|").slice(1).join("|") ? null : `after Remove: ${left}`;
+    },
+  },
+  {
+    what: "1280 keys: Tab goes through the marks and the form, the arrows change the day, Enter marks it",
+    run: async (page, url) => {
+      await size(page, true);
+      await page.navigate(`${url}${SITE}`);
+      await page.evaluate(`document.querySelector("${TOOL} > summary").focus()`);
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(`document.querySelector("${TOOL}").open`, "Enter to open Marked days");
+      const on = () =>
+        page.evaluate<string>(
+          `document.activeElement.getAttribute("aria-label") ?? document.activeElement.id`,
+        );
+      const order: string[] = [];
+      for (let i = 0; i < 3; i++) {
+        await page.press("Tab", 9);
+        order.push(await on());
+      }
+      if (
+        order.join("|") !==
+        "Remove Newsletter sent, 7 Dec|Remove New docs published, 24 Nov|mark-day"
+      )
+        return `Tab went through ${order.join("|")}`;
+      await page.press("ArrowDown", 40);
+      const day = await page.evaluate<string>(`document.querySelector("#mark-day").value`);
+      if (day === "2026-12-18" || day === "") return `the arrow left the day at "${day}"`;
+      for (let i = 0; i < 6 && (await on()) !== "mark-text"; i++) await page.press("Tab", 9);
+      await page.type("By keys");
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(
+        `document.readyState === "complete" && document.querySelectorAll(".notes li").length === 3`,
+        "the third mark",
+      );
+      await page.evaluate(
+        `document.querySelector("#mark-${day} button").form.requestSubmit(document.querySelector("#mark-${day} button"))`,
+      );
+      await page.waitFor(
+        `document.readyState === "complete" && document.querySelectorAll(".notes li").length === 2`,
+        "it to go",
+      );
+      return null;
+    },
+  },
+  {
+    what: "both widths, without script too: a refused day comes back open, said at its field, in sight, with what was typed",
+    run: async (page, url) => {
+      try {
+        for (const [wide, script] of [
+          [false, true],
+          [true, true],
+          [false, false],
+        ] as const) {
+          await size(page, wide);
+          await page.send("Emulation.setScriptExecutionDisabled", { value: !script });
+          await page.navigate(`${url}${SITE}?r=7d`);
+          await openMarks(page, !wide);
+          await page.evaluate(`document.querySelector("#mark-day").value = "2020-01-01", true`);
+          await (wide
+            ? page.box("#mark-text").then((b) => page.click(b.x + 9, b.y + 9))
+            : page.tapOn("#mark-text"));
+          await page.type('Kept "as" <typed>');
+          const button = await page.box("#mark-form .btn");
+          const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
+          await (wide ? page.click(x, y) : page.tap(x, y));
+          await at(page, `${SITE}/marks?r=7d`, "the refusal");
+          await page.waitFor(`document.querySelector("#mark-day-err")`, "the reason");
+          await pause(100);
+          const seen = await page.evaluate<Record<string, unknown>>(`(() => {
+            const day = document.querySelector("#mark-day"), text = document.querySelector("#mark-text");
+            const err = document.querySelector("#mark-day-err"), box = err.getBoundingClientRect();
+            const top = document.elementFromPoint(box.x + 30, box.y + box.height / 2);
+            return { open: document.querySelector("${TOOL}").open, day: day.value, text: text.value,
+              focus: document.activeElement === day, seen: err.contains(top) }; })()`);
+          const want = {
+            open: true,
+            day: "2020-01-01",
+            text: 'Kept "as" <typed>',
+            focus: true,
+            seen: true,
+          };
+          if (JSON.stringify(seen) !== JSON.stringify(want))
+            return `${wide ? 1280 : 390}${script ? "" : " without script"}: ${JSON.stringify(seen)}`;
+        }
+        return null;
+      } finally {
+        await page.send("Emulation.setScriptExecutionDisabled", { value: false });
+      }
+    },
+  },
+];
+
 const CHECKS: Check[] = [
+  ...MARK_CHECKS,
   {
     what: "390 touch: the picker switches site and keeps the range",
     run: async (page, url) => {
@@ -162,7 +402,7 @@ const CHECKS: Check[] = [
         permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
       });
       await page.navigate(`${url}${SITE}${RANGE}`);
-      await page.tapOn(".tools details:not(.rm) > summary");
+      await page.tapOn(".tools details:has(.snip) > summary");
       await page.tapOn(".tools .snip button");
       await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
       const held = await page.evaluate<string>("navigator.clipboard.readText()");
@@ -189,7 +429,7 @@ const CHECKS: Check[] = [
     what: "1280 keys: Tab reaches Remove; it asks, and Keep it closes it",
     run: async (page, url) => {
       await page.navigate(`${url}${SITE}${RANGE}`);
-      await page.evaluate(`document.querySelector(".tools details:not(.rm) > summary").focus()`);
+      await page.evaluate(`document.querySelector(".tools details:has(.snip) > summary").focus()`);
       await page.press("Tab", 9);
       if ((await focused(page)) !== "SUMMARY.tool rm") return `Tab went to ${await focused(page)}`;
       await page.press("Enter", 13, "\r");

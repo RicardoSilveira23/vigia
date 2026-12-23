@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { runBackup } from "./backup";
 import { createLogger } from "./errors/logger";
 import { type Running, start } from "./main";
-import { type NameFigures, openStore, type Store } from "./store";
+import { backupStore, type NameFigures, openStore, type Store } from "./store";
 
 const UA =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
@@ -238,6 +238,18 @@ describe("backup", () => {
     const [, days, , began] = pairsOf(copyPath);
     expect(days?.map((row) => row[5])).toEqual([3, 1, 3, 1]);
     expect(began).toEqual(source[3] as unknown[][]);
+  });
+
+  test("R34, R420: the marked days come back from a backup", () => {
+    const store = openStore(storePath);
+    const id = store.sites()[0]?.id ?? -1;
+    store.setMark(id, { day: "2026-12-07", text: "Newsletter sent" });
+    store.close();
+    const target = join(dir, "marks.db");
+    backupStore(storePath, target);
+    const copy = openStore(target);
+    expect(copy.marks(id)).toEqual([{ day: "2026-12-07", text: "Newsletter sent" }]);
+    copy.close();
   });
 
   test("R34: indexes are made before the rows, so none is sorted in temporary files", () => {

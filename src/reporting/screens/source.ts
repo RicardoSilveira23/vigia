@@ -43,6 +43,7 @@ export function sourceBody(
     range: view.range,
     today,
     series,
+    marks: view.marks,
     href: (link) => sourceHref(site.host, kind, name, link, from),
     lines: changeLine(series, view.range, today),
   });

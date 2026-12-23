@@ -144,6 +144,8 @@
   --pick-w: 280px;
   --pick-h: 60vh;
   --underline-gap: 3px;
+  --mark-day: 60px;
+  --mark-date: 180px;
 }
 
 [data-theme="light"] {

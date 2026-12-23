@@ -66,8 +66,9 @@ stepped back as far as the counters go. In light and in dark, read on a phone fi
 - **Home:** every site at a glance: the total over all of them with its change and chart, then
   one card per site and the three most read pages.
 - **A site:** its chart, its pages, then where visitors came from and on what: referrers,
-  campaigns, browsers, systems, screen sizes and countries. Its snippet and Remove sit at the
-  foot.
+  campaigns, browsers, systems, screen sizes and countries. Its marked days, snippet
+  and Remove sit at the foot: mark a day with what happened, and its bar on the site's charts
+  has a dot and says it.
 - **A page:** its visits over time, their change, its last hit and its page views.
 
 Every figure is text in the page and every chart is SVG: each screen is complete without

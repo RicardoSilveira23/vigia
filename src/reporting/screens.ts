@@ -6,6 +6,7 @@ import { homeLastHit, siteLastHit } from "./last-hit";
 import { hasPage, lastWeek, pageView, type RangeChoice, siteView, sourceView } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
 import { homeBody } from "./screens/home";
+import type { MarkForm } from "./screens/marks";
 import { backHref, pageBody, pageHeading } from "./screens/page";
 import { siteBody, sitePicker } from "./screens/site";
 import { sourceBack, sourceBody, sourceHeading, sourceName } from "./screens/source";
@@ -22,6 +23,8 @@ export interface ScreenContext {
   readonly ingestOrigin: string;
   /** Add site shown again with the typed text and its error, after a refused POST. */
   readonly addForm?: AddForm;
+  /** A site's marked days shown again with what was typed and its errors, after a refused POST. */
+  readonly markForm?: MarkForm;
 }
 
 /** Where "Pages" leads when no site is open: the site hit last, then by host; Home without sites. */

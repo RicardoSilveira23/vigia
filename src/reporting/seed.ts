@@ -72,6 +72,15 @@ function hostOf(index: number): string {
   return HOSTS[index] ?? `site${index + 1}.example.com`;
 }
 
+/** Marks two days of the first seeded site, as the frames show them (P3, P4). */
+export function seedMarks(store: Store, now: number): void {
+  const site = store.sites().find((s) => s.host === HOSTS[0]);
+  if (site === undefined) return;
+  const day = (ago: number) => new Date(now - ago * DAY_MS).toISOString().slice(0, 10);
+  store.setMark(site.id, { day: day(11), text: "Newsletter sent" });
+  store.setMark(site.id, { day: day(24), text: "New docs published" });
+}
+
 /**
  * Adds `sites` sites and `years` of hits ending at `now`. The first site is added at the start;
  * the others a week apart, and the last of several only 20 days before `now`, so the 30-day

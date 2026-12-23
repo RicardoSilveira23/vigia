@@ -64,6 +64,13 @@ export interface TitleChange {
   readonly title: string;
 }
 
+/** What the owner wrote about one day of a site (R420). */
+export interface Mark {
+  /** `YYYY-MM-DD`. */
+  readonly day: string;
+  readonly text: string;
+}
+
 /** Everything ingest writes at once; applied in one transaction. */
 export interface Batch {
   readonly hits: readonly CountedHit[];
@@ -123,7 +130,7 @@ export interface Store {
   addSite(host: string, addedAt: number): Site;
   /** Every site, by host. */
   sites(): Site[];
-  /** Deletes the site, its counters, its pairs, its titles and the names no other site uses. */
+  /** Deletes the site, its counters, its pairs, its titles, its marks and the names no other site uses. */
   removeSite(siteId: number): boolean;
 
   /** Applies one batch in one transaction; hits of a site no longer listed are skipped. */
@@ -185,6 +192,13 @@ export interface Store {
   pairsSince(site: Pick<Site, "addedAt">): string;
   /** Each page's stored title for the site, by path. */
   titles(siteId: number): Map<string, string>;
+
+  /** The site's marked days, newest first (R424). */
+  marks(siteId: number): Mark[];
+  /** Marks a day of a listed site, in place of what it was marked with before (R422). */
+  setMark(siteId: number, mark: Mark): void;
+  /** Takes a day's mark away; false when it had none. */
+  removeMark(siteId: number, day: string): boolean;
 
   /** Rebuilds the day totals, of counters and of pairs, from the hourly ones. */
   rebuildDayTotals(): void;

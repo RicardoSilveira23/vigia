@@ -6,14 +6,15 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import type { Server } from "bun";
 import type { Logger } from "../errors/logger";
 import type { Health } from "../health/health";
+import { markDay, unmarkDay } from "../ingest/marks";
 import { pickEncoding } from "../ingest/script";
 import { addSite, removeSite } from "../ingest/sites";
 import type { Store } from "../store";
 import type { AddForm } from "./add";
 import { todayIn } from "./dates";
-import { ADD_HREF, homeHref, rangeOf, route, snippetHref } from "./routes";
+import { ADD_HREF, homeHref, rangeOf, route, siteAction, siteHref, snippetHref } from "./routes";
 import { renderMissing, renderScreen } from "./screens";
-import { removePath } from "./screens/site";
+import type { MarkForm } from "./screens/marks";
 import { type Asset, loadAssets } from "./ui/assets";
 
 export const CONTENT_SECURITY_POLICY = [
@@ -56,7 +57,7 @@ export interface DashboardDeps {
   readonly ingestOrigin: string;
 }
 
-/** The largest form body read; a hostname field needs far less. */
+/** The largest form body read; a hostname, or a day and what happened, needs far less. */
 export const MAX_FORM_BYTES = 4096;
 
 /** Names the dashboard answers to whatever the settings say. */
@@ -216,7 +217,8 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
   const proxies = deps.proxyHosts ?? [];
   const allowed = allowedHosts([...(deps.address === undefined ? [] : [deps.address]), ...proxies]);
   const rangeIn = (url: URL, now: number) => rangeOf(url.searchParams, todayIn(now, deps.timeZone));
-  const contextOf = (url: URL, addForm?: AddForm) => {
+  type Forms = { readonly addForm?: AddForm; readonly markForm?: MarkForm };
+  const contextOf = (url: URL, forms: Forms = {}) => {
     const now = deps.now();
     return {
       store: deps.store,
@@ -225,23 +227,26 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       range: rangeIn(url, now),
       preview: deps.preview === true,
       ingestOrigin: deps.ingestOrigin,
-      ...(addForm === undefined ? {} : { addForm }),
+      ...forms,
     };
   };
-  const render = (url: URL, addForm?: AddForm) =>
-    renderScreen(route(url.pathname, url.searchParams), contextOf(url, addForm));
+  const render = (url: URL, forms?: Forms) =>
+    renderScreen(route(url.pathname, url.searchParams), contextOf(url, forms));
+  const tooLarge = () => answer("Too large", 413, { "content-type": "text/plain" });
 
   /** POST /add: the site is added and the snippet step follows (303), or the form comes back. */
   const add = async (req: Request, url: URL): Promise<Response> => {
     const form = await formOf(req);
-    if (form === null) return answer("Too large", 413, { "content-type": "text/plain" });
+    if (form === null) return tooLarge();
     const value = form.get("host") ?? "";
     const added = addSite(deps.store, value, deps.now());
     if (added.ok) {
       deps.log.info("site added");
       return answer(null, 303, { location: snippetHref(added.site.host) });
     }
-    const page = render(new URL(ADD_HREF, url), { value, error: added.error });
+    const page = render(new URL(ADD_HREF, url), {
+      addForm: { value, error: added.error },
+    });
     return servePage(req, page ?? "", 422);
   };
 
@@ -250,6 +255,37 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     if (!removeSite(deps.store, host)) return notFound();
     deps.log.info("site removed");
     return answer(null, 303, { location: homeHref(rangeIn(url, deps.now())) });
+  };
+
+  /**
+   * POST /sites/<host>/marks: the day is marked (R420) and the site follows (303), or its screen
+   * comes back with the reason and what was typed (R421). POST /sites/<host>/marks/remove takes the
+   * mark of a day away; a day without one, as on a second press, leads to the site as well.
+   */
+  const mark = async (
+    req: Request,
+    url: URL,
+    host: string,
+    action: "mark" | "unmark",
+  ): Promise<Response> => {
+    const form = await formOf(req);
+    if (form === null) return tooLarge();
+    const site = deps.store.sites().find((s) => s.host === host);
+    if (site === undefined) return notFound();
+    const now = deps.now();
+    const day = form.get("day") ?? "";
+    if (action === "unmark") {
+      if (unmarkDay(deps.store, site, day)) deps.log.info("mark removed");
+    } else {
+      const text = form.get("text") ?? "";
+      const marked = markDay(deps.store, site, { day, text }, { now, timeZone: deps.timeZone });
+      if (!marked.ok) {
+        const page = render(url, { markForm: { day, text, errors: marked.errors } });
+        return servePage(req, page ?? "", 422);
+      }
+      deps.log.info("day marked");
+    }
+    return answer(null, 303, { location: siteHref(host, rangeIn(url, now)) });
   };
 
   return async (req) => {
@@ -268,9 +304,10 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
         return answer("Forbidden", 403, { "content-type": "text/plain; charset=utf-8" });
       }
       if (url.pathname === ADD_HREF) return add(req, url);
-      const removing = removePath(url.pathname);
-      if (removing !== null) return remove(removing, url);
-      return notFound();
+      const asked = siteAction(url.pathname);
+      if (asked === null) return notFound();
+      if (asked.action === "remove") return remove(asked.host, url);
+      return mark(req, url, asked.host, asked.action);
     }
     if (url.pathname === "/health") {
       const health = await deps.health.handler(req);

@@ -119,6 +119,17 @@ describe("#331: pages rewritten for the demo", () => {
     expect(out).toContain("disabled>Remove</button>");
   });
 
+  test("R420: the demo's marks are shown, their Remove and the form that marks a day are off", () => {
+    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" class="lnk warn" name="day" value="2026-12-07">Remove</button></li></ul></form><form class="nform" method="post" action="/sites/x/marks"><div class="field"><input type="date"></div><div class="field"><input></div><button class="btn" type="submit">Mark the day</button></form>`;
+    const out = inertForms(form);
+    expect(out).not.toContain("/marks");
+    expect(out).not.toContain('method="post"');
+    expect(out.match(/ disabled>/g)).toHaveLength(2);
+    // Under the whole row of fields: inside one it would push that field off the line.
+    expect(out).toContain(`Mark the day</button><p class="hint" data-demo>${DEMO_NOTE}</p></form>`);
+    expect(out.split(DEMO_NOTE)).toHaveLength(2);
+  });
+
   test("#331: the headers file puts the dashboard's content policy on every path", () => {
     const text = headersFile();
     expect(text.startsWith("/*\n")).toBe(true);

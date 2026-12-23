@@ -54,7 +54,9 @@ export function route(pathname: string, params = new URLSearchParams()): Route {
   if (parts[1] !== "sites" || parts.length < 3) return { screen: "none" };
   const host = decode(parts[2] ?? "");
   if (host === null || !HOST.test(host)) return { screen: "none" };
-  if (parts.length === 3) return { screen: "site", host };
+  // The address the form of marked days posts to (R421): asked for, it is the site's screen.
+  if (parts.length === 3 || (parts.length === 4 && parts[3] === "marks"))
+    return { screen: "site", host };
   const kind = PAIR_KINDS.find((k) => k === parts[3]);
   if (kind !== undefined) {
     const name = single(params, "name");
@@ -99,6 +101,23 @@ export const snippetHref = (host: string) => `/add/snippet/${encodeURIComponent(
 
 export function siteHref(host: string, choice: RangeChoice = DEFAULT_RANGE): string {
   return `/sites/${encodeURIComponent(host)}${rangeQuery(choice)}`;
+}
+
+/** Where a day of the site is marked, and where a mark is taken away; the range rides along. */
+export const marksHref = (host: string, choice: RangeChoice) =>
+  `/sites/${encodeURIComponent(host)}/marks${rangeQuery(choice)}`;
+export const unmarkHref = (host: string, choice: RangeChoice) =>
+  `/sites/${encodeURIComponent(host)}/marks/remove${rangeQuery(choice)}`;
+
+/** What a post to a site's address asks for, and the site's host; null when it is no such address. */
+export function siteAction(
+  pathname: string,
+): { readonly host: string; readonly action: "remove" | "mark" | "unmark" } | null {
+  const m = /^\/sites\/([^/]+)\/(remove|marks|marks\/remove)$/.exec(pathname);
+  const host = m === null ? null : decode(m[1] ?? "");
+  if (m === null || host === null) return null;
+  const action = m[2] === "remove" ? "remove" : m[2] === "marks" ? "mark" : "unmark";
+  return { host, action };
 }
 
 /** A page's screen; the root page "/" is `/sites/<host>/pages/`. */

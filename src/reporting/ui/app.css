@@ -396,6 +396,16 @@ svg.i {
   overflow: hidden;
 }
 
+/* a dot under each marked bar (R423), in the gap above the readout: it takes no room and no touch */
+.chart .dots {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  height: var(--nudge);
+  pointer-events: none;
+  fill: var(--ink);
+}
+
 .chart .hatch rect {
   fill: var(--bar);
 }
@@ -459,6 +469,32 @@ svg.i {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* a marked day's text wraps into the gap below (R423). Nothing under it moves for it: with more
+   lines than the gap holds, the reading covers the heading there for as long as it is read */
+.readout:has(bdi) {
+  height: max(var(--readout), 1lh);
+  overflow: visible;
+  white-space: normal;
+}
+
+.readout > span:has(bdi) {
+  position: relative;
+  z-index: 1;
+  display: block;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+  background: var(--ground);
+}
+
+/* from the third line on, the whole heading is covered, not half of its letters */
+.readout > span:has(bdi)::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: clamp(0lh, (100% - 2.5lh) * 99, var(--space-4));
+  background: var(--ground);
+  content: "";
 }
 
 /* with no room for all of it, what the hatch means goes whole: it drops to a second line, not shown */
@@ -681,6 +717,11 @@ svg.i {
   caret-color: var(--ink);
 }
 
+/* iOS centres the value of a date field */
+.field input::-webkit-date-and-time-value {
+  text-align: start;
+}
+
 .field input::placeholder {
   color: var(--ink-2);
 }
@@ -694,12 +735,13 @@ svg.i {
   border-color: var(--down);
 }
 
-.field .hint {
+.field .hint,
+.nform .hint {
   font-size: var(--text-hint);
   color: var(--ink-2);
 }
 
-.field .err {
+.err {
   display: flex;
   align-items: flex-start;
   gap: calc(var(--space-1) + var(--space-0));
@@ -1541,6 +1583,47 @@ a.btn svg.i {
   padding: 0 0 calc(var(--space-3) + var(--space-0));
 }
 
+/* Marked days (P4): the marks, then the form that adds one */
+.notes {
+  margin-bottom: var(--space-3);
+  list-style: none;
+}
+
+.notes li {
+  display: grid;
+  grid-template-columns: var(--mark-day) minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: var(--brow);
+  border-bottom: var(--border) solid var(--line);
+  font-size: var(--text-row);
+}
+
+.notes .nd {
+  color: var(--ink-2);
+}
+
+.notes .nt {
+  overflow-wrap: anywhere;
+}
+
+.notes .lnk {
+  margin: 0;
+}
+
+.nform {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.nform .field input {
+  width: 100%;
+}
+
+/* a reason sits as close to its field as Add site's does */
+.nform .err {
+  margin-top: calc(-1 * (var(--space-1) + var(--space-0)));
+}
+
 .btn.danger {
   color: var(--card);
   background: var(--down);
@@ -1550,9 +1633,10 @@ a.btn svg.i {
   background: color-mix(in srgb, var(--down) 86%, var(--ink));
 }
 
-/* a form button that is off (the demo's Add site and Remove): dimmed like a step that goes
+/* a form button that is off (the demo's): dimmed like a step that goes
    nowhere, and no hover answers it */
-.btn[disabled] {
+.btn[disabled],
+.lnk[disabled] {
   opacity: var(--dim);
   cursor: default;
   pointer-events: none;
@@ -1573,6 +1657,18 @@ a.btn svg.i {
      "Since" on one line */
   [data-screen="page"] .panels {
     grid-template-columns: repeat(auto-fit, minmax(var(--list-min), 1fr));
+  }
+
+  .nform {
+    grid-template-columns: var(--mark-date) minmax(0, 1fr) auto;
+    align-items: end;
+  }
+
+  /* under the row of fields, so that a reason moves none of them */
+  .nform .err,
+  .nform .hint {
+    grid-column: 1 / -1;
+    order: 1;
   }
 
   .panel {

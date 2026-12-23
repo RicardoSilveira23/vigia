@@ -6,6 +6,7 @@
 
 import { startPreview } from "../src/preview";
 import type { Page } from "./browser";
+import { pause } from "./browser";
 import { type Check, runScreen, type Screen } from "./screen";
 import { sizeTo } from "./views";
 
@@ -217,7 +218,95 @@ const LATER = (wait = 0) => `(() => {
 const LOOK_AGAIN = `document.dispatchEvent(new Event("visibilitychange")), true`;
 const NEW = `document.querySelector("main").textContent.includes("Newest hit")`;
 
+/** Marks a day behind the page's back, as another device would; `text` "" takes the mark away. */
+const MARK_ELSEWHERE = (
+  day: string,
+  text: string,
+) => `fetch("${SITE}/marks${text === "" ? "/remove" : ""}", {
+  method: "POST", redirect: "manual", body: new URLSearchParams({ day: "${day}", text: "${text}" }) }).then(() => true)`;
+const FORM = `JSON.stringify({ text: document.querySelector("#mark-text").value, day: document.querySelector("#mark-day").value,
+  error: document.querySelector(".err")?.textContent ?? "", open: document.querySelector("#mark-form").closest("details").open,
+  focus: document.activeElement.id })`;
+
 const REFRESH_CHECKS: Check<string>[] = [
+  {
+    what: "390 touch: a refresh leaves the form of marked days alone while it holds text, a day or an error; the marks and figures around it are new",
+    run: async (page, url) => {
+      const refresh = async () => {
+        await page.evaluate(LATER());
+        await page.evaluate(LOOK_AGAIN);
+        await page.waitFor(NEW, "the newer figures");
+        await pause(100);
+      };
+      const listed = (day: string) =>
+        page.evaluate<boolean>(
+          `document.querySelector("#mark-${day}") !== null && document.querySelector(".dots") !== null`,
+        );
+      for (const held of ["text", "day", "error"]) {
+        await start(page, url, SITE);
+        await page.tapOn("details:has(#mark-form) > summary");
+        await page.tapOn("#mark-text");
+        if (held !== "day") await page.type("Half a tex");
+        if (held !== "text")
+          await page.evaluate(
+            `document.querySelector("#mark-day").value = "${held === "day" ? "2026-12-01" : "2020-01-01"}", true`,
+          );
+        if (held === "error") {
+          await page.tapOn("#mark-form .btn");
+          await page.waitFor(
+            `document.readyState === "complete" && document.querySelector(".err")`,
+            "the refusal",
+          );
+        }
+        await page.evaluate("window.field = document.querySelector('#mark-text'), true");
+        const before = await page.evaluate<string>(FORM);
+        await page.evaluate(MARK_ELSEWHERE("2026-12-03", "From elsewhere"));
+        await refresh();
+        const after = await page.evaluate<string>(FORM);
+        if (after !== before) return `${held}: was ${before}, is ${after}`;
+        if (!(await page.evaluate<boolean>("window.field.isConnected")))
+          return `${held}: the form was replaced`;
+        if (!(await listed("2026-12-03"))) return `${held}: the new mark is not shown`;
+        await page.evaluate(MARK_ELSEWHERE("2026-12-03", ""));
+      }
+      return null;
+    },
+  },
+  {
+    what: "390 touch: the first mark arriving and the last one going leave a half-written text; a removed site does not take it",
+    run: async (page, url) => {
+      const other = "/sites/docs.example.com";
+      await start(page, url, other);
+      await page.tapOn("details:has(#mark-form) > summary");
+      await page.tapOn("#mark-text");
+      await page.type("Half a tex");
+      const text = () =>
+        page.evaluate<string>(`document.querySelector("#mark-text")?.value ?? "gone"`);
+      await page.evaluate("window.fetched = 0; window.real = fetch; true");
+      const again = async (what: string, until: string) => {
+        await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 20_000; })()`);
+        await page.evaluate(LOOK_AGAIN);
+        await page.waitFor(until, what);
+      };
+      await page.evaluate(MARK_ELSEWHERE("2026-12-03", "First").replace(SITE, other));
+      await again("the first mark", `document.querySelector(".notes")`);
+      if ((await text()) !== "Half a tex") return `after the first mark: ${await text()}`;
+      await page.evaluate(MARK_ELSEWHERE("2026-12-03", "").replace(SITE, other));
+      await again("the last mark to go", `!document.querySelector(".notes")`);
+      if ((await text()) !== "Half a tex") return `after the last one went: ${await text()}`;
+      await page.evaluate(`(() => { const real = window.fetch; window.asked = 0;
+        window.fetch = async () => { const a = await real("/sites/nowhere.example.com"); setTimeout(() => { window.asked++; }, 100); return a; }; })()`);
+      await again("the answer of a removed site", "window.asked > 0");
+      await pause(100);
+      if ((await text()) !== "Half a tex") return `after the site was removed: ${await text()}`;
+      // Emptied again, nothing is held: the screen follows.
+      await page.evaluate(
+        `document.querySelector("#mark-text").value = "", window.asked = 0, true`,
+      );
+      await again("Not found", `document.body.textContent.includes("Nothing is at this address")`);
+      return null;
+    },
+  },
   {
     what: "390 touch: an old screen is brought up to date in place: scroll, open list, read bar and theme button stay",
     run: async (page, url) => {

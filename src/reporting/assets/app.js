@@ -136,7 +136,18 @@
     bar.classList.add("sel");
     const bold = document.createElement("b");
     bold.textContent = bar.dataset.b || "";
-    out.replaceChildren(bold, document.createTextNode(bar.dataset.t || ""));
+    const read = [bold, document.createTextNode(bar.dataset.t || "")];
+    if (!bar.dataset.m) {
+      out.replaceChildren(...read);
+      return;
+    }
+    // What happened that day, last (R423); apart, so that its direction of writing is its own. The
+    // whole reading is in one box, which can be taller than the line kept for it.
+    const mark = document.createElement("bdi");
+    mark.textContent = bar.dataset.m;
+    const long = document.createElement("span");
+    long.append(...read, document.createTextNode(" · "), mark);
+    out.replaceChildren(long);
   };
   const indexAt = (chart, x) => {
     const box = chart.getBoundingClientRect();
@@ -460,6 +471,11 @@
     (name === "aria-label" && el.hasAttribute("data-theme-flip")) ||
     name === "data-copied";
 
+  /** A form that says why it was refused, or where something was typed: it is the reader's (R421). */
+  const held = (form) =>
+    form.querySelector("[aria-invalid]") !== null ||
+    [...form.elements].some((el) => el.localName === "input" && el.value !== el.defaultValue);
+
   /** What tells a node from its siblings: a card's address, a list's heading; empty for the rest. */
   const nameOf = (node) =>
     node instanceof Element
@@ -481,6 +497,7 @@
       from.nodeValue = to.nodeValue;
       return;
     }
+    if (from.localName === "form" && held(from)) return;
     for (const { name } of [...from.attributes])
       if (!to.hasAttribute(name) && !own(from, name)) from.removeAttribute(name);
     for (const { name, value } of [...to.attributes])
@@ -540,6 +557,8 @@
     if (text === null || at < shownAt) return;
     const doc = new DOMParser().parseFromString(text, "text/html");
     if (!doc.body.dataset.screen || files(doc) !== files(document)) return;
+    // A form in use has no place on the new screen (its site was removed): the old one stays.
+    if ([...document.forms].some((form) => held(form) && !doc.getElementById(form.id))) return;
     // A bar being read is read on the new screen before it goes in, so a reading that did not
     // change is not written again (a screen reader would say it again).
     const charts = [...document.querySelectorAll("[data-chart]")];

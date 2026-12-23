@@ -14,6 +14,7 @@ import {
   type Dimension,
   type HourFigures,
   type HourRange,
+  type Mark,
   type NameDayFigures,
   type NameFigures,
   type Only,
@@ -228,6 +229,7 @@ class SqliteStore implements Store {
         this.db.run("DELETE FROM hour_pairs WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM day_pairs WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM titles WHERE site_id = ?", [siteId]);
+        this.db.run("DELETE FROM marks WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM sites WHERE id = ?", [siteId]);
         this.db.run(
           `DELETE FROM names WHERE id IN (
@@ -758,6 +760,28 @@ class SqliteStore implements Store {
       )
       .all(siteId) as { page: string; title: string }[];
     return new Map(rows.map((r) => [r.page, r.title]));
+  }
+
+  marks(siteId: number): Mark[] {
+    const rows = this.db
+      .query("SELECT day, text FROM marks WHERE site_id = ? ORDER BY day DESC")
+      .all(siteId) as { day: number; text: string }[];
+    return rows.map((r) => ({ day: dayString(r.day), text: r.text }));
+  }
+
+  setMark(siteId: number, mark: Mark): void {
+    this.db.run(
+      `INSERT INTO marks (site_id, day, text) SELECT id, ?, ? FROM sites WHERE id = ?
+       ON CONFLICT (site_id, day) DO UPDATE SET text = excluded.text`,
+      [dayNumber(mark.day), mark.text, siteId],
+    );
+  }
+
+  removeMark(siteId: number, day: string): boolean {
+    return (
+      this.db.run("DELETE FROM marks WHERE site_id = ? AND day = ?", [siteId, dayNumber(day)])
+        .changes > 0
+    );
   }
 
   rebuildDayTotals(): void {
