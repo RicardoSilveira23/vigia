@@ -36,6 +36,7 @@ describe("steady traffic, one visit every hour", () => {
   const ZONES = ["Asia/Kolkata", "Europe/Lisbon", "Australia/Lord_Howe"] as const;
   const stores = new Map<string, Store>();
 
+  // About 75,000 visits: a second alone, more than the default limit on a busy machine.
   beforeAll(() => {
     for (const zone of ZONES) {
       const store = openStore(":memory:", { timeZone: zone });
@@ -45,7 +46,7 @@ describe("steady traffic, one visit every hour", () => {
       store.applyBatch({ hits: all });
       stores.set(zone, store);
     }
-  });
+  }, 60_000);
   afterAll(() => {
     for (const store of stores.values()) store.close();
   });
