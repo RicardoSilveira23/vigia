@@ -1,17 +1,17 @@
 // Drives one page's screen on the seeded preview in a headless Chromium: with touch at 390 px
-// and with mouse and keys at 1280 px (R45, R58, F3). One PASS or FAIL line per behaviour; exits 1
+// and with mouse and keys at 1280 px (R45, R58, R413, F3, P1). One PASS or FAIL line per behaviour; exits 1
 // on a FAIL, 2 without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run page [--shots <dir>]
 //
 // `--shots <dir>` also writes the screen at both widths in both themes, for comparing with F3
-// in tests/visual/frames/.
+// in tests/visual/frames/ and P1.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Preview, startPreview } from "../src/preview";
 import type { Page } from "./browser";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
+import { startStates, type Urls } from "./states";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
@@ -61,12 +61,12 @@ async function landedOnSite(page: Page): Promise<string | null> {
   return null;
 }
 
-type Check = ScreenCheck<string>;
+type Check = ScreenCheck<Urls>;
 
 const CHECKS: Check[] = [
   {
     what: "390 touch: the header has the back arrow, no mark; the last hit sits under the change",
-    run: async (page, url) => {
+    run: async (page, { normal: url }) => {
       await size(page, false);
       await scheme(page, "light");
       await page.navigate(`${url}${PAGE}${RANGE}`);
@@ -80,7 +80,7 @@ const CHECKS: Check[] = [
   },
   {
     what: "390 touch: a tapped bar reads its visits and page views",
-    run: async (page, url) => {
+    run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
       const p = await barPoint(page, 2);
       await page.tap(p.x, p.y);
@@ -90,7 +90,7 @@ const CHECKS: Check[] = [
   },
   {
     what: "390 touch: back returns to the site at the same range",
-    run: async (page, url) => {
+    run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
       await page.tapOn(".head .icon-btn");
       return landedOnSite(page);
@@ -98,7 +98,7 @@ const CHECKS: Check[] = [
   },
   {
     what: "1280 keys: arrow keys read visits and page views; the last hit is in the header",
-    run: async (page, url) => {
+    run: async (page, { normal: url }) => {
       await size(page, true);
       await scheme(page, "dark");
       await page.navigate(`${url}${PAGE}${RANGE}`);
@@ -112,7 +112,7 @@ const CHECKS: Check[] = [
   },
   {
     what: "1280 mouse: back returns to the site at the same range",
-    run: async (page, url) => {
+    run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
       const box = await page.box(".head .icon-btn");
       await page.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -120,8 +120,61 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "both widths: the first list is open and the others open in place on the phone; wide, all are open side by side",
+    run: async (page, { normal: url }) => {
+      const lists = () =>
+        page.evaluate<{ top: number; left: number; right: number }[]>(
+          `[...document.querySelectorAll(".panels .rows")].filter((l) => l.getClientRects().length > 0).map((l) => {
+            const b = l.closest("section").getBoundingClientRect(); return { top: Math.round(b.top), left: b.left, right: b.right }; })`,
+        );
+      await size(page, false);
+      await page.navigate(`${url}${PAGE}`);
+      if ((await lists()).length !== 1) return `${(await lists()).length} lists open at first`;
+      await page.evaluate(
+        `document.querySelector("#fold-country").scrollIntoView({ block: "center" })`,
+      );
+      await page.tapOn("#fold-country");
+      await page.waitFor(
+        `document.querySelector("#fold-country").closest("section").querySelector(".rows").getClientRects().length > 0`,
+        "a tap to open Countries",
+      );
+      await size(page, true);
+      await page.navigate(`${url}${PAGE}`);
+      const wide = await lists();
+      if (wide.length !== 3) return `wide: ${wide.length} lists open`;
+      const row = wide.every(
+        (l, i) => l.top === wide[0]?.top && l.left >= (wide[i - 1]?.right ?? 0),
+      );
+      return row ? null : "wide: the lists are not side by side";
+    },
+  },
+  {
+    what: "320 to 1440 px: just after an upgrade nothing is wider than the window and no heading wraps",
+    run: async (page, { upgraded }) => {
+      for (const width of [320, 360, 390, 600, 768, 879, 880, 960, 1024, 1280, 1440]) {
+        await page.send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: width < 880,
+        });
+        await page.navigate(`${upgraded}${PAGE}`);
+        const wrapped = await page.evaluate<number>(
+          `[...document.querySelectorAll(".panel .sec-h")].filter((h) =>
+            h.getBoundingClientRect().height > 1.6 * parseFloat(getComputedStyle(h).fontSize)).length`,
+        );
+        if (wrapped > 0) return `${width} px: ${wrapped} headings on two lines`;
+        const over = await page.evaluate<number>(
+          "document.documentElement.scrollWidth - document.documentElement.clientWidth",
+        );
+        if (over > 0) return `${width} px: ${over} px too wide`;
+      }
+      return null;
+    },
+  },
+  {
     what: "no blocked script or style on the page's screen",
-    run: async (page, url) => {
+    run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}`);
       const blocked = await page.evaluate<number>("window.__vigiaBlocked ?? -1");
       return blocked === 0 ? null : `${blocked} content security policy reports`;
@@ -129,7 +182,7 @@ const CHECKS: Check[] = [
   },
 ];
 
-async function shots(page: Page, url: string, dir: string): Promise<void> {
+async function shots(page: Page, { normal: url }: Urls, dir: string): Promise<void> {
   mkdirSync(dir, { recursive: true });
   for (const wide of [false, true]) {
     await size(page, wide);
@@ -146,12 +199,12 @@ async function shots(page: Page, url: string, dir: string): Promise<void> {
   }
 }
 
-/** One page's screen on the seeded preview. */
-export const pageScreen: Screen<string> = {
+/** One page's screen on the seeded preview, and just after an upgrade. */
+export const pageScreen: Screen<Urls> = {
   name: "page",
   async start(root) {
-    const preview: Preview = await startPreview({ port: 0, root, quiet: true });
-    return { context: preview.url, stop: () => preview.stop() };
+    const { urls, stop } = await startStates(root);
+    return { context: urls, stop };
   },
   checks: CHECKS,
   shots,

@@ -20,8 +20,9 @@ import {
 let dir: string;
 const open: Store[] = [];
 
-function storeAt(name: string, timeZone = "UTC"): Store {
-  const store = openStore(join(dir, name), { timeZone });
+/** A store that began to count page sources at `began`: before every hit, unless named. */
+function storeAt(name: string, timeZone = "UTC", began = 0): Store {
+  const store = openStore(join(dir, name), { timeZone, now: () => began });
   open.push(store);
   return store;
 }
@@ -347,6 +348,135 @@ describe("a seeded store", () => {
       expect(one.dayBreakdown(range, "referrer")).toEqual(two.dayBreakdown(range, "referrer"));
     }
     expect(() => seedStore(storeAt("bad.db"), { years: 1, sites: 0, seed: 1 })).toThrow(RangeError);
+  });
+});
+
+describe("a page's sources", () => {
+  const WEEK = { length: "7d", back: 0 } as const;
+  const names = (rows: readonly { name: string; visits: number }[] | undefined) =>
+    rows?.map((row) => [row.name, row.visits]);
+
+  test("R413: a page lists its own sources, sorted, no referrer as Direct, no campaign and no visit left out", () => {
+    const store = storeAt("sources.db");
+    const site = store.addSite("example.com", NOW - 30 * DAY);
+    const at = NOW - 2 * DAY;
+    const from = (referrer: string, campaign: string | null, country = "PT") => ({
+      pairs: { referrer, campaign, country },
+    });
+    store.applyBatch({
+      hits: [
+        hit(site.id, at, { page: "/a", ...from("Other", null) }),
+        hit(site.id, at, { page: "/a", ...from("Other", null) }),
+        hit(site.id, at, { page: "/a", ...from("Other", "launch", "DE") }),
+        hit(site.id, at, { page: "/a", ...from("Google", "launch") }),
+        hit(site.id, at, { page: "/a", ...from("Google", null) }),
+        hit(site.id, at, { page: "/a", ...from("This site", null) }),
+        hit(site.id, at, { page: "/a", ...from("", null) }),
+        // A later view of a visit, from a campaign that brought none.
+        hit(site.id, at, { page: "/a", pageVisit: false, ...from("Late", "late") }),
+        // Another page, and a day before the range.
+        hit(site.id, at, { page: "/b", ...from("Elsewhere", "other") }),
+        hit(site.id, NOW - 9 * DAY, { page: "/a", ...from("Earlier", null) }),
+      ],
+    });
+    const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/a", WEEK);
+    expect(names(view?.lists.referrer)).toEqual([
+      ["Google", 2],
+      [DIRECT, 1],
+      ["This site", 1],
+      [OTHER, 3],
+    ]);
+    expect(names(view?.lists.campaign)).toEqual([["launch", 2]]);
+    expect(names(view?.lists.country)).toEqual([
+      ["PT", 6],
+      ["DE", 1],
+    ]);
+    expect(view?.listsSince).toBeNull();
+  });
+
+  test("R413: a page's list holds at most 100 rows; the rest fold into Other", () => {
+    const store = storeAt("many-sources.db");
+    const site = store.addSite("example.com", NOW - 30 * DAY);
+    store.applyBatch({
+      hits: Array.from({ length: 130 }, (_, i) =>
+        hit(site.id, NOW - DAY, { referrer: `site${i}.example.com` }),
+      ),
+    });
+    const rows = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", WEEK)?.lists.referrer;
+    expect(rows).toHaveLength(MAX_LIST_ROWS);
+    expect(rows?.at(-1)).toMatchObject({ name: OTHER, visits: 31 });
+  });
+
+  test("I9: on a seeded store the referrers, and the countries, add up to the page's visits at every range", () => {
+    const store = storeAt("seeded-sources.db");
+    const [site] = seedStore(store, { years: 1.2, sites: 1, seed: 5, now: NOW });
+    for (const length of RANGE_LENGTHS) {
+      for (const back of [0, 1]) {
+        const context = { store, timeZone: "UTC", now: NOW };
+        const view = pageView(context, site?.id ?? 0, "/docs", { length, back });
+        for (const kind of ["referrer", "country"] as const) {
+          expect(sum(view?.lists[kind].map((row) => row.visits) ?? [])).toBe(
+            view?.series.visits ?? -1,
+          );
+        }
+      }
+    }
+  });
+
+  test("R416: a site older than the upgrade says the first full day, and counts only from it", () => {
+    // The upgrade is 3 days before now, in the middle of 17 Dec.
+    const store = storeAt("upgraded.db", "UTC", NOW - 3 * DAY);
+    const site = store.addSite("example.com", NOW - 60 * DAY);
+    const context: QueryContext = { store, timeZone: "UTC", now: NOW };
+    const upgradeDay = hit(site.id, NOW - 3 * DAY + 3_600_000, { referrer: "Partial" });
+    store.applyBatch({ hits: [upgradeDay] });
+    // On the day itself no day is whole yet: the visit counts, the lists wait.
+    const sameDay = pageView({ ...context, now: NOW - 2.8 * DAY }, site.id, "/", WEEK);
+    expect(sameDay?.series.visits).toBe(1);
+    expect(sameDay?.lists).toEqual({ referrer: [], campaign: [], country: [] });
+
+    store.applyBatch({ hits: [hit(site.id, NOW - 2 * DAY, { referrer: "Google" })] });
+    const view = pageView(context, site.id, "/", WEEK);
+    expect(view?.series.visits).toBe(2);
+    expect(view?.listsSince).toBe("2026-12-18");
+    expect(names(view?.lists.referrer)).toEqual([["Google", 1]]);
+    // A range that starts on that day is counted whole; one that ends before it has no lists.
+    const later = { ...context, now: NOW + 4 * DAY };
+    expect(pageView(later, site.id, "/", WEEK)?.listsSince).toBeNull();
+    expect(pageView({ ...later, now: later.now - DAY }, site.id, "/", WEEK)?.listsSince).toBe(
+      "2026-12-18",
+    );
+    expect(pageView(later, site.id, "/", { length: "7d", back: 1 })?.lists.referrer).toEqual([]);
+  });
+
+  test("R416: a site added after the upgrade counts from its own day and says nothing, its total counting the same days", () => {
+    const store = storeAt("added.db", "UTC", NOW - 40 * DAY);
+    const site = store.addSite("example.com", NOW - 9 * DAY);
+    const added = "2026-12-11";
+    store.applyBatch({ hits: [hit(site.id, NOW - 9 * DAY), hit(site.id, NOW - DAY)] });
+    const at = (now: number, length: "7d" | "30d" | "12m") =>
+      pageView({ store, timeZone: "UTC", now }, site.id, "/", { length, back: 0 });
+    expect(at(NOW, "30d")?.range.from).toBe(added);
+    expect(at(NOW, "30d")?.listsSince).toBeNull();
+    expect(names(at(NOW, "30d")?.lists.referrer)).toEqual([[DIRECT, 2]]);
+    expect(at(NOW, "7d")?.listsSince).toBeNull();
+    // A week drawn on its third day, and months, which are drawn whole, start before it was added.
+    for (const view of [at(NOW - 7 * DAY, "7d"), at(NOW, "12m")]) {
+      expect((view?.range.from ?? "") < added).toBe(true);
+      expect(view?.listsSince).toBeNull();
+      expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
+    }
+  });
+
+  test("R416: a new store counts sources from its first site's first day", () => {
+    const store = storeAt("new.db", "UTC", NOW - 20 * DAY);
+    const site = store.addSite("example.com", NOW - 20 * DAY + 60_000);
+    store.applyBatch({ hits: [hit(site.id, NOW - 20 * DAY + 120_000), hit(site.id, NOW)] });
+    for (const length of RANGE_LENGTHS) {
+      const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", { length });
+      expect(view?.listsSince).toBeNull();
+      expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
+    }
   });
 });
 

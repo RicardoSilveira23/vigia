@@ -12,6 +12,7 @@ import { createDashboard } from "../server";
 import { barReading } from "../ui/chart";
 import { formatNumber } from "../ui/format";
 import { escapeHtml } from "../ui/html";
+import { pageBody } from "./page";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
@@ -23,7 +24,7 @@ let handler: (req: Request) => Promise<Response>;
 
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "vigia-page-screen-"));
-  store = openStore(join(dir, "store.db"));
+  store = openStore(join(dir, "store.db"), { now: () => 0 });
   const sites = seedStore(store, { years: 2, sites: 3, seed: 11, now: NOW });
   // The site added first, so every range below is counted.
   site = [...sites].sort((a, b) => a.addedAt - b.addedAt)[0] as Site;
@@ -122,6 +123,75 @@ describe("one page over time", () => {
     expect(page).toContain('<p class="chg">visit since 15 Dec</p>');
     expect(page).toContain('disabled aria-label="Earlier range"');
     expect(page).not.toContain("Not counted for the whole period before");
+  });
+
+  test("R413, R404: Referrers, Campaigns and Countries like a site's lists, with no change and no link", async () => {
+    const page = await (await get(pageHref(site.host, "/docs"))).text();
+    const body = page.slice(page.indexOf('<div class="site-body">'), page.indexOf("</main>"));
+    const headings = [...body.matchAll(/<h2 class="sec-h" id="([^"]*)">([^<]*)<\/h2>/g)];
+    expect(headings.map((m) => m.slice(1))).toEqual([
+      ["sec-referrer", "Referrers"],
+      ["sec-campaign", "Campaigns"],
+      ["sec-country", "Countries"],
+    ]);
+    const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/docs", {
+      length: "30d",
+    });
+    const rows = [
+      ...body.matchAll(
+        /<li class="brow"><span class="nm">([^<]*)<\/span><span class="v">([^<]*)</g,
+      ),
+    ];
+    const { referrer = [], campaign = [], country = [] } = view?.lists ?? {};
+    expect(rows.map((m) => m[2])).toEqual(
+      [...referrer, ...campaign, ...country].map((row) => formatNumber(row.visits)),
+    );
+    expect(rows.map((m) => m[1])).toContain("Portugal");
+    expect(rows.map((m) => m[1])).toContain("Direct");
+    expect(body).not.toContain("<a ");
+    expect(body).not.toContain("%<");
+    expect(page).not.toContain("Since ");
+  });
+
+  test("R413: a list with nothing in the range is left out, and the body when all are", async () => {
+    const quiet = store.addSite("quiet.example.com", NOW - 100 * 86_400_000);
+    const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
+    const at = { siteId: quiet.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
+    store.applyBatch({ hits: [withPairs({ ...at, ...kind, siteVisit: true, pageVisit: true })] });
+    const page = await (await get(pageHref(quiet.host, "/"))).text();
+    const before = await (await get(pageHref(quiet.host, "/", { length: "7d", back: 1 }))).text();
+    store.removeSite(quiet.id);
+    expect(page).toContain(">Referrers</h2>");
+    expect(page).toContain(">Countries</h2>");
+    expect(page).not.toContain("Campaigns");
+    expect(before).toContain('<div class="big">0</div>');
+    expect(before).not.toContain("site-body");
+  });
+
+  test("R416: just after the upgrade every list says since when it counts", async () => {
+    const upgraded = openStore(":memory:", { now: () => Date.UTC(2026, 11, 13, 10, 20) });
+    const [first] = seedStore(upgraded, { years: 0.3, sites: 1, seed: 3, now: NOW });
+    const view = pageView({ store: upgraded, timeZone: "UTC", now: NOW }, first?.id ?? 0, "/", {
+      length: "30d",
+    });
+    upgraded.close();
+    if (view === null) throw new Error("no view");
+    const body = pageBody(view, null).text;
+    for (const title of ["Referrers", "Campaigns", "Countries"]) {
+      expect(body).toContain(`>${title} <span class="since">Since 14 Dec</span></h2>`);
+    }
+  });
+
+  test("R52: a source with markup in its name is escaped", async () => {
+    const odd = store.addSite("odd.example.com", NOW - 3 * 86_400_000);
+    const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
+    const name = "<b>launch</b>";
+    const at = { siteId: odd.id, at: NOW - 3_600_000, page: "/", referrer: name, campaign: name };
+    store.applyBatch({ hits: [withPairs({ ...at, ...kind, siteVisit: true, pageVisit: true })] });
+    const page = await (await get(pageHref(odd.host, "/"))).text();
+    store.removeSite(odd.id);
+    expect(page).toContain("&lt;b&gt;launch&lt;/b&gt;");
+    expect(page).not.toContain(name);
   });
 
   test("R45: a page the site never counted, or a site that is not listed, is 404", async () => {

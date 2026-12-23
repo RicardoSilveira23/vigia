@@ -50,7 +50,8 @@ export async function startPreview(options: PreviewOptions): Promise<Preview> {
   const remove = () => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
   let store: Store | undefined;
   try {
-    const db = openStore(join(dir, "preview.db"));
+    // Sources counted from the start: counted from the real time, they would miss the seeded days.
+    const db = openStore(join(dir, "preview.db"), { now: () => 0 });
     store = db;
     seedStore(db, { years: options.years ?? PREVIEW_YEARS, sites: PREVIEW_SITES, seed: SEED, now });
     const log =

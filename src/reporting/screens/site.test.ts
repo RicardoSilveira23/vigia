@@ -6,7 +6,8 @@ import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { createDashboard } from "../server";
-import { countryName, panel, removePath } from "./site";
+import { countryName, panel } from "../ui/panels";
+import { removePath } from "./site";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18, 14, 5);

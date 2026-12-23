@@ -1,12 +1,15 @@
 // One page of a site over time (R45, F3): the hero with the page's visits, its change, the last
-// hit on the phone and its page views as a quiet second figure. Nothing else. Reads only.
+// hit on the phone and its page views as a quiet second figure, then where its visits came from
+// (R413, P1). Nothing else. Reads only.
+import { PAIR_KINDS } from "../../store";
 import type { LastHit } from "../last-hit";
 import type { PageView, RangeChoice } from "../queries";
 import { pageHref, siteHref } from "../routes";
-import { hero } from "../ui/chart";
+import { dayName, hero } from "../ui/chart";
 import { changeLine } from "../ui/components";
 import { formatNumber } from "../ui/format";
 import { type Html, html } from "../ui/html";
+import { panels } from "../ui/panels";
 
 const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
 
@@ -20,9 +23,9 @@ export function pageHeading(view: PageView): Html {
 /** Where the back arrow leads: the page's site at the same range. */
 export const backHref = (view: PageView, range: RangeChoice) => siteHref(view.site.host, range);
 
-/** The body of a page's screen: its hero, with page views named in each bar's reading. */
+/** The body of a page's screen: its hero, with page views named in each bar's reading, and its lists. */
 export function pageBody(view: PageView, lastHit: LastHit | null): Html {
-  const { site, page, series } = view;
+  const { site, page, series, lists, listsSince } = view;
   const last =
     lastHit === null
       ? ""
@@ -31,7 +34,7 @@ export function pageBody(view: PageView, lastHit: LastHit | null): Html {
     series.pageViews === null
       ? ""
       : html`<p class="pv">${plural(series.pageViews, "page view")}</p>`;
-  return hero({
+  const top = hero({
     id: "page",
     range: view.range,
     today: view.today,
@@ -40,4 +43,7 @@ export function pageBody(view: PageView, lastHit: LastHit | null): Html {
     href: (link) => pageHref(site.host, page, link),
     lines: html`${changeLine(series, view.range, view.today)}${last}${views}`,
   });
+  if (PAIR_KINDS.every((kind) => lists[kind].length === 0)) return top;
+  const since = listsSince === null ? undefined : `Since ${dayName(listsSince, view.today)}`;
+  return html`${top}<div class="site-body">${panels(PAIR_KINDS, lists, since)}</div>`;
 }

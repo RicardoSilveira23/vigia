@@ -138,6 +138,7 @@
   /* Site */
   --text-row: 0.90625rem;
   --brow: 48px;
+  --list-min: 260px;
   --share: 3px;
   --tool-row: 60px;
   --pick-w: 280px;

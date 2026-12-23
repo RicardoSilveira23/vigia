@@ -1,7 +1,7 @@
 // Fills a store with made-up traffic for tests, the preview and the timed run. Same options,
 // same figures: every choice comes from a seeded generator. Hosts are example.com names only.
 
-import { type CountedHit, type Site, type Store, type TitleChange, withPairs } from "../store";
+import type { CountedHit, Site, Store, TitleChange } from "../store";
 
 export interface SeedOptions {
   /** How far back the traffic goes, in years (fractions allowed). */
@@ -125,21 +125,25 @@ export function seedStore(store: Store, options: SeedOptions): Site[] {
         const views = 1 + random.int(3);
         for (let h = 0; h < views; h += 1) {
           const page = random.next() < 0.01 ? "Other" : (random.skewed(PAGES)[0] as string);
-          hits.push(
-            withPairs({
-              siteId: site.id,
-              at,
-              page,
-              referrer,
-              campaign,
-              browser,
-              system,
-              size,
+          hits.push({
+            siteId: site.id,
+            at,
+            page,
+            referrer,
+            campaign,
+            browser,
+            system,
+            size,
+            country,
+            siteVisit: h === 0,
+            pageVisit: !seen.has(page),
+            // Later views of a visit come from the page before, without its campaign.
+            pairs: {
+              referrer: h === 0 ? referrer : "This site",
+              campaign: h === 0 && campaign !== "" ? campaign : null,
               country,
-              siteVisit: h === 0,
-              pageVisit: !seen.has(page),
-            }),
-          );
+            },
+          });
           seen.add(page);
         }
       }

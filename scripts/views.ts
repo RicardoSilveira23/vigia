@@ -16,7 +16,9 @@ export interface View {
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "F1", url: (u) => `${u.normal}/` },
   { name: "site", frame: "F2", url: (u) => `${u.normal}/sites/example.com` },
-  { name: "page", frame: "F3", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
+  { name: "page", frame: "P1", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
+  // Just after an upgrade: the lists say since when they count.
+  { name: "upgraded", frame: "P1", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
   { name: "add", frame: "F4", url: (u) => `${u.normal}/add` },
   {
     name: "add-error",
@@ -45,6 +47,8 @@ export const VIEWS: readonly View[] = [
   { name: "week3", frame: "P10", url: (u) => `${u.week3}/` },
   { name: "mixed", frame: "P10", url: (u) => `${u.mixed}/` },
   { name: "day4-site", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}` },
+  // One visit, without a referrer.
+  { name: "day1-page", frame: "P9", url: (u) => `${u.day1}/sites/${EARLY_SITE}/pages/docs` },
   { name: "day4-page", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}/pages/docs` },
 ];
 
