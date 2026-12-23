@@ -310,8 +310,8 @@ const CHECKS: readonly Check<Context>[] = [
       const { proxy } = context;
       const added = "/sites/kept.example.com";
       const submit = (form: string, fields: Record<string, string>) =>
-        page.evaluate(`(() => { const form = document.querySelector(${JSON.stringify(form)});
-          const fields = ${JSON.stringify(fields)};
+        page.evaluate(`(() => { const form = document.querySelector(decodeURIComponent("${encodeURIComponent(form)}"));
+          const fields = JSON.parse(decodeURIComponent("${encodeURIComponent(JSON.stringify(fields))}"));
           for (const name in fields) form.elements[name].value = fields[name];
           setTimeout(() => form.requestSubmit()); })()`);
       const steps: readonly [string, string, string, Record<string, string>, string][] = [
