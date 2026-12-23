@@ -1606,10 +1606,6 @@ a.btn svg.i {
   overflow-wrap: anywhere;
 }
 
-.notes .lnk {
-  margin: 0;
-}
-
 .nform {
   display: grid;
   gap: var(--space-3);

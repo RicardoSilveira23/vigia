@@ -98,7 +98,7 @@ const MARK_CHECKS: Check[] = [
     },
   },
   {
-    what: "320 to 1440 px: the longest text read shows whole and moves nothing under it, and nothing is wider than the window",
+    what: "320 to 1440 px: the longest text read shows whole and moves nothing under it; each mark's Remove is 44 px and ends where the other rows' links do; nothing is wider than the window",
     run: async (page, url) => {
       const texts = [
         "A longer text of sixty characters, as many as a mark can hol",
@@ -132,6 +132,8 @@ const MARK_CHECKS: Check[] = [
             top: number;
             wide: number;
             hidden: number;
+            ends: number[];
+            small: number;
             read: string;
           }>(`(() => {
             const out = document.querySelector(".readout"), range = document.createRange();
@@ -146,12 +148,20 @@ const MARK_CHECKS: Check[] = [
               return over !== null && out.contains(over);
             });
             const cut = style.overflow !== "visible" || style.clipPath !== "none" || !top;
-            return { top: ${spot}, wide: document.documentElement.scrollWidth - innerWidth,
+            const links = [...document.querySelectorAll(".tools .lnk")].filter((l) => l.checkVisibility());
+            const ends = links.map((l) => { const r = document.createRange(); r.selectNodeContents(l);
+              return Math.round(Math.max(...[...r.getClientRects()].map((c) => c.right)) * 10) / 10; });
+            const sizes = [...document.querySelectorAll(".notes .lnk")].map((l) => l.getBoundingClientRect());
+            return { ends: [...new Set(ends)], small: Math.min(44, ...sizes.flatMap((b) => [b.width, b.height])),
+              top: ${spot}, wide: document.documentElement.scrollWidth - innerWidth,
               hidden: cut ? 1 : Math.max(0, low - box.bottom), read: out.textContent }; })()`);
           if (!now.read.endsWith(text)) return `${width} ${path}: reads "${now.read}"`;
           if (now.top !== before)
             return `${width} ${path}: what follows moved by ${now.top - before} px`;
           if (now.hidden > 0) return `${width} ${path}: the end of "${text}" is cut or covered`;
+          if (now.ends.length > 1)
+            return `${width} ${path}: the links at the foot end at ${now.ends.join(", ")} px`;
+          if (now.small < 44) return `${width} ${path}: Remove is ${now.small} px`;
           if (now.wide > 0) return `${width} ${path}: ${now.wide} px wider than the window`;
         }
       }
