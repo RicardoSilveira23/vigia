@@ -328,8 +328,13 @@ describe("the service worker", () => {
     return { listeners, shown, opened, focused, push, tap };
   }
 
-  test("R459e: it listens for messages and taps and for no page load", () => {
-    expect([...worker().listeners.keys()].sort()).toEqual(["notificationclick", "push"]);
+  test("R459e, R470b: without navigation preload it listens for messages and taps and for no page load", () => {
+    expect([...worker().listeners.keys()].sort()).toEqual([
+      "activate",
+      "install",
+      "notificationclick",
+      "push",
+    ]);
   });
 
   test("R459e: a message is shown with its text, tag and language, and a tap opens its page", async () => {

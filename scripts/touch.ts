@@ -19,6 +19,7 @@ import {
 import { launch, type Page } from "./browser";
 import { chartScreen } from "./chart";
 import { homeScreen } from "./home";
+import { keptScreen } from "./kept";
 import { linksScreen } from "./links";
 import { notifyScreen } from "./notify";
 import { pageScreen } from "./page";
@@ -39,6 +40,7 @@ const SCREENS: readonly Screen<any>[] = [
   sourceScreen,
   linksScreen,
   notifyScreen,
+  keptScreen,
 ];
 
 const sweep = (page: Page) =>
