@@ -250,15 +250,21 @@
   const kept = new Map();
   let turn = 0;
   let entries = 0;
-  const newEntry = () => ({ vigia: `${Date.now()}-${++entries}` });
+  const newEntry = (at) => ({ vigia: `${Date.now()}-${++entries}`, place: at });
+  /** Where the entry of the screen shown stands among those of this document. */
+  let place = 0;
   let shown = "";
   /** When the figures shown were read: a kept screen says when, on its root element (R470c). */
   let shownAt = Number(root.dataset.read) || Date.now();
   /** The address of the screen shown; the location is ahead of it while a screen is on the way. */
   let shownHref = location.href;
+  /** The screen shown is a kept one, not brought up to date yet. */
+  let shownCopy = Boolean(root.dataset.read);
 
   /** The server cannot be reached: set by a fetch that got no answer, cleared by one that did. */
   let offline = false;
+  /** The last answer was 500 or more: something in front answers, Vigia does not. */
+  let failing = false;
   /** Answers so far: a fetch that fails after a later one was answered says nothing about now. */
   let answers = 0;
   /** Last-hit slots that say so, with what they said before. */
@@ -285,9 +291,12 @@
     }
   };
 
-  /** Without a connection the last-hit slot says so and how old the figures are; with one, the last hit. */
+  /**
+   * Without a connection the last-hit slot says so and how old the figures are; with one, the last
+   * hit. A kept screen whose figures cannot be had says the same (R472).
+   */
   const tell = () => {
-    if (!offline) return untell();
+    if (!offline && !(failing && shownCopy)) return untell();
     for (const slot of slots()) {
       if (!told.has(slot))
         told.set(slot, { text: slot.textContent, warn: slot.classList.contains("warn") });
@@ -322,9 +331,99 @@
   /** Never kept: Add site has no figures and may hold an error, an error page is no screen. */
   const UNKEPT = ["add", "missing"];
 
-  /** The headers of an answer that is a page of the dashboard, else null: only such a one is kept. */
-  const headersOf = (answer) =>
-    answer.status === 200 && answer.headers.has(PAGE_HEADER) ? [...answer.headers] : null;
+  /** How long the worker may take to answer a message. */
+  const WORKER_MS = 2_000;
+
+  /** The worker of the dashboard, also of a page loaded past it; null without one (R475). */
+  const workerOf = async () => {
+    if (!keeping) return null;
+    const { controller } = navigator.serviceWorker;
+    if (controller) return controller;
+    return (await navigator.serviceWorker.getRegistration("/").catch(() => null))?.active ?? null;
+  };
+
+  /** What the worker answers to a message, once it has done what it says; null without an answer. */
+  const askWorker = async (message) => {
+    const worker = await workerOf();
+    if (!worker) return null;
+    const { port1, port2 } = new MessageChannel();
+    return new Promise((done) => {
+      port1.onmessage = ({ data }) => done(data);
+      worker.postMessage(message, [port2]);
+      setTimeout(done, WORKER_MS, null);
+    }).finally(() => port1.close());
+  };
+
+  /**
+   * Has the worker delete screens; over once it has. Asked again when no answer came: a worker being
+   * replaced may have lost it.
+   */
+  const clear = async (message) => (await askWorker(message)) ?? askWorker(message);
+
+  /** An address as it is kept: without its fragment. */
+  const plain = (href) => href.split("#")[0];
+
+  /** The style sheet and script a document runs on; a page made for others is loaded whole. */
+  const files = (doc) =>
+    [...doc.head.querySelectorAll("link[rel=stylesheet], script[src]")]
+      .map((el) => el.getAttribute("href") || el.getAttribute("src"))
+      .join(" ");
+
+  /** A tab notes there the addresses a refresh had it load (R472a). */
+  const LOADED = "vigia-loaded ";
+  /** Notes the load of an address; false when it was noted before, or cannot be: then no refresh loads it. */
+  const noteLoad = (href) => {
+    try {
+      if (sessionStorage.getItem(LOADED + plain(href)) !== null) return false;
+      sessionStorage.setItem(LOADED + plain(href), "1");
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const unnoteLoad = (href) => {
+    try {
+      sessionStorage.removeItem(LOADED + plain(href));
+    } catch {
+      // Nothing is noted.
+    }
+  };
+
+  /**
+   * The text of an answer to a request for a page, or null when it is no use. With a worker the
+   * answer is judged, whoever asked for it, and what it says is deleted (R472, R472b): that address
+   * when its page is gone, every screen when it is another version or not the dashboard's at all, as
+   * a sign-in. `cleared` is then the end of that deletion, and says that the browser has to load the
+   * address. Without a worker nothing is kept and nothing is judged.
+   */
+  const judge = async (asked, answer) => {
+    const { status, headers } = answer;
+    const own = headers.has(PAGE_HEADER) && status !== 401 && status !== 403;
+    // Without a worker too: one may be there by the time the screen is shown.
+    if (own && status === 200) asked.headers = [...headers];
+    if (!(await workerOf())) {
+      const html = (headers.get("content-type") || "").startsWith("text/html");
+      return html && status < 500 ? answer.text() : null;
+    }
+    if (status >= 500) return null;
+    if (own && status === 200) {
+      const text = await answer.text();
+      // The head alone names the files: the rest is not read for a page that may never be shown.
+      const head = new DOMParser().parseFromString(text.split("</head>")[0], "text/html");
+      if (files(head) === files(document)) {
+        unnoteLoad(asked.href);
+        return text;
+      }
+    } else answer.body?.cancel().catch(() => {});
+    if (own && status !== 200) asked.cleared = clear({ drop: plain(asked.href) });
+    else {
+      asked.all = true;
+      asked.cleared = clear({ forget: true });
+      // Fetched before: they are of the same time as what was deleted.
+      for (const [href, { waiting: due }] of fetched) if (!due) fetched.delete(href);
+    }
+    return null;
+  };
 
   /**
    * Gives the screen shown to the worker to keep, as the server sent it, with the time it was asked
@@ -334,12 +433,12 @@
     const worker = keeping ? navigator.serviceWorker.controller : null;
     if (!worker || !asked.headers || UNKEPT.includes(doc.body.dataset.screen)) return;
     if (document.querySelector("[aria-invalid]")) return;
-    const named = doc.head.querySelectorAll("link[rel=stylesheet], link[rel=preload], script[src]");
-    const files = [...named].map(
+    const links = doc.head.querySelectorAll("link[rel=stylesheet], link[rel=preload], script[src]");
+    const named = [...links].map(
       (el) => new URL(el.getAttribute("href") || el.getAttribute("src"), location.origin).href,
     );
-    const [href] = shownHref.split("#");
-    worker.postMessage({ keep: { href, at: asked.at, headers: asked.headers, text, files } });
+    const { at, headers } = asked;
+    worker.postMessage({ keep: { href: plain(shownHref), at, headers, text, files: named } });
   };
 
   /** The requests on their way, the oldest first. */
@@ -358,6 +457,8 @@
     const timer = setTimeout(() => end.abort(), WAIT_MS);
     const asked = { href, at: Date.now(), text: null, lost: true, waiting: true, dropped: false };
     asked.headers = null;
+    asked.cleared = null;
+    asked.all = false;
     asked.drop = () => {
       waiting.delete(asked);
       if (fetched.get(href) === asked) fetched.delete(href);
@@ -377,16 +478,14 @@
       .then((answer) => {
         asked.lost = false;
         answers += 1;
+        failing = answer.status >= 500;
         if (offline) {
           // Any answer will do: the slot is the last hit again, and the figures follow.
           offline = false;
           tell();
           setTimeout(refresh);
         }
-        asked.headers = headersOf(answer);
-        const type = answer.headers.get("content-type") || "";
-        if (answer.status >= 500 || !type.startsWith("text/html")) return null;
-        return answer.text();
+        return judge(asked, answer);
       })
       .catch(() => {
         // Out of time counts too: a network that drops what is sent never says no.
@@ -409,9 +508,10 @@
 
   /**
    * A screen's request: when it was made, its text (null when it is no use) and, once that is known,
-   * its headers and whether it was lost: no answer came at all. `again` asks anew; the copy there is
-   * stays at hand until the new one has arrived. One that has waited too long may be lost with the
-   * network it was sent into: another is sent beside it, and the first answer serves both.
+   * its headers, whether it was lost (no answer came at all) and what was deleted for it. `again`
+   * asks anew; the copy there is stays at hand until the new one has arrived. One that has waited too
+   * long may be lost with the network it was sent into: another is sent beside it, and the first
+   * answer serves both.
    */
   const page = (href, again = false) => {
     const had = fetched.get(href);
@@ -426,6 +526,8 @@
         joined.at = one.at;
         joined.lost = one.lost;
         joined.headers = one.headers;
+        joined.cleared = one.cleared;
+        joined.all = one.all;
         joined.waiting = false;
         return one.text;
       });
@@ -462,14 +564,8 @@
     }
   };
 
-  /** The style sheet and script a document runs on; a page made for others is loaded whole. */
-  const files = (doc) =>
-    [...doc.head.querySelectorAll("link[rel=stylesheet], script[src]")]
-      .map((el) => el.getAttribute("href") || el.getAttribute("src"))
-      .join(" ");
-
   /** Puts a screen in the document, keeping the one that was there. */
-  const put = (nodes, title, screen, entry, at) => {
+  const put = (nodes, title, screen, entry, at, copy = false) => {
     for (const pick of document.querySelectorAll("details[data-pick][open]")) pick.open = false;
     const focus = document.activeElement?.closest("a, summary");
     const left = [...document.body.childNodes];
@@ -479,6 +575,7 @@
       title: document.title,
       screen: document.body.dataset.screen,
       at: shownAt,
+      copy: shownCopy,
       y: scrollY,
       focus,
     });
@@ -487,8 +584,11 @@
     document.body.dataset.screen = screen;
     document.title = title;
     shown = entry;
+    owed = null;
     shownAt = at;
+    shownCopy = copy;
     shownHref = location.href;
+    place = history.state?.place;
     label();
     tell();
     readDevice();
@@ -580,15 +680,60 @@
   /** The screen shown came with a page load: it is asked for once more, whatever its age (R470). */
   let once = false;
 
+  const inUse = () => [...document.forms].some(held);
+  /** The entry whose screen a refresh found to be loaded by the browser, until that is done. */
+  let owed = null;
+  /** The load on its way: its address, and whether a refresh made it, not the reader. */
+  let going = null;
+  /** The browser is on its way to another page: a refresh does not take the reader elsewhere. */
+  let leaving = false;
+
+  /** The browser loads an address: a GET of it, never a reload, which could send a form again (R472). */
+  const load = (href, how = "assign", due = false) => {
+    leaving = true;
+    going = { href, due };
+    location[how](plain(href));
+  };
+
+  /** Gives up the load on its way, if there is one; one that a refresh made is owed again. */
+  const halt = () => {
+    if (going === null) return;
+    // What the page itself waits for ends with it, and says nothing about the connection.
+    for (const asked of [...waiting]) asked.drop();
+    stop();
+    unnoteLoad(going.href);
+    if (going.due) owed = shown;
+    going = null;
+    leaving = false;
+  };
+
+  /**
+   * The load a refresh found due: once for an address in a tab (R472a), and not while a form holds
+   * something (R472d), a finger is down, a notification switch is on its way, the reader is on the
+   * way to another screen or Vigia cannot be reached.
+   */
+  const settle = () => {
+    if (owed === null) return;
+    const away = leaving || wanted !== null || plain(location.href) !== plain(shownHref);
+    if (owed !== shown) owed = null;
+    else if (offline || failing || refreshing || document.hidden) return;
+    else if (!away && !pressed && !switching && !inUse()) {
+      owed = null;
+      if (noteLoad(shownHref)) load(shownHref, "replace", true);
+    }
+  };
+
   /**
    * Brings the screen shown up to date in place when it comes from an older copy. Nothing says so:
    * the figures change where they stand. Without an answer the screen stays as it is. Add site is
-   * left alone: it has no figures, and its error is not on the page a GET answers.
+   * left alone: it has no figures, and its error is not on the page a GET answers. So is Not found:
+   * what loaded it could load it again (R472a).
    */
   const refresh = async () => {
     if (refreshing || document.visibilityState !== "visible") return;
     // Not before the whole page is there to compare with.
-    if (document.readyState === "loading" || document.body.dataset.screen === "add") return;
+    if (document.readyState === "loading") return;
+    if (["add", "missing"].includes(document.body.dataset.screen)) return;
     if (!offline && !once && Date.now() - shownAt < STALE_MS) return;
     refreshing = true;
     once = false;
@@ -604,8 +749,20 @@
       refresh();
       return;
     }
-    if (text === null) tell();
-    if (text === null || at < shownAt) return;
+    if (at < shownAt) return;
+    if (asked.cleared) {
+      await asked.cleared;
+      if (entry !== shown || at < shownAt) return;
+      owed = entry;
+      settle();
+      return;
+    }
+    if (text === null) {
+      tell();
+      return;
+    }
+    // Good again, as after a sign-in in another tab.
+    owed = null;
     const doc = new DOMParser().parseFromString(text, "text/html");
     if (!doc.body.dataset.screen || files(doc) !== files(document)) return;
     // A form in use has no place on the new screen (its site was removed): the old one stays.
@@ -630,6 +787,7 @@
       focus.focus({ preventScroll: true });
     document.title = doc.title;
     shownAt = at;
+    shownCopy = false;
     label();
     tell();
     keep(asked, text, doc);
@@ -844,6 +1002,7 @@
     const target = event.target instanceof Element ? event.target : null;
     const button = target?.closest(`#${ROW} [data-kind]`);
     if (!button || switching) return;
+    if (going?.due) halt();
     const { kind } = button.dataset;
     const on = !alerts[kind];
     switching = true;
@@ -894,7 +1053,27 @@
     };
   };
 
+  /**
+   * The browser loads the page of a tap or of Back that cannot be drawn here (R472e), once what its
+   * answer deletes is gone. It counts as the load a refresh would make of that address (R472a).
+   */
+  const loadFor = async (asked, href, mine, how) => {
+    if (asked.cleared) {
+      // Before the wait: a refresh that ends meanwhile does not load the screen left.
+      leaving = true;
+      await asked.cleared;
+      if (mine !== turn) {
+        leaving = false;
+        return;
+      }
+      noteLoad(href);
+    }
+    load(href, how);
+  };
+
   const open = async (link, byKey) => {
+    // A load still on its way would take the reader from the screen tapped now.
+    halt();
     const mine = ++turn;
     const href = link.href;
     const same = href === location.href;
@@ -907,18 +1086,24 @@
     if (!asked) return;
     const text = await asked.text;
     unmark();
-    if (text === null && asked.lost && slotSeen()) {
-      // The browser could only show its error page: stay on what there is, and say so.
-      offline = true;
-      tell();
-      return;
+    if (text === null && asked.lost) {
+      // The browser could show a kept screen (R472e), or else only its error page: then stay on what
+      // there is, and say so. Without a worker a screen that cannot say so is left, as in 2.2.
+      const there = await askWorker({ has: plain(href) });
+      if (mine !== turn) return;
+      if (there === true && !same) return load(href);
+      if (slotSeen() || (await workerOf())) {
+        offline = true;
+        tell();
+        return;
+      }
     }
-    const entry = same ? history.state : newEntry();
+    const entry = same ? history.state : newEntry(place + 1);
     const drawn = draw(asked, text, entry.vigia, () => {
       if (!same) history.pushState(entry, "", href);
     });
     if (!drawn) {
-      location.assign(href);
+      await loadFor(asked, href, mine);
       return;
     }
     scrollTo(0, 0);
@@ -964,15 +1149,17 @@
         const asked = page(queue.shift());
         await asked.text;
         // Lost or given up: the rest would only take the place of what the reader asked for.
-        if (asked.lost) return;
+        // Signed out or upgraded: the rest would be answered the same.
+        if (asked.lost || asked.all) return;
       }
     };
     await Promise.all(Array.from({ length: LANES }, lane));
   };
 
   if (!root.hasAttribute("data-plain-links")) {
-    if (!history.state?.vigia) history.replaceState(newEntry(), "");
+    if (!history.state?.vigia) history.replaceState(newEntry(0), "");
     shown = history.state.vigia;
+    place = history.state.place;
     // Screens put back in place are scrolled here; a page the browser loads is scrolled by it.
     history.scrollRestoration = "manual";
     addEventListener("pagehide", () => {
@@ -981,7 +1168,24 @@
     addEventListener("pageshow", (event) => {
       if (!event.persisted) return;
       history.scrollRestoration = "manual";
+      if (keeping) {
+        // It was left on the way to a page the browser loaded: it starts again (R472a).
+        unnoteLoad(shownHref);
+        leaving = refreshing = false;
+        owed = going = null;
+        once = true;
+      }
       refresh();
+    });
+    // A form on its way is not cut short by a load. It takes the place of one there was.
+    addEventListener("submit", (event) => {
+      if (event.defaultPrevented) return;
+      leaving = true;
+      going = null;
+    });
+    // Typed while such a load is on its way: it waits like any other (R472d).
+    addEventListener("input", () => {
+      if (going?.due && inUse()) halt();
     });
     let lifted;
     const lift = () => {
@@ -1003,6 +1207,7 @@
     addEventListener("pointerup", lift);
     addEventListener("pointercancel", lift);
     setInterval(() => {
+      settle();
       if (
         Date.now() - Math.max(shownAt, askedAt) < (offline ? RETRY_MS : EVERY_MS) ||
         navigator.connection?.saveData
@@ -1051,19 +1256,28 @@
       event.preventDefault();
       open(link, event.detail === 0);
     });
+    /** The next popstate only brings the address back to the screen that stayed. */
+    let returning = false;
     addEventListener("popstate", async (event) => {
       const entry = event.state?.vigia;
-      if (!entry) return;
+      if (returning || !entry) {
+        returning = false;
+        return;
+      }
       const mine = ++turn;
+      // The tap it follows, or the load, is given up.
+      wanted = null;
+      halt();
       unmark();
       const was = kept.get(entry);
       const putBack = () => {
-        put(was.nodes, was.title, was.screen, entry, was.at);
+        put(was.nodes, was.title, was.screen, entry, was.at, was.copy);
         if (byKeys) was.focus?.focus({ preventScroll: true });
       };
       if (was && (offline || Date.now() - was.at < KEEP_MS)) putBack();
       else {
-        const asked = await reach(location.href, false, mine);
+        const { href } = location;
+        const asked = await reach(href, false, mine);
         if (!asked) return;
         const text = await asked.text;
         // With no connection an old screen, which says how old it is, beats the browser's error page.
@@ -1071,7 +1285,20 @@
           offline = true;
           putBack();
         } else if (!draw(asked, text, entry)) {
-          location.reload();
+          if (asked.lost) {
+            const there = await askWorker({ has: plain(href) });
+            const back = place - event.state.place;
+            if (mine !== turn) return;
+            if (there !== true && back && (await workerOf())) {
+              // Nothing to show there: the screen shown stays, and the address goes back to it.
+              offline = true;
+              tell();
+              returning = true;
+              history.go(back);
+              return;
+            }
+          }
+          await loadFor(asked, href, mine, "replace");
           return;
         }
       }
