@@ -71,6 +71,29 @@ export interface Mark {
   readonly text: string;
 }
 
+/** The kinds of notification, each with a switch of its own on a device (R451). */
+export const ALERT_KINDS = ["weekly", "busy"] as const;
+
+export type AlertKind = (typeof ALERT_KINDS)[number];
+
+/** What became of the last message to a device; one to be tried again is not answered (R459f). */
+export type SendResult = "taken" | "refused" | "unanswered";
+
+/** A device that gets notifications. Its endpoint and keys are secret (R459). */
+export interface AlertDevice {
+  /** A digest of the random id that only the device keeps (R459f). */
+  readonly id: string;
+  readonly endpoint: string;
+  readonly p256dh: string;
+  readonly auth: string;
+  /** The origin the dashboard was open at when the device was added: a tap leads there (R459e). */
+  readonly origin: string;
+  /** In epoch milliseconds, as are the times each kind was switched on; null while off (R456a). */
+  readonly addedAt: number;
+  readonly since: Readonly<Record<AlertKind, number | null>>;
+  readonly lastSend: SendResult | null;
+}
+
 /** Everything ingest writes at once; applied in one transaction. */
 export interface Batch {
   readonly hits: readonly CountedHit[];
@@ -199,6 +222,29 @@ export interface Store {
   setMark(siteId: number, mark: Mark): void;
   /** Takes a day's mark away; false when it had none. */
   removeMark(siteId: number, day: string): boolean;
+
+  /** The private key messages are signed with; null before the first device asked for it. */
+  signingKey(): string | null;
+  /** Keeps `key` when there is none yet, and gives the one kept. */
+  keepSigningKey(key: string): string;
+  /** Every device, the oldest first. */
+  devices(): AlertDevice[];
+  /** The device with this digest, or null. */
+  device(id: string): AlertDevice | null;
+  /**
+   * Adds a device in place of the one with the digest `replaces` and of any with the same endpoint.
+   * False, with nothing changed, when `limit` others are kept.
+   */
+  addDevice(device: AlertDevice, replaces: string | null, limit: number): boolean;
+  /**
+   * Switches a kind on from `since`, or off with null; a kind that is on keeps its time. A device
+   * with no kind left is removed. False when no such device is kept.
+   */
+  switchDevice(id: string, kind: AlertKind, since: number | null): boolean;
+  /** Removes a device; false when it was not there. */
+  removeDevice(id: string): boolean;
+  /** Notes what became of the last message to a device, if it is still kept. */
+  recordSend(id: string, result: SendResult): void;
 
   /** Rebuilds the day totals, of counters and of pairs, from the hourly ones. */
   rebuildDayTotals(): void;

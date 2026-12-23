@@ -28,6 +28,8 @@ export const FONT_PRELOAD = [
 const TABLE: readonly (readonly [string, readonly string[], string])[] = [
   ["/assets/app.css", [join(UI, "tokens.css"), join(UI, "app.css")], "text/css; charset=utf-8"],
   ["/assets/app.js", [join(FILES, "app.js")], "text/javascript; charset=utf-8"],
+  // At the root, so that its scope is the whole dashboard; asked for without a version.
+  ["/worker.js", [join(FILES, "worker.js")], "text/javascript; charset=utf-8"],
   [FONT_PRELOAD[0], [join(FILES, "fonts", "inter-latin-400-normal.woff2")], "font/woff2"],
   [FONT_PRELOAD[1], [join(FILES, "fonts", "inter-latin-600-normal.woff2")], "font/woff2"],
   ["/favicon.svg", [join(FILES, "icons", "favicon.svg")], "image/svg+xml"],

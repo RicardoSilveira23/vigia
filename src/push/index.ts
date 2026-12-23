@@ -10,4 +10,4 @@ export {
   type PushSender,
   type SenderDeps,
 } from "./sender";
-export { createSigningKey } from "./vapid";
+export { createSigningKey, publicKeyFor } from "./vapid";

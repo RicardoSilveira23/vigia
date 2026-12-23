@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runBackup } from "./backup";
 import { createLogger } from "./errors/logger";
+import { addDevice, digestOf, subscribeKey } from "./ingest/devices";
 import { type Running, start } from "./main";
+import { receiver } from "./push/testing/stand-ins";
 import { backupStore, type NameFigures, openStore, type Store } from "./store";
 
 const UA =
@@ -111,7 +113,7 @@ function pairsOf(path: string): unknown[][][] {
         )
         .values(),
       db.query("SELECT * FROM pair_start").values(),
-      db.query("SELECT name, sql FROM sqlite_schema WHERE type = 'index'").values(),
+      db.query("SELECT name, sql FROM sqlite_schema WHERE type = 'index' ORDER BY name").values(),
     ];
   } finally {
     db.close();
@@ -249,6 +251,38 @@ describe("backup", () => {
     backupStore(storePath, target);
     const copy = openStore(target);
     expect(copy.marks(id)).toEqual([{ day: "2026-12-07", text: "Newsletter sent" }]);
+    copy.close();
+  });
+
+  test("R459a: a backup holds no signing key and no device, in its rows or its bytes, and a restored store starts with none", () => {
+    const at = 1_790_000_000_000;
+    const { endpoint, p256dh, auth } = receiver("https://fcm.googleapis.com/fcm/send/backup-test");
+    const store = openStore(storePath);
+    const publicKey = subscribeKey(store);
+    const key = store.signingKey() ?? "";
+    const origin = "https://vigia.example.com";
+    const added = addDevice(
+      store,
+      { endpoint, p256dh, auth, origin, kind: "weekly", replaces: null },
+      at,
+    );
+    if (!added.ok) throw new Error(added.error);
+    const target = join(dir, "devices.db");
+    const secrets = [key, endpoint, p256dh, auth, origin, added.id, digestOf(added.id)];
+    // The search finds them where they are, so finding none in the copy says something.
+    store.checkpoint();
+    backupStore(storePath, target);
+    store.close();
+    const live = readFileSync(storePath);
+    const copied = readFileSync(target);
+    for (const secret of secrets.filter((s) => s !== added.id)) {
+      expect(live.includes(secret)).toBe(true);
+    }
+    for (const secret of secrets) expect(copied.includes(secret)).toBe(false);
+    const copy = openStore(target);
+    expect(copy.signingKey()).toBeNull();
+    expect(copy.devices()).toEqual([]);
+    expect(subscribeKey(copy)).not.toBe(publicKey);
     copy.close();
   });
 

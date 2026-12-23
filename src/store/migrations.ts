@@ -72,6 +72,9 @@ CREATE TABLE seen (
 // source's pages over days, and holds the figures so that no row is looked up apart.
 // `marks` keeps what the owner wrote about a day (R420): a calendar day as they picked it, which a
 // change of time zone does not move.
+// `push_key` holds the key messages are signed with and `devices` what is needed to reach each device
+// (R459, R459f): `id` is a digest of the id the device keeps, `*_since` when a kind was switched on
+// (null: off) and `last_send` what became of the last message. Both stay out of a backup (R459a).
 // `pair_start` keeps the instant counting began, not a day: the zone days are cut in can change.
 // Version 2 is not released yet: until 2.3.0, a table that release needs is added here.
 const SCHEMA_2 = `
@@ -110,6 +113,23 @@ CREATE TABLE marks (
   day INTEGER NOT NULL,
   text TEXT NOT NULL,
   PRIMARY KEY (site_id, day)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE push_key (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  value TEXT NOT NULL
+) STRICT;
+
+CREATE TABLE devices (
+  id TEXT PRIMARY KEY,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  added_at INTEGER NOT NULL,
+  weekly_since INTEGER,
+  busy_since INTEGER,
+  last_send TEXT CHECK (last_send IN ('taken', 'refused', 'unanswered'))
 ) STRICT, WITHOUT ROWID;
 `;
 

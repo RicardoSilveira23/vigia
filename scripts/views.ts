@@ -1,6 +1,7 @@
 // Every view of the dashboard the frames draw, for `bun run visual` and the sweeps of `bun run touch`.
 
 import type { Page } from "./browser";
+import { openRow, PUSH_STAND_IN } from "./push-stand-in";
 import { EARLY_SITE, NEW_SITE, STOPPED_SITE, type Urls } from "./states";
 
 export interface View {
@@ -15,6 +16,29 @@ export interface View {
 
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "F1", url: (u) => `${u.normal}/` },
+  // The Notifications row open with both switches on, and why none can come.
+  {
+    name: "notifications",
+    frame: "P7",
+    url: (u) => `${u.contact}/`,
+    prepare: async (page) => {
+      await page.evaluate(PUSH_STAND_IN);
+      await openRow(page);
+      for (const kind of ["weekly", "busy"]) {
+        await page.evaluate(`document.querySelector("[data-kind=${kind}]").click()`);
+        await page.waitFor(
+          `document.querySelector("[data-kind=${kind}]").getAttribute("aria-checked") === "true"`,
+          `${kind} to be on`,
+        );
+      }
+    },
+  },
+  {
+    name: "notifications-off",
+    frame: "P7",
+    url: (u) => `${u.quiet}/`,
+    prepare: openRow,
+  },
   { name: "site", frame: "F2", url: (u) => `${u.normal}/sites/example.com` },
   // A marked bar read by touch, and the marks with their form open.
   {

@@ -95,6 +95,14 @@ with any special character percent-encoded.
 With the setting, no notification goes around the proxy, also when it is down: the message is
 tried again. `NO_PROXY`, `HTTPS_PROXY` and the like are not read, with or without it.
 
+### Turning notifications on
+
+With `VIGIA_PUSH_CONTACT` set, open the dashboard on the device over https (or on the server itself at
+`localhost`) and turn a switch on under Notifications at the foot of Home. On an iPhone or iPad, add
+Vigia to the Home Screen first and open it from there. The row says why when a device cannot have them.
+Each device has switches of its own, at most 10 devices are kept, and turning both off removes the
+device.
+
 ## Health
 
 `GET /health` on the dashboard port answers JSON:
@@ -133,7 +141,8 @@ outside the repository checkout, then delete it from the live volume. Keep copie
 Take one before every upgrade.
 
 A backup holds no day salt and no visitor key (I1), so after a restore in the middle of a day a
-visitor who returns that day is counted as a new visit once more.
+visitor who returns that day is counted as a new visit once more. It holds no push signing key and no
+device either: after a restore, turn notifications on again on each device.
 
 ## Restore
 

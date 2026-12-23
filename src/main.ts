@@ -59,6 +59,7 @@ export async function start(env: Env, log: Logger = stderrLogger()): Promise<Run
         address: settings.address,
         proxyHosts: settings.hosts,
         ingestOrigin: settings.ingestOrigin,
+        pushContact: settings.pushContact !== null,
       },
       { hostname: settings.address, port: settings.port },
     );

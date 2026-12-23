@@ -1620,6 +1620,83 @@ a.btn svg.i {
   margin-top: calc(-1 * (var(--space-1) + var(--space-0)));
 }
 
+/* Notifications (P7): a switch per kind, then when they come or why they cannot */
+.home-tools {
+  margin: calc(var(--space-4) + var(--space-0)) 0 var(--space-5);
+}
+
+.sws {
+  list-style: none;
+}
+
+.sws li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: var(--brow);
+  border-top: var(--border) solid var(--line);
+  font-size: var(--text-row);
+}
+
+.sw {
+  position: relative;
+  width: var(--control);
+  height: var(--control);
+  flex: none;
+}
+
+.sw::before,
+.sw::after {
+  content: "";
+  position: absolute;
+}
+
+.sw::before {
+  inset: calc((var(--control) - var(--switch)) / 2) 0;
+  border-radius: var(--switch);
+  background: var(--bar);
+}
+
+.sw::after {
+  top: calc((var(--control) - var(--switch-knob)) / 2);
+  left: var(--switch-pad);
+  width: var(--switch-knob);
+  height: var(--switch-knob);
+  border-radius: 50%;
+  background: var(--knob);
+}
+
+.sw[aria-checked="true"]::before {
+  background: var(--ink);
+}
+
+.sw[aria-checked="true"]::after {
+  left: calc(var(--control) - var(--switch-knob) - var(--switch-pad));
+  background: var(--card);
+}
+
+.sw[disabled] {
+  opacity: var(--dim);
+  cursor: default;
+}
+
+.home-tools .err {
+  max-width: var(--note);
+  margin-top: var(--space-3);
+}
+
+.home-tools .err[hidden] {
+  display: none;
+}
+
+.pnote {
+  max-width: var(--note);
+  margin: var(--space-3) 0;
+  font-size: var(--text-sm);
+  line-height: var(--leading-body);
+  color: var(--ink-2);
+}
+
 .btn.danger {
   color: var(--card);
   background: var(--down);

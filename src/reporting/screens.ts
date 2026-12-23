@@ -21,6 +21,8 @@ export interface ScreenContext {
   readonly preview: boolean;
   /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
   readonly ingestOrigin: string;
+  /** Whether a push contact is set; without one the Notifications row is off (R452). */
+  readonly pushContact: boolean;
   /** Add site shown again with the typed text and its error, after a refused POST. */
   readonly addForm?: AddForm;
   /** A site's marked days shown again with what was typed and its errors, after a refused POST. */

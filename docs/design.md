@@ -43,6 +43,7 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 | `--share-track` | #E4E4E7 | #26272C | share bar track                                  |
 | `--share-fill`  | #85858C | #6E6E75 | share bar fill                                   |
 | `--mark-ring`   | #D49A4A | #D49A4A | ring of the mark                                 |
+| `--knob`        | #FFFFFF | #FFFFFF | knob of a switch that is off                     |
 
 ## Type, space and shape
 
@@ -101,3 +102,7 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
   for it. From the third line on it covers the heading there for as long as the bar is read.
 - Marked days is the first row at a site's foot, before Snippet and Remove. It lists the marks, newest
   first, over the form. A refusal says why under its field, or on a wide screen under the row of fields.
+- Notifications is the last row of Home, once there is a site: a switch per kind for this device, then
+  when each comes. When none can come the switches are off and dimmed and the reason takes the place of
+  that sentence. A failed switch, or a last message that did not arrive, is said above it in `--down`
+  and the switches stay usable. A switch turns once the change is made, not before.

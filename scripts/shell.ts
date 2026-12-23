@@ -104,7 +104,7 @@ const CHECKS: Check[] = [
         const bar = document.querySelector(".tabbar").getBoundingClientRect();
         const item = document.querySelector(".tabbar a").getBoundingClientRect();
         scrollTo(0, document.documentElement.scrollHeight);
-        const rows = [...document.querySelectorAll("main *")].filter((el) => el.getClientRects().length > 0);
+        const rows = [...document.querySelectorAll("main *")].filter((el) => el.checkVisibility() && el.getClientRects().length > 0);
         const last = Math.max(...rows.map((el) => el.getBoundingClientRect().bottom));
         return { bar: bar.height, item: item.height, gap: bar.top - last };
       })()`);

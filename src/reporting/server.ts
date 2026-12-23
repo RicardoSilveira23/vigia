@@ -12,6 +12,16 @@ import { addSite, removeSite } from "../ingest/sites";
 import type { Store } from "../store";
 import type { AddForm } from "./add";
 import { todayIn } from "./dates";
+import {
+  DEVICE_HEADER,
+  deviceState,
+  fieldsOf,
+  NOTIFICATIONS,
+  type NotificationAction,
+  notificationAction,
+  notify,
+  type Reply,
+} from "./notifications";
 import { ADD_HREF, homeHref, rangeOf, route, siteAction, siteHref, snippetHref } from "./routes";
 import { renderMissing, renderScreen } from "./screens";
 import type { MarkForm } from "./screens/marks";
@@ -25,6 +35,7 @@ export const CONTENT_SECURITY_POLICY = [
   "font-src 'self'",
   "connect-src 'self'",
   "manifest-src 'self'",
+  "worker-src 'self'",
   "form-action 'self'",
   "base-uri 'none'",
   "frame-ancestors 'none'",
@@ -55,6 +66,8 @@ export interface DashboardDeps {
   readonly proxyHosts?: readonly string[];
   /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
   readonly ingestOrigin: string;
+  /** Whether a push contact is set (VIGIA_PUSH_CONTACT): without one no device is added (R452). */
+  readonly pushContact?: boolean;
 }
 
 /** The largest form body read; a hostname, or a day and what happened, needs far less. */
@@ -147,6 +160,26 @@ export function sameOrigin(
   );
 }
 
+/**
+ * The origin a device says it was added from (R459e), or null when it is not one of the dashboard's:
+ * its name must be allowed as in R51, its scheme https, or http on loopback, where alone a browser
+ * takes notifications. An Origin the browser sent must say the same.
+ */
+export function deviceOrigin(
+  text: string,
+  req: Request,
+  allowed: ReadonlySet<string>,
+): string | null {
+  const url = URL.parse(text);
+  if (url === null || url.origin !== text) return null;
+  const name = hostName(url.host);
+  if (name === null || !allowed.has(name)) return null;
+  const local = (LOOPBACK_HOSTS as readonly string[]).includes(name);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && local)) return null;
+  const sent = req.headers.get("origin");
+  return sent === null || sent === "null" || sent === text ? text : null;
+}
+
 type Body = ConstructorParameters<typeof Response>[0];
 
 function answer(body: Body, status: number, headers: Record<string, string> = {}) {
@@ -194,11 +227,11 @@ const notFound = () => answer("Not found", 404, { "content-type": "text/plain; c
 const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
 
 /**
- * The form fields of a POST, or null when the body is too large to be a form of this dashboard,
- * counted in bytes. A body the listener stops reading (over its limit, sent in chunks without a
- * length) is too large as well.
+ * The text of a POST, or null when it is too large to come from this dashboard, counted in bytes. A
+ * body the listener stops reading (over its limit, sent in chunks without a length) is too large as
+ * well.
  */
-async function formOf(req: Request): Promise<URLSearchParams | null> {
+async function textOf(req: Request): Promise<string | null> {
   const length = Number(req.headers.get("content-length") ?? "0");
   if (length > MAX_FORM_BYTES) return null;
   let bytes: ArrayBuffer;
@@ -208,8 +241,20 @@ async function formOf(req: Request): Promise<URLSearchParams | null> {
     return null;
   }
   if (bytes.byteLength > MAX_FORM_BYTES) return null;
-  return new URLSearchParams(new TextDecoder().decode(bytes));
+  return new TextDecoder().decode(bytes);
 }
+
+/** The form fields of a POST, or null when it is too large. */
+async function formOf(req: Request): Promise<URLSearchParams | null> {
+  const text = await textOf(req);
+  return text === null ? null : new URLSearchParams(text);
+}
+
+const json = ({ status, body }: Reply) =>
+  answer(JSON.stringify(body), status, {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+  });
 
 /** The listener's request handler, without the socket: tests call it directly. */
 export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<Response> {
@@ -226,6 +271,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       now,
       range: rangeIn(url, now),
       preview: deps.preview === true,
+      pushContact: deps.pushContact === true,
       ingestOrigin: deps.ingestOrigin,
       ...forms,
     };
@@ -288,6 +334,19 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     return answer(null, 303, { location: siteHref(host, rangeIn(url, now)) });
   };
 
+  /** POST /notifications/<action>, sent by the row's script as JSON. */
+  const push = async (req: Request, action: NotificationAction): Promise<Response> => {
+    const text = await textOf(req);
+    if (text === null) return tooLarge();
+    const fields = fieldsOf(text);
+    if (fields === null) return json({ status: 400, body: { error: "request" } });
+    const { store, log, now } = deps;
+    const on = deps.pushContact === true && deps.preview !== true;
+    return json(
+      notify({ store, log, now, on }, action, fields, (from) => deviceOrigin(from, req, allowed)),
+    );
+  };
+
   return async (req) => {
     const host = hostCheck(req, allowed);
     if (host === "bad") return answer(null, 400);
@@ -304,6 +363,8 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
         return answer("Forbidden", 403, { "content-type": "text/plain; charset=utf-8" });
       }
       if (url.pathname === ADD_HREF) return add(req, url);
+      const switched = notificationAction(url.pathname);
+      if (switched !== null) return push(req, switched);
       const asked = siteAction(url.pathname);
       if (asked === null) return notFound();
       if (asked.action === "remove") return remove(asked.host, url);
@@ -313,6 +374,9 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       const health = await deps.health.handler(req);
       const headers = Object.fromEntries(health.headers.entries());
       return answer(health.body, health.status, headers);
+    }
+    if (url.pathname === NOTIFICATIONS) {
+      return json(deviceState(deps.store, req.headers.get(DEVICE_HEADER) ?? ""));
     }
     const asset = assets.get(url.pathname);
     if (asset !== undefined) return serveAsset(req, asset, url.searchParams.get("v"));

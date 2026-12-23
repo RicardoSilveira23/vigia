@@ -19,6 +19,9 @@ export {
 } from "./errors";
 export { type OpenOptions, openStore } from "./sqlite";
 export {
+  ALERT_KINDS,
+  type AlertDevice,
+  type AlertKind,
   type Batch,
   type CountedHit,
   type DayFigures,
@@ -36,6 +39,7 @@ export {
   type PairKind,
   type PairNames,
   type PairSide,
+  type SendResult,
   type Site,
   type Store,
   type TitleChange,
