@@ -109,7 +109,7 @@ const MARK_CHECKS: Check[] = [
       for (const [path, text] of paths.flatMap((p) => texts.map((t) => [p, t] as const))) {
         await size(page, false);
         await page.navigate(`${url}${path}`);
-        await page.evaluate(`(() => { document.querySelector("g.b[data-m]").dataset.m = ${JSON.stringify(text)};
+        await page.evaluate(`(() => { document.querySelector("g.b[data-m]").dataset.m = decodeURIComponent("${encodeURIComponent(text)}");
           document.querySelector("g.b[data-m]").dataset.t = " · 12,345 visits · 23,456 page views";
           for (const t of document.querySelectorAll(".nt bdi")) t.textContent = "W".repeat(60);
           const tool = document.querySelector("${TOOL}"); if (tool) tool.open = true; })()`);
