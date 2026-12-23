@@ -587,6 +587,7 @@ svg.i {
 
 .row .nm small {
   display: block;
+  overflow-wrap: anywhere;
   font-size: var(--text-xs);
   color: var(--ink-2);
 }

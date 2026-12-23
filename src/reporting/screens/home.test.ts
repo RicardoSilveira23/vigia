@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type CountedHit, openStore, type Store } from "../../store";
 import { rangeAt } from "../dates";
 import { homeView, type Series } from "../queries";
-import { DEFAULT_RANGE, route } from "../routes";
+import { DEFAULT_RANGE, pageHref, rangeOf, route } from "../routes";
 import { renderScreen } from "../screens";
 import { seedStore } from "../seed";
 import { changeLine, rowPlot } from "../ui/components";
@@ -59,10 +59,10 @@ interface Card {
 
 const strip = (s: string) => s.replace(/<[^>]*>/g, "");
 
-/** The site cards of a page, in order, as their visible parts. */
-function cards(page: string): Card[] {
-  const list =
-    /<nav class="cards(?: flush)?" aria-label="Sites">([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? "";
+/** The cards of one of a page's lists, the sites unless named, in order, as their visible parts. */
+function cards(page: string, label = "Sites"): Card[] {
+  const nav = new RegExp(`<nav class="cards(?: flush)?" aria-label="${label}">([\\s\\S]*?)</nav>`);
+  const list = nav.exec(page)?.[1] ?? "";
   return [...list.matchAll(/<a class="([^"]*)" href="([^"]*)">([\s\S]*?)<\/a>/g)].map((m) => {
     const body = m[3] ?? "";
     const part = (re: RegExp) => strip(re.exec(body)?.[1] ?? "");
@@ -120,9 +120,27 @@ describe("Home on a seeded store", () => {
     expect(hot.map((c) => [c.name, c.note])).toEqual([[marked[0] ?? "", "Most new visits"]]);
   });
 
-  test("R41: the hero and each card plot carry one bar a day", () => {
+  test("R41, R487: the hero carries one bar a day; each site and each most read page has its plot", () => {
     expect(page.match(/<g class="b/g)?.length).toBe(30);
-    expect(page.match(/<svg class="mini"/g)?.length).toBe(view.sites.length);
+    expect(page.match(/<svg class="mini"/g)?.length).toBe(view.sites.length + 3);
+  });
+
+  test("R487: the most read pages follow the sites, each with its site, visits and change", () => {
+    const at = page.indexOf(
+      '<div class="list-h"><h2 class="sec-h">Most read</h2><span>Visits</span></div><nav class="cards" aria-label="Most read">',
+    );
+    expect(at).toBeGreaterThan(page.indexOf('aria-label="Sites"'));
+    expect(view.mostRead).toHaveLength(3);
+    expect(cards(page, "Most read")).toEqual(
+      view.mostRead.map((row) => ({
+        cls: "card row",
+        href: pageHref(row.site.host, row.page),
+        name: row.page,
+        note: row.site.host,
+        value: formatNumber(row.series.visits ?? -1),
+        change: formatChange(row.series.visitsChange),
+      })),
+    );
   });
 });
 
@@ -247,6 +265,46 @@ describe("Home's states", () => {
     expect(cards(page).map((c) => c.note)).toEqual([null, null]);
     // A row's small plot is on the chart's days: a bar of 7, not of 30.
     expect(/<path class="pk" d="M[\d.]+ 100V0h([\d.]+)V/.exec(page)?.[1]).toBe("13.69");
+  });
+});
+
+describe("Most read on Home", () => {
+  const read = (store: Store, path: string, params = "") =>
+    renderScreen(route(path), {
+      ...context(store),
+      range: rangeOf(new URLSearchParams(params), "2026-12-18"),
+      preview: false,
+      ingestOrigin: "https://count.example.com",
+    }) ?? "";
+
+  test("R487: a row opens that page's screen at the same range", () => {
+    const store = openStore(":memory:");
+    const site = store.addSite("example.com", NOW - 90 * DAY);
+    const page = "/blog/a b?c";
+    store.applyBatch({ hits: [{ ...hit(site.id, NOW - 8 * DAY), page }] });
+    const [row] = cards(read(store, "/", "r=7d&back=1"), "Most read");
+    expect(row).toMatchObject({ name: page, note: "example.com", value: "1" });
+    const url = new URL((row?.href ?? "").replaceAll("&amp;", "&"), "http://127.0.0.1");
+    expect(route(url.pathname)).toEqual({ screen: "page", host: "example.com", path: page });
+    expect(rangeOf(url.searchParams, "2026-12-18")).toEqual({ length: "7d", back: 1 });
+  });
+
+  test("R487, R484: with no change the list keeps no room for one", () => {
+    const store = openStore(":memory:");
+    const site = store.addSite("example.com", NOW - 3 * DAY);
+    store.applyBatch({ hits: [hit(site.id, NOW - DAY)] });
+    expect(home(store)).toContain(
+      '<div class="list-h flush"><h2 class="sec-h">Most read</h2><span>Visits</span></div><nav class="cards flush" aria-label="Most read">',
+    );
+  });
+
+  test("R487: with no visit in the range the list is left out, heading and all", () => {
+    const store = openStore(":memory:");
+    const site = store.addSite("example.com", NOW - 90 * DAY);
+    expect(home(store)).not.toContain("Most read");
+    store.applyBatch({ hits: [hit(site.id, NOW - 40 * DAY)] });
+    expect(home(store)).not.toContain("Most read");
+    expect(read(store, "/", "r=12m")).toContain("Most read");
   });
 });
 

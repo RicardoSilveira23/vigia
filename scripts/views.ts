@@ -39,11 +39,11 @@ export const VIEWS: readonly View[] = [
   { name: "stopped-home", frame: "S3b", url: (u) => `${u.stopped}/` },
   { name: "quiet", frame: "S4", url: (u) => `${u.quiet}/` },
   { name: "new-site", frame: "S5", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
-  // The first weeks of counting.
-  { name: "day1", frame: "P9", url: (u) => `${u.day1}/` },
-  { name: "day4", frame: "P9", url: (u) => `${u.day4}/` },
-  { name: "week3", frame: "P9", url: (u) => `${u.week3}/` },
-  { name: "mixed", frame: "P9", url: (u) => `${u.mixed}/` },
+  // The first weeks of counting; Home with its most read pages (P10).
+  { name: "day1", frame: "P10", url: (u) => `${u.day1}/` },
+  { name: "day4", frame: "P10", url: (u) => `${u.day4}/` },
+  { name: "week3", frame: "P10", url: (u) => `${u.week3}/` },
+  { name: "mixed", frame: "P10", url: (u) => `${u.mixed}/` },
   { name: "day4-site", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}` },
   { name: "day4-page", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}/pages/docs` },
 ];

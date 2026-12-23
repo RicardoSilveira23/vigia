@@ -89,6 +89,32 @@ const CHECKS: Check<string>[] = [
     },
   },
   {
+    what: "390 touch: a most read page opens in place from Home, also after a refresh there",
+    run: async (page, url) => {
+      const row = `nav[aria-label="Most read"] a`;
+      await start(page, url, "/?r=7d");
+      for (const refreshed of [false, true]) {
+        if (refreshed) {
+          await page.evaluate(LATER());
+          await page.evaluate(LOOK_AGAIN);
+          await page.waitFor(
+            `document.querySelector("#home-read").textContent.includes("Fullest")`,
+            "the newer figures",
+          );
+        }
+        const href = await page.evaluate<string>(
+          `document.querySelector(${JSON.stringify(row)}).getAttribute("href")`,
+        );
+        await page.tapOn(row);
+        await at(page, href, "the page");
+        if (!(await stayed(page))) return "the page was loaded";
+        await back(page);
+        await at(page, "/?r=7d", "Home again");
+      }
+      return null;
+    },
+  },
+  {
     what: "390 touch: back after a reload shows the screen of the address",
     run: async (page, url) => {
       await start(page, url, "/");
@@ -245,7 +271,7 @@ const REFRESH_CHECKS: Check<string>[] = [
       const seen = await page.evaluate<string>(
         `document.body.dataset.screen + " " + document.title + " " + document.querySelectorAll("nav.cards").length`,
       );
-      return seen === "home Home · Vigia 1" ? null : `Home became "${seen}"`;
+      return seen === "home Home · Vigia 2" ? null : `Home became "${seen}"`;
     },
   },
   {

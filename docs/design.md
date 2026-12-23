@@ -75,6 +75,8 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
   take no touch, hover or keys, and the chart carries no text.
 - A total says what it counts: its change, or "visits", with "since 20 Dec" when counting began
   inside the days drawn.
+- Home lists the three most read pages of all sites under the sites, each with its site under the path.
+  The list is left out when no page has a visit in the range.
 - The lists of sites and of pages have a heading and the column name "Visits". When no row has a
   change, the list keeps no room for one. Among sites that show a change, a new one says
   "Counting since 20 Dec".

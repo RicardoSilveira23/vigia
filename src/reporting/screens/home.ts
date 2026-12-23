@@ -1,5 +1,5 @@
 // Home: all sites at a glance (F1). The total over every site with its change and chart, then one
-// card per site; first run (S1) says what to do. Reads only.
+// card per site and the pages read most (P10); first run (S1) says what to do. Reads only.
 import { type LastHit, siteLastHit } from "../last-hit";
 import {
   type HomeView,
@@ -9,7 +9,7 @@ import {
   type RangeChoice,
   type SiteSummary,
 } from "../queries";
-import { ADD_HREF, homeHref, siteHref } from "../routes";
+import { ADD_HREF, homeHref, pageHref, siteHref } from "../routes";
 import { dayName, hero, type RangeLink } from "../ui/chart";
 import { cardRow, changeLine, flush, listHeading, rowPlot } from "../ui/components";
 import { type Html, html } from "../ui/html";
@@ -79,7 +79,24 @@ function siteCard(row: Listed, view: HomeView, changes: boolean, context: HomeCo
   });
 }
 
-/** The body of Home: first run without sites, else the hero and a card per site. */
+/** The most read pages of all sites under the site cards (R487); nothing without visits. */
+function mostReadList(view: HomeView, context: HomeContext): Html {
+  if (view.mostRead.length === 0) return html``;
+  const changes = view.mostRead.map((row) => ({ change: row.series.visitsChange }));
+  const rows = view.mostRead.map(({ site, page, series }) =>
+    cardRow({
+      href: pageHref(site.host, page, context.range),
+      name: page,
+      note: site.host,
+      value: series.visits,
+      change: series.visitsChange,
+      plot: rowPlot(series, context.range.length),
+    }),
+  );
+  return html`${listHeading("Most read", changes)}<nav class="cards${flush(changes)}" aria-label="Most read">${rows}</nav>`;
+}
+
+/** The body of Home: first run without sites, else the hero, a card per site and the most read pages. */
 export function homeBody(context: HomeContext): Html {
   const view = homeView(context, context.range);
   if (view.sites.length === 0) return firstRun();
@@ -98,5 +115,5 @@ export function homeBody(context: HomeContext): Html {
   ].map((summary) => listed(summary, context));
   const changes = ordered.some((row) => row.change !== null);
   const cards = ordered.map((row) => siteCard(row, view, changes, context));
-  return html`${top}${listHeading("Sites", ordered)}<nav class="cards${flush(ordered)}" aria-label="Sites">${cards}</nav>`;
+  return html`${top}${listHeading("Sites", ordered)}<nav class="cards${flush(ordered)}" aria-label="Sites">${cards}</nav>${mostReadList(view, context)}`;
 }

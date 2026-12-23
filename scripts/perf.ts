@@ -1,7 +1,7 @@
 // `bun run perf`: R47 and R26 on a store seeded with 5 years for 10 sites in a temporary folder.
 // Every dashboard page (Home, each site and one page of each, at every range, Add site and the
-// snippet step) is served over HTTP and timed, and the site screen of one site with 2,000 pages a
-// day on a store of its own; then `POST /count` takes 200 hits a second on the
+// snippet step) is served over HTTP and timed, and Home and the site screen of one site with 2,000
+// pages a day on a store of its own; then `POST /count` takes 200 hits a second on the
 // 5-year store. Over budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no
 // measure, so elsewhere it is reported.
 //
@@ -131,7 +131,8 @@ async function main(args: readonly string[]): Promise<number> {
     const paths = plan(sites.map((s) => s.host));
     let over = await timePages(`${base}`, paths, `${YEARS} years for ${sites.length} sites`);
 
-    // The site screen at its heaviest: one site with 2,000 pages a day for two years.
+    // Home (first, so cold) and the site screen at their heaviest: one site with 2,000 pages a day
+    // for two years.
     const largeFile = join(dir, "large.db");
     seedLargeSite(largeFile, NOW);
     large = openStore(largeFile, { timeZone: "UTC" });
@@ -149,7 +150,13 @@ async function main(args: readonly string[]): Promise<number> {
     const site = `/sites/${LARGE_SITE}`;
     over += await timePages(
       `http://127.0.0.1:${largeDashboard.port}`,
-      [`${site}?r=12m`, `${site}?r=12m&back=1`, `${site}?r=30d`, `${site}/pages/docs/page-1?r=12m`],
+      [
+        ...RANGES.map((range) => `/${range}`),
+        `${site}?r=12m`,
+        `${site}?r=12m&back=1`,
+        `${site}?r=30d`,
+        `${site}/pages/docs/page-1?r=12m`,
+      ],
       `one site with ${LARGE_PAGES} pages a day`,
     );
 
