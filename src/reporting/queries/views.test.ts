@@ -345,3 +345,100 @@ describe("a seeded store", () => {
     expect(() => seedStore(storeAt("bad.db"), { years: 1, sites: 0, seed: 1 })).toThrow(RangeError);
   });
 });
+
+describe("the most read pages of all sites", () => {
+  const context = (store: Store): QueryContext => ({ store, timeZone: "UTC", now: NOW });
+  const visits = (siteId: number, page: string, count: number, at = NOW - 2 * DAY) =>
+    Array.from({ length: count }, () => hit(siteId, at, { page }));
+  const listed = (store: Store, length: (typeof RANGE_LENGTHS)[number] = "7d") =>
+    homeView(context(store), { length }).mostRead.map((row) => [
+      row.site.host,
+      row.page,
+      row.series.visits,
+    ]);
+
+  test("R487: three pages at most, by visits, then site, then path", () => {
+    const store = storeAt("most-read.db");
+    // Added against the order of the hosts, so that the order comes from the names.
+    const b = store.addSite("b.example.com", NOW - 60 * DAY);
+    const a = store.addSite("a.example.com", NOW - 60 * DAY);
+    store.applyBatch({
+      hits: [
+        ...visits(b.id, "/", 2),
+        ...visits(b.id, "/a", 2),
+        ...visits(a.id, "/z", 2),
+        ...visits(a.id, "/b", 2),
+        ...visits(a.id, "/few", 1),
+      ],
+    });
+    expect(listed(store)).toEqual([
+      ["a.example.com", "/b", 2],
+      ["a.example.com", "/z", 2],
+      ["b.example.com", "/", 2],
+    ]);
+    store.applyBatch({ hits: visits(b.id, "/a", 1) });
+    expect(listed(store)[0]).toEqual(["b.example.com", "/a", 3]);
+  });
+
+  test("R487: the same path on two sites is two pages", () => {
+    const store = storeAt("same-path.db");
+    const a = store.addSite("a.example.com", NOW - 60 * DAY);
+    const b = store.addSite("b.example.com", NOW - 60 * DAY);
+    store.applyBatch({ hits: [...visits(a.id, "/", 1), ...visits(b.id, "/", 4)] });
+    expect(listed(store)).toEqual([
+      ["b.example.com", "/", 4],
+      ["a.example.com", "/", 1],
+    ]);
+  });
+
+  test("R487: Other is not a page, nor is a page without a visit listed", () => {
+    const store = storeAt("most-read-other.db");
+    const site = store.addSite("example.com", NOW - 60 * DAY);
+    store.applyBatch({
+      hits: [
+        ...visits(site.id, OTHER, 9),
+        ...visits(site.id, "/a", 1),
+        hit(site.id, NOW - DAY, { page: "/seen", siteVisit: false, pageVisit: false }),
+      ],
+    });
+    expect(listed(store)).toEqual([["example.com", "/a", 1]]);
+  });
+
+  test("R487: only the range counts, and no visit in it lists nothing", () => {
+    const store = storeAt("most-read-range.db");
+    const site = store.addSite("example.com", NOW - 60 * DAY);
+    expect(listed(store)).toEqual([]);
+    store.applyBatch({ hits: visits(site.id, "/old", 5, NOW - 20 * DAY) });
+    expect(listed(store)).toEqual([]);
+    expect(listed(store, "30d")).toEqual([["example.com", "/old", 5]]);
+  });
+
+  test("R487: on a seeded store the list is the first of every site's pages, with their figures", () => {
+    const store = storeAt("most-read-seeded.db");
+    seedStore(store, { years: 2, sites: 4, seed: 7, now: NOW });
+    for (const length of RANGE_LENGTHS) {
+      const all = store
+        .sites()
+        .flatMap((site) =>
+          (siteView(context(store), site.id, { length })?.pages ?? [])
+            .filter((page) => page.name !== OTHER)
+            .map((page) => ({ host: site.host, page: page.name, visits: page.visits })),
+        )
+        .sort(
+          (x, y) =>
+            y.visits - x.visits ||
+            (x.host < y.host ? -1 : x.host > y.host ? 1 : 0) ||
+            (x.page < y.page ? -1 : 1),
+        );
+      const seen = homeView(context(store), { length }).mostRead;
+      expect(
+        seen.map((r) => ({ host: r.site.host, page: r.page, visits: r.series.visits })),
+      ).toEqual(all.slice(0, 3));
+      for (const row of seen) {
+        const own = pageView(context(store), row.site.id, row.page, { length })?.series;
+        expect(row.series.visitsChange).toBe(own?.visitsChange ?? null);
+        expect(row.series.previousVisits).toBe(own?.previousVisits ?? null);
+      }
+    }
+  });
+});

@@ -1,6 +1,6 @@
 // Drives Home in a headless Chromium: the seeded preview, and seeded stores for first run (S1),
 // a stopped and a new site (S3, S5), no hits lately (S4) and the first weeks (P9, with a site and a
-// page of theirs); with touch at 390 px and with mouse at 1280 px (R42, R44, R56, R57, R480 to R486). One PASS or FAIL line per behaviour; exits 1 on a FAIL, 2
+// page of theirs); with touch at 390 px and with mouse at 1280 px (R42, R44, R56, R57, R480 to R487). One PASS or FAIL line per behaviour; exits 1 on a FAIL, 2
 // without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run home [--shots <dir>]
@@ -89,7 +89,7 @@ const CHECKS: Check[] = [
       const seen = await page.evaluate<{ big: string; chg: string; cards: number; plots: number }>(
         `({ big: document.querySelector(".total .big").textContent,
             chg: document.querySelector(".chg")?.textContent ?? "",
-            cards: document.querySelectorAll(".cards .row").length,
+            cards: document.querySelectorAll("nav[aria-label=Sites] .row").length,
             plots: [...document.querySelectorAll(".row .plot")].filter((p) => p.getClientRects().length > 0).length })`,
       );
       if (!/^\d[\d,]*$/.test(seen.big)) return `the total reads "${seen.big}"`;
@@ -174,7 +174,7 @@ const CHECKS: Check[] = [
           ink: string;
           last: string;
         }>(`(() => {
-          const rows = [...document.querySelectorAll(".cards .row")];
+          const rows = [...document.querySelectorAll("nav[aria-label=Sites] .row")];
           const stop = rows.find((r) => r.querySelector("small.warn"));
           const warn = document.createElement("i"); warn.style.color = "var(--warn)";
           document.body.append(warn); const want = getComputedStyle(warn).color; warn.remove();
@@ -241,7 +241,7 @@ const CHECKS: Check[] = [
           if (!/\bvisits?\b/.test(seen.line)) return `${where}: the total reads "${seen.line}"`;
           if (flushed.includes(url) && seen.lists.length === 0) return `${where}: no list`;
           for (const list of seen.lists) {
-            if (!["Sites", "Pages"].includes(list.heading) || list.name !== "Visits")
+            if (!["Sites", "Pages", "Most read"].includes(list.heading) || list.name !== "Visits")
               return `${where}: a list is headed "${list.heading}" and "${list.name}"`;
             if (flushed.includes(url) === list.changes > 0)
               return `${where}: ${list.changes} rows with a change`;
@@ -304,6 +304,56 @@ const CHECKS: Check[] = [
       return mixed.notes.includes("new.example.com: Counting since 20 Dec")
         ? null
         : `the notes read "${mixed.notes}"`;
+    },
+  },
+  {
+    what: "both widths: three most read pages follow the sites, and a row opens its page at the same range",
+    run: async (page, urls) => {
+      const row = `nav[aria-label="Most read"] .row:nth-child(2)`;
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        await page.navigate(`${urls.normal}/?r=7d`);
+        const where = wide ? 1280 : 390;
+        const seen = await page.evaluate<{ rows: number; below: boolean; href: string }>(`(() => {
+          const list = document.querySelector("nav[aria-label='Most read']");
+          const sites = document.querySelector("nav[aria-label=Sites]");
+          return { rows: list.children.length, href: list.children[1].getAttribute("href"),
+            below: list.getBoundingClientRect().top > sites.getBoundingClientRect().bottom };
+        })()`);
+        if (seen.rows !== 3 || !seen.below) return `${where}: ${JSON.stringify(seen)}`;
+        const box = await page.box(row);
+        const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+        if (wide) await page.click(x, y);
+        else await page.tap(x, y);
+        await page.waitFor(`document.body.dataset.screen === "page"`, "the page");
+        const opened = await page.evaluate<{ at: string; range: string }>(`({
+          at: location.pathname + location.search,
+          range: document.querySelector(".tabs [aria-current]").textContent })`);
+        if (opened.at !== seen.href || opened.range !== "7 days")
+          return `${where}: ${seen.href} opened ${opened.at} at ${opened.range}`;
+      }
+      await page.navigate(`${urls.empty}/`);
+      const none = await page.evaluate<number>(`document.querySelectorAll(".list-h").length`);
+      return none === 0 ? null : "a list shows with no sites";
+    },
+  },
+  {
+    what: "both widths: a long path and a long site name stay inside their row",
+    run: async (page, urls) => {
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        await page.navigate(`${urls.normal}/`);
+        const out = await page.evaluate<boolean>(`(() => {
+          const row = document.querySelector("nav[aria-label='Most read'] .row");
+          row.querySelector("strong").textContent = "/" + "long".repeat(60);
+          row.querySelector("small").textContent = "a".repeat(63) + "." + "b".repeat(63) + ".example.com";
+          const words = document.createRange(); words.selectNodeContents(row.querySelector("small"));
+          return words.getBoundingClientRect().right > row.querySelector(".nm").getBoundingClientRect().right + 1 ||
+            document.documentElement.scrollWidth > innerWidth;
+        })()`);
+        if (out) return `${wide ? 1280 : 390}: the text leaves its room`;
+      }
+      return null;
     },
   },
   {

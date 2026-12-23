@@ -26,6 +26,8 @@ import { capRows, mostNewVisits, namedRows, OTHER, type Row, sortRows } from "./
 export const MAX_PAGE_ROWS = 100;
 /** The most rows each breakdown list holds; past it, names fold into Other. */
 export const MAX_LIST_ROWS = 100;
+/** The pages Home lists as most read (R487). */
+const MOST_READ_ROWS = 3;
 
 import {
   type Compared,
@@ -58,6 +60,13 @@ export interface SiteSummary {
   readonly mostNewVisits: boolean;
 }
 
+/** One of the most read pages of all sites (R487). */
+export interface MostRead {
+  readonly site: Site;
+  readonly page: string;
+  readonly series: Series;
+}
+
 export interface HomeView {
   readonly today: string;
   /** The part of the range that is drawn (R480). */
@@ -66,6 +75,8 @@ export interface HomeView {
   readonly total: Series;
   /** Sorted by visits, then host. */
   readonly sites: readonly SiteSummary[];
+  /** The most visited pages of all sites, by visits, then host, then path; none without visits. */
+  readonly mostRead: readonly MostRead[];
 }
 
 export interface PageRow extends Row {
@@ -194,7 +205,39 @@ export function lastWeek(context: QueryContext, sites: readonly Site[]): number[
   return Array.from({ length: 7 }, (_, i) => visits.get(addDays(from, i)) ?? 0);
 }
 
-/** Home: every site's series and the all-sites total over one range. */
+/** A site as Home reads it: the day it was added and the days counted in the range. */
+interface Counted {
+  readonly site: Site;
+  readonly first: string;
+  readonly days: readonly DayFigures[];
+}
+
+/** The most visited pages of all sites over the range (R487). Other names no page. */
+function mostRead(context: QueryContext, window: Window, counted: readonly Counted[]): MostRead[] {
+  const { to } = window.range;
+  // By host, and the sort is stable: pages with the same visits stay by site, then path.
+  const leading = [...counted]
+    .sort((a, b) => (a.site.host < b.site.host ? -1 : 1))
+    .flatMap(({ site, first, days }) => {
+      if (days.length === 0) return [];
+      const span = { siteId: site.id, from: laterOf(window.range.from, first), to };
+      const pages = context.store
+        .dayBreakdown(span, "page")
+        .filter((row) => row.name !== OTHER && row.visits > 0);
+      return sortRows(pages)
+        .slice(0, MOST_READ_ROWS)
+        .map(({ name, visits }) => ({ site, first, page: name, visits }));
+    })
+    .sort((a, b) => b.visits - a.visits)
+    .slice(0, MOST_READ_ROWS);
+  return leading.map(({ site, first, page }) => ({
+    site,
+    page,
+    series: readSeries(context, site.id, window, first, page).series,
+  }));
+}
+
+/** Home: every site's series, the all-sites total and the most read pages over one range. */
 export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
   const added = context.store
     .sites()
@@ -233,7 +276,13 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
     })),
   ).map((row) => row.summary);
 
-  return { today: window.today, range: window.range, total, sites };
+  return {
+    today: window.today,
+    range: window.range,
+    total,
+    sites,
+    mostRead: mostRead(context, window, read),
+  };
 }
 
 /**

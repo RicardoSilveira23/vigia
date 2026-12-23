@@ -64,7 +64,7 @@ Visits and page views over 7 days, 30 days or 12 months, each against the range 
 stepped back as far as the counters go. In light and in dark, read on a phone first.
 
 - **Home:** every site at a glance: the total over all of them with its change and chart, then
-  one card per site.
+  one card per site and the three most read pages.
 - **A site:** its chart, its pages, then where visitors came from and on what: referrers,
   campaigns, browsers, systems, screen sizes and countries. Its snippet and Remove sit at the
   foot.
