@@ -5,7 +5,7 @@ import { assetHref, FONT_PRELOAD } from "./assets";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
 
-export type Screen = "home" | "site" | "page" | "add" | "missing";
+export type Screen = "home" | "site" | "page" | "source" | "add" | "missing";
 type Destination = "home" | "pages" | "add";
 
 export interface ShellOptions {
@@ -14,9 +14,10 @@ export interface ShellOptions {
   readonly title: string;
   /** What sits in the header's title slot. */
   readonly heading: Html;
-  /** On a page's screen the back arrow replaces the mark. */
+  /** On a page's or a source's screen the back arrow replaces the mark. */
   readonly back?: { readonly href: string; readonly label: string };
-  /** The last-hit slot; null shows none (Add site, first run). */
+  /** The last-hit slot; null shows none (Add site, first run). An empty text shows
+   * nothing either, until the script says there is no connection (a source). */
   readonly lastHit: LastHit | null;
   /** Where the three destinations lead (the range is kept). */
   readonly links: Readonly<Record<Destination, string>>;
@@ -35,6 +36,7 @@ const SELECTED: Readonly<Record<Screen, Destination | null>> = {
   home: "home",
   site: "pages",
   page: "pages",
+  source: "pages",
   add: "add",
   missing: null,
 };

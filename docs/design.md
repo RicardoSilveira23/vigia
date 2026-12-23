@@ -89,3 +89,9 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
   phone, side by side when wide. A list without rows is left out. When a site is older
   than its counted sources and the range drawn starts before them, each heading says "Since 14 Dec" in
   `--ink-2`, and the rows count from that day.
+- A row of Referrers, Campaigns or Countries that opens a screen of its own underlines its name in
+  `--line`, darker under a pointer, and the whole row is the link. Other, This site and another site of
+  the instance are plain text.
+- A source's screen (one referrer, campaign or country) shows its visits, then "Pages it led to"; for a
+  country, "Pages". With none in the range the list says "No pages in this period". It has no last hit;
+  with no connection the header's empty slot says so.

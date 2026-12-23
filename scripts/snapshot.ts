@@ -1,19 +1,21 @@
 // `bun run snapshot <dir>`: the seeded preview written as static files for the public demo. It
-// crawls every view from Home (each site, every page, Add site and one snippet step) in each range
+// crawls every view from Home (each site, every page and source, Add site and one snippet step) in each range
 // and one step back, and writes each as `index.html` under a folder of its own, with the
 // dashboard's assets beside them. A range lives in the path, not the query: `/7d/sites/<host>/` is
-// the site over 7 days, `/12m/back-1/` Home over the 12 months before. Links to anything not
+// the site over 7 days, `/12m/back-1/` Home over the 12 months before. A source's name goes in the path
+// as a safe file name of its own, and its way back is always the site: one file per source. Links to anything not
 // written lose their address, so every link of the demo resolves to a file. The forms post nowhere
 // and their buttons are off: a static demo cannot add or remove a site. Exits 1 when any view
 // fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When that setting names an https
 // origin, every page loads its counter and the content policy allows that origin (#367).
 
+import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { PREVIEW_NOW, startPreview } from "../src/preview";
 import { todayIn } from "../src/reporting/dates";
 import type { RangeChoice } from "../src/reporting/queries";
-import { DEFAULT_RANGE, rangeOf, route, snippetHref } from "../src/reporting/routes";
+import { DEFAULT_RANGE, rangeOf, route, snippetHref, sourceHref } from "../src/reporting/routes";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { loadAssets } from "../src/reporting/ui/assets";
 
@@ -60,17 +62,48 @@ export function staticHref(
   return staticPath(url);
 }
 
-/** The key of a screen's address: its path and range, the same however the query is spelled. */
+/** What a dashboard address names, its query read for a source. */
+const routeOf = (url: URL) => route(url.pathname, url.searchParams);
+
+/**
+ * The key of a screen's address: its path, range and, for a source, its name; the same however the
+ * query is spelled and whichever page led to a source.
+ */
 export function viewKey(url: URL): string | null {
-  if (route(url.pathname).screen === "none") return null;
+  const named = routeOf(url);
+  if (named.screen === "none") return null;
   const range = rangeIn(url);
-  return `${url.pathname}|${range.length}|${range.back}`;
+  const name = named.screen === "source" ? `${encodeURIComponent(named.name)}|` : "";
+  return `${url.pathname}|${name}${range.length}|${range.back}`;
+}
+
+/**
+ * A source's name as a folder name: what is legible of it, then a part of its hash, so that two
+ * names never meet, also where the file system ignores case, and none is special to it.
+ */
+export function sourceFolder(name: string): string {
+  const legible = name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 40);
+  const hash = createHash("sha256").update(name).digest("hex").slice(0, 12);
+  return legible === "" ? hash : `${legible}-${hash}`;
+}
+
+/** The address a view is fetched at: a source without the page that led to it. */
+function viewUrl(url: URL): URL {
+  const named = routeOf(url);
+  if (named.screen !== "source") return url;
+  return new URL(sourceHref(named.host, named.kind, named.name, rangeIn(url)), url);
 }
 
 /** A screen's static path: the range prefix, then the path with a closing slash. */
 export function staticPath(url: URL): string {
   const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
-  return `${rangePrefix(rangeIn(url))}${path}`;
+  const named = routeOf(url);
+  const source = named.screen === "source" ? `${sourceFolder(named.name)}/` : "";
+  return `${rangePrefix(rangeIn(url))}${path}${source}`;
 }
 
 /** Where a static path's file goes under the folder: each segment decoded, then `index.html`. */
@@ -219,7 +252,7 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
       if (key === null || seen.has(key)) return;
       if (rangeIn(url).back > BACK_STEPS) return;
       seen.add(key);
-      queue.push(url);
+      queue.push(viewUrl(url));
     };
     for (const url of queue) seen.add(viewKey(url) ?? url.pathname);
 
@@ -245,7 +278,7 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
           continue;
         }
         if (target.origin !== origin.origin || assetPaths.has(target.pathname)) continue;
-        const screen = route(target.pathname);
+        const screen = routeOf(target);
         if (screen.screen === "site" && !snippetQueued) {
           snippetQueued = true;
           enqueue(new URL(snippetHref(screen.host), origin));
@@ -262,7 +295,7 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
       writeFileSync(file, beacon === null ? page : withBeacon(page, beacon));
       for (const link of linksOf(html)) {
         const target = new URL(link, url);
-        if (target.origin === origin.origin && route(target.pathname).screen === "none") {
+        if (target.origin === origin.origin && routeOf(target).screen === "none") {
           if (!assetPaths.has(target.pathname) && !/\/remove$/.test(target.pathname)) {
             failures.push(`${url.pathname}: links to ${target.pathname}, which is not written`);
           }
@@ -276,8 +309,8 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
     }
     writeFileSync(join(dir, "_headers"), headersFile(beacon));
 
-    const kinds = new Set([...pages.values()].map((p) => route(p.url.pathname).screen));
-    for (const kind of ["home", "site", "page", "add", "snippet"] as const) {
+    const kinds = new Set([...pages.values()].map((p) => routeOf(p.url).screen));
+    for (const kind of ["home", "site", "page", "source", "add", "snippet"] as const) {
       if (!kinds.has(kind)) failures.push(`no ${kind} view was written`);
     }
   } catch (error) {

@@ -19,6 +19,19 @@ export const VIEWS: readonly View[] = [
   { name: "page", frame: "P1", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
   // Just after an upgrade: the lists say since when they count.
   { name: "upgraded", frame: "P1", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
+  { name: "source", frame: "P2", url: (u) => `${u.normal}/sites/example.com/referrer?name=Google` },
+  // A country, just after an upgrade: its pages say since when they count.
+  {
+    name: "upgraded-source",
+    frame: "P2",
+    url: (u) => `${u.upgraded}/sites/example.com/country?name=PT`,
+  },
+  // Counted once, with no visit in the range.
+  {
+    name: "source-empty",
+    frame: "P2",
+    url: (u) => `${u.stopped}/sites/${STOPPED_SITE}/referrer?name=Direct`,
+  },
   { name: "add", frame: "F4", url: (u) => `${u.normal}/add` },
   {
     name: "add-error",
@@ -49,6 +62,11 @@ export const VIEWS: readonly View[] = [
   { name: "day4-site", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}` },
   // One visit, without a referrer.
   { name: "day1-page", frame: "P9", url: (u) => `${u.day1}/sites/${EARLY_SITE}/pages/docs` },
+  {
+    name: "day1-source",
+    frame: "P9",
+    url: (u) => `${u.day1}/sites/${EARLY_SITE}/referrer?name=Google`,
+  },
   { name: "day4-page", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}/pages/docs` },
 ];
 

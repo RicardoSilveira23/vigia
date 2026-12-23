@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { homeHref, pageHref, rangeOf, rangeQuery, route, siteHref, snippetHref } from "./routes";
+import {
+  homeHref,
+  pageHref,
+  rangeOf,
+  rangeQuery,
+  route,
+  siteHref,
+  snippetHref,
+  sourceHref,
+} from "./routes";
 
 describe("routes", () => {
   test("R40: each screen has its address", () => {
@@ -35,6 +44,30 @@ describe("routes", () => {
     ]) {
       expect(route(path)).toEqual({ screen: "none" });
     }
+  });
+
+  test("R415: a source has its kind in the path and its name in the query, once", () => {
+    const of = (href: string) => {
+      const url = new URL(href, "http://127.0.0.1");
+      return route(url.pathname, url.searchParams);
+    };
+    const source = { screen: "source", host: "example.com", kind: "campaign", from: null } as const;
+    for (const name of ["launch", "..", "/", "a&b", "100%", "a+b c", "лето"]) {
+      expect(of(sourceHref("example.com", "campaign", name))).toEqual({ ...source, name });
+    }
+    const range = { length: "7d", back: 1 } as const;
+    const href = sourceHref("example.com", "country", "PT", range, "/a b");
+    expect(href).toBe("/sites/example.com/country?name=PT&page=%2Fa+b&r=7d&back=1");
+    expect(of(href)).toMatchObject({ kind: "country", name: "PT", from: "/a b" });
+    expect(of("/sites/example.com/referrer?name=x&page=y")).toMatchObject({ from: null });
+    for (const path of [
+      "referrer",
+      "referrer?name=",
+      "referrer?name=a&name=b",
+      "referrer/a?name=b",
+    ])
+      expect(of(`/sites/example.com/${path}`)).toEqual({ screen: "none" });
+    expect(of("/sites/Example.com/referrer?name=a")).toEqual({ screen: "none" });
   });
 
   test("R52: anything else, a host that is not a host or a bad escape names no screen", () => {

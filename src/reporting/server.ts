@@ -229,7 +229,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     };
   };
   const render = (url: URL, addForm?: AddForm) =>
-    renderScreen(route(url.pathname), contextOf(url, addForm));
+    renderScreen(route(url.pathname, url.searchParams), contextOf(url, addForm));
 
   /** POST /add: the site is added and the snippet step follows (303), or the form comes back. */
   const add = async (req: Request, url: URL): Promise<Response> => {

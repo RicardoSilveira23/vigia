@@ -646,6 +646,48 @@ class SqliteStore implements Store {
     return this.pairs("day_pairs", "day", range.siteId, kind, bounds, side);
   }
 
+  pairSeries(
+    range: DayRange,
+    kind: PairKind,
+    name: string,
+    pages: readonly string[],
+    by: "day" | "month" = "day",
+  ): NameDayFigures[] {
+    const id = this.lookup(name);
+    const ids = pages.map((page) => this.lookup(page)).filter((page) => page !== null);
+    if (id === null || ids.length === 0) return [];
+    const from = dayNumber(range.from);
+    const to = dayNumber(range.to);
+    // A month at a time, or the whole range day by day, each a run of the index by name.
+    const runs = by === "month" ? monthPieces(from, to) : [{ from, to }];
+    const rows = this.db
+      .query(
+        `WITH runs(first, last) AS (VALUES ${runs.map(() => "(?, ?)").join(", ")})
+         SELECT n.value AS name, g.key, g.page_views, g.visits
+         FROM (SELECT c.page_id AS id, max(c.day) AS key,
+                 sum(c.page_views) AS page_views, sum(c.visits) AS visits
+               FROM runs CROSS JOIN day_pairs c INDEXED BY day_pairs_by_name
+               WHERE c.site_id = ? AND c.kind = ? AND c.name_id = ?
+                 AND c.day BETWEEN runs.first AND runs.last
+                 AND c.page_id IN (${ids.map(() => "?").join(", ")})
+               GROUP BY ${by === "month" ? "runs.first" : "c.day"}, c.page_id) g
+         JOIN names n ON n.id = g.id ORDER BY n.value, g.key`,
+      )
+      .all(
+        ...runs.flatMap((run) => [run.from, run.to]),
+        range.siteId,
+        DIMENSION_CODE[kind],
+        id,
+        ...ids,
+      ) as (FigureRow & { name: string })[];
+    return rows.map((r) => ({
+      name: r.name,
+      day: dayString(r.key),
+      pageViews: r.page_views,
+      visits: r.visits,
+    }));
+  }
+
   hourPairs(range: HourRange, kind: PairKind, side: PairSide): NameFigures[] {
     return this.pairs("hour_pairs", "hour", range.siteId, kind, hourBounds(range), side);
   }

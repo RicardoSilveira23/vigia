@@ -3,8 +3,8 @@
 // (R413, P1). Nothing else. Reads only.
 import { PAIR_KINDS } from "../../store";
 import type { LastHit } from "../last-hit";
-import type { PageView, RangeChoice } from "../queries";
-import { pageHref, siteHref } from "../routes";
+import { isSource, type PageView, type RangeChoice } from "../queries";
+import { pageHref, siteHref, sourceHref } from "../routes";
 import { dayName, hero } from "../ui/chart";
 import { changeLine } from "../ui/components";
 import { formatNumber } from "../ui/format";
@@ -24,7 +24,7 @@ export function pageHeading(view: PageView): Html {
 export const backHref = (view: PageView, range: RangeChoice) => siteHref(view.site.host, range);
 
 /** The body of a page's screen: its hero, with page views named in each bar's reading, and its lists. */
-export function pageBody(view: PageView, lastHit: LastHit | null): Html {
+export function pageBody(view: PageView, lastHit: LastHit | null, range: RangeChoice): Html {
   const { site, page, series, lists, listsSince } = view;
   const last =
     lastHit === null
@@ -44,6 +44,10 @@ export function pageBody(view: PageView, lastHit: LastHit | null): Html {
     lines: html`${changeLine(series, view.range, view.today)}${last}${views}`,
   });
   if (PAIR_KINDS.every((kind) => lists[kind].length === 0)) return top;
-  const since = listsSince === null ? undefined : `Since ${dayName(listsSince, view.today)}`;
-  return html`${top}<div class="site-body">${panels(PAIR_KINDS, lists, since)}</div>`;
+  const sources = panels(PAIR_KINDS, lists, {
+    note: listsSince === null ? undefined : `Since ${dayName(listsSince, view.today)}`,
+    hrefOf: (kind, name) =>
+      isSource(kind, name, view.hosts) ? sourceHref(site.host, kind, name, range, page) : null,
+  });
+  return html`${top}<div class="site-body">${sources}</div>`;
 }

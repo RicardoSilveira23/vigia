@@ -1,4 +1,7 @@
-// List order and the "Most new visits" mark. Pure.
+// List order, which names lead to a source's screen and the "Most new visits" mark. Pure.
+
+import { bareHost, THIS_SITE } from "../../ingest/rules/referrer";
+import type { PairKind } from "../../store";
 
 /** The row every list folds values it could not keep into (R21). */
 export const OTHER = "Other";
@@ -35,6 +38,16 @@ export function namedRows(dimension: string, rows: readonly Row[]): Row[] {
   }
   if (found) out.push({ name: DIRECT, visits, pageViews });
   return out;
+}
+
+/**
+ * Whether a listed name leads to a source's screen (R415): not Other, nor a referrer that is the
+ * site itself or another site of the instance (`hosts`), whichever way its host is written.
+ */
+export function isSource(kind: PairKind, name: string, hosts: readonly string[]): boolean {
+  if (name === NO_NAME || name === OTHER) return false;
+  if (kind !== "referrer") return true;
+  return name !== THIS_SITE && !hosts.some((host) => bareHost(host) === bareHost(name));
 }
 
 function byName(a: string, b: string): number {

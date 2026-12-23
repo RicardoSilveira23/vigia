@@ -46,17 +46,24 @@ function shares(rows: readonly Row[]): number[] {
   return rows.map((r) => Math.min(100, Math.round((r.visits / top) * 1000) / 10));
 }
 
+/** What a screen adds to its lists. */
+export interface PanelOptions<D extends ListDimension = ListDimension> {
+  /** Said beside each heading. */
+  readonly note?: string | undefined;
+  /** Where a row leads (R415); null, or no function, for a row that is plain text. */
+  readonly hrefOf?: (dimension: D, name: string) => string | null;
+}
+
 /**
  * One list of a site's or a page's screen: a card with its heading, rows and share bars. A folded
  * one is a row on the phone, its heading with the entry that leads, and opens in place with a
- * checkbox over that row; on wide screens it is a card like the others. `note` is said beside the
- * heading.
+ * checkbox over that row; on wide screens it is a card like the others.
  */
-export function panel(
-  dimension: ListDimension,
+export function panel<D extends ListDimension>(
+  dimension: D,
   rows: readonly Row[],
   folded = false,
-  note?: string,
+  { note, hrefOf }: PanelOptions<D> = {},
 ): Html {
   const id = `sec-${dimension}`;
   const heading = sectionHeading(TITLES[dimension], id, note);
@@ -64,7 +71,12 @@ export function panel(
   const nameOf = (row: Row) => (dimension === "country" ? countryName(row.name) : row.name);
   const items = rows.map((row, i) => {
     const name = nameOf(row);
-    return html`<li class="brow"><span class="nm">${name}</span><span class="v">${formatNumber(row.visits)}</span><svg class="sh" aria-hidden="true" focusable="false"><rect class="sh-fill" width="${widths[i] ?? 0}%" height="100%"/></svg></li>`;
+    const href = hrefOf?.(dimension, row.name) ?? null;
+    const label =
+      href === null
+        ? html`<span class="nm">${name}</span>`
+        : html`<a class="nm go" href="${href}">${name}</a>`;
+    return html`<li class="brow">${label}<span class="v">${formatNumber(row.visits)}</span><svg class="sh" aria-hidden="true" focusable="false"><rect class="sh-fill" width="${widths[i] ?? 0}%" height="100%"/></svg></li>`;
   });
   const more = moreToggle(`more-${dimension}`, rows.length);
   const first = rows[0];
@@ -82,13 +94,13 @@ export function panel(
 export function panels<D extends ListDimension>(
   dimensions: readonly D[],
   lists: { readonly [K in D]: readonly Row[] },
-  note?: string,
+  options: PanelOptions<D> = {},
 ): Html {
   const [lead, ...rest] = dimensions.filter((d) => lists[d].length > 0);
   if (lead === undefined) return html``;
   const folds =
     rest.length === 0
       ? ""
-      : html`<div class="folds">${rest.map((d) => panel(d, lists[d], true, note))}</div>`;
-  return html`<div class="panels">${panel(lead, lists[lead], false, note)}${folds}</div>`;
+      : html`<div class="folds">${rest.map((d) => panel(d, lists[d], true, options))}</div>`;
+  return html`<div class="panels">${panel(lead, lists[lead], false, options)}${folds}</div>`;
 }

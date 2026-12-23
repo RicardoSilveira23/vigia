@@ -211,6 +211,52 @@ describe("reading and removing pairs", () => {
     expect(s.pairsOn(site.id, "2026-06-02", "referrer")).toEqual([{ page: "/a", name: "Google" }]);
   });
 
+  test("R414: a source's visits to the named pages, per day and per month", () => {
+    const at = open();
+    const site = at.addSite("example.com", T0 - 300 * 24 * HOUR);
+    const other = at.addSite("example.org", T0 - 300 * 24 * HOUR);
+    const on = (day: number, page: string, referrer = "Google", id = site.id) =>
+      hit(id, page, { referrer }, { at: T0 - day * 24 * HOUR });
+    // T0 is 1 June: day 1 is 31 May, day 31 is 1 May, day 32 is 30 April.
+    at.applyBatch({
+      hits: [
+        on(0, "/"),
+        on(1, "/"),
+        on(1, "/"),
+        on(31, "/"),
+        on(32, "/"),
+        on(1, "/docs"),
+        on(1, "/other"),
+        on(1, "/", "DuckDuckGo"),
+        on(1, "/", "Google", other.id),
+        hit(site.id, "/", { referrer: "Google" }, { at: T0 - 24 * HOUR, pageVisit: false }),
+      ],
+    });
+    const range = { siteId: site.id, from: "2026-04-30", to: "2026-05-31" };
+    const names = ["/", "/docs", "/never"];
+    const read = (by: "day" | "month", span = range, pages: string[] = names) =>
+      at
+        .pairSeries(span, "referrer", "Google", pages, by)
+        .map((r) => [r.name, r.day, r.visits, r.pageViews]);
+    expect(read("day")).toEqual([
+      ["/", "2026-04-30", 1, 1],
+      ["/", "2026-05-01", 1, 1],
+      ["/", "2026-05-31", 2, 3],
+      ["/docs", "2026-05-31", 1, 1],
+    ]);
+    // A month is keyed by its last counted day.
+    expect(read("month")).toEqual([
+      ["/", "2026-04-30", 1, 1],
+      ["/", "2026-05-31", 3, 4],
+      ["/docs", "2026-05-31", 1, 1],
+    ]);
+    expect(read("month", { ...range, from: "2026-05-02", to: "2026-05-30" })).toEqual([]);
+    expect(read("day", range, [])).toEqual([]);
+    expect(read("day", range, ["/never"])).toEqual([]);
+    expect(at.pairSeries(range, "referrer", "never", names, "day")).toEqual([]);
+    expect(at.pairSeries(range, "campaign", "Google", names, "day")).toEqual([]);
+  });
+
   test("R418: a removed site leaves no pair and no name only it used, and nothing of others goes", () => {
     const s = open();
     const gone = s.addSite("gone.example.com", T0);

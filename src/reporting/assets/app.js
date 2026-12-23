@@ -632,15 +632,19 @@
     return link && inPlace(link) ? link : null;
   };
 
-  /** Fetches the screens a tap can reach from here, the range and the tabs before the rows. */
+  /**
+   * Fetches the screens a tap can reach from here: the range and the tabs, then the pages and sites,
+   * then the sources in the lists.
+   */
   const ahead = async () => {
     if (document.visibilityState !== "visible" || navigator.connection?.saveData) return;
     const now = Date.now();
     for (const [href, { at }] of fetched) if (now - at >= KEEP_MS) fetched.delete(href);
     const mine = turn;
     const links = [
-      ...document.querySelectorAll("a[href]:not(.card)"),
+      ...document.querySelectorAll("a[href]:not(.card, .go)"),
       ...document.querySelectorAll("a.card[href]"),
+      ...document.querySelectorAll("a.go[href]"),
     ].filter((a) => inPlace(a) && a.href !== location.href && a.getClientRects().length > 0);
     const queue = [...new Set(links.map((a) => a.href))].slice(0, AHEAD);
     const lane = async () => {

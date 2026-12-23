@@ -2,8 +2,8 @@
 // range and the one before, on 12 months), written straight into the tables of a new store file,
 // since going through hits would take minutes for 1.5M rows. Shared by the timing test and
 // `bun run perf`. Hourly rows are written only for the days a change reads by the hour (R403): today
-// and the matching day of each range. Page sources are as many as a day may hold (R412), most of them
-// on one page: by day only, since no screen reads them by the hour yet.
+// and the matching day of each range. Page sources are as many as a day may hold (R412): most names
+// are on one page, and one country is on every page that has a pair, for a source's screen.
 
 import { Database } from "bun:sqlite";
 import { PAIR_LIMIT } from "../src/ingest/rules/drop";
@@ -15,11 +15,14 @@ const DAY = 86_400_000;
 export const LARGE_SITE = "example.com";
 export const LARGE_PAGES = 2_000;
 const DAYS = 2 * 366;
+/** The country every page with a pair has readers from: the names here are those of the pages. */
+export const LARGE_COUNTRY = "/docs/page-1";
+const COUNTRY = 7;
 /** The names one page is paired with a day, by the number of the kind: referrer, campaign, country. */
 const PAIR_NAMES = [
   [2, 500],
   [3, 100],
-  [7, 200],
+  [COUNTRY, 200],
 ] as const;
 
 /** Creates the store at `file` and fills it; `now` is the end of the counted days. */
@@ -43,11 +46,22 @@ export function seedLargeSite(file: string, now: number): void {
     const pair = db.prepare(
       "INSERT INTO day_pairs (site_id, kind, day, page_id, name_id, page_views, visits) VALUES (1, ?, ?, ?, ?, 2, 1)",
     );
+    const hourPair = db.prepare(
+      "INSERT INTO hour_pairs (site_id, kind, hour, page_id, name_id, page_views, visits) VALUES (1, ?, ?, ?, ?, 1, ?)",
+    );
     /** Page 1 with every name of a kind, then a page each up to the day's limit; ids as in `names`. */
-    const pairs = (d: number) => {
+    const pairs = (d: number, hourly: boolean) => {
       for (const [kind, names] of PAIR_NAMES) {
-        for (let n = 1; n <= names; n++) pair.run(kind, d, 1, n);
-        for (let p = 2; p <= PAIR_LIMIT - names + 1; p++) pair.run(kind, d, p, 1 + (p % names));
+        const add = (p: number, n: number) => {
+          pair.run(kind, d, p, n);
+          if (!hourly) return;
+          // The visit at 9, a second view at 15.
+          hourPair.run(kind, d * 24 + 9, p, n, 1);
+          hourPair.run(kind, d * 24 + 15, p, n, 0);
+        };
+        for (let n = 1; n <= names; n++) add(1, n);
+        for (let p = 2; p <= PAIR_LIMIT - names + 1; p++)
+          add(p, kind === COUNTRY ? 1 : 1 + (p % names));
       }
     };
     /** The same figures cut over the hours of the day; hours with no view have no row. */
@@ -73,13 +87,18 @@ export function seedLargeSite(file: string, now: number): void {
         if (read.has(d)) byHour(1, d, p, visits + 1, visits);
       }
       count.run(0, d, 0, total + LARGE_PAGES, total);
-      if (read.has(d)) byHour(0, d, 0, total + LARGE_PAGES, total);
+      count.run(COUNTRY, d, 1, total + LARGE_PAGES, total);
+      if (read.has(d)) {
+        byHour(0, d, 0, total + LARGE_PAGES, total);
+        byHour(COUNTRY, d, 1, total + LARGE_PAGES, total);
+      }
       count.run(4, d, 1, total, total);
-      pairs(d);
+      pairs(d, read.has(d));
     }
     name.finalize();
     count.finalize();
     pair.finalize();
+    hourPair.finalize();
     hour.finalize();
   })();
   db.close(false);

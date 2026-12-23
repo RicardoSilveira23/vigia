@@ -9,7 +9,8 @@ export const THIS_SITE = "This site";
 // Second-level labels under which a registrable domain has three labels (`example.co.uk`).
 const SECOND_LEVEL = new Set(["co", "com", "org", "net", "gov", "edu", "ac", "or", "ne", "go"]);
 
-function bareHost(host: string): string {
+/** A host in lower case, without `www.` and a closing dot: the form referrers are stored in. */
+export function bareHost(host: string): string {
   return host
     .toLowerCase()
     .replace(/\.+$/, "")

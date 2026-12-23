@@ -199,6 +199,11 @@ svg.i {
   white-space: nowrap;
 }
 
+/* an empty slot (a source's screen) takes no room beside the title */
+.live:empty {
+  margin-left: calc(-1 * var(--space-2));
+}
+
 .live.warn {
   color: var(--warn);
   font-weight: var(--weight-strong);
@@ -1267,6 +1272,23 @@ a.btn svg.i {
   text-overflow: ellipsis;
 }
 
+/* a row that opens its source's screen: the whole row is the link, its name underlined (P1, P2) */
+.brow:has(> .go) {
+  position: relative;
+}
+
+.brow .go {
+  text-decoration: underline;
+  text-underline-offset: var(--underline-gap);
+  text-decoration-color: var(--line);
+}
+
+.brow .go::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
 .brow .v {
   text-align: right;
   font-weight: var(--weight-strong);
@@ -1295,6 +1317,11 @@ a.btn svg.i {
 
 .empty-list.solo {
   padding: var(--space-4);
+}
+
+/* it starts where the first card of a list would */
+.list-h + .empty-list {
+  margin-top: var(--space-2);
 }
 
 /* the lists after the first: rows of one card on the phone, each opening in place; cards of their own
@@ -1567,7 +1594,8 @@ a.btn svg.i {
     background: var(--hover);
   }
 
-  .sbrow:hover .lnk {
+  .sbrow:hover .lnk,
+  .brow .go:hover {
     text-decoration-color: currentColor;
   }
 }

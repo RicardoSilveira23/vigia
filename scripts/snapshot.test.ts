@@ -13,8 +13,10 @@ import {
   rangePrefix,
   rewritePage,
   snapshot,
+  sourceFolder,
   staticHref,
   staticPath,
+  viewKey,
   withBeacon,
 } from "./snapshot";
 
@@ -37,6 +39,31 @@ describe("#331: static addresses", () => {
     expect(at("/sites/example.com?back=1&r=7d")).toBe("/7d/back-1/sites/example.com/");
     expect(at("/sites/example.com/pages/")).toBe("/sites/example.com/pages/");
     expect(at("/add/snippet/example.com")).toBe("/add/snippet/example.com/");
+  });
+
+  test("R415: a source has one file per name and range, whichever page led to it", () => {
+    const at = (query: string) => new URL(`/sites/example.com/campaign?${query}`, BASE);
+    expect(staticPath(at("name=launch"))).toBe(
+      `/sites/example.com/campaign/${sourceFolder("launch")}/`,
+    );
+    expect(staticPath(at("name=launch&page=%2Fdocs&r=7d"))).toBe(
+      `/7d/sites/example.com/campaign/${sourceFolder("launch")}/`,
+    );
+    expect(viewKey(at("r=7d&page=%2Fdocs&name=a+b"))).toBe(viewKey(at("name=a%20b&r=7d")));
+    expect(viewKey(at("name=a"))).not.toBe(viewKey(at("name=b")));
+    expect(viewKey(at("name="))).toBeNull();
+  });
+
+  test("R415: a source's folder is safe and its own, whatever its name", () => {
+    const names = ["launch", "Launch", "..", ".", "a/b", "a\\b", "a b", "a-b", "con", "nul.txt"];
+    names.push("%2e%2e", "<b>", '"', "a:b", "?", "*", "лето", "зима", "🌞", " ", "x".repeat(255));
+    const folders = names.map(sourceFolder);
+    for (const folder of folders) {
+      expect(folder).toMatch(/^(?:[a-z0-9-]{1,40}-)?[0-9a-f]{12}$/);
+      expect(fileOf("out", `/${folder}/`)).toBe(join("out", folder, "index.html"));
+    }
+    expect(new Set(folders).size).toBe(names.length);
+    expect(sourceFolder("launch").startsWith("launch-")).toBe(true);
   });
 
   test("#331: assets keep their path, fragments stay, other origins are left alone", () => {
@@ -183,12 +210,22 @@ describe("#331: the snapshot of the seeded preview", () => {
       const pages = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((p) =>
         p.endsWith("index.html"),
       );
+      let sources = 0;
       for (const page of pages) {
         const html = readFileSync(join(dir, page), "utf8");
         expect(html).not.toContain(`method="post"`);
         expect(html.split(`<script defer src="${COUNTER}/count.js"></script></head>`).length).toBe(
           2,
         );
+        if (/[\\/](?:referrer|campaign|country)[\\/]/.test(page)) {
+          sources += 1;
+          // Its way back is its site: one file serves every page that leads to it.
+          expect(html).toMatch(
+            /<a class="icon-btn" href="[^"]*\/sites\/([^/"]+)\/" aria-label="Back to \1">/,
+          );
+        }
+        // Every row of a list that leads somewhere still does.
+        expect(html).not.toMatch(/<a class="nm go" aria-disabled/);
         for (const link of linksOf(html)) {
           if (!link.startsWith("/")) continue;
           // A file's version rides in the query, which a static server ignores.
@@ -197,6 +234,7 @@ describe("#331: the snapshot of the seeded preview", () => {
           expect(existsSync(join(dir, decodeURIComponent(file)))).toBe(true);
         }
       }
+      expect(sources).toBeGreaterThan(100);
     } finally {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
     }
