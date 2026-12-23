@@ -1,12 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { DayFigures } from "../../store";
-import { addDays, type RangeLength, rangeAt } from "../dates";
+import { addDays, drawnRange, type RangeLength, rangeAt } from "../dates";
 import { type Series, series } from "../queries/series";
 import {
   barName,
   chart,
   chartShapes,
-  countingSince,
   defaultReading,
   type HeroOptions,
   hero,
@@ -28,7 +27,7 @@ function days(from: string, to: string, busiest?: string): DayFigures[] {
 }
 
 function make(length: RangeLength, back = 0, firstCounted: string | null = "2025-01-01"): Series {
-  const range = rangeAt(length, TODAY, back);
+  const range = drawnRange(rangeAt(length, TODAY, back), firstCounted);
   const all = days("2025-01-01", TODAY, "2026-12-08");
   return series(range, all, firstCounted, null);
 }
@@ -37,11 +36,12 @@ const href = ({ length, back }: { length: RangeLength; back: number }) =>
   `/?r=${length}${back > 0 ? `&back=${back}` : ""}`;
 
 function heroOf(length: RangeLength, back = 0, firstCounted?: string | null): string {
+  const s = make(length, back, firstCounted);
   const options: HeroOptions = {
     id: "t",
-    range: rangeAt(length, TODAY, back),
+    range: drawnRange(rangeAt(length, TODAY, back), s.since),
     today: TODAY,
-    series: make(length, back, firstCounted),
+    series: s,
     href,
   };
   return hero(options).text;
@@ -96,11 +96,11 @@ describe("chart geometry", () => {
   });
 
   test("R43, I5: a bar with no counted day has no height, never 0", () => {
-    // The site was added three days before today: the 27 earlier days are not counted.
+    // Counted for three days: 7 are drawn, the first 4 of them not counted.
     const s = make("30d", 0, addDays(TODAY, -2));
     const shapes = chartShapes(s.bars, s.busiest, "30d");
-    expect(shapes.slice(0, 27).every((sh) => sh.height === null)).toBe(true);
-    expect(shapes.slice(27).every((sh) => sh.height !== null)).toBe(true);
+    expect(shapes.slice(0, 4).every((sh) => sh.height === null)).toBe(true);
+    expect(shapes.slice(4).map((sh) => sh.height !== null)).toEqual([true, true, true]);
   });
 
   test("R59: only the running bar is marked so far, and none when stepped back", () => {
@@ -151,38 +151,29 @@ describe("chart drawing", () => {
     const s = make("30d", 0, addDays(TODAY, -2));
     const zero = {
       ...s,
-      bars: s.bars.map((b, i) => (i === 28 ? { ...b, visits: 0, pageViews: 0 } : b)),
+      bars: s.bars.map((b, i) => (i === 5 ? { ...b, visits: 0, pageViews: 0 } : b)),
     };
-    const g = groups(chart({ id: "t", range, today: TODAY, series: zero }).text);
+    const g = groups(
+      chart({ id: "t", range: rangeAt("7d", TODAY), today: TODAY, series: zero }).text,
+    );
     expect(g[0]?.cls).toContain("none");
     expect(g[0]?.inner).toMatch(/^<line class="nc" [^>]*\/>$/);
-    expect(g[28]?.inner).not.toContain('class="nc"');
-    expect(g[0]?.bold).toBe("Thu 19 Nov · not counted");
-    expect(g[28]?.inner).not.toContain("<rect");
-    expect(g[28]?.inner).toContain("<line");
-    expect(g[28]?.bold).toBe("Thu 17 Dec · 0 visits");
+    expect(g[5]?.inner).not.toContain('class="nc"');
+    expect(g[0]?.bold).toBe("Sat 12 Dec · not counted");
+    expect(g[5]?.inner).not.toContain("<rect");
+    expect(g[5]?.inner).toContain("<line");
+    expect(g[5]?.bold).toBe("Thu 17 Dec · 0 visits");
   });
 
-  test("R43: counting since shows from two thirds of the range before counting began, centred on that part, and the label says it", () => {
-    // Counted from three days before today: 27 of 30 days come before.
-    const late = make("30d", 0, addDays(TODAY, -2));
-    const note = countingSince(late, "30d", TODAY);
-    expect(note?.text).toBe("Counting since 16 Dec");
-    expect(note?.middle).toBeCloseTo(45, 5);
-    const text = chart({ id: "t", range, today: TODAY, series: late }).text;
-    expect(text).toContain('<text class="since" x="45%"');
-    expect(text).toContain(
-      'aria-label="Visits per day, 19 Nov – 18 Dec. Counting since 16 Dec. Arrow keys read each day."',
+  test("R480, R481: the chart carries no text, and its label names the days drawn", () => {
+    const markup = heroOf("30d", 0, addDays(TODAY, -2));
+    expect(groups(markup)).toHaveLength(7);
+    expect(markup).not.toContain("<text");
+    expect(markup).toContain('<div class="lab">12 Dec – 18 Dec</div>');
+    expect(markup).toContain(
+      'aria-label="Visits per day, 12 Dec – 18 Dec. Arrow keys read each day."',
     );
-    // Exactly two thirds before: shown; one day fewer: not.
-    expect(countingSince(make("30d", 0, addDays(TODAY, -9)), "30d", TODAY)).not.toBeNull();
-    expect(countingSince(make("30d", 0, addDays(TODAY, -10)), "30d", TODAY)).toBeNull();
-    // Every day counted, or none: no note, and the label stays as it was.
-    expect(countingSince(make("30d"), "30d", TODAY)).toBeNull();
-    expect(countingSince(make("30d", 0, null), "30d", TODAY)).toBeNull();
-    expect(chart({ id: "t", range, today: TODAY, series: make("30d") }).text).not.toContain(
-      'class="since"',
-    );
+    expect(heroOf("12m", 0, "2026-12-01")).toContain('<div class="lab">Oct – Dec 2026</div>');
   });
 
   test("R58: a range without a busiest day reads nothing by default; the readout keeps its place", () => {
@@ -247,10 +238,10 @@ describe("hero", () => {
   ] as const)(
     "R40: %s: earlier is disabled at the furthest range, back %p + 1",
     (length, before) => {
-      expect(heroOf(length, before)).toContain(
+      expect(heroOf(length, before, "1970-01-01")).toContain(
         `href="/?r=${length}&amp;back=${before + 1}" aria-label="Earlier range"`,
       );
-      const last = heroOf(length, before + 1);
+      const last = heroOf(length, before + 1, "1970-01-01");
       expect(last).toContain(
         '<button type="button" class="step" disabled aria-label="Earlier range">',
       );
@@ -273,6 +264,26 @@ describe("hero", () => {
       '<nav class="tabs" aria-label="Range length"><a href="/?r=7d">7 days</a><a href="/?r=30d">30 days</a><a href="/?r=12m" aria-current="true">12 months</a>',
     );
   });
+
+  test.each([
+    ["30d", 0, "2026-11-18", true],
+    ["30d", 0, "2026-11-19", false],
+    ["30d", 0, "2026-12-16", false],
+    ["30d", 1, "2026-11-10", false],
+    ["30d", 1, "2026-10-19", true],
+    ["7d", 0, "2026-12-11", true],
+    ["7d", 0, "2026-12-12", false],
+    ["12m", 0, "2025-12-31", true],
+    ["12m", 0, "2026-01-01", false],
+    ["30d", 3, "2026-12-16", false],
+    ["30d", 0, null, false],
+  ] as const)(
+    "R482: %s, %p back, counting since %s: an earlier step is offered: %p",
+    (length, back, since, offered) => {
+      const off = '<button type="button" class="step" disabled aria-label="Earlier range">';
+      expect(heroOf(length, back, since).includes(off)).toBe(!offered);
+    },
+  );
 
   test("I5: the total is in full; a range with no counted day shows no figure", () => {
     expect(heroOf("30d")).toMatch(/<div class="big">\d{2},\d{3}<\/div>/);

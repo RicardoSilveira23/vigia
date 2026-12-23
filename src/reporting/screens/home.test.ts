@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type CountedHit, openStore, type Store } from "../../store";
-import { homeView } from "../queries";
+import { rangeAt } from "../dates";
+import { homeView, type Series } from "../queries";
 import { DEFAULT_RANGE, route } from "../routes";
 import { renderScreen } from "../screens";
 import { seedStore } from "../seed";
@@ -25,6 +26,10 @@ function hit(siteId: number, at: number): CountedHit {
     pageVisit: true,
   };
 }
+
+/** A visit on each of the 7 days ending at `last`. */
+const week = (siteId: number, last: number) =>
+  Array.from({ length: 7 }, (_, i) => hit(siteId, last - (6 - i) * DAY));
 
 const context = (store: Store) => ({
   store,
@@ -56,7 +61,8 @@ const strip = (s: string) => s.replace(/<[^>]*>/g, "");
 
 /** The site cards of a page, in order, as their visible parts. */
 function cards(page: string): Card[] {
-  const list = /<nav class="cards" aria-label="Sites">([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? "";
+  const list =
+    /<nav class="cards(?: flush)?" aria-label="Sites">([\s\S]*?)<\/nav>/.exec(page)?.[1] ?? "";
   return [...list.matchAll(/<a class="([^"]*)" href="([^"]*)">([\s\S]*?)<\/a>/g)].map((m) => {
     const body = m[3] ?? "";
     const part = (re: RegExp) => strip(re.exec(body)?.[1] ?? "");
@@ -97,8 +103,14 @@ describe("Home on a seeded store", () => {
       expect(card?.value).toBe(formatNumber(summary.series.visits ?? -1));
       expect(card?.change).toBe(formatChange(summary.series.visitsChange));
     });
-    // The site added 20 days ago has no counted range before: no change (R42).
-    expect(view.sites.some((s) => s.series.visitsChange === null)).toBe(true);
+  });
+
+  test("R483, R484, R485: the list has its heading; the site added 20 days ago says so and shows no change", () => {
+    expect(page).toContain(
+      '<div class="list-h"><h2 class="sec-h">Sites</h2><span>Visits</span></div><nav class="cards" aria-label="Sites">',
+    );
+    const fresh = cards(page).filter((c) => c.change === "");
+    expect(fresh.map((c) => c.note)).toEqual(["Counting since 28 Nov"]);
   });
 
   test("R57: the site that rose most is edged and named, and no other", () => {
@@ -137,7 +149,7 @@ describe("Home's states", () => {
         hit(live.id, NOW - 6 * DAY),
         hit(live.id, NOW - 5 * DAY),
         hit(live.id, NOW - 60_000),
-        hit(stopped.id, NOW - 70 * DAY),
+        ...week(stopped.id, NOW - 70 * DAY),
       ],
     });
     const seen = cards(home(store));
@@ -158,11 +170,81 @@ describe("Home's states", () => {
     expect(seen[0]).toMatchObject({ cls: "card row hot", note: "Most new visits", value: "3" });
   });
 
-  test("R56, S4: Home warns in the header when no site has had a hit for 6 hours", () => {
+  test("R486, S4: Home warns after 6 hours when the sites together had 24 visits on each of 7 days", () => {
     const store = openStore(":memory:");
-    const site = store.addSite("example.com", NOW - 9 * DAY);
-    store.applyBatch({ hits: [hit(site.id, NOW - 7 * 3_600_000)] });
+    const a = store.addSite("example.com", NOW - 9 * DAY);
+    const b = store.addSite("blog.example.com", NOW - 9 * DAY);
+    const last = NOW - 7 * 3_600_000;
+    const hits = [
+      ...Array.from({ length: 12 }, () => week(a.id, last)).flat(),
+      ...Array.from({ length: 12 }, () => week(b.id, last - 60_000)).flat(),
+    ];
+    store.applyBatch({ hits: hits.slice(1) });
+    // One of the 7 days had 23.
+    expect(home(store)).toContain('<p class="live">Last hit 07:05</p>');
+    store.applyBatch({ hits: hits.slice(0, 1) });
     expect(home(store)).toContain('<p class="live warn">No hits since 07:05</p>');
+  });
+
+  test("R486: a site without daily visits that goes quiet keeps a plain card and a plain last hit", () => {
+    const store = openStore(":memory:");
+    const site = store.addSite("example.com", NOW - 90 * DAY);
+    store.applyBatch({ hits: [hit(site.id, NOW - 5 * DAY), hit(site.id, NOW - 3 * DAY)] });
+    const page = home(store);
+    expect(page).toContain('<p class="live">Last hit 15 Dec</p>');
+    expect(cards(page)[0]?.value).toBe("2");
+    expect(page).not.toContain("No hits since");
+  });
+
+  test("R56, R486: only a site that warns hides its change at 0 and its rise", () => {
+    const store = openStore(":memory:");
+    const habit = store.addSite("daily.example.com", NOW - 90 * DAY);
+    const rare = store.addSite("rare.example.com", NOW - 90 * DAY);
+    const back = [40, 39, 38, 37, 36, 35, 34].map((d) => NOW - d * DAY);
+    store.applyBatch({
+      hits: [
+        ...back.map((at) => hit(habit.id, at)),
+        hit(rare.id, NOW - 40 * DAY),
+        hit(rare.id, NOW - 38 * DAY),
+      ],
+    });
+    const seen = () => Object.fromEntries(cards(home(store)).map((c) => [c.name, c]));
+    expect(seen()["daily.example.com"]).toMatchObject({
+      value: "0",
+      change: "",
+      note: "No hits since 14 Nov",
+    });
+    expect(seen()["rare.example.com"]).toMatchObject({
+      value: "0",
+      change: "\u2212100%",
+      note: null,
+    });
+    // More visits than before, then quiet for 3 days: the warning takes the place of the rise.
+    const lately = Array.from({ length: 7 }, (_, i) => NOW - (3 + i) * DAY);
+    store.applyBatch({ hits: [...lately, ...lately].map((at) => hit(habit.id, at)) });
+    expect(seen()["daily.example.com"]).toMatchObject({
+      cls: "card row",
+      note: "No hits since 15 Dec",
+      change: "+100%",
+    });
+  });
+
+  test("R480 to R485: on the fourth day the chart draws a week, and nothing leaves room for a change", () => {
+    const store = openStore(":memory:");
+    const a = store.addSite("example.com", NOW - 3 * DAY);
+    const b = store.addSite("blog.example.com", NOW - 2 * DAY);
+    store.applyBatch({ hits: [hit(a.id, NOW - 3 * DAY), hit(a.id, NOW - DAY), hit(b.id, NOW)] });
+    const page = home(store);
+    expect(page).toContain('<div class="lab">12 Dec – 18 Dec</div>');
+    expect(page.match(/<g class="b/g)?.length).toBe(7);
+    expect(page).toContain('<p class="chg">visits since 15 Dec</p>');
+    expect(page).toContain('disabled aria-label="Earlier range"');
+    expect(page).toContain(
+      '<div class="list-h flush"><h2 class="sec-h">Sites</h2><span>Visits</span></div><nav class="cards flush" aria-label="Sites">',
+    );
+    expect(cards(page).map((c) => c.note)).toEqual([null, null]);
+    // A row's small plot is on the chart's days: a bar of 7, not of 30.
+    expect(/<path class="pk" d="M[\d.]+ 100V0h([\d.]+)V/.exec(page)?.[1]).toBe("13.69");
   });
 });
 
@@ -172,17 +254,20 @@ describe("the change line and the row plot", () => {
     pageViews: null,
     pageViewsChange: null,
     busiest: null,
+    since: "2020-01-01",
   };
+  const RANGE = rangeAt("30d", "2026-12-18");
+  const read = (series: Series, range = RANGE) =>
+    strip(changeLine(series, range, "2026-12-18").text);
   // The total holds the running hour too: 500 visits that the change never counts (R403b).
   const line = (
     comparedVisits: number | null,
     previousVisits: number | null,
     visitsChange: number | null,
-    why = false,
   ) => {
     const visits = (comparedVisits ?? 0) + 500;
     const series = { ...base, visits, comparedVisits, previousVisits, visitsChange };
-    return strip(changeLine(series, { why }).text);
+    return read(series);
   };
 
   test("R42: rise, fall, level and nothing to compare", () => {
@@ -190,16 +275,23 @@ describe("the change line and the row plot", () => {
     expect(line(97, 100, -3)).toBe("\u22123% · 3 fewer visits");
     expect(line(100, 100, 0)).toBe("0% · as many visits as before");
     expect(line(1001, 1000, 0)).toBe("0% · 1 more visit");
-    expect(line(null, null, null)).toBe("");
-    expect(line(5, 0, null)).toBe("");
   });
 
-  test("R404: a page with no change says why", () => {
-    expect(line(null, null, null, true)).toBe("Not counted for the whole period before");
-    expect(line(5, 0, null, true)).toBe("No visits in the period before");
-    expect(line(105, 100, 5, true)).toBe("+5% · 5 more visits");
-    const quiet = { ...base, visits: 0, comparedVisits: 0, previousVisits: 0, visitsChange: null };
-    expect(strip(changeLine(quiet, { why: true }).text)).toBe("No visits in this period");
+  test("R481: with no change the line says what the total counts, and since when inside the range", () => {
+    expect(line(null, null, null)).toBe("visits");
+    expect(line(5, 0, null)).toBe("visits");
+    const none = { comparedVisits: null, previousVisits: null, visitsChange: null };
+    const of = (visits: number | null, since: string | null, range = RANGE) =>
+      read({ ...base, ...none, visits, since }, range);
+    expect(of(1, "2020-01-01")).toBe("visit");
+    expect(of(0, "2020-01-01")).toBe("visits");
+    expect(of(9, "2026-11-19")).toBe("visits");
+    expect(of(9, "2026-11-20")).toBe("visits since 20 Nov");
+    expect(of(9, "2026-12-18")).toBe("visits since 18 Dec");
+    expect(of(9, "2026-02-10", rangeAt("12m", "2026-12-18"))).toBe("visits since 10 Feb");
+    // Counting began after the range, which has nothing to count.
+    expect(of(null, "2026-12-01", rangeAt("30d", "2026-12-18", 1))).toBe("visits");
+    expect(of(null, null)).toBe("visits");
   });
 
   test("R43: days not counted draw no bar; the busiest is marked", () => {

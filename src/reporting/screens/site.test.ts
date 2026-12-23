@@ -54,7 +54,7 @@ beforeAll(() => {
       ...many(site.id, 4, { page: "/a", browser: "Chrome", country: "ES" }),
       ...["/d", "/e", "/f", "/g"].flatMap((page) => many(site.id, 1, { page })),
       hit(site.id, NOW - 60_000, { page: "/a", browser: "Chrome", country: "ES" }),
-      hit(stopped.id, NOW - 60 * DAY),
+      ...Array.from({ length: 7 }, (_, i) => hit(stopped.id, NOW - (60 + i) * DAY)),
     ],
     titles: [
       { siteId: site.id, page: "/a", title: "About <us>" },
@@ -177,6 +177,21 @@ describe("a site's screen", () => {
     expect(
       body.match(/<a class="card row[^"]*" href="\/sites\/example.com\/pages\//g)?.length,
     ).toBe(7);
+  });
+
+  test("R483, R484: the pages carry their heading and column; with no change they keep no room for one", async () => {
+    const head = (flush: string) =>
+      `<div class="list-h${flush}"><h2 class="sec-h" id="sec-pages">Pages</h2><span>Visits</span></div><div class="cards${flush}">`;
+    expect(await page("/sites/example.com")).toContain(head(" flush"));
+    const fresh = store.addSite("fresh.example.com", NOW - 20 * DAY);
+    store.applyBatch({ hits: [hit(fresh.id, NOW - 9 * DAY), hit(fresh.id, NOW - DAY)] });
+    expect(await page("/sites/fresh.example.com?r=7d")).toContain(head(""));
+    const month = await page("/sites/fresh.example.com");
+    expect(month).toContain(head(" flush"));
+    // R480: counting began on 28 Nov, the first of the 21 days drawn.
+    expect(month).toContain('<div class="lab">28 Nov – 18 Dec</div>');
+    expect(month).toContain('<p class="chg">visits</p>');
+    store.removeSite(fresh.id);
   });
 
   test("R57, R406: the page with the most new visits is edged and named", async () => {

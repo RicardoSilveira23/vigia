@@ -676,8 +676,7 @@ describe("ranges far back", () => {
       expect(past.status).toBe(200);
       const today = await past.text();
       expect(today).not.toContain("Back to today");
-      const query = length === "30d" ? "back=1" : `r=${length}&amp;back=1`;
-      expect(today).toContain(`href="/?${query}" aria-label="Earlier range"`);
+      expect(today).toContain('disabled aria-label="Later range"');
     },
   );
 });

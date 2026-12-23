@@ -1,7 +1,7 @@
 // Pieces every screen shares: the section heading and the card row. Text in, escaped HTML out.
-import type { RangeLength } from "../dates";
+import type { Range, RangeLength } from "../dates";
 import type { Series } from "../queries/series";
-import { chartShapes } from "./chart";
+import { chartShapes, dayName } from "./chart";
 import { formatChange, formatNumber } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
@@ -9,6 +9,20 @@ import { icon } from "./icons";
 /** The heading above a list or panel ("Pages", "Referrers"). */
 export function sectionHeading(text: string, id?: string): Html {
   return html`<h2 class="sec-h"${id === undefined ? "" : html` id="${id}"`}>${text}</h2>`;
+}
+
+/** The class a list and its heading carry when no row has a change: no room is kept for one (R484). */
+export function flush(rows: readonly { readonly change: number | null }[]): string {
+  return rows.some((row) => row.change !== null) ? "" : " flush";
+}
+
+/** The heading above a list of sites or pages, with the name of its column of figures (R483). */
+export function listHeading(
+  text: string,
+  rows: readonly { readonly change: number | null }[],
+  id?: string,
+): Html {
+  return html`<div class="list-h${flush(rows)}">${sectionHeading(text, id)}<span>Visits</span></div>`;
 }
 
 export interface CardRow {
@@ -60,27 +74,17 @@ export function snippetBox(ingestOrigin: string): Html {
   return html`<div class="snip"><code>${snippetLine(ingestOrigin)}</code><button type="button" data-copy><span class="cp-idle">${icon("copy", "i-xs")}Copy</span><span class="cp-done">${icon("check", "i-xs")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p>`;
 }
 
-export interface ChangeLineOptions {
-  /** With no change to show, say why ("No visits in the period before") instead of nothing. */
-  readonly why?: boolean;
-}
-
 /**
- * The line under a total: "+5% · 1,620 more visits", both from the compared spans (R403b). With no
- * change to show it is empty, or with `why` the reason; the colour and arrow follow the whole
- * percent, the words the visits themselves.
+ * The line under a total: "+5% · 1,620 more visits", both from the compared spans (R403b); the
+ * colour and arrow follow the whole percent, the words the visits themselves. With no change to
+ * show it says what the total counts, and since when if counting began after the first day drawn
+ * (R481).
  */
-export function changeLine(series: Series, options: ChangeLineOptions = {}): Html {
-  const { visits, comparedVisits, previousVisits, visitsChange } = series;
+export function changeLine(series: Series, range: Range, today: string): Html {
+  const { visits, comparedVisits, previousVisits, visitsChange, since } = series;
   if (comparedVisits === null || previousVisits === null || visitsChange === null) {
-    if (options.why !== true) return html``;
-    const reason =
-      previousVisits === null
-        ? "Not counted for the whole period before" // R404
-        : visits
-          ? "No visits in the period before"
-          : "No visits in this period";
-    return html`<p class="chg">${reason}</p>`;
+    const inside = since !== null && since > range.from && since <= range.to;
+    return html`<p class="chg">${visits === 1 ? "visit" : "visits"}${inside ? ` since ${dayName(since, today)}` : ""}</p>`;
   }
   const diff = comparedVisits - previousVisits;
   const [cls, name] =

@@ -25,6 +25,7 @@ export {
   homeView,
   LIST_DIMENSIONS,
   type ListDimension,
+  lastWeek,
   MAX_PAGE_ROWS,
   type PageRow,
   type PageView,

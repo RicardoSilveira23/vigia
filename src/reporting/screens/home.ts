@@ -1,10 +1,17 @@
 // Home: all sites at a glance (F1). The total over every site with its change and chart, then one
 // card per site; first run (S1) says what to do. Reads only.
-import { siteLastHit } from "../last-hit";
-import { homeView, type QueryContext, type RangeChoice, type SiteSummary } from "../queries";
+import { type LastHit, siteLastHit } from "../last-hit";
+import {
+  type HomeView,
+  homeView,
+  lastWeek,
+  type QueryContext,
+  type RangeChoice,
+  type SiteSummary,
+} from "../queries";
 import { ADD_HREF, homeHref, siteHref } from "../routes";
-import { hero, type RangeLink } from "../ui/chart";
-import { cardRow, changeLine, rowPlot } from "../ui/components";
+import { dayName, hero, type RangeLink } from "../ui/chart";
+import { cardRow, changeLine, flush, listHeading, rowPlot } from "../ui/components";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
 
@@ -24,22 +31,49 @@ function waitingCard(link: string, host: string): Html {
   return html`<a class="card row wait" href="${link}"><span class="nm"><strong>${host}</strong><small><span class="wait-dot" aria-hidden="true"></span>Waiting for its first hit</small></span><span class="plot"></span><span class="v"></span><span class="c"></span></a>`;
 }
 
-function siteCard(summary: SiteSummary, context: HomeContext): Html {
+/** A site with its last hit and the change its card shows. */
+interface Listed extends SiteSummary {
+  readonly last: LastHit;
+  readonly change: number | null;
+}
+
+function listed(summary: SiteSummary, context: HomeContext): Listed {
   const { site, series } = summary;
+  const last = siteLastHit(site, lastWeek(context, [site]), context.now, context.timeZone);
+  // A stopped site (S3) shows no change at 0.
+  const change = last.warn && (series.visits ?? 0) === 0 ? null : series.visitsChange;
+  return { ...summary, last, change };
+}
+
+function siteCard(row: Listed, view: HomeView, changes: boolean, context: HomeContext): Html {
+  const { site, series, last } = row;
   const link = siteHref(site.host, context.range);
   if (site.lastHitAt === null) return waitingCard(link, site.host);
-  // A stopped site (S3) names when it stopped, in the warning colour, and shows no change at 0.
-  const last = siteLastHit(site, context.now, context.timeZone);
+  // A stopped site (S3) names when it stopped, in the warning colour. One without a change says why
+  // when others show theirs: counting began inside the range (R485).
   const stopped = last.warn;
-  const hot = summary.mostNewVisits && !stopped;
-  const note = stopped ? last.text : hot ? "Most new visits" : null;
+  const hot = row.mostNewVisits && !stopped;
+  const { since } = series;
+  const fresh =
+    changes &&
+    row.change === null &&
+    since !== null &&
+    since > view.range.from &&
+    since <= view.range.to;
+  const note = stopped
+    ? last.text
+    : hot
+      ? "Most new visits"
+      : fresh
+        ? `Counting since ${dayName(since, view.today)}`
+        : null;
   return cardRow({
     href: link,
     name: site.host,
     ...(note === null ? {} : { note }),
     warn: stopped,
     value: series.visits,
-    change: stopped && (series.visits ?? 0) === 0 ? null : series.visitsChange,
+    change: row.change,
     hot,
     plot: rowPlot(series, context.range.length),
   });
@@ -55,13 +89,14 @@ export function homeBody(context: HomeContext): Html {
     today: view.today,
     series: view.total,
     href,
-    lines: changeLine(view.total),
+    lines: changeLine(view.total, view.range, view.today),
   });
   // Sites never hit have no figure to sort by: they come last, by name (S3).
   const ordered = [
     ...view.sites.filter((s) => s.site.lastHitAt !== null),
     ...view.sites.filter((s) => s.site.lastHitAt === null),
-  ];
-  const cards = ordered.map((summary) => siteCard(summary, context));
-  return html`${top}<nav class="cards" aria-label="Sites">${cards}</nav>`;
+  ].map((summary) => listed(summary, context));
+  const changes = ordered.some((row) => row.change !== null);
+  const cards = ordered.map((row) => siteCard(row, view, changes, context));
+  return html`${top}${listHeading("Sites", ordered)}<nav class="cards${flush(ordered)}" aria-label="Sites">${cards}</nav>`;
 }

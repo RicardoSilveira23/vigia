@@ -69,6 +69,17 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 - A figure keeps its place at every range.
 - With no connection the last-hit slot says "No connection · 14:02", the time the figures were read
   (the day when it is not today), in `--ink-2` and never in `--warn`: it is not about the sites.
-- The chart keeps its place at every range. Days before counting began take no touch, hover or keys.
+- The chart keeps its place at every range. It starts at the first counted day and grows until it
+  fills the range, with at least 7 days drawn (3 months on 12 months), and its label names the days
+  drawn. The earlier step is off when no day before them was counted. Days before counting began
+  take no touch, hover or keys, and the chart carries no text.
+- A total says what it counts: its change, or "visits", with "since 20 Dec" when counting began
+  inside the days drawn.
+- The lists of sites and of pages have a heading and the column name "Visits". When no row has a
+  change, the list keeps no room for one. Among sites that show a change, a new one says
+  "Counting since 20 Dec".
+- A warning needs a habit to break: a site warns after a quiet day only when each of the 7 days
+  ending with its last hit had a visit. Home warns after 6 hours only when each of those days had 24.
+  Otherwise the last hit is shown plainly, with its day when it is not today.
 - On a phone a site's first list is open and the rest are rows of one card, each with the entry that
   leads; a tap opens one in place. Wide, every list is a card of its own.

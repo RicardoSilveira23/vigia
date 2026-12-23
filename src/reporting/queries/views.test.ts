@@ -9,6 +9,7 @@ import { DIRECT, OTHER } from "./lists";
 import {
   homeView,
   LIST_DIMENSIONS,
+  lastWeek,
   MAX_LIST_ROWS,
   MAX_PAGE_ROWS,
   pageView,
@@ -109,10 +110,11 @@ describe("a site's figures on a small store", () => {
     ]);
     expect(view.lists.campaign.map((r) => [r.name, r.visits])).toEqual([["launch", 1]]);
 
-    // R43: the 30-day range starts before the site was added.
+    // R480: the site was added 14 days ago, so 30 days draw 15, from the day it was added.
     const month = siteView(context, site.id, { length: "30d" });
-    expect(month?.series.bars.slice(0, 15).every((b) => b.visits === null)).toBe(true);
-    expect(month?.series.bars[15]?.visits).toBe(0);
+    expect(month?.range).toMatchObject({ from: "2026-12-06", to: "2026-12-20" });
+    expect(month?.series.bars).toHaveLength(15);
+    expect(month?.series.bars[0]?.visits).toBe(0);
     expect(month?.series.visitsChange).toBeNull();
     expect(month?.series.visits).toBe(12);
 
@@ -257,6 +259,37 @@ describe("a seeded store", () => {
         }
       }
     }
+  });
+
+  test.each([
+    // The last hit's local time, in UTC: in a zone off by half an hour the hour it is counted in
+    // starts the day before.
+    ["Asia/Kolkata", Date.UTC(2026, 11, 10, 18, 40)], // 00:10 on 11 Dec
+    ["Asia/Kolkata", Date.UTC(2026, 11, 10, 19, 10)], // 00:40
+    ["Asia/Kathmandu", Date.UTC(2026, 11, 10, 18, 50)], // 00:35
+    ["America/New_York", Date.UTC(2026, 11, 11, 2, 0)], // 21:00 on 10 Dec
+    ["Pacific/Auckland", Date.UTC(2026, 11, 10, 11, 5)], // 00:05
+  ])("R486: in %s the 7 days ending with a last hit at %p each hold their visit", (zone, last) => {
+    const store = storeAt(`week-${last}.db`, zone);
+    const site = store.addSite("example.com", last - 30 * DAY);
+    const days = Array.from({ length: 7 }, (_, i) => hit(site.id, last - i * DAY));
+    store.applyBatch({ hits: [...days, hit(site.id, last - 7 * DAY), hit(site.id, last)] });
+    const context: QueryContext = { store, timeZone: zone, now: NOW };
+    expect(lastWeek(context, store.sites())).toEqual([1, 1, 1, 1, 1, 1, 2]);
+  });
+
+  test("R486: the last 7 days add the sites' visits, not page views, and hold 0 for a day without", () => {
+    const store = storeAt("week.db");
+    const a = store.addSite("a.example.com", NOW - 30 * DAY);
+    const b = store.addSite("b.example.com", NOW - 30 * DAY);
+    const context: QueryContext = { store, timeZone: "UTC", now: NOW };
+    expect(lastWeek(context, store.sites())).toEqual([]);
+    const again = { siteVisit: false, pageVisit: false };
+    store.applyBatch({
+      hits: [hit(a.id, NOW - 3 * DAY), hit(a.id, NOW - 2 * DAY, again), hit(b.id, NOW - 3 * DAY)],
+    });
+    expect(lastWeek(context, store.sites())).toEqual([0, 0, 0, 0, 0, 2, 0]);
+    expect(lastWeek(context, store.sites().slice(1))).toEqual([0, 0, 0, 0, 0, 0, 1]);
   });
 
   test("R43, R57: Home adds the sites up and marks the largest rise", () => {

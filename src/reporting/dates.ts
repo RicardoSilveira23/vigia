@@ -114,6 +114,21 @@ export function rangeAt(length: RangeLength, today: string, back = 0): Range {
   return { length, back, from: dayString(end - size + 1), to: dayString(end), endsToday, buckets };
 }
 
+/** The fewest bars a chart draws (R480): 7 days, or 3 months on 12 months. */
+const LEAST_BARS: Readonly<Record<RangeLength, number>> = { "7d": 7, "30d": 7, "12m": 3 };
+
+/**
+ * The part of `range` a chart draws and its label names (R480): from the bar holding `since`, the
+ * first counted day, and at least LEAST_BARS up to the range's end. Whole when no day is counted.
+ */
+export function drawnRange(range: Range, since: string | null): Range {
+  if (since === null || since > range.to) return range;
+  const first = range.buckets.findIndex((bucket) => bucket.to >= since);
+  const start = Math.min(first, range.buckets.length - LEAST_BARS[range.length]);
+  const buckets = range.buckets.slice(start);
+  return { ...range, from: (buckets[0] as Bucket).from, buckets };
+}
+
 /** The range just before `range`, of the same length (R42). */
 export function rangeBefore(range: Range, today: string): Range {
   return rangeAt(range.length, today, range.back + 1);

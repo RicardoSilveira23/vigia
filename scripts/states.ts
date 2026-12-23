@@ -1,6 +1,6 @@
 // The dashboard in each state the frames draw, for the browser checks and `bun run visual`: the
 // seeded preview, first run with no sites (S1), a stopped site and a new one (S3, S5), and no hits
-// lately (S4). Each is a dashboard of its own, its time fixed at the preview's.
+// lately (S4), and the first weeks of counting (P9). Each is a dashboard of its own, its time fixed.
 
 import type { Server } from "bun";
 import { createLogger } from "../src/errors/logger";
@@ -23,6 +23,11 @@ export const STOPPED_SITE = "old-blog.example.com";
 /** The site of S5: added two days ago, never hit. */
 export const NEW_SITE = "new-site.example.com";
 
+/** The time of the first weeks' states (P9): 23 Dec 2026, 16:03 UTC. */
+const EARLY_NOW = Date.UTC(2026, 11, 23, 16, 3);
+/** The site whose own screen P9 shows on the fourth day. */
+export const EARLY_SITE = "example.com";
+
 export interface Urls {
   /** The seeded preview. */
   readonly normal: string;
@@ -32,9 +37,17 @@ export interface Urls {
   readonly stopped: string;
   /** No site hit for 7 hours (S4). */
   readonly quiet: string;
+  /** The first day of counting: one site hit, one waiting (P9). */
+  readonly day1: string;
+  /** The fourth day, three sites (P9). */
+  readonly day4: string;
+  /** The third week, three sites (P9). */
+  readonly week3: string;
+  /** Four seeded sites and one added three days ago (P9). */
+  readonly mixed: string;
 }
 
-function hit(siteId: number, at: number): CountedHit {
+function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): CountedHit {
   return {
     siteId,
     at,
@@ -47,12 +60,13 @@ function hit(siteId: number, at: number): CountedHit {
     country: "PT",
     siteVisit: true,
     pageVisit: true,
+    ...extra,
   };
 }
 
-/** A dashboard on a store, its time fixed at the preview's. */
-function serve(store: Store): Server<undefined> {
-  const log = createLogger({ write: () => {}, now: () => new Date(PREVIEW_NOW) });
+/** A dashboard on a store, its time fixed. */
+function serve(store: Store, now: number): Server<undefined> {
+  const log = createLogger({ write: () => {}, now: () => new Date(now) });
   const health = createHealth(
     { storeReachable: () => true, lastHitAt: () => null, dropsToday: () => ({}) },
     log,
@@ -61,7 +75,7 @@ function serve(store: Store): Server<undefined> {
     {
       store,
       timeZone: "UTC",
-      now: () => PREVIEW_NOW,
+      now: () => now,
       health,
       log,
       ingestOrigin: PREVIEW_INGEST_ORIGIN,
@@ -70,9 +84,9 @@ function serve(store: Store): Server<undefined> {
   );
 }
 
-const seeded = (now: number) => {
+const seeded = (now: number, sites = PREVIEW_SITES) => {
   const store = openStore(":memory:");
-  seedStore(store, { years: PREVIEW_YEARS, sites: PREVIEW_SITES, seed: 2026, now });
+  seedStore(store, { years: PREVIEW_YEARS, sites, seed: 2026, now });
   return store;
 };
 
@@ -80,9 +94,90 @@ const seeded = (now: number) => {
 function stoppedStore(): Store {
   const store = seeded(PREVIEW_NOW);
   const old = store.addSite(STOPPED_SITE, PREVIEW_NOW - 400 * DAY);
-  store.applyBatch({ hits: [hit(old.id, Date.UTC(2026, 7, 23, 9, 40))] });
+  // A week of daily visits before it stopped: without them its silence is no warning (R486).
+  const last = Date.UTC(2026, 7, 23, 9, 40);
+  store.applyBatch({ hits: Array.from({ length: 7 }, (_, i) => hit(old.id, last - i * DAY)) });
   store.addSite(NEW_SITE, PREVIEW_NOW - 2 * DAY);
   return store;
+}
+
+/** A site of the first weeks: its visits on each day up to today, and when it was last hit. */
+interface Plan {
+  readonly host: string;
+  readonly added: number;
+  readonly days: readonly number[];
+  readonly last?: number;
+}
+
+const EARLY_PAGES = ["/", "/docs", "/blog/first-post"] as const;
+const EARLY_REFERRERS = ["", "Google", "forum.example.com"] as const;
+
+/** Adds the sites of P9 with their few visits, spread over pages, referrers and devices. */
+function plant(store: Store, plans: readonly Plan[]): Store {
+  const today = Math.floor(EARLY_NOW / DAY) * DAY;
+  for (const plan of plans) {
+    const site = store.addSite(plan.host, plan.added);
+    const hits: CountedHit[] = [];
+    plan.days.forEach((visits, i) => {
+      const isToday = i === plan.days.length - 1;
+      const first = today - (plan.days.length - 1 - i) * DAY + (isToday ? 1 : 11) * HOUR;
+      for (let j = 0; j < visits; j += 1) {
+        const k = hits.length;
+        const isLast = isToday && j === visits - 1 && plan.last !== undefined;
+        hits.push(
+          hit(site.id, isLast ? (plan.last ?? 0) : first + j * (HOUR / 3), {
+            page: EARLY_PAGES[(k * 2 + (k % 3 === 0 ? 1 : 0)) % 3] ?? "/",
+            referrer: EARLY_REFERRERS[k % 3] ?? "",
+            ...(k % 2 === 0 ? {} : { browser: "Safari", system: "iOS", size: "Phone" }),
+            country: k % 4 === 0 ? "DE" : "PT",
+          }),
+        );
+      }
+    });
+    if (hits.length > 0) store.applyBatch({ hits });
+  }
+  return store;
+}
+
+/** The first weeks of P9, each on a store of its own. */
+function earlyStores(): Record<"day1" | "day4" | "week3" | "mixed", Store> {
+  const today = Math.floor(EARLY_NOW / DAY) * DAY;
+  const fourth = Date.UTC(2026, 11, 20, 9);
+  const third = Date.UTC(2026, 11, 5, 9);
+  const demo = "demo.example.com";
+  const blog = "blog.example.com";
+  return {
+    day1: plant(openStore(":memory:"), [
+      { host: EARLY_SITE, added: today + 9 * HOUR, days: [2], last: today + 15.6 * HOUR },
+      { host: blog, added: today + 10 * HOUR, days: [] },
+    ]),
+    day4: plant(openStore(":memory:"), [
+      { host: demo, added: fourth, days: [1, 2, 1, 1], last: Date.UTC(2026, 11, 23, 2, 53) },
+      { host: EARLY_SITE, added: fourth, days: [1, 2, 2, 0] },
+      { host: blog, added: fourth, days: [1, 1, 1, 0] },
+    ]),
+    week3: plant(openStore(":memory:"), [
+      {
+        host: EARLY_SITE,
+        added: third,
+        days: [1, 2, 3, 1, 4, 2, 2, 5, 3, 2, 4, 6, 3, 2, 3, 5, 4, 3, 2],
+        last: today + 14 * HOUR,
+      },
+      {
+        host: demo,
+        added: third,
+        days: [0, 1, 1, 0, 2, 1, 0, 1, 2, 1, 1, 3, 0, 1, 1, 2, 1, 2, 1],
+      },
+      {
+        host: blog,
+        added: third,
+        days: [0, 1, 0, 0, 1, 1, 0, 1, 0, 0, 1, 2, 0, 0, 1, 0, 1, 1, 0],
+      },
+    ]),
+    mixed: plant(seeded(EARLY_NOW, 4), [
+      { host: "new.example.com", added: fourth, days: [3, 6, 4, 2] },
+    ]),
+  };
 }
 
 /** Every state served at once; `stop` ends the servers and closes the stores. */
@@ -96,17 +191,22 @@ export async function startStates(root: string): Promise<{ urls: Urls; stop(): P
     await preview.stop();
   };
   try {
-    const at = (store: Store) => {
+    const at = (store: Store, now = PREVIEW_NOW) => {
       stores.push(store);
-      const server = serve(store);
+      const server = serve(store, now);
       servers.push(server);
       return `http://127.0.0.1:${server.port}`;
     };
+    const early = earlyStores();
     const urls: Urls = {
       normal: preview.url,
       empty: at(openStore(":memory:")),
       stopped: at(stoppedStore()),
       quiet: at(seeded(PREVIEW_NOW - 7 * HOUR)),
+      day1: at(early.day1, EARLY_NOW),
+      day4: at(early.day4, EARLY_NOW),
+      week3: at(early.week3, EARLY_NOW),
+      mixed: at(early.mixed, EARLY_NOW),
     };
     return { urls, stop };
   } catch (error) {

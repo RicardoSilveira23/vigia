@@ -9,7 +9,13 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { addDays, isRangeLength, type RangeLength, rangeAt } from "../src/reporting/dates";
+import {
+  addDays,
+  drawnRange,
+  isRangeLength,
+  type RangeLength,
+  rangeAt,
+} from "../src/reporting/dates";
 import { series } from "../src/reporting/queries/series";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { loadAssets } from "../src/reporting/ui/assets";
@@ -25,7 +31,7 @@ const WIDE = { width: 1280, height: 900 };
 const TODAY = "2026-12-18";
 const LENGTHS: readonly RangeLength[] = ["7d", "30d", "12m"];
 
-/** Two years of day totals, one day standing out; `fresh` counts only the last three days. */
+/** Two years of day totals, one day standing out; `fresh` counts only the last three days, so 7 are drawn. */
 function figures(): DayFigures[] {
   const out: DayFigures[] = [];
   let i = 0;
@@ -44,7 +50,7 @@ function fixture(params: URLSearchParams): string {
   const length: RangeLength = isRangeLength(r) ? r : "30d";
   const back = Number(params.get("back") ?? "0") || 0;
   const firstCounted = params.has("fresh") ? addDays(TODAY, -2) : "2025-01-01";
-  const range = rangeAt(length, TODAY, back);
+  const range = drawnRange(rangeAt(length, TODAY, back), firstCounted);
   const s = series(range, DAYS, firstCounted, null);
   return renderShell({
     screen: "home",
@@ -163,12 +169,12 @@ const CHECKS: Check[] = [
         const before = await readout(page);
         const reach = (p: { x: number; y: number }) =>
           wide ? page.hover(p.x, p.y) : page.tap(p.x, p.y);
-        await reach(await barPoint(page, 5));
+        await reach(await barPoint(page, 2));
         if ((await readout(page)) !== before || (await page.evaluate<number>(lit)) !== 0)
           return `${wide ? "hover" : "tap"}: a day not counted reads "${await readout(page)}"`;
-        await reach(await barPoint(page, 28));
-        if ((await readout(page)) !== (await reading(page, 28))) return "a counted day is not read";
         await reach(await barPoint(page, 5));
+        if ((await readout(page)) !== (await reading(page, 5))) return "a counted day is not read";
+        await reach(await barPoint(page, 2));
         if ((await readout(page)) !== before) return "moving to a day not counted kept the reading";
       }
       await page.evaluate(`document.querySelector(".chart").focus()`);
@@ -177,7 +183,7 @@ const CHECKS: Check[] = [
         ["ArrowLeft", 37],
       ] as const) {
         await page.press(key, code);
-        if ((await readout(page)) !== (await reading(page, 27)))
+        if ((await readout(page)) !== (await reading(page, 4)))
           return `${key} reads "${await readout(page)}", not the first counted day`;
       }
       await page.navigate(`${url}/?fresh=1&back=1`);

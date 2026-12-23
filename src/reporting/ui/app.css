@@ -419,12 +419,6 @@ svg.i {
   stroke-dasharray: var(--dash-not-counted);
 }
 
-.chart .since {
-  pointer-events: none;
-  fill: var(--ink-2);
-  font-size: var(--text-sm);
-}
-
 .chart .lit line {
   stroke: var(--brass);
 }
@@ -528,6 +522,28 @@ svg.i {
   margin: 0 var(--space-0) var(--nudge);
 }
 
+/* a list's heading with the name of its column of figures, which sits over them (R483) */
+.list-h {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin-top: var(--space-4);
+}
+
+.list-h .sec-h {
+  margin: 0;
+}
+
+.list-h span {
+  font-size: var(--text-meta);
+  color: var(--ink-2);
+  padding-right: calc(var(--space-3) + var(--border) + var(--row) + var(--nudge));
+}
+
+.list-h.flush span {
+  padding-right: calc(var(--space-3) + var(--border));
+}
+
 .card {
   background: var(--card);
   border: var(--border) solid var(--line);
@@ -541,6 +557,15 @@ svg.i {
   align-items: center;
   min-height: var(--row);
   padding: var(--nudge) var(--space-3);
+}
+
+/* no row has a change: the figures sit at the row's edge (R484) */
+.flush .row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.flush .row .c {
+  display: none;
 }
 
 .row.hot {
@@ -720,7 +745,7 @@ svg.i-xs {
   font: var(--text-code) / var(--leading-lead) var(--font-mono);
   white-space: pre;
   overflow-x: auto;
-  scrollbar-width: thin;
+
   background: var(--hover);
   user-select: all;
 }
@@ -857,6 +882,18 @@ svg.i-xs {
     gap: var(--space-3);
   }
 
+  .flush .row {
+    grid-template-columns: minmax(0, 1fr) var(--plot) var(--figure);
+  }
+
+  .list-h span {
+    padding-right: calc(var(--space-4) + var(--border) + var(--change) + var(--space-3));
+  }
+
+  .list-h.flush span {
+    padding-right: calc(var(--space-4) + var(--border));
+  }
+
   .plain {
     padding-top: var(--plain-top-wide);
   }
@@ -981,6 +1018,10 @@ svg.i-xs {
   display: grid;
   gap: calc(var(--space-1) + var(--space-0));
   margin-top: var(--space-3);
+}
+
+.list-h + .cards {
+  margin-top: var(--space-2);
 }
 
 .row.wait .nm small {
@@ -1166,6 +1207,10 @@ a.btn svg.i {
 .site-pages .cards {
   display: grid;
   gap: calc(var(--space-1) + var(--space-0));
+}
+
+.site-pages .list-h {
+  margin-top: 0;
 }
 
 .site-pages .more-card {

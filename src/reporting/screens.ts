@@ -3,7 +3,7 @@
 import type { Site, Store } from "../store";
 import { type AddForm, addFormBody, snippetStepBody } from "./add";
 import { homeLastHit, siteLastHit } from "./last-hit";
-import { pageView, type RangeChoice, siteView } from "./queries";
+import { lastWeek, pageView, type RangeChoice, siteView } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
 import { homeBody } from "./screens/home";
 import { backHref, pageBody, pageHeading } from "./screens/page";
@@ -75,7 +75,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
       return page(context, "home", {
         title: "Home",
         heading: html`<h1><span class="ph-only">Vigia</span><span class="dk-only">Home</span></h1>`,
-        lastHit: homeLastHit(sites, now, timeZone),
+        lastHit: homeLastHit(sites, lastWeek(context, sites), now, timeZone),
         links: links(sites, range),
         body: homeBody(context),
       });
@@ -103,7 +103,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
       const site = sites.find((s) => s.host === route.host);
       if (site === undefined) return null;
       const base = {
-        lastHit: siteLastHit(site, now, timeZone),
+        lastHit: siteLastHit(site, lastWeek(context, [site]), now, timeZone),
         links: links(sites, range, site.host),
       };
       if (route.screen === "site") {
