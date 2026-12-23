@@ -27,9 +27,9 @@ function hit(siteId: number, at: number): CountedHit {
   };
 }
 
-/** A visit on each of the 7 days ending at `last`. */
+/** A visit on each of the 7 days before `last`. */
 const week = (siteId: number, last: number) =>
-  Array.from({ length: 7 }, (_, i) => hit(siteId, last - (6 - i) * DAY));
+  Array.from({ length: 7 }, (_, i) => hit(siteId, last - (7 - i) * DAY));
 
 const context = (store: Store) => ({
   store,
@@ -150,6 +150,7 @@ describe("Home's states", () => {
         hit(live.id, NOW - 5 * DAY),
         hit(live.id, NOW - 60_000),
         ...week(stopped.id, NOW - 70 * DAY),
+        hit(stopped.id, NOW - 70 * DAY),
       ],
     });
     const seen = cards(home(store));
@@ -170,7 +171,7 @@ describe("Home's states", () => {
     expect(seen[0]).toMatchObject({ cls: "card row hot", note: "Most new visits", value: "3" });
   });
 
-  test("R486, S4: Home warns after 6 hours when the sites together had 24 visits on each of 7 days", () => {
+  test("R486, S4: Home warns after 6 hours when the sites together had 24 visits on each of the 7 days before, however few the last day had", () => {
     const store = openStore(":memory:");
     const a = store.addSite("example.com", NOW - 9 * DAY);
     const b = store.addSite("blog.example.com", NOW - 9 * DAY);
@@ -178,6 +179,7 @@ describe("Home's states", () => {
     const hits = [
       ...Array.from({ length: 12 }, () => week(a.id, last)).flat(),
       ...Array.from({ length: 12 }, () => week(b.id, last - 60_000)).flat(),
+      hit(a.id, last),
     ];
     store.applyBatch({ hits: hits.slice(1) });
     // One of the 7 days had 23.
@@ -200,7 +202,7 @@ describe("Home's states", () => {
     const store = openStore(":memory:");
     const habit = store.addSite("daily.example.com", NOW - 90 * DAY);
     const rare = store.addSite("rare.example.com", NOW - 90 * DAY);
-    const back = [40, 39, 38, 37, 36, 35, 34].map((d) => NOW - d * DAY);
+    const back = [41, 40, 39, 38, 37, 36, 35, 34].map((d) => NOW - d * DAY);
     store.applyBatch({
       hits: [
         ...back.map((at) => hit(habit.id, at)),
@@ -220,7 +222,7 @@ describe("Home's states", () => {
       note: null,
     });
     // More visits than before, then quiet for 3 days: the warning takes the place of the rise.
-    const lately = Array.from({ length: 7 }, (_, i) => NOW - (3 + i) * DAY);
+    const lately = Array.from({ length: 8 }, (_, i) => NOW - (3 + i) * DAY);
     store.applyBatch({ hits: [...lately, ...lately].map((at) => hit(habit.id, at)) });
     expect(seen()["daily.example.com"]).toMatchObject({
       cls: "card row",

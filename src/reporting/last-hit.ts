@@ -1,5 +1,5 @@
-// The header's last-hit slot (R56, R486). A plain rule: sites, the visits of the 7 days ending with
-// their last hit, the time now and the time zone in, the words out.
+// The header's last-hit slot (R56, R486). A plain rule: sites, the visits of the 7 days before the
+// day of their last hit, the time now and the time zone in, the words out.
 import type { Site } from "../store";
 import { formatDay, formatTime, sameDay } from "./ui/format";
 
@@ -26,7 +26,7 @@ function slot(last: number | null, warn: boolean, now: number, timeZone: string)
   return { text: `${warn ? "No hits since" : "Last hit"} ${since(last, now, timeZone)}`, warn };
 }
 
-/** Whether each of the 7 days ending with the last hit had at least `visits`. */
+/** Whether each of the 7 days before the day of the last hit had at least `visits`. */
 const daily = (week: readonly number[], visits: number) =>
   week.length === 7 && week.every((day) => day >= visits);
 

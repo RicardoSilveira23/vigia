@@ -78,8 +78,8 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 - The lists of sites and of pages have a heading and the column name "Visits". When no row has a
   change, the list keeps no room for one. Among sites that show a change, a new one says
   "Counting since 20 Dec".
-- A warning needs a habit to break: a site warns after a quiet day only when each of the 7 days
-  ending with its last hit had a visit. Home warns after 6 hours only when each of those days had 24.
+- A warning needs a habit to break. A site, and Home, warn after 24 hours without a hit when each of
+  the 7 days before the day of the last hit had a visit; Home after 6 hours when each had 24.
   Otherwise the last hit is shown plainly, with its day when it is not today.
 - On a phone a site's first list is open and the rest are rows of one card, each with the entry that
   leads; a tap opens one in place. Wide, every list is a card of its own.

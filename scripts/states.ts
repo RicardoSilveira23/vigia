@@ -94,9 +94,9 @@ const seeded = (now: number, sites = PREVIEW_SITES) => {
 function stoppedStore(): Store {
   const store = seeded(PREVIEW_NOW);
   const old = store.addSite(STOPPED_SITE, PREVIEW_NOW - 400 * DAY);
-  // A week of daily visits before it stopped: without them its silence is no warning (R486).
+  // Daily visits in the week before the day it stopped: without them its silence is no warning (R486).
   const last = Date.UTC(2026, 7, 23, 9, 40);
-  store.applyBatch({ hits: Array.from({ length: 7 }, (_, i) => hit(old.id, last - i * DAY)) });
+  store.applyBatch({ hits: Array.from({ length: 8 }, (_, i) => hit(old.id, last - i * DAY)) });
   store.addSite(NEW_SITE, PREVIEW_NOW - 2 * DAY);
   return store;
 }
