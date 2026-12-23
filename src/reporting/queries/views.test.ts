@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CountedHit, openStore, type Store } from "../../store";
+import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { RANGE_LENGTHS } from "../dates";
 import { seedStore } from "../seed";
 import { DIRECT, OTHER } from "./lists";
@@ -39,7 +39,7 @@ const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 20, 15, 0);
 
 function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): CountedHit {
-  return {
+  return withPairs({
     siteId,
     at,
     page: "/",
@@ -52,7 +52,7 @@ function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): Count
     siteVisit: true,
     pageVisit: true,
     ...extra,
-  };
+  });
 }
 
 function sum(values: readonly (number | null)[]): number {

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { openStore, type Store } from "../store";
+import { openStore, type Store, withPairs } from "../store";
 import { addSite, checkHost, MAX_SITES, removeSite } from "./sites";
 
 const error = (input: string) => {
@@ -131,7 +131,7 @@ describe("removing a site", () => {
   test("R50: the named site goes with its counts; the others stay", () => {
     const gone = store.addSite("gone.example.com", 1_000);
     store.addSite("kept.example.com", 1_000);
-    const hit = {
+    const hit = withPairs({
       siteId: gone.id,
       at: 2_000,
       page: "/",
@@ -143,7 +143,7 @@ describe("removing a site", () => {
       country: "PT",
       siteVisit: true,
       pageVisit: true,
-    };
+    });
     store.applyBatch({ hits: [hit] });
     expect(removeSite(store, "gone.example.com")).toBe(true);
     expect(store.sites().map((s) => s.host)).toEqual(["kept.example.com"]);

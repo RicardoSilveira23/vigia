@@ -6,19 +6,29 @@
 import type { Server } from "bun";
 import type { Logger } from "../errors/logger";
 import type { HealthSources } from "../health/health";
-import { localDay } from "../store/days";
-import type { CountedHit, Dimension, Store, TitleChange } from "../store/types";
+import { dayOfHour, dayString, hourIndex, localDay } from "../store/days";
+import type {
+  CountedHit,
+  Dimension,
+  PairKind,
+  PairNames,
+  Store,
+  TitleChange,
+} from "../store/types";
 import { MAX_BODY_BYTES, type ParsedHit, parseBody, parsePixelQuery } from "./body";
 import { type Clock, systemClock } from "./clock";
 import { RateLimiter } from "./limiter";
 import {
   type ClassifiedHit,
   capDistinct,
+  capPair,
   classifyHit,
   DISTINCT_LIMITS,
   DROP_REASONS,
   type DropReason,
   OTHER,
+  PAIR_LIMIT,
+  pairKey,
   parseClientAddress,
 } from "./rules";
 import { type CountScript, loadScript, scriptResponse } from "./script";
@@ -117,6 +127,8 @@ interface Known {
   readonly campaigns: Set<string>;
 }
 
+type KnownPairs = Readonly<Record<PairKind, Set<string>>>;
+
 export function startIngest(options: IngestOptions): Ingest {
   const { store, log, timeZone, addressHeader, countryHeader } = options;
   const clock = options.clock ?? systemClock;
@@ -185,15 +197,60 @@ export function startIngest(options: IngestOptions): Ingest {
     return sets;
   }
 
+  // R412: the pairs of the day per site, seeded and held the same way. The day is the one the store
+  // counts the hour under: in a zone off by part of an hour it starts after `today()`.
+  let pairs = new Map<string, KnownPairs>();
+  let pairsDay = "";
+  let pairsHour = Number.NaN;
+  function pairsOf(site: CountedSite): KnownPairs {
+    const hour = hourIndex(clock.now());
+    if (hour !== pairsHour) {
+      const on = dayString(dayOfHour(hour, timeZone));
+      if (on !== pairsDay) pairs = new Map();
+      pairsDay = on;
+      pairsHour = hour;
+    }
+    let sets = pairs.get(siteIdentity(site));
+    if (sets === undefined) {
+      const seed = (kind: PairKind) =>
+        new Set(
+          store
+            .pairsOn(site.id, pairsDay, kind)
+            .filter(({ name }) => name !== OTHER)
+            .map(({ page, name }) => pairKey(page, name)),
+        );
+      sets = { referrer: seed("referrer"), campaign: seed("campaign"), country: seed("country") };
+      pairs.set(siteIdentity(site), sets);
+    }
+    return sets;
+  }
+
+  /** The names to count a page's sources under, each new pair remembered. */
+  function cappedPairs(sets: KnownPairs, page: string, names: PairNames): PairNames {
+    const cap = (kind: PairKind, value: string): string => {
+      const name = capPair(sets[kind], page, value, PAIR_LIMIT);
+      if (name !== OTHER) sets[kind].add(pairKey(page, name));
+      return name;
+    };
+    return {
+      referrer: cap("referrer", names.referrer),
+      campaign: names.campaign === null ? null : cap("campaign", names.campaign),
+      country: cap("country", names.country),
+    };
+  }
+
   function capped(sets: Known, hit: ClassifiedHit): ClassifiedHit {
     const path = capDistinct(sets.pages, hit.path, DISTINCT_LIMITS.pages);
     const cap = (set: Set<string>, value: string | null, limit: number) =>
       value === null ? null : capDistinct(set, value, limit);
+    const referrer = cap(sets.referrers, hit.referrer, DISTINCT_LIMITS.referrers);
     return {
       ...hit,
       path,
       title: path === OTHER ? null : hit.title,
-      referrer: cap(sets.referrers, hit.referrer, DISTINCT_LIMITS.referrers),
+      referrer,
+      // R411a: a name counted under Other on the site is Other beside the page too.
+      pairReferrer: referrer === OTHER ? OTHER : hit.pairReferrer,
       campaign: cap(sets.campaigns, hit.campaign, DISTINCT_LIMITS.campaigns),
     };
   }
@@ -225,6 +282,7 @@ export function startIngest(options: IngestOptions): Ingest {
     // A removed site's counted values go with it.
     const listed = new Set([...next.values()].map(siteIdentity));
     for (const identity of known.keys()) if (!listed.has(identity)) known.delete(identity);
+    for (const identity of pairs.keys()) if (!listed.has(identity)) pairs.delete(identity);
     sites = next;
     siteHosts = [...next.keys()];
   }
@@ -342,13 +400,18 @@ export function startIngest(options: IngestOptions): Ingest {
     try {
       const sets = knownOf(site, today());
       const hit = capped(sets, classified.hit);
+      // Read before the hit is counted: a store that fails here leaves nothing of it behind.
+      const pairSets = pairsOf(site);
       const visit = visits.count(site, hit, { address, userAgent });
       if (!visit.ok) {
         drop(visit.reason);
         return answer(pixel);
       }
       remember(sets, hit);
-      buffer.hits.push(visit.hit);
+      buffer.hits.push({
+        ...visit.hit,
+        pairs: cappedPairs(pairSets, hit.path, visit.hit.pairs),
+      });
       if (visit.title !== null) buffer.titles.push(visit.title);
       lastAccepted = visit.hit.at;
       storeRecovered();

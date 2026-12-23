@@ -31,7 +31,12 @@ export {
   type NameDayFigures,
   type NameFigures,
   type Only,
+  PAIR_KINDS,
+  type PairKind,
+  type PairNames,
+  type PairSide,
   type Site,
   type Store,
   type TitleChange,
 } from "./types";
+export { withPairs } from "./with-pairs";

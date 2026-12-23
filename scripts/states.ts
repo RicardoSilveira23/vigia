@@ -14,7 +14,7 @@ import {
 } from "../src/preview";
 import { seedStore } from "../src/reporting/seed";
 import { startDashboard } from "../src/reporting/server";
-import { type CountedHit, openStore, type Store } from "../src/store";
+import { type CountedHit, openStore, type Store, withPairs } from "../src/store";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -48,7 +48,7 @@ export interface Urls {
 }
 
 function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): CountedHit {
-  return {
+  return withPairs({
     siteId,
     at,
     page: "/",
@@ -61,7 +61,7 @@ function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): Count
     siteVisit: true,
     pageVisit: true,
     ...extra,
-  };
+  });
 }
 
 /** A dashboard on a store, its time fixed. */

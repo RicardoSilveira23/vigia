@@ -36,24 +36,32 @@ const VALUES = {
   system: ["Linux", "Windows", "iOS", "Android"],
   size: ["Phone", "Tablet", "Laptop", "Large screen", "Unknown"],
   country: ["PT", "US", "Unknown"],
+  pairReferrer: ["", "This site", "Google", "blog.example.com", "Other"],
 } as const;
 
 function generateHits(seed: number, sites: readonly number[]): CountedHit[] {
   const g = generator(seed);
   return Array.from({ length: 200 + g.int(300) }, () => {
     const siteVisit = g.next() < 0.4;
+    const country = g.pick(VALUES.country);
+    const campaign = g.pick(VALUES.campaign);
     return {
       siteId: g.pick(sites),
       at: START + g.int(SPAN_HOURS * HOUR_MS),
       page: g.pick(VALUES.page),
       referrer: g.pick(VALUES.referrer),
-      campaign: g.pick(VALUES.campaign),
+      campaign,
       browser: g.pick(VALUES.browser),
       system: g.pick(VALUES.system),
       size: g.pick(VALUES.size),
-      country: g.pick(VALUES.country),
+      country,
       siteVisit,
       pageVisit: siteVisit || g.next() < 0.5,
+      pairs: {
+        referrer: g.pick(VALUES.pairReferrer),
+        campaign: campaign === "" ? null : campaign,
+        country,
+      },
     };
   });
 }

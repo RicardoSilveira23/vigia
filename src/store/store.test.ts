@@ -13,7 +13,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type CountedHit, openStore, STORE_NEWER, type Store, StoreError } from "./index";
+import {
+  type CountedHit,
+  openStore,
+  STORE_NEWER,
+  type Store,
+  StoreError,
+  withPairs,
+} from "./index";
 import { MIGRATIONS, type Migration, migrate, schemaVersion } from "./migrations";
 
 let dir: string;
@@ -49,7 +56,7 @@ afterEach(() => {
 const T0 = Date.UTC(2026, 5, 1, 10, 15);
 
 function hit(siteId: number, extra: Partial<CountedHit> = {}): CountedHit {
-  return {
+  return withPairs({
     siteId,
     at: T0,
     page: "/",
@@ -62,7 +69,7 @@ function hit(siteId: number, extra: Partial<CountedHit> = {}): CountedHit {
     siteVisit: true,
     pageVisit: true,
     ...extra,
-  };
+  });
 }
 
 function raw(run: (db: Database) => void): void {
@@ -149,7 +156,7 @@ describe("migrations", () => {
 });
 
 describe("what the store holds", () => {
-  test("R30: only sites, names, titles, hourly and day counters, the day zone, salt and seen keys", () => {
+  test("R30: only sites, names, titles, hourly and day counters and pairs, when pairs began, the day zone, salt and seen keys", () => {
     openAt().close();
     raw((db) => {
       const tables = db
@@ -157,9 +164,12 @@ describe("what the store holds", () => {
         .all() as { name: string }[];
       expect(tables.map((t) => t.name)).toEqual([
         "day_counters",
+        "day_pairs",
         "day_zone",
         "hour_counters",
+        "hour_pairs",
         "names",
+        "pair_start",
         "salt",
         "seen",
         "sites",
@@ -168,7 +178,7 @@ describe("what the store holds", () => {
       const indexes = db
         .query("SELECT name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")
         .all();
-      expect(indexes).toEqual([]);
+      expect(indexes).toEqual([{ name: "day_pairs_by_name" }]);
       const journal = db.query("PRAGMA journal_mode").get() as { journal_mode: string };
       expect(journal.journal_mode).toBe("wal");
     });

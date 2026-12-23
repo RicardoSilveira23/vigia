@@ -152,6 +152,11 @@ export class Visits {
         system: hit.system,
         size: hit.size,
         country: hit.country,
+        pairs: {
+          referrer: hit.pairReferrer ?? NO_NAME,
+          campaign: hit.campaign,
+          country: hit.country,
+        },
       },
       title: newTitle === null ? null : { siteId, page: hit.path, title: newTitle },
     };

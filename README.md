@@ -88,7 +88,8 @@ pages (`bun run snapshot <dir>`).
 Each page load sends one hit: the page address, its title, the referrer and the screen width. So
 does a change of path without a load, on a site that navigates through the history. Vigia turns it
 into counters at once: page, referrer name, campaign, browser family, system family, screen-size
-class and country code, per hour.
+class and country code, per hour. Each page is also counted together with the
+referrer, the campaign and the country of its hits.
 
 - **No cookies.** The script reads and writes nothing on the visitor's device.
 - **No stored addresses or user agents.** Both are used in memory only, to tell visits apart, to

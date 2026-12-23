@@ -4,7 +4,7 @@ import { classifyCampaign } from "./campaign";
 import type { DropReason } from "./drop";
 import type { Browser, Size, System } from "./lists/browsers";
 import { cleanPath, queryOf } from "./path";
-import { classifyReferrer, isSpamReferrer } from "./referrer";
+import { classifyReferrer, isSpamReferrer, pairReferrer } from "./referrer";
 import { parseCountry } from "./request";
 import { cleanTitle } from "./title";
 import { classifyBrowser, classifySize, classifySystem } from "./ua";
@@ -39,6 +39,8 @@ export interface ClassifiedHit {
   readonly path: string;
   readonly title: string | null;
   readonly referrer: string | null;
+  /** The referrer's name beside the page (R411). */
+  readonly pairReferrer: string | null;
   readonly campaign: string | null;
   readonly browser: Browser;
   readonly system: System;
@@ -63,6 +65,7 @@ export function classifyHit(input: HitInput): HitResult {
       path: path.path,
       title: cleanTitle(input.title),
       referrer: classifyReferrer(input.referrer, input.siteHost, input.siteHosts),
+      pairReferrer: pairReferrer(input.referrer, input.siteHost, input.siteHosts),
       campaign: classifyCampaign(queryOf(input.address)),
       browser: classifyBrowser(input.userAgent),
       system: classifySystem(input.userAgent),

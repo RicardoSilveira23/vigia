@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
-import { type CountedHit, openStore, type Store } from "../../store";
+import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { createDashboard } from "../server";
 import { countryName, panel, removePath } from "./site";
 
@@ -19,7 +19,7 @@ let handle: (req: Request) => Promise<Response>;
 const lines: string[] = [];
 
 function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): CountedHit {
-  return {
+  return withPairs({
     siteId,
     at,
     page: "/",
@@ -32,7 +32,7 @@ function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): Count
     siteVisit: true,
     pageVisit: true,
     ...extra,
-  };
+  });
 }
 
 /** `n` hits of one kind, a minute apart, two days ago. */

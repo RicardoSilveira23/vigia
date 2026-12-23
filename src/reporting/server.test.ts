@@ -9,7 +9,7 @@ import { createLogger } from "../errors/logger";
 import { createHealth } from "../health/health";
 import { start } from "../main";
 import { startPreview } from "../preview";
-import { openStore, type Store } from "../store";
+import { openStore, type Store, withPairs } from "../store";
 import {
   CONTENT_SECURITY_POLICY,
   createDashboard,
@@ -53,7 +53,7 @@ beforeAll(() => {
   store.addSite("quiet.example.com", NOW - 86_400_000);
   store.applyBatch({
     hits: [
-      {
+      withPairs({
         siteId: site.id,
         at: NOW - 3 * 60_000,
         siteVisit: true,
@@ -65,7 +65,7 @@ beforeAll(() => {
         system: "Linux",
         size: "Laptop",
         country: "PT",
-      },
+      }),
     ],
     titles: [{ siteId: site.id, page: "/docs", title: `<img src=x onerror="alert(1)">` }],
   });
