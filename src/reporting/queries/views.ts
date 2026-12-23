@@ -128,7 +128,10 @@ export interface PageView {
   readonly series: Series;
   /** What its visits came with, sorted and capped like a site's lists (R413). */
   readonly lists: { readonly [K in PairKind]: readonly Row[] };
-  /** The first day the lists count, when the range drawn starts before it; null otherwise (R416). */
+  /**
+   * The first day the lists count, when they cover fewer of the days drawn than the visits do; null
+   * otherwise, as for a site added after sources were first counted (R416).
+   */
   readonly listsSince: string | null;
 }
 
@@ -457,6 +460,6 @@ export function pageView(
     title,
     series: pageSeries,
     lists,
-    listsSince: from < since ? since : null,
+    listsSince: from < since && first < since ? since : null,
   };
 }

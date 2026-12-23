@@ -86,5 +86,6 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 - On a phone a site's first list is open and the rest are rows of one card, each with the entry that
   leads; a tap opens one in place. Wide, every list is a card of its own.
 - A page's lists say where its visits came from: Referrers open, Campaigns and Countries folded on a
-  phone, side by side when wide. A list without rows is left out. When the range drawn starts before
-  sources were counted, each heading says "Since 14 Dec" in `--ink-2`, and the rows count from that day.
+  phone, side by side when wide. A list without rows is left out. When a site is older
+  than its counted sources and the range drawn starts before them, each heading says "Since 14 Dec" in
+  `--ink-2`, and the rows count from that day.

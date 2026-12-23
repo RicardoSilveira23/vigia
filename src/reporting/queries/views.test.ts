@@ -449,28 +449,30 @@ describe("a page's sources", () => {
     expect(pageView(later, site.id, "/", { length: "7d", back: 1 })?.lists.referrer).toEqual([]);
   });
 
-  test("R416: a site added after the upgrade counts from its own day, and says it only when the range drawn starts before", () => {
+  test("R416: a site added after the upgrade counts from its own day and says nothing, its total counting the same days", () => {
     const store = storeAt("added.db", "UTC", NOW - 40 * DAY);
     const site = store.addSite("example.com", NOW - 9 * DAY);
     const added = "2026-12-11";
     store.applyBatch({ hits: [hit(site.id, NOW - 9 * DAY), hit(site.id, NOW - DAY)] });
     const at = (now: number, length: "7d" | "30d" | "12m") =>
       pageView({ store, timeZone: "UTC", now }, site.id, "/", { length, back: 0 });
-    // 30 days are drawn from the day it was added; a week drawn on its third day starts before it.
     expect(at(NOW, "30d")?.range.from).toBe(added);
     expect(at(NOW, "30d")?.listsSince).toBeNull();
     expect(names(at(NOW, "30d")?.lists.referrer)).toEqual([[DIRECT, 2]]);
     expect(at(NOW, "7d")?.listsSince).toBeNull();
-    expect(at(NOW - 7 * DAY, "7d")?.listsSince).toBe(added);
-    // Months are drawn whole.
-    expect(at(NOW, "12m")?.listsSince).toBe(added);
+    // A week drawn on its third day, and months, which are drawn whole, start before it was added.
+    for (const view of [at(NOW - 7 * DAY, "7d"), at(NOW, "12m")]) {
+      expect((view?.range.from ?? "") < added).toBe(true);
+      expect(view?.listsSince).toBeNull();
+      expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
+    }
   });
 
   test("R416: a new store counts sources from its first site's first day", () => {
     const store = storeAt("new.db", "UTC", NOW - 20 * DAY);
     const site = store.addSite("example.com", NOW - 20 * DAY + 60_000);
     store.applyBatch({ hits: [hit(site.id, NOW - 20 * DAY + 120_000), hit(site.id, NOW)] });
-    for (const length of ["7d", "30d"] as const) {
+    for (const length of RANGE_LENGTHS) {
       const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", { length });
       expect(view?.listsSince).toBeNull();
       expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
