@@ -14,7 +14,7 @@ import {
   startPreview,
 } from "../src/preview";
 import { seedStore } from "../src/reporting/seed";
-import { startDashboard } from "../src/reporting/server";
+import { type DashboardDeps, startDashboard } from "../src/reporting/server";
 import { type CountedHit, openStore, type Store, withPairs } from "../src/store";
 
 const HOUR = 3_600_000;
@@ -49,6 +49,8 @@ export interface Urls {
   readonly week3: string;
   /** The preview's sites, their page sources counted since 14 Dec, as after an upgrade (P1). */
   readonly upgraded: string;
+  /** The preview's sites, not marked as sample data, with a push contact set (P7). */
+  readonly contact: string;
   /** Four seeded sites and one added three days ago (P9). */
   readonly mixed: string;
 }
@@ -71,7 +73,11 @@ function hit(siteId: number, at: number, extra: Partial<CountedHit> = {}): Count
 }
 
 /** A dashboard on a store, its time fixed. */
-function serve(store: Store, now: number): Server<undefined> {
+export function serve(
+  store: Store,
+  now: number,
+  extra: Partial<DashboardDeps> = {},
+): Server<undefined> {
   const log = createLogger({ write: () => {}, now: () => new Date(now) });
   const health = createHealth(
     { storeReachable: () => true, lastHitAt: () => null, dropsToday: () => ({}) },
@@ -85,6 +91,7 @@ function serve(store: Store, now: number): Server<undefined> {
       health,
       log,
       ingestOrigin: PREVIEW_INGEST_ORIGIN,
+      ...extra,
     },
     { hostname: "127.0.0.1", port: 0 },
   );
@@ -93,7 +100,7 @@ function serve(store: Store, now: number): Server<undefined> {
 /** A store that counted page sources from `began`: from the first hit, unless named. */
 const opened = (began = 0) => openStore(":memory:", { now: () => began });
 
-const seeded = (now: number, sites = PREVIEW_SITES, began = 0) => {
+export const seeded = (now: number, sites = PREVIEW_SITES, began = 0) => {
   const store = opened(began);
   seedStore(store, { years: PREVIEW_YEARS, sites, seed: 2026, now });
   return store;
@@ -200,9 +207,9 @@ export async function startStates(root: string): Promise<{ urls: Urls; stop(): P
     await preview.stop();
   };
   try {
-    const at = (store: Store, now = PREVIEW_NOW) => {
+    const at = (store: Store, now = PREVIEW_NOW, extra: Partial<DashboardDeps> = {}) => {
       stores.push(store);
-      const server = serve(store, now);
+      const server = serve(store, now, extra);
       servers.push(server);
       return `http://127.0.0.1:${server.port}`;
     };
@@ -213,6 +220,7 @@ export async function startStates(root: string): Promise<{ urls: Urls; stop(): P
       stopped: at(stoppedStore()),
       quiet: at(seeded(PREVIEW_NOW - 7 * HOUR)),
       upgraded: at(seeded(PREVIEW_NOW, PREVIEW_SITES, UPGRADED_AT)),
+      contact: at(seeded(PREVIEW_NOW), PREVIEW_NOW, { pushContact: true }),
       day1: at(early.day1, EARLY_NOW),
       day4: at(early.day4, EARLY_NOW),
       week3: at(early.week3, EARLY_NOW),

@@ -7,6 +7,8 @@ import { STORE_SITE_LISTED, STORE_UNREACHABLE, STORE_ZONE_UNKNOWN, StoreError } 
 import { migrate } from "./migrations";
 import { MonthCache, type MonthEntry, type MonthSum, monthOf, monthPieces } from "./month-cache";
 import {
+  type AlertDevice,
+  type AlertKind,
   type Batch,
   type DayFigures,
   type DayRange,
@@ -21,6 +23,7 @@ import {
   PAIR_KINDS,
   type PairKind,
   type PairSide,
+  type SendResult,
   type Site,
   type Store,
 } from "./types";
@@ -113,6 +116,35 @@ interface NameRow {
   name: string;
   page_views: number;
   visits: number;
+}
+
+interface DeviceRow {
+  id: string;
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+  origin: string;
+  added_at: number;
+  weekly_since: number | null;
+  busy_since: number | null;
+  last_send: SendResult | null;
+}
+
+/** The column that says since when a kind is on. */
+const SINCE: Readonly<Record<AlertKind, string>> = { weekly: "weekly_since", busy: "busy_since" };
+
+function toDevice(row: DeviceRow): AlertDevice {
+  const { id, endpoint, p256dh, auth, origin } = row;
+  return {
+    id,
+    endpoint,
+    p256dh,
+    auth,
+    origin,
+    addedAt: row.added_at,
+    since: { weekly: row.weekly_since, busy: row.busy_since },
+    lastSend: row.last_send,
+  };
 }
 
 /** One counter row to write: its key columns in the table's order, and what to add. */
@@ -782,6 +814,77 @@ class SqliteStore implements Store {
       this.db.run("DELETE FROM marks WHERE site_id = ? AND day = ?", [siteId, dayNumber(day)])
         .changes > 0
     );
+  }
+
+  signingKey(): string | null {
+    const row = this.db.query("SELECT value FROM push_key WHERE id = 1").get() as {
+      value: string;
+    } | null;
+    return row?.value ?? null;
+  }
+
+  keepSigningKey(key: string): string {
+    this.db.run("INSERT OR IGNORE INTO push_key (id, value) VALUES (1, ?)", [key]);
+    return this.signingKey() ?? key;
+  }
+
+  devices(): AlertDevice[] {
+    const rows = this.db.query("SELECT * FROM devices ORDER BY added_at, id").all() as DeviceRow[];
+    return rows.map(toDevice);
+  }
+
+  device(id: string): AlertDevice | null {
+    const row = this.db.query("SELECT * FROM devices WHERE id = ?").get(id) as DeviceRow | null;
+    return row === null ? null : toDevice(row);
+  }
+
+  addDevice(device: AlertDevice, replaces: string | null, limit: number): boolean {
+    return this.db.transaction(() => {
+      const { others } = this.db
+        .query("SELECT count(*) AS others FROM devices WHERE id IS NOT ? AND endpoint <> ?")
+        .get(replaces, device.endpoint) as { others: number };
+      if (others >= limit) return false;
+      this.db.run("DELETE FROM devices WHERE id IS ? OR endpoint = ?", [replaces, device.endpoint]);
+      this.db.run(
+        `INSERT INTO devices
+           (id, endpoint, p256dh, auth, origin, added_at, weekly_since, busy_since, last_send)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          device.id,
+          device.endpoint,
+          device.p256dh,
+          device.auth,
+          device.origin,
+          device.addedAt,
+          device.since.weekly,
+          device.since.busy,
+          device.lastSend,
+        ],
+      );
+      return true;
+    })();
+  }
+
+  switchDevice(id: string, kind: AlertKind, since: number | null): boolean {
+    const column = SINCE[kind];
+    const to = since === null ? "NULL" : `coalesce(${column}, ?)`;
+    return this.db.transaction(() => {
+      const values = since === null ? [id] : [since, id];
+      const { changes } = this.db.run(`UPDATE devices SET ${column} = ${to} WHERE id = ?`, values);
+      this.db.run(
+        "DELETE FROM devices WHERE id = ? AND weekly_since IS NULL AND busy_since IS NULL",
+        [id],
+      );
+      return changes > 0;
+    })();
+  }
+
+  removeDevice(id: string): boolean {
+    return this.db.run("DELETE FROM devices WHERE id = ?", [id]).changes > 0;
+  }
+
+  recordSend(id: string, result: SendResult): void {
+    this.db.run("UPDATE devices SET last_send = ? WHERE id = ?", [result, id]);
   }
 
   rebuildDayTotals(): void {

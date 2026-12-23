@@ -20,6 +20,7 @@ import { launch, type Page } from "./browser";
 import { chartScreen } from "./chart";
 import { homeScreen } from "./home";
 import { linksScreen } from "./links";
+import { notifyScreen } from "./notify";
 import { pageScreen } from "./page";
 import { browserPath, removeProfile, runChecks, type Screen, WATCH_BLOCKED } from "./screen";
 import { shellScreen } from "./shell";
@@ -37,6 +38,7 @@ const SCREENS: readonly Screen<any>[] = [
   siteScreen,
   sourceScreen,
   linksScreen,
+  notifyScreen,
 ];
 
 const sweep = (page: Page) =>

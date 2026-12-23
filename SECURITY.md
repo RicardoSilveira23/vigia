@@ -27,6 +27,8 @@ most when you run it:
   only a salt and the visitor keys hashed under it. The salt and the keys are deleted when the next day
   starts. No address or user agent is ever written or logged. A new store file is readable by
   its owner only; keep its folder and its backups the same.
+- With notifications in use the store also holds the key messages are signed with and the push address
+  and keys of each device. They are in no log, page or backup. An answer names none of them.
 - Every page the dashboard writes carries a content security policy, and fonts, icons and script
   are served by the dashboard itself. There are no runtime dependencies: `dependencies` in
   `package.json` stays empty.

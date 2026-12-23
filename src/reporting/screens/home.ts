@@ -14,9 +14,12 @@ import { dayName, hero, type RangeLink } from "../ui/chart";
 import { cardRow, changeLine, flush, listHeading, rowPlot } from "../ui/components";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
+import { notificationsRow } from "./notifications";
 
 export interface HomeContext extends QueryContext {
   readonly range: Required<RangeChoice>;
+  readonly preview: boolean;
+  readonly pushContact: boolean;
 }
 
 const href = (link: RangeLink) => homeHref(link);
@@ -115,5 +118,5 @@ export function homeBody(context: HomeContext): Html {
   ].map((summary) => listed(summary, context));
   const changes = ordered.some((row) => row.change !== null);
   const cards = ordered.map((row) => siteCard(row, view, changes, context));
-  return html`${top}${listHeading("Sites", ordered)}<nav class="cards${flush(ordered)}" aria-label="Sites">${cards}</nav>${mostReadList(view, context)}`;
+  return html`${top}${listHeading("Sites", ordered)}<nav class="cards${flush(ordered)}" aria-label="Sites">${cards}</nav>${mostReadList(view, context)}${notificationsRow(context)}`;
 }

@@ -46,6 +46,11 @@ export function createSigner(signingKey: string, contact: string): Signer {
   };
 }
 
+/** The public key of a signing key, as `createSigner` gives it; throws as it does. */
+export function publicKeyFor(signingKey: string): string {
+  return pairOf(signingKey).point.toString("base64url");
+}
+
 function pairOf(signingKey: string): { key: KeyObject; point: Buffer } {
   const bytes = decode(signingKey, 32);
   try {

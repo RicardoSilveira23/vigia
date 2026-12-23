@@ -1,6 +1,7 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
 // It only adds the theme switch (R54), the chart reading (R58), the snippet's Copy button (R49),
-// the closing of the site picker and links that open in place; every page is complete without it
+// the closing of the site picker, links that open in place and the notification switches (R451), a row
+// that shows only with it; every page is complete without it
 // (R46). The theme follows the device; the button switches to the other theme until the device's own
 // scheme changes.
 (() => {
@@ -241,6 +242,8 @@
   const WAIT_MS = 10_000;
   /** After this long without an answer the tapped tab shows as selected. */
   const MARK_MS = 100;
+  /** The id of the row with the notification switches. */
+  const ROW = "notifications";
   /** Fetched pages by address: when, and a promise of the text (null: let the browser load it). */
   const fetched = new Map();
   /** Screens left, by history entry: their own nodes, so an opened list is still open. */
@@ -449,6 +452,7 @@
     shownHref = location.href;
     label();
     tell();
+    readDevice();
     setTimeout(() => {
       refresh();
       ahead();
@@ -489,6 +493,8 @@
    */
   const patch = (from, to) => {
     if (from.isEqualNode(to)) return;
+    // The notification switches are this device's, not the new screen's (R459g).
+    if (from.id === ROW && to.id === ROW) return;
     if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName || from.id !== to.id) {
       from.replaceWith(to);
       return;
@@ -581,7 +587,244 @@
     shownAt = at;
     label();
     tell();
+    if (!alerts.known) readDevice();
   };
+
+  // Notifications (R451, R452): the row at the foot of Home shows what this device gets. The device
+  // is known by a random id kept here; the server tells its switches by it, and they are believed only
+  // when the push address it holds is this browser's (R459f).
+  const DEVICE = "vigia-device";
+  const REFUSED = {
+    full: "10 devices get notifications already. Turn them off on one of those first.",
+    address: "Vigia does not send to the push service of this browser.",
+  };
+  const FAILED = "That did not work. Try again.";
+  const SILENT = "Vigia did not answer. Try again.";
+  const UNKNOWN = "Vigia did not answer. The switches can be used once it does.";
+  const GONE = "This device was no longer kept. Turn the switches on again.";
+  /** How long a browser may take to subscribe before the switch gives up. */
+  const SUBSCRIBE_MS = 30_000;
+  const LAST = {
+    unanswered: "The push service did not answer when the last notification was sent.",
+    refused:
+      "The push service refused the last notification. Turn both switches off, then on again.",
+  };
+  /** What the row shows: `known` once the switches are, `problem` over the note. */
+  let alerts = { known: false, weekly: false, busy: false, problem: "" };
+  /** A switch is on its way, the browser's question included. */
+  let switching = false;
+  let reads = 0;
+  /** What the note says when nothing is in the way, by note. */
+  const notes = new WeakMap();
+
+  const deviceId = () => {
+    try {
+      return localStorage.getItem(DEVICE);
+    } catch {
+      return null;
+    }
+  };
+
+  /** Why no notification can reach this browser, or null (R452). */
+  const barrier = () => {
+    if (!isSecureContext) return "Notifications need a secure connection. Open Vigia over https.";
+    const apple =
+      /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    if (apple && !navigator.standalone && !matchMedia("(display-mode: standalone)").matches)
+      return "On an iPhone or iPad, add Vigia to the Home Screen and open it from there.";
+    if (!navigator.serviceWorker || !window.PushManager || !window.Notification)
+      return "This browser does not take notifications.";
+    if (Notification.permission === "denied")
+      return "This browser blocks notifications from Vigia. Allow them in its settings.";
+    return null;
+  };
+
+  const drawDevice = () => {
+    const row = document.getElementById(ROW);
+    if (!row) return;
+    row.hidden = false;
+    const off = row.hasAttribute("data-off");
+    const why = off ? null : barrier();
+    const usable = !off && why === null && alerts.known;
+    for (const button of row.querySelectorAll("[data-kind]")) {
+      const on = usable && alerts[button.dataset.kind];
+      button.setAttribute("aria-checked", String(on));
+      button.disabled = !usable;
+      button.setAttribute("aria-busy", String(switching));
+    }
+    const note = row.querySelector(".pnote");
+    if (!notes.has(note)) notes.set(note, note.textContent);
+    note.textContent = why ?? notes.get(note);
+    const problem = off || why !== null ? "" : alerts.problem;
+    const err = row.querySelector(".err");
+    const said = err.querySelector("span");
+    if (said.textContent !== problem) said.textContent = problem;
+    err.hidden = problem === "";
+  };
+
+  /** Asks the server about this device; null when Vigia gave no answer of its own. */
+  const askDevice = async (path, init) => {
+    try {
+      const answer = await fetch(`/notifications${path}`, {
+        redirect: "manual",
+        cache: "no-store",
+        signal: AbortSignal.timeout(WAIT_MS),
+        ...init,
+      });
+      if (!(answer.headers.get("content-type") || "").startsWith("application/json")) return null;
+      return { status: answer.status, body: await answer.json() };
+    } catch {
+      return null;
+    }
+  };
+  const postDevice = (path, fields) =>
+    askDevice(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(fields),
+    });
+
+  const subscription = async () => {
+    const registration = await navigator.serviceWorker.getRegistration("/");
+    return (await registration?.pushManager.getSubscription()) ?? null;
+  };
+
+  /** SHA-256 of the push address in base64url, as the server gives it. */
+  const digestOf = async (address) => {
+    const bytes = new Uint8Array(
+      await crypto.subtle.digest("SHA-256", new TextEncoder().encode(address)),
+    );
+    return btoa(String.fromCharCode(...bytes))
+      .replaceAll("+", "-")
+      .replaceAll("/", "_")
+      .replace(/=+$/, "");
+  };
+
+  const stateOf = ({ weekly, busy, last }) => ({
+    known: true,
+    weekly: weekly === true,
+    busy: busy === true,
+    problem: LAST[last] || "",
+  });
+  const OFF = stateOf({});
+
+  /** Reads the switches of this device and shows them. */
+  const readDevice = async () => {
+    const row = document.getElementById(ROW);
+    if (!row) return;
+    if (switching) {
+      // Home opened anew meanwhile: its row shows, and the switch on its way sets it.
+      drawDevice();
+      return;
+    }
+    const id = deviceId();
+    if (row.hasAttribute("data-off") || barrier() !== null || !id) {
+      reads += 1;
+      alerts = OFF;
+      drawDevice();
+      return;
+    }
+    drawDevice();
+    const mine = ++reads;
+    const answer = await askDevice("", { headers: { "x-vigia-device": id } });
+    let state = { ...OFF, known: false, problem: UNKNOWN };
+    if (answer?.status === 404) state = OFF;
+    else if (answer?.status === 200) {
+      const own = await subscription().catch(() => null);
+      const same = own !== null && (await digestOf(own.endpoint)) === answer.body.digest;
+      state = same ? stateOf(answer.body) : OFF;
+    }
+    if (mine !== reads) return;
+    alerts = state;
+    drawDevice();
+  };
+
+  /** Subscribes anew and adds this device with one kind on; gives the state to show. */
+  const addDevice = async (kind) => {
+    const replaces = deviceId() || null;
+    // Throws where nothing is kept: a device without its id could not be switched off again.
+    localStorage.setItem(DEVICE, replaces || "");
+    // First, while the click still counts as the reader's: Safari asks at no other time.
+    if ((await Notification.requestPermission()) !== "granted") return OFF;
+    const made = await postDevice("/key", {});
+    if (made?.status !== 200) return { ...OFF, problem: made ? FAILED : SILENT };
+    await navigator.serviceWorker.register("/worker.js");
+    const { pushManager } = await navigator.serviceWorker.ready;
+    await (await pushManager.getSubscription())?.unsubscribe();
+    const key = atob(made.body.key.replaceAll("-", "+").replaceAll("_", "/"));
+    const own = await Promise.race([
+      pushManager.subscribe({
+        userVisibleOnly: true,
+        applicationServerKey: Uint8Array.from(key, (c) => c.charCodeAt(0)),
+      }),
+      new Promise((_, late) => setTimeout(late, SUBSCRIBE_MS)),
+    ]);
+    const { endpoint, keys } = own.toJSON();
+    const { p256dh, auth } = keys;
+    const { origin } = location;
+    const added = await postDevice("/add", { endpoint, p256dh, auth, origin, kind, replaces });
+    if (added?.status !== 201) {
+      await own.unsubscribe();
+      return { ...OFF, problem: added ? REFUSED[added.body.error] || FAILED : SILENT };
+    }
+    localStorage.setItem(DEVICE, added.body.id);
+    return { ...OFF, [kind]: true };
+  };
+
+  /** Switches a kind of a device that is on; the last one off ends its subscription too. */
+  const switchDevice = async (kind, on) => {
+    const last = !on && !(alerts.weekly && alerts.busy);
+    const answer = await postDevice("/switch", { id: deviceId(), kind, on });
+    if (answer === null) return { ...alerts, problem: SILENT };
+    // No longer kept, as after the push service gave it up: all is off, and can be turned on anew.
+    if (answer.status !== 200 && answer.status !== 404) return { ...alerts, problem: FAILED };
+    const gone = last ? OFF : { ...OFF, problem: GONE };
+    const state = answer.status === 200 ? stateOf(answer.body) : gone;
+    if (!state.weekly && !state.busy) {
+      localStorage.removeItem(DEVICE);
+      await subscription()
+        .then((own) => own?.unsubscribe())
+        .catch(() => {});
+    }
+    return state;
+  };
+
+  document.addEventListener("click", async (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const button = target?.closest(`#${ROW} [data-kind]`);
+    if (!button || switching) return;
+    const { kind } = button.dataset;
+    const on = !alerts[kind];
+    switching = true;
+    // A read still on its way knows nothing of this switch.
+    reads += 1;
+    alerts = { ...alerts, problem: "" };
+    drawDevice();
+    try {
+      alerts = alerts.weekly || alerts.busy ? await switchDevice(kind, on) : await addDevice(kind);
+    } catch {
+      // The browser would not subscribe, or keeps nothing.
+      alerts = { ...alerts, problem: FAILED };
+    }
+    switching = false;
+    drawDevice();
+  });
+  // Opening the row reads it again, as does coming back to it: a permission can change meanwhile.
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      if (event.target.open && event.target.closest(`#${ROW}`)) readDevice();
+    },
+    true,
+  );
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") readDevice();
+  });
+  addEventListener("storage", (event) => {
+    if (event.key === DEVICE) readDevice();
+  });
+  document.addEventListener("DOMContentLoaded", readDevice);
 
   /** Undoes the mark on a tapped tab, if there is one. */
   let unmark = () => {};

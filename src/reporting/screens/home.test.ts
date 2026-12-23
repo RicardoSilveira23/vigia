@@ -42,6 +42,7 @@ function home(store: Store): string {
   const page = renderScreen(route("/"), {
     ...context(store),
     preview: false,
+    pushContact: true,
     ingestOrigin: "https://count.example.com",
   });
   if (page === null) throw new Error("Home rendered nothing");
@@ -274,6 +275,7 @@ describe("Most read on Home", () => {
       ...context(store),
       range: rangeOf(new URLSearchParams(params), "2026-12-18"),
       preview: false,
+      pushContact: true,
       ingestOrigin: "https://count.example.com",
     }) ?? "";
 

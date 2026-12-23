@@ -156,7 +156,7 @@ describe("migrations", () => {
 });
 
 describe("what the store holds", () => {
-  test("R30: only sites, names, titles, hourly and day counters and pairs, when pairs began, marks, the day zone, salt and seen keys", () => {
+  test("R30: only sites, names, titles, hourly and day counters and pairs, when pairs began, marks, devices, the push key, the day zone, salt and seen keys", () => {
     openAt().close();
     raw((db) => {
       const tables = db
@@ -166,11 +166,13 @@ describe("what the store holds", () => {
         "day_counters",
         "day_pairs",
         "day_zone",
+        "devices",
         "hour_counters",
         "hour_pairs",
         "marks",
         "names",
         "pair_start",
+        "push_key",
         "salt",
         "seen",
         "sites",

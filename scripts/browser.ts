@@ -35,7 +35,7 @@ export type Box = { x: number; y: number; width: number; height: number };
 export class Page {
   private next = 0;
   private readonly waiting = new Map<number, (message: Record<string, unknown>) => void>();
-  private readonly events = new Map<string, (() => void)[]>();
+  private readonly events = new Map<string, ((params: Record<string, unknown>) => void)[]>();
 
   private constructor(private readonly socket: WebSocket) {
     socket.addEventListener("message", (event) => {
@@ -44,7 +44,8 @@ export class Page {
         const reply = this.waiting.get(message.id);
         if (typeof reply === "function") reply(message);
       } else if (typeof message.method === "string") {
-        for (const listener of this.events.get(message.method) ?? []) listener();
+        const params = (message.params ?? {}) as Record<string, unknown>;
+        for (const listener of this.events.get(message.method) ?? []) listener(params);
       }
     });
   }
@@ -117,11 +118,14 @@ export class Page {
     throw new Error(`timed out: ${what}${failure}`);
   }
 
+  /** Calls `listener` with what the browser says of each event of this name. */
+  on(method: string, listener: (params: Record<string, unknown>) => void): void {
+    this.events.set(method, [...(this.events.get(method) ?? []), listener]);
+  }
+
   async navigate(url: string): Promise<void> {
     const loaded = new Promise<void>((done) => {
-      const listeners = this.events.get("Page.loadEventFired") ?? [];
-      listeners.push(done);
-      this.events.set("Page.loadEventFired", listeners);
+      this.on("Page.loadEventFired", () => done());
     });
     await this.send("Page.navigate", { url });
     await within(loaded, `loading ${url}`);
@@ -195,6 +199,16 @@ export class Page {
       await each();
     }
     await this.touch("touchEnd", []);
+  }
+
+  /** The running service worker whose script is at `url`, driven as a page is; close it after use. */
+  async worker(url: string): Promise<Page> {
+    const list = (await (
+      await fetch(`http://${new URL(this.socket.url).host}/json/list`)
+    ).json()) as { type: string; url: string; webSocketDebuggerUrl?: string }[];
+    const found = list.find((target) => target.type === "service_worker" && target.url === url);
+    if (found?.webSocketDebuggerUrl === undefined) throw new Error("no such worker is running");
+    return Page.open(found.webSocketDebuggerUrl);
   }
 
   close(): void {

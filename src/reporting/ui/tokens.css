@@ -40,6 +40,7 @@
   --share-fill: light-dark(#85858c, #6e6e75);
   --selection: light-dark(#d4d4d8, #3a3b40);
   --mark-ring: #d49a4a;
+  --knob: #ffffff;
 
   /* type */
   --font: "Inter", system-ui, sans-serif;
@@ -146,6 +147,12 @@
   --underline-gap: 3px;
   --mark-day: 60px;
   --mark-date: 180px;
+
+  /* Notifications */
+  --switch: 26px;
+  --switch-knob: 20px;
+  --switch-pad: 3px;
+  --note: 560px;
 }
 
 [data-theme="light"] {
