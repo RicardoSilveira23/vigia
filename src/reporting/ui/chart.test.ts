@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { DayFigures } from "../../store";
-import { addDays, type RangeLength, rangeAt, rangeBefore } from "../dates";
+import { addDays, type RangeLength, rangeAt } from "../dates";
 import { type Series, series } from "../queries/series";
 import {
   barName,
@@ -29,9 +29,8 @@ function days(from: string, to: string, busiest?: string): DayFigures[] {
 
 function make(length: RangeLength, back = 0, firstCounted: string | null = "2025-01-01"): Series {
   const range = rangeAt(length, TODAY, back);
-  const before = rangeBefore(range, TODAY);
   const all = days("2025-01-01", TODAY, "2026-12-08");
-  return series(range, all, before, all, firstCounted);
+  return series(range, all, firstCounted, null);
 }
 
 const href = ({ length, back }: { length: RangeLength; back: number }) =>

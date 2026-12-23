@@ -81,7 +81,7 @@ describe("Home on a seeded store", () => {
     const total = view.total;
     expect(page).toContain(`<div class="big">${formatNumber(total.visits ?? -1)}</div>`);
     const line = strip(/<p class="chg">([\s\S]*?)<\/p>/.exec(page)?.[1] ?? "");
-    const diff = (total.visits ?? 0) - (total.previousVisits ?? 0);
+    const diff = (total.comparedVisits ?? 0) - (total.previousVisits ?? 0);
     const words = diff > 0 ? "more" : "fewer";
     expect(line).toBe(
       `${formatChange(total.visitsChange)} · ${formatNumber(Math.abs(diff))} ${words} visits`,
@@ -134,6 +134,7 @@ describe("Home's states", () => {
     store.applyBatch({
       hits: [
         hit(live.id, NOW - 40 * DAY),
+        hit(live.id, NOW - 6 * DAY),
         hit(live.id, NOW - 5 * DAY),
         hit(live.id, NOW - 60_000),
         hit(stopped.id, NOW - 70 * DAY),
@@ -154,7 +155,7 @@ describe("Home's states", () => {
       change: "",
     });
     // The live site doubled (1 to 2): it rose most, and the stopped site is never marked.
-    expect(seen[0]).toMatchObject({ cls: "card row hot", note: "Most new visits", value: "2" });
+    expect(seen[0]).toMatchObject({ cls: "card row hot", note: "Most new visits", value: "3" });
   });
 
   test("R56, S4: Home warns in the header when no site has had a hit for 6 hours", () => {
@@ -172,15 +173,33 @@ describe("the change line and the row plot", () => {
     pageViewsChange: null,
     busiest: null,
   };
-  const line = (visits: number | null, previousVisits: number | null, change: number | null) =>
-    strip(changeLine({ ...base, visits, previousVisits, visitsChange: change }).text);
+  // The total holds the running hour too: 500 visits that the change never counts (R403b).
+  const line = (
+    comparedVisits: number | null,
+    previousVisits: number | null,
+    visitsChange: number | null,
+    why = false,
+  ) => {
+    const visits = (comparedVisits ?? 0) + 500;
+    const series = { ...base, visits, comparedVisits, previousVisits, visitsChange };
+    return strip(changeLine(series, { why }).text);
+  };
 
   test("R42: rise, fall, level and nothing to compare", () => {
     expect(line(105, 100, 5)).toBe("+5% · 5 more visits");
     expect(line(97, 100, -3)).toBe("\u22123% · 3 fewer visits");
     expect(line(100, 100, 0)).toBe("0% · as many visits as before");
     expect(line(1001, 1000, 0)).toBe("0% · 1 more visit");
-    expect(line(5, null, null)).toBe("");
+    expect(line(null, null, null)).toBe("");
+    expect(line(5, 0, null)).toBe("");
+  });
+
+  test("R404: a page with no change says why", () => {
+    expect(line(null, null, null, true)).toBe("Not counted for the whole period before");
+    expect(line(5, 0, null, true)).toBe("No visits in the period before");
+    expect(line(105, 100, 5, true)).toBe("+5% · 5 more visits");
+    const quiet = { ...base, visits: 0, comparedVisits: 0, previousVisits: 0, visitsChange: null };
+    expect(strip(changeLine(quiet, { why: true }).text)).toBe("No visits in this period");
   });
 
   test("R43: days not counted draw no bar; the busiest is marked", () => {
@@ -197,6 +216,7 @@ describe("the change line and the row plot", () => {
         ...base,
         bars: [bar("a", null), bar("b", 2), bar("c", 4)],
         visits: 6,
+        comparedVisits: null,
         previousVisits: null,
         visitsChange: null,
         busiest: "c",

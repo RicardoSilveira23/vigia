@@ -61,22 +61,28 @@ export function snippetBox(ingestOrigin: string): Html {
 }
 
 export interface ChangeLineOptions {
-  /** With nothing to compare, say why ("No visits in the period before") instead of nothing. */
+  /** With no change to show, say why ("No visits in the period before") instead of nothing. */
   readonly why?: boolean;
 }
 
 /**
- * The line under a total: "+5% · 1,620 more visits" (R42). Nothing when the range before holds no
- * counted day, or with `why` the reason; the colour and arrow follow the whole percent, the words
- * the visits themselves.
+ * The line under a total: "+5% · 1,620 more visits", both from the compared spans (R403b). With no
+ * change to show it is empty, or with `why` the reason; the colour and arrow follow the whole
+ * percent, the words the visits themselves.
  */
 export function changeLine(series: Series, options: ChangeLineOptions = {}): Html {
-  const { visits, previousVisits, visitsChange } = series;
-  if (visits === null || previousVisits === null || visitsChange === null) {
+  const { visits, comparedVisits, previousVisits, visitsChange } = series;
+  if (comparedVisits === null || previousVisits === null || visitsChange === null) {
     if (options.why !== true) return html``;
-    return html`<p class="chg">${visits ? "No visits in the period before" : "No visits in this period"}</p>`;
+    const reason =
+      previousVisits === null
+        ? "Not counted for the whole period before" // R404
+        : visits
+          ? "No visits in the period before"
+          : "No visits in this period";
+    return html`<p class="chg">${reason}</p>`;
   }
-  const diff = visits - previousVisits;
+  const diff = comparedVisits - previousVisits;
   const [cls, name] =
     visitsChange > 0
       ? (["up", "rise"] as const)

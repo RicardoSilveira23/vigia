@@ -1,6 +1,6 @@
 // Bars, totals, the busiest bar and the change of one series. Pure: figures in, plain data out.
 
-import type { DayFigures } from "../../store";
+import type { DayFigures, Figures } from "../../store";
 import { changePercent, type Range } from "../dates";
 
 /** One bar. Null figures mean the bar holds no counted day (R43): never shown as 0 (I5). */
@@ -20,13 +20,23 @@ export interface Series {
   /** Totals over the range; null when no day of the range is counted. */
   readonly visits: number | null;
   readonly pageViews: number | null;
-  /** Whole percent against the range before; null when it holds no counted day or 0 (R42). */
+  /** Whole percent between the compared spans; null when there are none or the one before holds 0. */
   readonly visitsChange: number | null;
   readonly pageViewsChange: number | null;
-  /** Visits of the range before; null when it holds no counted day. */
+  /**
+   * Visits of the equal spans the change compares: in the range, without its running hour, and in
+   * the range before (R403). Both null when the range before was not counted whole (R404).
+   */
+  readonly comparedVisits: number | null;
   readonly previousVisits: number | null;
   /** Key of the bar with the most visits, the earliest on a tie; null when every bar is 0 or not counted (R58). */
   readonly busiest: string | null;
+}
+
+/** Figures over the equal spans a change compares (R403). */
+export interface Compared {
+  readonly now: Figures;
+  readonly before: Figures;
 }
 
 /** Totals of one range: null when none of its days is counted. */
@@ -106,25 +116,47 @@ export function busiest(list: readonly Bar[]): string | null {
   return best === null ? null : best.key;
 }
 
-/** A whole series: bars over `range`, totals, and the change against `before`. */
+/** A whole series: bars over `range`, totals, and the change of `compared`; null shows none. */
 export function series(
   range: Range,
   days: readonly DayFigures[],
-  before: Range,
-  daysBefore: readonly DayFigures[],
   firstCounted: string | null,
+  compared: Compared | null,
 ): Series {
   const list = bars(range, days, firstCounted);
   const now = totals(range, days, firstCounted);
-  const then = totals(before, daysBefore, firstCounted);
+  const change = (of: keyof Figures) =>
+    compared === null ? null : changePercent(compared.now[of], compared.before[of]);
   return {
     bars: list,
     visits: now.visits,
     pageViews: now.pageViews,
-    visitsChange: now.visits === null ? null : changePercent(now.visits, then.visits),
-    pageViewsChange: now.pageViews === null ? null : changePercent(now.pageViews, then.pageViews),
-    previousVisits: then.visits,
+    visitsChange: change("visits"),
+    pageViewsChange: change("pageViews"),
+    comparedVisits: compared?.now.visits ?? null,
+    previousVisits: compared?.before.visits ?? null,
     busiest: busiest(list),
+  };
+}
+
+/** Adds figures up; 0 for none. */
+export function sumFigures(list: readonly Figures[]): Figures {
+  let visits = 0;
+  let pageViews = 0;
+  for (const figures of list) {
+    visits += figures.visits;
+    pageViews += figures.pageViews;
+  }
+  return { visits, pageViews };
+}
+
+/** Home's change: the spans of the sites that have one added up; null when none has (R405). */
+export function sumCompared(list: readonly (Compared | null)[]): Compared | null {
+  const shown = list.filter((compared) => compared !== null);
+  if (shown.length === 0) return null;
+  return {
+    now: sumFigures(shown.map((compared) => compared.now)),
+    before: sumFigures(shown.map((compared) => compared.before)),
   };
 }
 

@@ -1,5 +1,13 @@
 export { backupStore } from "./backup";
-export { dayNumber, dayString, HOUR_MS, hourIndex, isTimeZone, localDay } from "./days";
+export {
+  dayNumber,
+  dayString,
+  firstHourOf,
+  HOUR_MS,
+  hourIndex,
+  isTimeZone,
+  localDay,
+} from "./days";
 export {
   STORE_BACKUP,
   STORE_NEWER,

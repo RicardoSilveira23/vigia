@@ -12,6 +12,7 @@ export {
   type Bar,
   bars,
   busiest,
+  type Compared,
   isCounted,
   type Series,
   series,
