@@ -28,6 +28,12 @@ describe("routes", () => {
     expect(route("/sites/example.com/pages/caf%C3%A9")).toMatchObject({ path: "/café" });
   });
 
+  test("R421: the address the marks are posted to is the site's screen; nothing under it is", () => {
+    expect(route("/sites/example.com/marks")).toEqual({ screen: "site", host: "example.com" });
+    expect(route("/sites/example.com/marks/remove")).toEqual({ screen: "none" });
+    expect(route("/sites/example.com/marks/")).toEqual({ screen: "none" });
+  });
+
   test("R49: the snippet step has its address under Add site", () => {
     expect(route(snippetHref("cork-oak.example"))).toEqual({
       screen: "snippet",

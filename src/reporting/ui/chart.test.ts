@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import type { DayFigures } from "../../store";
+import type { DayFigures, Mark } from "../../store";
 import { addDays, drawnRange, type RangeLength, rangeAt } from "../dates";
 import { type Series, series } from "../queries/series";
 import {
+  barMark,
   barName,
   chart,
   chartShapes,
@@ -53,6 +54,44 @@ function groups(markup: string) {
     ...markup.matchAll(/<g class="([^"]*)" data-b="([^"]*)" data-t="([^"]*)">(.*?)<\/g>/g),
   ].map((m) => ({ cls: m[1] ?? "", bold: m[2] ?? "", rest: m[3] ?? "", inner: m[4] ?? "" }));
 }
+
+describe("marked days", () => {
+  const chartOf = (length: RangeLength, marks: Mark[], firstCounted?: string) => {
+    const s = make(length, 0, firstCounted);
+    const range = drawnRange(rangeAt(length, TODAY, 0), s.since);
+    return chart({ id: "t", range, today: TODAY, series: s, marks }).text;
+  };
+
+  test("R423: a dot sits under the middle of its bar and changes nothing else of the chart", () => {
+    const plain = chartOf("30d", []);
+    const marked = chartOf("30d", [{ day: "2026-12-07", text: "Newsletter sent" }]);
+    const bar = chartShapes(make("30d").bars, null, "30d").find((b) => b.key === "2026-12-07");
+    const x = (bar?.x ?? 0) + (bar?.width ?? 0) / 2;
+    expect(Number(/<circle cx="([\d.]+)%"/.exec(marked)?.[1])).toBeCloseTo(x, 2);
+    expect(marked.replace(/<svg class="dots".*?<\/svg>/, "").replace(/ data-m="[^"]*"/, "")).toBe(
+      plain,
+    );
+  });
+
+  test("R423: a month counts its own marked days, its first and last included", () => {
+    const [bar] = make("12m").bars.filter((b) => b.key === "2026-11");
+    if (bar === undefined) throw new Error("no November");
+    const on = (...days: string[]) =>
+      barMark(
+        bar,
+        days.map((day) => ({ day, text: day })),
+      );
+    expect(on("2026-10-31", "2026-12-01")).toBeNull();
+    expect(on("2026-11-01")).toBe("2026-11-01");
+    expect(on("2026-11-30", "2026-11-01", "2026-12-01")).toBe("2 marked days");
+  });
+
+  test("R423: a bar that is not counted takes no dot, as it reads nothing", () => {
+    const html = chartOf("7d", [{ day: "2026-12-13", text: "Before" }], "2026-12-16");
+    expect(html).not.toContain("data-m");
+    expect(html).not.toContain("<circle");
+  });
+});
 
 describe("chart geometry", () => {
   test("R41: one bar per day on 7 and 30 days, one per month on 12 months", () => {

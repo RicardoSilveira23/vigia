@@ -1,0 +1,319 @@
+// Marked days through the real handler (R420 to R424): the two posts, the screens they lead to and
+// the three charts that show the marks.
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { createLogger } from "../../errors/logger";
+import { createHealth } from "../../health/health";
+import { openStore, type Site, type Store, withPairs } from "../../store";
+import { createDashboard, SECURITY_HEADERS } from "../server";
+
+const DAY = 86_400_000;
+const ORIGIN = "http://127.0.0.1:8081";
+const SITE = "/sites/example.com";
+
+let store: Store;
+let site: Site;
+let now: number;
+let zone: string;
+let lines: string[];
+let handle: (req: Request) => Promise<Response>;
+
+function serve() {
+  lines = [];
+  const log = createLogger({ write: (l) => lines.push(l), now: () => new Date(now) });
+  const health = createHealth(
+    { storeReachable: () => true, lastHitAt: () => now, dropsToday: () => ({}) },
+    log,
+  );
+  handle = createDashboard({
+    store,
+    timeZone: zone,
+    now: () => now,
+    health,
+    log,
+    ingestOrigin: "https://count.example.com",
+  });
+}
+
+beforeEach(() => {
+  now = Date.UTC(2026, 11, 18, 14, 5);
+  zone = "UTC";
+  store = openStore(":memory:", { now: () => 0 });
+  site = store.addSite("example.com", Date.UTC(2026, 9, 1, 9));
+  store.applyBatch({
+    hits: [1, 2, 11, 30].map((ago) =>
+      withPairs({
+        siteId: site.id,
+        at: now - ago * DAY,
+        page: "/docs",
+        referrer: "Google",
+        campaign: "",
+        browser: "Firefox",
+        system: "Linux",
+        size: "Laptop",
+        country: "PT",
+        siteVisit: true,
+        pageVisit: true,
+      }),
+    ),
+  });
+  serve();
+});
+afterEach(() => store.close());
+
+const ask = (path: string, init: RequestInit = {}) =>
+  handle(
+    new Request(`${ORIGIN}${path}`, {
+      ...init,
+      headers: { host: "127.0.0.1:8081", ...(init.headers as Record<string, string>) },
+    }),
+  );
+const post = (
+  path: string,
+  fields: Record<string, string>,
+  headers: Record<string, string> = { origin: ORIGIN },
+) => ask(path, { method: "POST", headers, body: new URLSearchParams(fields) });
+const page = async (path: string) => (await ask(path)).text();
+const marks = () => store.marks(site.id);
+
+/** The bars that carry a mark: their bold part and what the reading ends with. */
+const marked = (html: string) =>
+  [...html.matchAll(/data-b="([^"]*)" data-t="[^"]*" data-m="([^"]*)"/g)].map((m) => [m[1], m[2]]);
+const dots = (html: string) => html.match(/<circle cx="[\d.]+%" cy="5.5" r="2.5"\/>/g)?.length ?? 0;
+
+describe("marking a day", () => {
+  test("R420: a day is marked and the site follows at the same range", async () => {
+    const answer = await post(`${SITE}/marks?r=7d&back=1`, {
+      day: "2026-12-07",
+      text: " Newsletter\u0007 sent ",
+    });
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get("location")).toBe(`${SITE}?r=7d&back=1`);
+    expect(marks()).toEqual([{ day: "2026-12-07", text: "Newsletter sent" }]);
+    // The log says that, not what.
+    expect(lines.some((l) => l.includes("day marked"))).toBe(true);
+    expect(lines.join()).not.toContain("Newsletter");
+  });
+
+  test("R51: a foreign origin, none or a bare null marks and removes nothing", async () => {
+    store.setMark(site.id, { day: "2026-12-07", text: "Kept" });
+    const refused: Record<string, string>[] = [
+      { origin: "https://evil.example.net" },
+      { origin: "http://127.0.0.1:9999" },
+      { origin: "null" },
+      { origin: "null", "sec-fetch-site": "cross-site" },
+      { origin: ORIGIN, "sec-fetch-site": "same-site" },
+      {},
+    ];
+    for (const headers of refused) {
+      for (const path of [`${SITE}/marks`, `${SITE}/marks/remove`]) {
+        const answer = await post(path, { day: "2026-12-07", text: "Changed" }, headers);
+        expect(answer.status).toBe(403);
+        for (const [name, value] of Object.entries(SECURITY_HEADERS)) {
+          expect(answer.headers.get(name)).toBe(value);
+        }
+      }
+    }
+    expect(marks()).toEqual([{ day: "2026-12-07", text: "Kept" }]);
+    const unknown = { host: "rebound.example.net", origin: "http://rebound.example.net" };
+    expect((await post(`${SITE}/marks`, { day: "2026-12-07", text: "x" }, unknown)).status).toBe(
+      421,
+    );
+    // A form posted under no-referrer carries "null", with the browser's own mark.
+    const own = { origin: "null", "sec-fetch-site": "same-origin" };
+    expect((await post(`${SITE}/marks/remove`, { day: "2026-12-07" }, own)).status).toBe(303);
+    expect(marks()).toEqual([]);
+  });
+
+  test("R420: a body larger than a form is refused; an unknown site or address is not found", async () => {
+    const large = { day: "2026-12-07", text: "x".repeat(5_000) };
+    for (const path of [`${SITE}/marks`, `${SITE}/marks/remove`]) {
+      expect((await post(path, large)).status).toBe(413);
+      expect((await post(path.replace("example", "nowhere"), { day: "2026-12-07" })).status).toBe(
+        404,
+      );
+    }
+    expect((await post(`${SITE}/marks/other`, {})).status).toBe(404);
+    expect(marks()).toEqual([]);
+  });
+
+  test("R421: a refused day comes back with the reason and what was typed, and nothing is stored", async () => {
+    const answer = await post(`${SITE}/marks?r=7d`, { day: "2026-09-30", text: "Too soon" });
+    expect(answer.status).toBe(422);
+    expect(answer.headers.get("content-security-policy")).not.toBeNull();
+    const html = await answer.text();
+    expect(html).toContain("<title>example.com · Vigia</title>");
+    expect(html).toContain('<details class="tool" name="site-tools" open>');
+    expect(html).toContain("<span>Counting began on 1 Oct. Pick that day or a later one.</span>");
+    expect(html).toContain('type="date" value="2026-09-30" min="2026-10-01" max="2026-12-18"');
+    expect(html).toContain('value="Too soon"');
+    expect(html).toContain(`action="${SITE}/marks?r=7d"`);
+    expect(html.match(/ autofocus/g)).toHaveLength(1);
+    expect(marks()).toEqual([]);
+  });
+
+  test("R421: each reason is said at its own field", async () => {
+    const say = async (day: string, text: string) =>
+      (await (await post(`${SITE}/marks`, { day, text })).text()).match(
+        /(?<=<p class="err" id=")[^"]+|(?<=<span>)[^<]+(?=<\/span><\/p>)/g,
+      );
+    expect(await say("2026-12-19", "x")).toEqual([
+      "mark-day-err",
+      "Today is 18 Dec. Pick today or an earlier day.",
+    ]);
+    expect(await say("", "   ")).toEqual([
+      "mark-day-err",
+      "Pick a day.",
+      "mark-text-err",
+      "Say what happened.",
+    ]);
+    expect(await say("2026-12-07", "x".repeat(61))).toEqual([
+      "mark-text-err",
+      "Use at most 60 characters.",
+    ]);
+    for (let i = 0; i < 500; i++) {
+      store.setMark(site.id, {
+        day: new Date(Date.UTC(2024, 0, 1) + i * DAY).toISOString().slice(0, 10),
+        text: "x",
+      });
+    }
+    expect(await say("2026-12-07", "x")).toEqual([
+      "mark-day-err",
+      "A site holds at most 500 marked days. Remove one to mark another.",
+    ]);
+  });
+
+  test("R421: the form's address answers a GET with the site's screen; Remove's own is no page", async () => {
+    const answer = await ask(`${SITE}/marks?r=7d`);
+    expect(answer.status).toBe(200);
+    expect(await answer.text()).toBe(await page(`${SITE}?r=7d`));
+    expect((await ask(`${SITE}/marks/remove`)).status).toBe(404);
+    expect((await ask("/sites/nowhere.example.com/marks")).status).toBe(404);
+  });
+
+  test("R421: just after midnight in a zone half an hour off, the form offers the new day and takes it", async () => {
+    now = Date.UTC(2026, 11, 18, 18, 31);
+    zone = "Asia/Kolkata";
+    serve();
+    const html = await page(SITE);
+    expect(html).toContain('type="date" value="2026-12-19" min="2026-10-01" max="2026-12-19"');
+    expect((await post(`${SITE}/marks`, { day: "2026-12-19", text: "Now" })).status).toBe(303);
+    expect(marked(await page(SITE))).toEqual([["Sat 19 Dec · 0 visits", "Now"]]);
+  });
+
+  test("R422: posting the same form twice, as after Back, leaves one mark with the last text", async () => {
+    await post(`${SITE}/marks`, { day: "2026-12-07", text: "First" });
+    await post(`${SITE}/marks`, { day: "2026-12-07", text: "Second" });
+    await post(`${SITE}/marks`, { day: "2026-12-07", text: "Second" });
+    expect(marks()).toEqual([{ day: "2026-12-07", text: "Second" }]);
+  });
+
+  test("R424: Remove takes the day it names; pressed again, it leads to the site as before", async () => {
+    store.setMark(site.id, { day: "2026-12-07", text: "Gone" });
+    store.setMark(site.id, { day: "2026-12-08", text: "Kept" });
+    for (let i = 0; i < 2; i++) {
+      const answer = await post(`${SITE}/marks/remove?r=12m`, { day: "2026-12-07" });
+      expect(answer.status).toBe(303);
+      expect(answer.headers.get("location")).toBe(`${SITE}?r=12m`);
+    }
+    expect(marks()).toEqual([{ day: "2026-12-08", text: "Kept" }]);
+    expect(lines.filter((l) => l.includes("mark removed"))).toHaveLength(1);
+  });
+});
+
+describe("showing the marks", () => {
+  test("R423: the site, its pages and its sources show a dot and end the bar's reading with the text; Home does not", async () => {
+    store.setMark(site.id, { day: "2026-12-07", text: "Newsletter sent" });
+    for (const path of [
+      SITE,
+      `${SITE}/pages/docs`,
+      `${SITE}/referrer?name=Google`,
+      `${SITE}/country?name=PT`,
+    ]) {
+      const html = await page(path);
+      expect(marked(html)).toEqual([["Mon 7 Dec · 1 visit", "Newsletter sent"]]);
+      expect(dots(html)).toBe(1);
+    }
+    const home = await page("/");
+    expect(home).toContain("Mon 7 Dec · 1 visit");
+    expect(home).not.toContain("Newsletter sent");
+    expect(home).not.toContain('<circle cx="6');
+    expect(dots(home)).toBe(0);
+  });
+
+  test("R423: on 12 months one mark reads its text and several read how many", async () => {
+    store.setMark(site.id, { day: "2026-11-30", text: "Alone" });
+    store.setMark(site.id, { day: "2026-12-01", text: "One" });
+    store.setMark(site.id, { day: "2026-12-18", text: "Two" });
+    const html = await page(`${SITE}?r=12m`);
+    expect(marked(html)).toEqual([
+      ["Nov 2026 · 1 visit", "Alone"],
+      ["Dec 2026 · 3 visits", "2 marked days"],
+    ]);
+    expect(dots(html)).toBe(2);
+  });
+
+  test("R424: marks are listed newest first, with their year when it is not this one", async () => {
+    store.setMark(site.id, { day: "2025-12-07", text: "Last year" });
+    store.setMark(site.id, { day: "2026-12-07", text: "Newest" });
+    store.setMark(site.id, { day: "2026-11-24", text: "Middle" });
+    const html = await page(SITE);
+    const rows = [
+      ...html.matchAll(/<span class="nd">([^<]*)<\/span><span class="nt"><bdi>([^<]*)/g),
+    ];
+    expect(rows.map((m) => [m[1], m[2]])).toEqual([
+      ["7 Dec", "Newest"],
+      ["24 Nov", "Middle"],
+      ["7 Dec 2025", "Last year"],
+    ]);
+    expect(html).toContain('name="day" value="2026-11-24" aria-label="Remove Middle, 24 Nov"');
+    // Marked days, then Snippet, then Remove (R66).
+    expect([...html.matchAll(/class="sbt-n">([^<]*)/g)].map((m) => m[1])).toEqual([
+      "Marked days",
+      "Snippet",
+      "Remove site",
+      "Remove example.com?",
+    ]);
+  });
+
+  test("R424: without a mark there is no list, no dot, and the form is there", async () => {
+    const html = await page(SITE);
+    expect(html).not.toContain('class="notes"');
+    expect(html).not.toContain('class="dots"');
+    expect(html).toContain("Mark the day");
+  });
+
+  test("R66: a site never hit has no chart to mark", async () => {
+    store.addSite("new.example.com", now - DAY);
+    const html = await page("/sites/new.example.com");
+    expect(html).toContain("Waiting for the first hit.");
+    expect(html).not.toContain("Marked days");
+  });
+
+  test("R420: markup, quotes, emoji and right-to-left text are shown as typed, escaped everywhere", async () => {
+    const typed = `"><script>alert('1')</script>&amp;`;
+    const escaped = "&quot;&gt;&lt;script&gt;alert(&#39;1&#39;)&lt;/script&gt;&amp;amp;";
+    await post(`${SITE}/marks`, { day: "2026-12-07", text: typed });
+    await post(`${SITE}/marks`, { day: "2026-12-08", text: "פוסט חדש! 🎉" });
+    expect(marks()[1]?.text).toBe(typed);
+    const html = await page(SITE);
+    expect(html).not.toContain("<script>");
+    expect(html).toContain(`data-m="${escaped}"`);
+    expect(html).toContain(`<bdi>${escaped}</bdi>`);
+    expect(html).toContain(`aria-label="Remove ${escaped}, 7 Dec"`);
+    expect(html).toContain('data-m="פוסט חדש! 🎉"');
+    // In the form too, both fields.
+    const refused = await (
+      await post(`${SITE}/marks`, { day: `"><script>`, text: `"><script>` })
+    ).text();
+    expect(refused).not.toContain("<script>");
+    expect(refused).toContain('type="date" value="&quot;&gt;&lt;script&gt;"');
+  });
+
+  test("R424: a removed site takes its marks along; a site added again has none", async () => {
+    store.setMark(site.id, { day: "2026-12-07", text: "Gone" });
+    await post(`${SITE}/remove`, {});
+    expect(store.marks(site.id)).toEqual([]);
+    expect(store.addSite("example.com", now - 60 * DAY).id).toBe(site.id);
+    expect(await page(SITE)).not.toContain("Gone");
+  });
+});

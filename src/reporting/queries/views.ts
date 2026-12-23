@@ -8,6 +8,7 @@ import {
   HOUR_MS,
   type HourRange,
   hourIndex,
+  type Mark,
   type NameDayFigures,
   type NameFigures,
   type Only,
@@ -115,6 +116,8 @@ export interface SiteView {
   /** Every site of the instance: as referrers they lead nowhere (R415). */
   readonly hosts: readonly string[];
   readonly series: Series;
+  /** The site's marked days, newest first (R424). */
+  readonly marks: readonly Mark[];
   /** Sorted by visits, then path, Other last (R44), at most MAX_PAGE_ROWS; empty when no day is counted. */
   readonly pages: readonly PageRow[];
   /**
@@ -135,6 +138,8 @@ export interface PageView {
   readonly title: string | null;
   /** The page's visits and page views over the range (R45). */
   readonly series: Series;
+  /** The marked days of its site, newest first (R423). */
+  readonly marks: readonly Mark[];
   /** What its visits came with, sorted and capped like a site's lists (R413). */
   readonly lists: { readonly [K in PairKind]: readonly Row[] };
   /**
@@ -438,6 +443,7 @@ export function siteView(
     site,
     hosts: hostsOf(context),
     series: siteSeries,
+    marks: store.marks(siteId),
     pages,
     lists,
   };
@@ -527,6 +533,7 @@ export function pageView(
     page,
     title,
     series: pageSeries,
+    marks: context.store.marks(siteId),
     lists,
     listsSince: said,
   };

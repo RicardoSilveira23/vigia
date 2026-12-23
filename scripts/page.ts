@@ -79,13 +79,15 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a tapped bar reads its visits and page views",
+    what: "390 touch: a tapped bar reads its visits and page views, then what happened that day",
     run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
       const p = await barPoint(page, 2);
       await page.tap(p.x, p.y);
       const seen = await readout(page);
-      return /· [\d,]+ visits? · [\d,]+ page views?$/.test(seen) ? null : `reads "${seen}"`;
+      return /· [\d,]+ visits? · [\d,]+ page views? · Newsletter sent$/.test(seen)
+        ? null
+        : `reads "${seen}"`;
     },
   },
   {

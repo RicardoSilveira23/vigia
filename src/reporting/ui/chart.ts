@@ -2,6 +2,8 @@
 // range's total, its length tabs and its steps (R40, R40a). Drawn on the server as SVG whose
 // geometry is in percent of the chart box, so no inline style is needed; the script only adds
 // the reading of a bar (R58). Plain functions, no I/O.
+
+import type { Mark } from "../../store";
 import { maxBack, RANGE_LENGTHS, type Range, type RangeLength } from "../dates";
 import type { Bar, Series } from "../queries/series";
 import { MAX_BACK } from "../routes";
@@ -99,6 +101,17 @@ export function barName(bar: Bar, length: RangeLength): string {
 
 const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
 
+/**
+ * What happened on a bar's days (R423): the text of its one mark, or how many days are marked. Null
+ * without a mark, and for a bar that is not counted, which reads nothing.
+ */
+export function barMark(bar: Bar, marks: readonly Mark[]): string | null {
+  if (bar.visits === null) return null;
+  const own = marks.filter((mark) => mark.day >= bar.from && mark.day <= bar.to);
+  if (own.length > 1) return `${own.length} marked days`;
+  return own[0]?.text ?? null;
+}
+
 /** What a bar reads when touched, hovered or keyed: the bold part and the rest (R58, R59). */
 export function barReading(
   bar: Bar,
@@ -149,6 +162,19 @@ function barMarks(id: string, shape: BarShape): Html {
   return html`${height > 0 ? top : ""}${base}`;
 }
 
+/** Where a dot sits under the chart box, and its size, in the units of the page (P3). */
+const DOT = { y: 5.5, r: 2.5 } as const;
+
+/** A dot under each marked bar: drawn apart, under the box, so that no bar and no text moves for it. */
+function dots(shapes: readonly BarShape[], texts: readonly (string | null)[]): Html {
+  const marked = shapes.filter((_, i) => texts[i] !== null);
+  if (marked.length === 0) return html``;
+  const circles = marked.map(
+    (shape) => html`<circle cx="${pct(shape.x + shape.width / 2)}" cy="${DOT.y}" r="${DOT.r}"/>`,
+  );
+  return html`<svg class="dots" aria-hidden="true" focusable="false">${circles}</svg>`;
+}
+
 function hatch(id: string, name: string): Html {
   return html`<pattern id="${id}-${name}" class="${name}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="4"/></pattern>`;
 }
@@ -161,6 +187,8 @@ export interface ChartOptions {
   readonly series: Series;
   /** Each bar's reading also names its page views (a page's screen, F3). */
   readonly pageViews?: boolean;
+  /** The marked days of the chart's site (R423); none on Home. */
+  readonly marks?: readonly Mark[];
 }
 
 /** The bars and the readout under them. */
@@ -168,6 +196,7 @@ export function chart(options: ChartOptions): Html {
   const { id, range, today, series } = options;
   const unit = range.length === "12m" ? "month" : "day";
   const shapes = chartShapes(series.bars, series.busiest, range.length);
+  const texts = series.bars.map((bar) => barMark(bar, options.marks ?? []));
   const groups = shapes.map((shape, i) => {
     const bar = series.bars[i] as Bar;
     const reading = barReading(bar, range.length, options.pageViews === true);
@@ -179,12 +208,13 @@ export function chart(options: ChartOptions): Html {
     ]
       .filter((c) => c !== "")
       .join(" ");
-    return html`<g class="${cls}" data-b="${reading.bold}" data-t="${reading.rest}">${barMarks(id, shape)}</g>`;
+    const mark = texts[i] === null ? "" : html` data-m="${texts[i]}"`;
+    return html`<g class="${cls}" data-b="${reading.bold}" data-t="${reading.rest}"${mark}>${barMarks(id, shape)}</g>`;
   });
   // A range that ends before counting began has no bar to read: it takes no touch, focus or keys.
   const read = series.bars.some((b) => b.visits !== null);
   const label = `Visits per ${unit}, ${rangeLabel(range, today)}.${read ? ` Arrow keys read each ${unit}.` : " Not counted."}`;
-  return html`<div class="chart${range.length === "12m" ? " months" : ""}" ${read ? html`data-chart tabindex="0" ` : ""}role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}</svg></div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
+  return html`<div class="chart${range.length === "12m" ? " months" : ""}" ${read ? html`data-chart tabindex="0" ` : ""}role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}</svg>${dots(shapes, texts)}</div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
 }
 
 const LENGTH_NAMES: Readonly<Record<RangeLength, string>> = {

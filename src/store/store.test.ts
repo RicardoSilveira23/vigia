@@ -156,7 +156,7 @@ describe("migrations", () => {
 });
 
 describe("what the store holds", () => {
-  test("R30: only sites, names, titles, hourly and day counters and pairs, when pairs began, the day zone, salt and seen keys", () => {
+  test("R30: only sites, names, titles, hourly and day counters and pairs, when pairs began, marks, the day zone, salt and seen keys", () => {
     openAt().close();
     raw((db) => {
       const tables = db
@@ -168,6 +168,7 @@ describe("what the store holds", () => {
         "day_zone",
         "hour_counters",
         "hour_pairs",
+        "marks",
         "names",
         "pair_start",
         "salt",
@@ -247,6 +248,32 @@ describe("what the store holds", () => {
     expect(store.titles(b.id)).toEqual(new Map([["/", "Home B"]]));
     store.applyBatch({ hits: [], titles: [{ siteId: b.id, page: "/", title: "" }] });
     expect(store.titles(b.id).size).toBe(0);
+  });
+
+  test("R424: a site's marks are kept by a restart and go with the site, and no other's go", () => {
+    const store = openAt();
+    const gone = store.addSite("gone.example.com", T0);
+    const kept = store.addSite("kept.example.com", T0);
+    store.setMark(gone.id, { day: "2026-06-01", text: "Old" });
+    store.setMark(gone.id, { day: "2026-06-01", text: "Gone" });
+    store.setMark(kept.id, { day: "2026-06-01", text: "Kept" });
+    store.setMark(kept.id, { day: "2026-06-03", text: "Newer" });
+    // Not listed: nothing is written that no site would take along.
+    store.setMark(99, { day: "2026-06-01", text: "Nobody's" });
+    expect(store.marks(gone.id)).toEqual([{ day: "2026-06-01", text: "Gone" }]);
+    expect(store.marks(99)).toEqual([]);
+    store.close();
+
+    const again = openAt();
+    expect(again.removeSite(gone.id)).toBe(true);
+    expect(again.marks(gone.id)).toEqual([]);
+    expect(again.marks(kept.id)).toEqual([
+      { day: "2026-06-03", text: "Newer" },
+      { day: "2026-06-01", text: "Kept" },
+    ]);
+    expect(again.removeMark(kept.id, "2026-06-02")).toBe(false);
+    expect(again.removeMark(kept.id, "2026-06-03")).toBe(true);
+    expect(again.marks(kept.id)).toHaveLength(1);
   });
 
   test("R30: a batch that fails writes nothing, and the next batch still counts", () => {

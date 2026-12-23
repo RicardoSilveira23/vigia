@@ -70,6 +70,8 @@ CREATE TABLE seen (
 // Page sources (R410 to R412): what a page's readers came with. `kind` is the dimension's number:
 // 2 referrer, 3 campaign, 7 country. The key order serves a page's sources. The index serves a
 // source's pages over days, and holds the figures so that no row is looked up apart.
+// `marks` keeps what the owner wrote about a day (R420): a calendar day as they picked it, which a
+// change of time zone does not move.
 // `pair_start` keeps the instant counting began, not a day: the zone days are cut in can change.
 // Version 2 is not released yet: until 2.3.0, a table that release needs is added here.
 const SCHEMA_2 = `
@@ -102,6 +104,13 @@ CREATE TABLE pair_start (
   id INTEGER PRIMARY KEY CHECK (id = 1),
   began_at INTEGER NOT NULL
 ) STRICT;
+
+CREATE TABLE marks (
+  site_id INTEGER NOT NULL,
+  day INTEGER NOT NULL,
+  text TEXT NOT NULL,
+  PRIMARY KEY (site_id, day)
+) STRICT, WITHOUT ROWID;
 `;
 
 export const MIGRATIONS: readonly Migration[] = [

@@ -5,7 +5,7 @@
 // the site over 7 days, `/12m/back-1/` Home over the 12 months before. A source's name goes in the path
 // as a safe file name of its own, and its way back is always the site: one file per source. Links to anything not
 // written lose their address, so every link of the demo resolves to a file. The forms post nowhere
-// and their buttons are off: a static demo cannot add or remove a site. Exits 1 when any view
+// and their buttons are off: a static demo cannot add or remove a site, or mark a day. Exits 1 when any view
 // fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When that setting names an https
 // origin, every page loads its counter and the content policy allows that origin (#367).
 
@@ -15,7 +15,14 @@ import { dirname, join } from "node:path";
 import { PREVIEW_NOW, startPreview } from "../src/preview";
 import { todayIn } from "../src/reporting/dates";
 import type { RangeChoice } from "../src/reporting/queries";
-import { DEFAULT_RANGE, rangeOf, route, snippetHref, sourceHref } from "../src/reporting/routes";
+import {
+  DEFAULT_RANGE,
+  rangeOf,
+  route,
+  siteAction,
+  snippetHref,
+  sourceHref,
+} from "../src/reporting/routes";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { loadAssets } from "../src/reporting/ui/assets";
 
@@ -148,7 +155,8 @@ export function rewritePage(
 
 /**
  * Forms post nowhere and their submit buttons are off. The demo's note goes where the page already
- * has small print: under the hostname's hint on Add site, after the warning of Remove site.
+ * has small print: under the hostname's hint on Add site, after the warning of Remove site; under
+ * the whole row of fields that marks a day.
  */
 export function inertForms(html: string): string {
   const forms = html.replace(
@@ -158,10 +166,10 @@ export function inertForms(html: string): string {
         .replace(/\s+method="[^"]*"/, "")
         .replace(/\s+action="[^"]*"/, ' action="#"');
       const off = body.replace(/<button\b([^>]*\btype="submit"[^>]*)>/g, "<button$1 disabled>");
-      const noted = off.replace(
-        /(<div class="field">[\s\S]*?)(<\/div>)/,
-        `$1<p class="hint" data-demo>${DEMO_NOTE}</p>$2`,
-      );
+      const note = `<p class="hint" data-demo>${DEMO_NOTE}</p>`;
+      const noted = /\bclass="nform"/.test(attrs)
+        ? `${off}${note}`
+        : off.replace(/(<div class="field">[\s\S]*?)(<\/div>)/, `$1${note}$2`);
       return `<form${kept} data-demo>${noted}</form>`;
     },
   );
@@ -296,7 +304,7 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
       for (const link of linksOf(html)) {
         const target = new URL(link, url);
         if (target.origin === origin.origin && routeOf(target).screen === "none") {
-          if (!assetPaths.has(target.pathname) && !/\/remove$/.test(target.pathname)) {
+          if (!assetPaths.has(target.pathname) && siteAction(target.pathname) === null) {
             failures.push(`${url.pathname}: links to ${target.pathname}, which is not written`);
           }
         }

@@ -13,6 +13,7 @@ import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
 import { pageList } from "../ui/page-list";
 import { panels } from "../ui/panels";
+import { type MarkForm, markedDays } from "./marks";
 
 /** The site's name in the header, opening the list of every site at the same range (R65). */
 export function sitePicker(sites: readonly Site[], host: string, range: SiteRange): Html {
@@ -36,22 +37,13 @@ export interface SiteScreen {
   readonly now: number;
   /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
   readonly ingestOrigin: string;
+  /** Marked days shown again with what was typed and its errors, after a refused POST. */
+  readonly markForm?: MarkForm;
 }
 
 /** Where Remove posts; the range rides along so Home opens at it. */
 export function removeHref(host: string, range: SiteRange): string {
   return `/sites/${encodeURIComponent(host)}/remove${rangeQuery(range)}`;
-}
-
-/** The host a Remove post names, or null when the path is not one. */
-export function removePath(pathname: string): string | null {
-  const m = /^\/sites\/([^/]+)\/remove$/.exec(pathname);
-  if (m === null) return null;
-  try {
-    return decodeURIComponent(m[1] ?? "");
-  } catch {
-    return null;
-  }
 }
 
 /** Under the total: the change, then on the phone the last hit (in the header on wide screens). */
@@ -63,15 +55,22 @@ function heroLines(screen: SiteScreen): Html {
   return html`${changeLine(series, range, today)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
 }
 
-/** Snippet and Remove (R66): each opens in place; one at a time. */
-function siteTools(screen: SiteScreen, withSnippet: boolean): Html {
-  const { site } = screen.view;
-  const snippet = withSnippet
+/**
+ * Marked days, Snippet and Remove (R66): each opens in place; one at a time. A site never hit has
+ * no chart to mark, and shows its snippet already.
+ */
+function siteTools(screen: SiteScreen, hit: boolean): Html {
+  const { site, marks, today } = screen.view;
+  const { timeZone, range, markForm: form } = screen;
+  const marked = hit
+    ? markedDays({ site, marks, today, timeZone, range, ...(form === undefined ? {} : { form }) })
+    : "";
+  const snippet = hit
     ? html`<details class="tool" name="site-tools"><summary class="sbrow"><span class="sbt"><strong class="sbt-n">Snippet</strong><small class="sbt-d">The line that counts visits on this site</small></span><span class="lnk"><span class="t-shut">Show</span><span class="t-open">Hide</span></span></summary><div class="sbbody">${snippetBox(screen.ingestOrigin)}</div></details>`
     : "";
   // R50: asks once, saying what is lost, then posts.
   const remove = html`<details class="tool rm" name="site-tools"><summary class="sbrow"><span class="sbt t-shut"><strong class="sbt-n">Remove site</strong><small class="sbt-d">Stops counting and deletes its counts</small></span><span class="sbt t-open"><strong class="sbt-n">Remove ${site.host}?</strong><small class="sbt-d">Its counts are deleted and its hits are dropped from then on.</small></span><span class="lnk warn t-shut">Remove</span></summary><form class="sbbody btns" method="post" action="${removeHref(site.host, screen.range)}"><button class="btn danger" type="submit">Remove</button><a class="btn alt" href="${siteHref(site.host, screen.range)}" data-keep>Keep it</a></form></details>`;
-  return html`<section class="card tools" aria-label="This site">${snippet}${remove}</section>`;
+  return html`<section class="card tools" id="tools" aria-label="This site">${marked}${snippet}${remove}</section>`;
 }
 
 /** A site never hit yet (S5): how to start counting, then Remove. */
@@ -90,6 +89,7 @@ export function siteBody(screen: SiteScreen): Html {
     range: view.range,
     today: view.today,
     series: view.series,
+    marks: view.marks,
     href: (link) => siteHref(view.site.host, link),
     lines: heroLines(screen),
   });

@@ -95,3 +95,9 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 - A source's screen (one referrer, campaign or country) shows its visits, then "Pages it led to"; for a
   country, "Pages". With none in the range the list says "No pages in this period". It has no last hit;
   with no connection the header's empty slot says so.
+- A marked day has a dot under its bar, in `--ink`, in the gap above the readout, on the charts of the site,
+  its pages and its sources, never on Home. The bar's reading ends with the text; a month with several
+  says "3 marked days". A text too long for the line wraps into the gap below: nothing moves
+  for it. From the third line on it covers the heading there for as long as the bar is read.
+- Marked days is the first row at a site's foot, before Snippet and Remove. It lists the marks, newest
+  first, over the form. A refusal says why under its field, or on a wide screen under the row of fields.

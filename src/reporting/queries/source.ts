@@ -1,7 +1,7 @@
 // The figures of a source's screen (R414): the visits one referrer, campaign or country of a site
 // brought, from the site's own counters, and the pages it is paired with, from the pairs. The two
 // count different things, so the pages need not add up to the total. Reads only.
-import type { PairKind, Site } from "../../store";
+import type { Mark, PairKind, Site } from "../../store";
 import { addedDay, type Range } from "../dates";
 import { DIRECT, isSource, NO_NAME } from "./lists";
 import type { Series } from "./series";
@@ -29,6 +29,8 @@ export interface SourceView {
   readonly name: string;
   /** The site's visits that began with the source. */
   readonly series: Series;
+  /** The marked days of the site, newest first (R423). */
+  readonly marks: readonly Mark[];
   /** The pages opened from it, sorted and capped like a site's pages; none is marked as most new. */
   readonly pages: readonly PageRow[];
   /** The first day the pages count, when they cover fewer of the days drawn; else null (R416). */
@@ -70,5 +72,6 @@ export function sourceView(
     days: (over, names, by) => store.pairSeries(over, kind, stored, names, by),
     hours: (over) => store.hourPairs(over, kind, { name: stored }),
   }).map((row) => ({ ...row, mostNewVisits: false }));
-  return { today, range, site, kind, name, series, pages, pagesSince: said };
+  const marks = store.marks(siteId);
+  return { today, range, site, kind, name, series, marks, pages, pagesSince: said };
 }

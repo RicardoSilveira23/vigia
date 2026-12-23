@@ -40,6 +40,7 @@ export function pageBody(view: PageView, lastHit: LastHit | null, range: RangeCh
     today: view.today,
     series,
     pageViews: true,
+    marks: view.marks,
     href: (link) => pageHref(site.host, page, link),
     lines: html`${changeLine(series, view.range, view.today)}${last}${views}`,
   });

@@ -16,6 +16,41 @@ export interface View {
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "F1", url: (u) => `${u.normal}/` },
   { name: "site", frame: "F2", url: (u) => `${u.normal}/sites/example.com` },
+  // A marked bar read by touch, and the marks with their form open.
+  {
+    name: "marked",
+    frame: "P3",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: async (page) => {
+      await page.evaluate(`(() => { const chart = document.querySelector("[data-chart]");
+        const bar = chart.querySelector("g.b.lit").getBoundingClientRect();
+        chart.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: bar.x + bar.width / 2 })); })()`);
+      await page.waitFor(`document.querySelector(".readout bdi")`, "the mark to be read");
+    },
+  },
+  {
+    name: "marks",
+    frame: "P4",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: async (page) => {
+      await page.evaluate(
+        `document.querySelector("#mark-form").closest("details").open = true, true`,
+      );
+    },
+  },
+  {
+    name: "marks-error",
+    frame: "P4",
+    url: (u) => `${u.normal}/sites/example.com?r=7d`,
+    prepare: async (page) => {
+      await page.evaluate(`(() => { const f = document.querySelector("#mark-form");
+        f.day.value = "2026-12-24"; f.text.value = "New post published"; f.requestSubmit(); })()`);
+      await page.waitFor(
+        `document.readyState === "complete" && document.querySelector(".nform .err")`,
+        "the refused day to come back with its reason",
+      );
+    },
+  },
   { name: "page", frame: "P1", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
   // Just after an upgrade: the lists say since when they count.
   { name: "upgraded", frame: "P1", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },

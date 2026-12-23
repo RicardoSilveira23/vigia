@@ -5,9 +5,9 @@ import { join } from "node:path";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { type CountedHit, openStore, type Store, withPairs } from "../../store";
+import { siteAction } from "../routes";
 import { createDashboard } from "../server";
 import { countryName, panel } from "../ui/panels";
-import { removePath } from "./site";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
@@ -307,9 +307,13 @@ describe("site screen helpers", () => {
   });
 
   test("R50: only /sites/<host>/remove names a removal", () => {
-    expect(removePath("/sites/example.com/remove")).toBe("example.com");
-    expect(removePath("/sites/example.com/remove/x")).toBeNull();
-    expect(removePath("/sites/%E0%A4%A/remove")).toBeNull();
-    expect(removePath("/sites/example.com")).toBeNull();
+    const host = "example.com";
+    expect(siteAction("/sites/example.com/remove")).toEqual({ host, action: "remove" });
+    expect(siteAction("/sites/example.com/marks")).toEqual({ host, action: "mark" });
+    expect(siteAction("/sites/example.com/marks/remove")).toEqual({ host, action: "unmark" });
+    expect(siteAction("/sites/example.com/remove/x")).toBeNull();
+    expect(siteAction("/sites/example.com/marks/remove/x")).toBeNull();
+    expect(siteAction("/sites/%E0%A4%A/remove")).toBeNull();
+    expect(siteAction("/sites/example.com")).toBeNull();
   });
 });
