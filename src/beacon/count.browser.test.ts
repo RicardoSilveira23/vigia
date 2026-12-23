@@ -76,7 +76,7 @@ beforeAll(async () => {
       if (url.pathname === "/named") {
         const markup = url.searchParams.get("markup") ?? "";
         return html(`<!doctype html><title>Fixture title</title><body>${markup}
-          <script defer src="/count.js"></script>${markup}`);
+          <script defer src="/count.js"></script>${url.searchParams.has("once") ? "" : markup}`);
       }
       if (url.pathname === "/framed") {
         return html(`<!doctype html><iframe src="/page"></iframe>`);
@@ -429,13 +429,15 @@ describe("beacon in a browser", () => {
       `<img name="currentScript" src="${other}">`,
       `<embed name="currentScript" src="${other}">`,
       `<form name="currentScript"></form>`,
-      // The mark the script leaves on the document.
-      `<img name="${origin}/count">`,
       ...["title", "referrer", "visibilityState", "querySelector", "addEventListener"].map(
         (name) => `<img name="${name}">`,
       ),
+      // Named like the mark the script leaves on the document. Once: two of a name are a collection.
+      `<img name="${origin}/count">`,
+      `<form name="${origin}/count"><input name="valueOf"><input name="toString"></form>`,
     ]) {
-      await visit(`${origin}/named?markup=${encodeURIComponent(markup)}`, HUMAN);
+      const once = markup.includes(`"${origin}/count"`) ? "&once" : "";
+      await visit(`${origin}/named?markup=${encodeURIComponent(markup)}${once}`, HUMAN);
       expect(seen.map((s) => s.path)).toEqual(["/count"]);
       const hit = parseHitBody(seen[0]?.body ?? "");
       expect(hit?.title).toBe("Fixture title");

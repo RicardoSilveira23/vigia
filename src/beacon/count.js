@@ -1,4 +1,4 @@
-/* Vigia beacon: one hit per page view, nothing stored on the device. See body.ts */
+/* Vigia beacon: one hit per page view, nothing stored on device. See body.ts */
 try {
   const d = document;
   const l = location;
@@ -10,7 +10,7 @@ try {
   const x =
     /^(localhost|(127|10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.|\[|$)|\.local(host)?$/;
   // d[u]: this script already runs here.
-  if (d[u] > 0 || n.webdriver || top !== self || x.test(l.hostname)) throw 0;
+  if (d[u] === 1 || n.webdriver || top !== self || x.test(l.hostname)) throw 0;
   d[u] = 1;
   const m = () => {
     const q = new URLSearchParams(l.search);
