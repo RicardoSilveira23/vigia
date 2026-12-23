@@ -1,7 +1,7 @@
 // Every view of the dashboard the frames draw, for `bun run visual` and the sweeps of `bun run touch`.
 
 import type { Page } from "./browser";
-import { NEW_SITE, STOPPED_SITE, type Urls } from "./states";
+import { EARLY_SITE, NEW_SITE, STOPPED_SITE, type Urls } from "./states";
 
 export interface View {
   /** The reference name: `<name>-<width>-<theme>.png`. */
@@ -39,6 +39,13 @@ export const VIEWS: readonly View[] = [
   { name: "stopped-home", frame: "S3b", url: (u) => `${u.stopped}/` },
   { name: "quiet", frame: "S4", url: (u) => `${u.quiet}/` },
   { name: "new-site", frame: "S5", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
+  // The first weeks of counting.
+  { name: "day1", frame: "P9", url: (u) => `${u.day1}/` },
+  { name: "day4", frame: "P9", url: (u) => `${u.day4}/` },
+  { name: "week3", frame: "P9", url: (u) => `${u.week3}/` },
+  { name: "mixed", frame: "P9", url: (u) => `${u.mixed}/` },
+  { name: "day4-site", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}` },
+  { name: "day4-page", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}/pages/docs` },
 ];
 
 export const WIDTHS = { 390: { width: 390, height: 844 }, 1280: { width: 1280, height: 900 } };

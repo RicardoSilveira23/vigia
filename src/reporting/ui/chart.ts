@@ -69,7 +69,7 @@ const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "
 const at = (key: string) => Date.parse(`${key.length === 7 ? `${key}-01` : key}T12:00:00Z`);
 
 /** "8 Dec" (with the year when it is not today's). */
-const dayName = (key: string, today: string) => formatDay(at(key), "UTC", at(today));
+export const dayName = (key: string, today: string) => formatDay(at(key), "UTC", at(today));
 
 /** "Aug" (with the year when it is not today's). */
 function monthName(key: string, today: string): string {
@@ -181,33 +181,10 @@ export function chart(options: ChartOptions): Html {
       .join(" ");
     return html`<g class="${cls}" data-b="${reading.bold}" data-t="${reading.rest}">${barMarks(id, shape)}</g>`;
   });
-  const note = countingSince(series, range.length, today);
-  const since =
-    note === null
-      ? ""
-      : html`<text class="since" x="${pct(note.middle)}" y="50%" text-anchor="middle" dominant-baseline="middle">${note.text}</text>`;
-  // The note is drawn inside the hidden picture, so the chart's own label says it too.
   // A range that ends before counting began has no bar to read: it takes no touch, focus or keys.
   const read = series.bars.some((b) => b.visits !== null);
-  const label = `Visits per ${unit}, ${rangeLabel(range, today)}.${note === null ? "" : ` ${note.text}.`}${read ? ` Arrow keys read each ${unit}.` : " Not counted."}`;
-  return html`<div class="chart${range.length === "12m" ? " months" : ""}" ${read ? html`data-chart tabindex="0" ` : ""}role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}${since}</svg></div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
-}
-
-/**
- * "Counting since <day>", and the middle of the bars before it, when at least two thirds of the
- * range comes before counting began: wide enough for the words at the narrowest phone. Null when
- * less of it does, or when no day of the range is counted.
- */
-export function countingSince(
-  series: Series,
-  length: RangeLength,
-  today: string,
-): { text: string; middle: number } | null {
-  const first = series.bars.findIndex((b) => b.visits !== null);
-  if (first <= 0 || first * 3 < series.bars.length * 2) return null;
-  const key = (series.bars[first] as Bar).key;
-  const name = length === "12m" ? monthName(key, today) : dayName(key, today);
-  return { text: `Counting since ${name}`, middle: ((first / series.bars.length) * 100) / 2 };
+  const label = `Visits per ${unit}, ${rangeLabel(range, today)}.${read ? ` Arrow keys read each ${unit}.` : " Not counted."}`;
+  return html`<div class="chart${range.length === "12m" ? " months" : ""}" ${read ? html`data-chart tabindex="0" ` : ""}role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}</svg></div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
 }
 
 const LENGTH_NAMES: Readonly<Record<RangeLength, string>> = {
@@ -254,9 +231,11 @@ export interface HeroOptions extends ChartOptions {
  */
 export function hero(options: HeroOptions): Html {
   const { range, today, series, href } = options;
-  // The next step would start before 1970, or past the furthest any address may go (R40).
+  // The next step would start before 1970, or past the furthest any address may go (R40), or no
+  // day before the range drawn was counted (R482).
   const furthest = Math.min(MAX_BACK, maxBack(range.length, today));
-  const earlier = range.back >= furthest ? null : range.back + 1;
+  const counted = series.since !== null && series.since < range.from;
+  const earlier = range.back >= furthest || !counted ? null : range.back + 1;
   const later = range.endsToday ? null : range.back - 1;
   const total =
     series.visits === null

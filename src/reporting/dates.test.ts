@@ -5,6 +5,7 @@ import {
   addedDay,
   changePercent,
   comparison,
+  drawnRange,
   EARLIEST_DAY,
   isRangeLength,
   maxBack,
@@ -15,6 +16,58 @@ import {
 } from "./dates";
 
 const ZONES = ["UTC", "Europe/Lisbon", "America/New_York", "Asia/Kolkata", "Australia/Lord_Howe"];
+
+describe("the part of a range that is drawn", () => {
+  const TODAY = "2026-12-23";
+  /** Bars drawn and the first day drawn, counting since `day`. */
+  const drawn = (length: "7d" | "30d" | "12m", since: string | null, back = 0) => {
+    const range = drawnRange(rangeAt(length, TODAY, back), since);
+    expect(range.from).toBe(range.buckets[0]?.from ?? "");
+    return [range.buckets.length, range.from];
+  };
+
+  test.each([
+    [1, 7, "2026-12-17"],
+    [6, 7, "2026-12-17"],
+    [7, 7, "2026-12-17"],
+    [8, 8, "2026-12-16"],
+    [29, 29, "2026-11-25"],
+    [30, 30, "2026-11-24"],
+    [31, 30, "2026-11-24"],
+  ])("R480: on day %p of counting 30 days draw %p, from %s", (day, bars, from) => {
+    expect(drawn("30d", addDays(TODAY, 1 - day))).toEqual([bars, from]);
+    expect(drawn("7d", addDays(TODAY, 1 - day))).toEqual([7, "2026-12-17"]);
+  });
+
+  test.each([
+    ["2026-12-23", 3, "2026-10-01"],
+    ["2026-11-30", 3, "2026-10-01"],
+    ["2026-10-01", 3, "2026-10-01"],
+    ["2026-09-30", 4, "2026-09-01"],
+    ["2026-01-31", 12, "2026-01-01"],
+    ["2025-12-31", 12, "2026-01-01"],
+  ])("R480: counting since %s, 12 months draw %p, from %s", (since, bars, from) => {
+    expect(drawn("12m", since)).toEqual([bars, from]);
+  });
+
+  test("R480: one range back is cut the same way, and keeps its last day", () => {
+    // 25 Oct to 23 Nov.
+    expect(drawn("30d", "2026-11-22", 1)).toEqual([7, "2026-11-17"]);
+    expect(drawn("30d", "2026-11-10", 1)).toEqual([14, "2026-11-10"]);
+    expect(drawn("30d", "2026-10-01", 1)).toEqual([30, "2026-10-25"]);
+    const back = rangeAt("30d", TODAY, 1);
+    expect(drawnRange(back, "2026-11-10")).toMatchObject({
+      to: back.to,
+      back: 1,
+      endsToday: false,
+    });
+  });
+
+  test("R480: a range with no counted day stays whole", () => {
+    expect(drawn("30d", "2026-11-24", 1)).toEqual([30, "2026-10-25"]);
+    expect(drawn("30d", null)).toEqual([30, "2026-11-24"]);
+  });
+});
 
 describe("ranges", () => {
   test("R40: 7 days end today by default and step back one whole range", () => {

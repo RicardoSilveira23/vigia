@@ -110,6 +110,20 @@ describe("one page over time", () => {
     expect(page).toContain('<p class="live wide-only">Last hit');
   });
 
+  test("R480, R481, R482: a page of a site added 4 days ago draws a week and says since when", async () => {
+    const fresh = store.addSite("fresh.example.com", NOW - 3 * 86_400_000);
+    const at = { siteId: fresh.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
+    const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
+    store.applyBatch({ hits: [{ ...at, ...kind, siteVisit: true, pageVisit: true }] });
+    const page = await (await get(pageHref(fresh.host, "/"))).text();
+    store.removeSite(fresh.id);
+    expect(page.match(/<g class="b/g)?.length).toBe(7);
+    expect(page).toContain('<div class="lab">12 Dec – 18 Dec</div>');
+    expect(page).toContain('<p class="chg">visit since 15 Dec</p>');
+    expect(page).toContain('disabled aria-label="Earlier range"');
+    expect(page).not.toContain("Not counted for the whole period before");
+  });
+
   test("R45: a page the site never counted, or a site that is not listed, is 404", async () => {
     expect((await get(pageHref(site.host, "/nowhere"))).status).toBe(404);
     expect((await get(pageHref(site.host, "/<b>never</b>"))).status).toBe(404);

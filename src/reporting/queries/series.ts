@@ -31,6 +31,8 @@ export interface Series {
   readonly previousVisits: number | null;
   /** Key of the bar with the most visits, the earliest on a tie; null when every bar is 0 or not counted (R58). */
   readonly busiest: string | null;
+  /** The first counted day, `YYYY-MM-DD`, whether or not the range holds it; null without one. */
+  readonly since: string | null;
 }
 
 /** Figures over the equal spans a change compares (R403). */
@@ -136,6 +138,7 @@ export function series(
     comparedVisits: compared?.now.visits ?? null,
     previousVisits: compared?.before.visits ?? null,
     busiest: busiest(list),
+    since: firstCounted,
   };
 }
 

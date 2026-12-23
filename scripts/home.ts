@@ -1,6 +1,6 @@
 // Drives Home in a headless Chromium: the seeded preview, and seeded stores for first run (S1),
-// a stopped and a new site (S3, S5) and no hits lately (S4); with touch at 390 px and with mouse
-// at 1280 px (R42, R44, R56, R57). One PASS or FAIL line per behaviour; exits 1 on a FAIL, 2
+// a stopped and a new site (S3, S5), no hits lately (S4) and the first weeks (P9, with a site and a
+// page of theirs); with touch at 390 px and with mouse at 1280 px (R42, R44, R56, R57, R480 to R486). One PASS or FAIL line per behaviour; exits 1 on a FAIL, 2
 // without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run home [--shots <dir>]
@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { PREVIEW_SITES } from "../src/preview";
 import type { Page } from "./browser";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
-import { startStates, type Urls } from "./states";
+import { EARLY_SITE, startStates, type Urls } from "./states";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
@@ -39,6 +39,19 @@ async function scheme(page: Page, value: Scheme): Promise<void> {
 }
 
 type Check = ScreenCheck<Urls>;
+
+/** How a list of sites or pages is laid out, in px. */
+interface Laid {
+  readonly heading: string;
+  /** The column's name and where it ends. */
+  readonly name: string;
+  readonly nameAt: number;
+  /** Rows showing a change. */
+  readonly changes: number;
+  /** From each figure's end to its row's edge, and where each figure ends. */
+  readonly room: readonly number[];
+  readonly figuresAt: readonly number[];
+}
 
 /** The computed type of every card's name, figure and change, one string per part. */
 const typeOfParts = (page: Page) =>
@@ -185,6 +198,112 @@ const CHECKS: Check[] = [
         `document.querySelector(".live.warn")?.textContent ?? ""`,
       );
       return /^No hits since \S/.test(text) ? null : `the header reads "${text}"`;
+    },
+  },
+  {
+    what: "both widths: a list with no change keeps no room for one, its column name sits over its figures, and every total says what it counts",
+    run: async (page, urls) => {
+      const site = `/sites/${EARLY_SITE}`;
+      const flushed = [
+        `${urls.day1}/`,
+        `${urls.day4}/`,
+        `${urls.week3}/`,
+        `${urls.day4}${site}`,
+        `${urls.week3}${site}`,
+      ];
+      const others = [
+        `${urls.normal}/`,
+        `${urls.normal}${site}`,
+        `${urls.mixed}/`,
+        `${urls.day4}${site}/pages/docs`,
+        `${urls.normal}${site}/pages/docs?r=12m&back=2`,
+      ];
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        for (const url of [...flushed, ...others]) {
+          await page.navigate(url);
+          const seen = await page.evaluate<{ line: string; lists: Laid[] }>(`({
+            line: document.querySelector(".hero .lines .chg")?.innerText ?? "",
+            lists: [...document.querySelectorAll(".cards")].map((list) => {
+              const rows = [...list.querySelectorAll(".row")].filter((r) => r.getClientRects().length > 0);
+              const inner = (el) => { const s = getComputedStyle(el);
+                return el.getBoundingClientRect().right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth); };
+              const head = list.previousElementSibling;
+              const name = head?.matches(".list-h") ? head.querySelector("span") : null;
+              const figures = rows.filter((r) => r.querySelector(".v").textContent !== "");
+              return { heading: head?.querySelector("h2")?.innerText ?? "", name: name?.innerText ?? "",
+                nameAt: name ? inner(name) : 0,
+                changes: rows.filter((r) => r.querySelector(".c").textContent !== "").length,
+                room: figures.map((r) => inner(r) - r.querySelector(".v").getBoundingClientRect().right),
+                figuresAt: figures.map((r) => r.querySelector(".v").getBoundingClientRect().right) };
+            }) })`);
+          const where = `${wide ? 1280 : 390} ${new URL(url).pathname} (${flushed.indexOf(url)})`;
+          if (!/\bvisits?\b/.test(seen.line)) return `${where}: the total reads "${seen.line}"`;
+          if (flushed.includes(url) && seen.lists.length === 0) return `${where}: no list`;
+          for (const list of seen.lists) {
+            if (!["Sites", "Pages"].includes(list.heading) || list.name !== "Visits")
+              return `${where}: a list is headed "${list.heading}" and "${list.name}"`;
+            if (flushed.includes(url) === list.changes > 0)
+              return `${where}: ${list.changes} rows with a change`;
+            // Flush, the figure ends at the row's edge; with changes it leaves them their column.
+            if (list.room.some((r) => (list.changes === 0 ? Math.abs(r) > 1 : r < 40)))
+              return `${where}: figures end ${list.room.join(", ")} px from the row's edge`;
+            if (list.figuresAt.some((x) => Math.abs(x - list.nameAt) > 1))
+              return `${where}: "Visits" ends at ${list.nameAt}, the figures at ${list.figuresAt.join(", ")}`;
+          }
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "both widths: with few days the chart draws a week of bars, and three weeks as many; earlier is off",
+    run: async (page, urls) => {
+      const site = `/sites/${EARLY_SITE}`;
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        for (const [url, bars] of [
+          [`${urls.day1}/`, 7],
+          [`${urls.day4}/`, 7],
+          [`${urls.day4}${site}`, 7],
+          [`${urls.day4}${site}/pages/docs`, 7],
+          [`${urls.week3}/`, 19],
+          [`${urls.week3}/?r=12m`, 3],
+          [`${urls.mixed}/`, 30],
+        ] as const) {
+          await page.navigate(url);
+          const seen = await page.evaluate<{ bars: number; off: boolean; text: number }>(`({
+            bars: document.querySelectorAll(".chart g.b").length,
+            off: document.querySelector('.step[aria-label="Earlier range"]').matches("[disabled]"),
+            text: document.querySelectorAll(".chart text").length })`);
+          const where = `${wide ? 1280 : 390} ${new URL(url).pathname}`;
+          if (seen.bars !== bars) return `${where}: ${seen.bars} bars, want ${bars}`;
+          if (seen.off !== (bars !== 30)) return `${where}: earlier is ${seen.off ? "off" : "on"}`;
+          if (seen.text > 0) return `${where}: the chart carries text`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "a few quiet hours or a quiet day early on do not warn; a new site among old ones says since when",
+    run: async (page, urls) => {
+      const read = (url: string) =>
+        page.navigate(url).then(() =>
+          page.evaluate<{ warn: number; live: string; notes: string }>(`({
+            warn: document.querySelectorAll(".warn:not(.lnk)").length,
+            live: document.querySelector(".head .live").textContent,
+            notes: [...document.querySelectorAll(".cards .row")].map((r) => r.querySelector("strong").textContent + ": " +
+              (r.querySelector("small")?.textContent ?? "")).join("; ") })`),
+        );
+      const home = await read(`${urls.day4}/`);
+      if (home.warn > 0 || home.live !== "Last hit 02:53") return `Home: ${JSON.stringify(home)}`;
+      const site = await read(`${urls.day4}/sites/${EARLY_SITE}`);
+      if (site.warn > 0 || site.live !== "Last hit 22 Dec") return `site: ${JSON.stringify(site)}`;
+      const mixed = await read(`${urls.mixed}/`);
+      return mixed.notes.includes("new.example.com: Counting since 20 Dec")
+        ? null
+        : `the notes read "${mixed.notes}"`;
     },
   },
   {

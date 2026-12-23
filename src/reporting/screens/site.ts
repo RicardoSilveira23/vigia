@@ -7,7 +7,15 @@ import type { LastHit } from "../last-hit";
 import { LIST_DIMENSIONS, type ListDimension, OTHER, type Row, type SiteView } from "../queries";
 import { pageHref, rangeQuery, siteHref } from "../routes";
 import { hero } from "../ui/chart";
-import { cardRow, changeLine, rowPlot, sectionHeading, snippetBox } from "../ui/components";
+import {
+  cardRow,
+  changeLine,
+  flush,
+  listHeading,
+  rowPlot,
+  sectionHeading,
+  snippetBox,
+} from "../ui/components";
 import { formatDay, formatNumber, formatTime } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
@@ -78,11 +86,11 @@ export function removePath(pathname: string): string | null {
 
 /** Under the total: the change, then on the phone the last hit (in the header on wide screens). */
 function heroLines(screen: SiteScreen): Html {
-  const { series } = screen.view;
+  const { series, range, today } = screen.view;
   const last = screen.lastHit;
   // A stopped site with nothing in the range says so in place of the change, at every width (S3).
   if (series.visits === 0 && last.warn) return html`<p class="chg warn" data-last>${last.text}</p>`;
-  return html`${changeLine(series)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
+  return html`${changeLine(series, range, today)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
 }
 
 /**
@@ -112,11 +120,12 @@ function pagesSection(screen: SiteScreen): Html {
       ...(page.series === null ? {} : { plot: rowPlot(page.series, range.length) }),
     });
   });
+  const changes = view.pages.map((page) => ({ change: page.series?.visitsChange ?? null }));
   const more =
     rows.length > SHOWN_ROWS + 1
       ? html`<div class="card more-card">${moreToggle("more-pages", rows.length)}</div>`
       : "";
-  return html`<section class="site-pages" aria-labelledby="sec-pages">${sectionHeading("Pages", "sec-pages")}<div class="cards">${rows}</div>${more}</section>`;
+  return html`<section class="site-pages" aria-labelledby="sec-pages">${listHeading("Pages", changes, "sec-pages")}<div class="cards${flush(changes)}">${rows}</div>${more}</section>`;
 }
 
 /** Share bars measure each row against the largest one that is not Other. */

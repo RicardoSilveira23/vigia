@@ -38,6 +38,6 @@ export function pageBody(view: PageView, lastHit: LastHit | null): Html {
     series,
     pageViews: true,
     href: (link) => pageHref(site.host, page, link),
-    lines: html`${changeLine(series, { why: true })}${last}${views}`,
+    lines: html`${changeLine(series, view.range, view.today)}${last}${views}`,
   });
 }
