@@ -5,7 +5,7 @@ import { homeLastHit, siteLastHit } from "./last-hit";
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const MIN = 60_000;
 const HOUR = 60 * MIN;
-/** Visits of the 7 days ending with the last hit: one a day, and the least a busy Home has. */
+/** Visits of the 7 days before the day of the last hit: one a day, and the least a busy Home has. */
 const DAILY = [1, 1, 1, 1, 1, 1, 1];
 const BUSY = DAILY.map(() => 24);
 const site = (host: string, lastHitAt: number | null): Site => ({

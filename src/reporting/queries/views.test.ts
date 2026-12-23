@@ -269,16 +269,19 @@ describe("a seeded store", () => {
     ["Asia/Kathmandu", Date.UTC(2026, 11, 10, 18, 50)], // 00:35
     ["America/New_York", Date.UTC(2026, 11, 11, 2, 0)], // 21:00 on 10 Dec
     ["Pacific/Auckland", Date.UTC(2026, 11, 10, 11, 5)], // 00:05
-  ])("R486: in %s the 7 days ending with a last hit at %p each hold their visit", (zone, last) => {
-    const store = storeAt(`week-${last}.db`, zone);
-    const site = store.addSite("example.com", last - 30 * DAY);
-    const days = Array.from({ length: 7 }, (_, i) => hit(site.id, last - i * DAY));
-    store.applyBatch({ hits: [...days, hit(site.id, last - 7 * DAY), hit(site.id, last)] });
-    const context: QueryContext = { store, timeZone: zone, now: NOW };
-    expect(lastWeek(context, store.sites())).toEqual([1, 1, 1, 1, 1, 1, 2]);
-  });
+  ])(
+    "R486: in %s the 7 days before the day of a last hit at %p each hold their visit",
+    (zone, last) => {
+      const store = storeAt(`week-${last}.db`, zone);
+      const site = store.addSite("example.com", last - 30 * DAY);
+      const days = Array.from({ length: 9 }, (_, i) => hit(site.id, last - i * DAY));
+      store.applyBatch({ hits: [...days, hit(site.id, last - 7 * DAY), hit(site.id, last)] });
+      const context: QueryContext = { store, timeZone: zone, now: NOW };
+      expect(lastWeek(context, store.sites())).toEqual([2, 1, 1, 1, 1, 1, 1]);
+    },
+  );
 
-  test("R486: the last 7 days add the sites' visits, not page views, and hold 0 for a day without", () => {
+  test("R486: the 7 days before add the sites' visits, not page views, and hold 0 for a day without", () => {
     const store = storeAt("week.db");
     const a = store.addSite("a.example.com", NOW - 30 * DAY);
     const b = store.addSite("b.example.com", NOW - 30 * DAY);
@@ -288,8 +291,9 @@ describe("a seeded store", () => {
     store.applyBatch({
       hits: [hit(a.id, NOW - 3 * DAY), hit(a.id, NOW - 2 * DAY, again), hit(b.id, NOW - 3 * DAY)],
     });
-    expect(lastWeek(context, store.sites())).toEqual([0, 0, 0, 0, 0, 2, 0]);
-    expect(lastWeek(context, store.sites().slice(1))).toEqual([0, 0, 0, 0, 0, 0, 1]);
+    store.applyBatch({ hits: [hit(b.id, NOW - 5 * DAY)] });
+    expect(lastWeek(context, store.sites())).toEqual([0, 0, 0, 0, 1, 0, 2]);
+    expect(lastWeek(context, store.sites().slice(1))).toEqual([0, 0, 0, 0, 0, 1, 0]);
   });
 
   test("R43, R57: Home adds the sites up and marks the largest rise", () => {

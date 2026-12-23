@@ -54,7 +54,7 @@ beforeAll(() => {
       ...many(site.id, 4, { page: "/a", browser: "Chrome", country: "ES" }),
       ...["/d", "/e", "/f", "/g"].flatMap((page) => many(site.id, 1, { page })),
       hit(site.id, NOW - 60_000, { page: "/a", browser: "Chrome", country: "ES" }),
-      ...Array.from({ length: 7 }, (_, i) => hit(stopped.id, NOW - (60 + i) * DAY)),
+      ...Array.from({ length: 8 }, (_, i) => hit(stopped.id, NOW - (60 + i) * DAY)),
     ],
     titles: [
       { siteId: site.id, page: "/a", title: "About <us>" },

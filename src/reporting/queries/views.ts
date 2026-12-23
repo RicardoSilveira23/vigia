@@ -180,14 +180,14 @@ function findSite(context: QueryContext, siteId: number): Site | null {
 }
 
 /**
- * The visits of each of the 7 days ending with the last hit of `sites`, added up over them, oldest
- * first (R486); empty when none was ever hit.
+ * The visits of each of the 7 days before the day of the last hit of `sites`, added up over them,
+ * oldest first (R486); empty when none was ever hit. That day itself may have barely begun.
  */
 export function lastWeek(context: QueryContext, sites: readonly Site[]): number[] {
   const last = Math.max(...sites.map((site) => site.lastHitAt ?? Number.NEGATIVE_INFINITY));
   if (!Number.isFinite(last)) return [];
   // The store counts a hit on the day its hour starts in: a zone off by half an hour can differ.
-  const to = todayIn(hourIndex(last) * HOUR_MS, context.timeZone);
+  const to = addDays(todayIn(hourIndex(last) * HOUR_MS, context.timeZone), -1);
   const from = addDays(to, -6);
   const days = sumDays(sites.map((site) => context.store.days({ siteId: site.id, from, to })));
   const visits = new Map(days.map((day) => [day.day, day.visits]));
