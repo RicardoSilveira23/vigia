@@ -11,7 +11,18 @@ import { prng, randomText } from "../ingest/rules/test-gen";
 import { MAX_BODY_BYTES, parseHitBody } from "./body";
 
 const HOST = "site.example";
-const NAMES = ["location", "navigator", "document", "Document", "top", "self", "screen"];
+const NAMES = [
+  "location",
+  "navigator",
+  "document",
+  "Document",
+  "top",
+  "self",
+  "screen",
+  "History",
+  "history",
+  "addEventListener",
+];
 const script = new Function(...NAMES, readFileSync(join(import.meta.dir, "count.js"), "utf8"));
 
 type Visit = { url: string; canonical?: string; title?: string; referrer?: string };
@@ -32,7 +43,24 @@ function sent({ url, canonical, title = "", referrer = "" }: Visit): string {
   });
   const sendBeacon = (_url: string, body: string) => bodies.push(body) > 0;
   const page = {};
-  script(new URL(url), { sendBeacon }, new Document(), Document, page, page, { width: 99_999 });
+  class History {
+    pushState() {}
+    replaceState() {}
+  }
+  const screen = { width: 99_999 };
+  const at = new URL(url);
+  script(
+    at,
+    { sendBeacon },
+    new Document(),
+    Document,
+    page,
+    page,
+    screen,
+    History,
+    new History(),
+    () => {},
+  );
   expect(bodies).toHaveLength(1);
   return bodies[0] ?? "";
 }

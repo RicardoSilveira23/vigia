@@ -67,6 +67,9 @@ beforeAll(async () => {
       if (url.pathname === "/canonical") {
         return html(fixture(`<link rel="canonical" href="http://${HOST}:${server.port}/nice">`));
       }
+      if (url.pathname === "/broken-canonical") {
+        return html(fixture(url.searchParams.get("link") ?? ""));
+      }
       if (url.pathname === "/foreign-canonical") {
         return html(fixture(`<link rel="canonical" href="https://other.example/x">`));
       }
@@ -143,7 +146,28 @@ async function visit(url: string, setup: string): Promise<void> {
   }
 }
 
+/** The hits so far: path and campaign, title, referrer. */
+const hits = () =>
+  seen.map((s) => {
+    const hit = parseHitBody(s.body);
+    return hit === null ? null : [hit.page.replace(origin, ""), hit.title, hit.referrer];
+  });
+
+/** Code for a page that navigates in place, then sets its title. */
+const go = (path: string, title = path, call = "pushState") =>
+  `history.${call}(null, "", ${JSON.stringify(path)}); document.title = ${JSON.stringify(title)};`;
+
 const HUMAN = `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });`;
+
+const FROM = "https://ref.example/from";
+const REFERRED = `Object.defineProperty(Document.prototype, "referrer", { get: () => "${FROM}" });`;
+const HIDDEN = `${HUMAN} ${REFERRED}
+  let shown = "hidden";
+  Object.defineProperty(Document.prototype, "visibilityState", { get: () => shown });
+  window.__show = (state = "visible") => {
+    shown = state;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };`;
 
 describe("beacon in a browser", () => {
   test("R464: the served script is at most 2,304 bytes", async () => {
@@ -184,6 +208,197 @@ describe("beacon in a browser", () => {
     expect(parseHitBody(seen[0]?.body ?? "")?.page).toBe(`${origin}/foreign-canonical`);
   });
 
+  test("R1: a canonical link with no usable address leaves the location to count", async () => {
+    for (const link of [`<link rel="canonical">`, `<link rel="canonical" href="https://">`]) {
+      await visit(`${origin}/broken-canonical?link=${encodeURIComponent(link)}`, HUMAN);
+      expect(hits()).toEqual([["/broken-canonical", "Fixture title", ""]]);
+    }
+  });
+
+  test("R460, R461: a new path sends one hit, a second later, with its own path and title", async () => {
+    await visit(`${origin}/canonical?a=1&ref=News`, `${HUMAN} ${REFERRED}`);
+    await page.evaluate(`history.pushState(null, "", "/two?b=2&ref=Other#top")`);
+    await pause(400);
+    expect(hits()).toHaveLength(1);
+    await page.evaluate(`document.title = "Two"`);
+    await pause(1_000);
+    await page.evaluate(go("/three", "Three", "replaceState"));
+    await pause(1_400);
+    expect(hits()).toEqual([
+      ["/nice?ref=news", "Fixture title", FROM],
+      ["/two?ref=other", "Two", `${origin}/canonical`],
+      ["/three", "Three", `${origin}/two`],
+    ]);
+  });
+
+  test("R460: Back and Forward send one hit each", async () => {
+    await visit(`${origin}/one`, HUMAN);
+    await page.evaluate(go("/two"));
+    await pause(1_400);
+    await page.evaluate("history.back()");
+    await pause(1_400);
+    await page.evaluate("history.forward()");
+    await pause(1_400);
+    expect(hits().map((hit) => [hit?.[0], hit?.[2]])).toEqual([
+      ["/one", ""],
+      ["/two", `${origin}/one`],
+      ["/one", `${origin}/two`],
+      ["/two", `${origin}/one`],
+    ]);
+  }, 10_000);
+
+  test("R461: a page hidden within the second is sent then, once", async () => {
+    await visit(`${origin}/one`, HIDDEN);
+    await page.evaluate("window.__show()");
+    await page.evaluate(`${go("/two")} window.__show("hidden")`);
+    await pause(300);
+    expect(hits().slice(1)).toEqual([["/two", "/two", `${origin}/one`]]);
+    await page.evaluate("window.__show()");
+    await pause(1_300);
+    expect(seen).toHaveLength(2);
+  });
+
+  test("R461a: a path left within the second is sent at once with the title it has", async () => {
+    await visit(`${origin}/one`, HUMAN);
+    await page.evaluate(`${go("/two", "Two")} ${go("/three", "Three")}`);
+    await pause(300);
+    expect(hits().slice(1)).toEqual([["/two", "Two", `${origin}/one`]]);
+    await pause(1_200);
+    expect(hits().slice(2)).toEqual([["/three", "Three", `${origin}/two`]]);
+  });
+
+  test("R461a: a tab changed before it is seen sends only the page open then", async () => {
+    await visit(`${origin}/canonical?ref=News`, HIDDEN);
+    await page.evaluate(`${go("/two?ref=skipped")} ${go("/three")}`);
+    await pause(1_300);
+    expect(seen).toHaveLength(0);
+    await page.evaluate("window.__show()");
+    await pause(1_300);
+    expect(hits()).toEqual([["/three?ref=news", "/three", FROM]]);
+    // What follows carries no campaign of the first address.
+    await page.evaluate(go("/four"));
+    await pause(1_300);
+    expect(hits().slice(1)).toEqual([["/four", "/four", `${origin}/three`]]);
+  }, 10_000);
+
+  test("R461a: in a tab not yet seen the address's own campaign wins, and a lost one is kept", async () => {
+    for (const [change, expected] of [
+      ["/two?ref=Own", "/two?ref=own"],
+      ["/canonical?ref=Own", "/nice?ref=own"],
+      ["/canonical", "/nice?ref=news"],
+    ] as const) {
+      await visit(`${origin}/canonical?ref=News`, HIDDEN);
+      await page.evaluate(`${go(change, "T", "replaceState")} window.__show()`);
+      await pause(300);
+      expect(hits()).toEqual([[expected, "T", FROM]]);
+    }
+  });
+
+  test("R460: a page that wrapped its history calls before the script ran is counted", async () => {
+    for (const target of ["history", "History.prototype"]) {
+      const patch = `for (const name of ["pushState", "replaceState"]) {
+        const native = history[name];
+        ${target}[name] = function (...args) { window.__calls = (window.__calls ?? 0) + 1; return native.apply(history, args); };
+      }`;
+      await visit(`${origin}/one`, `${HUMAN} ${patch}`);
+      await page.evaluate(`${go("/two")} ${go("/three", "T", "replaceState")}`);
+      await pause(1_300);
+      expect(hits().map((hit) => hit?.[0])).toEqual(["/one", "/two", "/three"]);
+      expect(await page.evaluate<number>("window.__calls")).toBe(2);
+    }
+  }, 10_000);
+
+  test("R460: a page that runs the script again on each new path sends one hit for each", async () => {
+    await visit(`${origin}/one`, HUMAN);
+    for (const path of ["/two", "/three", "/four"]) {
+      await page.evaluate(
+        `${go(path)} document.body.append(Object.assign(document.createElement("script"), { src: "/count.js" }));`,
+      );
+      await pause(300);
+    }
+    await pause(1_200);
+    expect(hits().map((hit) => hit?.[0])).toEqual(["/one", "/two", "/three", "/four"]);
+  });
+
+  test("R461: the second runs from the last change of path, whatever the query does", async () => {
+    await visit(`${origin}/one`, HUMAN);
+    await page.evaluate(go("/two", "Two"));
+    await pause(600);
+    await page.evaluate(`${go("/three", "Old")} ${go("/three?tab=1", "Old", "replaceState")}`);
+    await pause(600);
+    expect(hits().map((hit) => hit?.[1])).toEqual(["Fixture title", "Two"]);
+    await page.evaluate(`document.title = "Three"`);
+    await pause(800);
+    expect(hits().map((hit) => hit?.[1])).toEqual(["Fixture title", "Two", "Three"]);
+  });
+
+  test("R462: a change of query, fragment or state alone sends nothing", async () => {
+    await visit(`${origin}/one`, HUMAN);
+    await page.evaluate(
+      `${go("/one?ref=x")} ${go("/one?b=2#c", "t", "replaceState")} location.hash = "d"; history.pushState(1, "");`,
+    );
+    await page.evaluate("history.back()");
+    await pause(1_400);
+    expect(seen).toHaveLength(1);
+  });
+
+  test("R463: the page's history calls do, return and throw what they did", async () => {
+    // What a page can observe of the calls, read before the script runs and again after it.
+    const probe = `(() => {
+      const out = [];
+      const attempt = (run) => {
+        const entries = history.length;
+        try { out.push(String(run())); } catch (e) { out.push(e.name + (e instanceof DOMException)); }
+        out.push(JSON.stringify(history.state), history.length - entries, location.pathname + location.search);
+      };
+      for (const name of ["pushState", "replaceState"]) {
+        const f = history[name];
+        const at = Object.getOwnPropertyDescriptor(History.prototype, name);
+        out.push(typeof f, f.name, f.length, at.writable, at.enumerable, at.configurable);
+        out.push(Object.hasOwn(history, name), "prototype" in f);
+        attempt(() => history.replaceState({ n: 1 }, "", "/start"));
+        attempt(() => history[name]({ n: 2 }, "", "/start?x"));
+        attempt(() => history[name]());
+        attempt(() => history[name](() => {}, ""));
+        attempt(() => history[name](null, "", "https://other.example/"));
+        attempt(() => f.call({}, null, ""));
+        attempt(() => new f(null, ""));
+      }
+      return JSON.stringify(out);
+    })()`;
+    await visit(
+      `${origin}/start`,
+      `${HUMAN} window.__native = history.pushState; window.__before = ${probe};`,
+    );
+    const [before, after, replaced] = await page.evaluate<[string, string, boolean]>(
+      `[window.__before, ${probe}, history.pushState !== window.__native]`,
+    );
+    expect(replaced).toBe(true);
+    expect(before).toContain("SecurityErrortrue");
+    expect(after).toBe(before);
+  });
+
+  test("R463: a hit that fails in the timer raises no error in the page", async () => {
+    await visit(`${origin}/one`, HUMAN);
+    await page.evaluate(`
+      window.__errors = 0;
+      addEventListener("error", () => { window.__errors += 1; });
+      Object.defineProperty(Document.prototype, "title", { get: () => { window.__read = true; throw new Error("no"); } });
+      history.pushState(1, "", "/two");`);
+    await pause(1_300);
+    expect(await page.evaluate("[window.__read, window.__errors]")).toEqual([true, 0]);
+  });
+
+  test("R463: a hit that fails does not reach the page's call", async () => {
+    await visit(`${origin}/one`, HUMAN);
+    const result = await page.evaluate<string>(`(() => {
+      Object.defineProperty(Document.prototype, "title", { get: () => { throw new Error("no"); } });
+      history.pushState(1, "", "/two");
+      return String(history.pushState(2, "", "/three")) + history.state + location.pathname;
+    })()`);
+    expect(result).toBe("undefined2/three");
+  });
+
   test("R401: the page address is sent without its fragment and its query, but for the campaign", async () => {
     await visit(`${origin}/frag?a=1&ref=News#section-2`, HUMAN);
     expect(seen).toHaveLength(1);
@@ -214,6 +429,8 @@ describe("beacon in a browser", () => {
       `<img name="currentScript" src="${other}">`,
       `<embed name="currentScript" src="${other}">`,
       `<form name="currentScript"></form>`,
+      // The mark the script leaves on the document.
+      `<img name="${origin}/count">`,
       ...["title", "referrer", "visibilityState", "querySelector", "addEventListener"].map(
         (name) => `<img name="${name}">`,
       ),
