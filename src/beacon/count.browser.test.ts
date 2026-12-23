@@ -146,12 +146,12 @@ async function visit(url: string, setup: string): Promise<void> {
 const HUMAN = `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });`;
 
 describe("beacon in a browser", () => {
-  test("R3: the served script is at most 1,536 bytes", async () => {
+  test("R464: the served script is at most 2,304 bytes", async () => {
     const served = new Uint8Array(
       await (await fetch(`http://127.0.0.1:${server.port}/count.js`)).arrayBuffer(),
     );
     expect(served.length).toBeGreaterThan(0);
-    expect(served.length).toBeLessThanOrEqual(1_536);
+    expect(served.length).toBeLessThanOrEqual(2_304);
   });
 
   test("R1: one hit lands with path, title, referrer and width", async () => {
@@ -163,7 +163,7 @@ describe("beacon in a browser", () => {
     const parsed = parseHitBody(hit?.body ?? "");
     const width = await page.evaluate<number>("screen.width");
     expect(parsed).toEqual({
-      page: `${origin}/some/page?a=1`,
+      page: `${origin}/some/page`,
       title: "Fixture title",
       referrer: "",
       width,
@@ -178,16 +178,34 @@ describe("beacon in a browser", () => {
   });
 
   test("R1: a canonical link on the same host replaces the location, another host does not", async () => {
-    await visit(`${origin}/canonical?utm=1`, HUMAN);
+    await visit(`${origin}/canonical?a=1`, HUMAN);
     expect(parseHitBody(seen[0]?.body ?? "")?.page).toBe(`${origin}/nice`);
     await visit(`${origin}/foreign-canonical`, HUMAN);
     expect(parseHitBody(seen[0]?.body ?? "")?.page).toBe(`${origin}/foreign-canonical`);
   });
 
-  test("R1: the page address is sent without its fragment", async () => {
-    await visit(`${origin}/frag?a=1#section-2`, HUMAN);
+  test("R401: the page address is sent without its fragment and its query, but for the campaign", async () => {
+    await visit(`${origin}/frag?a=1&ref=News#section-2`, HUMAN);
     expect(seen).toHaveLength(1);
-    expect(new URLSearchParams(seen[0]?.body ?? "").get("p")).toBe(`${origin}/frag?a=1`);
+    expect(new URLSearchParams(seen[0]?.body ?? "").get("p")).toBe(`${origin}/frag?ref=news`);
+  });
+
+  test("R401: with a canonical link the campaign of the location is sent with the canonical path", async () => {
+    await visit(`${origin}/canonical?a=1&source=s&utm_campaign=Spring%20Sale`, HUMAN);
+    expect(seen).toHaveLength(1);
+    expect(parseHitBody(seen[0]?.body ?? "")?.page).toBe(`${origin}/nice?utm_campaign=spring+sale`);
+  });
+
+  test("R401a: a 200-character title of 3 bytes each and a long campaign land under their page", async () => {
+    const setup = `${HUMAN} Object.defineProperty(Document.prototype, "title", { get: () => "文".repeat(200) });`;
+    const name = encodeURIComponent("春".repeat(80));
+    await visit(`${origin}/canonical?utm_campaign=${name}`, setup);
+    expect(seen.map((s) => s.method)).toEqual(["POST"]);
+    const hit = parseHitBody(seen[0]?.body ?? "");
+    const address = new URL(hit?.page ?? "");
+    expect(address.pathname).toBe("/nice");
+    expect(address.searchParams.get("utm_campaign")).toBe("春".repeat(64));
+    expect(hit?.title).toMatch(/^文{30,}$/);
   });
 
   test("R1: elements of the page named like document properties change nothing", async () => {
