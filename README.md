@@ -85,9 +85,10 @@ pages (`bun run snapshot <dir>`).
 
 ## What it counts, and what it never keeps
 
-Each page load sends one hit: the page address, its title, the referrer and the screen width.
-Vigia turns it into counters at once: page, referrer name, campaign, browser family, system
-family, screen-size class and country code, per hour.
+Each page load sends one hit: the page address, its title, the referrer and the screen width. So
+does a change of path without a load, on a site that navigates through the history. Vigia turns it
+into counters at once: page, referrer name, campaign, browser family, system family, screen-size
+class and country code, per hour.
 
 - **No cookies.** The script reads and writes nothing on the visitor's device.
 - **No stored addresses or user agents.** Both are used in memory only, to tell visits apart, to
@@ -106,7 +107,7 @@ traffic data instead; it stays readable in the history at commit `76a22f9`.
 
 ## Known limits
 
-- **Only page loads that run the script are counted.** A visitor who blocks it or turns scripting
+- **Only pages that run the script are counted.** A visitor who blocks it or turns scripting
   off is not; nor are framed pages, automated browsers and local addresses, which the script
   skips on purpose.
 - **Countries need a header** from your proxy or CDN (`VIGIA_COUNTRY_HEADER`). Without one,

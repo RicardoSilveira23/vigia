@@ -7,6 +7,10 @@
 //   t  title (200, may be empty)
 //   r  referrer (300, may be empty)
 //   w  screen width in CSS pixels
+// A path changed through the history, without a load, sends one more hit: p from the location, never
+// the canonical link, r the address before the change without its query, t as it is 1 s later, or
+// sooner when the page is hidden or its path changes again. A tab changed before it is first seen
+// sends only the page then open, with the first referrer and, if p has none, the first campaign.
 // Over MAX_BODY_BYTES the script cuts t, then r. The longest p alone always fits.
 
 export const MAX_BODY_BYTES = 2_048;

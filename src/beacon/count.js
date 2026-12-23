@@ -1,45 +1,77 @@
-/* Vigia beacon. One hit per page view; nothing is stored on the device. The hit: body.ts */
-((d, l, n) => {
+/* Vigia beacon: one hit per page view, nothing stored on device. See body.ts */
+try {
+  const d = document;
+  const l = location;
+  const n = navigator;
+  const g = (k) => Reflect.get(Document.prototype, k, d);
+  const u = g("currentScript").src.slice(0, -3);
+  const h = (s, e) => s.slice(0, e).replace(/\p{Cs}$/u, "");
+  const e = (o) => `${new URLSearchParams(o)}`;
+  const x =
+    /^(localhost|(127|10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.|\[|$)|\.local(host)?$/;
+  // d[u]: this script already runs here.
+  if (d[u] === 1 || n.webdriver || top !== self || x.test(l.hostname)) throw 0;
+  d[u] = 1;
+  const m = () => {
+    const q = new URLSearchParams(l.search);
+    for (const a of ["utm_campaign", "campaign", "utm_source", "ref", "src", "source"]) {
+      const v = (q.get(a) || "").replace(/\p{Cc}+/gu, " ").trim();
+      if (v) return `?${e({ [a]: h(v.toLowerCase(), 64) })}`;
+    }
+    return "";
+  };
+  let k, z;
+  let a = l.pathname;
+  let r = g("referrer");
+  let i = m();
+  let q = i;
+  let p = l.href;
   try {
-    const g = (k) => Reflect.get(Document.prototype, k, d);
-    const c = g("querySelector").call(d, "link[rel=canonical]");
-    const u = g("currentScript").src.slice(0, -3);
-    const h = (s, e) => s.slice(0, e).replace(/\p{Cs}$/u, "");
-    let k;
-    if (
-      n.webdriver ||
-      top !== self ||
-      /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|169\.254\.|\[|$)|\.(local|localhost)$/.test(
-        l.hostname,
-      )
-    )
-      return;
-    const f = () => {
-      if (k || g("visibilityState") !== "visible") return;
-      k = 1;
-      let p = (c && new URL(c.href).host === l.host ? c.href : l.href)
-        .split(/[?#]/)[0]
-        .slice(0, 300);
-      const q = new URLSearchParams(l.search);
-      for (const a of ["utm_campaign", "campaign", "utm_source", "ref", "src", "source"]) {
-        const v = (q.get(a) || "").replace(/\p{Cc}+/gu, " ").trim();
-        if (v) {
-          p += `?${new URLSearchParams({ [a]: h(v.toLowerCase(), 64) })}`;
-          break;
-        }
-      }
-      const o = { p, t: h(g("title"), 200), r: h(g("referrer"), 300), w: screen.width };
-      const b = () => `${new URLSearchParams(o)}`;
-      while (b().length > 2048 && o.t + o.r) {
-        const a = o.t ? "t" : "r";
-        o[a] = h(o[a], -1);
-      }
-      try {
-        if (n.sendBeacon(u, b())) return;
-      } catch {}
-      new Image().src = `${u}.gif?${b()}`;
-    };
-    f();
-    g("addEventListener").call(d, "visibilitychange", f);
+    const c = g("querySelector").call(d, "link[rel=canonical]").href;
+    if (new URL(c).host === l.host) p = c;
   } catch {}
-})(document, location, navigator);
+  const y = () => {
+    if (!p) return;
+    clearTimeout(z);
+    k = 1;
+    try {
+      p = p.split(/[?#]/)[0].slice(0, 300) + q;
+      const o = { p, t: h(g("title"), 200), r: h(r, 300), w: screen.width };
+      p = i = "";
+      while (e(o).length > 2048 && o.t + o.r) o[o.t ? "t" : "r"] = h(o.t || o.r, -1);
+      try {
+        if (n.sendBeacon(u, e(o))) return;
+      } catch {}
+      new Image().src = `${u}.gif?${e(o)}`;
+    } catch {}
+  };
+  const f = () => !k === (g("visibilityState") === "visible") && y();
+  const v = () => {
+    const s = l.pathname;
+    if (k) {
+      if (s === a) return;
+      y();
+      r = l.origin + a;
+      z = setTimeout(y, 1e3);
+    }
+    if (s !== a) p = l.href;
+    a = s;
+    q = m() || i;
+  };
+  f();
+  g("addEventListener").call(d, "visibilitychange", f);
+  addEventListener("popstate", v);
+  const w = {
+    apply(...a) {
+      const o = Reflect.apply(...a);
+      try {
+        v();
+      } catch {}
+      return o;
+    },
+  };
+  for (const s of ["pushState", "replaceState"]) {
+    const H = Object.hasOwn(history, s) ? history : History.prototype;
+    H[s] = new Proxy(H[s], w);
+  }
+} catch {}
