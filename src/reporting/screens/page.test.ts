@@ -125,7 +125,7 @@ describe("one page over time", () => {
     expect(page).not.toContain("Not counted for the whole period before");
   });
 
-  test("R413, R404: Referrers, Campaigns and Countries like a site's lists, with no change and no link", async () => {
+  test("R413, R404: Referrers, Campaigns and Countries like a site's lists, with no change", async () => {
     const page = await (await get(pageHref(site.host, "/docs"))).text();
     const body = page.slice(page.indexOf('<div class="site-body">'), page.indexOf("</main>"));
     const headings = [...body.matchAll(/<h2 class="sec-h" id="([^"]*)">([^<]*)<\/h2>/g)];
@@ -139,7 +139,7 @@ describe("one page over time", () => {
     });
     const rows = [
       ...body.matchAll(
-        /<li class="brow"><span class="nm">([^<]*)<\/span><span class="v">([^<]*)</g,
+        /<li class="brow"><(?:a|span) class="nm[^>]*>([^<]*)<\/(?:a|span)><span class="v">([^<]*)</g,
       ),
     ];
     const { referrer = [], campaign = [], country = [] } = view?.lists ?? {};
@@ -148,7 +148,6 @@ describe("one page over time", () => {
     );
     expect(rows.map((m) => m[1])).toContain("Portugal");
     expect(rows.map((m) => m[1])).toContain("Direct");
-    expect(body).not.toContain("<a ");
     expect(body).not.toContain("%<");
     expect(page).not.toContain("Since ");
   });
@@ -176,7 +175,7 @@ describe("one page over time", () => {
     });
     upgraded.close();
     if (view === null) throw new Error("no view");
-    const body = pageBody(view, null).text;
+    const body = pageBody(view, null, { length: "30d" }).text;
     for (const title of ["Referrers", "Campaigns", "Countries"]) {
       expect(body).toContain(`>${title} <span class="since">Since 14 Dec</span></h2>`);
     }

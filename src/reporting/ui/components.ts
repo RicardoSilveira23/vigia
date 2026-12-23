@@ -22,8 +22,9 @@ export function listHeading(
   text: string,
   rows: readonly { readonly change: number | null }[],
   id?: string,
+  note?: string,
 ): Html {
-  return html`<div class="list-h${flush(rows)}">${sectionHeading(text, id)}<span>Visits</span></div>`;
+  return html`<div class="list-h${flush(rows)}">${sectionHeading(text, id, note)}<span>Visits</span></div>`;
 }
 
 export interface CardRow {

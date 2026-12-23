@@ -126,7 +126,7 @@ describe("a site's screen", () => {
     const body = await page("/sites/example.com");
     const pages = texts(body, /<span class="nm"><strong>([^<]*)<\/strong>/g);
     expect(pages).toEqual(["/a", "/b", "/c", "/d", "/e", "/f", "/g", "Other"]);
-    const rows = texts(body, /<li class="brow"><span class="nm">([^<]*)<\/span>/g);
+    const rows = texts(body, /<li class="brow"><(?:a|span) class="nm[^>]*>([^<]*)</g);
     // Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems in turn.
     // Direct (18 visits with no referrer) sorts like any row.
     expect(rows).toEqual([

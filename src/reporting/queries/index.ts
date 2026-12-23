@@ -1,6 +1,7 @@
 export {
   capRows,
   DIRECT,
+  isSource,
   mostNewVisits,
   NO_NAME,
   namedRows,
@@ -20,8 +21,10 @@ export {
   type Totals,
   totals,
 } from "./series";
+export { type SourceView, sourceView } from "./source";
 export {
   type HomeView,
+  hasPage,
   homeView,
   LIST_DIMENSIONS,
   type ListDimension,

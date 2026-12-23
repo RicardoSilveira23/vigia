@@ -1,5 +1,6 @@
 // The dashboard's addresses: what a request path names, and the links to each screen.
 // Plain functions, no I/O.
+import { PAIR_KINDS, type PairKind } from "../store";
 import { isRangeLength, maxBack } from "./dates";
 import type { RangeChoice } from "./queries";
 
@@ -7,6 +8,15 @@ export type Route =
   | { readonly screen: "home" }
   | { readonly screen: "site"; readonly host: string }
   | { readonly screen: "page"; readonly host: string; readonly path: string }
+  | {
+      readonly screen: "source";
+      readonly host: string;
+      readonly kind: PairKind;
+      /** The source as listed: Direct for no referrer, a country by its code. */
+      readonly name: string;
+      /** The page whose lists led here; null when the site's did. */
+      readonly from: string | null;
+    }
   | { readonly screen: "add" }
   | { readonly screen: "snippet"; readonly host: string }
   | { readonly screen: "none" };
@@ -25,8 +35,14 @@ function decode(segment: string): string | null {
   }
 }
 
-/** The screen a path names; "none" for anything else (404). */
-export function route(pathname: string): Route {
+/** A parameter given exactly once and not empty; null otherwise. */
+function single(params: URLSearchParams, key: string): string | null {
+  const values = params.getAll(key);
+  return values.length === 1 && values[0] !== "" ? (values[0] ?? null) : null;
+}
+
+/** The screen an address names; "none" for anything else (404). Only a source reads the query. */
+export function route(pathname: string, params = new URLSearchParams()): Route {
   if (pathname === "/") return { screen: "home" };
   if (pathname === "/add") return { screen: "add" };
   const parts = pathname.split("/");
@@ -39,6 +55,13 @@ export function route(pathname: string): Route {
   const host = decode(parts[2] ?? "");
   if (host === null || !HOST.test(host)) return { screen: "none" };
   if (parts.length === 3) return { screen: "site", host };
+  const kind = PAIR_KINDS.find((k) => k === parts[3]);
+  if (kind !== undefined) {
+    const name = single(params, "name");
+    if (parts.length !== 4 || name === null) return { screen: "none" };
+    const from = single(params, "page");
+    return { screen: "source", host, kind, name, from: from?.startsWith("/") ? from : null };
+  }
   if (parts[3] !== "pages") return { screen: "none" };
   const rest = parts.slice(4).map(decode);
   if (rest.some((s) => s === null)) return { screen: "none" };
@@ -82,4 +105,20 @@ export function siteHref(host: string, choice: RangeChoice = DEFAULT_RANGE): str
 export function pageHref(host: string, path: string, choice: RangeChoice = DEFAULT_RANGE): string {
   const segments = path.split("/").slice(1).map(encodeURIComponent).join("/");
   return `/sites/${encodeURIComponent(host)}/pages/${segments}${rangeQuery(choice)}`;
+}
+
+/**
+ * A source's screen. The name is outside input: it travels as a query value, never as a part of the
+ * path (R415). `from` is the page whose lists lead here, for the way back.
+ */
+export function sourceHref(
+  host: string,
+  kind: PairKind,
+  name: string,
+  choice: RangeChoice = DEFAULT_RANGE,
+  from: string | null = null,
+): string {
+  const query = new URLSearchParams({ name, ...(from === null ? {} : { page: from }) });
+  const range = rangeQuery(choice).replace("?", "&");
+  return `/sites/${encodeURIComponent(host)}/${kind}?${query}${range}`;
 }

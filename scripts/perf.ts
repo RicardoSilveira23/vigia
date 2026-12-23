@@ -1,7 +1,7 @@
 // `bun run perf`: R47 and R26 on a store seeded with 5 years for 10 sites in a temporary folder.
-// Every dashboard page (Home, each site and one page of each, at every range, Add site and the
-// snippet step) is served over HTTP and timed, and Home and the site screen of one site with 2,000
-// pages a day on a store of its own; then `POST /count` takes 200 hits a second on the
+// Every dashboard page (Home, each site, one page and one source of each, at every range, Add site and the
+// snippet step) is served over HTTP and timed, and Home, the site screen, a page and a source of one site with
+// 2,000 pages a day on a store of its own; then `POST /count` takes 200 hits a second on the
 // 5-year store. Over budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no
 // measure, so elsewhere it is reported.
 //
@@ -14,6 +14,7 @@ import { createLogger } from "../src/errors/logger";
 import { createHealth } from "../src/health/health";
 import { compileScript } from "../src/ingest/script";
 import { startIngest } from "../src/ingest/server";
+import { sourceHref } from "../src/reporting/routes";
 import { seedStore } from "../src/reporting/seed";
 import { startDashboard } from "../src/reporting/server";
 import { openStore, type Store } from "../src/store";
@@ -27,7 +28,7 @@ import {
   percentile,
   shouldGate,
 } from "./perf-stats";
-import { LARGE_PAGES, LARGE_SITE, seedLargeSite } from "./seed-large";
+import { LARGE_COUNTRY, LARGE_PAGES, LARGE_SITE, seedLargeSite } from "./seed-large";
 
 const YEARS = 5;
 const SITES = 10;
@@ -38,6 +39,8 @@ const COUNT_SECONDS = 5;
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const RANGES = ["", "?r=7d", "?r=12m", "?r=12m&back=1"];
 const PAGE = "/pages/docs/start";
+/** The visits with no referrer: the source most hits have. */
+const SOURCE = "/referrer?name=Direct";
 
 function plan(hosts: readonly string[]): string[] {
   const paths: string[] = [];
@@ -46,6 +49,7 @@ function plan(hosts: readonly string[]): string[] {
     for (const host of hosts) {
       paths.push(`/sites/${host}${range}`);
       paths.push(`/sites/${host}${PAGE}${range}`);
+      paths.push(`/sites/${host}${SOURCE}${range.replace("?", "&")}`);
     }
   }
   paths.push("/add", `/add/snippet/${hosts[0] ?? "example.com"}`);
@@ -148,6 +152,7 @@ async function main(args: readonly string[]): Promise<number> {
       { hostname: "127.0.0.1", port: 0 },
     );
     const site = `/sites/${LARGE_SITE}`;
+    const source = sourceHref(LARGE_SITE, "country", LARGE_COUNTRY);
     over += await timePages(
       `http://127.0.0.1:${largeDashboard.port}`,
       [
@@ -156,6 +161,10 @@ async function main(args: readonly string[]): Promise<number> {
         `${site}?r=12m&back=1`,
         `${site}?r=30d`,
         `${site}/pages/docs/page-1?r=12m`,
+        source,
+        `${source}&r=7d`,
+        `${source}&r=12m`,
+        `${source}&r=12m&back=1`,
       ],
       `one site with ${LARGE_PAGES} pages a day`,
     );

@@ -163,7 +163,18 @@ export interface Store {
    * A visit is one to the page: the first view of it by a visitor that day.
    */
   dayPairs(range: DayRange, kind: PairKind, side: PairSide): NameFigures[];
-  /** The same, summed over the hours. */
+  /**
+   * The figures of the named pages from one source per day, or per month keyed by the month's last
+   * counted day; by page, then day; only days with counts. Pages not stored are left out.
+   */
+  pairSeries(
+    range: DayRange,
+    kind: PairKind,
+    name: string,
+    pages: readonly string[],
+    by?: "day" | "month",
+  ): NameDayFigures[];
+  /** The same as dayPairs, summed over the hours. */
   hourPairs(range: HourRange, kind: PairKind, side: PairSide): NameFigures[];
   /** Every pair the site counted on a day, for the day's limit (R412). */
   pairsOn(siteId: number, day: string, kind: PairKind): { page: string; name: string }[];

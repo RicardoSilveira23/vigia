@@ -24,6 +24,7 @@ import { pageScreen } from "./page";
 import { browserPath, removeProfile, runChecks, type Screen, WATCH_BLOCKED } from "./screen";
 import { shellScreen } from "./shell";
 import { siteScreen } from "./site";
+import { sourceScreen } from "./source";
 import { startStates, type Urls } from "./states";
 import { show, sizeTo, THEMES, themeTo, VIEWS, type Width } from "./views";
 
@@ -34,6 +35,7 @@ const SCREENS: readonly Screen<any>[] = [
   homeScreen,
   pageScreen,
   siteScreen,
+  sourceScreen,
   linksScreen,
 ];
 

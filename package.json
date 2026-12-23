@@ -15,6 +15,7 @@
     "home": "bun scripts/home.ts",
     "page": "bun scripts/page.ts",
     "site": "bun scripts/site.ts",
+    "source": "bun scripts/source.ts",
     "snapshot": "bun scripts/snapshot.ts",
     "demo": "bun scripts/demo.ts",
     "explain": "bun src/errors/explain-command.ts",

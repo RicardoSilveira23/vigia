@@ -160,7 +160,11 @@ export const SWEEP = `(() => {
   const labels = [...document.querySelectorAll("label")].filter((l) => l.control && hidden(l.control));
   for (const el of [...controls.filter((c) => !hidden(c)), ...labels]) {
     if (!el.checkVisibility({ visibilityProperty: true }) || inline(el)) continue;
-    const r = el.getBoundingClientRect();
+    // A row whose link covers it with a pseudo-element is a target of the row's size.
+    const over = getComputedStyle(el, "::after");
+    const covers = over.content !== "none" && over.position === "absolute";
+    const own = el.getBoundingClientRect();
+    const r = covers ? { width: Math.max(own.width, parseFloat(over.width)), height: Math.max(own.height, parseFloat(over.height)) } : own;
     out.targets.push({ item: name(el) + " '" + (el.textContent.trim() || el.getAttribute("aria-label") || "").slice(0, 20) + "'", width: r.width, height: r.height });
   }
   return out;

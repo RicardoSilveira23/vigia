@@ -1,17 +1,18 @@
 // A site's screen (F2, S3, S5): its chart, its pages, then the lists that have rows, most useful first,
 // then the snippet and Remove (R64 to R66). Complete without script (R46): "Show more", the
 // snippet and Remove open in place with a checkbox or a <details>. Text in, escaped HTML out.
-import type { Site } from "../../store";
+import { PAIR_KINDS, type Site } from "../../store";
 import type { RangeLength } from "../dates";
 import type { LastHit } from "../last-hit";
-import { LIST_DIMENSIONS, OTHER, type SiteView } from "../queries";
-import { pageHref, rangeQuery, siteHref } from "../routes";
+import { isSource, LIST_DIMENSIONS, type SiteView } from "../queries";
+import { rangeQuery, siteHref, sourceHref } from "../routes";
 import { hero } from "../ui/chart";
-import { cardRow, changeLine, flush, listHeading, rowPlot, snippetBox } from "../ui/components";
+import { changeLine, snippetBox } from "../ui/components";
 import { formatDay, formatTime } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
-import { moreToggle, panels, SHOWN_ROWS } from "../ui/panels";
+import { pageList } from "../ui/page-list";
+import { panels } from "../ui/panels";
 
 /** The site's name in the header, opening the list of every site at the same range (R65). */
 export function sitePicker(sites: readonly Site[], host: string, range: SiteRange): Html {
@@ -62,31 +63,6 @@ function heroLines(screen: SiteScreen): Html {
   return html`${changeLine(series, range, today)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
 }
 
-function pagesSection(screen: SiteScreen): Html {
-  const { view, range } = screen;
-  const rows = view.pages.map((page) => {
-    const notes = [page.title ?? "", page.mostNewVisits ? "Most new visits" : ""].filter(
-      (n) => n !== "",
-    );
-    return cardRow({
-      // Other folds many pages into one row: it leads to no page's screen.
-      href: page.name === OTHER ? null : pageHref(view.site.host, page.name, range),
-      name: page.name,
-      ...(notes.length === 0 ? {} : { note: notes.join(" · ") }),
-      value: page.visits,
-      change: page.series?.visitsChange ?? null,
-      hot: page.mostNewVisits,
-      ...(page.series === null ? {} : { plot: rowPlot(page.series, range.length) }),
-    });
-  });
-  const changes = view.pages.map((page) => ({ change: page.series?.visitsChange ?? null }));
-  const more =
-    rows.length > SHOWN_ROWS + 1
-      ? html`<div class="card more-card">${moreToggle("more-pages", rows.length)}</div>`
-      : "";
-  return html`<section class="site-pages" aria-labelledby="sec-pages">${listHeading("Pages", changes, "sec-pages")}<div class="cards${flush(changes)}">${rows}</div>${more}</section>`;
-}
-
 /** Snippet and Remove (R66): each opens in place; one at a time. */
 function siteTools(screen: SiteScreen, withSnippet: boolean): Html {
   const { site } = screen.view;
@@ -120,5 +96,15 @@ export function siteBody(screen: SiteScreen): Html {
   if (view.pages.length === 0) {
     return html`${top}<div class="site-body"><p class="card empty-list solo">No visits in this period, so there are no pages, sources or visitors to list.</p>${siteTools(screen, true)}</div>`;
   }
-  return html`${top}<div class="site-body">${pagesSection(screen)}${panels(LIST_DIMENSIONS, view.lists)}${siteTools(screen, true)}</div>`;
+  const { host } = view.site;
+  const pages = pageList({ heading: "Pages", host, pages: view.pages, range: screen.range });
+  const lists = panels(LIST_DIMENSIONS, view.lists, {
+    hrefOf: (dimension, name) => {
+      const kind = PAIR_KINDS.find((k) => k === dimension);
+      return kind !== undefined && isSource(kind, name, view.hosts)
+        ? sourceHref(host, kind, name, screen.range)
+        : null;
+    },
+  });
+  return html`${top}<div class="site-body">${pages}${lists}${siteTools(screen, true)}</div>`;
 }

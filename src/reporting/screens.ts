@@ -1,13 +1,14 @@
-// The four screens in their shell. Bodies are filled by the screen tickets; this module decides
+// The screens in their shell. Bodies are filled by the screen tickets; this module decides
 // each screen's header, last-hit slot and navigation. Reads only.
 import type { Site, Store } from "../store";
 import { type AddForm, addFormBody, snippetStepBody } from "./add";
 import { homeLastHit, siteLastHit } from "./last-hit";
-import { lastWeek, pageView, type RangeChoice, siteView } from "./queries";
+import { hasPage, lastWeek, pageView, type RangeChoice, siteView, sourceView } from "./queries";
 import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
 import { homeBody } from "./screens/home";
 import { backHref, pageBody, pageHeading } from "./screens/page";
 import { siteBody, sitePicker } from "./screens/site";
+import { sourceBack, sourceBody, sourceHeading, sourceName } from "./screens/source";
 import { type Html, html } from "./ui/html";
 import { renderShell, type Screen } from "./ui/shell";
 
@@ -123,7 +124,23 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
         title: route.path,
         heading: pageHeading(view),
         back: { href: backHref(view, range), label: `Back to ${site.host}` },
-        body: pageBody(view, base.lastHit),
+        body: pageBody(view, base.lastHit, range),
+      });
+    }
+    case "source": {
+      const site = sites.find((s) => s.host === route.host);
+      if (site === undefined) return null;
+      const view = sourceView(context, site.id, route.kind, route.name, range);
+      if (view === null) return null;
+      const from = route.from !== null && hasPage(context, site.id, route.from) ? route.from : null;
+      return page(context, "source", {
+        title: sourceName(view),
+        heading: sourceHeading(view),
+        back: sourceBack(view, from, range),
+        // The frame shows no last hit: the slot is there, empty, for "No connection".
+        lastHit: { text: "", warn: false },
+        links: links(sites, range, site.host),
+        body: sourceBody(view, from, range),
       });
     }
     case "none":
