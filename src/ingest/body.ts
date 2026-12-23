@@ -1,6 +1,7 @@
 // R7, R13: the hit carried by `POST /count` (body) and `GET /count.gif` (query). Pure.
 // The format is the beacon's (src/beacon/body.ts): a query string with p (page address, with its
-// query), t (title), r (referrer) and w (screen width in CSS pixels), each once and nothing else.
+// campaign if it has one), t (title), r (referrer) and w (screen width in CSS pixels), each once
+// and nothing else. A 2.2 beacon sends the page's whole query in p.
 import { type Hit, MAX_BODY_BYTES, parseHitBody } from "../beacon/body";
 
 export { MAX_BODY_BYTES };

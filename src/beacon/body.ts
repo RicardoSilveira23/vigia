@@ -1,5 +1,13 @@
-// The body of a hit sent by `count.js`: a query string with the fields p (page address), t (title),
-// r (referrer) and w (screen width in CSS pixels). See the head of `count.js`.
+// The body of a hit sent by `count.js`: a query string (URLSearchParams, UTF-8), POSTed as text/plain
+// to the script's address with `.js` cut off, or as the query of `GET <that>.gif` when sendBeacon is
+// missing or refuses. The four fields, all present and no other, since a 2.2 server refuses a fifth:
+//   p  page address: the canonical link when it is on the same host, else the location; without its
+//      query and fragment (300 characters), then the location's one campaign parameter that
+//      `ingest/rules/campaign.ts` would pick (64)
+//   t  title (200, may be empty)
+//   r  referrer (300, may be empty)
+//   w  screen width in CSS pixels
+// Over MAX_BODY_BYTES the script cuts t, then r. The longest p alone always fits.
 
 export const MAX_BODY_BYTES = 2_048;
 
