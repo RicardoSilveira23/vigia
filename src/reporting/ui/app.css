@@ -745,7 +745,7 @@ svg.i-xs {
   font: var(--text-code) / var(--leading-lead) var(--font-mono);
   white-space: pre;
   overflow-x: auto;
-
+  scrollbar-width: thin;
   background: var(--hover);
   user-select: all;
 }
