@@ -311,8 +311,7 @@ const CHECKS: readonly Check<Context>[] = [
       const added = "/sites/kept.example.com";
       const submit = (form: string, fields: Record<string, string>) =>
         page.evaluate(`(() => { const form = document.querySelector(decodeURIComponent("${encodeURIComponent(form)}"));
-          const fields = JSON.parse(decodeURIComponent("${encodeURIComponent(JSON.stringify(fields))}"));
-          for (const name in fields) form.elements[name].value = fields[name];
+          for (const [name, value] of new URLSearchParams("${new URLSearchParams(fields)}")) form.elements[name].value = value;
           setTimeout(() => form.requestSubmit()); })()`);
       const steps: readonly [string, string, string, Record<string, string>, string][] = [
         ["a refused name", "/add", "form", { host: "no name" }, `document.querySelector(".err")`],
