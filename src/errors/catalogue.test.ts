@@ -9,7 +9,7 @@ describe("error catalogue", () => {
     for (const code of codes) {
       expect(code).toMatch(/^V\d{3}$/);
       const n = Number(code.slice(1));
-      expect(n >= 1 && n <= 499).toBe(true);
+      expect(n >= 1 && n <= 599).toBe(true);
     }
   });
 

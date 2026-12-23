@@ -10,7 +10,7 @@ export interface ErrorEntry {
 
 /**
  * Ranges: V001-V099 settings, V100-V199 store, V200-V299 ingest and beacon,
- * V300-V399 dashboard and health, V400-V499 commands.
+ * V300-V399 dashboard and health, V400-V499 commands, V500-V599 push messages.
  */
 export const CATALOGUE = {
   V001: {
@@ -90,6 +90,61 @@ export const CATALOGUE = {
     title: "The command was used wrongly",
     cause: "The command was given no argument, or one it does not take",
     fix: "Run it as shown in the usage line",
+  },
+  V500: {
+    title: "A push service refused a message",
+    cause: "The push service answered with a status that says the request itself is not accepted",
+    fix: "Check VIGIA_PUSH_CONTACT and the clock of the server, then turn notifications off and on again on that device",
+  },
+  V501: {
+    title: "A push service asked to wait",
+    cause: "The push service answered that it is busy, limits its use or has an error of its own",
+    fix: "Nothing to do unless it goes on for hours; the message is tried again",
+  },
+  V502: {
+    title: "A push service did not answer",
+    cause:
+      "The name was not found, the connection failed, ended early or had a certificate that is not valid, or no answer came in 30 seconds",
+    fix: "Check that Vigia may open connections to port 443, or set VIGIA_PUSH_PROXY; the message is tried again",
+  },
+  V503: {
+    title: "The push proxy refused a message",
+    cause: "The proxy does not allow the push service, or wants other credentials",
+    fix: "Allow the push services on port 443 at the proxy and check the credentials in VIGIA_PUSH_PROXY; the message is tried again",
+  },
+  V504: {
+    title: "The push proxy could not reach a push service",
+    cause:
+      "The proxy answered with an error of its own: the push service or the proxy's way out is down",
+    fix: "Read the proxy's log if it goes on; the message is tried again",
+  },
+  V505: {
+    title: "No answer in time through the push proxy",
+    cause:
+      "The proxy or the push service behind it gave no answer in 30 seconds; which one cannot be told",
+    fix: "Check that the proxy works and can reach port 443 of the push services; the message is tried again",
+  },
+  V506: {
+    title: "The connection through the push proxy ended early",
+    cause:
+      "The proxy or the push service closed the connection, sent something that is not an answer, or showed a certificate that is not valid",
+    fix: "Check that the proxy takes CONNECT and passes TLS through untouched; the message is tried again",
+  },
+  V507: {
+    title: "The push proxy cannot be reached",
+    cause:
+      "The proxy is down, its name or port in VIGIA_PUSH_PROXY is wrong, or its own certificate is not valid",
+    fix: "Start the proxy or correct the setting; the message is tried again and never sent around the proxy",
+  },
+  V508: {
+    title: "A device's push address is not allowed",
+    cause: "The address is not one of a push service Vigia sends to",
+    fix: "Turn notifications on again on that device, in Chrome, Edge, Firefox or Safari",
+  },
+  V509: {
+    title: "A push message cannot be encrypted",
+    cause: "The device's keys are not valid, or the message is longer than a push service takes",
+    fix: "Turn notifications off and on again on that device; if it repeats, report it",
   },
 } as const satisfies Record<string, ErrorEntry>;
 

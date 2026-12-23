@@ -111,3 +111,19 @@ test("R60: a wrong ingest setting stops the start with its code and the setting'
   expect(lines[0]).toContain("VIGIA_INGEST_HOST");
   expect(lines[0]).not.toContain("not-an-address");
 });
+
+test("R459i: a malformed push setting stops the start with V002 and its name, not its value", async () => {
+  const good = {
+    VIGIA_STORE: join(dir, "vigia.db"),
+    VIGIA_INGEST_ORIGIN: "https://count.example.com",
+  };
+  for (const name of ["VIGIA_PUSH_PROXY", "VIGIA_PUSH_CONTACT"]) {
+    lines = [];
+    const log = createLogger({ write: (line) => lines.push(line), now: () => new Date(0) });
+    running = await start({ ...good, [name]: "ftp://user:secret@push-example" }, log);
+    expect(running).toBeNull();
+    expect(lines.length).toBe(1);
+    expect(lines[0]).toContain(`V002 setting ${name} is wrong`);
+    expect(lines[0]).not.toMatch(/secret|push-example/);
+  }
+});
