@@ -224,7 +224,17 @@ function servePage(req: Request, page: string, status: number): Response {
 
 const notFound = () => answer("Not found", 404, { "content-type": "text/plain; charset=utf-8" });
 
-const HTML_HEADERS = { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" };
+/**
+ * On every page answer, and on nothing else: it tells a page of the dashboard from what a proxy
+ * answers in its place, a sign-in say (R472). `app.js` and `worker.js` read it.
+ */
+export const PAGE_HEADER = "x-vigia-page";
+
+const HTML_HEADERS = {
+  "content-type": "text/html; charset=utf-8",
+  "cache-control": "no-store",
+  [PAGE_HEADER]: "1",
+};
 
 /**
  * The text of a POST, or null when it is too large to come from this dashboard, counted in bytes. A

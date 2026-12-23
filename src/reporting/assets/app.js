@@ -1,9 +1,9 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
 // It only adds the theme switch (R54), the chart reading (R58), the snippet's Copy button (R49),
-// the closing of the site picker, links that open in place and the notification switches (R451), a row
-// that shows only with it; every page is complete without it
-// (R46). The theme follows the device; the button switches to the other theme until the device's own
-// scheme changes.
+// the closing of the site picker, links that open in place, the notification switches (R451), a row
+// that shows only with it, and the copies of screens the worker answers page loads with (R470);
+// every page is complete without it (R46). The theme follows the device; the button switches to the
+// other theme until the device's own scheme changes.
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -252,7 +252,8 @@
   let entries = 0;
   const newEntry = () => ({ vigia: `${Date.now()}-${++entries}` });
   let shown = "";
-  let shownAt = Date.now();
+  /** When the figures shown were read: a kept screen says when, on its root element (R470c). */
+  let shownAt = Number(root.dataset.read) || Date.now();
   /** The address of the screen shown; the location is ahead of it while a screen is on the way. */
   let shownHref = location.href;
 
@@ -306,6 +307,41 @@
         });
     });
 
+  /**
+   * Whether screens are kept on this device: in a secure context, in a browser that asks for a page
+   * while its worker looks (R470b), and never on sample data or the published demo (R476).
+   */
+  const keeping =
+    !root.hasAttribute("data-sample") &&
+    !root.hasAttribute("data-plain-links") &&
+    isSecureContext &&
+    Boolean(navigator.serviceWorker) &&
+    "navigationPreload" in ServiceWorkerRegistration.prototype;
+  /** On every page answer of the dashboard (R472). */
+  const PAGE_HEADER = "x-vigia-page";
+  /** Never kept: Add site has no figures and may hold an error, an error page is no screen. */
+  const UNKEPT = ["add", "missing"];
+
+  /** The headers of an answer that is a page of the dashboard, else null: only such a one is kept. */
+  const headersOf = (answer) =>
+    answer.status === 200 && answer.headers.has(PAGE_HEADER) ? [...answer.headers] : null;
+
+  /**
+   * Gives the screen shown to the worker to keep, as the server sent it, with the time it was asked
+   * for and the files it names. `doc` is that answer, read.
+   */
+  const keep = (asked, text, doc) => {
+    const worker = keeping ? navigator.serviceWorker.controller : null;
+    if (!worker || !asked.headers || UNKEPT.includes(doc.body.dataset.screen)) return;
+    if (document.querySelector("[aria-invalid]")) return;
+    const named = doc.head.querySelectorAll("link[rel=stylesheet], link[rel=preload], script[src]");
+    const files = [...named].map(
+      (el) => new URL(el.getAttribute("href") || el.getAttribute("src"), location.origin).href,
+    );
+    const [href] = shownHref.split("#");
+    worker.postMessage({ keep: { href, at: asked.at, headers: asked.headers, text, files } });
+  };
+
   /** The requests on their way, the oldest first. */
   const waiting = new Set();
   /** The address a tap or Back waits for, if one does. */
@@ -321,6 +357,7 @@
     const end = new AbortController();
     const timer = setTimeout(() => end.abort(), WAIT_MS);
     const asked = { href, at: Date.now(), text: null, lost: true, waiting: true, dropped: false };
+    asked.headers = null;
     asked.drop = () => {
       waiting.delete(asked);
       if (fetched.get(href) === asked) fetched.delete(href);
@@ -346,6 +383,7 @@
           tell();
           setTimeout(refresh);
         }
+        asked.headers = headersOf(answer);
         const type = answer.headers.get("content-type") || "";
         if (answer.status >= 500 || !type.startsWith("text/html")) return null;
         return answer.text();
@@ -371,9 +409,9 @@
 
   /**
    * A screen's request: when it was made, its text (null when it is no use) and, once that is known,
-   * whether it was lost: no answer came at all. `again` asks anew; the copy there is stays at hand
-   * until the new one has arrived. One that has waited too long may be lost with the network it was
-   * sent into: another is sent beside it, and the first answer serves both.
+   * its headers and whether it was lost: no answer came at all. `again` asks anew; the copy there is
+   * stays at hand until the new one has arrived. One that has waited too long may be lost with the
+   * network it was sent into: another is sent beside it, and the first answer serves both.
    */
   const page = (href, again = false) => {
     const had = fetched.get(href);
@@ -387,6 +425,7 @@
       joined.text = first(both).then((one) => {
         joined.at = one.at;
         joined.lost = one.lost;
+        joined.headers = one.headers;
         joined.waiting = false;
         return one.text;
       });
@@ -459,13 +498,14 @@
     }, MARK_MS);
   };
 
-  /** The page's text as a screen in this document; false when the browser has to load it. */
-  const draw = (text, entry, at, before) => {
+  /** The page asked for as a screen in this document; false when the browser has to load it. */
+  const draw = (asked, text, entry, before) => {
     if (text === null) return false;
     const doc = new DOMParser().parseFromString(text, "text/html");
     if (!doc.body.dataset.screen || files(doc) !== files(document)) return false;
     before?.();
-    put([...doc.body.childNodes], doc.title, doc.body.dataset.screen, entry, at);
+    put([...doc.body.childNodes], doc.title, doc.body.dataset.screen, entry, asked.at);
+    keep(asked, text, doc);
     return true;
   };
 
@@ -537,6 +577,8 @@
   let refreshing = false;
   /** When a refresh last asked, whatever came of it. */
   let askedAt = 0;
+  /** The screen shown came with a page load: it is asked for once more, whatever its age (R470). */
+  let once = false;
 
   /**
    * Brings the screen shown up to date in place when it comes from an older copy. Nothing says so:
@@ -545,13 +587,16 @@
    */
   const refresh = async () => {
     if (refreshing || document.visibilityState !== "visible") return;
-    if (document.body.dataset.screen === "add") return;
-    if (!offline && Date.now() - shownAt < STALE_MS) return;
+    // Not before the whole page is there to compare with.
+    if (document.readyState === "loading" || document.body.dataset.screen === "add") return;
+    if (!offline && !once && Date.now() - shownAt < STALE_MS) return;
     refreshing = true;
+    once = false;
     const entry = shown;
     const at = Date.now();
     askedAt = at;
-    const text = await page(shownHref, true).text;
+    const asked = page(shownHref, true);
+    const text = await asked.text;
     while (pressed && entry === shown) await new Promise((done) => setTimeout(done, MARK_MS));
     refreshing = false;
     if (entry !== shown) {
@@ -587,6 +632,7 @@
     shownAt = at;
     label();
     tell();
+    keep(asked, text, doc);
     if (!alerts.known) readDevice();
   };
 
@@ -678,12 +724,16 @@
       return null;
     }
   };
-  const postDevice = (path, fields) =>
-    askDevice(path, {
+  const postDevice = async (path, fields) => {
+    // The worker sees the posts of the pages it controls; one loaded past it has to say (R473).
+    if (keeping && !navigator.serviceWorker.controller)
+      (await navigator.serviceWorker.getRegistration("/"))?.active?.postMessage({ forget: true });
+    return askDevice(path, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(fields),
     });
+  };
 
   const subscription = async () => {
     const registration = await navigator.serviceWorker.getRegistration("/");
@@ -864,7 +914,7 @@
       return;
     }
     const entry = same ? history.state : newEntry();
-    const drawn = draw(text, entry.vigia, asked.at, () => {
+    const drawn = draw(asked, text, entry.vigia, () => {
       if (!same) history.pushState(entry, "", href);
     });
     if (!drawn) {
@@ -962,7 +1012,24 @@
       if (offline) refreshing = false;
       refresh();
     }, TICK_MS);
-    addEventListener("load", () => setTimeout(ahead, MARK_MS));
+    /** A screen the browser loaded is asked for once more, to be kept; a kept one to be renewed. */
+    const askOnce = () => {
+      once = true;
+      refresh();
+    };
+    // A kept screen is as old as its figures, so it does not wait for the page to load (R470c).
+    if (root.dataset.read) document.addEventListener("DOMContentLoaded", askOnce);
+    addEventListener("load", () =>
+      setTimeout(() => {
+        if (keeping) {
+          // Here on the first visit, or once a new version of it has taken over.
+          navigator.serviceWorker.addEventListener("controllerchange", askOnce);
+          navigator.serviceWorker.register("/worker.js").catch(() => {});
+          if (navigator.serviceWorker.controller && !root.dataset.read) askOnce();
+        }
+        ahead();
+      }, MARK_MS),
+    );
     addEventListener("online", () => {
       // One still waiting was sent into a network that is gone.
       refreshing = false;
@@ -1003,7 +1070,7 @@
         if (text === null && asked.lost && was) {
           offline = true;
           putBack();
-        } else if (!draw(text, entry, asked.at)) {
+        } else if (!draw(asked, text, entry)) {
           location.reload();
           return;
         }

@@ -17,6 +17,7 @@
     "site": "bun scripts/site.ts",
     "notify": "bun scripts/notify.ts",
     "source": "bun scripts/source.ts",
+    "kept": "bun scripts/kept.ts",
     "snapshot": "bun scripts/snapshot.ts",
     "demo": "bun scripts/demo.ts",
     "explain": "bun src/errors/explain-command.ts",

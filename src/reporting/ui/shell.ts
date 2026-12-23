@@ -21,7 +21,7 @@ export interface ShellOptions {
   readonly lastHit: LastHit | null;
   /** Where the three destinations lead (the range is kept). */
   readonly links: Readonly<Record<Destination, string>>;
-  /** The seeded preview: "Sample data" at the rail's foot. */
+  /** The seeded preview: "Sample data" at the rail's foot, and no worker (R476). */
   readonly preview: boolean;
   readonly body: Html;
 }
@@ -71,7 +71,7 @@ function header(options: ShellOptions): Html {
 export function renderShell(options: ShellOptions): string {
   const items = navItems(options);
   return html`<!DOCTYPE html>
-<html lang="en">
+<html lang="en"${options.preview ? html` data-sample` : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">

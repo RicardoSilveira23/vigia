@@ -117,6 +117,17 @@ The log says `notifications can be sent` at the start when a contact is set, `no
 kind, and `notification taken by its push service`. A failure has a code from `V500` on, or `V101` or
 `V102` when the store is the cause. No line names a device, a site or a text.
 
+## Screens kept on the device
+
+Over https (or on the server itself at `localhost`), a browser keeps the last 30 screens it showed, with
+their style sheet, script and fonts, so that the dashboard opens at once and also without a
+connection. Each is brought up to date as soon as it opens; without a connection it says when its
+figures were read. After 7 days it is no longer shown, and any form sent from the dashboard deletes them
+all. Clearing the browser's data for the dashboard's address does the same.
+
+A proxy in front must pass on the answer header `x-vigia-page` and the `ETag` of the files: without
+them nothing is kept.
+
 ## Health
 
 `GET /health` on the dashboard port answers JSON:

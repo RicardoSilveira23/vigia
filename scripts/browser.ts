@@ -211,6 +211,26 @@ export class Page {
     return Page.open(found.webSocketDebuggerUrl);
   }
 
+  /** Another tab of the same browser, driven as this one is; `end` closes the tab. */
+  async tab(): Promise<{ page: Page; end: () => Promise<void> }> {
+    const origin = `http://${new URL(this.socket.url).host}`;
+    const made = (await (
+      await fetch(`${origin}/json/new?about:blank`, { method: "PUT" })
+    ).json()) as {
+      id: string;
+      webSocketDebuggerUrl: string;
+    };
+    const page = await Page.open(made.webSocketDebuggerUrl);
+    await page.send("Page.enable");
+    return {
+      page,
+      end: async () => {
+        page.close();
+        await fetch(`${origin}/json/close/${made.id}`);
+      },
+    };
+  }
+
   close(): void {
     this.socket.close();
   }
@@ -295,6 +315,9 @@ export async function launch(
       // A headless browser on a server has no mouse, so it would report (hover: none) even where no
       // touch is emulated; this gives it the mouse a desktop has. Touch emulation still overrides it.
       "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+      // Headless or not, Chrome on Windows hands a notification to the system, which shows it on the desktop
+      // of whoever runs the checks. Without this it stays in the browser, where the checks read it.
+      "--disable-features=NativeNotifications",
       `--user-data-dir=${profile}`,
       "about:blank",
     ],

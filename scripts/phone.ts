@@ -1,6 +1,7 @@
-// `bun run phone`: how long a tap takes on a phone. The seeded preview behind a relay that adds a
-// mobile link's round trip and bandwidth, in a headless Chromium with touch and a slowed CPU, driven
-// through one visit: open, open again, a site, a range, a page, back, Home. For each step it prints
+// `bun run phone`: how long a tap takes on a phone. The seeded sites, not marked as sample data (so
+// the worker runs, R476), behind a relay that adds a mobile link's round trip and bandwidth, in a
+// headless Chromium with touch and a slowed CPU, driven through one visit: open, open again, a site,
+// a range, a page, back, Home. Each round starts as a phone never seen. For each step it prints
 // the time from the finger lifting to the new screen's first frame (median and worst of the rounds),
 // and the bytes and requests it took. Reports only; exits 2 without a browser.
 //
@@ -11,11 +12,12 @@
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { startPreview } from "../src/preview";
+import { PREVIEW_NOW } from "../src/preview";
 import { launch, type Page, pause } from "./browser";
 import { percentile } from "./perf-stats";
 import { browserPath, removeProfile } from "./screen";
 import { startSlowLink } from "./slow-link";
+import { seeded, serve } from "./states";
 
 const setting = (name: string, fallback: number) => {
   const value = Number(process.env[name]);
@@ -125,8 +127,12 @@ async function main(args: readonly string[]): Promise<number> {
     return 2;
   }
   const profile = mkdtempSync(join(tmpdir(), "vigia-phone-"));
-  const preview = await startPreview({ port: 0, quiet: true });
-  const link = await startSlowLink(preview.url, { rttMs: RTT, bytesPerMs: (MBPS * 1000) / 8 });
+  const store = seeded(PREVIEW_NOW);
+  const server = serve(store, PREVIEW_NOW);
+  const link = await startSlowLink(`http://127.0.0.1:${server.port}`, {
+    rttMs: RTT,
+    bytesPerMs: (MBPS * 1000) / 8,
+  });
   let stop: (() => Promise<void>) | undefined;
   try {
     const started = await launch(
@@ -153,6 +159,7 @@ async function main(args: readonly string[]): Promise<number> {
     for (let round = 0; round < ROUNDS; round++) {
       await page.send("Network.clearBrowserCache");
       await page.navigate("about:blank");
+      await page.send("Storage.clearDataForOrigin", { origin: link.url, storageTypes: "all" });
       for (const step of STEPS) {
         samples.get(step.name)?.push(await measure(page, link.url, step, link.taken));
       }
@@ -187,7 +194,8 @@ async function main(args: readonly string[]): Promise<number> {
   } finally {
     await stop?.();
     await link.stop();
-    await preview.stop();
+    await server.stop(true);
+    store.close();
     removeProfile(profile, "phone");
   }
 }
