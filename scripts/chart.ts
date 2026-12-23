@@ -9,13 +9,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  addDays,
-  isRangeLength,
-  type RangeLength,
-  rangeAt,
-  rangeBefore,
-} from "../src/reporting/dates";
+import { addDays, isRangeLength, type RangeLength, rangeAt } from "../src/reporting/dates";
 import { series } from "../src/reporting/queries/series";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { loadAssets } from "../src/reporting/ui/assets";
@@ -51,7 +45,7 @@ function fixture(params: URLSearchParams): string {
   const back = Number(params.get("back") ?? "0") || 0;
   const firstCounted = params.has("fresh") ? addDays(TODAY, -2) : "2025-01-01";
   const range = rangeAt(length, TODAY, back);
-  const s = series(range, DAYS, rangeBefore(range, TODAY), DAYS, firstCounted);
+  const s = series(range, DAYS, firstCounted, null);
   return renderShell({
     screen: "home",
     title: "Chart",

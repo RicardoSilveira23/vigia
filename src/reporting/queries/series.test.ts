@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { prng } from "../../ingest/rules/test-gen";
 import type { DayFigures } from "../../store";
-import { addDays, RANGE_LENGTHS, rangeAt, rangeBefore } from "../dates";
+import { addDays, RANGE_LENGTHS, rangeAt } from "../dates";
 import {
   capRows,
   DIRECT,
@@ -12,7 +12,7 @@ import {
   type Row,
   sortRows,
 } from "./lists";
-import { bars, busiest, series, sumDays, totals } from "./series";
+import { bars, busiest, series, sumCompared, sumDays, totals } from "./series";
 
 const TODAY = "2026-03-15";
 
@@ -101,26 +101,51 @@ describe("bars", () => {
 });
 
 describe("series", () => {
-  test("R42: no change when the range before holds no counted day", () => {
+  test("R403b: the change and the visits beside it come from the compared spans", () => {
     const range = rangeAt("7d", TODAY);
-    const before = rangeBefore(range, TODAY);
-    const days = [day("2026-03-10", 10)];
-    expect(series(range, days, before, days, "2026-03-09").visitsChange).toBeNull();
-    // The range before is counted from its last day on: 0 then gives no percent either.
-    expect(series(range, days, before, days, "2026-03-08").visitsChange).toBeNull();
-    const withBefore = [day("2026-03-05", 8), ...days];
-    expect(series(range, withBefore, before, withBefore, "2026-03-01")).toMatchObject({
-      visits: 10,
-      previousVisits: 8,
-      visitsChange: 25,
-      pageViewsChange: 25,
+    const days = [day("2026-03-10", 10), day("2026-03-15", 4)];
+    const compared = {
+      now: { visits: 12, pageViews: 21 },
+      before: { visits: 10, pageViews: 30 },
+    };
+    expect(series(range, days, "2026-03-01", compared)).toMatchObject({
+      visits: 14,
+      pageViews: 28,
+      comparedVisits: 12,
+      previousVisits: 10,
+      visitsChange: 20,
+      pageViewsChange: -30,
     });
   });
 
-  test("R42: no change when the range itself holds no counted day", () => {
-    const range = rangeAt("7d", TODAY, 2);
-    const s = series(range, [], rangeBefore(range, TODAY), [], "2026-03-14");
-    expect(s).toMatchObject({ visits: null, pageViews: null, visitsChange: null, busiest: null });
+  test("R42, R404: no change without compared spans, or against 0", () => {
+    const range = rangeAt("7d", TODAY);
+    const none = { visitsChange: null, pageViewsChange: null };
+    expect(series(range, [day("2026-03-10", 10)], "2026-03-01", null)).toMatchObject({
+      visits: 10,
+      comparedVisits: null,
+      previousVisits: null,
+      ...none,
+    });
+    const compared = { now: { visits: 1, pageViews: 1 }, before: { visits: 0, pageViews: 0 } };
+    expect(series(range, [], "2026-03-01", compared)).toMatchObject({
+      comparedVisits: 1,
+      previousVisits: 0,
+      ...none,
+    });
+    const uncounted = series(rangeAt("7d", TODAY, 2), [], "2026-03-14", null);
+    expect(uncounted).toMatchObject({ visits: null, pageViews: null, busiest: null, ...none });
+  });
+
+  test("R405: Home compares the sites that have spans, and none when no site has", () => {
+    const one = { now: { visits: 1, pageViews: 2 }, before: { visits: 3, pageViews: 4 } };
+    const two = { now: { visits: 10, pageViews: 20 }, before: { visits: 30, pageViews: 40 } };
+    expect(sumCompared([one, null, two])).toEqual({
+      now: { visits: 11, pageViews: 22 },
+      before: { visits: 33, pageViews: 44 },
+    });
+    expect(sumCompared([null, null])).toBeNull();
+    expect(sumCompared([])).toBeNull();
   });
 
   test("I5: Home's total adds the sites day by day", () => {

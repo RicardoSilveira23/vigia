@@ -61,10 +61,10 @@ function sum(values: readonly (number | null)[]): number {
 describe("a site's figures on a small store", () => {
   test("R40 to R45, R57 to R59: exact figures of one site", () => {
     const store = storeAt("small.db");
-    const site = store.addSite("example.com", NOW - 10 * DAY);
+    const site = store.addSite("example.com", NOW - 14 * DAY);
     store.applyBatch({
       hits: [
-        // The range before (8 to 10 days ago): 2 visits on /a.
+        // The range before (8 and 9 days ago): 2 visits on /a.
         hit(site.id, NOW - 9 * DAY, { page: "/a" }),
         hit(site.id, NOW - 8 * DAY, { page: "/a" }),
         // This range: /a 2 visits, /b 3 visits with 4 views, Other 5 visits.
@@ -88,7 +88,8 @@ describe("a site's figures on a small store", () => {
     expect(view.series.bars.at(-1)?.soFar).toBe(true);
     expect(view.series.busiest).toBe("2026-12-18");
     expect(view.series).toMatchObject({ visits: 10, pageViews: 11, previousVisits: 2 });
-    expect(view.series.visitsChange).toBe(400);
+    // R403: the visit of the running hour is in the total, not in the change.
+    expect(view.series).toMatchObject({ comparedVisits: 9, visitsChange: 350 });
     expect(
       view.pages.map((p) => [p.name, p.visits, p.pageViews, p.title, p.mostNewVisits]),
     ).toEqual([
@@ -110,15 +111,15 @@ describe("a site's figures on a small store", () => {
 
     // R43: the 30-day range starts before the site was added.
     const month = siteView(context, site.id, { length: "30d" });
-    expect(month?.series.bars.slice(0, 19).every((b) => b.visits === null)).toBe(true);
-    expect(month?.series.bars[19]?.visits).toBe(0);
+    expect(month?.series.bars.slice(0, 15).every((b) => b.visits === null)).toBe(true);
+    expect(month?.series.bars[15]?.visits).toBe(0);
     expect(month?.series.visitsChange).toBeNull();
     expect(month?.series.visits).toBe(12);
 
     // R40: one whole range back no longer ends today and has no running bar.
     const back = siteView(context, site.id, { length: "7d", back: 1 });
     expect(back?.range).toMatchObject({ from: "2026-12-07", to: "2026-12-13", endsToday: false });
-    expect(back?.series.bars.map((b) => b.visits)).toEqual([null, null, null, 0, 1, 1, 0]);
+    expect(back?.series.bars.map((b) => b.visits)).toEqual([0, 0, 0, 0, 1, 1, 0]);
     expect(back?.series.bars.some((b) => b.soFar)).toBe(false);
     expect(back?.pages.some((p) => p.mostNewVisits)).toBe(false);
 
@@ -273,12 +274,12 @@ describe("a seeded store", () => {
       expect([...visits].sort((a, b) => b - a)).toEqual(visits);
       const rises = home.sites
         .filter((s) => s.series.previousVisits !== null)
-        .map((s) => (s.series.visits ?? 0) - (s.series.previousVisits ?? 0));
+        .map((s) => (s.series.comparedVisits ?? 0) - (s.series.previousVisits ?? 0));
       const marked = home.sites.filter((s) => s.mostNewVisits);
       if (Math.max(0, ...rises) > 0) {
         expect(marked).toHaveLength(1);
         const best = marked[0];
-        expect((best?.series.visits ?? 0) - (best?.series.previousVisits ?? 0)).toBe(
+        expect((best?.series.comparedVisits ?? 0) - (best?.series.previousVisits ?? 0)).toBe(
           Math.max(...rises),
         );
       } else expect(marked).toHaveLength(0);

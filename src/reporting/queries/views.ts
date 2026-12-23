@@ -1,7 +1,15 @@
 // The figures of each screen, read from the store. Reads only (reporting never writes).
 
-import type { DayFigures, Dimension, Site, Store } from "../../store";
-import { addedDay, type Range, type RangeLength, rangeAt, rangeBefore, todayIn } from "../dates";
+import type { DayFigures, Dimension, Figures, Site, Store } from "../../store";
+import {
+  addedDay,
+  type Comparison,
+  comparison,
+  type Range,
+  type RangeLength,
+  rangeAt,
+  todayIn,
+} from "../dates";
 import { capRows, mostNewVisits, namedRows, OTHER, type Row, sortRows } from "./lists";
 
 /** The most rows a site's pages list holds (R64); past it, pages fold into Other. */
@@ -9,7 +17,15 @@ export const MAX_PAGE_ROWS = 100;
 /** The most rows each breakdown list holds; past it, names fold into Other. */
 export const MAX_LIST_ROWS = 100;
 
-import { isCounted, type Series, series, sumDays } from "./series";
+import {
+  type Compared,
+  isCounted,
+  type Series,
+  series,
+  sumCompared,
+  sumDays,
+  sumFigures,
+} from "./series";
 
 /** What every query needs: the store, the instance's time zone (R24) and the time now. */
 export interface QueryContext {
@@ -89,33 +105,56 @@ export interface PageView {
 interface Window {
   readonly today: string;
   readonly range: Range;
-  readonly before: Range;
+  readonly comparison: Comparison;
 }
 
 function windowOf(context: QueryContext, choice: RangeChoice): Window {
   const today = todayIn(context.now, context.timeZone);
   const range = rangeAt(choice.length, today, choice.back ?? 0);
-  return { today, range, before: rangeBefore(range, today) };
+  return { today, range, comparison: comparison(range, context.now, context.timeZone) };
 }
 
 function laterOf(a: string, b: string): string {
   return a > b ? a : b;
 }
 
-/** Day totals over the range before and the range, in one read; days before `first` left out. */
-function readDays(
+/**
+ * Whether a change can be shown: every day of the range before comes after the day the site was
+ * added, which was counted only in part (R404).
+ */
+function hasChange(window: Window, first: string): boolean {
+  return window.comparison.from > first;
+}
+
+/** Figures less a part of them. */
+function less(whole: Figures, part: Figures): Figures {
+  return { visits: whole.visits - part.visits, pageViews: whole.pageViews - part.pageViews };
+}
+
+/** One site's series, or one page's: its days over the range and the spans its change compares. */
+function readSeries(
   context: QueryContext,
   siteId: number,
   window: Window,
   first: string,
   page?: string,
-): DayFigures[] {
-  const from = laterOf(window.before.from, first);
-  if (from > window.range.to) return [];
-  const range = { siteId, from, to: window.range.to };
-  return page === undefined
-    ? context.store.days(range)
-    : context.store.days(range, { dimension: "page", name: page });
+): { days: DayFigures[]; compared: Compared | null; series: Series } {
+  const { store } = context;
+  const { range, comparison: spans } = window;
+  const only = page === undefined ? undefined : ({ dimension: "page", name: page } as const);
+  const from = laterOf(range.from, first);
+  const days = from > range.to ? [] : store.days({ siteId, from, to: range.to }, only);
+  let compared: Compared | null = null;
+  if (hasChange(window, first)) {
+    const hours = (span: Comparison["hours"]) =>
+      span === null ? [] : store.hours({ siteId, ...span }, only);
+    const before = store.days({ siteId, from: spans.from, to: spans.to }, only);
+    compared = {
+      now: less(sumFigures(days), sumFigures(hours(spans.leftOut))),
+      before: sumFigures([...before, ...hours(spans.hours)]),
+    };
+  }
+  return { days, compared, series: series(range, days, first, compared) };
 }
 
 function findSite(context: QueryContext, siteId: number): Site | null {
@@ -127,21 +166,21 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
   const window = windowOf(context, choice);
   const read = context.store.sites().map((site) => {
     const first = addedDay(site.addedAt, context.timeZone);
-    const days = readDays(context, site.id, window, first);
-    return { site, first, days, series: series(window.range, days, window.before, days, first) };
+    return { site, first, ...readSeries(context, site.id, window, first) };
   });
 
   const firsts = read.map((entry) => entry.first).sort();
   const earliest = firsts[0] ?? null;
   const all = sumDays(read.map((entry) => entry.days));
-  const total = series(window.range, all, window.before, all, earliest);
+  const compared = sumCompared(read.map((entry) => entry.compared));
+  const total = series(window.range, all, earliest, compared);
 
   const now = new Map<string, number>();
   const before = new Map<string, number>();
   for (const entry of read) {
-    if (entry.series.previousVisits === null || entry.series.visits === null) continue;
-    now.set(entry.site.host, entry.series.visits);
-    before.set(entry.site.host, entry.series.previousVisits);
+    if (entry.compared === null) continue;
+    now.set(entry.site.host, entry.compared.now.visits);
+    before.set(entry.site.host, entry.compared.before.visits);
   }
   const marked = mostNewVisits(now, before);
 
@@ -161,6 +200,50 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
   return { today: window.today, range: window.range, total, sites };
 }
 
+/**
+ * The days (months on 12 months) of the named pages over the range, and the spans their changes
+ * compare, by page; a page with no counts is in neither.
+ */
+function readPages(
+  context: QueryContext,
+  siteId: number,
+  window: Window,
+  first: string,
+  names: readonly string[],
+): { days: Map<string, DayFigures[]>; compared: (page: string) => Compared | null } {
+  const { store } = context;
+  const { range, comparison: spans } = window;
+  const by = range.length === "12m" ? "month" : "day";
+  const add = <T extends Figures>(to: Map<string, T[]>, name: string, figures: T) => {
+    const found = to.get(name);
+    if (found === undefined) to.set(name, [figures]);
+    else found.push(figures);
+  };
+  const days = new Map<string, DayFigures[]>();
+  const from = laterOf(range.from, first);
+  const read = { siteId, from, to: range.to };
+  for (const { name, ...day } of store.dayNameSeries(read, "page", names, by)) add(days, name, day);
+  if (!hasChange(window, first)) return { days, compared: () => null };
+
+  const before = new Map<string, Figures[]>();
+  const whole = { siteId, from: spans.from, to: spans.to };
+  for (const row of store.dayNameSeries(whole, "page", names, by)) add(before, row.name, row);
+  const hours = (span: Comparison["hours"], into: Map<string, Figures[]>) => {
+    if (span === null) return;
+    for (const row of store.hourBreakdown({ siteId, ...span }, "page")) add(into, row.name, row);
+  };
+  hours(spans.hours, before);
+  const leftOut = new Map<string, Figures[]>();
+  hours(spans.leftOut, leftOut);
+  return {
+    days,
+    compared: (page) => ({
+      now: less(sumFigures(days.get(page) ?? []), sumFigures(leftOut.get(page) ?? [])),
+      before: sumFigures(before.get(page) ?? []),
+    }),
+  };
+}
+
 /** A site's screen: its series, its pages with titles, and each breakdown list. */
 export function siteView(
   context: QueryContext,
@@ -171,8 +254,7 @@ export function siteView(
   if (site === null) return null;
   const window = windowOf(context, choice);
   const first = addedDay(site.addedAt, context.timeZone);
-  const days = readDays(context, siteId, window, first);
-  const siteSeries = series(window.range, days, window.before, days, first);
+  const { series: siteSeries } = readSeries(context, siteId, window, first);
 
   const counted = isCounted(window.range.to, first);
   const span = { siteId, from: laterOf(window.range.from, first), to: window.range.to };
@@ -191,44 +273,25 @@ export function siteView(
   // day by day (month by month on 12 months) for their plots and changes.
   const capped = capRows(breakdown("page"), MAX_PAGE_ROWS);
   const titles = context.store.titles(siteId);
-  const byPage = new Map<string, DayFigures[]>();
-  if (counted) {
-    const from = laterOf(window.before.from, first);
-    const names = capped.rows
-      .map((row) => row.name)
-      .filter((name) => !(capped.folded && name === OTHER));
-    const by = window.range.length === "12m" ? "month" : "day";
-    for (const { name, ...day } of context.store.dayNameSeries(
-      { siteId, from, to: window.range.to },
-      "page",
-      names,
-      by,
-    )) {
-      const days = byPage.get(name);
-      if (days === undefined) byPage.set(name, [day]);
-      else days.push(day);
-    }
+  const isFolded = (row: Row) => capped.folded && row.name === OTHER;
+  const names = capped.rows.filter((row) => !isFolded(row)).map((row) => row.name);
+  const read = names.length === 0 ? null : readPages(context, siteId, window, first, names);
+  const rows = capped.rows.map((row) => ({
+    row,
+    series:
+      read === null || isFolded(row)
+        ? null
+        : series(window.range, read.days.get(row.name) ?? [], first, read.compared(row.name)),
+  }));
+  // R57 among the listed pages, from the spans their changes compare (R406).
+  const now = new Map<string, number>();
+  const before = new Map<string, number>();
+  for (const { row, series: s } of rows) {
+    if (s === null || s.comparedVisits === null || s.previousVisits === null) continue;
+    now.set(row.name, s.comparedVisits);
+    before.set(row.name, s.previousVisits);
   }
-  const rows = capped.rows.map((row) => {
-    const folded = capped.folded && row.name === OTHER;
-    const days = byPage.get(row.name) ?? [];
-    return {
-      row,
-      series: folded ? null : series(window.range, days, window.before, days, first),
-    };
-  });
-  // R57 among the listed pages: their visits against the range before, when it was counted.
-  let marked: string | null = null;
-  if (counted && isCounted(window.before.to, first)) {
-    const now = new Map<string, number>();
-    const before = new Map<string, number>();
-    for (const { row, series: s } of rows) {
-      if (s === null) continue;
-      now.set(row.name, row.visits);
-      before.set(row.name, s.previousVisits ?? 0);
-    }
-    marked = mostNewVisits(now, before);
-  }
+  const marked = mostNewVisits(now, before);
   const pages = rows.map(({ row, series: s }) => ({
     name: row.name,
     visits: row.visits,
@@ -273,7 +336,7 @@ export function pageView(
   const window = windowOf(context, choice);
   const first = addedDay(site.addedAt, context.timeZone);
   const title = context.store.titles(siteId).get(page) ?? null;
-  const days = readDays(context, siteId, window, first, page);
+  const { days, series: pageSeries } = readSeries(context, siteId, window, first, page);
   // A page with no title that the site never counted is unknown: its screen is a 404.
   if (
     title === null &&
@@ -287,6 +350,6 @@ export function pageView(
     site,
     page,
     title,
-    series: series(window.range, days, window.before, days, first),
+    series: pageSeries,
   };
 }

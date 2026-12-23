@@ -1,9 +1,11 @@
 // The site screen at its heaviest, for R47: one site with 2,000 pages a day for two years (this
 // range and the one before, on 12 months), written straight into the tables of a new store file,
 // since going through hits would take minutes for 1.5M rows. Shared by the timing test and
-// `bun run perf`.
+// `bun run perf`. Hourly rows are written only for the days a change reads by the hour (R403): today
+// and the matching day of each range.
 
 import { Database } from "bun:sqlite";
+import { comparison, RANGE_LENGTHS, rangeAt, todayIn } from "../src/reporting/dates";
 import { openStore } from "../src/store";
 import { dayNumber } from "../src/store/days";
 
@@ -27,19 +29,38 @@ export function seedLargeSite(file: string, now: number): void {
     const count = db.prepare(
       "INSERT INTO day_counters (site_id, dimension, day, name_id, page_views, visits) VALUES (1, ?, ?, ?, ?, ?)",
     );
-    const today = dayNumber(new Date(now).toISOString().slice(0, 10));
+    const hour = db.prepare(
+      "INSERT INTO hour_counters (site_id, dimension, hour, name_id, page_views, visits) VALUES (1, ?, ?, ?, ?, ?)",
+    );
+    /** The same figures cut over the hours of the day; hours with no view have no row. */
+    const byHour = (dimension: number, d: number, p: number, views: number, visits: number) => {
+      const share = (n: number, h: number) => Math.floor(n / 24) + (h < n % 24 ? 1 : 0);
+      for (let h = 0; h < 24 && share(views, h) > 0; h++) {
+        hour.run(dimension, d * 24 + h, p, share(views, h), share(visits, h));
+      }
+    };
+    const day = todayIn(now, "UTC");
+    const today = dayNumber(day);
+    const read = new Set([today]);
+    for (const length of RANGE_LENGTHS) {
+      const { to } = comparison(rangeAt(length, day), now, "UTC");
+      read.add(dayNumber(to) + 1);
+    }
     for (let d = today - DAYS; d <= today; d++) {
       let total = 0;
       for (let p = 1; p <= LARGE_PAGES; p++) {
         const visits = 1 + ((Math.floor(4_000 / p) + d) % 40);
         total += visits;
         count.run(1, d, p, visits + 1, visits);
+        if (read.has(d)) byHour(1, d, p, visits + 1, visits);
       }
       count.run(0, d, 0, total + LARGE_PAGES, total);
+      if (read.has(d)) byHour(0, d, 0, total + LARGE_PAGES, total);
       count.run(4, d, 1, total, total);
     }
     name.finalize();
     count.finalize();
+    hour.finalize();
   })();
   db.close(false);
 }

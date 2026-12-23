@@ -100,8 +100,8 @@ describe("one page over time", () => {
     const range = { length: "30d", back: 0 } as const;
     const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", range);
     const page = await (await get(pageHref(site.host, "/", range))).text();
-    const { visits, previousVisits } = view?.series ?? {};
-    const diff = (visits ?? 0) - (previousVisits ?? 0);
+    const { comparedVisits, previousVisits } = view?.series ?? {};
+    const diff = (comparedVisits ?? 0) - (previousVisits ?? 0);
     expect(diff).not.toBe(0);
     const words = `${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} visits`;
     expect(page).toContain(`</b> · ${words}</p>`);

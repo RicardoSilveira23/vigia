@@ -57,6 +57,20 @@ export function localDay(ms: number, timeZone: string): string {
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
+/** The first UTC hour whose start falls on `day` or later in a time zone, as hours since the epoch. */
+export function firstHourOf(day: string, timeZone: string): number {
+  const number = dayNumber(day);
+  // No zone is a whole day off UTC, so the hour lies within a day of the UTC midnight.
+  let before = number * 24 - 24;
+  let first = number * 24 + 24;
+  while (first - before > 1) {
+    const middle = Math.floor((before + first) / 2);
+    if (dayOfHour(middle, timeZone) < number) before = middle;
+    else first = middle;
+  }
+  return first;
+}
+
 /**
  * The day an hourly counter belongs to: the day its start falls on. In a zone whose offset
  * is not a whole hour, an hour that spans midnight counts for the day it starts in.

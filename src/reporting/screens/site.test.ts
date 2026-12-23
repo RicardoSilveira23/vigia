@@ -179,11 +179,13 @@ describe("a site's screen", () => {
     ).toBe(7);
   });
 
-  test("R57: the page with the most new visits is edged and named", async () => {
+  test("R57, R406: the page with the most new visits is edged and named", async () => {
     const body = await page("/sites/example.com");
+    // /a has 5 visits too, but the last came in the running hour: /b rose more.
     expect(body).toMatch(
-      /<a class="card row hot" href="\/sites\/example.com\/pages\/a"><span class="nm"><strong>\/a<\/strong><small>About &lt;us&gt; · Most new visits<\/small>/,
+      /<a class="card row hot" href="\/sites\/example.com\/pages\/b"><span class="nm"><strong>\/b<\/strong><small>Blog · Most new visits<\/small>/,
     );
+    expect(body).toContain("<strong>/a</strong><small>About &lt;us&gt;</small>");
     expect(body.match(/card row hot/g)?.length).toBe(1);
   });
 

@@ -1,6 +1,6 @@
 // Ranges, bars and the change between ranges. Pure: no I/O, no clock; "today" is passed in.
 
-import { dayNumber, dayString, localDay } from "../store";
+import { dayNumber, dayString, firstHourOf, HOUR_MS, hourIndex, localDay } from "../store";
 
 export const RANGE_LENGTHS = ["7d", "30d", "12m"] as const;
 export type RangeLength = (typeof RANGE_LENGTHS)[number];
@@ -117,6 +117,62 @@ export function rangeAt(length: RangeLength, today: string, back = 0): Range {
 /** The range just before `range`, of the same length (R42). */
 export function rangeBefore(range: Range, today: string): Range {
   return rangeAt(range.length, today, range.back + 1);
+}
+
+/** UTC hours by their start, both included, in epoch milliseconds. */
+export interface HourSpan {
+  readonly from: number;
+  readonly to: number;
+}
+
+/** The equal spans of time a range and the range before it are compared over (R403). */
+export interface Comparison {
+  /** First and last of the whole days compared in the range before, `YYYY-MM-DD`. */
+  readonly from: string;
+  readonly to: string;
+  /** The hours compared of the day after `to`; null when there are none. */
+  readonly hours: HourSpan | null;
+  /** The range's own hours that are not compared: the running one on; null when it has ended. */
+  readonly leftOut: HourSpan | null;
+}
+
+/** The hours `first` to `end` (not included), in hours since the epoch; null when there are none. */
+function hourSpan(first: number, end: number): HourSpan | null {
+  return first < end ? { from: first * HOUR_MS, to: (end - 1) * HOUR_MS } : null;
+}
+
+/**
+ * What the change of `range` compares (R403). A range that has ended is compared with the whole
+ * range before. One that ends today is compared up to the running hour, with as many hours of the
+ * matching day: the last one on 7 and 30 days, the same day of the month on 12 months, or that
+ * month's last day when it has no such day; days after it are left out (R403a).
+ */
+export function comparison(range: Range, now: number, timeZone: string): Comparison {
+  const today = todayIn(now, timeZone);
+  const before = rangeBefore(range, today);
+  if (!range.endsToday) return { from: before.from, to: before.to, hours: null, leftOut: null };
+  let matching = before.to;
+  if (range.length === "12m") {
+    const sameDay = `${before.to.slice(0, 8)}${today.slice(8)}`;
+    if (sameDay < matching) matching = sameDay;
+  }
+  const running = hourIndex(now);
+  // In a zone whose offset is not a whole hour the running hour can have started yesterday: then
+  // it is yesterday that is compared in part, with the day before the matching day.
+  let partial = today;
+  if (localDay(running * HOUR_MS, timeZone) < today) {
+    partial = addDays(today, -1);
+    matching = addDays(matching, -1);
+  }
+  const ended = running - firstHourOf(partial, timeZone);
+  const first = firstHourOf(matching, timeZone);
+  const end = Math.min(first + ended, firstHourOf(addDays(matching, 1), timeZone));
+  return {
+    from: before.from,
+    to: addDays(matching, -1),
+    hours: hourSpan(first, end),
+    leftOut: hourSpan(running, firstHourOf(addDays(today, 1), timeZone)),
+  };
 }
 
 /**
