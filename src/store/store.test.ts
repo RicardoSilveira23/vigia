@@ -156,13 +156,15 @@ describe("migrations", () => {
 });
 
 describe("what the store holds", () => {
-  test("R30: only sites, names, titles, hourly and day counters and pairs, when pairs began, marks, devices, the push key, the day zone, salt and seen keys", () => {
+  test("R30: only sites, names, titles, hourly and day counters and pairs, when pairs began, marks, devices, the push key, alerts and their sends, the day zone, salt and seen keys", () => {
     openAt().close();
     raw((db) => {
       const tables = db
         .query("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
         .all() as { name: string }[];
       expect(tables.map((t) => t.name)).toEqual([
+        "alert_sends",
+        "alerts",
         "day_counters",
         "day_pairs",
         "day_zone",

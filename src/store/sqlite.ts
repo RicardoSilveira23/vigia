@@ -7,6 +7,7 @@ import { STORE_SITE_LISTED, STORE_UNREACHABLE, STORE_ZONE_UNKNOWN, StoreError } 
 import { migrate } from "./migrations";
 import { MonthCache, type MonthEntry, type MonthSum, monthOf, monthPieces } from "./month-cache";
 import {
+  type Alert,
   type AlertDevice,
   type AlertKind,
   type Batch,
@@ -16,6 +17,7 @@ import {
   type Dimension,
   type HourFigures,
   type HourRange,
+  type KeptAlert,
   type Mark,
   type NameDayFigures,
   type NameFigures,
@@ -147,6 +149,20 @@ function toDevice(row: DeviceRow): AlertDevice {
   };
 }
 
+interface AlertRow {
+  tag: string;
+  kind: AlertKind;
+  site_id: number;
+  day: number;
+  raised_at: number;
+  title: string;
+  body: string;
+  path: string;
+}
+
+/** The `site_id` of an alert about every site; the ids of sites start at 1. */
+const EVERY_SITE = 0;
+
 /** One counter row to write: its key columns in the table's order, and what to add. */
 interface Cell {
   readonly key: readonly number[];
@@ -262,6 +278,12 @@ class SqliteStore implements Store {
         this.db.run("DELETE FROM day_pairs WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM titles WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM marks WHERE site_id = ?", [siteId]);
+        this.db.run("DELETE FROM alerts WHERE site_id = ?", [siteId]);
+        // A weekly summary can name the site. Its row stays, or it would be raised a second time.
+        this.db.run("UPDATE alerts SET title = '', body = '', path = '' WHERE site_id = ?", [
+          EVERY_SITE,
+        ]);
+        this.dropSends();
         this.db.run("DELETE FROM sites WHERE id = ?", [siteId]);
         this.db.run(
           `DELETE FROM names WHERE id IN (
@@ -845,6 +867,7 @@ class SqliteStore implements Store {
         .get(replaces, device.endpoint) as { others: number };
       if (others >= limit) return false;
       this.db.run("DELETE FROM devices WHERE id IS ? OR endpoint = ?", [replaces, device.endpoint]);
+      this.dropSends();
       this.db.run(
         `INSERT INTO devices
            (id, endpoint, p256dh, auth, origin, added_at, weekly_since, busy_since, last_send)
@@ -875,16 +898,93 @@ class SqliteStore implements Store {
         "DELETE FROM devices WHERE id = ? AND weekly_since IS NULL AND busy_since IS NULL",
         [id],
       );
+      this.dropSends();
       return changes > 0;
     })();
   }
 
   removeDevice(id: string): boolean {
-    return this.db.run("DELETE FROM devices WHERE id = ?", [id]).changes > 0;
+    return this.db.transaction(() => {
+      const { changes } = this.db.run("DELETE FROM devices WHERE id = ?", [id]);
+      this.dropSends();
+      return changes > 0;
+    })();
   }
 
-  recordSend(id: string, result: SendResult): void {
-    this.db.run("UPDATE devices SET last_send = ? WHERE id = ?", [result, id]);
+  recordSend(id: string, result: SendResult, done: string | null): void {
+    this.db.transaction(() => {
+      this.db.run("UPDATE devices SET last_send = ? WHERE id = ?", [result, id]);
+      // The device or the alert may have gone while the message was on its way.
+      this.db.run(
+        `INSERT OR IGNORE INTO alert_sends (tag, device_id)
+         SELECT a.tag, d.id FROM alerts a JOIN devices d ON d.id = ? WHERE a.tag = ?`,
+        [id, done],
+      );
+    })();
+  }
+
+  addAlert(alert: Alert): boolean {
+    // The usual setting can lose the last writes in a power cut. A message sent and then forgotten
+    // would be raised again under another tag, and the device would show both (R456).
+    this.db.run("PRAGMA synchronous = FULL");
+    try {
+      const { changes } = this.db.run(
+        `INSERT INTO alerts (tag, kind, site_id, day, raised_at, title, body, path)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (kind, site_id, day) DO NOTHING`,
+        [
+          alert.tag,
+          alert.kind,
+          alert.siteId ?? EVERY_SITE,
+          dayNumber(alert.day),
+          alert.raisedAt,
+          alert.title,
+          alert.body,
+          alert.path,
+        ],
+      );
+      return changes > 0;
+    } finally {
+      this.db.run("PRAGMA synchronous = NORMAL");
+    }
+  }
+
+  alerts(): KeptAlert[] {
+    const rows = this.db
+      .query("SELECT * FROM alerts ORDER BY raised_at, kind, site_id")
+      .all() as AlertRow[];
+    const sends = this.db.query("SELECT tag, device_id FROM alert_sends").all() as {
+      tag: string;
+      device_id: string;
+    }[];
+    return rows.map(({ tag, kind, site_id, day, raised_at, title, body, path }) => ({
+      tag,
+      kind,
+      siteId: site_id === EVERY_SITE ? null : site_id,
+      day: dayString(day),
+      raisedAt: raised_at,
+      title,
+      body,
+      path,
+      doneFor: sends.filter((send) => send.tag === tag).map((send) => send.device_id),
+    }));
+  }
+
+  dropAlerts(raisedBy: number, day: string): void {
+    this.db.transaction(() => {
+      this.db.run("DELETE FROM alerts WHERE raised_at <= ? AND day < ?", [
+        raisedBy,
+        dayNumber(day),
+      ]);
+      this.dropSends();
+    })();
+  }
+
+  /** Forgets the sends of alerts and devices that are gone; run where either is deleted. */
+  private dropSends(): void {
+    this.db.run(
+      `DELETE FROM alert_sends WHERE tag NOT IN (SELECT tag FROM alerts)
+         OR device_id NOT IN (SELECT id FROM devices)`,
+    );
   }
 
   rebuildDayTotals(): void {

@@ -75,6 +75,9 @@ CREATE TABLE seen (
 // `push_key` holds the key messages are signed with and `devices` what is needed to reach each device
 // (R459, R459f): `id` is a digest of the id the device keeps, `*_since` when a kind was switched on
 // (null: off) and `last_send` what became of the last message. Both stay out of a backup (R459a).
+// `alerts` keeps what was raised with its text until it can be neither sent nor raised again (R455,
+// R456): `site_id` is 0 for the weekly summary and `tag` is random. `alert_sends` says which devices
+// one is done for. Both stay out of a backup too: without the devices they serve nothing.
 // `pair_start` keeps the instant counting began, not a day: the zone days are cut in can change.
 // Version 2 is not released yet: until 2.3.0, a table that release needs is added here.
 const SCHEMA_2 = `
@@ -130,6 +133,24 @@ CREATE TABLE devices (
   weekly_since INTEGER,
   busy_since INTEGER,
   last_send TEXT CHECK (last_send IN ('taken', 'refused', 'unanswered'))
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE alerts (
+  tag TEXT PRIMARY KEY,
+  kind TEXT NOT NULL CHECK (kind IN ('weekly', 'busy')),
+  site_id INTEGER NOT NULL,
+  day INTEGER NOT NULL,
+  raised_at INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  path TEXT NOT NULL,
+  UNIQUE (kind, site_id, day)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE alert_sends (
+  tag TEXT NOT NULL,
+  device_id TEXT NOT NULL,
+  PRIMARY KEY (tag, device_id)
 ) STRICT, WITHOUT ROWID;
 `;
 

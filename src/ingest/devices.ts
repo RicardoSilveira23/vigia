@@ -84,8 +84,11 @@ const RESULTS: Readonly<Record<Exclude<Outcome["result"], "gone">, SendResult>> 
   refused: "refused",
 };
 
-/** Notes what became of a message to a device; one the push service no longer knows goes (R457). */
-export function recordOutcome(store: Store, device: AlertDevice, outcome: Outcome): void {
-  if (outcome.result === "gone") store.removeDevice(device.id);
-  else store.recordSend(device.id, RESULTS[outcome.result]);
+/**
+ * Notes what became of the alert `tag` sent to a device, in one transaction. It is done unless it is
+ * to be sent again; a device the push service no longer knows goes (R456, R457).
+ */
+export function recordOutcome(store: Store, id: string, tag: string, outcome: Outcome): void {
+  if (outcome.result === "gone") store.removeDevice(id);
+  else store.recordSend(id, RESULTS[outcome.result], outcome.result === "later" ? null : tag);
 }

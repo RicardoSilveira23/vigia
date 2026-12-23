@@ -94,6 +94,29 @@ export interface AlertDevice {
   readonly lastSend: SendResult | null;
 }
 
+/** Something the owner is told about, with the text it had when it was raised (R455, R456). */
+export interface Alert {
+  /** Random; every send carries it, so that a second one replaces the first. */
+  readonly tag: string;
+  readonly kind: AlertKind;
+  /** The site it is about; null for all of them. */
+  readonly siteId: number | null;
+  /** The day it is about, `YYYY-MM-DD`: a kind is raised once for a site and day. */
+  readonly day: string;
+  /** In epoch milliseconds. */
+  readonly raisedAt: number;
+  /** This and the two below are empty once a site was removed that it may name: never sent then. */
+  readonly title: string;
+  readonly body: string;
+  /** What a tap opens: a path of the dashboard, put after a device's origin (R459e). */
+  readonly path: string;
+}
+
+/** An alert with the digests of the devices it is done for. */
+export interface KeptAlert extends Alert {
+  readonly doneFor: readonly string[];
+}
+
 /** Everything ingest writes at once; applied in one transaction. */
 export interface Batch {
   readonly hits: readonly CountedHit[];
@@ -153,7 +176,7 @@ export interface Store {
   addSite(host: string, addedAt: number): Site;
   /** Every site, by host. */
   sites(): Site[];
-  /** Deletes the site, its counters, its pairs, its titles, its marks and the names no other site uses. */
+  /** Deletes the site, its counters, its pairs, its titles, its marks, its alerts and the names no other site uses. */
   removeSite(siteId: number): boolean;
 
   /** Applies one batch in one transaction; hits of a site no longer listed are skipped. */
@@ -243,8 +266,21 @@ export interface Store {
   switchDevice(id: string, kind: AlertKind, since: number | null): boolean;
   /** Removes a device; false when it was not there. */
   removeDevice(id: string): boolean;
-  /** Notes what became of the last message to a device, if it is still kept. */
-  recordSend(id: string, result: SendResult): void;
+  /**
+   * Notes what became of the last message to a device, if it is still kept, and in the same
+   * transaction that the alert `done` is done for it; null when it is to be sent again.
+   */
+  recordSend(id: string, result: SendResult, done: string | null): void;
+
+  /**
+   * Keeps an alert, on the disk when this returns, a power cut included; false when its kind was
+   * already raised for its site and day.
+   */
+  addAlert(alert: Alert): boolean;
+  /** Every alert kept, the oldest first. */
+  alerts(): KeptAlert[];
+  /** Deletes the alerts raised at `raisedBy` or earlier that are about a day before `day`. */
+  dropAlerts(raisedBy: number, day: string): void;
 
   /** Rebuilds the day totals, of counters and of pairs, from the hourly ones. */
   rebuildDayTotals(): void;

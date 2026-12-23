@@ -20,6 +20,7 @@ export {
 export { type OpenOptions, openStore } from "./sqlite";
 export {
   ALERT_KINDS,
+  type Alert,
   type AlertDevice,
   type AlertKind,
   type Batch,
@@ -31,6 +32,7 @@ export {
   type Figures,
   type HourFigures,
   type HourRange,
+  type KeptAlert,
   type Mark,
   type NameDayFigures,
   type NameFigures,
