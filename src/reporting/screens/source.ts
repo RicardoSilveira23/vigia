@@ -51,7 +51,7 @@ export function sourceBody(
   const note = view.pagesSince === null ? undefined : `Since ${dayName(view.pagesSince, today)}`;
   const pages =
     view.pages.length === 0
-      ? html`<section class="site-pages" aria-labelledby="sec-pages"><div class="list-h">${sectionHeading(heading, "sec-pages", note)}</div><p class="card empty-list solo">No pages in this period</p></section>`
+      ? html`<section class="site-pages" aria-labelledby="sec-pages"><div class="list-h flush">${sectionHeading(heading, "sec-pages", note)}</div><p class="card empty-list solo">No pages in this period</p></section>`
       : pageList({ heading, note, host: site.host, pages: view.pages, range });
   return html`${top}<div class="site-body">${pages}</div>`;
 }

@@ -1319,6 +1319,11 @@ a.btn svg.i {
   padding: var(--space-4);
 }
 
+/* it starts where the first card of a list would */
+.list-h + .empty-list {
+  margin-top: var(--space-2);
+}
+
 /* the lists after the first: rows of one card on the phone, each opening in place; cards of their own
    on wide screens */
 .fold-h {

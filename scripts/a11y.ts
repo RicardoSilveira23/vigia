@@ -164,7 +164,7 @@ export const SWEEP = `(() => {
     const over = getComputedStyle(el, "::after");
     const covers = over.content !== "none" && over.position === "absolute";
     const own = el.getBoundingClientRect();
-    const r = covers ? { width: Math.max(own.width, parseFloat(over.width)), height: Math.max(own.height, parseFloat(over.height)) } : own;
+    const r = covers ? { width: Math.max(own.width, parseFloat(over.width) || 0), height: Math.max(own.height, parseFloat(over.height) || 0) } : own;
     out.targets.push({ item: name(el) + " '" + (el.textContent.trim() || el.getAttribute("aria-label") || "").slice(0, 20) + "'", width: r.width, height: r.height });
   }
   return out;

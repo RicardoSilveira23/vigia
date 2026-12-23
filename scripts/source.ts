@@ -8,7 +8,7 @@
 import { MAX_CAMPAIGN } from "../src/ingest/rules/campaign";
 import type { Page } from "./browser";
 import { type Check, runScreen, type Screen } from "./screen";
-import { startStates, type Urls } from "./states";
+import { STOPPED_SITE, startStates, type Urls } from "./states";
 import { sizeTo } from "./views";
 
 const SITE = "/sites/example.com";
@@ -29,11 +29,10 @@ async function start(page: Page, url: string, width: 390 | 1280 = 390) {
   await page.navigate(url);
   await page.evaluate("window.stayed = true");
 }
-/** The end of a row, over its figure: far from the name. */
+/** The end of a link's row, over its figure: far from the name. */
 async function rowEnd(page: Page, link: string): Promise<{ x: number; y: number }> {
-  await page.box(link);
-  return page.evaluate(`(() => { const r = document.querySelector(${JSON.stringify(link)}).closest(".brow").getBoundingClientRect();
-    return { x: r.right - 6, y: r.top + 6 }; })()`);
+  const row = await page.box(`.brow:has(${link})`);
+  return { x: row.x + row.width - 6, y: row.y + 6 };
 }
 
 const CHECKS: Check<Urls>[] = [
@@ -41,7 +40,7 @@ const CHECKS: Check<Urls>[] = [
     what: "390 touch: a tap anywhere on a site's row opens its source in place; the arrow returns at the range shown",
     run: async (page, { normal }) => {
       await start(page, `${normal}${SITE}?r=7d`);
-      const p = await rowEnd(page, `.brow a[href="${GOOGLE}&r=7d"]`);
+      const p = await rowEnd(page, `a[href="${GOOGLE}&r=7d"]`);
       await page.tap(p.x, p.y);
       await at(page, `${GOOGLE}&r=7d`, "Google at 7 days");
       if ((await page.evaluate<number>("scrollY")) !== 0) return "it does not open at the top";
@@ -89,7 +88,7 @@ const CHECKS: Check<Urls>[] = [
     what: "1280 mouse and keys: a row's underline darkens under the pointer; Enter opens it with the ring around its name",
     run: async (page, { normal }) => {
       await start(page, `${normal}${SITE}`, 1280);
-      const link = `.brow a[href="${GOOGLE}"]`;
+      const link = `a[href="${GOOGLE}"]`;
       const line = () =>
         page.evaluate<string>(
           `getComputedStyle(document.querySelector(${JSON.stringify(link)})).textDecorationColor`,
@@ -126,6 +125,38 @@ const CHECKS: Check<Urls>[] = [
         }
         if (tops.size > 1) return `${width}: the chart starts at ${[...tops].join(", ")} px`;
       }
+      return null;
+    },
+  },
+  {
+    what: "both widths: the card that says there are no pages starts where the first page would",
+    run: async (page, { normal, stopped, upgraded }) => {
+      const gap = `(() => { const h = document.querySelector("#sec-pages").getBoundingClientRect();
+        return Math.round(document.querySelector(".site-pages .card").getBoundingClientRect().top - h.bottom); })()`;
+      for (const width of [390, 1280] as const) {
+        await sizeTo(page, width, 1);
+        await page.navigate(`${normal}${GOOGLE}`);
+        const filled = await page.evaluate<number>(gap);
+        await page.navigate(`${stopped}/sites/${STOPPED_SITE}/referrer?name=Direct`);
+        const empty = await page.evaluate<number>(gap);
+        if (empty !== filled)
+          return `${width}: ${empty} px under the heading, ${filled} with pages`;
+      }
+      // With the day it counts from beside it, the heading is one line on the narrowest phone.
+      await page.send("Emulation.setDeviceMetricsOverride", {
+        width: 320,
+        height: 900,
+        deviceScaleFactor: 1,
+        mobile: true,
+      });
+      await page.navigate(`${upgraded}${GOOGLE}&r=7d&back=2`);
+      const seen = await page.evaluate<{
+        text: string;
+        lines: number;
+      }>(`(() => { const h = document.querySelector("#sec-pages");
+        return { text: h.textContent, lines: h.getBoundingClientRect().height / parseFloat(getComputedStyle(h).fontSize) }; })()`);
+      if (!seen.text.includes("Since") || seen.lines > 1.7)
+        return `320: "${seen.text}" on ${seen.lines} lines`;
       return null;
     },
   },
