@@ -81,8 +81,10 @@ function copyWithoutKeys(source: string, path: string): void {
            WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type = 'table' DESC`,
         )
         .all() as { type: string; name: string; sql: string }[];
-      for (const { type, name, sql } of parts) {
-        copy.run(sql);
+      // Indexes before rows: SQLite then copies a table with its indexes as they are. An index made
+      // on a filled table is sorted in temporary files, which take room beside the copy.
+      for (const { sql } of parts) copy.run(sql);
+      for (const { type, name } of parts) {
         if (type === "table" && !KEY_TABLES.has(name)) {
           copy.run(`INSERT INTO main."${name}" SELECT * FROM live."${name}"`);
         }

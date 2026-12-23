@@ -2,7 +2,7 @@
 
 import { Database, type Statement } from "bun:sqlite";
 import { closeSync, lstatSync, openSync } from "node:fs";
-import { dayNumber, dayOfHour, dayString, HOUR_MS, hourIndex, isTimeZone } from "./days";
+import { dayNumber, dayOfHour, dayString, HOUR_MS, hourIndex, isTimeZone, localDay } from "./days";
 import { STORE_SITE_LISTED, STORE_UNREACHABLE, STORE_ZONE_UNKNOWN, StoreError } from "./errors";
 import { migrate } from "./migrations";
 import { MonthCache, type MonthEntry, type MonthSum, monthOf, monthPieces } from "./month-cache";
@@ -17,6 +17,9 @@ import {
   type NameDayFigures,
   type NameFigures,
   type Only,
+  PAIR_KINDS,
+  type PairKind,
+  type PairSide,
   type Site,
   type Store,
 } from "./types";
@@ -24,6 +27,8 @@ import {
 export interface OpenOptions {
   /** IANA time zone the day totals are cut in (R24); defaults to UTC. */
   readonly timeZone?: string;
+  /** The time a migration records, in epoch milliseconds; the system's by default. */
+  readonly now?: () => number;
 }
 
 const TOTAL = 0;
@@ -55,7 +60,7 @@ export function openStore(path: string, options: OpenOptions = {}): Store {
     db.run(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
     // I1: deleted salts and seen keys are overwritten, not left in free space.
     db.run("PRAGMA secure_delete = ON");
-    migrate(db);
+    migrate(db, undefined, options.now?.());
     return new SqliteStore(db, timeZone);
   } catch (error) {
     db.close();
@@ -109,14 +114,23 @@ interface NameRow {
   visits: number;
 }
 
-type Cell = [
-  site: number,
-  dimension: number,
-  time: number,
-  name: number,
-  views: number,
-  visits: number,
-];
+/** One counter row to write: its key columns in the table's order, and what to add. */
+interface Cell {
+  readonly key: readonly number[];
+  views: number;
+  visits: number;
+}
+
+function addTo(cells: Map<string, Cell>, key: readonly number[], visit: boolean): void {
+  const id = key.join(":");
+  let cell = cells.get(id);
+  if (cell === undefined) {
+    cell = { key, views: 0, visits: 0 };
+    cells.set(id, cell);
+  }
+  cell.views += 1;
+  if (visit) cell.visits += 1;
+}
 
 function toSite(row: SiteRow): Site {
   return { id: row.id, host: row.host, addedAt: row.added_at, lastHitAt: row.last_hit_at };
@@ -129,6 +143,8 @@ class SqliteStore implements Store {
   private readonly insertName: Statement;
   private readonly upsertHour: Statement;
   private readonly upsertDay: Statement;
+  private readonly upsertHourPair: Statement;
+  private readonly upsertDayPair: Statement;
   /** Sums over whole months of day counters; see month-cache.ts for when they are forgotten. */
   private readonly months = new MonthCache();
   /**
@@ -143,16 +159,18 @@ class SqliteStore implements Store {
   ) {
     this.findName = db.prepare("SELECT id FROM names WHERE value = ?");
     this.insertName = db.prepare("INSERT INTO names (value) VALUES (?) RETURNING id");
-    const upsert = (table: string, time: string) =>
+    const upsert = (table: string, key: string) =>
       db.prepare(
-        `INSERT INTO ${table} (site_id, dimension, ${time}, name_id, page_views, visits)
-         VALUES (?, ?, ?, ?, ?, ?)
-         ON CONFLICT (site_id, dimension, ${time}, name_id) DO UPDATE SET
+        `INSERT INTO ${table} (${key}, page_views, visits)
+         VALUES (${key.replace(/\w+/g, "?")}, ?, ?)
+         ON CONFLICT (${key}) DO UPDATE SET
            page_views = page_views + excluded.page_views,
            visits = visits + excluded.visits`,
       );
-    this.upsertHour = upsert("hour_counters", "hour");
-    this.upsertDay = upsert("day_counters", "day");
+    this.upsertHour = upsert("hour_counters", "site_id, dimension, hour, name_id");
+    this.upsertDay = upsert("day_counters", "site_id, dimension, day, name_id");
+    this.upsertHourPair = upsert("hour_pairs", "site_id, kind, hour, page_id, name_id");
+    this.upsertDayPair = upsert("day_pairs", "site_id, kind, day, page_id, name_id");
     this.useZone();
   }
 
@@ -196,21 +214,27 @@ class SqliteStore implements Store {
         removed = true;
         this.db.run("CREATE TEMP TABLE IF NOT EXISTS removed_names (id INTEGER PRIMARY KEY)");
         this.db.run("DELETE FROM temp.removed_names");
+        // Day pairs hold the names of the hourly ones in far fewer rows. Their pages are not
+        // read: a hit that adds a pair counts its page too.
         this.db.run(
           `INSERT INTO temp.removed_names
            SELECT DISTINCT name_id FROM hour_counters WHERE site_id = ? AND dimension > 0
-           UNION SELECT page_id FROM titles WHERE site_id = ?`,
-          [siteId, siteId],
+           UNION SELECT page_id FROM titles WHERE site_id = ?
+           UNION SELECT name_id FROM day_pairs WHERE site_id = ?`,
+          [siteId, siteId, siteId],
         );
         this.db.run("DELETE FROM hour_counters WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM day_counters WHERE site_id = ?", [siteId]);
+        this.db.run("DELETE FROM hour_pairs WHERE site_id = ?", [siteId]);
+        this.db.run("DELETE FROM day_pairs WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM titles WHERE site_id = ?", [siteId]);
         this.db.run("DELETE FROM sites WHERE id = ?", [siteId]);
         this.db.run(
           `DELETE FROM names WHERE id IN (
              SELECT id FROM temp.removed_names
              EXCEPT SELECT name_id FROM hour_counters
-             EXCEPT SELECT page_id FROM titles)`,
+             EXCEPT SELECT page_id FROM titles
+             EXCEPT SELECT name_id FROM day_pairs)`,
         );
         this.db.run("DROP TABLE temp.removed_names");
       })();
@@ -238,22 +262,8 @@ class SqliteStore implements Store {
     );
     const hours = new Map<string, Cell>();
     const days = new Map<string, Cell>();
-    const add = (
-      cells: Map<string, Cell>,
-      site: number,
-      dimension: number,
-      time: number,
-      name: number,
-      visit: boolean,
-    ) => {
-      const key = `${site}:${dimension}:${time}:${name}`;
-      const cell = cells.get(key);
-      if (cell === undefined) cells.set(key, [site, dimension, time, name, 1, visit ? 1 : 0]);
-      else {
-        cell[4] += 1;
-        if (visit) cell[5] += 1;
-      }
-    };
+    const hourPairs = new Map<string, Cell>();
+    const dayPairs = new Map<string, Cell>();
     const lastHit = new Map<number, number>();
 
     for (const hit of batch.hits) {
@@ -261,21 +271,38 @@ class SqliteStore implements Store {
       const hour = hourIndex(hit.at);
       const day = this.dayOf(hour);
       const both = (dimension: number, name: number, visit: boolean) => {
-        add(hours, hit.siteId, dimension, hour, name, visit);
-        add(days, hit.siteId, dimension, day, name, visit);
+        addTo(hours, [hit.siteId, dimension, hour, name], visit);
+        addTo(days, [hit.siteId, dimension, day, name], visit);
       };
       both(TOTAL, TOTAL_NAME, hit.siteVisit);
       for (const dimension of DIMENSIONS) {
         const visit = dimension === "page" ? hit.pageVisit : hit.siteVisit;
         both(DIMENSION_CODE[dimension], this.intern(hit[dimension]), visit);
       }
+      const page = this.intern(hit.page);
+      for (const kind of PAIR_KINDS) {
+        const value = hit.pairs[kind];
+        if (value === null) continue;
+        const code = DIMENSION_CODE[kind];
+        const name = this.intern(value);
+        addTo(hourPairs, [hit.siteId, code, hour, page, name], hit.pageVisit);
+        addTo(dayPairs, [hit.siteId, code, day, page, name], hit.pageVisit);
+      }
       lastHit.set(hit.siteId, Math.max(lastHit.get(hit.siteId) ?? hit.at, hit.at));
     }
 
-    for (const cell of hours.values()) this.upsertHour.run(...cell);
-    for (const cell of days.values()) this.upsertDay.run(...cell);
+    const write = (cells: Map<string, Cell>, upsert: Statement) => {
+      for (const { key, views, visits } of cells.values()) upsert.run(...key, views, visits);
+    };
+    write(hours, this.upsertHour);
+    write(days, this.upsertDay);
+    write(hourPairs, this.upsertHourPair);
+    write(dayPairs, this.upsertDayPair);
     const written = new Set<string>();
-    for (const [site, , day] of days.values()) written.add(`${site}:${monthOf(day)}`);
+    for (const { key } of days.values()) {
+      const [site, , day] = key as [number, number, number, number];
+      written.add(`${site}:${monthOf(day)}`);
+    }
     for (const key of written) {
       const [site, month] = key.split(":") as [string, string];
       this.months.forgetMonth(Number(site), month);
@@ -614,6 +641,73 @@ class SqliteStore implements Store {
     return rows.map((r) => ({ name: r.name, pageViews: r.page_views, visits: r.visits }));
   }
 
+  dayPairs(range: DayRange, kind: PairKind, side: PairSide): NameFigures[] {
+    const bounds: [number, number] = [dayNumber(range.from), dayNumber(range.to)];
+    return this.pairs("day_pairs", "day", range.siteId, kind, bounds, side);
+  }
+
+  hourPairs(range: HourRange, kind: PairKind, side: PairSide): NameFigures[] {
+    return this.pairs("hour_pairs", "hour", range.siteId, kind, hourBounds(range), side);
+  }
+
+  private pairs(
+    table: string,
+    time: string,
+    siteId: number,
+    kind: PairKind,
+    [from, to]: [number, number],
+    side: PairSide,
+  ): NameFigures[] {
+    const ofPage = "page" in side;
+    const id = this.lookup(ofPage ? side.page : side.name);
+    if (id === null) return [];
+    // A page is found in the key one time after another, as in `series`. A name over days is found
+    // in the index; over hours, every pair of those hours is read.
+    const [column, source] = ofPage
+      ? [
+          "name_id",
+          `times CROSS JOIN ${table} c ON c.site_id = ?3 AND c.kind = ?4
+             AND c.${time} = times.at AND c.page_id = ?5`,
+        ]
+      : [
+          "page_id",
+          `${table} c WHERE c.site_id = ?3 AND c.kind = ?4
+             AND c.${time} BETWEEN ?1 AND ?2 AND c.name_id = ?5`,
+        ];
+    const rows = this.db
+      .query(
+        `WITH RECURSIVE times(at) AS (
+           SELECT ?1 WHERE ?1 <= ?2 UNION ALL SELECT at + 1 FROM times WHERE at < ?2)
+         SELECT n.value AS name, g.page_views, g.visits
+         FROM (SELECT c.${column} AS id, sum(c.page_views) AS page_views, sum(c.visits) AS visits
+               FROM ${source} GROUP BY c.${column}) g
+         JOIN names n ON n.id = g.id ORDER BY n.value`,
+      )
+      .all(from, to, siteId, DIMENSION_CODE[kind], id) as NameRow[];
+    return rows.map((r) => ({ name: r.name, pageViews: r.page_views, visits: r.visits }));
+  }
+
+  pairsOn(siteId: number, day: string, kind: PairKind): { page: string; name: string }[] {
+    return this.db
+      .query(
+        `SELECT p.value AS page, n.value AS name FROM day_pairs c
+         JOIN names p ON p.id = c.page_id JOIN names n ON n.id = c.name_id
+         WHERE c.site_id = ? AND c.kind = ? AND c.day = ?`,
+      )
+      .all(siteId, DIMENSION_CODE[kind], dayNumber(day)) as { page: string; name: string }[];
+  }
+
+  pairsSince(site: Pick<Site, "addedAt">): string {
+    const { began_at: began } = this.db
+      .query("SELECT began_at FROM pair_start WHERE id = 1")
+      .get() as { began_at: number };
+    if (site.addedAt >= began) return localDay(site.addedAt, this.timeZone);
+    // The first whole hour, and the first day from which every hour is whole.
+    const hour = Math.ceil(began / HOUR_MS);
+    const day = this.dayOf(hour);
+    return dayString(this.dayOf(hour - 1) < day ? day : day + 1);
+  }
+
   titles(siteId: number): Map<string, string> {
     const rows = this.db
       .query(
@@ -648,12 +742,43 @@ class SqliteStore implements Store {
        FROM hour_counters c JOIN temp.hour_day d ON d.hour = c.hour
        GROUP BY c.site_id, c.dimension, d.day, c.name_id`,
     );
+    this.rebuildPairs();
     this.db.run("DROP TABLE temp.hour_day");
+  }
+
+  // One day of one site and kind at a time: a site at its limits has 200,000 hourly pairs a day, and
+  // sorting years of them at once would fill the temporary folder.
+  private rebuildPairs(): void {
+    this.db.run("DELETE FROM day_pairs");
+    this.db.run("CREATE INDEX temp.hour_day_by_day ON hour_day (day, hour)");
+    const days = this.db.query("SELECT DISTINCT day FROM temp.hour_day ORDER BY day").all() as {
+      day: number;
+    }[];
+    const insert = this.db.prepare(
+      `INSERT INTO day_pairs (site_id, kind, day, page_id, name_id, page_views, visits)
+       SELECT ?1, ?2, ?3, c.page_id, c.name_id, sum(c.page_views), sum(c.visits)
+       FROM temp.hour_day d CROSS JOIN hour_pairs c
+         ON c.site_id = ?1 AND c.kind = ?2 AND c.hour = d.hour
+       WHERE d.day = ?3 GROUP BY c.page_id, c.name_id`,
+    );
+    for (const { id } of this.db.query("SELECT id FROM sites").all() as { id: number }[]) {
+      for (const kind of PAIR_KINDS) {
+        for (const { day } of days) insert.run(id, DIMENSION_CODE[kind], day);
+      }
+    }
+    insert.finalize();
   }
 
   // Prepared statements hold the file open until finalized (Windows cannot then remove it).
   close(): void {
-    for (const statement of [this.findName, this.insertName, this.upsertHour, this.upsertDay]) {
+    for (const statement of [
+      this.findName,
+      this.insertName,
+      this.upsertHour,
+      this.upsertDay,
+      this.upsertHourPair,
+      this.upsertDayPair,
+    ]) {
       statement.finalize();
     }
     this.db.close(true);

@@ -3,6 +3,7 @@ import {
   androidPackage,
   classifyReferrer,
   MAX_REFERRER,
+  pairReferrer,
   referrerHost,
   registrableDomain,
 } from "./referrer";
@@ -145,5 +146,45 @@ describe("R17: referrer edges", () => {
     );
     expect(name(`https://${host}.net/`)).toBe(`${host}.net`.slice(0, MAX_REFERRER));
     expect(name(`https://${host}.net/`)).toHaveLength(MAX_REFERRER);
+  });
+});
+
+describe("R411: referrer names beside a page", () => {
+  const beside = (raw: string | undefined, siteHost = SITE, hosts: readonly string[] = SITES) =>
+    pairReferrer(raw, siteHost, hosts);
+
+  test("R411: the site's own host is This site, with or without www. on either side", () => {
+    expect(beside("https://example.com/a")).toBe("This site");
+    expect(beside("https://www.example.com/a")).toBe("This site");
+    expect(beside("https://example.com/a", "www.example.com", ["www.example.com"])).toBe(
+      "This site",
+    );
+    expect(beside("https://example.com/a", SITE, [])).toBe("This site");
+  });
+
+  test("R411: another listed site is named by its host as listed, on the same domain or not", () => {
+    expect(beside("https://blog.example.com/a")).toBe("blog.example.com");
+    expect(beside("https://www.example.org/")).toBe("example.org");
+    expect(beside("https://example.org/", SITE, [SITE, "www.example.org"])).toBe("www.example.org");
+  });
+
+  test("R411: a listed site on a grouped host keeps its host; only the exact host counts", () => {
+    expect(beside("https://news.google.com/", SITE, [SITE, "news.google.com"])).toBe(
+      "news.google.com",
+    );
+    expect(beside("https://deep.blog.example.com/")).toBe("deep.blog.example.com");
+  });
+
+  test("R411: anything else is named as on the site's own list", () => {
+    for (const raw of [
+      undefined,
+      "",
+      "not an address",
+      "https://www.google.com/",
+      "https://news.example.net/a",
+      "android-app://com.google.android.gm/",
+    ]) {
+      expect(beside(raw)).toBe(name(raw) as string);
+    }
   });
 });

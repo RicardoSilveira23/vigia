@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { createLogger } from "../errors/logger";
-import { type CountedHit, type Dimension, openStore, type Store } from "../store";
+import { type CountedHit, type Dimension, openStore, type Store, withPairs } from "../store";
 import { MAX_BODY_BYTES } from "./body";
 import type { Clock } from "./clock";
 import { DISTINCT_LIMITS, OTHER } from "./rules";
@@ -327,19 +327,21 @@ describe("ingest routes", () => {
   test("R21: past the day's distinct pages and campaigns, new values count under Other", async () => {
     const hits: CountedHit[] = [];
     for (let i = 0; i < DISTINCT_LIMITS.pages; i++) {
-      hits.push({
-        siteId,
-        at: T0 - 60_000,
-        siteVisit: false,
-        pageVisit: false,
-        page: `/seed${i}`,
-        referrer: "",
-        campaign: i < DISTINCT_LIMITS.campaigns ? `c${i}` : "",
-        browser: "Chrome",
-        system: "Linux",
-        size: "Laptop",
-        country: "Unknown",
-      });
+      hits.push(
+        withPairs({
+          siteId,
+          at: T0 - 60_000,
+          siteVisit: false,
+          pageVisit: false,
+          page: `/seed${i}`,
+          referrer: "",
+          campaign: i < DISTINCT_LIMITS.campaigns ? `c${i}` : "",
+          browser: "Chrome",
+          system: "Linux",
+          size: "Laptop",
+          country: "Unknown",
+        }),
+      );
     }
     store.applyBatch({ hits });
     start();

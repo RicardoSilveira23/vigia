@@ -3,6 +3,8 @@ import { REFERRER_GROUPS } from "./lists/referrer-groups";
 import { SPAM_REFERRERS } from "./lists/referrer-spam";
 
 export const MAX_REFERRER = 255;
+/** What a referrer on the site's own host is called beside a page (R411). */
+export const THIS_SITE = "This site";
 
 // Second-level labels under which a registrable domain has three labels (`example.co.uk`).
 const SECOND_LEVEL = new Set(["co", "com", "org", "net", "gov", "edu", "ac", "or", "ne", "go"]);
@@ -83,4 +85,22 @@ export function classifyReferrer(
     }
   }
   return host.slice(0, MAX_REFERRER);
+}
+
+/**
+ * R411: the name a referrer is paired with a page under, or null for none. Unlike in the site's own
+ * list, the site's own host and every other listed site have a name.
+ */
+export function pairReferrer(
+  raw: string | null | undefined,
+  siteHost: string,
+  siteHosts: readonly string[],
+): string | null {
+  const host = referrerHost(raw);
+  if (host !== null) {
+    if (host === bareHost(siteHost)) return THIS_SITE;
+    const listed = siteHosts.find((h) => bareHost(h) === host);
+    if (listed !== undefined) return listed;
+  }
+  return classifyReferrer(raw, siteHost, siteHosts);
 }

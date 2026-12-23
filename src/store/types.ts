@@ -13,6 +13,11 @@ export const DIMENSIONS = [
 
 export type Dimension = (typeof DIMENSIONS)[number];
 
+/** The dimensions that say where a page's readers came from: each is paired with the page (R410). */
+export const PAIR_KINDS = ["referrer", "campaign", "country"] as const;
+
+export type PairKind = (typeof PAIR_KINDS)[number];
+
 export interface Site {
   readonly id: number;
   /** Lower-case DNS hostname. */
@@ -21,6 +26,17 @@ export interface Site {
   readonly addedAt: number;
   /** Time of the last counted hit, in epoch milliseconds; null before the first. */
   readonly lastHitAt: number | null;
+}
+
+/**
+ * The names a hit's page is paired with, after their limits. Every hit has a referrer (the label
+ * for none when it came without one) and a country, so a page's rows of each add up to the page
+ * (I9); null stands for no campaign.
+ */
+export interface PairNames {
+  readonly referrer: string;
+  readonly campaign: string | null;
+  readonly country: string;
 }
 
 type DimensionValues = { readonly [D in Dimension]: string };
@@ -36,8 +52,9 @@ export interface CountedHit extends DimensionValues {
   readonly at: number;
   /** First hit of this visitor on the site today: adds a visit to the total and every dimension but page. */
   readonly siteVisit: boolean;
-  /** First hit of this visitor on this page today: adds a visit to the page row. */
+  /** First hit of this visitor on this page today: adds a visit to the page row and its pairs. */
   readonly pageVisit: boolean;
+  readonly pairs: PairNames;
 }
 
 /** Sets a page's title; an empty title removes it. */
@@ -98,12 +115,15 @@ export interface Only {
   readonly name: string;
 }
 
+/** One side of the pairs: a page, to read its names, or a name, to read its pages. */
+export type PairSide = { readonly page: string } | { readonly name: string };
+
 export interface Store {
   /** Adds a site; a host already listed fails with code V104. */
   addSite(host: string, addedAt: number): Site;
   /** Every site, by host. */
   sites(): Site[];
-  /** Deletes the site, its counters, its titles and the names no other site uses. */
+  /** Deletes the site, its counters, its pairs, its titles and the names no other site uses. */
   removeSite(siteId: number): boolean;
 
   /** Applies one batch in one transaction; hits of a site no longer listed are skipped. */
@@ -138,10 +158,24 @@ export interface Store {
   ): NameDayFigures[];
   /** Figures per value of a dimension, summed over the hours, by name. */
   hourBreakdown(range: HourRange, dimension: Dimension): NameFigures[];
+  /**
+   * The names paired with a page, or the pages paired with a name, summed over the days, by name.
+   * A visit is one to the page: the first view of it by a visitor that day.
+   */
+  dayPairs(range: DayRange, kind: PairKind, side: PairSide): NameFigures[];
+  /** The same, summed over the hours. */
+  hourPairs(range: HourRange, kind: PairKind, side: PairSide): NameFigures[];
+  /** Every pair the site counted on a day, for the day's limit (R412). */
+  pairsOn(siteId: number, day: string, kind: PairKind): { page: string; name: string }[];
+  /**
+   * The first day a site's pairs are complete (R416): the day it was added when pairs were already
+   * counted then, else the first whole day after counting began.
+   */
+  pairsSince(site: Pick<Site, "addedAt">): string;
   /** Each page's stored title for the site, by path. */
   titles(siteId: number): Map<string, string>;
 
-  /** Rebuilds the day totals from the hourly counters. */
+  /** Rebuilds the day totals, of counters and of pairs, from the hourly ones. */
   rebuildDayTotals(): void;
   close(): void;
 }

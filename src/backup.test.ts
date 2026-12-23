@@ -1,7 +1,7 @@
 // Integration: the backup command on a real store file, taken while the whole process counts.
 
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -94,6 +94,27 @@ function figures(path: string): { pages: NameFigures[]; pageViews: number; visit
     return { pages, pageViews: day?.pageViews ?? 0, visits: day?.visits ?? 0 };
   } finally {
     store.close();
+  }
+}
+
+/** Every row of the page sources, when they began, and the indexes. */
+function pairsOf(path: string): unknown[][][] {
+  const db = new Database(path, { readonly: true });
+  try {
+    return [
+      db.query("SELECT * FROM hour_pairs").values(),
+      db.query("SELECT * FROM day_pairs").values(),
+      // Read from the index alone, so an index left behind the table would show.
+      db
+        .query(
+          "SELECT name_id, day, page_id, page_views, visits FROM day_pairs INDEXED BY day_pairs_by_name ORDER BY 1, 2, 3",
+        )
+        .values(),
+      db.query("SELECT * FROM pair_start").values(),
+      db.query("SELECT name, sql FROM sqlite_schema WHERE type = 'index'").values(),
+    ];
+  } finally {
+    db.close();
   }
 }
 
@@ -192,6 +213,47 @@ describe("backup", () => {
     const left = readdirSync(dir).filter((f) => !/^vigia\.db-(wal|shm)$/.test(f));
     expect(left.sort()).toEqual(["idle.db", "vigia.db"]);
     if (existsSync(`${storePath}-wal`)) expect(readFileSync(`${storePath}-wal`).length).toBe(0);
+  });
+
+  test("R34, R416: the page sources and when they began come back from a backup, and counting goes on", async () => {
+    const first = await startOn(storePath);
+    running = first.running;
+    for (const page of ["/a", "/b", "/a"]) await hit(first.ingest, page);
+    await first.running.stop();
+    running = null;
+    const copyPath = join(dir, "pairs.db");
+    expect(
+      runBackup([copyPath], { VIGIA_STORE: storePath }, { out: () => {}, err: () => {} }),
+    ).toBe(0);
+    const source = pairsOf(storePath);
+    expect(source[0]).toHaveLength(4);
+    expect(source[2]).toHaveLength(4);
+    expect(pairsOf(copyPath)).toEqual(source);
+
+    const second = await startOn(copyPath);
+    running = second.running;
+    await hit(second.ingest, "/a");
+    await second.running.stop();
+    running = null;
+    const [, days, , began] = pairsOf(copyPath);
+    expect(days?.map((row) => row[5])).toEqual([3, 1, 3, 1]);
+    expect(began).toEqual(source[3] as unknown[][]);
+  });
+
+  test("R34: indexes are made before the rows, so none is sorted in temporary files", () => {
+    const run = spyOn(Database.prototype, "run");
+    let statements: string[];
+    try {
+      const io = { out: () => {}, err: () => {} };
+      expect(runBackup([join(dir, "order.db")], { VIGIA_STORE: storePath }, io)).toBe(0);
+      statements = run.mock.calls.map(([sql]) => String(sql));
+    } finally {
+      run.mockRestore();
+    }
+    const index = statements.findLastIndex((sql) => sql.startsWith("CREATE INDEX"));
+    const rows = statements.findIndex((sql) => sql.startsWith("INSERT INTO"));
+    expect(index).toBeGreaterThan(-1);
+    expect(rows).toBeGreaterThan(index);
   });
 
   test("I1: no day salt and no seen key is on disk at any moment of a backup, so a stop leaves none", async () => {

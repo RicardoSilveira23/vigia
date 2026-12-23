@@ -5,7 +5,8 @@ import { STORE_NEWER, StoreError } from "./errors";
 
 export interface Migration {
   readonly version: number;
-  up(db: Database): void;
+  /** `now` is when the store is migrated, in epoch milliseconds. */
+  up(db: Database, now: number): void;
 }
 
 // Counter tables: dimension 0 is the site's total (name_id 0), 1 to 7 follow DIMENSIONS.
@@ -66,7 +67,53 @@ CREATE TABLE seen (
 ) STRICT, WITHOUT ROWID;
 `;
 
-export const MIGRATIONS: readonly Migration[] = [{ version: 1, up: (db) => db.run(SCHEMA_1) }];
+// Page sources (R410 to R412): what a page's readers came with. `kind` is the dimension's number:
+// 2 referrer, 3 campaign, 7 country. The key order serves a page's sources. The index serves a
+// source's pages over days, and holds the figures so that no row is looked up apart.
+// `pair_start` keeps the instant counting began, not a day: the zone days are cut in can change.
+// Version 2 is not released yet: until 2.3.0, a table that release needs is added here.
+const SCHEMA_2 = `
+CREATE TABLE hour_pairs (
+  site_id INTEGER NOT NULL,
+  kind INTEGER NOT NULL,
+  hour INTEGER NOT NULL,
+  page_id INTEGER NOT NULL,
+  name_id INTEGER NOT NULL,
+  page_views INTEGER NOT NULL,
+  visits INTEGER NOT NULL,
+  PRIMARY KEY (site_id, kind, hour, page_id, name_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE TABLE day_pairs (
+  site_id INTEGER NOT NULL,
+  kind INTEGER NOT NULL,
+  day INTEGER NOT NULL,
+  page_id INTEGER NOT NULL,
+  name_id INTEGER NOT NULL,
+  page_views INTEGER NOT NULL,
+  visits INTEGER NOT NULL,
+  PRIMARY KEY (site_id, kind, day, page_id, name_id)
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX day_pairs_by_name
+  ON day_pairs (site_id, kind, name_id, day, page_id, page_views, visits);
+
+CREATE TABLE pair_start (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  began_at INTEGER NOT NULL
+) STRICT;
+`;
+
+export const MIGRATIONS: readonly Migration[] = [
+  { version: 1, up: (db) => db.run(SCHEMA_1) },
+  {
+    version: 2,
+    up: (db, now) => {
+      db.run(SCHEMA_2);
+      db.run("INSERT INTO pair_start (id, began_at) VALUES (1, ?)", [now]);
+    },
+  },
+];
 
 export function schemaVersion(db: Database): number {
   const row = db.query("PRAGMA user_version").get() as { user_version: number };
@@ -77,7 +124,11 @@ export function schemaVersion(db: Database): number {
  * Brings the store to the last migration, all pending steps in one transaction. A store
  * from a newer version is refused with V103 and left untouched.
  */
-export function migrate(db: Database, migrations: readonly Migration[] = MIGRATIONS): number {
+export function migrate(
+  db: Database,
+  migrations: readonly Migration[] = MIGRATIONS,
+  now: number = Date.now(),
+): number {
   migrations.forEach((m, i) => {
     if (m.version !== i + 1) throw new Error("migrations must be numbered 1, 2, 3 and so on");
   });
@@ -88,7 +139,7 @@ export function migrate(db: Database, migrations: readonly Migration[] = MIGRATI
   }
   if (current === latest) return latest;
   db.transaction(() => {
-    for (const m of migrations.slice(current)) m.up(db);
+    for (const m of migrations.slice(current)) m.up(db, now);
     db.run(`PRAGMA user_version = ${latest}`);
   })();
   return latest;

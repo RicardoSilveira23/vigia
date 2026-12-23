@@ -23,6 +23,7 @@ describe("R14, R16 to R19: a hit through every rule", () => {
         path: "/blog/post",
         title: "A post",
         referrer: "Google",
+        pairReferrer: "Google",
         campaign: "spring",
         browser: "Chrome",
         system: "Windows",

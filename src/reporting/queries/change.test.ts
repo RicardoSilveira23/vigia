@@ -2,7 +2,7 @@
 // before that was counted whole (R404), and the same figures on Home (R405, R406).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { prng } from "../../ingest/rules/test-gen";
-import { type CountedHit, localDay, openStore, type Store } from "../../store";
+import { type CountedHit, localDay, openStore, type Store, withPairs } from "../../store";
 import { RANGE_LENGTHS, type RangeLength } from "../dates";
 import { homeView, pageView, type QueryContext, siteView } from "./views";
 
@@ -10,7 +10,7 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 function hit(siteId: number, at: number, page = "/"): CountedHit {
-  return {
+  return withPairs({
     siteId,
     at,
     page,
@@ -22,7 +22,7 @@ function hit(siteId: number, at: number, page = "/"): CountedHit {
     country: "PT",
     siteVisit: true,
     pageVisit: true,
-  };
+  });
 }
 
 /** `count` hits at `at`. */

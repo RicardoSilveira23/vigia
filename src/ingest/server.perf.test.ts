@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { countLoad } from "../../scripts/load";
 import { createLogger } from "../errors/logger";
-import { type CountedHit, openStore, type Store } from "../store";
+import { type CountedHit, openStore, type Store, withPairs } from "../store";
 import { compileScript } from "./script";
 import { type Ingest, startIngest } from "./server";
 
@@ -26,19 +26,21 @@ beforeAll(() => {
   const now = Date.now();
   const hits: CountedHit[] = [];
   for (let i = 0; i < 30 * 24 * 20; i++) {
-    hits.push({
-      siteId,
-      at: now - Math.floor(i / 20) * 3_600_000,
-      siteVisit: i % 3 === 0,
-      pageVisit: i % 2 === 0,
-      page: `/page/${i % 500}`,
-      referrer: i % 4 === 0 ? "" : `ref${i % 200}.example.net`,
-      campaign: i % 5 === 0 ? `c${i % 50}` : "",
-      browser: "Chrome",
-      system: "Windows",
-      size: "Laptop",
-      country: "PT",
-    });
+    hits.push(
+      withPairs({
+        siteId,
+        at: now - Math.floor(i / 20) * 3_600_000,
+        siteVisit: i % 3 === 0,
+        pageVisit: i % 2 === 0,
+        page: `/page/${i % 500}`,
+        referrer: i % 4 === 0 ? "" : `ref${i % 200}.example.net`,
+        campaign: i % 5 === 0 ? `c${i % 50}` : "",
+        browser: "Chrome",
+        system: "Windows",
+        size: "Laptop",
+        country: "PT",
+      }),
+    );
   }
   store.applyBatch({ hits });
   ingest = startIngest({

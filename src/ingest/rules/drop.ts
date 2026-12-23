@@ -7,4 +7,7 @@ export type DropReason = (typeof DROP_REASONS)[number];
 /** Beyond these many distinct values for a site in a day, new ones count under Other (R21). */
 export const DISTINCT_LIMITS = { pages: 2000, referrers: 500, campaigns: 100 } as const;
 
+/** The most distinct pairs of a page and a source of one kind a site stores in a day (R412). */
+export const PAIR_LIMIT = 1000;
+
 export const OTHER = "Other";

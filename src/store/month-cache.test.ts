@@ -8,7 +8,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { dayNumber, dayString, HOUR_MS, hourIndex } from "./days";
-import { type CountedHit, DIMENSIONS, type Dimension, openStore, type Store } from "./index";
+import {
+  type CountedHit,
+  DIMENSIONS,
+  type Dimension,
+  openStore,
+  type Store,
+  withPairs,
+} from "./index";
 import {
   MONTH_CACHE_BYTES,
   MONTH_CACHE_ENTRIES,
@@ -135,7 +142,7 @@ function hits(seed: number, sites: readonly number[], count: number, from = STAR
   const g = generator(seed);
   return Array.from({ length: count }, () => {
     const siteVisit = g.next() < 0.4;
-    return {
+    return withPairs({
       siteId: g.pick(sites),
       at: from + g.int(SPAN_DAYS * 24 * HOUR_MS),
       page: g.pick(PAGES),
@@ -147,7 +154,7 @@ function hits(seed: number, sites: readonly number[], count: number, from = STAR
       country: g.pick(OTHERS),
       siteVisit,
       pageVisit: siteVisit || g.next() < 0.5,
-    };
+    });
   });
 }
 

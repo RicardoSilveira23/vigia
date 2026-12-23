@@ -57,6 +57,7 @@ function classified(path: string, more: Partial<ClassifiedHit> = {}): Classified
     path,
     title: null,
     referrer: null,
+    pairReferrer: null,
     campaign: null,
     browser: "Firefox",
     system: "Linux",
@@ -175,6 +176,19 @@ describe("R22: visits", () => {
     });
     const named = counted(visits, "/b", ALICE, { referrer: "Google", campaign: "spring" }).hit;
     expect([named.referrer, named.campaign]).toEqual(["Google", "spring"]);
+  });
+
+  test("R410, R411: a page is paired with the referrer's own name, its country, and a campaign only if any", () => {
+    const { visits } = setup();
+    expect(counted(visits, "/a").hit.pairs).toEqual({
+      referrer: NO_NAME,
+      campaign: null,
+      country: "PT",
+    });
+    const more = { referrer: null, pairReferrer: "This site", campaign: "spring" };
+    const { hit } = counted(visits, "/b", ALICE, more);
+    expect(hit.referrer).toBe(NO_NAME);
+    expect(hit.pairs).toEqual({ referrer: "This site", campaign: "spring", country: "PT" });
   });
 });
 

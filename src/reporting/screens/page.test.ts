@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
-import { openStore, type Site, type Store } from "../../store";
+import { openStore, type Site, type Store, withPairs } from "../../store";
 import { pageView, type RangeChoice } from "../queries";
 import { pageHref, siteHref } from "../routes";
 import { seedStore } from "../seed";
@@ -114,7 +114,7 @@ describe("one page over time", () => {
     const fresh = store.addSite("fresh.example.com", NOW - 3 * 86_400_000);
     const at = { siteId: fresh.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
     const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
-    store.applyBatch({ hits: [{ ...at, ...kind, siteVisit: true, pageVisit: true }] });
+    store.applyBatch({ hits: [withPairs({ ...at, ...kind, siteVisit: true, pageVisit: true })] });
     const page = await (await get(pageHref(fresh.host, "/"))).text();
     store.removeSite(fresh.id);
     expect(page.match(/<g class="b/g)?.length).toBe(7);

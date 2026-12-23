@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type CountedHit, openStore, type Store } from "../../store";
+import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { rangeAt } from "../dates";
 import { homeView, type Series } from "../queries";
 import { DEFAULT_RANGE, pageHref, rangeOf, route } from "../routes";
@@ -12,7 +12,7 @@ const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const DAY = 86_400_000;
 
 function hit(siteId: number, at: number): CountedHit {
-  return {
+  return withPairs({
     siteId,
     at,
     page: "/",
@@ -24,7 +24,7 @@ function hit(siteId: number, at: number): CountedHit {
     country: "PT",
     siteVisit: true,
     pageVisit: true,
-  };
+  });
 }
 
 /** A visit on each of the 7 days before `last`. */
