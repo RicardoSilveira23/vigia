@@ -254,7 +254,7 @@ describe("backup", () => {
     copy.close();
   });
 
-  test("R459a: a backup holds no signing key and no device, in its rows or its bytes, and a restored store starts with none", () => {
+  test("R459a: a backup holds no signing key, no device and nothing raised for one, in its rows or its bytes, and a restored store starts with none", () => {
     const at = 1_790_000_000_000;
     const { endpoint, p256dh, auth } = receiver("https://fcm.googleapis.com/fcm/send/backup-test");
     const store = openStore(storePath);
@@ -267,8 +267,20 @@ describe("backup", () => {
       at,
     );
     if (!added.ok) throw new Error(added.error);
+    const title = "Busy day on example.com";
+    const said = { title, body: "131 visits on Tuesday, 3 times its usual.", path: "/x" };
+    store.addAlert({
+      ...said,
+      tag: "tag-1",
+      kind: "busy",
+      siteId: 1,
+      day: "2026-09-21",
+      raisedAt: at,
+    });
+    store.recordSend(digestOf(added.id), "taken", "tag-1");
     const target = join(dir, "devices.db");
-    const secrets = [key, endpoint, p256dh, auth, origin, added.id, digestOf(added.id)];
+    const ids = [added.id, digestOf(added.id)];
+    const secrets = [key, endpoint, p256dh, auth, origin, ...ids, said.body, "tag-1"];
     // The search finds them where they are, so finding none in the copy says something.
     store.checkpoint();
     backupStore(storePath, target);
@@ -282,6 +294,7 @@ describe("backup", () => {
     const copy = openStore(target);
     expect(copy.signingKey()).toBeNull();
     expect(copy.devices()).toEqual([]);
+    expect(copy.alerts()).toEqual([]);
     expect(subscribeKey(copy)).not.toBe(publicKey);
     copy.close();
   });

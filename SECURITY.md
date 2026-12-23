@@ -28,7 +28,9 @@ most when you run it:
   starts. No address or user agent is ever written or logged. A new store file is readable by
   its owner only; keep its folder and its backups the same.
 - With notifications in use the store also holds the key messages are signed with and the push address
-  and keys of each device. They are in no log, page or backup. An answer names none of them.
+  and keys of each device. They are in no log, page or backup. An answer names none of them. The
+  notifications of about the last day are kept too, with the sites, page and figures they name. They
+  are in no log or backup either.
 - Every page the dashboard writes carries a content security policy, and fonts, icons and script
   are served by the dashboard itself. There are no runtime dependencies: `dependencies` in
   `package.json` stays empty.

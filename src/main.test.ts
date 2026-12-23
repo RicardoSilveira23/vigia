@@ -4,7 +4,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createLogger } from "./errors/logger";
+import { addDevice, subscribeKey } from "./ingest/devices";
 import { type Running, start } from "./main";
+import { receiver, startProxy } from "./push/testing/stand-ins";
 import { openStore } from "./store";
 
 const UA =
@@ -125,5 +127,66 @@ test("R459i: a malformed push setting stops the start with V002 and its name, no
     expect(lines.length).toBe(1);
     expect(lines[0]).toContain(`V002 setting ${name} is wrong`);
     expect(lines[0]).not.toMatch(/secret|push-example/);
+  }
+});
+
+test("R459d, R459h: a send goes out through the proxy, and one that hangs holds up no hit, page or stop", async () => {
+  // A zone where it is about noon now, so that the quiet hours are far.
+  const offset = new Date().getUTCHours() - 12;
+  const timeZone = `Etc/GMT${offset < 0 ? offset : `+${offset}`}`;
+  const path = join(dir, "vigia.db");
+  const store = openStore(path, { timeZone });
+  const { endpoint, p256dh, auth } = receiver("https://fcm.googleapis.com/fcm/send/main-test");
+  subscribeKey(store);
+  const origin = "https://vigia.example.com";
+  addDevice(store, { endpoint, p256dh, auth, origin, kind: "busy", replaces: null }, 0);
+  const counted = {
+    siteId: store.sites()[0]?.id ?? 0,
+    at: Date.now(),
+    page: "/",
+    referrer: "",
+    campaign: "",
+    browser: "",
+    system: "",
+    size: "",
+    country: "",
+    siteVisit: true,
+    pageVisit: true,
+    pairs: { referrer: "", campaign: null, country: "" },
+  };
+  store.applyBatch({ hits: Array.from({ length: 30 }, () => counted) });
+  store.close();
+  const proxy = await startProxy(0);
+  proxy.behaviour = "hang";
+  try {
+    const ingestPort = freePort();
+    const dashboardPort = freePort();
+    running = await start(
+      {
+        VIGIA_STORE: path,
+        VIGIA_TIME_ZONE: timeZone,
+        VIGIA_INGEST_PORT: String(ingestPort),
+        VIGIA_INGEST_HOST: "127.0.0.1",
+        VIGIA_DASHBOARD_PORT: String(dashboardPort),
+        VIGIA_INGEST_ORIGIN: "https://count.example.com",
+        VIGIA_PUSH_CONTACT: "https://example.com/contact",
+        VIGIA_PUSH_PROXY: `http://127.0.0.1:${proxy.port}`,
+      },
+      createLogger({ write: (l) => lines.push(l), now: () => new Date() }),
+    );
+    for (let i = 0; i < 200 && proxy.heads.length === 0; i += 1) await Bun.sleep(10);
+    expect(proxy.heads[0]).toStartWith("CONNECT fcm.googleapis.com:443 HTTP/1.1");
+    expect((await hit(ingestPort, "/meanwhile")).status).toBe(204);
+    expect((await fetch(`http://127.0.0.1:${dashboardPort}/`)).status).toBe(200);
+    // The send would wait 30 seconds; the test's own limit is 5.
+    await running?.stop();
+    running = null;
+    const after = openStore(path, { timeZone });
+    const [raised] = after.alerts();
+    expect(raised?.body).toStartWith("30 visits on ");
+    expect(raised?.doneFor).toEqual([]);
+    after.close();
+  } finally {
+    proxy.stop();
   }
 });

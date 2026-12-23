@@ -3,8 +3,8 @@
 // I1: the copy carries no day salt and no seen key: their rows are never written to it, so a run
 // stopped halfway leaves none behind either. A restore mid-day therefore counts a returning
 // visitor once more that day.
-// R459a: nor does it carry the push signing key or a device: after a restore each device is turned on
-// again.
+// R459a: nor does it carry the push signing key, a device or what was raised for the devices: after a
+// restore each device is turned on again, and gets nothing raised before that.
 // The copy is written beside the target under a temporary name, readable by its owner only, and
 // linked to the target when complete, so a failed backup never leaves a half-written file under
 // the name asked for.
@@ -60,7 +60,7 @@ function isStore(db: Database): boolean {
 }
 
 /** Tables that reach the copy empty (I1, R459a). */
-const KEY_TABLES = new Set(["salt", "seen", "push_key", "devices"]);
+const KEY_TABLES = new Set(["salt", "seen", "push_key", "devices", "alerts", "alert_sends"]);
 
 /**
  * Copies the schema, its version and every other table's rows, all of one snapshot. SQLite's own

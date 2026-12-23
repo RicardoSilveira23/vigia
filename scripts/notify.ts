@@ -297,7 +297,7 @@ const CHECKS: readonly Check<Context>[] = [
         ["refused", /refused/],
         ["taken", /^$/],
       ] as const) {
-        context.store.recordSend(id, result);
+        context.store.recordSend(id, result, null);
         await page.navigate(`${context.on}/`);
         await openRow(page);
         await until(page, "on", "off");
@@ -414,7 +414,7 @@ const CHECKS: readonly Check<Context>[] = [
         await page.waitFor("window.__late", "the late answer");
         const { busy } = await rowOf(page);
         if (busy !== "on") return `the late answer turned Busy day ${busy}`;
-        context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused");
+        context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused", null);
         await page.evaluate(reopen);
         await page.waitFor(
           `document.querySelector("#notifications .err").innerText.includes("refused")`,
@@ -519,7 +519,7 @@ const CHECKS: readonly Check<Context>[] = [
         });
         const outcome = await sender.send(device, { text, tag: "tag-1", ttlSeconds: 60 });
         if (outcome.result !== "taken") return `the send was ${outcome.result}: ${seen.join(" ")}`;
-        recordOutcome(context.store, device, outcome);
+        recordOutcome(context.store, device.id, "tag-1", outcome);
         if (context.store.device(device.id)?.lastSend !== "taken") return "the send is not noted";
         const got = own.read(service.received[0]?.body ?? Buffer.alloc(0));
         if (got !== text) return "the device read another text";
@@ -607,7 +607,7 @@ async function shots(page: Page, context: Context, dir: string): Promise<void> {
           await until(page, "on", "on");
         }
         if (state === "problem") {
-          context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused");
+          context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused", null);
           await page.navigate(`${context.on}/`);
           await openRow(page);
           await until(page, "on", "on");

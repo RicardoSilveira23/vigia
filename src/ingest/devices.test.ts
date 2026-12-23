@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Outcome } from "../push";
 import { receiver } from "../push/testing/stand-ins";
 import { openStore, type Store } from "../store";
+import { raiseAlert } from "./alerts";
 import {
   addDevice,
   deviceOf,
@@ -136,13 +137,48 @@ describe("switching a kind", () => {
 });
 
 describe("what became of a message", () => {
+  test("R456: what is done for a device goes with it, whichever way it goes", () => {
+    const said = {
+      kind: "busy",
+      siteId: 1,
+      day: "2026-12-23",
+      title: "",
+      body: "",
+      path: "/",
+    } as const;
+    expect(raiseAlert(store, { ...said, raisedAt: NOW })).toBe(true);
+    // Once for the site and day.
+    expect(raiseAlert(store, { ...said, raisedAt: NOW + 1 })).toBe(false);
+    const tag = store.alerts()[0]?.tag ?? "";
+    const doneFor = () => store.alerts()[0]?.doneFor;
+    const taken = { result: "taken", status: 201 } as const;
+    const same = browser();
+    const ways: ((id: string) => void)[] = [
+      (id) => recordOutcome(store, digestOf(id), tag, { result: "gone", status: 404 }),
+      (id) => switchKind(store, id, "weekly", false, NOW),
+      (id) => added(browser({ replaces: id })),
+      () => added({ ...browser(), endpoint: same.endpoint }),
+    ];
+    for (const [i, leave] of ways.entries()) {
+      const id = added(i === 3 ? same : browser());
+      recordOutcome(store, digestOf(id), tag, taken);
+      recordOutcome(store, digestOf(id), tag, taken);
+      expect(doneFor()).toEqual([digestOf(id)]);
+      leave(id);
+      expect(doneFor()).toEqual([]);
+      // Its answer comes after it left.
+      recordOutcome(store, digestOf(id), tag, taken);
+      expect(doneFor()).toEqual([]);
+    }
+  });
+
   test("R459f, R457: taken, refused or not answered is kept; a device that is gone goes", () => {
     const id = added();
     const other = added();
     const last = (outcome: Outcome) => {
       const device = deviceOf(store, id);
       if (device === null) throw new Error("no device");
-      recordOutcome(store, device, outcome);
+      recordOutcome(store, device.id, "tag", outcome);
       return deviceOf(store, id)?.lastSend;
     };
     expect(last({ result: "later", code: "V502", status: null })).toBe("unanswered");

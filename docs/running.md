@@ -103,6 +103,20 @@ Vigia to the Home Screen first and open it from there. The row says why when a d
 Each device has switches of its own, at most 10 devices are kept, and turning both off removes the
 device.
 
+### What is sent
+
+- **Weekly summary**: on Sunday at 19:00, the visits and change that Home shows for 7 days, the most read
+  page and the site that rose most.
+- **Busy day**: when a site's visits today reach 3 times the median of the last 4 same weekdays, and at least 30.
+  It comes once for a site and day, and needs those 4 weekdays counted whole.
+
+Vigia looks every 5 minutes, on the clock of `VIGIA_TIME_ZONE`. Nothing is sent from 22:00 to 08:00 or more
+than 24 hours late. When a push service does not answer, the message is tried again 5 minutes later.
+
+The log says `notifications can be sent` at the start when a contact is set, `notification raised` with its
+kind, and `notification taken by its push service`. A failure has a code from `V500` on, or `V101` or
+`V102` when the store is the cause. No line names a device, a site or a text.
+
 ## Health
 
 `GET /health` on the dashboard port answers JSON:
@@ -141,8 +155,8 @@ outside the repository checkout, then delete it from the live volume. Keep copie
 Take one before every upgrade.
 
 A backup holds no day salt and no visitor key (I1), so after a restore in the middle of a day a
-visitor who returns that day is counted as a new visit once more. It holds no push signing key and no
-device either: after a restore, turn notifications on again on each device.
+visitor who returns that day is counted as a new visit once more. It holds no push signing key, no
+device and no notification either: after a restore, turn notifications on again on each device.
 
 ## Restore
 

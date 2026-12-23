@@ -93,7 +93,7 @@ describe("the routes of the Notifications row", () => {
 
   test("R459f: a read tells what became of the last message, and an unknown id nothing", async () => {
     const id = await added();
-    store.recordSend(digestOf(id), "unanswered");
+    store.recordSend(digestOf(id), "unanswered", null);
     expect(await (await read(id)).json()).toMatchObject({ last: "unanswered" });
     for (const other of ["", "x", digestOf(id), "A".repeat(32)]) {
       const answer = await read(other);

@@ -1,11 +1,13 @@
 // Vigia 2: one process, two listeners on one store. This file starts them and stops them.
 import type { Server } from "bun";
+import { type Alerts, startAlerts } from "./alerts";
 import { type Env, SettingError } from "./config/common";
 import { readDashboardSettings } from "./config/dashboard";
 import { readIngestSettings } from "./config/ingest";
 import { type Logger, stderrLogger } from "./errors/logger";
 import { createHealth } from "./health/health";
 import { type Ingest, startIngest } from "./ingest/server";
+import { createSender } from "./push";
 import { startDashboard } from "./reporting/server";
 import { openStore, type Store, StoreError } from "./store";
 
@@ -90,10 +92,26 @@ export async function start(env: Env, log: Logger = stderrLogger()): Promise<Run
   ingest = counting;
   log.info("ingest listener started");
 
+  const { timeZone, pushContact: contact, pushProxy: proxy } = settings;
+  const now = () => Date.now();
+  if (contact !== null) log.info("notifications can be sent");
+  const alerts: Alerts = startAlerts({
+    store,
+    timeZone,
+    now,
+    log,
+    sender:
+      contact === null
+        ? null
+        : (signingKey) => createSender({ signingKey, contact, proxy, now, log }),
+  });
+
   return {
     dashboard,
     ingest: counting,
     async stop() {
+      // A send on its way is left: it can last half a minute, and is sent again after the start.
+      alerts.stop();
       // Ingest first: its stop writes the waiting hits (R27) while the store is still open.
       await counting.stop();
       await dashboard.stop();
