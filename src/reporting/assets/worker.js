@@ -1,8 +1,10 @@
 // The service worker. It shows a push message and opens the page a tapped one names (R459e), and it
 // answers page loads from the screens the page script gives it to keep (R470 to R473).
 // A push message reads { web_push: 8030, notification: { title, body, lang, navigate, tag } }.
-// A page's message reads { keep: { href, at, headers, text, files } }, a screen that was shown, or
-// { forget: true }. The page script judges what may be kept; this file holds it and gives it back.
+// A page's message reads { keep: { href, at, headers, text, files } }, a screen that was shown,
+// { forget: true }, delete them all, { drop: href }, delete that one, or { has: href }, can that one
+// be shown. The last three are answered on the port that comes with them, once done. The page script
+// judges what may be kept and what has to go; this file holds it and gives it back.
 
 const text = (value) => (typeof value === "string" ? value : "");
 
@@ -75,8 +77,9 @@ const POSTS = 20;
 const PAGE_HEADER = "x-vigia-page";
 
 // `screens`: { href, at, shown, headers, text, files }, `at` when its figures were read. `files`:
-// { href, headers, body }. `notes`: "deleted", { at, posts }, the last time every screen was deleted
-// and the page loads that sent a form and have not come to its page yet, by client id.
+// { href, headers, body }. `notes`: "deleted", { at, posts, gone }, the last time every screen was
+// deleted, the page loads that sent a form and have not come to its page yet, by client id, and the
+// screens deleted alone since then, { href, at }.
 const STORES = ["screens", "files", "notes"];
 let opening = null;
 const database = () => {
@@ -143,7 +146,17 @@ const tidy = async (screens, files, notes) => {
   for (const href of await got(files.getAllKeys())) if (!named.has(href)) files.delete(href);
   // The clock was set back: a deletion still to come would keep everything out until then.
   const deleted = await got(notes.get("deleted"));
-  if (deleted?.at > Date.now()) notes.put({ ...deleted, at: Date.now() }, "deleted");
+  const now = Date.now();
+  const { at = 0, gone = [] } = deleted || {};
+  if (at > now || gone.some((one) => one.at > now))
+    notes.put(
+      {
+        ...deleted,
+        at: Math.min(at, now),
+        gone: gone.map((one) => ({ ...one, at: Math.min(one.at, now) })),
+      },
+      "deleted",
+    );
 };
 const sweep = () => inStore("readwrite", tidy).catch(() => {});
 
@@ -162,6 +175,18 @@ const forget = ({ sending, sent } = {}) =>
     .catch(() => inStore("readwrite", (screens) => void screens.clear()))
     .catch(() => {});
 
+/** Deletes the kept screen of one address: its page is gone (R472). */
+const drop = (href) =>
+  inStore("readwrite", async (screens, _files, notes) => {
+    screens.delete(href);
+    const deleted = { at: 0, posts: [], ...(await got(notes.get("deleted"))) };
+    const others = (deleted.gone || []).filter((one) => one.href !== href);
+    const gone = [...others, { href, at: Date.now() }].slice(-MOST);
+    notes.put({ ...deleted, gone }, "deleted");
+  })
+    .catch(() => inStore("readwrite", (screens) => void screens.delete(href)))
+    .catch(() => {});
+
 /** A file of the dashboard, or null when it is not the version its address names (R470d). */
 const fileAt = async (href) => {
   try {
@@ -175,7 +200,7 @@ const fileAt = async (href) => {
   }
 };
 
-/** Keeps a screen with its files, unless every screen was deleted since it was asked for. */
+/** Keeps a screen with its files, unless it was deleted since it was asked for (R472c). */
 const keep = async ({ href, at, headers, text, files }) => {
   const have = await inStore("readonly", (_screens, kept) => got(kept.getAllKeys()));
   const missing = files.filter((file) => !have.includes(file));
@@ -184,7 +209,8 @@ const keep = async ({ href, at, headers, text, files }) => {
   await inStore("readwrite", async (screens, kept, notes) => {
     const deleted = await got(notes.get("deleted"));
     const older = await got(screens.get(href));
-    if (at > (deleted?.at ?? 0) && at >= (older?.at ?? 0)) {
+    const gone = deleted?.gone?.find((one) => one.href === href);
+    if (at > Math.max(deleted?.at ?? 0, gone?.at ?? 0) && at >= (older?.at ?? 0)) {
       for (const file of fetched) kept.put(file);
       const there = await got(kept.getAllKeys());
       if (files.every((file) => there.includes(file)))
@@ -250,8 +276,18 @@ if (self.registration.navigationPreload) {
   sweep();
   self.addEventListener("message", (event) => {
     const { data } = event;
+    const answer = (work) =>
+      event.waitUntil(work.then((value) => event.ports[0]?.postMessage(value ?? true)));
     if (data?.keep) event.waitUntil(keep(data.keep).catch(() => {}));
-    if (data?.forget) event.waitUntil(forget());
+    if (data?.forget) answer(forget());
+    if (data?.drop) answer(drop(data.drop));
+    if (data?.has)
+      answer(
+        look(data.has).then(
+          ({ screen }) => Boolean(screen),
+          () => false,
+        ),
+      );
   });
   self.addEventListener("fetch", (event) => {
     const { method, mode, destination, url } = event.request;
