@@ -114,11 +114,18 @@ export interface Ingest {
   stop(): Promise<void>;
 }
 
+/** An accepted hit waiting for the next write, with the title it sets, if any. */
+interface Waiting {
+  /** The identity of the site it was counted for: its id alone can pass to another site. */
+  readonly site: string;
+  readonly hit: CountedHit;
+  readonly title: TitleChange | null;
+}
+
 interface Pending {
-  hits: CountedHit[];
-  titles: TitleChange[];
-  seen: Uint8Array[];
-  day: string;
+  readonly waiting: readonly Waiting[];
+  readonly seen: readonly Uint8Array[];
+  readonly day: string;
 }
 
 interface Known {
@@ -138,7 +145,7 @@ export function startIngest(options: IngestOptions): Ingest {
 
   let sites = new Map<string, CountedSite>();
   let siteHosts: string[] = [];
-  let buffer: Omit<Pending, "seen" | "day"> = { hits: [], titles: [] };
+  let buffer: Waiting[] = [];
   let retry: Pending | null = null;
   let failing = false;
   let lastAccepted: number | null = null;
@@ -291,22 +298,27 @@ export function startIngest(options: IngestOptions): Ingest {
     // The keys belong to the day the visit counter is on, which may be behind `today()`.
     const keysDay = visits.currentDay;
     const seen = visits.takeSeen();
-    if (buffer.hits.length === 0 && buffer.titles.length === 0 && seen.length === 0) {
-      if (retry === null) return true;
-    }
-    let batch: Pending = { ...buffer, seen, day: keysDay };
-    buffer = { hits: [], titles: [] };
+    if (buffer.length === 0 && seen.length === 0 && retry === null) return true;
+    let batch: Pending = { waiting: buffer, seen, day: keysDay };
+    buffer = [];
     if (retry !== null) {
       batch = {
-        hits: [...retry.hits, ...batch.hits],
-        titles: [...retry.titles, ...batch.titles],
+        waiting: [...retry.waiting, ...batch.waiting],
         // Keys of a day that has ended were deleted with its salt; they are not written back.
         seen: retry.day === keysDay ? [...retry.seen, ...batch.seen] : batch.seen,
         day: keysDay,
       };
     }
     try {
-      store.applyBatch({ hits: batch.hits, titles: batch.titles, seen: batch.seen });
+      // R50: hits of a site removed since are dropped, or they would count for a site given its id.
+      // The list is read here, not taken from `sites`, which is only as new as the last tick.
+      const listed = new Set(store.sites().map(siteIdentity));
+      const kept = batch.waiting.filter(({ site }) => listed.has(site));
+      store.applyBatch({
+        hits: kept.map(({ hit }) => hit),
+        titles: kept.flatMap(({ title }) => (title === null ? [] : [title])),
+        seen: batch.seen,
+      });
       retry = null;
       storeRecovered();
       return true;
@@ -362,7 +374,7 @@ export function startIngest(options: IngestOptions): Ingest {
 
   /** R25: while a batch waits for the store (or the day could not start), hits are not taken. */
   function refusing(): boolean {
-    return retry !== null || startedDay === "" || buffer.hits.length >= BUFFER_LIMIT;
+    return retry !== null || startedDay === "" || buffer.length >= BUFFER_LIMIT;
   }
 
   /** Counts one parsed hit; the answer is the same whether it is counted or dropped. */
@@ -408,11 +420,11 @@ export function startIngest(options: IngestOptions): Ingest {
         return answer(pixel);
       }
       remember(sets, hit);
-      buffer.hits.push({
-        ...visit.hit,
-        pairs: cappedPairs(pairSets, hit.path, visit.hit.pairs),
+      buffer.push({
+        site: siteIdentity(site),
+        hit: { ...visit.hit, pairs: cappedPairs(pairSets, hit.path, visit.hit.pairs) },
+        title: visit.title,
       });
-      if (visit.title !== null) buffer.titles.push(visit.title);
       lastAccepted = visit.hit.at;
       storeRecovered();
       return answer(pixel);

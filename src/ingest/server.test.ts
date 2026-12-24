@@ -6,12 +6,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { brotliDecompressSync, gunzipSync } from "node:zlib";
 import { createLogger } from "../errors/logger";
-import { type CountedHit, type Dimension, openStore, type Store, withPairs } from "../store";
+import {
+  type CountedHit,
+  type Dimension,
+  openStore,
+  PAIR_KINDS,
+  type Store,
+  withPairs,
+} from "../store";
 import { MAX_BODY_BYTES } from "./body";
 import type { Clock } from "./clock";
 import { DISTINCT_LIMITS, OTHER } from "./rules";
 import { compileScript } from "./script";
 import { type Ingest, startIngest } from "./server";
+import { addSite, removeSite } from "./sites";
 
 const T0 = Date.UTC(2026, 5, 1, 10, 0);
 const DAY = "2026-06-01";
@@ -687,5 +695,98 @@ describe("ingest under attack and failure", () => {
     expect(coded[0]).not.toContain("198.51.100.5");
     expect(coded[0]).not.toContain("Chrome");
     expect((await post({ page: "https://example.com/fine" })).status).toBe(204);
+  });
+});
+
+describe("a site replaced while its hits wait", () => {
+  const GONE = "example.org";
+  const DIMENSION_NAMES: readonly Dimension[] = [
+    "page",
+    "referrer",
+    "campaign",
+    "browser",
+    "system",
+    "size",
+    "country",
+  ];
+  const on = (host: string): HitOptions => ({
+    page: `https://${host}/hello?utm_campaign=june`,
+    referrer: "https://www.example.net/",
+    origin: `https://${host}`,
+    country: "PT",
+  });
+
+  /** Removes the site and adds `host` in its place, which gets the same id. */
+  function replace(host: string): number {
+    const id = store.sites().find((s) => s.host === GONE)?.id;
+    expect(removeSite(store, GONE)).toBe(true);
+    clock.at += 1;
+    const added = addSite(store, host, clock.at);
+    if (!added.ok) throw new Error(added.error);
+    expect(added.site.id).toBe(id as number);
+    return added.site.id;
+  }
+
+  /** All the store holds of a site's counts. */
+  function held(id: number) {
+    const range = { siteId: id, from: DAY, to: DAY };
+    const hour = Math.floor(T0 / 3_600_000);
+    return {
+      days: store.days(range),
+      hours: store.hours({ siteId: id, from: hour, to: hour + 1 }),
+      names: DIMENSION_NAMES.flatMap((d) => store.dayBreakdown(range, d)),
+      titles: [...store.titles(id)],
+      pairs: PAIR_KINDS.flatMap((kind) => store.pairsOn(id, DAY, kind)),
+      lastHitAt: store.sites().find((s) => s.id === id)?.lastHitAt,
+    };
+  }
+  const NOTHING = { days: [], hours: [], names: [], titles: [], pairs: [], lastHitAt: null };
+
+  for (const [what, host] of [
+    ["the same host", GONE],
+    ["another host", "example.edu"],
+  ] as const) {
+    test(`R50: hits waiting for the tick do not count for ${what} added in its place`, async () => {
+      start();
+      expect((await post(on(GONE))).status).toBe(204);
+      expect((await post(on("example.com"))).status).toBe(204);
+      const id = replace(host);
+      ingest?.tick();
+      expect(held(id)).toEqual(NOTHING);
+      // The other site's hit of the same batch is written whole.
+      expect(total()).toEqual({ pageViews: 1, visits: 1 });
+      expect(held(siteId).titles).toEqual([["/hello", "Hello"]]);
+      expect(held(siteId).pairs).toHaveLength(PAIR_KINDS.length);
+
+      expect((await post(on(host))).status).toBe(204);
+      ingest?.tick();
+      expect(held(id).days).toEqual([{ day: DAY, pageViews: 1, visits: 1 }]);
+      expect(held(id).titles).toEqual([["/hello", "Hello"]]);
+      expect(held(id).pairs).toHaveLength(PAIR_KINDS.length);
+    });
+
+    test(`R50, R25: a refused batch does not count for ${what} added in its place`, async () => {
+      start();
+      expect((await post(on(GONE))).status).toBe(204);
+      expect((await post(on("example.com"))).status).toBe(204);
+      failWrites = true;
+      ingest?.tick();
+      const id = replace(host);
+      // Refused once more, with the site list read again in between.
+      ingest?.tick();
+      failWrites = false;
+      ingest?.tick();
+      expect(held(id)).toEqual(NOTHING);
+      expect(total()).toEqual({ pageViews: 1, visits: 1 });
+    });
+  }
+
+  test("R50, R27: a clean stop writes nothing of the replaced site", async () => {
+    const running = start();
+    expect((await post(on(GONE))).status).toBe(204);
+    const id = replace(GONE);
+    await running.stop();
+    ingest = null;
+    expect(held(id)).toEqual(NOTHING);
   });
 });
