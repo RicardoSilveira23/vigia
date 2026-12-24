@@ -1,6 +1,6 @@
 name: Mutation
 
-# Fails when the whole score is under thresholds.break in stryker.config.json (bun run mutation
+# Fails when the score of an area is under thresholds.break in stryker.config.json (bun run mutation
 # exits 1). Surviving mutants become issues. It also runs on a pull request that changes the
 # mutation set-up itself.
 on:

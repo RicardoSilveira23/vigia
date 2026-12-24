@@ -73,6 +73,8 @@ describe("bars", () => {
     const range = rangeAt("7d", TODAY);
     const days = [day("2026-03-10", 5), day("2026-03-12", 5), day("2026-03-14", 2)];
     expect(busiest(bars(range, days, "2026-03-01"))).toBe("2026-03-10");
+    const later = [day("2026-03-10", 5), day("2026-03-12", 6)];
+    expect(busiest(bars(range, later, "2026-03-01"))).toBe("2026-03-12");
     expect(busiest(bars(range, [], "2026-03-01"))).toBeNull();
     expect(busiest(bars(range, [], null))).toBeNull();
   });
