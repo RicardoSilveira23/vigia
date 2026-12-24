@@ -26,8 +26,9 @@ is in history at commit 76a22f9.
 
 ## Rules
 
-- Modules in `src/`: `ingest`, `reporting`, `store`, `beacon`, `config`, `errors`, beside the
-  entry file `main.ts`. `ingest` owns every write; `reporting` only reads.
+- Modules in `src/`: `ingest`, `reporting`, `store`, `beacon`, `push`, `alerts`, `health`, `config`,
+  `errors`, beside the entry file `main.ts`. `ingest` owns every write; `reporting` only reads. `push`
+  encrypts and sends, and knows nothing of the store; `alerts` decides what to send and when.
 - Rules are plain functions with no I/O. The store and the clock sit behind interfaces, so tests
   run on fixtures and a fake clock.
 - No runtime dependency: `dependencies` in `package.json` stays empty. Development dependencies

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Smoke test of a built image: health answers, a hit counts, the ingest port serves only its
-# routes, the process runs as a user other than root, and a backup taken while running starts.
+# routes, the process runs as a user other than root, it holds no test helper, and a backup taken
+# while running starts.
 # Usage: sh scripts/container-smoke.sh <image>
 set -eu
 
@@ -59,6 +60,11 @@ done
 echo "smoke: /health answers"
 
 [ "$(docker exec "$name" id -u)" != 0 ] || fail "the process runs as root"
+
+helpers=$(docker exec "$name" find /app/src -name "*.test.ts" -o -name testing -o -name "test-*") ||
+  fail "the files of the image could not be listed"
+[ -z "$helpers" ] || fail "the image holds test helpers"
+echo "smoke: no test helper in the image"
 
 # Add site, as the dashboard's form posts it from its own origin.
 status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST "http://127.0.0.1:$dash/add" \

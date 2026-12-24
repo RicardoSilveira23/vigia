@@ -6,6 +6,8 @@ tests
 docs
 scripts
 **/*.test.ts
+**/testing
+src/ingest/rules/test-gen.ts
 data
 .env
 .env.*
