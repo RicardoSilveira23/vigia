@@ -37,7 +37,11 @@ export class Page {
   private readonly waiting = new Map<number, (message: Record<string, unknown>) => void>();
   private readonly events = new Map<string, ((params: Record<string, unknown>) => void)[]>();
 
-  private constructor(private readonly socket: WebSocket) {
+  private constructor(
+    private readonly socket: WebSocket,
+    /** How long a step may take when it names no limit of its own. */
+    public stepMs: number,
+  ) {
     socket.addEventListener("message", (event) => {
       const message = JSON.parse(String(event.data)) as Record<string, unknown>;
       if (typeof message.id === "number") {
@@ -50,7 +54,8 @@ export class Page {
     });
   }
 
-  static async open(url: string): Promise<Page> {
+  /** `stepMs` is also how long connecting may take. */
+  static async open(url: string, stepMs = STEP_MS): Promise<Page> {
     const socket = new WebSocket(url);
     await within(
       new Promise<void>((done, fail) => {
@@ -58,15 +63,16 @@ export class Page {
         socket.addEventListener("error", () => fail(new Error("the browser's socket failed")));
       }),
       "connecting to the browser",
+      stepMs,
     );
-    return new Page(socket);
+    return new Page(socket, stepMs);
   }
 
   /** `ms` is how long to wait for the answer; a long one suits a screenshot or a comparison. */
   send(
     method: string,
     params: Record<string, unknown> = {},
-    ms = STEP_MS,
+    ms = this.stepMs,
   ): Promise<Record<string, unknown>> {
     const id = ++this.next;
     const answer = new Promise<Record<string, unknown>>((done, fail) => {
@@ -81,7 +87,7 @@ export class Page {
   }
 
   /** The value of an expression run in the page; a promise is awaited. */
-  async evaluate<T = unknown>(expression: string, ms = STEP_MS): Promise<T> {
+  async evaluate<T = unknown>(expression: string, ms = this.stepMs): Promise<T> {
     const result = (await this.send(
       "Runtime.evaluate",
       {
@@ -104,7 +110,7 @@ export class Page {
    * submitted form, a followed link) replaces the document, an evaluation can fail with no page to
    * run in: that counts as not yet, and the last such failure is named if time runs out.
    */
-  async waitFor(expression: string, what: string, ms = STEP_MS): Promise<void> {
+  async waitFor(expression: string, what: string, ms = this.stepMs): Promise<void> {
     const until = Date.now() + ms;
     let failure = "";
     while (Date.now() < until) {
@@ -128,7 +134,7 @@ export class Page {
       this.on("Page.loadEventFired", () => done());
     });
     await this.send("Page.navigate", { url });
-    await within(loaded, `loading ${url}`);
+    await within(loaded, `loading ${url}`, this.stepMs);
     await this.waitFor(`document.readyState === "complete"`, "the page to settle");
   }
 
@@ -208,7 +214,7 @@ export class Page {
     ).json()) as { type: string; url: string; webSocketDebuggerUrl?: string }[];
     const found = list.find((target) => target.type === "service_worker" && target.url === url);
     if (found?.webSocketDebuggerUrl === undefined) throw new Error("no such worker is running");
-    return Page.open(found.webSocketDebuggerUrl);
+    return Page.open(found.webSocketDebuggerUrl, this.stepMs);
   }
 
   /** Another tab of the same browser, driven as this one is; `end` closes the tab. */
@@ -220,7 +226,7 @@ export class Page {
       id: string;
       webSocketDebuggerUrl: string;
     };
-    const page = await Page.open(made.webSocketDebuggerUrl);
+    const page = await Page.open(made.webSocketDebuggerUrl, this.stepMs);
     await page.send("Page.enable");
     return {
       page,

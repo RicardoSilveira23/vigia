@@ -26,7 +26,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-1280-dark.png">
-    <img src="docs/images/demo-1280-light.png" width="800" alt="Home of the dashboard on sample data: visits over 30 days as a bar chart, then each site with its visits and change">
+    <img src="docs/images/demo-1280-light.png" width="800" alt="Home of the dashboard on sample data: visits over 30 days as a bar chart, then each site with its visits and change, and the most read pages">
   </picture>
 </p>
 

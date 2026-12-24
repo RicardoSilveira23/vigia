@@ -208,3 +208,13 @@ export function changePercent(current: number, previous: number | null): number 
 export function addedDay(addedAt: number, timeZone: string): string {
   return localDay(addedAt, timeZone);
 }
+
+/**
+ * The hour a site was added in, when it began the day before the site's first day: the store counts
+ * it for that day. Null otherwise, as always where the zone is off by whole hours.
+ */
+export function addedHour(addedAt: number, timeZone: string): HourSpan | null {
+  const start = hourIndex(addedAt) * HOUR_MS;
+  if (localDay(start, timeZone) === addedDay(addedAt, timeZone)) return null;
+  return { from: start, to: start };
+}
