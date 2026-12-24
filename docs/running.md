@@ -95,6 +95,9 @@ with any special character percent-encoded.
 With the setting, no notification goes around the proxy, also when it is down: the message is
 tried again. `NO_PROXY`, `HTTPS_PROXY` and the like are not read, with or without it.
 
+A proxy may allow only some push services. A browser that uses another one can still turn a switch on:
+the row says that the push service did not answer once a notification has failed, and the log has `V503`.
+
 ### Turning notifications on
 
 With `VIGIA_PUSH_CONTACT` set, open the dashboard on the device over https (or on the server itself at
