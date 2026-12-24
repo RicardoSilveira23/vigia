@@ -80,7 +80,8 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
   The list is left out when no page has a visit in the range.
 - The lists of sites and of pages have a heading and the column name "Visits". When no row has a
   change, the list keeps no room for one. Among sites that show a change, a new one says
-  "Counting since 20 Dec".
+  "Counting since 20 Dec". In a range wholly before a site was added its row has no figure and says the
+  same, whatever the others show.
 - A warning needs a habit to break. A site, and Home, warn after 24 hours without a hit when each of
   the 7 days before the day of the last hit had a visit; Home after 6 hours when each had 24.
   Otherwise the last hit is shown plainly, with its day when it is not today.
@@ -89,7 +90,9 @@ Light is on `:root`, dark under `[data-theme="dark"]`.
 - A page's lists say where its visits came from: Referrers open, Campaigns and Countries folded on a
   phone, side by side when wide. A list without rows is left out. When a site is older
   than its counted sources and the range drawn starts before them, each heading says "Since 14 Dec" in
-  `--ink-2`, and the rows count from that day.
+  `--ink-2`, and the rows count from that day. When the page's visits in the range all came before it,
+  one line in the same style takes the place of the lists: "Sources are counted since 14 Dec" ("from"
+  while that day is still to come). A page with no visits in the range has neither.
 - A row of Referrers, Campaigns or Countries that opens a screen of its own underlines its name in
   `--line`, darker under a pointer, and the whole row is the link. Other, This site and another site of
   the instance are plain text.

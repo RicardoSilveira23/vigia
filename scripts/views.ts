@@ -16,6 +16,8 @@ export interface View {
 
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "F1", url: (u) => `${u.normal}/` },
+  // A range before one of the sites was added: its row says since when it counts.
+  { name: "home-before", frame: "F1", url: (u) => `${u.normal}/?back=1` },
   // The Notifications row open with both switches on, and why none can come.
   {
     name: "notifications",
@@ -78,6 +80,12 @@ export const VIEWS: readonly View[] = [
   { name: "page", frame: "P1", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
   // Just after an upgrade: the lists say since when they count.
   { name: "upgraded", frame: "P1", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
+  // The range before the upgrade: a line in the place of the lists.
+  {
+    name: "upgraded-before",
+    frame: "P1",
+    url: (u) => `${u.upgraded}/sites/example.com/pages/docs?back=1`,
+  },
   { name: "source", frame: "P2", url: (u) => `${u.normal}/sites/example.com/referrer?name=Google` },
   // A country, just after an upgrade: its pages say since when they count.
   {

@@ -578,12 +578,15 @@ svg.i {
   margin: 0 var(--space-0) var(--nudge);
 }
 
-/* since when a list counts, when the range starts before (R416) */
-.sec-h .since {
-  margin-left: var(--space-1);
+/* since when a list counts, when the range starts before (R416); a line of its own without lists */
+.since {
   font-size: var(--text-meta);
   font-weight: var(--weight-regular);
   color: var(--ink-2);
+}
+
+.sec-h .since {
+  margin-left: var(--space-1);
   white-space: nowrap;
 }
 

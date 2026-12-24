@@ -52,22 +52,20 @@ function siteCard(row: Listed, view: HomeView, changes: boolean, context: HomeCo
   const { site, series, last } = row;
   const link = siteHref(site.host, context.range);
   if (site.lastHitAt === null) return waitingCard(link, site.host);
+  const { since } = series;
+  // A range wholly before the site was added has no figure of it: the row says since when it counts,
+  // whatever else there is to say.
+  const before = series.visits === null;
   // A stopped site (S3) names when it stopped, in the warning colour. One without a change says why
   // when others show theirs: counting began inside the range (R485).
-  const stopped = last.warn;
+  const stopped = last.warn && !before;
   const hot = row.mostNewVisits && !stopped;
-  const { since } = series;
-  const fresh =
-    changes &&
-    row.change === null &&
-    since !== null &&
-    since > view.range.from &&
-    since <= view.range.to;
+  const fresh = changes && row.change === null && since !== null && since > view.range.from;
   const note = stopped
     ? last.text
     : hot
       ? "Most new visits"
-      : fresh
+      : since !== null && (before || fresh)
         ? `Counting since ${dayName(since, view.today)}`
         : null;
   return cardRow({
