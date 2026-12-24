@@ -258,6 +258,43 @@ describe("a busy day", () => {
   });
 });
 
+describe("a site added at 00:05 in a zone half an hour off", () => {
+  test("R453: the weekly summary counts its first hits", async () => {
+    store.close();
+    store = openAt("Asia/Kolkata");
+    store.removeSite(siteId);
+    // Wednesday 4 November 2026; the summary is raised on Sunday the 8th.
+    const midnight = Date.parse("2026-11-04T00:00:00+05:30");
+    const site = store.addSite("new.example.com", midnight + 5 * MINUTE).id;
+    visit(site, midnight + 10 * MINUTE, 2);
+    visit(site, midnight + 3 * HOUR, 1);
+    now = Date.parse("2026-11-08T19:00:00+05:30");
+    device("weekly");
+    await begin();
+    expect(bodies()).toEqual(["3 visits.\nMost read: / on new.example.com, 3 visits."]);
+  });
+
+  test("R454: a busy day never reads the day it was added, nor the hour before that day", async () => {
+    store.close();
+    store = openAt("Asia/Kolkata");
+    now = Date.parse("2026-11-04T19:00:00+05:30");
+    device("busy");
+    // On the first of the 4 weekdays, and on the day before it.
+    for (const [host, back] of [
+      ["late.example.com", 28],
+      ["old.example.com", 29],
+    ] as const) {
+      const midnight = Date.parse("2026-11-04T00:00:00+05:30") - back * DAY;
+      const site = store.addSite(host, midnight + 5 * MINUTE).id;
+      visit(site, midnight + 10 * MINUTE, 50);
+      visit(site, now - HOUR, 30);
+    }
+    await begin();
+    expect(titles()).toEqual(["Busy day on old.example.com"]);
+    expect(bodies()).toEqual(["30 visits on Wednesday, when it usually has none."]);
+  });
+});
+
 describe("the weekly summary", () => {
   test("R453: it comes on Sunday at 19:00, once, and opens Home at 7 days", async () => {
     now = SUNDAY - 5 * MINUTE;

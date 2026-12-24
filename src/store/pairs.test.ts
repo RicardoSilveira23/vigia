@@ -163,6 +163,16 @@ describe("R416: the first day a site's pairs are complete", () => {
     expect(since(began, "UTC", began - 1)).toBe("2026-06-02");
   });
 
+  test("R416: a site added after midnight, before counting began in that same hour, has them from the next day", () => {
+    // 00:05 and 00:10 on 1 June, in the hour that counts for 31 May.
+    const added = Date.UTC(2026, 4, 31, 18, 35);
+    const began = Date.UTC(2026, 4, 31, 18, 40);
+    expect(since(began, "Asia/Kolkata", added)).toBe("2026-06-02");
+    expect(since(began, "Asia/Kolkata", began)).toBe("2026-06-01");
+    // Added before midnight, it has all of 1 June as the store counts it.
+    expect(since(began, "Asia/Kolkata", Date.UTC(2026, 4, 31, 18, 29))).toBe("2026-06-01");
+  });
+
   test("R416: another time zone moves the day, not the time counting began", () => {
     open({ now: () => Date.UTC(2026, 5, 1, 0, 0), timeZone: "UTC" });
     expect(open({ timeZone: "America/New_York" }).pairsSince({ addedAt: 0 })).toBe("2026-06-01");

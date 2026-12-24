@@ -15,6 +15,7 @@ import {
   type QueryContext,
   type RangeChoice,
   readSeries,
+  readsOf,
   wasCounted,
   windowOf,
 } from "./views";
@@ -57,19 +58,20 @@ export function sourceView(
   const window = windowOf(context, choice, first);
   const { today, range } = window;
   const only = { dimension: kind, name: stored } as const;
-  const { days, series } = readSeries(context, siteId, window, first, only);
+  const { days, series } = readSeries(context, site, window, first, only);
   const { since, span, said } = pairSpan(context, site, window);
-  const paired = span === null ? [] : store.dayPairs(span, kind, { name: stored });
+  const reads = readsOf(context, site);
+  const paired = span === null ? [] : reads.dayPairs(span, kind, { name: stored });
   // A name can be known beside a page only: a site no longer listed was one of the instance (R411).
   const known =
     days.length > 0 ||
     paired.length > 0 ||
-    wasCounted(context, siteId, first, today, only) ||
+    wasCounted(context, site, first, today, only) ||
     (since <= today &&
-      store.dayPairs({ siteId, from: since, to: today }, kind, { name: stored }).length > 0);
+      reads.dayPairs({ siteId, from: since, to: today }, kind, { name: stored }).length > 0);
   if (!known) return null;
   const pages = pageRows(context, siteId, window, since, listRows("page", paired), {
-    days: (over, names, by) => store.pairSeries(over, kind, stored, names, by),
+    days: (over, names, by) => reads.pairSeries(over, kind, stored, names, by),
     hours: (over) => store.hourPairs(over, kind, { name: stored }),
   }).map((row) => ({ ...row, mostNewVisits: false }));
   const marks = store.marks(siteId);
