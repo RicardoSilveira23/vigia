@@ -38,9 +38,10 @@ const context = (store: Store) => ({
   range: DEFAULT_RANGE,
 });
 
-function home(store: Store): string {
+function home(store: Store, params = ""): string {
   const page = renderScreen(route("/"), {
     ...context(store),
+    range: rangeOf(new URLSearchParams(params), "2026-12-18"),
     preview: false,
     pushContact: true,
     ingestOrigin: "https://count.example.com",
@@ -112,6 +113,21 @@ describe("Home on a seeded store", () => {
     );
     const fresh = cards(page).filter((c) => c.change === "");
     expect(fresh.map((c) => c.note)).toEqual(["Counting since 28 Nov"]);
+  });
+
+  test("R485: in a range wholly before a site was added its row has no figure and says since when it counts", () => {
+    const rows = cards(home(store, "back=1"));
+    expect(rows.filter((c) => c.value === "")).toEqual([
+      {
+        cls: "card row",
+        href: expect.stringContaining("back=1"),
+        name: expect.any(String),
+        note: "Counting since 28 Nov",
+        value: "",
+        change: "",
+      },
+    ]);
+    expect(rows.filter((c) => c.note?.startsWith("Counting"))).toHaveLength(1);
   });
 
   test("R57: the site that rose most is edged and named, and no other", () => {
@@ -205,6 +221,24 @@ describe("Home's states", () => {
     expect(home(store)).toContain('<p class="live">Last hit 07:05</p>');
     store.applyBatch({ hits: hits.slice(0, 1) });
     expect(home(store)).toContain('<p class="live warn">No hits since 07:05</p>');
+  });
+
+  test("R485: a row before its site was added says so when no other shows a change, and in place of a stop", () => {
+    const store = openStore(":memory:");
+    const old = store.addSite("old.example.com", NOW - 50 * DAY);
+    const late = store.addSite("late.example.com", NOW - 20 * DAY);
+    store.applyBatch({
+      hits: [
+        hit(old.id, NOW - 40 * DAY),
+        ...week(late.id, NOW - 5 * DAY),
+        hit(late.id, NOW - 5 * DAY),
+      ],
+    });
+    const row = (params: string) =>
+      cards(home(store, params)).find((c) => c.name === "late.example.com");
+    expect(row("back=1")).toMatchObject({ note: "Counting since 28 Nov", value: "", change: "" });
+    expect(home(store, "back=1")).not.toContain('<small class="warn">');
+    expect(row("")).toMatchObject({ note: "No hits since 13 Dec", value: "8" });
   });
 
   test("R486: a site without daily visits that goes quiet keeps a plain card and a plain last hit", () => {
