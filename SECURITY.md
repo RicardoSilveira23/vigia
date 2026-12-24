@@ -27,10 +27,19 @@ most when you run it:
   only a salt and the visitor keys hashed under it. The salt and the keys are deleted when the next day
   starts. No address or user agent is ever written or logged. A new store file is readable by
   its owner only; keep its folder and its backups the same.
+- Vigia opens a connection of its own only to send a notification, and only once `VIGIA_PUSH_CONTACT` is
+  set and a device has turned one on. It goes to the push service of that device's browser, one of a
+  short list of names in [Running Vigia](docs/running.md), encrypted so that the service cannot read it. With
+  `VIGIA_PUSH_PROXY` set it goes through that proxy and never around it. The setting may hold the
+  proxy's password: keep it as you keep any other secret.
 - With notifications in use the store also holds the key messages are signed with and the push address
   and keys of each device. They are in no log, page or backup. An answer names none of them. The
   notifications of about the last day are kept too, with the sites, page and figures they name. They
-  are in no log or backup either.
+  are in no log or backup either. A notification shows its text on the device's lock screen, as the device is set.
+- Over https a browser keeps copies of the last screens it showed, figures included. They are not shown
+  after 7 days, and are deleted the next time the dashboard is opened after that. If a sign-in in front of the
+  dashboard ends, they are deleted at the next answer, not before. Before you lend or give away a device, clear
+  the browser's data for the dashboard's address.
 - Every page the dashboard writes carries a content security policy, and fonts, icons and script
   are served by the dashboard itself. There are no runtime dependencies: `dependencies` in
   `package.json` stays empty.

@@ -64,15 +64,19 @@ Visits and page views over 7 days, 30 days or 12 months, each against the range 
 stepped back as far as the counters go. In light and in dark, read on a phone first.
 
 - **Home:** every site at a glance: the total over all of them with its change and chart, then
-  one card per site and the three most read pages.
+  one card per site and the three most read pages. At its foot, notifications for the device in hand: a
+  weekly summary and an unusually busy day. They are off until you turn them on.
 - **A site:** its chart, its pages, then where visitors came from and on what: referrers,
   campaigns, browsers, systems, screen sizes and countries. Its marked days, snippet
   and Remove sit at the foot: mark a day with what happened, and its bar on the site's charts
   has a dot and says it.
-- **A page:** its visits over time, their change, its last hit and its page views.
+- **A page:** its visits over time, their change, its last hit and its page views, then where its
+  visits came from: referrers, campaigns and countries.
+- **A source:** one referrer, campaign or country, its visits and the pages it led to.
 
-Every figure is text in the page and every chart is SVG: each screen is complete without
-scripting.
+Every figure is text in the page and every chart is SVG: no figure needs
+scripting; notifications do. Over https the browser keeps the last screens it showed, so the
+dashboard opens at once, and without a connection too.
 
 <p align="center">
   <picture>
@@ -98,7 +102,10 @@ referrer, the campaign and the country of its hits.
 - **No link between days.** A visit is told apart by a keyed hash under a random salt of the day.
   At the day's end the salt and every key are deleted, so nothing links one day's visitor to the
   next.
-- **Nothing sent elsewhere.** The counters stay in one file on your machine.
+- **Nothing sent elsewhere, but for notifications you turn on.** The counters stay in one file on your
+  machine. A notification goes through the push service of your browser, encrypted: the service learns
+  the device, the time, the size, the contact address you set and the network address it comes from, not
+  the text.
 
 ## Why Vigia
 
@@ -115,7 +122,7 @@ traffic data instead; it stays readable in the history at commit `76a22f9`.
 - **Countries need a header** from your proxy or CDN (`VIGIA_COUNTRY_HEADER`). Without one,
   every country is Unknown.
 
-The rest, with what a restore does to the day's visits: [Running Vigia](docs/running.md).
+The rest, with what a backup leaves out and how to go back a version: [Running Vigia](docs/running.md).
 
 ## Building from source
 
@@ -142,6 +149,9 @@ src/ingest/         every write: the counting endpoints, visits, the rate limit
 src/reporting/      the dashboard, which only reads: queries, screens, charts, assets
 src/store/          the SQLite store and its schema
 src/beacon/         count.js, the line each site loads
+src/push/           encrypts and sends notifications
+src/alerts/         what to notify of, and when
+src/health/         the health answer
 src/config/         settings from environment variables
 src/errors/         error codes, the log and bun run explain
 scripts/            preview, snapshot, icons and the slow checks

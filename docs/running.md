@@ -15,7 +15,7 @@ when it is the highest of its minor line, its major line or all releases. Both p
 smoke-tested before anything is pushed (arm64 under emulation).
 
 ```sh
-docker pull ghcr.io/ricardosilveira23/vigia:2.2.1
+docker pull ghcr.io/ricardosilveira23/vigia:2.3.0
 ```
 
 Each image carries an SBOM and a build provenance attestation. This checks that an image was
@@ -122,11 +122,16 @@ kind, and `notification taken by its push service`. A failure has a code from `V
 Over https (or on the server itself at `localhost`), a browser keeps the last 30 screens it showed, with
 their style sheet, script and fonts, so that the dashboard opens at once and also without a
 connection. Each is brought up to date as soon as it opens; without a connection it says when its
-figures were read. After 7 days it is no longer shown, and any form sent from the dashboard deletes them
-all. Clearing the browser's data for the dashboard's address does the same.
+figures were read. After 7 days it is no longer shown.
 
-A proxy in front must pass on the answer header `x-vigia-page` and the `ETag` of the files: without
-them nothing is kept.
+These delete all of them: a form sent from the dashboard, clearing the browser's data for its address,
+and the first answer after an upgrade, after going back to an older version or after a sign-in in front
+of Vigia has ended. Until that answer comes the kept screen shows, so a device that stays offline can
+show it for up to 7 days.
+
+A proxy in front must pass on the answer header `x-vigia-page` and the `ETag` of the files, and let the
+page's script ask for pages too, not only the browser: otherwise nothing is kept, and links may load as
+whole pages.
 
 ## Health
 
@@ -165,9 +170,13 @@ it. The file must not exist yet, and is written readable by its owner only. Copy
 outside the repository checkout, then delete it from the live volume. Keep copies off the host.
 Take one before every upgrade.
 
+The copy takes as much room as the store: free disk on the volume, or free memory when the file is
+written to a folder kept in memory, as `/tmp` is in the example (`docker compose cp` cannot read one there).
+
 A backup holds no day salt and no visitor key (I1), so after a restore in the middle of a day a
 visitor who returns that day is counted as a new visit once more. It holds no push signing key, no
-device and no notification either: after a restore, turn notifications on again on each device.
+device and no notification either: after a restore, turn notifications on again on each device. This
+holds for a backup made by the version that wrote the store: an older one does not know what to leave out.
 
 ## Restore
 
@@ -175,8 +184,8 @@ Stop Vigia, move the old store and its `-wal` and `-shm` files into a dated fold
 beside a restored store, they would be applied to it), put the copy in place, then start Vigia.
 
 ```sh
-docker compose stop vigia
-docker compose cp ~/vigia-backups/backup-2026-01-01.db vigia:/data/restore.db
+docker compose stop vigia &&
+docker compose cp ~/vigia-backups/backup-2026-01-01.db vigia:/data/restore.db &&
 docker compose run --rm --no-deps --user 0 \
   --cap-add CHOWN --cap-add DAC_OVERRIDE --cap-add FOWNER vigia sh -c '
   set -e
@@ -189,8 +198,8 @@ docker compose run --rm --no-deps --user 0 \
     if [ -e "$f" ]; then mv "$f" "$old/"; fi
   done
   install -o 10001 -g 10001 -m 600 restore.db vigia.db
-  rm restore.db'
-docker compose start vigia
+  rm restore.db' &&
+docker compose up -d vigia
 ```
 
 The step runs as root because a file copied in with `docker compose cp` may belong to root and
@@ -202,8 +211,9 @@ at the first failure, and before moving anything when `restore.db` is missing or
 `VIGIA_STORE` names it.
 
 Then delete the dated folder, the same day: the old store in it still holds that day's salt and
-visitor keys (I1), and Vigia clears only the store it has open. To keep the old counts, back that
-store up first; the copy holds no keys and can leave the volume as in Backup.
+visitor keys (I1), and the signing key and devices of notifications, and Vigia clears only the store it
+has open. To keep the old counts, back that store up first, with the version that wrote it; the copy
+holds no keys and can leave the volume as in Backup.
 
 ```sh
 docker compose exec vigia ls /data
@@ -219,19 +229,43 @@ Read the release notes, take a backup (above), then pull the new tag and start i
 store:
 
 ```sh
-docker compose exec vigia bun run backup /data/backup-before-upgrade.db
-# copy it off the volume as in Backup, then:
-docker compose pull vigia
+mkdir -p ~/vigia-backups &&
+[ ! -e ~/vigia-backups/before-2.3.0.db ] &&
+docker compose exec vigia bun run backup /data/before-2.3.0.db &&
+docker compose cp vigia:/data/before-2.3.0.db ~/vigia-backups/ &&
+chmod 600 ~/vigia-backups/before-2.3.0.db &&
+docker compose exec vigia rm /data/before-2.3.0.db &&
+docker compose pull vigia &&
 docker compose up -d vigia
 ```
 
+Name the backup after the version you upgrade to. The commands stop at the first that fails, and when a
+backup of that name is already there: it may be the only one the older version can open. If only the
+pull failed, run the last two commands again.
+
 With `image: ghcr.io/ricardosilveira23/vigia:2` the pull takes the latest 2.x release. To choose
-when to upgrade, pin the full version (`:2.0.0`) and change it for each release. A new major
+when to upgrade, pin the full version (`:2.3.0`) and change it for each release. A new major
 version may change what is kept: its notes say what to do.
 
 ## Rollback
 
-Set the image back to the previous version (for example `:2.0.0`) and start it on the same
-store with `docker compose up -d vigia`. A release whose notes say it changes the schema cannot be
-rolled back that way: the older image refuses the newer store and stops with `V103`, so restore
-the backup taken before the upgrade (see Restore) and start the previous version on it.
+Set the image back to the previous version and start it on the same store with
+`docker compose up -d vigia`. A release whose notes say it changes the store cannot be rolled back
+that way: the older version refuses the newer store and stops with `V103`. 2.3.0 is such a release.
+
+### From 2.3 back to 2.2.1
+
+2.2.1 needs the backup taken before the upgrade. What was counted or marked since then is not in it.
+
+1. To keep the counts of 2.3 for later, take a backup now, as in Backup, while 2.3 still runs. The
+   backup command of 2.2.1 must not be used on a store of 2.3: it would copy the signing key and the
+   devices too.
+2. In `compose.yaml` set `image: ghcr.io/ricardosilveira23/vigia:2.2.1`, then `docker compose pull vigia`.
+3. Follow Restore with `before-2.3.0.db` as the copy. Its last command must be
+   `docker compose up -d vigia`: `docker compose start` would start 2.3 again, which upgrades the
+   restored store.
+4. Check `/health` and the dashboard, then delete the dated folder the same day, without a backup of it.
+
+The `VIGIA_PUSH_` settings can stay: 2.2.1 does not read them. On the devices there is nothing to do:
+kept screens are deleted at the first answer, and no notification comes. After upgrading again, turn
+notifications on again on each device.

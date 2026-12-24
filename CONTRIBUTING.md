@@ -24,8 +24,8 @@ bun run check
 ```
 
 `bun run check` runs the type check, the linter and the tests. `bun run preview` serves a seeded
-temporary store on `127.0.0.1:4173`, with no token and no Cloudflare account, for looking at the
-pages. [AGENTS.md](AGENTS.md) has the layout and the rules of the code.
+temporary store on `127.0.0.1:4173`, for looking at the pages.
+[AGENTS.md](AGENTS.md) has the layout and the rules of the code.
 
 ## The exposure check
 
