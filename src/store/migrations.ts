@@ -79,7 +79,7 @@ CREATE TABLE seen (
 // R456): `site_id` is 0 for the weekly summary and `tag` is random. `alert_sends` says which devices
 // one is done for. Both stay out of a backup too: without the devices they serve nothing.
 // `pair_start` keeps the instant counting began, not a day: the zone days are cut in can change.
-// Version 2 is not released yet: until 2.3.0, a table that release needs is added here.
+// Released in 2.3.0: it never changes again. A new table or column is version 3.
 const SCHEMA_2 = `
 CREATE TABLE hour_pairs (
   site_id INTEGER NOT NULL,
