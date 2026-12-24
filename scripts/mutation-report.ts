@@ -55,7 +55,7 @@ export function belowBreak(report: Report, breakAt: number | null): boolean {
 }
 
 /** One line a file, the survivors' places and kinds, then the whole and the break threshold. */
-export function summaryLines(report: Report, breakAt: number | null): string[] {
+export function summaryLines(report: Report, breakAt: number | null, name = "mutation"): string[] {
   const all = scores(report);
   const lines = all.map((s) => {
     const kinds = new Map<string, number>();
@@ -70,9 +70,14 @@ export function summaryLines(report: Report, breakAt: number | null): string[] {
     return `${s.file}: ${percent(s.detected, s.total)} (${s.detected}/${s.total})${survived}`;
   });
   const whole = total(report);
+  // A timeout counts as detected, but a busy machine makes them, so they are shown apart.
+  const late = Object.values(report.files)
+    .flatMap((f) => f.mutants)
+    .filter((m) => m.status === "Timeout").length;
+  const apart = late === 0 ? "" : `, ${late} by timeout`;
   const gate = breakAt === null ? "reporting only" : `break at ${breakAt} %`;
   lines.push(
-    `mutation score: ${percent(whole.detected, whole.total)} (${whole.detected}/${whole.total}), ${gate}`,
+    `${name} score: ${percent(whole.detected, whole.total)} (${whole.detected}/${whole.total}${apart}), ${gate}`,
   );
   return lines;
 }
