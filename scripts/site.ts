@@ -269,7 +269,10 @@ const MARK_CHECKS: Check[] = [
           const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
           await (wide ? page.click(x, y) : page.tap(x, y));
           await at(page, `${SITE}/marks?r=7d`, "the refusal");
-          await page.waitFor(`document.querySelector("#mark-day-err")`, "the reason");
+          await page.waitFor(
+            `document.querySelector("#mark-day-err") && document.activeElement.id === "mark-day"`,
+            "the reason, its field in focus",
+          );
           await pause(100);
           const seen = await page.evaluate<Record<string, unknown>>(`(() => {
             const day = document.querySelector("#mark-day"), text = document.querySelector("#mark-text");

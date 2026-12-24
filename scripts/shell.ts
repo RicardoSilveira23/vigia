@@ -350,6 +350,9 @@ const fieldState = (page: Page) =>
     value: document.querySelector("#host")?.value ?? "",
     invalid: document.querySelector("#host")?.getAttribute("aria-invalid") ?? "" })`);
 
+/** A refused name is back: the browser focuses its field (autofocus) a moment after the error shows. */
+const REFUSED = `document.querySelector(".field .err") && document.activeElement.id === "host"`;
+
 /** Waits for the page at a path to finish loading after a submit. */
 async function landed(page: Page, path: string): Promise<void> {
   await page.waitFor(
@@ -383,7 +386,7 @@ const ADD_CHECKS: Check[] = [
       if ((await fieldState(page)).focus !== "host") return "a tap on the field does not focus it";
       await page.type("https://cork-oak.example/posts");
       await page.tapOn(".form .btn");
-      await page.waitFor(`document.querySelector(".field .err")`, "the error");
+      await page.waitFor(REFUSED, "the error, its field in focus");
       const bad = await fieldState(page);
       if (bad.err !== "Use the hostname only, without https:// or a path: cork-oak.example")
         return `error says "${bad.err}"`;
@@ -448,7 +451,7 @@ const ADD_CHECKS: Check[] = [
       if (ring === "none") return "the focused field shows no focus ring";
       await page.type("SHOP.example.com");
       await page.press("Enter", 13, "\r");
-      await page.waitFor(`document.querySelector(".field .err")`, "the error");
+      await page.waitFor(REFUSED, "the error, its field in focus");
       const listed = await fieldState(page);
       if (listed.err !== "shop.example.com is already added.") return `error says "${listed.err}"`;
       if (listed.focus !== "host") return "the field does not have the focus after the error";

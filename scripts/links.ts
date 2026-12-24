@@ -253,9 +253,11 @@ const REFRESH_CHECKS: Check<string>[] = [
           );
         if (held === "error") {
           await page.tapOn("#mark-form .btn");
+          // The browser focuses the refused field (autofocus) a moment after the page is loaded.
           await page.waitFor(
-            `document.readyState === "complete" && document.querySelector(".err")`,
-            "the refusal",
+            `document.readyState === "complete" && document.querySelector(".err") &&
+              document.activeElement.id === "mark-day"`,
+            "the refusal, its field in focus",
           );
         }
         await page.evaluate("window.field = document.querySelector('#mark-text'), true");
