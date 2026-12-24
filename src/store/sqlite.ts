@@ -803,7 +803,11 @@ class SqliteStore implements Store {
     // The first whole hour, and the first day from which every hour is whole.
     const hour = Math.ceil(began / HOUR_MS);
     const day = this.dayOf(hour);
-    return dayString(this.dayOf(hour - 1) < day ? day : day + 1);
+    const whole = this.dayOf(hour - 1) < day ? day : day + 1;
+    // Added on that day all the same, before counting began: in the hour that holds midnight, in a
+    // zone off by part of an hour. That day lacks the hits in between.
+    const added = dayNumber(localDay(site.addedAt, this.timeZone));
+    return dayString(Math.max(whole, added + 1));
   }
 
   titles(siteId: number): Map<string, string> {
