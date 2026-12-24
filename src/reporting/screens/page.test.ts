@@ -22,6 +22,19 @@ let store: Store;
 let site: Site;
 let handler: (req: Request) => Promise<Response>;
 
+const dashboard = (of: Store, now = NOW) =>
+  createDashboard({
+    store: of,
+    timeZone: "UTC",
+    now: () => now,
+    ingestOrigin: "https://count.example.com",
+    health: createHealth(
+      { storeReachable: () => true, lastHitAt: () => now, dropsToday: () => ({}) },
+      log,
+    ),
+    log,
+  });
+
 beforeAll(() => {
   dir = mkdtempSync(join(tmpdir(), "vigia-page-screen-"));
   store = openStore(join(dir, "store.db"), { now: () => 0 });
@@ -32,17 +45,7 @@ beforeAll(() => {
     hits: [],
     titles: [{ siteId: site.id, page: "/about", title: `<script>alert("x")</script> & co` }],
   });
-  handler = createDashboard({
-    store,
-    timeZone: "UTC",
-    now: () => NOW,
-    ingestOrigin: "https://count.example.com",
-    health: createHealth(
-      { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
-      log,
-    ),
-    log,
-  });
+  handler = dashboard(store);
 });
 
 afterAll(() => {
@@ -179,6 +182,41 @@ describe("one page over time", () => {
     for (const title of ["Referrers", "Campaigns", "Countries"]) {
       expect(body).toContain(`>${title} <span class="since">Since 14 Dec</span></h2>`);
     }
+  });
+
+  test("R416: a page whose visits in the range all came before its sources were counted says since when", async () => {
+    const upgradedAt = Date.UTC(2026, 11, 13, 10, 20);
+    const upgraded = openStore(":memory:", { now: () => upgradedAt });
+    const old = upgraded.addSite("old.example.com", NOW - 100 * 86_400_000);
+    const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
+    const visit = (at: number) =>
+      withPairs({
+        ...{ siteId: old.id, at, page: "/", referrer: "", campaign: "" },
+        ...{ ...kind, siteVisit: true, pageVisit: true },
+      });
+    const read = async (range: RangeChoice, now = NOW) => {
+      const url = `http://127.0.0.1${pageHref(old.host, "/", range)}`;
+      const request = new Request(url, { headers: { host: "127.0.0.1" } });
+      return (await dashboard(upgraded, now)(request)).text();
+    };
+    const line = (word: string) =>
+      `<div class="site-body"><p class="since">Sources are counted ${word} 14 Dec</p></div>`;
+    upgraded.applyBatch({ hits: [visit(NOW - 40 * 86_400_000), visit(NOW - 7 * 86_400_000)] });
+    // Wholly before that day, and reaching past it with no visit since.
+    expect(await read({ length: "30d", back: 1 })).toContain(line("since"));
+    expect(await read({ length: "30d" })).toContain(line("since"));
+    // On the day of the upgrade no day of sources is whole yet.
+    expect(await read({ length: "30d" }, upgradedAt + 3_600_000)).toContain(line("from"));
+    // No visits in the range: no lists and no line.
+    const none = await read({ length: "7d", back: 3 });
+    expect(none).toContain('<div class="big">0</div>');
+    expect(none).not.toContain("site-body");
+    // With a visit since, the lists say it.
+    upgraded.applyBatch({ hits: [visit(NOW - 86_400_000)] });
+    const lists = await read({ length: "30d" });
+    upgraded.close();
+    expect(lists).toContain('<span class="since">Since 14 Dec</span>');
+    expect(lists).not.toContain("Sources are counted");
   });
 
   test("R52: a source with markup in its name is escaped", async () => {

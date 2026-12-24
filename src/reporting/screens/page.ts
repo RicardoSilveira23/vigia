@@ -23,6 +23,17 @@ export function pageHeading(view: PageView): Html {
 /** Where the back arrow leads: the page's site at the same range. */
 export const backHref = (view: PageView, range: RangeChoice) => siteHref(view.site.host, range);
 
+/**
+ * What takes the place of the lists when none has a row: since when sources are counted, if the
+ * page's visits all came before (R416). On the day of the upgrade that day is still to come. Nothing
+ * for a page without visits in the range.
+ */
+function noLists({ series, listsSince, today }: PageView): Html {
+  if (listsSince === null || (series.visits ?? 0) === 0) return html``;
+  const word = listsSince > today ? "from" : "since";
+  return html`<div class="site-body"><p class="since">Sources are counted ${word} ${dayName(listsSince, today)}</p></div>`;
+}
+
 /** The body of a page's screen: its hero, with page views named in each bar's reading, and its lists. */
 export function pageBody(view: PageView, lastHit: LastHit | null, range: RangeChoice): Html {
   const { site, page, series, lists, listsSince } = view;
@@ -44,7 +55,7 @@ export function pageBody(view: PageView, lastHit: LastHit | null, range: RangeCh
     href: (link) => pageHref(site.host, page, link),
     lines: html`${changeLine(series, view.range, view.today)}${last}${views}`,
   });
-  if (PAIR_KINDS.every((kind) => lists[kind].length === 0)) return top;
+  if (PAIR_KINDS.every((kind) => lists[kind].length === 0)) return html`${top}${noLists(view)}`;
   const sources = panels(PAIR_KINDS, lists, {
     note: listsSince === null ? undefined : `Since ${dayName(listsSince, view.today)}`,
     hrefOf: (kind, name) =>

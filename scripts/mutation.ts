@@ -1,42 +1,74 @@
-// `bun run mutation`: StrykerJS mutates the pure rule files (src/ingest/rules/, src/reporting/dates.ts,
-// src/reporting/queries/series.ts and lists.ts; see stryker.config.json) and runs their tests with
-// `bun test` for each mutant, through its command runner. The run fails (exit 1) when the whole
-// score is under `thresholds.break` in stryker.config.json, or when Stryker itself fails.
-// Reports go to reports/mutation/.
+// `bun run mutation [file...]`: StrykerJS mutates each file listed in scripts/mutation-files.ts in a
+// run of its own, and `bun test` runs only that file's tests for each mutant, stopping at the first
+// failure. A name such as `path.ts` runs that file alone. Fails (exit 1) when an area's score is
+// under `thresholds.break` in stryker.config.json, or when Stryker fails or leaves no report.
+// Reports go to reports/mutation/, one a file.
 
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { chosen, type Entry, testCommand } from "./mutation-files";
 import { belowBreak, type Report, summaryLines } from "./mutation-report";
 
 const ROOT = join(import.meta.dir, "..");
-const REPORT = join(ROOT, "reports", "mutation", "mutation.json");
+const OUT = "reports/mutation";
 const CONFIG = JSON.parse(readFileSync(join(ROOT, "stryker.config.json"), "utf8")) as {
-  thresholds?: { break?: number | null };
+  thresholds: { high: number; low: number; break: number };
 };
-const BREAK_AT = CONFIG.thresholds?.break ?? null;
+const BREAK_AT = CONFIG.thresholds.break;
 
-// A report left by an earlier run must not stand in for this one.
-rmSync(REPORT, { force: true });
-const run = Bun.spawnSync(["bun", "x", "stryker", "run", "stryker.config.json"], {
-  cwd: ROOT,
-  stdout: "inherit",
-  stderr: "inherit",
-});
-if (!existsSync(REPORT)) {
-  console.error(`mutation: Stryker wrote no report (exit ${run.exitCode})`);
-  process.exit(1);
+/** One Stryker run over one file; null when it fails or writes no report. */
+function mutate(entry: Entry): Report | null {
+  const { file } = entry;
+  const base = `${OUT}/${file.replaceAll("/", "__").replace(/\.ts$/, "")}`;
+  const config = {
+    ...CONFIG,
+    commandRunner: { command: testCommand(entry) },
+    mutate: [file],
+    htmlReporter: { fileName: `${base}.html` },
+    jsonReporter: { fileName: `${base}.json` },
+    // The areas are judged below, once every file has run.
+    thresholds: { ...CONFIG.thresholds, break: null },
+  };
+  writeFileSync(join(ROOT, `${base}.config.json`), JSON.stringify(config));
+  const run = Bun.spawnSync(["bun", "x", "stryker", "run", `${base}.config.json`], {
+    cwd: ROOT,
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  const report = join(ROOT, `${base}.json`);
+  if (run.exitCode !== 0 || !existsSync(report)) {
+    console.error(`mutation: Stryker failed on ${file} (exit ${run.exitCode})`);
+    return null;
+  }
+  return JSON.parse(readFileSync(report, "utf8")) as Report;
 }
-const report = JSON.parse(readFileSync(REPORT, "utf8")) as Report;
-console.log("");
-for (const line of summaryLines(report, BREAK_AT)) console.log(line);
-console.log("mutation: full report in reports/mutation/mutation.html");
-if (belowBreak(report, BREAK_AT)) {
-  console.error(
-    `mutation: the score is under the break threshold of ${BREAK_AT} %, or no mutant ran`,
-  );
-  process.exit(1);
+
+const areas = chosen(process.argv.slice(2));
+// Reports left by an earlier run must not stand in for this one.
+rmSync(join(ROOT, OUT), { recursive: true, force: true });
+mkdirSync(join(ROOT, OUT), { recursive: true });
+
+let failed = false;
+const lines: string[] = [];
+for (const { name, entries } of areas) {
+  const report: Report = { files: {} };
+  for (const entry of entries) {
+    const started = performance.now();
+    const own = mutate(entry);
+    // A run without a mutant in its file proves nothing about it.
+    if (own === null || belowBreak(own, 0)) {
+      failed = true;
+      lines.push(`${entry.file}: no result`);
+      continue;
+    }
+    Object.assign(report.files, own.files);
+    console.log(`${entry.file}: ${((performance.now() - started) / 1000).toFixed(1)} s`);
+  }
+  if (belowBreak(report, BREAK_AT)) failed = true;
+  lines.push(...summaryLines(report, BREAK_AT, name));
 }
-if (run.exitCode !== 0) {
-  console.error(`mutation: Stryker failed (exit ${run.exitCode})`);
+console.log(`\n${lines.join("\n")}`);
+if (failed) {
+  console.error(`mutation: an area is under ${BREAK_AT} %, or a file has no result`);
   process.exit(1);
 }

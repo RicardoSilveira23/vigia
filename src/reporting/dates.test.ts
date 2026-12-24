@@ -3,6 +3,7 @@ import { prng } from "../ingest/rules/test-gen";
 import {
   addDays,
   addedDay,
+  addedHour,
   changePercent,
   comparison,
   drawnRange,
@@ -240,6 +241,15 @@ describe("the spans a change compares", () => {
     });
   });
 
+  test("R403: early in a month, 7 days match the last day before, not the day of the month", () => {
+    expect(spans("7d", "2026-12-03T15:20Z")).toEqual({
+      from: "2026-11-20",
+      to: "2026-11-25",
+      hours: span("2026-11-26T00:00Z", "2026-11-26T14:00Z"),
+      leftOut: span("2026-12-03T15:00Z", "2026-12-03T23:00Z"),
+    });
+  });
+
   test("R403: at midnight no hour of today has ended", () => {
     expect(spans("7d", "2026-12-20T00:00Z")).toEqual({
       from: "2026-12-07",
@@ -366,4 +376,14 @@ describe("change", () => {
       expect(Math.abs(change - exact)).toBeLessThanOrEqual(0.5 + 1e-9);
     }
   });
+});
+
+test("R43: the hour a site was added in is named only when it began the day before", () => {
+  const added = (at: string, zone: string) => addedHour(Date.parse(at), zone);
+  // 00:05 in Kolkata, in the hour that began there at 23:30.
+  const began = Date.parse("2026-05-31T18:00Z");
+  expect(added("2026-05-31T18:35Z", "Asia/Kolkata")).toEqual({ from: began, to: began });
+  expect(added("2026-05-31T18:29Z", "Asia/Kolkata")).toBeNull();
+  expect(added("2026-05-31T19:05Z", "Asia/Kolkata")).toBeNull();
+  expect(added("2026-05-31T23:05Z", "Europe/Lisbon")).toBeNull();
 });

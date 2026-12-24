@@ -33,9 +33,9 @@ function joined<T extends Figures>(rows: readonly T[], keyOf: (row: T) => string
  * The store's day reads for `site`. They are the store's own unless the hour the site was added in
  * began the day before. Then a range that holds the first day begins there and has that hour's
  * figures on it; by month, they can stand beside the month's as a second row. The hour is read
- * whole, since the store keeps no times within it. Ingest takes no hit for a host that is not listed,
- * so what it holds came after the site was added; the one exception is hits still waiting to be
- * written when a host is removed and added again, which can count for the new site.
+ * whole, since the store keeps no times within it. Ingest takes no hit for a host that is not listed
+ * and drops those still waiting for a site that was removed, so what it holds came after the site was
+ * added.
  */
 export function dayReads(store: Store, site: Site, timeZone: string): DayReads {
   const added = addedHour(site.addedAt, timeZone);

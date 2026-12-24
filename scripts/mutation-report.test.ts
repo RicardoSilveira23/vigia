@@ -32,9 +32,11 @@ test("Mutation: one line a file with its survivors, then the whole score and the
   expect(summaryLines(report, 90)).toEqual([
     "src/ingest/rules/bot.ts: 50.0 % (1/2); survived at lines 7 (ConditionalExpression 1)",
     "src/reporting/dates.ts: 66.7 % (2/3); survived at lines 9 (StringLiteral 1)",
-    "mutation score: 60.0 % (3/5), break at 90 %",
+    "mutation score: 60.0 % (3/5, 1 by timeout), break at 90 %",
   ]);
-  expect(summaryLines(report, null).at(-1)).toBe("mutation score: 60.0 % (3/5), reporting only");
+  expect(summaryLines(report, null).at(-1)).toBe(
+    "mutation score: 60.0 % (3/5, 1 by timeout), reporting only",
+  );
 });
 
 test("Mutation: the run fails only when the whole score is under the break threshold", () => {
