@@ -2,7 +2,7 @@
 // records what arrives. `site.example` is mapped to the loopback so that R4's local-host rule
 // does not drop the hits. VIGIA_BROWSER names the browser; a few usual places are tried else.
 
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,12 @@ import { parseHitBody } from "./body";
 
 const SCRIPT = join(import.meta.dir, "count.js");
 const HOST = "site.example";
+
+// A busy machine needs room. A test outlasts its slowest step, so that the step fails by name: at a
+// test's own limit Bun also ends the browser, and every test after it fails.
+const STEP_MS = 15_000;
+setDefaultTimeout(60_000);
+
 const GIF = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) =>
   c.charCodeAt(0),
 );
@@ -113,7 +119,7 @@ beforeAll(async () => {
     if (port === null) await pause(50);
   }
   if (port === null) throw new Error("the browser did not start");
-  page = await Page.open(await pageSocket(`http://127.0.0.1:${port}`));
+  page = await Page.open(await pageSocket(`http://127.0.0.1:${port}`), STEP_MS);
   await page.send("Page.enable");
 }, 60_000);
 
@@ -132,15 +138,32 @@ function html(text: string): Response {
   return new Response(text, { headers: { "content-type": "text/html" } });
 }
 
-/** Runs `setup` as a script that precedes every page of the next load, then loads `url` and settles. */
-async function visit(url: string, setup: string): Promise<void> {
+/** Time for a hit that should not come to show itself. */
+const quiet = () => pause(200);
+
+/** Waits until `count` hits have reached the server, then for any beyond them. */
+async function arrive(count: number): Promise<void> {
+  const until = Date.now() + STEP_MS;
+  while (seen.length < count) {
+    if (Date.now() >= until) throw new Error(`timed out: hit ${count} to reach the server`);
+    await pause(10);
+  }
+  await quiet();
+}
+
+/**
+ * Runs `setup` as a script that precedes every page of the next load, then loads `url` and waits for
+ * the `count` hits the load itself sends.
+ */
+async function visit(url: string, setup: string, count = 1): Promise<void> {
   seen.length = 0;
   const added = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
     source: setup,
   })) as { identifier: string };
   try {
     await page.navigate(url);
-    await pause(700);
+    // Nothing marks the moment a hit was not sent, so its absence gets longer to prove itself.
+    await (count === 0 ? pause(700) : arrive(count));
   } finally {
     await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: added.identifier });
   }
@@ -158,6 +181,20 @@ const go = (path: string, title = path, call = "pushState") =>
   `history.${call}(null, "", ${JSON.stringify(path)}); document.title = ${JSON.stringify(title)};`;
 
 const HUMAN = `Object.defineProperty(Navigator.prototype, "webdriver", { get: () => false });`;
+
+/** The page's timers on a clock that only `pass` moves, so a slow machine cannot run a second out. */
+const CLOCK = `{
+  let now = 0;
+  let last = 0;
+  const due = new Map();
+  window.setTimeout = (run, ms = 0) => { due.set(++last, { run, at: now + ms }); return last; };
+  window.clearTimeout = (id) => { due.delete(id); };
+  window.__pass = (ms) => {
+    now += ms;
+    for (const [id, timer] of [...due]) if (timer.at <= now && due.delete(id)) timer.run();
+  };
+}`;
+const pass = (ms: number) => page.evaluate(`window.__pass(${ms})`);
 
 const FROM = "https://ref.example/from";
 const REFERRED = `Object.defineProperty(Document.prototype, "referrer", { get: () => "${FROM}" });`;
@@ -216,14 +253,17 @@ describe("beacon in a browser", () => {
   });
 
   test("R460, R461: a new path sends one hit, a second later, with its own path and title", async () => {
-    await visit(`${origin}/canonical?a=1&ref=News`, `${HUMAN} ${REFERRED}`);
+    await visit(`${origin}/canonical?a=1&ref=News`, `${HUMAN} ${REFERRED} ${CLOCK}`);
     await page.evaluate(`history.pushState(null, "", "/two?b=2&ref=Other#top")`);
-    await pause(400);
+    await pass(999);
+    await quiet();
     expect(hits()).toHaveLength(1);
     await page.evaluate(`document.title = "Two"`);
-    await pause(1_000);
+    await pass(1);
+    await arrive(2);
     await page.evaluate(go("/three", "Three", "replaceState"));
-    await pause(1_400);
+    await pass(1_000);
+    await arrive(3);
     expect(hits()).toEqual([
       ["/nice?ref=news", "Fixture title", FROM],
       ["/two?ref=other", "Two", `${origin}/canonical`],
@@ -231,55 +271,63 @@ describe("beacon in a browser", () => {
     ]);
   });
 
+  // On the browser's own timers, as is "a hit that fails in the timer": the rest use CLOCK.
   test("R460: Back and Forward send one hit each", async () => {
     await visit(`${origin}/one`, HUMAN);
     await page.evaluate(go("/two"));
-    await pause(1_400);
+    await arrive(2);
     await page.evaluate("history.back()");
-    await pause(1_400);
+    await arrive(3);
     await page.evaluate("history.forward()");
-    await pause(1_400);
+    await arrive(4);
     expect(hits().map((hit) => [hit?.[0], hit?.[2]])).toEqual([
       ["/one", ""],
       ["/two", `${origin}/one`],
       ["/one", `${origin}/two`],
       ["/two", `${origin}/one`],
     ]);
-  }, 10_000);
+  });
 
   test("R461: a page hidden within the second is sent then, once", async () => {
-    await visit(`${origin}/one`, HIDDEN);
+    await visit(`${origin}/one`, `${HIDDEN} ${CLOCK}`, 0);
     await page.evaluate("window.__show()");
+    await arrive(1);
     await page.evaluate(`${go("/two")} window.__show("hidden")`);
-    await pause(300);
+    await arrive(2);
     expect(hits().slice(1)).toEqual([["/two", "/two", `${origin}/one`]]);
     await page.evaluate("window.__show()");
-    await pause(1_300);
+    await pass(1_000);
+    await quiet();
     expect(seen).toHaveLength(2);
   });
 
   test("R461a: a path left within the second is sent at once with the title it has", async () => {
-    await visit(`${origin}/one`, HUMAN);
+    await visit(`${origin}/one`, `${HUMAN} ${CLOCK}`);
     await page.evaluate(`${go("/two", "Two")} ${go("/three", "Three")}`);
-    await pause(300);
+    await arrive(2);
     expect(hits().slice(1)).toEqual([["/two", "Two", `${origin}/one`]]);
-    await pause(1_200);
+    await pass(1_000);
+    await arrive(3);
     expect(hits().slice(2)).toEqual([["/three", "Three", `${origin}/two`]]);
   });
 
   test("R461a: a tab changed before it is seen sends only the page open then", async () => {
-    await visit(`${origin}/canonical?ref=News`, HIDDEN);
+    await visit(`${origin}/canonical?ref=News`, `${HIDDEN} ${CLOCK}`, 0);
     await page.evaluate(`${go("/two?ref=skipped")} ${go("/three")}`);
-    await pause(1_300);
+    await pass(1_000);
+    await quiet();
     expect(seen).toHaveLength(0);
     await page.evaluate("window.__show()");
-    await pause(1_300);
+    await arrive(1);
+    await pass(1_000);
+    await quiet();
     expect(hits()).toEqual([["/three?ref=news", "/three", FROM]]);
     // What follows carries no campaign of the first address.
     await page.evaluate(go("/four"));
-    await pause(1_300);
+    await pass(1_000);
+    await arrive(2);
     expect(hits().slice(1)).toEqual([["/four", "/four", `${origin}/three`]]);
-  }, 10_000);
+  });
 
   test("R461a: in a tab not yet seen the address's own campaign wins, and a lost one is kept", async () => {
     for (const [change, expected] of [
@@ -287,9 +335,9 @@ describe("beacon in a browser", () => {
       ["/canonical?ref=Own", "/nice?ref=own"],
       ["/canonical", "/nice?ref=news"],
     ] as const) {
-      await visit(`${origin}/canonical?ref=News`, HIDDEN);
+      await visit(`${origin}/canonical?ref=News`, HIDDEN, 0);
       await page.evaluate(`${go(change, "T", "replaceState")} window.__show()`);
-      await pause(300);
+      await arrive(1);
       expect(hits()).toEqual([[expected, "T", FROM]]);
     }
   });
@@ -300,45 +348,58 @@ describe("beacon in a browser", () => {
         const native = history[name];
         ${target}[name] = function (...args) { window.__calls = (window.__calls ?? 0) + 1; return native.apply(history, args); };
       }`;
-      await visit(`${origin}/one`, `${HUMAN} ${patch}`);
+      await visit(`${origin}/one`, `${HUMAN} ${CLOCK} ${patch}`);
       await page.evaluate(`${go("/two")} ${go("/three", "T", "replaceState")}`);
-      await pause(1_300);
+      await arrive(2);
+      await pass(1_000);
+      await arrive(3);
       expect(hits().map((hit) => hit?.[0])).toEqual(["/one", "/two", "/three"]);
       expect(await page.evaluate<number>("window.__calls")).toBe(2);
     }
-  }, 10_000);
+  });
 
   test("R460: a page that runs the script again on each new path sends one hit for each", async () => {
-    await visit(`${origin}/one`, HUMAN);
-    for (const path of ["/two", "/three", "/four"]) {
+    await visit(`${origin}/one`, `${HUMAN} ${CLOCK}`);
+    for (const [before, path] of ["/two", "/three", "/four"].entries()) {
       await page.evaluate(
-        `${go(path)} document.body.append(Object.assign(document.createElement("script"), { src: "/count.js" }));`,
+        `${go(path)} new Promise((onload, onerror) => {
+          document.body.append(Object.assign(document.createElement("script"), { src: "/count.js", onload, onerror }));
+        }).then(() => {})`,
       );
-      await pause(300);
+      // The change sent the path before it; its own is still to come.
+      await arrive(before + 1);
     }
-    await pause(1_200);
+    await pass(1_000);
+    await arrive(4);
     expect(hits().map((hit) => hit?.[0])).toEqual(["/one", "/two", "/three", "/four"]);
   });
 
   test("R461: the second runs from the last change of path, whatever the query does", async () => {
-    await visit(`${origin}/one`, HUMAN);
+    await visit(`${origin}/one`, `${HUMAN} ${CLOCK}`);
     await page.evaluate(go("/two", "Two"));
-    await pause(600);
+    await pass(600);
     await page.evaluate(`${go("/three", "Old")} ${go("/three?tab=1", "Old", "replaceState")}`);
-    await pause(600);
+    await arrive(2);
+    await pass(600);
+    await quiet();
     expect(hits().map((hit) => hit?.[1])).toEqual(["Fixture title", "Two"]);
     await page.evaluate(`document.title = "Three"`);
-    await pause(800);
+    await pass(400);
+    await arrive(3);
     expect(hits().map((hit) => hit?.[1])).toEqual(["Fixture title", "Two", "Three"]);
   });
 
   test("R462: a change of query, fragment or state alone sends nothing", async () => {
-    await visit(`${origin}/one`, HUMAN);
+    await visit(`${origin}/one`, `${HUMAN} ${CLOCK}`);
     await page.evaluate(
       `${go("/one?ref=x")} ${go("/one?b=2#c", "t", "replaceState")} location.hash = "d"; history.pushState(1, "");`,
     );
-    await page.evaluate("history.back()");
-    await pause(1_400);
+    await page.evaluate(`new Promise((done) => {
+      addEventListener("popstate", () => done(), { once: true });
+      history.back();
+    })`);
+    await pass(1_000);
+    await quiet();
     expect(seen).toHaveLength(1);
   });
 
@@ -385,7 +446,7 @@ describe("beacon in a browser", () => {
       addEventListener("error", () => { window.__errors += 1; });
       Object.defineProperty(Document.prototype, "title", { get: () => { window.__read = true; throw new Error("no"); } });
       history.pushState(1, "", "/two");`);
-    await pause(1_300);
+    await page.waitFor("window.__read", "the timer to read the title");
     expect(await page.evaluate("[window.__read, window.__errors]")).toEqual([true, 0]);
   });
 
@@ -443,22 +504,22 @@ describe("beacon in a browser", () => {
       expect(hit?.title).toBe("Fixture title");
       expect(hit?.referrer).toBe("");
     }
-  }, 30_000);
+  });
 
   test("R4: nothing is sent from a frame", async () => {
-    await visit(`${origin}/framed`, HUMAN);
+    await visit(`${origin}/framed`, HUMAN, 0);
     expect(seen).toHaveLength(0);
   });
 
   test("R4: nothing is sent from a local host", async () => {
-    await visit(`http://localhost:${server.port}/page`, HUMAN);
+    await visit(`http://localhost:${server.port}/page`, HUMAN, 0);
     expect(seen).toHaveLength(0);
-    await visit(`http://127.0.0.1:${server.port}/page`, HUMAN);
+    await visit(`http://127.0.0.1:${server.port}/page`, HUMAN, 0);
     expect(seen).toHaveLength(0);
   });
 
   test("R4: nothing is sent while navigator.webdriver is true", async () => {
-    expect(await visit(`${origin}/page`, "").then(() => seen.length)).toBe(0);
+    expect(await visit(`${origin}/page`, "", 0).then(() => seen.length)).toBe(0);
   });
 
   test("R5: a page that is not visible sends once it is, and not before", async () => {
@@ -466,16 +527,16 @@ describe("beacon in a browser", () => {
       let shown = "hidden";
       Object.defineProperty(Document.prototype, "visibilityState", { get: () => shown });
       window.__show = () => { shown = "visible"; document.dispatchEvent(new Event("visibilitychange")); };`;
-    await visit(`${origin}/page`, setup);
+    await visit(`${origin}/page`, setup, 0);
     expect(seen).toHaveLength(0);
     await page.evaluate("window.__show(); window.__show()");
-    await pause(500);
+    await arrive(1);
     expect(seen).toHaveLength(1);
   });
 
   test("R5: a page that is never shown sends nothing", async () => {
     const setup = `${HUMAN} Object.defineProperty(Document.prototype, "visibilityState", { get: () => "hidden" });`;
-    await visit(`${origin}/page`, setup);
+    await visit(`${origin}/page`, setup, 0);
     expect(seen).toHaveLength(0);
   });
 
