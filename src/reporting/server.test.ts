@@ -248,8 +248,7 @@ describe("dashboard listener", () => {
     const types: Record<string, string> = {
       "/assets/app.css": "text/css; charset=utf-8",
       "/assets/app.js": "text/javascript; charset=utf-8",
-      "/assets/fonts/inter-latin-400-normal.woff2": "font/woff2",
-      "/assets/fonts/inter-latin-600-normal.woff2": "font/woff2",
+      "/assets/fonts/hanken-grotesk-latin.woff2": "font/woff2",
       "/favicon.svg": "image/svg+xml",
     };
     for (const [path, type] of Object.entries(types)) {
@@ -267,7 +266,7 @@ describe("dashboard listener", () => {
   test("R53: a page names its files by version, and only that version is kept without asking", async () => {
     const page = await (await get("/")).text();
     const named = [...page.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1] ?? "");
-    expect(named).toHaveLength(4);
+    expect(named).toHaveLength(3);
     for (const href of named) {
       expect(href).toMatch(/\?v=[a-z0-9]+$/);
       const answer = await get(href);
@@ -324,7 +323,7 @@ describe("dashboard listener", () => {
       }
     }
     // A font is compressed already: sent as it is. HEAD has no body; a 304 has none either.
-    const font = await raw("/assets/fonts/inter-latin-400-normal.woff2", "br");
+    const font = await raw("/assets/fonts/hanken-grotesk-latin.woff2", "br");
     expect(font.headers.get("content-encoding")).toBeNull();
     expect(font.headers.get("vary")).toBeNull();
     expect((await (await raw("/", "br", "HEAD")).arrayBuffer()).byteLength).toBe(0);
@@ -561,16 +560,14 @@ describe("Add site", () => {
 
   test("R49: an invalid host comes back in the form with the error in place of the hint", async () => {
     const before = store.sites().length;
-    const answer = await post(`https://x.example.com/"><script>alert(1)</script>`);
+    const answer = await post(`x.example.com"><script>alert(1)</script>`);
     expect(answer.status).toBe(422);
     expect(answer.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
     const page = await answer.text();
-    expect(page).toContain("Use the hostname only, without https:// or a path: x.example.com");
+    expect(page).toContain("That is not an address. Try blog.example.com.");
     expect(page).toContain('aria-describedby="host-err" aria-invalid="true" autofocus');
     expect(page).not.toContain("The site’s address without https:// or a path.");
-    expect(page).toContain(
-      'value="https://x.example.com/&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"',
-    );
+    expect(page).toContain('value="x.example.com&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
     expect(page).not.toContain("<script>alert");
     expect(store.sites()).toHaveLength(before);
   });
@@ -579,14 +576,30 @@ describe("Add site", () => {
     const answer = await post("EXAMPLE.com");
     expect(answer.status).toBe(422);
     const page = await answer.text();
-    expect(page).toContain("example.com is already added.");
+    expect(page).toContain("This site is already counted.");
     expect(page).toContain('value="EXAMPLE.com"');
   });
 
-  test("R51: a cross-origin POST adds nothing", async () => {
+  test("R545: a pasted address adds its hostname", async () => {
+    const answer = await post("https://www.pasted.example/a/b?c=d#e");
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get("location")).toBe("/add/snippet/www.pasted.example");
+    expect(store.sites().map((s) => s.host)).toContain("www.pasted.example");
+  });
+
+  test("R51: a POST from another origin, or with none, adds nothing", async () => {
     const before = store.sites().length;
-    const answer = await post("evil-added.example", { origin: "https://evil.example.com" });
-    expect(answer.status).toBe(403);
+    const refused: Record<string, string>[] = [
+      { origin: "https://evil.example.com" },
+      { origin: "null" },
+      { origin: "null", "sec-fetch-site": "cross-site" },
+      { origin: base, "sec-fetch-site": "same-site" },
+      {},
+    ];
+    for (const headers of refused) {
+      const answer = await post("https://evil-added.example/x", headers);
+      expect(answer.status).toBe(403);
+    }
     expect(store.sites()).toHaveLength(before);
   });
 

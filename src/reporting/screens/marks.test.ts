@@ -200,11 +200,25 @@ describe("marking a day", () => {
     expect(marked(await page(SITE))).toEqual([["Sat 19 Dec · 0 visits", "Now"]]);
   });
 
-  test("R422: posting the same form twice, as after Back, leaves one mark with the last text", async () => {
+  test("R542: a second note on a day is refused with the reason, and the first stays", async () => {
     await post(`${SITE}/marks`, { day: "2026-12-07", text: "First" });
-    await post(`${SITE}/marks`, { day: "2026-12-07", text: "Second" });
-    await post(`${SITE}/marks`, { day: "2026-12-07", text: "Second" });
-    expect(marks()).toEqual([{ day: "2026-12-07", text: "Second" }]);
+    const answer = await post(`${SITE}/marks`, { day: "2026-12-07", text: "Second" });
+    expect(answer.status).toBe(422);
+    const html = await answer.text();
+    expect(html).toContain("<span>That day already has a note.</span>");
+    expect(html).toContain('value="Second"');
+    expect(marks()).toEqual([{ day: "2026-12-07", text: "First" }]);
+  });
+
+  test("R543: removing a note and adding its day and text again puts it back", async () => {
+    const typed = { day: "2026-12-07", text: '👩‍👩‍👧 "New" <post> & + %20 פוסט' };
+    await post(`${SITE}/marks`, typed);
+    const before = marks();
+    expect((await post(`${SITE}/marks/remove`, { day: typed.day })).status).toBe(303);
+    expect(marks()).toEqual([]);
+    expect((await post(`${SITE}/marks`, typed)).status).toBe(303);
+    expect(marks()).toEqual(before);
+    expect(before).toEqual([typed]);
   });
 
   test("R424: Remove takes the day it names; pressed again, it leads to the site as before", async () => {

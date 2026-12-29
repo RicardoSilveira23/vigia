@@ -37,6 +37,8 @@ function dayError(error: NonNullable<MarkErrors["day"]>, first: string, today: s
       return `Counting began on ${dayName(first, today)}. Pick that day or a later one.`;
     case "after":
       return `Today is ${dayName(today, today)}. Pick today or an earlier day.`;
+    case "taken":
+      return "That day already has a note.";
     case "full":
       return `A site holds at most ${MAX_MARKS} marked days. Remove one to mark another.`;
   }
@@ -75,7 +77,7 @@ function markForm({ site, today, timeZone, range, form }: MarkedDays): Html {
     text === undefined ? null : textError(text),
     day === undefined,
   );
-  return html`<form class="nform" id="mark-form" method="post" action="${marksHref(site.host, range)}" novalidate><div class="field"><label for="mark-day">Day</label><input id="mark-day" name="day" type="date" value="${form?.day.slice(0, ECHO_LIMIT) ?? today}" min="${first}" max="${today}"${dayField.attributes}></div>${dayField.note}<div class="field"><label for="mark-text">What happened</label><input id="mark-text" name="text" type="text" dir="auto" value="${form?.text.slice(0, ECHO_LIMIT) ?? ""}" maxlength="${MAX_MARK_TEXT}" placeholder="New post published" autocomplete="off" enterkeyhint="done"${textField.attributes}></div>${textField.note}<button class="btn" type="submit">Mark the day</button></form>`;
+  return html`<form class="nform" id="mark-form" method="post" action="${marksHref(site.host, range)}" novalidate><div class="field"><label for="mark-day">Day</label><input id="mark-day" name="day" type="date" value="${form?.day.slice(0, ECHO_LIMIT) ?? today}" min="${first}" max="${today}"${dayField.attributes}></div>${dayField.note}<div class="field"><label for="mark-text">What happened</label><input id="mark-text" name="text" type="text" dir="auto" value="${form?.text.slice(0, ECHO_LIMIT) ?? ""}" placeholder="New post published" autocomplete="off" enterkeyhint="done"${textField.attributes}></div>${textField.note}<button class="btn" type="submit">Mark the day</button></form>`;
 }
 
 /** The row at the foot that opens in place; it comes open when the form has something to say. */

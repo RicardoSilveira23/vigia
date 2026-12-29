@@ -202,17 +202,18 @@ const CHECKS: Check[] = [
         hyphen: number[];
       }>(`(() => {
         const style = (sel) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).fontVariantNumeric);
-        const width = (el, tabular) => { const s = document.createElement("span"); s.textContent = "-"; if (tabular) s.style.fontVariantNumeric = "tabular-nums"; el.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; };
+        const width = (el, text) => { const s = document.createElement("span"); s.textContent = text; el.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; };
         const name = document.querySelector(".row .nm strong");
         return { names: style(".row .nm strong, .brow .nm, h1"), counts: style(".v"),
-          hyphen: [width(name, false), width(name, true)] };
+          hyphen: [width(name, "-"), width(name, "0")] };
       })()`);
       const tabular = seen.names.filter((v) => v !== "normal");
       if (tabular.length > 0) return `${tabular.length} names use ${tabular[0]}`;
       if (seen.counts.some((v) => v !== "tabular-nums")) return "a count lost its tabular figures";
-      const [plain = 0, tabularHyphen = 0] = seen.hyphen;
-      if (plain >= tabularHyphen)
-        return `a hyphen in a name is ${plain.toFixed(1)} px, as wide as a tabular one`;
+      // A tabular set may give the hyphen the width of a figure.
+      const [hyphen = 0, figure = 0] = seen.hyphen;
+      if (hyphen >= figure * 0.9)
+        return `a hyphen in a name is ${hyphen.toFixed(1)} px, a figure ${figure.toFixed(1)} px`;
       return null;
     },
   },
@@ -384,18 +385,18 @@ const ADD_CHECKS: Check[] = [
       await page.navigate(`${url}/add`);
       await page.tapOn("#host");
       if ((await fieldState(page)).focus !== "host") return "a tap on the field does not focus it";
-      await page.type("https://cork-oak.example/posts");
+      await page.type("cork-oak.example:8080");
       await page.tapOn(".form .btn");
       await page.waitFor(REFUSED, "the error, its field in focus");
       const bad = await fieldState(page);
-      if (bad.err !== "Use the hostname only, without https:// or a path: cork-oak.example")
+      if (bad.err !== "That is not an address. Try blog.example.com.")
         return `error says "${bad.err}"`;
       if (bad.hint) return "the hint still shows beside the error";
       if (bad.invalid !== "true") return "the field is not marked invalid";
       if (bad.focus !== "host") return "the field does not have the focus after the error";
-      if (bad.value !== "https://cork-oak.example/posts") return "the typed text was lost";
+      if (bad.value !== "cork-oak.example:8080") return "the typed text was lost";
       await page.evaluate(`document.querySelector("#host").select()`);
-      await page.type("cork-oak.example");
+      await page.type("https://cork-oak.example/posts");
       await page.tapOn(".form .btn");
       await landed(page, "/add/snippet/cork-oak.example");
       const shown = await page.evaluate<{
@@ -453,7 +454,7 @@ const ADD_CHECKS: Check[] = [
       await page.press("Enter", 13, "\r");
       await page.waitFor(REFUSED, "the error, its field in focus");
       const listed = await fieldState(page);
-      if (listed.err !== "shop.example.com is already added.") return `error says "${listed.err}"`;
+      if (listed.err !== "This site is already counted.") return `error says "${listed.err}"`;
       if (listed.focus !== "host") return "the field does not have the focus after the error";
       await page.evaluate(`document.querySelector("#host").select()`);
       await page.type("pine.example");

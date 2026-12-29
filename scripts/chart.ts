@@ -5,7 +5,7 @@
 //   VIGIA_BROWSER=<path of the browser> bun run chart [--shots <dir>]
 //
 // `--shots <dir>` also writes the chart at both widths in both themes, for comparing with the
-// hero of F1 and F3 in tests/visual/frames/.
+// graph of V3 and V4 in tests/visual/frames/.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

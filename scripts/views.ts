@@ -7,7 +7,7 @@ import { EARLY_SITE, NEW_SITE, STOPPED_SITE, type Urls } from "./states";
 export interface View {
   /** The reference name: `<name>-<width>-<theme>.png`. */
   readonly name: string;
-  /** Which frame it answers to. */
+  /** Which frame of tests/visual/frames/ draws this view, or the screen it is a state of. */
   readonly frame: string;
   readonly url: (urls: Urls) => string;
   /** Brings the loaded page to the state drawn, as posting a refused name. */
@@ -15,13 +15,13 @@ export interface View {
 }
 
 export const VIEWS: readonly View[] = [
-  { name: "home", frame: "F1", url: (u) => `${u.normal}/` },
+  { name: "home", frame: "V1", url: (u) => `${u.normal}/` },
   // A range before one of the sites was added: its row says since when it counts.
-  { name: "home-before", frame: "F1", url: (u) => `${u.normal}/?back=1` },
+  { name: "home-before", frame: "V1", url: (u) => `${u.normal}/?back=1` },
   // The Notifications row open with both switches on, and why none can come.
   {
     name: "notifications",
-    frame: "P7",
+    frame: "V9",
     url: (u) => `${u.contact}/`,
     prepare: async (page) => {
       await page.evaluate(PUSH_STAND_IN);
@@ -37,15 +37,15 @@ export const VIEWS: readonly View[] = [
   },
   {
     name: "notifications-off",
-    frame: "P7",
+    frame: "V9",
     url: (u) => `${u.quiet}/`,
     prepare: openRow,
   },
-  { name: "site", frame: "F2", url: (u) => `${u.normal}/sites/example.com` },
+  { name: "site", frame: "V3", url: (u) => `${u.normal}/sites/example.com` },
   // A marked bar read by touch, and the marks with their form open.
   {
     name: "marked",
-    frame: "P3",
+    frame: "V4",
     url: (u) => `${u.normal}/sites/example.com`,
     prepare: async (page) => {
       await page.evaluate(`(() => { const chart = document.querySelector("[data-chart]");
@@ -56,7 +56,7 @@ export const VIEWS: readonly View[] = [
   },
   {
     name: "marks",
-    frame: "P4",
+    frame: "V9",
     url: (u) => `${u.normal}/sites/example.com`,
     prepare: async (page) => {
       await page.evaluate(
@@ -66,7 +66,7 @@ export const VIEWS: readonly View[] = [
   },
   {
     name: "marks-error",
-    frame: "P4",
+    frame: "V9",
     url: (u) => `${u.normal}/sites/example.com?r=7d`,
     prepare: async (page) => {
       await page.evaluate(`(() => { const f = document.querySelector("#mark-form");
@@ -77,32 +77,32 @@ export const VIEWS: readonly View[] = [
       );
     },
   },
-  { name: "page", frame: "P1", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
+  { name: "page", frame: "V7", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
   // Just after an upgrade: the lists say since when they count.
-  { name: "upgraded", frame: "P1", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
+  { name: "upgraded", frame: "V7", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
   // The range before the upgrade: a line in the place of the lists.
   {
     name: "upgraded-before",
-    frame: "P1",
+    frame: "V7",
     url: (u) => `${u.upgraded}/sites/example.com/pages/docs?back=1`,
   },
-  { name: "source", frame: "P2", url: (u) => `${u.normal}/sites/example.com/referrer?name=Google` },
+  { name: "source", frame: "V8", url: (u) => `${u.normal}/sites/example.com/referrer?name=Google` },
   // A country, just after an upgrade: its pages say since when they count.
   {
     name: "upgraded-source",
-    frame: "P2",
+    frame: "V8",
     url: (u) => `${u.upgraded}/sites/example.com/country?name=PT`,
   },
   // Counted once, with no visit in the range.
   {
     name: "source-empty",
-    frame: "P2",
+    frame: "V8",
     url: (u) => `${u.stopped}/sites/${STOPPED_SITE}/referrer?name=Direct`,
   },
-  { name: "add", frame: "F4", url: (u) => `${u.normal}/add` },
+  { name: "add", frame: "V10", url: (u) => `${u.normal}/add` },
   {
     name: "add-error",
-    frame: "F4",
+    frame: "V10",
     url: (u) => `${u.normal}/add`,
     prepare: async (page) => {
       await page.evaluate(`(() => { const f = document.querySelector(".form");
@@ -115,26 +115,26 @@ export const VIEWS: readonly View[] = [
     },
   },
   // The step after adding the new site of S5.
-  { name: "snippet", frame: "F5", url: (u) => `${u.stopped}/add/snippet/${NEW_SITE}` },
-  { name: "first-run", frame: "S1", url: (u) => `${u.empty}/` },
-  { name: "stopped", frame: "S3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
-  { name: "stopped-home", frame: "S3b", url: (u) => `${u.stopped}/` },
-  { name: "quiet", frame: "S4", url: (u) => `${u.quiet}/` },
-  { name: "new-site", frame: "S5", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
+  { name: "snippet", frame: "V10", url: (u) => `${u.stopped}/add/snippet/${NEW_SITE}` },
+  { name: "first-run", frame: "V11", url: (u) => `${u.empty}/` },
+  { name: "stopped", frame: "V3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
+  { name: "stopped-home", frame: "V1", url: (u) => `${u.stopped}/` },
+  { name: "quiet", frame: "V1", url: (u) => `${u.quiet}/` },
+  { name: "new-site", frame: "V11", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
   // The first weeks of counting; Home with its most read pages (P10).
-  { name: "day1", frame: "P10", url: (u) => `${u.day1}/` },
-  { name: "day4", frame: "P10", url: (u) => `${u.day4}/` },
-  { name: "week3", frame: "P10", url: (u) => `${u.week3}/` },
-  { name: "mixed", frame: "P10", url: (u) => `${u.mixed}/` },
-  { name: "day4-site", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}` },
+  { name: "day1", frame: "V12", url: (u) => `${u.day1}/` },
+  { name: "day4", frame: "V12", url: (u) => `${u.day4}/` },
+  { name: "week3", frame: "V12", url: (u) => `${u.week3}/` },
+  { name: "mixed", frame: "V12", url: (u) => `${u.mixed}/` },
+  { name: "day4-site", frame: "V12", url: (u) => `${u.day4}/sites/${EARLY_SITE}` },
   // One visit, without a referrer.
-  { name: "day1-page", frame: "P9", url: (u) => `${u.day1}/sites/${EARLY_SITE}/pages/docs` },
+  { name: "day1-page", frame: "V7", url: (u) => `${u.day1}/sites/${EARLY_SITE}/pages/docs` },
   {
     name: "day1-source",
-    frame: "P9",
+    frame: "V12",
     url: (u) => `${u.day1}/sites/${EARLY_SITE}/referrer?name=Google`,
   },
-  { name: "day4-page", frame: "P9", url: (u) => `${u.day4}/sites/${EARLY_SITE}/pages/docs` },
+  { name: "day4-page", frame: "V7", url: (u) => `${u.day4}/sites/${EARLY_SITE}/pages/docs` },
 ];
 
 export const WIDTHS = { 390: { width: 390, height: 844 }, 1280: { width: 1280, height: 900 } };

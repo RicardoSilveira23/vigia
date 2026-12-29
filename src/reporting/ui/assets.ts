@@ -1,4 +1,4 @@
-// The dashboard's own files (R53): style sheet, script, fonts, icons and manifest, read once at
+// The dashboard's own files (R53): style sheet, script, font, icons and manifest, read once at
 // start and served from memory with an ETag. Pages name them with a version made from their content,
 // so a browser keeps them for good and a changed file has a new address. Nothing is fetched from
 // anywhere else (I6).
@@ -19,10 +19,8 @@ export interface Asset {
 const UI = import.meta.dir;
 const FILES = join(import.meta.dir, "..", "assets");
 
-export const FONT_PRELOAD = [
-  "/assets/fonts/inter-latin-400-normal.woff2",
-  "/assets/fonts/inter-latin-600-normal.woff2",
-] as const;
+/** The typeface: one variable file for every weight (R572). */
+export const FONT_PRELOAD = "/assets/fonts/hanken-grotesk-latin.woff2";
 
 /** Served path, the file (or files, joined) it comes from, and its type. */
 const TABLE: readonly (readonly [string, readonly string[], string])[] = [
@@ -30,8 +28,7 @@ const TABLE: readonly (readonly [string, readonly string[], string])[] = [
   ["/assets/app.js", [join(FILES, "app.js")], "text/javascript; charset=utf-8"],
   // At the root, so that its scope is the whole dashboard; asked for without a version.
   ["/worker.js", [join(FILES, "worker.js")], "text/javascript; charset=utf-8"],
-  [FONT_PRELOAD[0], [join(FILES, "fonts", "inter-latin-400-normal.woff2")], "font/woff2"],
-  [FONT_PRELOAD[1], [join(FILES, "fonts", "inter-latin-600-normal.woff2")], "font/woff2"],
+  [FONT_PRELOAD, [join(FILES, "fonts", "hanken-grotesk-latin.woff2")], "font/woff2"],
   ["/favicon.svg", [join(FILES, "icons", "favicon.svg")], "image/svg+xml"],
   ["/icon.svg", [join(FILES, "icons", "icon.svg")], "image/svg+xml"],
   ["/icon-192.png", [join(FILES, "icons", "icon-192.png")], "image/png"],

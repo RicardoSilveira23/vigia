@@ -4,8 +4,8 @@
 //
 //   VIGIA_BROWSER=<path of the browser> bun run page [--shots <dir>]
 //
-// `--shots <dir>` also writes the screen at both widths in both themes, for comparing with F3
-// in tests/visual/frames/ and P1.
+// `--shots <dir>` also writes the screen at both widths in both themes, for comparing with V7
+// in tests/visual/frames/.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
