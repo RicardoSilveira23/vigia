@@ -17,14 +17,9 @@ export interface PageListOptions {
   readonly overAll?: boolean;
 }
 
-/** The change of a row, in two parts where Other is of several sites (R513), or that it is new. */
-function changed(row: SitePage, range: Range): Html {
-  const words = (figure: (value: number) => string) => {
-    const { moved, added } = rowWords(row, range, figure);
-    return added === null ? moved : `${moved} ${added}`;
-  };
-  return spoken(words(rowFigure), words(formatNumber));
-}
+/** The change of a row, or that it is new, as shown and as spoken. */
+const changed = (row: SitePage, range: Range): Html =>
+  spoken(rowWords(row, range), rowWords(row, range, formatNumber));
 
 /** One row: whose page it is, then `end`. Other is no one page: it leads nowhere. */
 function pageRow(row: SitePage, { range, overAll }: PageListOptions, end: Html): Html {

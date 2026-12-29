@@ -88,12 +88,12 @@ describe("a row of a page", () => {
     expect(list([row("/", 99_999, 99_999)]).text).not.toContain('class="sr"');
   });
 
-  test("R513: Other leads nowhere, and over several sites says its change in two parts", () => {
+  test("R513: Other leads nowhere, and over several sites says the change of those counted before", () => {
     const other = (now: number, before: number, newVisits: number) =>
       row(OTHER, now, before, { site: null, newVisits });
     expect(drawn(list([other(9, 4, 0), other(9, 4, 12), other(0, 0, 7)], true))).toEqual([
       [null, OTHER, "9", "5 more"],
-      [null, OTHER, "9", "5 more and 12 new"],
+      [null, OTHER, "9", "5 more"],
       [null, OTHER, "0", "new"],
     ]);
   });
