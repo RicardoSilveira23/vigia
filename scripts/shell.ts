@@ -384,18 +384,18 @@ const ADD_CHECKS: Check[] = [
       await page.navigate(`${url}/add`);
       await page.tapOn("#host");
       if ((await fieldState(page)).focus !== "host") return "a tap on the field does not focus it";
-      await page.type("https://cork-oak.example/posts");
+      await page.type("cork-oak.example:8080");
       await page.tapOn(".form .btn");
       await page.waitFor(REFUSED, "the error, its field in focus");
       const bad = await fieldState(page);
-      if (bad.err !== "Use the hostname only, without https:// or a path: cork-oak.example")
+      if (bad.err !== "That is not an address. Try blog.example.com.")
         return `error says "${bad.err}"`;
       if (bad.hint) return "the hint still shows beside the error";
       if (bad.invalid !== "true") return "the field is not marked invalid";
       if (bad.focus !== "host") return "the field does not have the focus after the error";
-      if (bad.value !== "https://cork-oak.example/posts") return "the typed text was lost";
+      if (bad.value !== "cork-oak.example:8080") return "the typed text was lost";
       await page.evaluate(`document.querySelector("#host").select()`);
-      await page.type("cork-oak.example");
+      await page.type("https://cork-oak.example/posts");
       await page.tapOn(".form .btn");
       await landed(page, "/add/snippet/cork-oak.example");
       const shown = await page.evaluate<{
@@ -453,7 +453,7 @@ const ADD_CHECKS: Check[] = [
       await page.press("Enter", 13, "\r");
       await page.waitFor(REFUSED, "the error, its field in focus");
       const listed = await fieldState(page);
-      if (listed.err !== "shop.example.com is already added.") return `error says "${listed.err}"`;
+      if (listed.err !== "This site is already counted.") return `error says "${listed.err}"`;
       if (listed.focus !== "host") return "the field does not have the focus after the error";
       await page.evaluate(`document.querySelector("#host").select()`);
       await page.type("pine.example");
