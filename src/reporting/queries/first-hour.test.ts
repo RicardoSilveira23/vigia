@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { RANGE_LENGTHS } from "../dates";
 import { sourceView } from "./source";
+import { sourcesView } from "./sources";
 import { hasPage, homeView, LIST_DIMENSIONS, lastWeek, pageView, siteView } from "./views";
 
 const HOUR = 3_600_000;
@@ -64,13 +65,13 @@ function shown(store: Store, zone: string, now: number, length: (typeof RANGE_LE
     home.sites[0]?.series,
     home.mostRead[0]?.series,
     site?.series,
-    site?.pages[0]?.series,
     page?.series,
     source?.series,
-    source?.pages[0]?.series,
   ];
+  const sources = sourcesView(context, id, choice);
   const rows = [
-    ...LIST_DIMENSIONS.map((dimension) => site?.lists[dimension]),
+    ...LIST_DIMENSIONS.map((dimension) => sources?.lists[dimension]),
+    ...Object.values(site?.lists ?? {}),
     ...Object.values(page?.lists ?? {}),
     site?.pages,
     source?.pages,
@@ -139,7 +140,7 @@ describe("a site added at 00:05", () => {
       const view = siteView(context(now), site.id, { length });
       const paired = sourceView(context(now), site.id, "country", "PT", { length });
       for (const pages of [view?.pages, paired?.pages]) {
-        expect(pages?.map((row) => [row.name, row.visits, row.series?.visits])).toEqual([
+        expect(pages?.map((row) => [row.name, row.visits, row.days.at(-1)])).toEqual([
           ["/b", 2, 2],
           ["/a", 1, 1],
           ["/c", 1, 1],
@@ -171,7 +172,7 @@ describe("a site added at 00:05", () => {
     store.applyBatch({ hits: [hit(site.id, noon + DAY), hit(site.id, noon + 8 * DAY)] });
     const changeOn = (days: number) => {
       const view = siteView(context(noon + days * DAY + 2 * HOUR), site.id, { length: "7d" });
-      return [view?.series.previousVisits, view?.pages[0]?.series?.previousVisits];
+      return [view?.series.previousVisits, view?.pages[0]?.previousVisits];
     };
     expect(changeOn(13)).toEqual([null, null]);
     expect(changeOn(14)).toEqual([1, 1]);

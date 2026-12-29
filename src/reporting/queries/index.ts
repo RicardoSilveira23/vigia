@@ -48,7 +48,6 @@ export {
   type ListDimension,
   lastWeek,
   MAX_PAGE_ROWS,
-  type PageRow,
   type PageView,
   pageView,
   type QueryContext,

@@ -52,11 +52,12 @@ const MOST_READ_ROWS = 3;
 /** The rows of the lists beside the sites when Overview is wide: pages stand in two columns. */
 const TOP_SOURCES = 6;
 const TOP_PAGES = 12;
+/** The pages on a site's screen, which leads to the whole list (R540). */
+const SITE_PAGES = 6;
 
 import {
   type Compared,
   compareWith,
-  isCounted,
   type Series,
   series,
   sumCompared,
@@ -122,16 +123,7 @@ export interface HomeView {
   readonly topPages: readonly SitePage[];
 }
 
-/** A page in a list of one site. */
-export interface PageRow extends SitePage {
-  /**
-   * The page's own bars and change over the range; null for an Other row that folds pages past the
-   * list's limit (its figures are not one page's).
-   */
-  readonly series: Series | null;
-}
-
-/** The dimensions listed under a site's pages (R64), in screen order. */
+/** What visits are listed by, in the order of Sources. */
 export const LIST_DIMENSIONS = [
   "referrer",
   "campaign",
@@ -154,13 +146,13 @@ export interface SiteView {
   readonly week: UsualWeek | null;
   /** The site's marked days, newest first (R424). */
   readonly marks: readonly Mark[];
-  /** Sorted by visits, then path, Other last (R44), at most MAX_PAGE_ROWS; empty when no day is counted. */
-  readonly pages: readonly PageRow[];
+  /** The first SITE_PAGES pages by visits, then path (R540); none without a visit. */
+  readonly pages: readonly SitePage[];
   /**
-   * Each breakdown, sorted like pages, at most MAX_LIST_ROWS rows. No referrer is the row Direct; no campaign is left out,
-   * so campaign rows add up to the visits that came with a campaign, not to the total.
+   * The whole lists the screen shows the first rows of, sorted by visits with Other last: their shares
+   * are parts of all the rows (R515). No referrer is the row Direct.
    */
-  readonly lists: { readonly [D in ListDimension]: readonly ListRow[] };
+  readonly lists: { readonly [D in "referrer" | "country"]: readonly ListRow[] };
 }
 
 export interface PageView {
@@ -460,6 +452,10 @@ export function titler({ store }: QueryContext) {
     });
 }
 
+/** The leading pages as rows of a list. */
+const pagesOf = (context: QueryContext, leading: readonly MostRead[]): SitePage[] =>
+  titler(context)(leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })));
+
 /** Home: every site's series, the all-sites total and the most read pages over one range. */
 export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
   const scope = scopeOf(context, null, choice);
@@ -503,9 +499,7 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
     sites,
     mostRead: leading.slice(0, MOST_READ_ROWS),
     topSources: plainRows(context, scope, "referrer").slice(0, TOP_SOURCES),
-    topPages: titler(context)(
-      leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })),
-    ),
+    topPages: pagesOf(context, leading),
   };
 }
 
@@ -552,7 +546,7 @@ function comparePages(
 }
 
 /**
- * The rows of a list of pages over the range, from the figures of every page by day (by month on 12
+ * The rows of a list of one site's pages over the range, from the figures of every page by day (by month on 12
  * months): at most MAX_PAGE_ROWS, the rest folded into Other, and only those are compared with the
  * range before. `first` is the first day they were counted.
  */
@@ -563,7 +557,7 @@ export function pageRows(
   first: string,
   figures: readonly NameDayFigures[],
   reads: PageReads,
-): PageRow[] {
+): SitePage[] {
   const capped = capRows(listRows("page", figures, window.range, first), MAX_PAGE_ROWS);
   const titles = context.store.titles(site.id);
   const isFolded = (row: ListRow) => capped.folded && row.name === OTHER;
@@ -590,54 +584,36 @@ export function pageRows(
       previousVisits: own?.previousVisits ?? null,
       newVisits: own?.newVisits ?? 0,
       since: first,
-      series: own,
     };
   });
 }
 
-/** A site's screen: its series, its pages with titles, and each breakdown list. */
+/** A site's screen: its series, the first of its pages, where its visits come from and its usual week. */
 export function siteView(
   context: QueryContext,
   siteId: number,
   choice: RangeChoice,
 ): SiteView | null {
-  const site = findSite(context, siteId);
-  if (site === null) return null;
-  const first = addedDay(site.addedAt, context.timeZone);
-  const window = windowOf(context, choice);
-  const { range } = window;
+  const scope = scopeOf(context, siteId, choice);
+  const entry = scope?.sites[0];
+  if (scope === null || entry === undefined) return null;
+  const { hosts, window } = scope;
+  const { site, first } = entry;
   const { days, series: siteSeries } = readSeries(context, site, window, first);
-  const reads = readsOf(context, site);
-
-  const counted = isCounted(range.to, first);
-  const span = { siteId, from: laterOf(range.from, first), to: range.to };
-  const figures = (dimension: Dimension) =>
-    counted ? reads.valueSeries(span, dimension, stepOf(range)) : [];
-
-  const { store } = context;
-  const pages = pageRows(context, site, window, first, figures("page"), {
-    days: (over, names, by) => store.dayNameSeries(over, "page", names, by),
-    hours: (over) => store.hourBreakdown(over, "page"),
-  });
-
-  const lists = Object.fromEntries(
-    LIST_DIMENSIONS.map((dimension) => [
-      dimension,
-      capRows(listRows(dimension, figures(dimension), range, first), MAX_LIST_ROWS).rows,
-    ]),
-  ) as { [D in ListDimension]: ListRow[] };
-
   return {
     today: window.today,
-    range,
+    range: window.range,
     site,
-    hosts: hostsOf(context),
+    hosts,
     series: siteSeries,
     usual: readUsual(context, site, window, first, days),
     week: readWeek(context, site, first),
-    marks: store.marks(siteId),
-    pages,
-    lists,
+    marks: context.store.marks(siteId),
+    pages: pagesOf(context, mostRead(context, window, [{ site, first, days }], SITE_PAGES)),
+    lists: {
+      referrer: plainRows(context, scope, "referrer"),
+      country: plainRows(context, scope, "country"),
+    },
   };
 }
 

@@ -259,7 +259,7 @@ describe("the lists over all sites", () => {
     expect(folded).toBeGreaterThan(20);
   });
 
-  test("R541: the lists of one site are those of its screen, and its rows change as the sources do", () => {
+  test("R540, R541: a site's screen has the lists of its Sources, and their rows change as the sources do", () => {
     const store = storeAt();
     const [site] = seedStore(store, { years: 2.2, sites: 1, seed: 9, now: NOW });
     const id = site?.id ?? 0;
@@ -275,7 +275,7 @@ describe("the lists over all sites", () => {
           pageViews,
           days,
         }));
-        expect(plain).toEqual([...(screen?.lists[kind] ?? [])]);
+        if (kind !== "campaign") expect(plain).toEqual([...(screen?.lists[kind] ?? [])]);
         for (const row of view?.lists[kind] ?? []) {
           if (row.name === OTHER) continue;
           const own = sourceView(at(store), id, kind, row.name, { length })?.series;
@@ -750,13 +750,28 @@ describe("one source over all sites", () => {
           rows.map((row) => [row.name, row.visits, row.days]);
         expect(figures(all?.pages)).toEqual(figures(own?.pages));
         expect(all?.pages.map((p) => [p.comparedVisits, p.previousVisits])).toEqual(
-          own?.pages.map((p) => [
-            p.series?.comparedVisits ?? null,
-            p.series?.previousVisits ?? null,
-          ]) ?? [],
+          own?.pages.map((p) => [p.comparedVisits, p.previousVisits]) ?? [],
         );
       }
     }
+  });
+});
+
+describe("the pages on a site's screen", () => {
+  test("R540: are the first six of its Pages, with their titles, days and changes", () => {
+    const store = storeAt();
+    const sites = seedStore(store, { years: 2.2, sites: 3, seed: 12, now: NOW });
+    let whole = 0;
+    for (const { id } of sites)
+      for (const length of RANGE_LENGTHS)
+        for (const back of [0, 1, 40]) {
+          const choice = { length, back };
+          const all = pagesView(at(store), id, choice)?.pages.filter(({ site }) => site !== null);
+          const { pages } = siteView(at(store), id, choice) ?? {};
+          expect(pages).toEqual(all?.slice(0, 6) ?? []);
+          if (pages?.length === 6 && pages.every((page) => page.comparedVisits !== null)) whole += 1;
+        }
+    expect(whole).toBeGreaterThan(6);
   });
 });
 
