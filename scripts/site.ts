@@ -16,8 +16,6 @@ const RANGE = "?r=7d&back=1";
 const SITE = "/sites/example.com";
 /** Removed by the last check; nothing after it needs it. */
 const GONE = "shop.example.com";
-/** The snippet line the preview shows (its ingest origin is a placeholder). */
-const SNIPPET = '<script defer src="https://count.example.com/count.js"></script>';
 
 async function size(page: Page, wide: boolean): Promise<void> {
   const s = wide ? WIDE : PHONE;
@@ -498,20 +496,6 @@ const CHECKS: Check[] = [
         await at(page, `/sources?site=example.com&${RANGE.slice(1)}`, `Sources from ${part}`);
       }
       return null;
-    },
-  },
-  {
-    what: "390 touch: in the site's settings Copy copies the line",
-    run: async (page, url) => {
-      await page.send("Browser.grantPermissions", {
-        origin: url,
-        permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
-      });
-      await page.navigate(`${url}${SITE}/settings`);
-      await page.tapOn(".snip button");
-      await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
-      const held = await page.evaluate<string>("navigator.clipboard.readText()");
-      return held === SNIPPET ? null : `the clipboard holds "${held}"`;
     },
   },
   {

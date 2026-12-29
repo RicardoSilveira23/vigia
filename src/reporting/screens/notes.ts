@@ -34,10 +34,11 @@ function noteList({ site, marks, today, range }: Notes): Html {
   return html`<form id="marks-list" method="post" action="${unmarkHref(site.host, range)}" data-said="Note removed" data-undo="${marksHref(site.host, range)}" data-to="${siteHref(site.host, range)}">${openList(rows, { id: "notes" })}</form>`;
 }
 
-export const notesCard = (notes: Notes): Html =>
+/** The card: two columns wide on the site's screen, one in its settings. */
+export const notesCard = (notes: Notes, width?: "two"): Html =>
   section({
     part: "notes",
-    width: "two",
+    ...(width === undefined ? {} : { width }),
     head: {
       title: "Notes on the graph",
       side: html`<a class="quiet-btn" href="${marksHref(notes.site.host, notes.range)}" aria-label="Add a note">${icon("plus")}Add</a>`,

@@ -80,8 +80,8 @@ button {
 
 /* icons: one 24-unit grid, one stroke */
 svg.i {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
+  width: var(--icon-round);
+  height: var(--icon-round);
   flex: none;
   fill: none;
   stroke: currentColor;
@@ -1268,8 +1268,8 @@ svg.i {
 
 /* a form in a sheet, and as a page of its own */
 .sec .ask,
-.sec .code,
-.sec .code + .main-btn {
+.full .code,
+.full .code + .main-btn {
   max-width: var(--dialog-width);
 }
 
@@ -1414,6 +1414,7 @@ svg.i {
 }
 
 .told {
+  overflow-wrap: anywhere;
   color: var(--ink-2);
   text-wrap: balance;
 }
@@ -1435,7 +1436,7 @@ svg.i {
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: var(--type-code);
-  font-weight: var(--weight-medium);
+  font-weight: normal;
   line-height: var(--leading-body);
   background: var(--soft);
   border-radius: var(--corner-code);
@@ -1493,6 +1494,187 @@ svg.i {
 
   .choice:hover {
     background: var(--soft);
+  }
+}
+
+/* ---------- Settings (V9) and a site that waits (V11) ---------- */
+/* the theme and the notifications share a column when wide */
+.stack {
+  display: contents;
+}
+
+/* a row: a site, a kind of notification */
+.item {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-list);
+  margin: 0 calc(-1 * var(--gap-12));
+  padding: var(--gap-8) var(--gap-12);
+  border-radius: var(--corner-row);
+}
+
+a.item:active {
+  background: var(--press);
+}
+
+.item .nm {
+  flex: 1;
+  min-width: 0;
+}
+
+.item strong,
+.item small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item strong {
+  font-size: var(--type-name);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-name);
+}
+
+.item small {
+  margin-top: var(--border);
+  font-size: var(--type-note);
+  color: var(--ink-2);
+}
+
+.item > svg.i {
+  flex: none;
+  margin-right: calc(-1 * var(--gap-4));
+  color: var(--ink-3);
+}
+
+/* one of three: the thumb stands where the root says, so that it is right at the first paint (R544) */
+.seg {
+  --at: 0;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  height: var(--choice);
+  padding: var(--gap-4);
+  margin: var(--gap-6) 0 var(--gap-8);
+  background: var(--soft);
+  border-radius: var(--corner-pill);
+}
+
+[data-theme="light"] .seg {
+  --at: 1;
+}
+
+[data-theme="dark"] .seg {
+  --at: 2;
+}
+
+.seg::before {
+  position: absolute;
+  inset: var(--gap-4) auto var(--gap-4) var(--gap-4);
+  width: calc((100% - 2 * var(--gap-4)) / 3);
+  content: "";
+  background: var(--thumb);
+  border-radius: var(--corner-pill);
+  box-shadow: var(--shadow-thumb);
+  translate: calc(100% * var(--at)) 0;
+}
+
+.seg label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin: calc(-1 * var(--gap-4)) 0;
+  font-size: var(--type-range-part);
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+  cursor: pointer;
+  border-radius: var(--corner-pill);
+}
+
+.seg label:has(:checked) {
+  color: var(--ink);
+}
+
+.seg label:has(:focus-visible) {
+  outline: var(--outline) solid var(--ring);
+}
+
+/* a switch: 44 px for a finger, less is drawn */
+.toggle {
+  position: relative;
+  flex: none;
+  width: var(--toggle);
+  height: var(--control);
+  margin: calc(-1 * var(--gap-2)) 0;
+}
+
+.toggle::before,
+.toggle::after {
+  position: absolute;
+  content: "";
+  border-radius: var(--corner-pill);
+}
+
+.toggle::before {
+  inset: calc((var(--control) - var(--toggle-height)) / 2) 0;
+  background: var(--toggle-off);
+}
+
+.toggle::after {
+  top: calc((var(--control) - var(--toggle-knob)) / 2);
+  left: var(--toggle-gap);
+  width: var(--toggle-knob);
+  height: var(--toggle-knob);
+  background: var(--knob);
+  box-shadow: var(--shadow-knob);
+}
+
+.toggle[aria-checked="true"]::before {
+  background: var(--brass);
+}
+
+.toggle[aria-checked="true"]::after {
+  translate: calc(var(--toggle) - var(--toggle-knob) - 2 * var(--toggle-gap)) 0;
+}
+
+.toggle[disabled] {
+  cursor: default;
+  opacity: var(--off-toggle);
+}
+
+.item + .empty-list {
+  text-wrap: balance;
+}
+
+.told + .main-btn {
+  margin-top: var(--gap-14);
+}
+
+@media (min-width: 1000px) {
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--between);
+  }
+
+  .two > .main-btn {
+    width: fit-content;
+    min-width: var(--button-least);
+  }
+}
+
+/* two columns: the longest card, in the middle of three, has the second one to itself */
+@media (min-width: 1000px) and (max-width: 1299px) {
+  .sheet.set > :nth-child(2) {
+    grid-row: span 2;
+  }
+}
+
+@media (hover: hover) {
+  a.item:hover {
+    background: var(--press);
   }
 }
 
@@ -2574,63 +2756,6 @@ a.src:active {
   }
 }
 
-/* ---------- the code to paste, until the first visit (R524, R546) ---------- */
-.step-left {
-  line-height: var(--leading-body);
-  color: var(--ink-2);
-}
-
-.step-left b {
-  font-weight: var(--weight-strong);
-  color: var(--ink);
-}
-
-.step-left code {
-  font: inherit;
-  white-space: nowrap;
-}
-
-.to-paste {
-  display: grid;
-  gap: var(--gap-14);
-  margin: var(--gap-14) 0 var(--gap-6);
-}
-
-.to-paste pre {
-  padding: var(--gap-16) var(--gap-18);
-  font: var(--type-code) / var(--leading-body) var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: all;
-  background: var(--soft);
-  border-radius: var(--corner-code);
-}
-
-.to-paste pre code {
-  font: inherit;
-}
-
-.to-paste span {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-6);
-}
-
-.to-paste .cp-done,
-.to-paste [data-copied] .cp-idle {
-  display: none;
-}
-
-.to-paste [data-copied] .cp-done {
-  display: flex;
-}
-
-@media (min-width: 1000px) {
-  .to-paste .main-btn {
-    width: var(--button-least);
-  }
-}
-
 /* ---------- Overview: the sites and all visits (R520 to R523) ---------- */
 /* On a phone the rows share the height that is left over the line of the total, which stands at the
    foot and opens its graph; when wide the graph stands beside the list. */
@@ -3361,7 +3486,7 @@ a.src:active {
   }
 }
 
-/* before the first visit (R524) */
+/* without a site (R524) */
 .how {
   list-style: none;
 }
@@ -3381,348 +3506,4 @@ a.src:active {
   color: var(--ink-2);
   background: var(--soft);
   border-radius: var(--corner-tile);
-}
-
-/* ---------- a site in Settings and in the list of sites ---------- */
-.site-row {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-14);
-  min-height: var(--row-list);
-  margin: 0 calc(-1 * var(--gap-12));
-  padding: var(--gap-10) var(--gap-12);
-  border-radius: var(--corner-row);
-}
-
-.site-row .nm {
-  flex: 1;
-  min-width: 0;
-}
-
-.site-row strong,
-.site-row small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.site-row strong {
-  font-size: var(--type-name);
-  font-weight: var(--weight-strong);
-  letter-spacing: var(--tracking-name);
-}
-
-.site-row small {
-  font-size: var(--type-note);
-  color: var(--ink-2);
-}
-
-.site-row .v {
-  font-size: var(--type-figure);
-  font-weight: var(--weight-strong);
-}
-
-.site-row > svg.i {
-  color: var(--ink-3);
-}
-
-.help {
-  margin-bottom: var(--gap-14);
-  line-height: var(--leading-body);
-  color: var(--ink-2);
-}
-
-/* ---------- the theme button of 2.3 ---------- */
-.tbtn {
-  width: var(--control);
-  height: var(--control);
-  flex: none;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--soft);
-}
-
-.tbtn svg.i {
-  width: var(--icon-theme);
-  height: var(--icon-theme);
-}
-
-/* the button shows the theme it switches to: the moon in light, the sun in dark */
-.tbtn .to-light,
-[data-theme="dark"] .tbtn .to-dark {
-  display: none;
-}
-
-[data-theme="dark"] .tbtn .to-light {
-  display: block;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .tbtn .to-dark {
-    display: none;
-  }
-
-  :root:not([data-theme="light"]) .tbtn .to-light {
-    display: block;
-  }
-}
-
-/* ---------- the code of a site, in its settings ---------- */
-/* the small icons of Copy */
-svg.i-xs {
-  width: var(--icon-xs);
-  height: var(--icon-xs);
-}
-
-.btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  justify-self: start;
-  gap: calc(var(--space-1) + var(--space-0));
-  min-height: calc(var(--control) + var(--space-1));
-  padding: 0 calc(var(--space-4) + var(--space-0));
-  font-size: var(--text-body);
-  font-weight: var(--weight-strong);
-  color: var(--sheet);
-  background: var(--ink);
-  border-radius: var(--corner-pill);
-}
-
-/* the snippet keeps its one line and scrolls sideways; Copy sits at its end */
-.snip {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: stretch;
-  border: var(--border-field) solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.snip code {
-  padding: var(--space-3);
-  font: var(--text-code) / var(--leading-lead) var(--font-mono);
-  white-space: pre;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  background: var(--hover);
-  user-select: all;
-}
-
-.snip button {
-  min-width: var(--copy);
-  min-height: var(--control);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 var(--space-3);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  border-left: var(--border-field) solid var(--line);
-}
-
-.snip button:focus-visible {
-  outline-offset: calc(-1 * var(--outline));
-  border-radius: 0;
-}
-
-.snip button span {
-  display: inline-flex;
-  align-items: center;
-  gap: calc(var(--space-1) + var(--space-0));
-}
-
-.snip .cp-done,
-.snip [data-copied] .cp-idle {
-  display: none;
-}
-
-.snip [data-copied] .cp-done {
-  display: inline-flex;
-}
-
-.lnk {
-  display: inline-flex;
-  align-items: center;
-  flex: none;
-  min-height: var(--control);
-  padding: 0 var(--nudge);
-  margin-right: calc(-1 * var(--nudge));
-  border-radius: var(--radius);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  text-decoration: underline;
-  text-underline-offset: var(--underline-gap);
-  text-decoration-color: var(--line);
-}
-
-.lnk.warn {
-  color: var(--down);
-}
-
-/* ---------- the notification switches, opened in place ---------- */
-/* Notifications (P7): a switch per kind, then when they come or why they cannot */
-.sbrow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  min-height: var(--tool-row);
-  padding: var(--space-2) 0;
-  list-style: none;
-  cursor: pointer;
-}
-
-.sbrow::-webkit-details-marker {
-  display: none;
-}
-
-.sbt {
-  min-width: 0;
-}
-
-.sbt-n {
-  display: block;
-  font-size: var(--text-body);
-  font-weight: var(--weight-strong);
-  overflow-wrap: anywhere;
-}
-
-.sbt-d {
-  display: block;
-  font-size: var(--text-meta);
-  color: var(--ink-2);
-}
-
-.t-open,
-.tool[open] .t-shut {
-  display: none;
-}
-
-.tool[open] .t-open {
-  display: inline;
-}
-
-/* ---------- notes (R424) ---------- */
-.notes {
-  margin-bottom: var(--space-3);
-  list-style: none;
-}
-
-.notes li {
-  display: grid;
-  grid-template-columns: var(--mark-day) minmax(0, 1fr) auto;
-  align-items: center;
-  min-height: var(--brow);
-  border-bottom: var(--border) solid var(--line);
-  font-size: var(--text-row);
-}
-
-.notes .nd {
-  color: var(--ink-2);
-}
-
-.notes .nt {
-  overflow-wrap: anywhere;
-}
-
-.sws {
-  list-style: none;
-}
-
-.sws li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: var(--brow);
-  border-top: var(--border) solid var(--line);
-  font-size: var(--text-row);
-}
-
-.sw {
-  position: relative;
-  width: var(--control);
-  height: var(--control);
-  flex: none;
-}
-
-.sw::before,
-.sw::after {
-  content: "";
-  position: absolute;
-}
-
-.sw::before {
-  inset: calc((var(--control) - var(--switch)) / 2) 0;
-  border-radius: var(--switch);
-  background: var(--bar);
-}
-
-.sw::after {
-  top: calc((var(--control) - var(--switch-knob)) / 2);
-  left: var(--switch-pad);
-  width: var(--switch-knob);
-  height: var(--switch-knob);
-  border-radius: 50%;
-  background: var(--knob);
-}
-
-.sw[aria-checked="true"]::before {
-  background: var(--ink);
-}
-
-.sw[aria-checked="true"]::after {
-  left: calc(var(--control) - var(--switch-knob) - var(--switch-pad));
-  background: var(--sheet);
-}
-
-.sw[disabled] {
-  opacity: var(--dim);
-  cursor: default;
-}
-
-.pnote {
-  max-width: var(--note);
-  margin: var(--space-3) 0;
-  font-size: var(--text-sm);
-  line-height: var(--leading-body);
-  color: var(--ink-2);
-}
-
-.btn.danger {
-  color: var(--sheet);
-  background: var(--down);
-}
-
-/* a form button that is off (the demo's): dimmed like a step that goes
-   nowhere, and no hover answers it */
-.btn[disabled],
-.lnk[disabled] {
-  opacity: var(--dim);
-  cursor: default;
-  pointer-events: none;
-}
-
-@media (hover: hover) {
-  .site-row:hover {
-    background: var(--press);
-  }
-
-  .quiet-btn:hover,
-  .tbtn:hover,
-  .snip button:hover,
-  .sbrow:hover .lnk {
-    background: var(--line);
-  }
-
-  .btn:not(.danger):hover {
-    background: color-mix(in srgb, var(--ink) 86%, var(--sheet));
-  }
-
-  .btn.danger:hover {
-    background: color-mix(in srgb, var(--down) 86%, var(--ink));
-  }
 }

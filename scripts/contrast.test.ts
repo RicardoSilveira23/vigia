@@ -8,11 +8,7 @@ import { blend, contrastRatio, neededContrast, parseColour, type Rgba } from "./
 import { TOKEN_FILE } from "./lint-tokens";
 
 const SOURCE = readFileSync(join(import.meta.dir, "..", TOKEN_FILE), "utf8");
-/** The tokens of 2.4: what stands before the block that the screens of 2.3 still use. */
-const CURRENT = (SOURCE.split("---------- 2.3 ----------")[0] ?? "").replace(
-  /\/\*[\s\S]*?\*\//g,
-  "",
-);
+const CURRENT = SOURCE.replace(/\/\*[\s\S]*?\*\//g, "");
 
 type Theme = "light" | "dark";
 type Look = { theme: Theme; wide: boolean };
