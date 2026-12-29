@@ -18,7 +18,22 @@ export interface Bar {
 /** Visits for each bar of a range, oldest first; null for a bar without a counted day (R535). */
 export type BarVisits = readonly (number | null)[];
 
-export interface Series {
+/** What the words of a change are made from, for one site or several (R510 to R513). */
+export interface Changed {
+  /**
+   * Visits of the equal spans the change compares: in the range, without its running hour, and in
+   * the range before (R403), over the sites whose range before was counted whole. Both null when no
+   * site has one (R404, R405).
+   */
+  readonly comparedVisits: number | null;
+  readonly previousVisits: number | null;
+  /** The visits over the range of the sites without a change: added up, not subtracted (R513). */
+  readonly newVisits: number;
+  /** The first counted day, `YYYY-MM-DD`, whether or not the range holds it; null without one. */
+  readonly since: string | null;
+}
+
+export interface Series extends Changed {
   readonly bars: readonly Bar[];
   /** Totals over the range; null when no day of the range is counted. */
   readonly visits: number | null;
@@ -27,20 +42,12 @@ export interface Series {
   readonly visitsChange: number | null;
   readonly pageViewsChange: number | null;
   /**
-   * Visits of the equal spans the change compares: in the range, without its running hour, and in
-   * the range before (R403). Both null when the range before was not counted whole (R404).
-   */
-  readonly comparedVisits: number | null;
-  readonly previousVisits: number | null;
-  /**
    * Visits of the range before for each bar, matched one by one, the running bar's up to the hours
    * that have ended (R526). They add up to `previousVisits`; null when that is null.
    */
   readonly earlier: readonly number[] | null;
   /** Key of the bar with the most visits, the earliest on a tie; null when every bar is 0 or not counted (R58). */
   readonly busiest: string | null;
-  /** The first counted day, `YYYY-MM-DD`, whether or not the range holds it; null without one. */
-  readonly since: string | null;
 }
 
 /** Figures over the equal spans a change compares (R403). */
@@ -128,12 +135,16 @@ export function busiest(list: readonly Bar[]): string | null {
   return best === null ? null : best.key;
 }
 
-/** A whole series: bars over `range`, totals, and the change of `compared`; null shows none. */
+/**
+ * A whole series: bars over `range`, totals, and the change of `compared`; null shows none.
+ * `newVisits` is for a series of several sites; one site's visits are all compared or all new.
+ */
 export function series(
   range: Range,
   days: readonly DayFigures[],
   firstCounted: string | null,
   compared: Compared | null,
+  newVisits?: number,
 ): Series {
   const list = bars(range, days, firstCounted);
   const now = totals(range, days, firstCounted);
@@ -147,6 +158,7 @@ export function series(
     pageViewsChange: change("pageViews"),
     comparedVisits: compared?.now.visits ?? null,
     previousVisits: compared?.before.visits ?? null,
+    newVisits: newVisits ?? (compared === null ? (now.visits ?? 0) : 0),
     earlier: compared?.earlier ?? null,
     busiest: busiest(list),
     since: firstCounted,
