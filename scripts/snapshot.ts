@@ -1,16 +1,17 @@
 // `bun run snapshot <dir>`: the seeded preview written as static files for the public demo. It
-// crawls every view from Overview (each site, every page and source, the lists of all of them, Settings, the
-// screens with a form and one snippet step) in each range
-// and one step back, and writes each as `index.html` under a folder of its own, with the
-// dashboard's assets beside them. A range lives in the path, not the query: `/7d/sites/<host>/` is
-// the site over 7 days, `/12m/back-1/` Overview over the 12 months before. A source's name goes in the path
-// as a safe file name of its own, and its way back is always the site: one file per source. A list of one site
-// has the site as its last folder, `/sources/<host>/`, and Overview in another order that order,
-// `/7d/order-name/`. Links to anything not
-// written lose their address, so every link of the demo resolves to a file. The forms post nowhere
-// and their buttons are off: a static demo cannot add or remove a site, or mark a day. Exits 1 when any view
-// fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When that setting names an https
-// origin, every page loads its counter and the content policy allows that origin (#367).
+// crawls every view from Overview (each site, every page and source, the lists of all of them,
+// Settings, the screens with a form and one snippet step) in each range and one step back, and writes
+// each as `index.html` under a folder of its own, with the dashboard's assets beside them. A range
+// lives in the path, not the query: `/7d/sites/<host>/` is the site over 7 days, `/12m/back-1/`
+// Overview over the 12 months before. A source's name goes in the path as a safe file name of its
+// own, and its way back is always the site: one file per source. A list of one site has the site as
+// its last folder, `/sources/<host>/`, and Overview in another order that order, `/7d/order-name/`.
+// What an address that names nothing shows is `404.html`, where static servers look for it.
+// Links to anything not written lose their address, so every link of the demo resolves to a file.
+// The forms post nowhere and their buttons are off: a static demo cannot add or remove a site, or
+// add a note. Exits 1 when any view fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When
+// that setting names an https origin, every page loads its counter and the content policy allows
+// that origin (#367).
 
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -39,6 +40,10 @@ const rangeIn = (url: URL) => rangeOf(url.searchParams, TODAY);
 export const BACK_STEPS = 1;
 /** A guard against a crawl that never ends: far more than the seeded preview has. */
 const MAX_VIEWS = 2_000;
+
+/** An address that names nothing, and the file with what is shown there. */
+const NOWHERE = "/nowhere";
+export const NOT_FOUND_FILE = "404.html";
 
 /** The demo's note on its forms, shown where the form would act. */
 export const DEMO_NOTE = "This is a demo: nothing is added or removed here.";
@@ -306,11 +311,17 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
     }
 
     const written = (key: string) => pages.has(key);
-    for (const { url, html } of pages.values()) {
-      const file = fileOf(dir, staticPath(url));
+    const write = (file: string, url: URL, html: string) => {
       mkdirSync(dirname(file), { recursive: true });
       const page = rewritePage(html, url, assetPaths, written);
       writeFileSync(file, beacon === null ? page : withBeacon(page, beacon));
+    };
+    const nowhere = new URL(NOWHERE, origin);
+    const missing = await fetch(nowhere);
+    if (missing.status !== 404) failures.push(`${NOWHERE}: ${missing.status}`);
+    write(join(dir, NOT_FOUND_FILE), nowhere, await missing.text());
+    for (const { url, html } of pages.values()) {
+      write(fileOf(dir, staticPath(url)), url, html);
       for (const link of linksOf(html)) {
         const target = new URL(link, url);
         if (target.origin === origin.origin && routeOf(target).screen === "none") {

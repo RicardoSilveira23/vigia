@@ -10,6 +10,7 @@ import {
   headersFile,
   inertForms,
   linksOf,
+  NOT_FOUND_FILE,
   rangePrefix,
   rewritePage,
   snapshot,
@@ -216,43 +217,40 @@ describe("#331: the snapshot of the seeded preview", () => {
       const result = await snapshot(dir, COUNTER);
       expect(result.failures).toEqual([]);
       expect(result.views).toBeGreaterThan(100);
-      for (const path of [
-        "index.html",
-        "7d/index.html",
-        "12m/index.html",
-        "30d/back-1/index.html",
-        "order-name/index.html",
-        "7d/order-change/index.html",
-        "12m/back-1/order-name/index.html",
-        "add/index.html",
-        "sources/index.html",
-        "7d/sources/example.com/index.html",
-        "pages/index.html",
-        "pages/example.com/index.html",
-        "sites/index.html",
-        "settings/index.html",
-        "sites/example.com/settings/index.html",
-        "sites/example.com/remove/index.html",
-        "sites/example.com/index.html",
-        "sites/example.com/pages/index.html",
-        "sites/example.com/pages/blog/first-post/index.html",
-        "assets/app.css",
-        "assets/app.js",
-        "_headers",
-      ]) {
-        expect(existsSync(join(dir, path))).toBe(true);
-      }
+      const google = `referrer/${sourceFolder("Google")}/`;
+      const figures = [
+        ...["", "order-name/", "order-change/", "sources/", "pages/"],
+        ...["sources/example.com/", "pages/example.com/", `sources/${google}`],
+        ...["", "pages/", "pages/blog/first-post/", google, "marks/"].map(
+          (under) => `sites/example.com/${under}`,
+        ),
+      ];
+      const ranges = ["", "7d/", "12m/", "30d/back-1/", "7d/back-1/", "12m/back-1/"];
+      const paths = [
+        ...ranges.flatMap((range) => figures.map((path) => `${range}${path}index.html`)),
+        ...["sites/", "settings/", "add/", "sites/example.com/settings/"].map(
+          (path) => `${path}index.html`,
+        ),
+        ...["sites/example.com/remove/index.html", NOT_FOUND_FILE],
+        ...["assets/app.css", "assets/app.js", "_headers"],
+      ];
+      expect(paths.filter((path) => !existsSync(join(dir, path)))).toEqual([]);
       expect(readFileSync(join(dir, "_headers"), "utf8")).toContain(`script-src 'self' ${COUNTER}`);
       const snippets = readdirSync(join(dir, "add", "snippet"));
       expect(snippets.length).toBe(1);
       expect(existsSync(join(dir, "add", "snippet", snippets[0] ?? "", "index.html"))).toBe(true);
       const pages = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((p) =>
-        p.endsWith("index.html"),
+        p.endsWith(".html"),
       );
       let sources = 0;
       for (const page of pages) {
         const html = readFileSync(join(dir, page), "utf8");
+        // Nothing is left on that a server would have to answer.
         expect(html).not.toContain(`method="post"`);
+        expect(html).not.toContain("data-waits");
+        expect(html.match(/<button\b[^>]*(?:type="submit"|role="switch")[^>]*>/g) ?? []).toEqual(
+          html.match(/<button\b[^>]*(?:type="submit"|role="switch")[^>]* disabled>/g) ?? [],
+        );
         expect(html.split(`<script defer src="${COUNTER}/count.js"></script></head>`).length).toBe(
           2,
         );
