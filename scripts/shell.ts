@@ -974,8 +974,9 @@ const SHEET_CHECKS: Check[] = [
       if (small !== null) return small;
       await page.tapOn("#dialog-remove [type=submit]");
       await page.waitFor(`${SAID} === "${gone} removed"`, "the message");
+      // The name is that of a source as well, which stays: only the rows of sites count.
       const seen = await page.evaluate<string>(
-        `[location.pathname, ${OPEN}, window.stayed, document.querySelector(".message button") === null, document.querySelector("main").textContent.includes("${gone}")].join()`,
+        `[location.pathname, ${OPEN}, window.stayed, document.querySelector(".message button") === null, document.querySelector(".sites").textContent.includes("${gone}")].join()`,
       );
       return seen === "/,,true,true,false" ? null : seen;
     },

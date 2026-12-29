@@ -97,7 +97,7 @@ const CHECKS: Check<string>[] = [
   {
     what: "1280 mouse: a most visited page opens in place from Overview, also after a refresh there",
     run: async (page, url) => {
-      const row = "[data-part=pages] .cards a";
+      const row = "[data-part=pages] a.page-row";
       await start(page, url, "/?r=7d", 1280);
       for (const refreshed of [false, true]) {
         if (refreshed) {

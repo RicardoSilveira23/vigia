@@ -577,7 +577,7 @@ const CHECKS: Check[] = [
       if (seen.cards.join() !== "referrer,pages") return `the cards are ${seen.cards.join()}`;
       if (Math.abs(seen.second - seen.plot) > 1)
         return "the second card does not stand under the graph";
-      const link = "[data-part=pages] .cards a";
+      const link = "[data-part=pages] a.page-row";
       const href = await page.evaluate<string>(
         `document.querySelector("${link}").getAttribute("href")`,
       );
