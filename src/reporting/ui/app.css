@@ -122,7 +122,7 @@ svg.i {
   flex: none;
   width: var(--letter);
   height: var(--letter);
-  font-size: var(--type-name);
+  font-size: calc(var(--letter) * var(--letter-type));
   font-weight: var(--weight-letter);
   line-height: 1;
   color: var(--on-site);
@@ -219,8 +219,7 @@ svg.i {
 }
 
 .head .letter {
-  width: var(--letter-head);
-  height: var(--letter-head);
+  --letter: var(--letter-head);
 }
 
 .title {

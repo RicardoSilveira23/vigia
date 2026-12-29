@@ -298,8 +298,9 @@
   --corner-tag: 10px;
   /* round at both ends: buttons, the range, the bar and its items, a switch, the comparison */
   --corner-pill: 999px;
-  /* a site's letter, as a part of its size */
+  /* a site's letter: its corners and its type, as parts of its size */
   --corner-letter: 25%;
+  --letter-type: 0.625;
   /* the bars of lists and sites; the parts of a band, its two ends and its legend; a line that marks */
   --corner-bar: 4px;
   --corner-band: 4px;
