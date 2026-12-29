@@ -10,21 +10,13 @@ import {
   type SiteSummary,
 } from "../queries";
 import type { Series } from "../queries/series";
-import {
-  ADD_HREF,
-  homeHref,
-  type Order,
-  pagesHref,
-  siteHref,
-  sitesHref,
-  sourcesHref,
-} from "../routes";
+import { ADD_HREF, homeHref, type Order, pagesHref, siteHref, sitesHref } from "../routes";
 import { graph, scaleLines } from "../ui/chart";
 import { snippetLine, spanBefore } from "../ui/components";
 import { formatNumber, rowFigure } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
-import { rankedPages } from "../ui/page-list";
+import { topPageRows } from "../ui/page-list";
 import {
   letter,
   mainLink,
@@ -300,18 +292,19 @@ function overview(
 
 /** Under the list and the graph when wide: where visits come from, and the most visited pages. */
 function below(view: HomeView, range: Required<RangeChoice>): Html[] {
-  const { total, topSources, topPages } = view;
-  if ((total.visits ?? 0) === 0) return [noVisits(total)];
+  const { total, topSources, topPages, sites } = view;
+  const { visits } = total;
+  if (visits === null || visits === 0) return [noVisits(total)];
+  const hosts = sites.map(({ site }) => site.host);
   return [
-    ...firstSourcesCard("referrer", topSources, { host: null, range, visits: total.visits }),
-    rankedPages({
+    ...firstSourcesCard("referrer", topSources, { host: null, hosts, visits, range }),
+    section({
       part: "pages",
       head: {
         title: "Most visited pages",
         all: { href: pagesHref(null, range), label: "All pages" },
       },
-      rows: topPages,
-      range,
+      body: topPageRows(topPages, view.range),
     }),
   ];
 }
