@@ -309,7 +309,9 @@ const CHECKS: Check[] = [
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
-        for (const path of ["/", SITE, "/sites/app.example.com", `${SITE}/pages/docs/start`]) {
+        const paths = [SITE, "/sites/app.example.com", `${SITE}/pages/docs/start`];
+        // On a phone the graph of Overview stands under the line at its foot, open or closed (R522).
+        for (const path of wide ? ["/", ...paths] : paths) {
           const tops = new Set<number>();
           for (const range of ["?r=7d", "?r=30d", "?r=12m", "?r=12m&back=2"]) {
             await page.navigate(`${url}${path}${range}`);

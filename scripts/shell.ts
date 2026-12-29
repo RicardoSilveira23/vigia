@@ -35,10 +35,11 @@ const ADDRESSES = [
 
 type Scheme = "light" | "dark";
 
-async function size(page: Page, wide: boolean): Promise<void> {
+async function size(page: Page, wide: boolean, height?: number): Promise<void> {
   const s = wide ? WIDE : PHONE;
   await page.send("Emulation.setDeviceMetricsOverride", {
     ...s,
+    height: height ?? s.height,
     deviceScaleFactor: wide ? 1 : 2,
     mobile: !wide,
   });
@@ -184,7 +185,7 @@ const CHECKS: Check[] = [
         await page.navigate(`${url}${path}`);
         if (await shows(page, ".top-bar")) return `${path}: it shows at the top`;
         const seen = await page.evaluate<{ tall: boolean; name: string; same: boolean }>(`(() => {
-          const figure = document.querySelector("[data-part=figure]").textContent;
+          const figure = document.querySelector("[data-part=figure], .total summary b").textContent;
           return { tall: document.documentElement.scrollHeight > innerHeight + 420,
             name: document.querySelector(".top-bar .tt").textContent,
             same: document.querySelector("[data-part=top-figure]").textContent === figure };
@@ -210,7 +211,8 @@ const CHECKS: Check[] = [
   {
     what: "R505: 390 touch: Back returns to the screen seen before at its scroll; on a typed address it leads to where the screen belongs",
     run: async (page, url) => {
-      await size(page, false);
+      // Low enough for Overview to scroll.
+      await size(page, false, 560);
       await page.navigate(`${url}/?r=7d`);
       const at = () =>
         page.evaluate<string>(`location.pathname + location.search + " " + Math.round(scrollY)`);
@@ -225,7 +227,13 @@ const CHECKS: Check[] = [
         await page.tapOn(selector);
         return y;
       };
-      const first = await tapRow(`.row[href="${SITE}?r=7d"]`);
+      // The first row is never in the middle of the window: it is tapped where it stands.
+      const [first, x, y] = await page.evaluate<[number, number, number]>(`(() => {
+        scrollTo(0, 40);
+        const row = document.querySelector('.site[href="${SITE}?r=7d"]').getBoundingClientRect();
+        return [Math.round(scrollY), row.x + row.width / 2, row.y + row.height / 2];
+      })()`);
+      await page.tap(x, y);
       await reach(`${SITE}?r=7d`);
       if (!(await shows(page, ".head [data-back]")))
         return "no Back on a site opened from Overview";

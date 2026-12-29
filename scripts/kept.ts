@@ -372,7 +372,7 @@ const CHECKS: readonly Check<Context>[] = [
             proxy.seen = [];
             if (way === "opening") await page.send("Page.navigate", { url: `${proxy.url}${GONE}` });
             if (way === "a refresh") await page.evaluate(LOOK_AGAIN);
-            if (way === "a tapped link") await page.tapOn(`a.row[href="${GONE}"]`);
+            if (way === "a tapped link") await page.tapOn(`a.site[href="${GONE}"]`);
             if (way === "Back") await goBack(page);
             await page.waitFor(
               `document.readyState === "complete" && (${ends})`,
@@ -463,7 +463,7 @@ const CHECKS: readonly Check<Context>[] = [
         const loads = loadsOf(context, "/");
         if (loads !== 1) return `Home was loaded ${loads} times`;
         // The load is used, but a tap always gets one.
-        await page.tapOn(`a.row[href="${SITE}"]`);
+        await page.tapOn(`a.site[href="${SITE}"]`);
         await page.waitFor(
           `${shows(SITE)} && document.body.dataset.screen === "site"`,
           "the site again",
@@ -535,7 +535,7 @@ const CHECKS: readonly Check<Context>[] = [
           url.pathname === "/" || passing === null ? pass() : passing(req, url, pass);
         await page.evaluate("window.stayed = true");
         proxy.seen = [];
-        await page.evaluate(`document.querySelector('a.row[href="${GONE}"]').dispatchEvent(
+        await page.evaluate(`document.querySelector('a.site[href="${GONE}"]').dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true, button: 0 })), dispatchEvent(new PointerEvent("pointercancel")), true`);
         await untilKept(
           page,
@@ -689,7 +689,7 @@ const CHECKS: readonly Check<Context>[] = [
         const { proxy } = context;
         // Home, a site in place, a range on a slow network, Back before it came.
         await visit(page, context, "/");
-        await page.tapOn(`a.row[href="${SITE}"]`);
+        await page.tapOn(`a.site[href="${SITE}"]`);
         await page.waitFor(`document.body.dataset.screen === "site"`, "the site in place");
         proxy.answer = async (_req, url, pass) => {
           if (url.search === "?r=12m") await pause(4_000);
@@ -876,7 +876,7 @@ const CHECKS: readonly Check<Context>[] = [
             await page.evaluate<boolean>(`window.stayed === true && location.search === "?r=7d" &&
               document.querySelector(".lengths [aria-current]").getAttribute("aria-label") === "7 days"`);
           if (!kept) return "without a kept screen the screen did not stay";
-          await page.tapOn(`a.row[href="${SITE}?r=7d"]`);
+          await page.tapOn(`a.site[href="${SITE}?r=7d"]`);
           await page.waitFor(
             `${shows(`${SITE}?r=7d`)} && document.body.dataset.screen === "site"`,
             "the kept site",
@@ -908,7 +908,7 @@ const CHECKS: readonly Check<Context>[] = [
         for (const copy of [true, false]) {
           await fresh(page, context);
           await visit(page, context, "/");
-          await page.tapOn(`a.row[href="${SITE}"]`);
+          await page.tapOn(`a.site[href="${SITE}"]`);
           await page.waitFor(`document.body.dataset.screen === "site"`, "the site in place");
           await untilKept(page, holds(SITE), "the site to be kept");
           const loaded = new Promise<void>((done) => page.on("Page.loadEventFired", () => done()));
@@ -1395,7 +1395,7 @@ const CHECKS: readonly Check<Context>[] = [
       await pause(300);
       come?.();
       await untilKept(page, holds("/"), "Home to be kept");
-      await page.tapOn(`a.row[href="${SITE}"]`);
+      await page.tapOn(`a.site[href="${SITE}"]`);
       await untilKept(page, holds(SITE), "the site to be kept");
       return asksOf(context, SITE) === 1 ? null : "it was asked for again";
     },
@@ -1646,7 +1646,7 @@ const CHECKS: readonly Check<Context>[] = [
           await pause(500);
           // The links open in place as ever.
           await page.evaluate("window.stayed = true");
-          await page.tapOn(`.cards a[href="${SITE}"]`);
+          await page.tapOn(`a.site[href="${SITE}"]`);
           await page.waitFor(`document.body.dataset.screen === "site"`, `${what}: the site`);
           if (!(await page.evaluate<boolean>("window.stayed === true")))
             return `${what}: a page was loaded`;
