@@ -1561,6 +1561,28 @@ svg.i {
   }
 }
 
+/* ---------- a page's part of all visits, under what changed (R515) ---------- */
+.hero .say-part {
+  min-height: var(--say-part-height);
+}
+
+.hero .say-part .say {
+  min-height: 0;
+}
+
+.say-part .say + p {
+  margin-top: var(--gap-7);
+  font-size: var(--type-note);
+  color: var(--panel-ink-2);
+  text-wrap: balance;
+}
+
+@media (min-width: 1000px) {
+  .say-part .say + p {
+    margin-top: var(--gap-5);
+  }
+}
+
 /* ---------- the rows of 2.3, until the lists of 2.4 take their place ---------- */
 .since {
   margin-left: var(--space-1);

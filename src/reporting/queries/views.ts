@@ -173,17 +173,14 @@ export interface PageView {
   readonly page: string;
   readonly title: string | null;
   /** The page's visits and page views over the range (R45). */
+  /** All visits of the site, which the page's are a part of (R515). */
+  readonly total: Series;
   readonly series: Series;
   readonly usual: Usual;
   /** The marked days of its site, newest first (R423). */
   readonly marks: readonly Mark[];
   /** What its visits came with, sorted and capped like a site's lists (R413). */
   readonly lists: { readonly [K in PairKind]: readonly ListRow[] };
-  /**
-   * The first day the lists count, when they cover fewer of the days drawn than the visits do; null
-   * otherwise, as for a site added after sources were first counted (R416).
-   */
-  readonly listsSince: string | null;
 }
 
 export interface Window {
@@ -712,7 +709,7 @@ export function pageView(
   if (title === null && days.length === 0 && !wasCounted(context, site, first, window.today, only))
     return null;
   const { range } = window;
-  const { since, span, said } = pairSpan(context, site, window);
+  const { since, span } = pairSpan(context, site, window);
   const reads = readsOf(context, site);
   const lists = Object.fromEntries(
     PAIR_KINDS.map((kind) => [
@@ -731,11 +728,11 @@ export function pageView(
     site,
     hosts: hostsOf(context),
     page,
+    total: readSeries(context, site, window, first).series,
     title,
     series: pageSeries,
     usual: readUsual(context, site, window, first, days, own),
     marks: context.store.marks(siteId),
     lists,
-    listsSince: said,
   };
 }

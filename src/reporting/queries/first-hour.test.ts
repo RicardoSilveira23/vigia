@@ -75,7 +75,7 @@ function shown(store: Store, zone: string, now: number, length: (typeof RANGE_LE
     site?.pages,
     source?.pages,
   ];
-  return { series, rows, said: [page?.listsSince, source?.pagesSince] };
+  return { series, rows, said: source?.pagesSince };
 }
 
 describe("a site added at 00:05", () => {
@@ -97,7 +97,7 @@ describe("a site added at 00:05", () => {
           for (const list of rows) {
             expect(list?.map((row) => [row.visits, row.pageViews])).toEqual([[3, 3]]);
           }
-          expect(said).toEqual([null, null]);
+          expect(said).toBeNull();
         }
       }
     }
@@ -185,11 +185,11 @@ describe("a site added at 00:05", () => {
     expect(lastWeek(context(last + 30 * DAY), store.sites())).toEqual([0, 0, 0, 0, 0, 2, 0]);
   });
 
-  test("R416: added in the hour in which sources were first counted, the lists say the next day", () => {
+  test("R416: added in the hour in which sources were first counted, a source's pages say the next day", () => {
     const began = Date.parse(`${FIRST}T00:15:00+05:30`);
     const { store, time } = added("Asia/Kolkata", "+05:30", ["00:20", "03:00"], began);
     const { said } = shown(store, "Asia/Kolkata", time("12:00") + DAY, "7d");
-    expect(said).toEqual(["2026-06-02", "2026-06-02"]);
+    expect(said).toBe("2026-06-02");
   });
 });
 
