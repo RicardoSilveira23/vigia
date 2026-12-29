@@ -14,7 +14,7 @@ is in history at commit 76a22f9.
 - `bun run shell` - drives the preview's shell in headless Chromium (`VIGIA_BROWSER`, exits 2 when unset) at 390 px touch and 1280 px mouse; `--shots <dir>` saves screenshots.
 - `bun run chart` - drives the day chart on a fixture page the same way (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
 - `bun run day` - drives a day read on the graph through every screen the same way (`VIGIA_BROWSER`).
-- `bun run motion` - drives what moves between two screens and ranges the same way (`VIGIA_BROWSER`).
+- `bun run motion` - drives what moves between two screens and ranges, and what follows a finger, the same way (`VIGIA_BROWSER`).
 - `bun run page` - drives one page's screen on the preview the same way (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
 - `bun run links` - drives the links that open in place on the preview the same way (`VIGIA_BROWSER`).
 - `bun run kept` - drives the screens kept on the device (the worker's page loads) behind a stand-in proxy the same way (`VIGIA_BROWSER`).

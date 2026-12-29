@@ -100,6 +100,7 @@ look is a change to that file, and to a rule here when it breaks one.
   right; a tab comes up from below.
 - Times and easings are the `--time-*` and `--ease-*` tokens. With reduced motion asked for they are
   zero, and every change shows its end at once. What follows a finger still follows it.
+- What a finger lets go of goes on from where it is drawn, and so does what is pressed on its way.
 - A press is answered at once, also while something moves. The first drawing does not move.
 
 ## Contrast and press areas
