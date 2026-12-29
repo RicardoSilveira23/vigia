@@ -7,7 +7,7 @@ import { createHealth } from "../../health/health";
 import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { siteAction } from "../routes";
 import { createDashboard } from "../server";
-import { countryName, list } from "../ui/lists";
+import { countryName } from "../ui/lists";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
@@ -102,53 +102,58 @@ function texts(body: string, pattern: RegExp): string[] {
 }
 
 describe("a site's screen", () => {
-  test("R64: pages, then Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems, then the notes", async () => {
+  test("R540: pages, then where visits come from and countries, then the notes", async () => {
     const body = await page("/sites/example.com");
     const order = [
       ">Pages</h2>",
-      ">Referrers</h2>",
-      ">Campaigns</h2>",
+      ">Where visits come from</h2>",
       ">Countries</h2>",
-      ">Screen sizes</h2>",
-      ">Browsers</h2>",
-      ">Systems</h2>",
       ">Notes</h2>",
     ].map((part) => body.indexOf(part));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(body.match(/<h2 /g)?.length).toBe(8);
+    expect(body.match(/<h2 /g)?.length).toBe(4);
     // The code and the removal are in the site's settings (R502).
     expect(body).not.toContain("count.js");
     expect(body).not.toContain("/remove");
   });
 
-  test("R44: lists sort by visits, then name, with Other last; no referrer is Direct", async () => {
+  test("R44, R516: lists sort by visits, then name, with Other last; no referrer is typed or unknown", async () => {
     const body = await page("/sites/example.com");
     const pages = texts(body, /<span class="nm"><strong>([^<]*)<\/strong>/g);
     expect(pages).toEqual(["/a", "/b", "/c", "/d", "/e", "/f", "/g", "Other"]);
-    const rows = texts(body, /<li class="brow"><(?:a|span) class="nm[^>]*>([^<]*)</g);
-    // Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems in turn.
-    // Direct (18 visits with no referrer) sorts like any row.
-    expect(rows).toEqual([
-      "Direct",
-      "news.example.com",
-      "launch",
-      "Portugal",
-      "Spain",
-      "Laptop",
-      "Firefox",
-      "Chrome",
-      "Linux",
-    ]);
-    expect(body).toContain('<span class="v">10</span>');
+    const rows = texts(body, /<b class="nm">([^<]*)</g);
+    expect(rows).toEqual(["Typed or unknown", "news.example.com", "Portugal", "Spain"]);
+    expect(texts(body, /<span class="count">([^<]*)</g)).toEqual(["18", "10", "23", "5"]);
+    expect(texts(body, /<span class="part">([^<]*)</g)).toEqual(["64%", "36%", "82%", "18%"]);
   });
 
-  test("R64: a list with nothing in the range is left out, heading and all", async () => {
-    const body = await page("/sites/stopped.example.com?r=12m");
-    expect(body).toContain(">Referrers</h2>");
-    expect(body).not.toContain(">Campaigns</h2>");
-    expect(body).not.toContain("No campaigns in this period");
-    expect(body).not.toContain('id="sec-campaign"');
+  test("R540: each list has its first six rows, no change, and a link to the whole at the same range", async () => {
+    const busy = store.addSite("busy.example.com", NOW - 90 * DAY);
+    store.applyBatch({
+      hits: ["A", "B", "C", "D", "E", "F", "G", "H"].flatMap((name, i) =>
+        many(busy.id, 9 - i, { referrer: `${name}.example.net`, country: `${name}${name}` }),
+      ),
+    });
+    const body = await page("/sites/busy.example.com?r=7d");
+    store.removeSite(busy.id);
+    const card = (part: string) =>
+      new RegExp(`<section [^>]*data-part="${part}".*?</section>`, "s").exec(body)?.[0] ?? "";
+    const names = ["A", "B", "C", "D", "E", "F"];
+    expect(texts(card("referrer"), /<b class="nm">([^<]*)</g)).toEqual(
+      names.map((name) => `${name}.example.net`),
+    );
+    expect(texts(card("country"), /<b class="nm">([^<]*)</g)).toHaveLength(6);
+    for (const [part, label] of [
+      ["referrer", "All sources"],
+      ["country", "All countries"],
+    ] as const) {
+      expect(card(part)).toContain('href="/sources?site=busy.example.com&amp;r=7d"');
+      expect(card(part)).toContain(`aria-label="${label}"`);
+      expect(card(part)).not.toMatch(/class="(?:change|rest)/);
+      // A share is of all 44 visits, those of the rows left out included.
+      expect(card(part)).toContain('<span class="part">20%</span>');
+    }
   });
 
   test("R64: a list longer than six rows says how many more and holds them all in the HTML", async () => {
@@ -158,15 +163,6 @@ describe("a site's screen", () => {
       /<label class="more"><input class="more-t sr" type="checkbox" id="more-pages"><span class="m-shut">Show more \(2\)/,
     );
     expect(body).toContain("Show more (2)");
-    // The short lists have no toggle.
-    expect(body).not.toContain('id="more-referrer"');
-  });
-
-  test("R64: a list one row longer than six shows them all: the control would take that row's room", () => {
-    const rows = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ name: `Browser ${i}`, visits: 10, pageViews: 10 }));
-    expect(list("browser", rows(7)).text).not.toContain("Show more");
-    expect(list("browser", rows(8)).text).toContain("Show more (2)");
   });
 
   test("R64: Other names no one page: drawn as a row, it links nowhere", async () => {
@@ -232,7 +228,7 @@ describe("a site's screen", () => {
   test("R541d: a range without a visit says so and lists nothing but the notes", async () => {
     const body = await page("/sites/stopped.example.com");
     expect(body).toContain('<p class="empty-list">No visits in these days</p>');
-    expect(body).not.toContain(">Referrers</h2>");
+    expect(body).not.toContain(">Where visits come from</h2>");
     expect(body).toContain(">Notes</h2>");
   });
 

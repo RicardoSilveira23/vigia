@@ -38,6 +38,8 @@ export interface SourcesView {
   readonly total: Series;
   /** The visits that had a referrer. */
   readonly referred: Series;
+  /** The sites whose visits among them have no change, when it is over several (R513). */
+  readonly fresh: readonly { readonly host: string; readonly since: string }[];
   /** What is usual for them (R533). */
   readonly usual: Usual;
   /** The marked days of the site, newest first (R423); none over all sites. */
@@ -111,6 +113,13 @@ export function sourcesView(
       scope,
       read.map((entry) => entry.referred),
     ),
+    fresh: read.flatMap(({ referred }, i) => {
+      const { comparedVisits, visits } = referred.series;
+      const entry = sites[i];
+      return entry === undefined || comparedVisits !== null || !visits
+        ? []
+        : [{ host: entry.site.host, since: entry.first }];
+    }),
     usual: sumUsual(read.map((entry) => entry.usual)),
     marks: site === null ? [] : context.store.marks(site.id),
     lists: {

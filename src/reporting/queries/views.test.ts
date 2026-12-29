@@ -394,7 +394,6 @@ describe("a page's sources", () => {
       ["PT", 6],
       ["DE", 1],
     ]);
-    expect(view?.listsSince).toBeNull();
   });
 
   test("R413: a page's list holds at most 100 rows; the rest fold into Other", () => {
@@ -426,7 +425,7 @@ describe("a page's sources", () => {
     }
   });
 
-  test("R416: a site older than the upgrade says the first full day, and counts only from it", () => {
+  test("R416: the lists of a site older than the upgrade count from the first full day", () => {
     // The upgrade is 3 days before now, in the middle of 17 Dec.
     const store = storeAt("upgraded.db", "UTC", NOW - 3 * DAY);
     const site = store.addSite("example.com", NOW - 60 * DAY);
@@ -441,18 +440,13 @@ describe("a page's sources", () => {
     store.applyBatch({ hits: [hit(site.id, NOW - 2 * DAY, { referrer: "Google" })] });
     const view = pageView(context, site.id, "/", WEEK);
     expect(view?.series.visits).toBe(2);
-    expect(view?.listsSince).toBe("2026-12-18");
     expect(names(view?.lists.referrer)).toEqual([["Google", 1]]);
-    // A range that starts on that day is counted whole; one that ends before it has no lists.
+    // A range that ends before that day has no lists.
     const later = { ...context, now: NOW + 4 * DAY };
-    expect(pageView(later, site.id, "/", WEEK)?.listsSince).toBeNull();
-    expect(pageView({ ...later, now: later.now - DAY }, site.id, "/", WEEK)?.listsSince).toBe(
-      "2026-12-18",
-    );
     expect(pageView(later, site.id, "/", { length: "7d", back: 1 })?.lists.referrer).toEqual([]);
   });
 
-  test("R416: a site added after the upgrade counts from its own day and says nothing, its total counting the same days", () => {
+  test("R416: the lists of a site added after the upgrade count the same days as its total", () => {
     const store = storeAt("added.db", "UTC", NOW - 40 * DAY);
     const site = store.addSite("example.com", NOW - 9 * DAY);
     const added = "2026-12-11";
@@ -460,11 +454,9 @@ describe("a page's sources", () => {
     const at = (now: number, length: "7d" | "30d" | "12m") =>
       pageView({ store, timeZone: "UTC", now }, site.id, "/", { length, back: 0 });
     expect(names(at(NOW, "30d")?.lists.referrer)).toEqual([[DIRECT, 2]]);
-    expect(at(NOW, "7d")?.listsSince).toBeNull();
     // Every one of these ranges starts before the site was added.
     for (const view of [at(NOW - 7 * DAY, "7d"), at(NOW, "30d"), at(NOW, "12m")]) {
       expect((view?.range.from ?? "") < added).toBe(true);
-      expect(view?.listsSince).toBeNull();
       expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
     }
   });
@@ -475,7 +467,6 @@ describe("a page's sources", () => {
     store.applyBatch({ hits: [hit(site.id, NOW - 20 * DAY + 120_000), hit(site.id, NOW)] });
     for (const length of RANGE_LENGTHS) {
       const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", { length });
-      expect(view?.listsSince).toBeNull();
       expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
     }
   });

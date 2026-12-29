@@ -1,22 +1,12 @@
-// The lists of where visits come from and what they came with (R64, R413): what each is called, its rows with their
-// share bars, and how it opens in place without script (R46). Text in, escaped HTML out.
-import { type ListDimension, OTHER, type Row } from "../queries";
-import { formatNumber } from "./format";
+// What lists are made of: a row with its bar, a band of parts with its legend, and the button that opens
+// the rest of a list in place without script (R506). Text in, escaped HTML out.
+import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
-import { section } from "./shell";
+import { share, type TwoParts } from "./words";
 
 /** Rows a list shows before "Show more"; app.css hides the rest with :nth-child(n + 7). */
 export const SHOWN_ROWS = 6;
-
-const TITLES: Readonly<Record<ListDimension, string>> = {
-  referrer: "Referrers",
-  campaign: "Campaigns",
-  country: "Countries",
-  size: "Screen sizes",
-  browser: "Browsers",
-  system: "Systems",
-};
 
 const REGIONS = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
 
@@ -78,48 +68,50 @@ export function openList(
   return html`<ul class="list">${items}</ul>`;
 }
 
-/** Share bars measure each row against the largest one that is not Other. */
-function shares(rows: readonly Row[]): number[] {
-  const top = Math.max(1, ...rows.filter((r) => r.name !== OTHER).map((r) => r.visits));
-  return rows.map((r) => Math.min(100, Math.round((r.visits / top) * 1000) / 10));
+/** Words that show a figure shortened, and are spoken with it in full (R517). */
+export const spoken = (shown: string, full: string): Html =>
+  shown === full
+    ? html`${shown}`
+    : html`<span aria-hidden="true">${shown}</span><span class="sr">${full}</span>`;
+
+/** How much of a whole a part is, in percent with two decimals: the width of a bar. */
+const percent = (part: number, whole: number) =>
+  whole > 0 ? Math.min(100, Math.round((part / whole) * 10_000) / 100) : 0;
+
+export interface BarRow {
+  /** Where the row leads; null for one that names no screen (Other). */
+  readonly href: string | null;
+  /** Before the name: a flag, a site's letter. */
+  readonly lead?: Html;
+  readonly name: string;
+  /** What changed, as shown and as spoken (`rowWords`); left out where a list compares nothing. */
+  readonly change?: { readonly shown: TwoParts; readonly full: TwoParts };
+  readonly visits: number;
+  /** The visits its share and its bar are measured against (R515). */
+  readonly whole: number;
 }
 
-/** What a screen adds to its lists. */
-export interface ListOptions<D extends ListDimension = ListDimension> {
-  /** Said beside each heading. */
-  readonly note?: string | undefined;
-  /** Where a row leads (R415); null, or no function, for a row that is plain text. */
-  readonly hrefOf?: (dimension: D, name: string) => string | null;
+/** A row with its name, change, visits and share over a bar as long as the share. */
+export function barRow({ href, lead, name, change, visits, whole }: BarRow): Html {
+  const words = (part: keyof TwoParts) => {
+    const shown = change?.shown[part] ?? "";
+    return shown === ""
+      ? ""
+      : html` <span class="change">${spoken(shown, change?.full[part] ?? shown)}</span>`;
+  };
+  const inside = html`${lead}<span class="src-text"><span class="src-line"><span class="src-who"><span class="src-name"><b class="nm">${name}</b>${words("moved")}</span>${words("added")}</span> <span class="count">${spoken(rowFigure(visits), formatNumber(visits))}</span> <span class="part">${share(visits, whole)}</span></span><span class="track"><svg width="${percent(visits, whole)}%" aria-hidden="true"/></span></span>`;
+  return href === null
+    ? html`<div class="src">${inside}</div>`
+    : html`<a class="src" href="${href}">${inside}</a>`;
 }
 
-/** One list of a screen: a section with its heading, rows and share bars. */
-export function list<D extends ListDimension>(
-  dimension: D,
-  rows: readonly Row[],
-  { note, hrefOf }: ListOptions<D> = {},
-): Html {
-  const widths = shares(rows);
-  const items = rows.map((row, i) => {
-    const name = dimension === "country" ? countryName(row.name) : row.name;
-    const href = hrefOf?.(dimension, row.name) ?? null;
-    const label =
-      href === null
-        ? html`<span class="nm">${name}</span>`
-        : html`<a class="nm go" href="${href}">${name}</a>`;
-    return html`<li class="brow">${label}<span class="v">${formatNumber(row.visits)}</span><svg class="sh" aria-hidden="true" focusable="false"><rect class="sh-fill" width="${widths[i] ?? 0}%" height="100%"/></svg></li>`;
-  });
-  return section({
-    part: dimension,
-    head: { title: TITLES[dimension], note },
-    body: html`<ul class="rows">${items}</ul>${moreToggle(`more-${dimension}`, rows.length)}`,
-  });
+export interface BandPart {
+  readonly name: string;
+  readonly visits: number;
 }
 
-/** The lists that have rows, in the order given; one with nothing in it is left out. */
-export function lists<D extends ListDimension>(
-  dimensions: readonly D[],
-  rows: { readonly [K in D]: readonly Row[] },
-  options: ListOptions<D> = {},
-): Html[] {
-  return dimensions.filter((d) => rows[d].length > 0).map((d) => list(d, rows[d], options));
+/** Parts of a whole side by side, in the order given, each named under them with its share (R541). */
+export function band(title: string, parts: readonly BandPart[]): Html {
+  const whole = parts.reduce((sum, { visits }) => sum + visits, 0);
+  return html`<div class="band-of"><h3>${title}</h3><div class="band" aria-hidden="true">${parts.map(({ visits }) => html`<svg width="${percent(visits, whole)}%"/>`)}</div><ul class="legend">${parts.map(({ name, visits }) => html`<li>${name} <b>${share(visits, whole)}</b></li>`)}</ul></div>`;
 }
