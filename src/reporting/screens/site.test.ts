@@ -102,10 +102,10 @@ function texts(body: string, pattern: RegExp): string[] {
 }
 
 describe("a site's screen", () => {
-  test("R64: pages, then Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems, then the notes", async () => {
+  test("R540: pages, then Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems, then the notes", async () => {
     const body = await page("/sites/example.com");
     const order = [
-      ">Pages</h2>",
+      ">Most visited pages</h2>",
       ">Referrers</h2>",
       ">Campaigns</h2>",
       ">Countries</h2>",
@@ -122,10 +122,22 @@ describe("a site's screen", () => {
     expect(body).not.toContain("/remove");
   });
 
+  test("R540, R518: the first 6 pages stand there by their titles, with a link to them all at the same range", async () => {
+    const body = await page("/sites/example.com?r=7d");
+    const pages = texts(body, /<span class="nm"><strong>([^<]*)<\/strong>/g);
+    expect(pages).toEqual(["About &lt;us&gt;", "Blog", "/c", "/d", "/e", "/f"]);
+    expect(body).toContain(
+      '<a class="all" data-root href="/pages?site=example.com&amp;r=7d" aria-label="All pages">',
+    );
+  });
+
   test("R44: lists sort by visits, then name, with Other last; no referrer is Direct", async () => {
     const body = await page("/sites/example.com");
-    const pages = texts(body, /<span class="nm"><strong>([^<]*)<\/strong>/g);
-    expect(pages).toEqual(["/a", "/b", "/c", "/d", "/e", "/f", "/g", "Other"]);
+    const all = await page("/pages?site=example.com");
+    const pages = /data-part="pages".*?<\/section>/s.exec(all)?.[0] ?? "";
+    expect(texts(pages, /<strong>([^<]*)<\/strong>/g)).toEqual([
+      ...["About &lt;us&gt;", "Blog", "/c", "/d", "/e", "/f", "/g", "Other"],
+    ]);
     const rows = texts(body, /<li class="brow"><(?:a|span) class="nm[^>]*>([^<]*)</g);
     // Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems in turn.
     // Direct (18 visits with no referrer) sorts like any row.
@@ -151,17 +163,6 @@ describe("a site's screen", () => {
     expect(body).not.toContain('id="sec-campaign"');
   });
 
-  test("R64: a list longer than six rows says how many more and holds them all in the HTML", async () => {
-    const body = await page("/sites/example.com");
-    expect(body).toContain('<input class="more-t sr" type="checkbox" id="more-pages">');
-    expect(body).toMatch(
-      /<label class="more"><input class="more-t sr" type="checkbox" id="more-pages"><span class="m-shut">Show more \(2\)/,
-    );
-    expect(body).toContain("Show more (2)");
-    // The short lists have no toggle.
-    expect(body).not.toContain('id="more-referrer"');
-  });
-
   test("R64: a list one row longer than six shows them all: the control would take that row's room", () => {
     const rows = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ name: `Browser ${i}`, visits: 10, pageViews: 10 }));
@@ -169,37 +170,16 @@ describe("a site's screen", () => {
     expect(list("browser", rows(8)).text).toContain("Show more (2)");
   });
 
-  test("R64: Other names no one page: drawn as a row, it links nowhere", async () => {
-    const body = await page("/sites/example.com");
-    expect(body).toMatch(/<div class="row"><span class="nm"><strong>Other<\/strong>/);
-    expect(body).not.toContain('href="/sites/example.com/pages/"');
-    expect(body).not.toMatch(/<a [^>]*><span class="nm"><strong>Other</);
-    // Every other page row is a link to its page.
-    expect(body.match(/<a class="row[^"]*" href="\/sites\/example.com\/pages\//g)?.length).toBe(7);
-  });
-
-  test("R480, R484: with no change the pages keep no room for one; the range starts where counting did", async () => {
-    const list = (flush: string) => new RegExp(`Pages</h2>.*?</div><div class="cards${flush}">`);
-    expect(await page("/sites/example.com")).toMatch(list(" flush"));
+  test("R525, R512: the range is whole also where counting began inside it, and the pages of then are new", async () => {
     const fresh = store.addSite("fresh.example.com", NOW - 20 * DAY);
     store.applyBatch({ hits: [hit(fresh.id, NOW - 9 * DAY), hit(fresh.id, NOW - DAY)] });
-    expect(await page("/sites/fresh.example.com?r=7d")).toMatch(list(""));
     const month = await page("/sites/fresh.example.com");
-    expect(month).toMatch(list(" flush"));
-    // R525, R512: all 30 days are there; counting began on 28 Nov.
+    const week = await page("/sites/fresh.example.com?r=7d");
+    store.removeSite(fresh.id);
     expect(month).toContain("<b>19 Nov – 18 Dec</b>");
     expect(month).toContain('<p class="say">Counted since 28 Nov</p>');
-    store.removeSite(fresh.id);
-  });
-
-  test("R57, R406: the page with the most new visits is edged and named", async () => {
-    const body = await page("/sites/example.com");
-    // /a has 5 visits too, but the last came in the running hour: /b rose more.
-    expect(body).toMatch(
-      /<a class="row hot" href="\/sites\/example.com\/pages\/b"><span class="nm"><strong>\/b<\/strong><small>Blog · Most new visits<\/small>/,
-    );
-    expect(body).toContain("<strong>/a</strong><small>About &lt;us&gt;</small>");
-    expect(body.match(/row hot/g)?.length).toBe(1);
+    expect(month).toContain('<span class="count"><b>2</b><small>new</small></span>');
+    expect(week).toContain('<span class="count"><b>1</b><small>the same</small></span>');
   });
 
   test("R502, R503: the side list and the page of sites hold every site; both keep the range", async () => {

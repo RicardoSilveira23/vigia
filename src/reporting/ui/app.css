@@ -1561,6 +1561,148 @@ svg.i {
   }
 }
 
+/* ---------- the rows of pages: name over address, visits over what changed (R518, R541b) ---------- */
+/* a row reaches past the section's edge, so that its name stands under the heading */
+.page-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-page);
+  margin: 0 calc(-1 * var(--gap-12));
+  padding: var(--gap-10) var(--gap-12);
+  border-radius: var(--corner-row);
+}
+
+a.page-row:active {
+  background: var(--press);
+}
+
+.page-row .nm {
+  flex: 1;
+  min-width: 0;
+}
+
+.page-row .nm > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-row strong {
+  font-size: var(--type-name);
+  font-weight: var(--weight-name);
+  letter-spacing: var(--tracking-name);
+}
+
+.page-row small {
+  color: var(--ink-2);
+}
+
+.page-row .nm small {
+  margin-top: var(--border);
+  font-size: var(--type-note);
+}
+
+.page-row .count,
+.page-row .moved {
+  flex: none;
+  font-size: var(--type-figure);
+  line-height: var(--leading-tight);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.count b,
+.count small {
+  display: block;
+}
+
+.count b {
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-figure);
+}
+
+.count small {
+  font-size: var(--type-change);
+  font-weight: var(--weight-name);
+}
+
+/* in the two lists about the change it stands in the place of the figure */
+.page-row .moved {
+  font-weight: var(--weight-day);
+}
+
+.moved.up {
+  color: var(--up);
+}
+
+.moved.down {
+  color: var(--down);
+}
+
+/* on a phone they are sections like any other; when wide they share the last column */
+.moved-pages {
+  display: contents;
+}
+
+/* in a narrow card of Overview the first 6 stand in one column */
+.page-columns li:nth-child(n + 7) {
+  display: none;
+}
+
+@media (min-width: 1000px) {
+  .page-row {
+    padding-block: var(--gap-6);
+  }
+
+  .moved-pages {
+    display: flex;
+    flex-direction: column;
+    gap: var(--between);
+  }
+
+  .moved-pages > :last-child {
+    flex: 1;
+  }
+}
+
+@media (min-width: 1000px) and (max-width: 1299px) {
+  .moved-pages {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .moved-pages > :only-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1380px) {
+  .page-columns .list:has(> :nth-child(7)) {
+    display: grid;
+    grid-template-rows: repeat(6, auto);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: column;
+    column-gap: var(--gap-32);
+  }
+
+  .page-columns li:nth-child(n + 7) {
+    display: block;
+  }
+
+  .page-columns .nm small {
+    font-size: var(--type-change);
+  }
+}
+
+@media (hover: hover) {
+  a.page-row:hover {
+    background: var(--press);
+  }
+}
+
 /* ---------- a page's part of all visits, under what changed (R515) ---------- */
 .hero .say-part {
   min-height: var(--say-part-height);
@@ -1774,7 +1916,7 @@ svg.i {
 
 /* "Show more" opens a list in place without script: a checkbox inside its label. A list shows
    6 rows (SHOWN_ROWS in ui/lists.ts) until it is opened. */
-.sec:has(.more-t:not(:checked)) :is(.cards, .rows) > :nth-child(n + 7) {
+.sec:has(.more-t:not(:checked)) .rows > :nth-child(n + 7) {
   display: none;
 }
 

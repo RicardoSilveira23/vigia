@@ -71,7 +71,6 @@ describe("one source over time", () => {
       ["Other", 5, null],
     ]);
     expect(view?.pagesSince).toBeNull();
-    expect(view?.pages.some((p) => p.mostNewVisits)).toBe(false);
     // A row's plot is of the visits its figure counts.
     for (const page of view?.pages ?? []) {
       const bars = page.series?.bars.reduce((sum, bar) => sum + (bar.visits ?? 0), 0);

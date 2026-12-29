@@ -1,15 +1,16 @@
 // One source over time: the visits a referrer, a campaign or a country brought to a site and the pages
 // it led to (R414), or to all sites and the sites it led to (R502). Text in, escaped HTML out.
 import type { PairKind } from "../../store";
-import type { AllSourceView, RangeChoice, SourceView } from "../queries";
+import { changePercent } from "../dates";
+import type { AllSourceView, ChangedRow, RangeChoice, SourceView } from "../queries";
 import { pageHref, siteHref, sourceHref, sourcesHref } from "../routes";
 import { dayName, graph } from "../ui/chart";
 import { cardRow, flush } from "../ui/components";
 import { html } from "../ui/html";
 import { countryName } from "../ui/lists";
-import { pageList, rankedPages, rowPercent } from "../ui/page-list";
+import { pageList } from "../ui/page-list";
 import { heroWords, noVisits, type ScreenParts, section } from "../ui/shell";
-import { listName } from "../ui/words";
+import { changeOf, listName } from "../ui/words";
 
 const KINDS: Readonly<Record<PairKind, string>> = {
   referrer: "Referrer",
@@ -53,7 +54,14 @@ export function sourceScreen(
     },
     cards:
       view.pages.length > 0
-        ? [pageList({ head: { title: heading, note }, host, pages: view.pages, range })]
+        ? [
+            pageList({
+              rows: view.pages,
+              head: { title: heading, note },
+              width: "full",
+              range: view.range,
+            }),
+          ]
         : (series.visits ?? 0) === 0
           ? [noVisits(series)]
           : [
@@ -67,6 +75,12 @@ export function sourceScreen(
   };
 }
 
+/** The change of a site's row in whole percent; null without one. */
+function percentOf(row: ChangedRow): number | null {
+  const change = changeOf(row);
+  return change && changePercent(change.before + change.diff, change.before);
+}
+
 /** One source over all sites: the sites it led to, each opening the source there, and the pages. */
 export function sourceOverAllScreen(
   view: AllSourceView,
@@ -75,13 +89,13 @@ export function sourceOverAllScreen(
   const { kind, name, series, today, sites, pages } = view;
   const title = sourceName(view);
   const country = kind === "country";
-  const changes = sites.map((row) => ({ change: rowPercent(row) }));
+  const changes = sites.map((row) => ({ change: percentOf(row) }));
   const rows = sites.map((row) =>
     cardRow({
       href: sourceHref(row.site.host, kind, name, range),
       name: row.site.host,
       value: row.visits,
-      change: rowPercent(row),
+      change: percentOf(row),
     }),
   );
   return {
@@ -118,11 +132,12 @@ export function sourceOverAllScreen(
             ...(pages.length === 0
               ? []
               : [
-                  rankedPages({
-                    part: "pages",
-                    head: { title: country ? "Pages" : "Pages it led to" },
+                  pageList({
                     rows: pages,
-                    range,
+                    head: { title: country ? "Pages" : "Pages it led to" },
+                    width: "full",
+                    range: view.range,
+                    overAll: true,
                   }),
                 ]),
           ],
