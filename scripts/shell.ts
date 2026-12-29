@@ -567,11 +567,18 @@ const ADD_CHECKS: Check[] = [
         const small = await targets(page);
         if (small !== null) return small;
         await page.evaluate(`navigator.clipboard.writeText("")`);
+        const colour = () =>
+          page.evaluate<string>(
+            `getComputedStyle(document.querySelector("[data-copy]")).backgroundColor`,
+          );
+        const rest = await colour();
         if (wide) {
           await page.evaluate(`document.querySelector("[data-copy]").focus()`);
           await page.press("Enter", 13, "\r");
         } else await page.tapOn("[data-copy]");
         await page.waitFor(`${SAID} === "Code copied"`, "the message");
+        if (!wide && (await colour()) !== rest)
+          return `after a tap Copy is ${await colour()}, at rest ${rest}`;
         const held = await clipboard(page);
         if (held !== SNIPPET) return `the clipboard holds "${held}"`;
       }
