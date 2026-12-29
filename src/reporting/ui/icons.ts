@@ -12,6 +12,7 @@ const PATHS = {
   rise: '<path d="M7 17L17 7"/><path d="M8 7h9v9"/>',
   fall: '<path d="M7 7l10 10"/><path d="M17 8v9H8"/>',
   flat: '<path d="M5 12h14"/>',
+  close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="1"/><path d="M5 15V5a1 1 0 0 1 1-1h9"/>',
   check: '<path d="M20 6L9 17l-5-5"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/>',

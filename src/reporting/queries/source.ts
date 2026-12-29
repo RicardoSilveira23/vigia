@@ -5,6 +5,7 @@ import type { Mark, PairKind, Site } from "../../store";
 import { addedDay, type Range } from "../dates";
 import { type ChangedRow, changedRows, DIRECT, isSource, NO_NAME, OTHER, sortRows } from "./lists";
 import { cutPages, ofSite } from "./pages";
+import { readUsual, type Usual } from "./read-usual";
 import { type Series, series as seriesOf } from "./series";
 import {
   findSite,
@@ -31,7 +32,6 @@ import {
 
 export interface SourceView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   readonly site: Site;
   readonly kind: PairKind;
@@ -39,6 +39,7 @@ export interface SourceView {
   readonly name: string;
   /** The site's visits that began with the source. */
   readonly series: Series;
+  readonly usual: Usual;
   /** The marked days of the site, newest first (R423). */
   readonly marks: readonly Mark[];
   /** The pages opened from it, sorted and capped like a site's pages; none is marked as most new. */
@@ -110,7 +111,7 @@ export function sourceView(
   if (!isSource(kind, name, hostsOf(context))) return null;
   const stored = storedName(kind, name);
   const first = addedDay(site.addedAt, context.timeZone);
-  const window = windowOf(context, choice, first);
+  const window = windowOf(context, choice);
   const { today, range } = window;
   const own = siteReads(context, site, { dimension: kind, name: stored });
   const { days, series } = readSeries(context, site, window, first, own);
@@ -125,8 +126,9 @@ export function sourceView(
     days: (over, _names, by) => store.pairSeries(over, kind, side, by),
     hours: (over) => store.hourPairs(over, kind, side),
   }).map((row) => ({ ...row, mostNewVisits: false }));
+  const usual = readUsual(context, site, window, first, days, own);
   const marks = store.marks(siteId);
-  return { today, range, site, kind, name, series, marks, pages, pagesSince: said };
+  return { today, range, site, kind, name, series, usual, marks, pages, pagesSince: said };
 }
 
 /** The pages paired with a source on a site. */

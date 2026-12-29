@@ -189,9 +189,9 @@ describe("a site's screen", () => {
     expect(await page("/sites/fresh.example.com?r=7d")).toContain(head(""));
     const month = await page("/sites/fresh.example.com");
     expect(month).toContain(head(" flush"));
-    // R480: counting began on 28 Nov, the first of the 21 days drawn.
-    expect(month).toContain('<div class="lab">28 Nov – 18 Dec</div>');
-    expect(month).toContain('<p class="chg">visits</p>');
+    // R525, R512: all 30 days are there; counting began on 28 Nov.
+    expect(month).toContain('<div class="lab">19 Nov – 18 Dec</div>');
+    expect(month).toContain('<p class="say">Counted since 28 Nov</p>');
     store.removeSite(fresh.id);
   });
 

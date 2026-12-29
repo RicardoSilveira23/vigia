@@ -6,7 +6,7 @@ import type { LastHit } from "../last-hit";
 import { isSource, type PageView, type RangeChoice } from "../queries";
 import { pageHref, siteHref, sourceHref } from "../routes";
 import { dayName, hero } from "../ui/chart";
-import { changeLine } from "../ui/components";
+import { comparedLine } from "../ui/components";
 import { formatNumber } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { panels } from "../ui/panels";
@@ -34,7 +34,7 @@ function noLists({ series, listsSince, today }: PageView): Html {
   return html`<div class="site-body"><p class="since">Sources are counted ${word} ${dayName(listsSince, today)}</p></div>`;
 }
 
-/** The body of a page's screen: its hero, with page views named in each bar's reading, and its lists. */
+/** The body of a page's screen: its hero and its lists. */
 export function pageBody(view: PageView, lastHit: LastHit | null, range: RangeChoice): Html {
   const { site, page, series, lists, listsSince } = view;
   const last =
@@ -46,14 +46,14 @@ export function pageBody(view: PageView, lastHit: LastHit | null, range: RangeCh
       ? ""
       : html`<p class="pv">${plural(series.pageViews, "page view")}</p>`;
   const top = hero({
-    id: "page",
     range: view.range,
     today: view.today,
     series,
-    pageViews: true,
+    usual: view.usual,
+    before: true,
     marks: view.marks,
     href: (link) => pageHref(site.host, page, link),
-    lines: html`${changeLine(series, view.range, view.today)}${last}${views}`,
+    lines: html`${comparedLine(series, view.range, view.today)}${last}${views}`,
   });
   if (PAIR_KINDS.every((kind) => lists[kind].length === 0)) return html`${top}${noLists(view)}`;
   const sources = panels(PAIR_KINDS, lists, {

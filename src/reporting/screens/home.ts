@@ -102,10 +102,10 @@ export function homeBody(context: HomeContext): Html {
   const view = homeView(context, context.range);
   if (view.sites.length === 0) return firstRun();
   const top = hero({
-    id: "home",
     range: view.range,
     today: view.today,
     series: view.total,
+    usual: view.usual,
     href,
     lines: changeLine(view.total, view.range, view.today),
   });

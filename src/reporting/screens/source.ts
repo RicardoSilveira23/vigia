@@ -4,7 +4,7 @@ import type { PairKind } from "../../store";
 import type { RangeChoice, SourceView } from "../queries";
 import { pageHref, siteHref, sourceHref } from "../routes";
 import { dayName, hero } from "../ui/chart";
-import { changeLine, sectionHeading } from "../ui/components";
+import { comparedLine, sectionHeading } from "../ui/components";
 import { type Html, html } from "../ui/html";
 import { pageList } from "../ui/page-list";
 import { countryName } from "../ui/panels";
@@ -39,13 +39,14 @@ export function sourceBody(
 ): Html {
   const { site, kind, name, series, today } = view;
   const top = hero({
-    id: "source",
     range: view.range,
     today,
     series,
+    usual: view.usual,
+    before: true,
     marks: view.marks,
     href: (link) => sourceHref(site.host, kind, name, link, from),
-    lines: changeLine(series, view.range, today),
+    lines: comparedLine(series, view.range, today),
   });
   // A country is where the readers were: it leads nobody anywhere.
   const heading = kind === "country" ? "Pages" : "Pages it led to";

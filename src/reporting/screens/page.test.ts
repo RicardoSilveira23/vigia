@@ -9,7 +9,7 @@ import { pageView, type RangeChoice } from "../queries";
 import { pageHref, siteHref } from "../routes";
 import { seedStore } from "../seed";
 import { createDashboard } from "../server";
-import { barReading } from "../ui/chart";
+import { barReadings } from "../ui/chart";
 import { formatNumber } from "../ui/format";
 import { escapeHtml } from "../ui/html";
 import { pageBody } from "./page";
@@ -82,15 +82,18 @@ describe("one page over time", () => {
         expect(page).toContain(
           `<p class="pv">${formatNumber(views)} page view${views === 1 ? "" : "s"}</p>`,
         );
-        // Each bar's reading names its visits and its page views.
-        const readings = [...page.matchAll(/data-b="([^"]*)" data-t="([^"]*)"/g)];
-        expect(readings.length).toBe(series.bars.length);
-        series.bars.forEach((bar, i) => {
-          const want = barReading(bar, range.length, true);
-          expect(readings[i]?.[1]).toBe(attr(want.bold));
-          expect(readings[i]?.[2]).toBe(attr(want.rest));
-          if (bar.visits !== null) expect(want.rest).toContain("page view");
+        // R528: each column's reading names its visits and what is usual for the page.
+        const readings = [...page.matchAll(/data-name="([^"]*)" data-says="([^"]*)"/g)];
+        const want = barReadings({
+          range: view.range,
+          today: view.today,
+          series,
+          usual: view.usual,
         });
+        expect(readings.map((m) => [m[1], m[2]])).toEqual(
+          want.map(({ name, says }) => [attr(name), attr(says)]),
+        );
+        expect(want.some(({ says }) => says.includes("usual"))).toBe(true);
         // Back returns to the site at the same range.
         const back = attr(siteHref(site.host, range));
         expect(page).toContain(
@@ -100,30 +103,34 @@ describe("one page over time", () => {
     }
   });
 
-  test("R45: the change line reads the change against the range before", async () => {
+  test("R510, R526: the sentence says the change against the range before, and its button shows those days", async () => {
     const range = { length: "30d", back: 0 } as const;
     const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", range);
     const page = await (await get(pageHref(site.host, "/", range))).text();
     const { comparedVisits, previousVisits } = view?.series ?? {};
     const diff = (comparedVisits ?? 0) - (previousVisits ?? 0);
     expect(diff).not.toBe(0);
-    const words = `${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} visits`;
-    expect(page).toContain(`</b> · ${words}</p>`);
-    // The last hit sits under the change line on the phone, in the header on wide screens.
+    const words = `${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"}`;
+    expect(page).toContain(
+      `${words}</b> than <span>the 30 days before</span><button type="button"`,
+    );
+    expect(page.match(/<svg class="was"/g)).toHaveLength(30);
+    // The last hit sits under the sentence on the phone, in the header on wide screens.
     expect(page).toMatch(/<p class="live ph-only">Last hit [^<]+<\/p><p class="pv">/);
     expect(page).toContain('<p class="live wide-only">Last hit');
   });
 
-  test("R480, R481, R482: a page of a site added 4 days ago draws a week and says since when", async () => {
+  test("R525, R512, R482: a page of a site added 4 days ago has all 30 days and says since when", async () => {
     const fresh = store.addSite("fresh.example.com", NOW - 3 * 86_400_000);
     const at = { siteId: fresh.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
     const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
     store.applyBatch({ hits: [withPairs({ ...at, ...kind, siteVisit: true, pageVisit: true })] });
     const page = await (await get(pageHref(fresh.host, "/"))).text();
     store.removeSite(fresh.id);
-    expect(page.match(/<g class="b/g)?.length).toBe(7);
-    expect(page).toContain('<div class="lab">12 Dec – 18 Dec</div>');
-    expect(page).toContain('<p class="chg">visit since 15 Dec</p>');
+    expect(page.match(/<div class="col[ "]/g)).toHaveLength(30);
+    expect(page.match(/<div class="col none/g)).toHaveLength(26);
+    expect(page).toContain('<div class="lab">19 Nov – 18 Dec</div>');
+    expect(page).toContain('<p class="say">Counted since 15 Dec</p>');
     expect(page).toContain('disabled aria-label="Earlier range"');
     expect(page).not.toContain("Not counted for the whole period before");
   });

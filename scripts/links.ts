@@ -7,6 +7,7 @@
 import { startPreview } from "../src/preview";
 import type { Page } from "./browser";
 import { pause } from "./browser";
+import { columnPoint, focusGraph, LABEL, label, leaveGraph, SPOKEN, spoken } from "./graph";
 import { type Check, runScreen, type Screen } from "./screen";
 import { sizeTo } from "./views";
 
@@ -99,7 +100,7 @@ const CHECKS: Check<string>[] = [
           await page.evaluate(LATER());
           await page.evaluate(LOOK_AGAIN);
           await page.waitFor(
-            `document.querySelector("#home-read").textContent.includes("Fullest")`,
+            `document.querySelector("[data-graph] .plot").dataset.total.endsWith("altogether")`,
             "the newer figures",
           );
         }
@@ -209,7 +210,7 @@ const LATER = (wait = 0) => `(() => {
   Date.now = () => now() + 20_000;
   window.fetch = async (href, options) => {
     const answer = await real(href, options);
-    const text = (await answer.text()).replaceAll("Last hit", "Newest hit").replaceAll("Busiest", "Fullest");
+    const text = (await answer.text()).replaceAll("Last hit", "Newest hit").replaceAll("in all", "altogether");
     await new Promise((done) => setTimeout(done, ${wait}));
     window.asked++;
     return new Response(text, { headers: { "content-type": "text/html" } });
@@ -240,7 +241,7 @@ const REFRESH_CHECKS: Check<string>[] = [
       };
       const listed = (day: string) =>
         page.evaluate<boolean>(
-          `document.querySelector("#mark-${day}") !== null && document.querySelector(".dots") !== null`,
+          `document.querySelector("#mark-${day}") !== null && document.querySelector(".note") !== null`,
         );
       for (const held of ["text", "day", "error"]) {
         await start(page, url, SITE);
@@ -310,16 +311,19 @@ const REFRESH_CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "390 touch: an old screen is brought up to date in place: scroll, open list, read bar and theme button stay",
+    what: "390 touch: an old screen is brought up to date in place: scroll, open list, held day, the days before and theme button stay",
     run: async (page, url) => {
       await start(page, url, SITE);
       await page.evaluate(`document.querySelector("#more-pages").click()`);
-      const chart = await page.box("[data-chart]");
-      await page.tap(chart.x + chart.width / 2, chart.y + chart.height / 2);
+      await page.tapOn("[data-compare]");
+      const day = await columnPoint(page, 15);
+      await page.tap(day.x, day.y);
       await page.box(".site-pages .card:nth-child(8)");
       const state = `JSON.stringify({ y: scrollY, more: document.querySelector("#more-pages").checked,
-        bar: document.querySelector("[data-chart]").dataset.at, sel: document.querySelectorAll("g.b.sel").length,
-        read: document.getElementById(document.querySelector("[data-chart]").getAttribute("aria-describedby")).textContent,
+        day: document.querySelector("[data-graph]").dataset.held, on: document.querySelectorAll(".col.on").length,
+        read: ${LABEL}, said: ${SPOKEN}, before: document.querySelector("[data-compare]").getAttribute("aria-pressed"),
+        lines: [...document.querySelectorAll(".was")].filter((line) => line.checkVisibility()).length,
+        heights: [...document.querySelectorAll(".bar")].map((bar) => bar.getAttribute("height")).join(),
         theme: document.querySelector("[data-theme-flip]").getAttribute("aria-label") })`;
       const before = await page.evaluate<string>(state);
       await page.evaluate("window.card = document.querySelector('.site-pages .card'), true");
@@ -458,48 +462,44 @@ const REFRESH_CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "1280 keys: a read bar is not said again by a refresh; put down, the readout is the new one",
+    what: "1280 keys: a day read is not said again by a refresh; let go, the graph says its new total",
     run: async (page, url) => {
       await start(page, url, SITE, 1280);
-      await page.evaluate(`document.querySelector("[data-chart]").focus()`);
+      await focusGraph(page);
       await page.press("ArrowLeft", 37);
       await page.evaluate(`(() => {
         window.said = 0;
         new MutationObserver((all) => { window.said += all.length; })
-          .observe(document.querySelector("#site-read"), { childList: true, subtree: true, characterData: true });
+          .observe(document.querySelector("[data-graph] .plot"), { attributeFilter: ["aria-valuetext", "aria-valuenow"] });
       })()`);
       await page.evaluate(LATER());
       await page.evaluate(LOOK_AGAIN);
       await page.waitFor(NEW, "the newer figures");
-      const said = await page.evaluate<number>("window.said");
-      if (said !== 0) return "the readout was written again";
-      // Read before the next refresh but not during it: it must not bring the old text back.
-      const read = `document.querySelector("#site-read").textContent.slice(0, 7)`;
-      await page.evaluate(`document.querySelector("[data-chart]").blur()`);
-      const down = await page.evaluate<string>(read);
-      return down === "Fullest" ? null : `put down, the readout starts "${down}"`;
+      if ((await page.evaluate<number>("window.said")) !== 0) return "the day was said again";
+      if ((await label(page)) === "") return "the day is no longer read";
+      await leaveGraph(page);
+      const rest = await spoken(page);
+      return rest.endsWith(" altogether") ? null : `let go, the graph says "${rest}"`;
     },
   },
   {
-    what: "1280 keys: a bar read before a refresh does not bring the old readout back after it",
+    what: "1280 keys: a graph read before a refresh says its new total after it",
     run: async (page, url) => {
       await start(page, url, SITE, 1280);
-      // Reads the first bar with the keys, puts it down, and says how the readout then starts.
+      // Reads the last day with the keys, lets it go, and says what the graph then says.
       const read = async () => {
-        await page.evaluate(`document.querySelector("[data-chart]").focus()`);
+        await focusGraph(page);
         await page.press("ArrowRight", 39);
-        await page.evaluate(`document.querySelector("[data-chart]").blur()`);
-        return page.evaluate<string>(
-          `document.querySelector("#site-read").textContent.slice(0, 7)`,
-        );
+        await leaveGraph(page);
+        return spoken(page);
       };
       const old = await read();
-      if (old !== "Busiest") return `the readout starts "${old}"`;
+      if (!old.endsWith(" in all")) return `at rest it says "${old}"`;
       await page.evaluate(LATER());
       await page.evaluate(LOOK_AGAIN);
       await page.waitFor(NEW, "the newer figures");
       const now = await read();
-      return now === "Fullest" ? null : `the readout went back to "${now}"`;
+      return now.endsWith(" altogether") ? null : `it went back to "${now}"`;
     },
   },
   {

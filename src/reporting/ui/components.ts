@@ -1,10 +1,11 @@
 // Pieces every screen shares: the section heading and the card row. Text in, escaped HTML out.
-import type { Range, RangeLength } from "../dates";
+import { type Range, type RangeLength, rangeBefore } from "../dates";
 import type { Series } from "../queries/series";
-import { chartShapes, dayName } from "./chart";
+import { chartShapes, dayName, rangeLabel } from "./chart";
 import { formatChange, formatNumber } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
+import { changeOf, changeTone, changeWords, screenChangeWords } from "./words";
 
 /** The heading above a list or panel ("Pages", "Referrers"), with a quiet note beside it if any. */
 export function sectionHeading(text: string, id?: string, note?: string): Html {
@@ -100,6 +101,27 @@ export function changeLine(series: Series, range: Range, today: string): Html {
       ? "as many visits as before"
       : `${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} visit${Math.abs(diff) === 1 ? "" : "s"}`;
   return html`<p class="chg"><b class="${cls}">${icon(name)}${formatChange(visitsChange)}</b> · ${words}</p>`;
+}
+
+const SPANS: Readonly<Record<RangeLength, string>> = {
+  "7d": "7 days",
+  "30d": "30 days",
+  "12m": "year",
+};
+
+/**
+ * What changed, under the figure of a screen whose graph can show the days before: "6 more than the
+ * 30 days before" (R510). Its last words are the button that shows them (R526): the script puts it
+ * in the place of the plain words, so that it is not there without one. Without a change it says why
+ * there is none (R512).
+ */
+export function comparedLine(series: Series, range: Range, today: string): Html {
+  const change = changeOf(series);
+  if (change === null) return html`<p class="say">${screenChangeWords(series, range, today)}</p>`;
+  const before = `the ${SPANS[range.length]} before`;
+  const dates = rangeLabel(rangeBefore(range, today), today);
+  const tone = changeTone(change);
+  return html`<p class="say"><b${tone === null ? "" : html` class="${tone}"`}>${changeWords(change.diff)}</b> ${change.diff === 0 ? "as" : "than"} <span>${before}</span><button type="button" class="before" data-compare hidden aria-pressed="false" aria-label="Show ${before} on the graph, ${dates}"><span class="words">${before}</span><span class="dates">${dates}${icon("close")}</span></button></p>`;
 }
 
 /**

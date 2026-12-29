@@ -23,7 +23,6 @@ import {
   addedDay,
   type Comparison,
   comparison,
-  drawnRange,
   laterOf,
   type Range,
   type RangeLength,
@@ -105,7 +104,6 @@ export interface MostRead {
 
 export interface HomeView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   /** All sites added together, day by day. */
   readonly total: Series;
@@ -147,7 +145,6 @@ export type ListDimension = (typeof LIST_DIMENSIONS)[number];
 
 export interface SiteView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   readonly site: Site;
   /** Every site of the instance: as referrers they lead nowhere (R415). */
@@ -169,7 +166,6 @@ export interface SiteView {
 
 export interface PageView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   readonly site: Site;
   /** Every site of the instance: as referrers they lead nowhere (R415). */
@@ -178,6 +174,7 @@ export interface PageView {
   readonly title: string | null;
   /** The page's visits and page views over the range (R45). */
   readonly series: Series;
+  readonly usual: Usual;
   /** The marked days of its site, newest first (R423). */
   readonly marks: readonly Mark[];
   /** What its visits came with, sorted and capped like a site's lists (R413). */
@@ -197,15 +194,15 @@ export interface Window {
   readonly comparison: Comparison;
 }
 
-/** The range drawn, counting since `since` (R480), and what the change of the whole range compares. */
-export function windowOf(context: QueryContext, choice: RangeChoice, since: string | null): Window {
+/** The range, always whole (R525), and what its change compares. */
+export function windowOf(context: QueryContext, choice: RangeChoice): Window {
   const today = todayIn(context.now, context.timeZone);
-  const whole = rangeAt(choice.length, today, choice.back ?? 0);
+  const range = rangeAt(choice.length, today, choice.back ?? 0);
   return {
     today,
-    range: drawnRange(whole, since),
-    before: rangeBefore(whole, today),
-    comparison: comparison(whole, context.now, context.timeZone),
+    range,
+    before: rangeBefore(range, today),
+    comparison: comparison(range, context.now, context.timeZone),
   };
 }
 
@@ -285,7 +282,7 @@ export interface Scope {
   readonly sites: readonly { readonly site: Site; readonly first: string }[];
   /** The first day any of them was counted; null without a site. */
   readonly first: string | null;
-  /** Drawn from that day on, for every row alike (R480). */
+  /** The whole range (R525), the same for every row. */
   readonly window: Window;
 }
 
@@ -309,7 +306,7 @@ export function scopeOf(
     first: addedDay(entry.addedAt, context.timeZone),
   }));
   const first = sites.map((entry) => entry.first).sort()[0] ?? null;
-  const window = windowOf(context, choice, first);
+  const window = windowOf(context, choice);
   return { site, hosts: listed.map(({ host }) => host), sites, first, window };
 }
 
@@ -602,7 +599,7 @@ export function siteView(
   const site = findSite(context, siteId);
   if (site === null) return null;
   const first = addedDay(site.addedAt, context.timeZone);
-  const window = windowOf(context, choice, first);
+  const window = windowOf(context, choice);
   const { range } = window;
   const { days, series: siteSeries } = readSeries(context, site, window, first);
   const reads = readsOf(context, site);
@@ -706,7 +703,7 @@ export function pageView(
   const site = findSite(context, siteId);
   if (site === null) return null;
   const first = addedDay(site.addedAt, context.timeZone);
-  const window = windowOf(context, choice, first);
+  const window = windowOf(context, choice);
   const title = context.store.titles(siteId).get(page) ?? null;
   const only = { dimension: "page", name: page } as const;
   const own = siteReads(context, site, only);
@@ -736,6 +733,7 @@ export function pageView(
     page,
     title,
     series: pageSeries,
+    usual: readUsual(context, site, window, first, days, own),
     marks: context.store.marks(siteId),
     lists,
     listsSince: said,

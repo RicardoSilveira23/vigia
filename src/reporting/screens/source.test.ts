@@ -95,7 +95,9 @@ describe("a source's screen", () => {
     expect(body).toContain(`<body data-screen="source">`);
     expect(body).toContain(`href="/sites/example.com" aria-current="page"`);
     expect(body).toContain('<div class="big">4</div>');
-    expect(body).toContain("</b> · 3 more visits</p>");
+    expect(body).toContain(
+      '<p class="say"><b class="up">3 more</b> than <span>the 30 days before</span>',
+    );
     expect(body).toContain('id="sec-pages">Pages it led to</h2><span>Visits</span>');
     expect(body).toContain(
       `<a class="card row" href="/sites/example.com/pages/docs"><span class="nm"><strong>/docs</strong><small>Documentation</small>`,
@@ -114,8 +116,9 @@ describe("a source's screen", () => {
     const country = await get(sourceHref("example.com", "country", "PT"));
     expect(country.body).toContain("<h1>Portugal</h1><small>Country · example.com</small>");
     expect(country.body).toContain(">Pages</h2>");
-    // One visit, one page: said in the singular.
-    expect(country.body).toContain('<p class="chg">visit</p>');
+    expect(country.body).toContain(
+      '<p class="say"><b>1 more</b> than <span>the 30 days before</span>',
+    );
   });
 
   test("R417: no visits in the range show 0 and say there are no pages", async () => {

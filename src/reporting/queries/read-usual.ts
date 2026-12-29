@@ -31,7 +31,8 @@ function between(days: readonly DayFigures[], from: string, to: string): number 
 }
 
 /**
- * What is usual for a site's bars, from `days`, its days over the range. The running bar's usual is
+ * What is usual for a site's bars, or for those of one page or source of it, from `days`, its days
+ * over the range. The running bar's usual is
  * cut as its change is (R403): as many hours of each day as have ended of the running one, and on 12
  * months the days before it in the month. `reads` gives the figures of a part of the site's visits.
  */

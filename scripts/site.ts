@@ -6,6 +6,7 @@
 
 import { type Preview, startPreview } from "../src/preview";
 import { type Page, pause } from "./browser";
+import { columnPoint, LABEL, label } from "./graph";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
@@ -48,7 +49,6 @@ type Check = ScreenCheck<string>;
 
 const TOOL = ".tools details:has(#mark-form)";
 const LIST = `[...document.querySelectorAll(".notes li")].map((li) => li.innerText.replace(/\\s+/g, " ")).join("|")`;
-const READOUT = `document.querySelector(".readout").textContent`;
 
 /** Opens Marked days with a tap or a click, and waits for its form. */
 async function openMarks(page: Page, touch: boolean): Promise<void> {
@@ -60,39 +60,35 @@ async function openMarks(page: Page, touch: boolean): Promise<void> {
   await page.waitFor(`document.querySelector("${TOOL}").open`, "Marked days to open");
 }
 
-/** What is wrong with the marked bar when it is read by touch, or null. */
+/** What is wrong with the graph's newest note, or with its day when it is read by touch; or null. */
 async function readMarked(page: Page, text: string): Promise<string | null> {
-  const seen = await page.evaluate<{ x: number; y: number; off: number; gap: number }>(`(() => {
-    const g = document.querySelector("g.b[data-m]"), bar = g.querySelector("line").getBoundingClientRect();
-    const chart = document.querySelector(".chart");
-    chart.scrollIntoView({ block: "center" });
-    const line = g.querySelector("line").getBoundingClientRect(), box = chart.getBoundingClientRect();
-    const dot = [...document.querySelectorAll(".dots circle")].map((c) => c.getBoundingClientRect())
-      .sort((a, b) => Math.abs(a.x - line.x) - Math.abs(b.x - line.x))[0];
-    const read = document.querySelector(".readout").getBoundingClientRect();
-    return { x: line.x + line.width / 2, y: box.y + box.height / 2,
-      off: Math.abs(dot.x + dot.width / 2 - line.x - line.width / 2),
-      gap: Math.min(dot.top - box.bottom, read.top - dot.bottom) }; })()`);
-  if (seen.off > 0.6) return `the dot is ${seen.off} px off the middle of its bar`;
-  if (seen.gap < 0) return `the dot reaches ${-seen.gap} px into the chart or the text`;
-  await page.tap(seen.x, seen.y);
-  const read = await page.evaluate<string>(READOUT);
-  return read.endsWith(` · ${text}`) ? null : `the marked bar reads "${read}"`;
+  const seen = await page.evaluate<{ i: number; off: number; gap: number }>(`(() => {
+    const columns = [...document.querySelectorAll(".col")];
+    const i = columns.findLastIndex((column) => column.querySelector(".note") !== null);
+    const bar = columns[i].querySelector(".bar").getBoundingClientRect();
+    const line = columns[i].querySelector(".note").getBoundingClientRect();
+    return { i, off: Math.abs(line.x + line.width / 2 - bar.x - bar.width / 2), gap: bar.top - line.bottom }; })()`);
+  if (seen.off > 0.6) return `the line is ${seen.off} px off the middle of its column`;
+  if (Math.abs(seen.gap) > 4) return `the line ends ${seen.gap} px over its column`;
+  const p = await columnPoint(page, seen.i);
+  await page.tap(p.x, p.y);
+  const read = await label(page);
+  return read.endsWith(`, ${text}`) ? null : `the day with the note reads "${read}"`;
 }
 
 const MARK_CHECKS: Check[] = [
   {
-    what: "both widths: a marked bar has a dot under it and reads its text last, on a site, a page and a source",
+    what: "both widths: a note has a line over its day, which reads its text last, on a site, a page and a source",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
         for (const path of [SITE, `${SITE}/pages/docs`, `${SITE}/referrer?name=Google`]) {
           await page.navigate(`${url}${path}`);
-          const wrong = await readMarked(page, "New docs published");
+          const wrong = await readMarked(page, "Newsletter sent");
           if (wrong !== null) return `${wide ? 1280 : 390} ${path}: ${wrong}`;
         }
         await page.navigate(`${url}/`);
-        if ((await count(page, ".dots, [data-m]")) !== 0) return "Home shows a mark";
+        if ((await count(page, ".note, [data-notes]")) !== 0) return "Home shows a mark";
       }
       return null;
     },
@@ -109,8 +105,10 @@ const MARK_CHECKS: Check[] = [
       for (const [path, text] of paths.flatMap((p) => texts.map((t) => [p, t] as const))) {
         await size(page, false);
         await page.navigate(`${url}${path}`);
-        await page.evaluate(`(() => { document.querySelector("g.b[data-m]").dataset.m = decodeURIComponent("${encodeURIComponent(text)}");
-          document.querySelector("g.b[data-m]").dataset.t = " · 12,345 visits · 23,456 page views";
+        await page.evaluate(`(() => { const day = document.querySelector("[data-notes]");
+          day.dataset.notes = decodeURIComponent("${encodeURIComponent(text)}");
+          day.dataset.says = "12,345 visits, usual 23,456";
+          for (const words of document.querySelectorAll(".col bdi")) words.textContent = day.dataset.notes;
           for (const t of document.querySelectorAll(".nt bdi")) t.textContent = "W".repeat(60);
           const tool = document.querySelector("${TOOL}"); if (tool) tool.open = true; })()`);
         for (let width = 320; width <= 1440; width += 40) {
@@ -125,40 +123,40 @@ const MARK_CHECKS: Check[] = [
           await page.evaluate("scrollTo(0, 0)");
           const before = await page.evaluate<number>(spot);
           const at = await page.evaluate<{ x: number; y: number }>(
-            `(() => { const b = document.querySelector("g.b[data-m] line").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y - 20 }; })()`,
+            `(() => { const b = document.querySelector("[data-notes] .bar").getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.bottom - 2 }; })()`,
           );
-          await page.click(at.x, at.y);
+          await page.hover(at.x, at.y);
           const now = await page.evaluate<{
             top: number;
             wide: number;
-            hidden: number;
+            cut: boolean;
             ends: number[];
             small: number;
             read: string;
           }>(`(() => {
-            const out = document.querySelector(".readout"), range = document.createRange();
+            const out = document.querySelector(".tag span"), range = document.createRange();
             range.selectNodeContents(out);
-            const low = Math.max(...[...range.getClientRects()].map((r) => r.bottom));
-            const style = getComputedStyle(out), box = out.querySelector("span").getBoundingClientRect();
-            // Whole: nothing cuts the lines, each is on the box's own ground and is on top there.
-            const top = [...out.querySelector("bdi").getClientRects()].every((r) => {
-              out.querySelector("span").style.pointerEvents = "auto";
+            // Whole: every line is on the label's own ground and on top there, inside the window.
+            const box = out.getBoundingClientRect();
+            const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+            out.style.pointerEvents = "auto";
+            const cut = lines.some((r) => {
               const over = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-              out.querySelector("span").style.pointerEvents = "";
-              return over !== null && out.contains(over);
+              return over === null || !out.contains(over) || r.left < box.left || r.right > box.right + 1 ||
+                r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.left < 0 || r.right > innerWidth;
             });
-            const cut = style.overflow !== "visible" || style.clipPath !== "none" || !top;
+            out.style.pointerEvents = "";
             const links = [...document.querySelectorAll(".tools .lnk")].filter((l) => l.checkVisibility());
             const ends = links.map((l) => { const r = document.createRange(); r.selectNodeContents(l);
               return Math.round(Math.max(...[...r.getClientRects()].map((c) => c.right)) * 10) / 10; });
             const sizes = [...document.querySelectorAll(".notes .lnk")].map((l) => l.getBoundingClientRect());
             return { ends: [...new Set(ends)], small: Math.min(44, ...sizes.flatMap((b) => [b.width, b.height])),
               top: ${spot}, wide: document.documentElement.scrollWidth - innerWidth,
-              hidden: cut ? 1 : Math.max(0, low - box.bottom), read: out.textContent }; })()`);
+              cut, read: ${LABEL} }; })()`);
           if (!now.read.endsWith(text)) return `${width} ${path}: reads "${now.read}"`;
           if (now.top !== before)
             return `${width} ${path}: what follows moved by ${now.top - before} px`;
-          if (now.hidden > 0) return `${width} ${path}: the end of "${text}" is cut or covered`;
+          if (now.cut) return `${width} ${path}: the end of "${text}" is cut or covered`;
           if (now.ends.length > 1)
             return `${width} ${path}: the links at the foot end at ${now.ends.join(", ")} px`;
           if (now.small < 44) return `${width} ${path}: Remove is ${now.small} px`;
@@ -169,7 +167,7 @@ const MARK_CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a day is marked by the form and shows on the chart and in the list; Remove takes it away; Back marks nothing twice",
+    what: "390 touch: a day is marked by the form and shows on the graph and in the list; Remove takes it away; Back marks nothing twice",
     run: async (page, url) => {
       await size(page, false);
       await page.navigate(`${url}${SITE}?r=7d`);
@@ -178,8 +176,8 @@ const MARK_CHECKS: Check[] = [
       await page.type("פוסט <b>חדש</b> 🎉");
       await page.tapOn("#mark-form .btn");
       await page.waitFor(
-        `document.readyState === "complete" && document.querySelector("g.b[data-m]")`,
-        "the dot",
+        `document.readyState === "complete" && document.querySelector("[data-notes*=חדש]")`,
+        "the note",
       );
       await at(page, `${SITE}?r=7d`, "the site at the same range");
       const wrong = await readMarked(page, "פוסט <b>חדש</b> 🎉");
@@ -196,8 +194,8 @@ const MARK_CHECKS: Check[] = [
       if ((await page.evaluate<string>(LIST)) !== marked) return "Back changed the list";
       await page.tapOn(".notes li:first-child button");
       await page.waitFor(
-        `document.readyState === "complete" && !document.querySelector("g.b[data-m]")`,
-        "the dot to go",
+        `document.readyState === "complete" && !document.querySelector("[data-notes*=חדש]")`,
+        "the note to go",
       );
       await at(page, `${SITE}?r=7d`, "the site at the same range");
       await openMarks(page, true);
@@ -313,7 +311,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths: the chart keeps its place at every range, with or without a period before",
+    what: "both widths: the graph keeps its place at every range, with or without a period before",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
@@ -323,32 +321,15 @@ const CHECKS: Check[] = [
             await page.navigate(`${url}${path}${range}`);
             tops.add(
               await page.evaluate<number>(
-                `Math.round(document.querySelector(".chart").getBoundingClientRect().top + scrollY)`,
+                `Math.round(document.querySelector("[data-graph]").getBoundingClientRect().top + scrollY)`,
               ),
             );
           }
           if (tops.size > 1)
-            return `${wide ? 1280 : 390} ${path}: the chart starts at ${[...tops].join(", ")} px`;
+            return `${wide ? 1280 : 390} ${path}: the graph starts at ${[...tops].join(", ")} px`;
         }
       }
       return null;
-    },
-  },
-  {
-    what: "360 touch: the line under the chart says what the hatch is whole or not at all",
-    run: async (page, url) => {
-      await size(page, false);
-      await page.navigate(`${url}${SITE}`);
-      const shown = (figure: string, width: number) =>
-        page.evaluate<string>(`(() => {
-          const out = document.querySelector(".readout"); out.style.width = "${width}px";
-          out.querySelector("b").textContent = "15 Dec · ${figure} visits";
-          const box = out.getBoundingClientRect(), hint = out.querySelector(".hint").getBoundingClientRect();
-          const clip = parseFloat(getComputedStyle(out).lineHeight);
-          return hint.top >= box.top + clip - 1 && getComputedStyle(out).clipPath !== "none" ? "none" : hint.right <= box.right + 1 && hint.bottom <= box.bottom + 1 ? "whole" : "cut"; })()`);
-      const roomy = await shown("70", 358);
-      const tight = await shown("9,999,999", 328);
-      return roomy === "whole" && tight === "none" ? null : `roomy: ${roomy}, tight: ${tight}`;
     },
   },
   {
