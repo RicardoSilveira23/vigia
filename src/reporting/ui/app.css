@@ -1250,7 +1250,8 @@ svg.i {
 
 /* a form in a sheet, and as a page of its own */
 .sec .ask,
-.sec .code {
+.sec .code,
+.sec .code + .main-btn {
   max-width: var(--dialog-width);
 }
 
@@ -1443,6 +1444,10 @@ svg.i {
 }
 
 @media (min-width: 1000px) {
+  :root:has(.dialog:is(:modal, :popover-open)) {
+    background: var(--page-behind);
+  }
+
   .dialog {
     inset: 0 0 var(--covered);
     width: var(--dialog-width);

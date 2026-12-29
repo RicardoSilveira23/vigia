@@ -144,6 +144,8 @@
   /* the chosen part of a choice on the light ground */
   --thumb: light-dark(#ffffff, #48484b);
   --backdrop: rgba(8, 8, 8, 0.6);
+  /* the page under it, for the strip of a scrollbar, which it does not reach */
+  --page-behind: light-dark(#656564, #090a0a);
   --grip: light-dark(#ececee, #4a4a4d);
   --grip-total: color-mix(in srgb, var(--ink-2) 45%, transparent);
   --message: var(--ink);

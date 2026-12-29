@@ -438,7 +438,9 @@
     const end = () => {
       const had = line.contains(document.activeElement);
       hush();
-      if (had && from?.isConnected) from.focus({ preventScroll: true });
+      // What was pressed may be gone with what it did.
+      const back = from?.isConnected && from !== document.body ? from : null;
+      if (had) (back ?? document.querySelector("#main"))?.focus({ preventScroll: true });
     };
     const stay = () => clearTimeout(message?.timer);
     const wait = () => {
@@ -1051,6 +1053,8 @@
     dialog.close();
     dialog.replaceChildren(...held);
     dialog.removeAttribute("style");
+    // The browser gave the focus back already; it is given again, with a ring only after keys.
+    document.activeElement?.blur();
     opener.focus({ preventScroll: true, focusVisible: byKeys });
     if (!back || arrive) return;
     stepped = new Promise((done) => {
@@ -1086,6 +1090,11 @@
 
   /** Opens a sheet, in place of the one that is open. */
   const unfold = (dialog, control) => {
+    // A screen on its way would take the sheet with it, and what is typed in it: the later tap counts.
+    halt();
+    unmark();
+    turn++;
+    wanted = null;
     const opener = sheet?.opener ?? control;
     if (sheet) shut(false);
     else if (!arrive) {
@@ -1123,6 +1132,8 @@
       shut();
       return;
     }
+    // Opened before the script was there, a list is a popover, which its own Close closes.
+    if (control.matches("[data-close]")) return;
     const dialog = dialogOf(control);
     if (dialog) {
       event.preventDefault();
@@ -1160,6 +1171,8 @@
       history.pushState({ ...history.state, sheet: true }, "");
       atSheet = true;
     }
+    // A load that waited for the sheet waits no more.
+    settle();
   });
   // Loaded again on the entry of a sheet: the sheet is not open.
   addEventListener("load", () => {
@@ -1572,8 +1585,8 @@
 
   /**
    * Where Back returns to from the screen a link opens (R505): the screen it is on, or where that one
-   * returns to for another range or order of it. The navigation, the list of sites and "All" start anew, and so
-   * does Back itself where nothing was seen before.
+   * returns to for another range or order of it. The navigation, the list of sites and "All" start
+   * anew, and so does Back itself where nothing was seen before.
    */
   const cameFrom = (link) => {
     if (link.closest("[data-root], [data-back]")) return undefined;
@@ -1618,6 +1631,7 @@
       return;
     }
     await stepped;
+    if (mine !== turn) return;
     const entry = same ? history.state : newEntry(place + 1, cameFrom(link));
     const drawn = draw(asked, text, entry.vigia, () => {
       if (!same) enter(entry, href);
