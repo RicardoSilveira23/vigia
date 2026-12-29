@@ -86,13 +86,13 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a tapped day reads its visits, what is usual for the page and the note of that day",
+    what: "390 touch: a tapped day reads its visits, their share of the site's and the note of that day",
     run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
       const p = await columnPoint(page, 2);
       await page.tap(p.x, p.y);
       const seen = await label(page);
-      return /^Mon 7 Dec, [\d,]+ visits?, usual (under )?[\d,]+, Newsletter sent$/.test(seen)
+      return /^Mon 7 Dec, [\d,]+ visits?, (under )?\d+% of [\d,]+, Newsletter sent$/.test(seen)
         ? null
         : `reads "${seen}"`;
     },
@@ -114,7 +114,7 @@ const CHECKS: Check[] = [
       await focusGraph(page);
       await page.press("ArrowLeft", 37);
       const seen = await label(page);
-      return /^Fri 11 Dec, [\d,]+ visits?, usual (under )?[\d,]+$/.test(seen)
+      return /^Fri 11 Dec, [\d,]+ visits?, (under )?\d+% of [\d,]+$/.test(seen)
         ? null
         : `reads "${seen}"`;
     },

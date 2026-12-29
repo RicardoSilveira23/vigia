@@ -249,14 +249,14 @@ describe("marking a day", () => {
 describe("showing the marks", () => {
   test("R527: the site, its pages and its sources show a line with the text and end the day's reading with it; all sites do not", async () => {
     store.setMark(site.id, { day: "2026-12-07", text: "Newsletter sent" });
-    for (const path of [
-      SITE,
-      `${SITE}/pages/docs`,
-      `${SITE}/referrer?name=Google`,
-      `${SITE}/country?name=PT`,
-    ]) {
+    for (const [path, against] of [
+      [SITE, "usual 0"],
+      [`${SITE}/pages/docs`, "100% of 1"],
+      [`${SITE}/referrer?name=Google`, "100% of 1"],
+      [`${SITE}/country?name=PT`, "100% of 1"],
+    ] as const) {
       const html = await page(path);
-      expect(marked(html)).toEqual([["Mon 7 Dec", "1 visit, usual 0", "Newsletter sent"]]);
+      expect(marked(html)).toEqual([["Mon 7 Dec", `1 visit, ${against}`, "Newsletter sent"]]);
       expect(written(html)).toEqual(["Newsletter sent"]);
     }
     store.addSite("other.example.com", now - 90 * DAY);

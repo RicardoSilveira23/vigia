@@ -49,3 +49,10 @@ export function comparedLine(
   const tone = changeTone(change);
   return html`<p class="say"><b${tone === null ? "" : html` class="${tone}"`}>${changeWords(change.diff)}</b> ${change.diff === 0 ? "as" : "than"} <span>${before}</span><button type="button" class="before" data-compare hidden aria-pressed="false" aria-label="Show ${before} on the graph, ${dates}"><span class="words">${before}</span><span class="dates">${dates}${icon("close")}</span></button>${added === null ? "" : html` ${added}`}</p>`;
 }
+
+/**
+ * The day that is read, over a list that shows its figures, and the way back to the whole range (R530).
+ * The script names it and app.css shows it only then: without one it is never seen (R506).
+ */
+export const dayButton = (): Html =>
+  html`<button type="button" class="day-read" data-let-go><span></span>${icon("close")}</button>`;

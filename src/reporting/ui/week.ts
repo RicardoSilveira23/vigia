@@ -21,17 +21,14 @@ function meanWords(mean: number, figure: (value: number) => string): string {
   return tenths < 10 ? String(tenths) : figure(Math.round(mean));
 }
 
-/**
- * The card of the week, nothing for a site too new to have one. Each day carries its number as
- * `Date.getUTCDay` gives it, 0 for Sunday, so that the script finds the one of a day.
- */
+/** The card of the week, nothing for a site too new to have one. */
 export function weekCard(week: UsualWeek | null): Html[] {
   if (week === null) return [];
   const heights = chartScale(week.days);
   const days = WEEKDAYS.map((name, i) => {
     const mean = week.days[i] ?? 0;
     const full = meanWords(mean, formatNumber);
-    return html`<li data-weekday="${(i + 1) % 7}"><span class="sr">${name}, ${full} ${full === "1" ? "visit" : "visits"}</span><span class="week-day" aria-hidden="true"><b>${meanWords(mean, rowFigure)}</b><svg height="${heights[i] ?? 0}%"/></span><small aria-hidden="true">${name.slice(0, 3)}</small></li>`;
+    return html`<li><span class="sr">${name}, ${full} ${full === "1" ? "visit" : "visits"}</span><span class="week-day" aria-hidden="true"><b>${meanWords(mean, rowFigure)}</b><svg height="${heights[i] ?? 0}%"/></span><small aria-hidden="true">${name.slice(0, 3)}</small></li>`;
   });
   const side = html`<span class="aside">Average, last ${week.weeks} weeks</span>`;
   return [

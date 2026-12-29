@@ -431,37 +431,6 @@ describe("the visits that had a referrer", () => {
       expect(view?.referred.comparedVisits ?? null, what).toBe(compared);
     });
   });
-
-  test("R533, R534: their usual is that of the same weekdays, today's up to the hours that have ended", () => {
-    const store = storeAt();
-    const one = store.addSite("a.example.com", NOW - 90 * DAY);
-    const two = store.addSite("b.example.com", NOW - 90 * DAY);
-    const none = { referrer: NO_NAME };
-    store.applyBatch({
-      hits: [
-        // The two Fridays before; the first visits of each came before 14:00.
-        ...many(4, one.id, NOW - 7 * DAY - 2 * HOUR_MS),
-        ...many(3, one.id, NOW - 7 * DAY + 2 * HOUR_MS),
-        ...many(9, one.id, NOW - 7 * DAY, none),
-        ...many(8, one.id, NOW - 14 * DAY - 2 * HOUR_MS),
-        ...many(16, two.id, NOW - 14 * DAY - 2 * HOUR_MS),
-        ...many(5, two.id, NOW - 14 * DAY - 2 * HOUR_MS, none),
-        // Today: before and in the running hour.
-        ...many(2, one.id, NOW - 2 * HOUR_MS),
-        ...many(1, one.id, NOW - 2 * HOUR_MS, none),
-        ...many(6, one.id, NOW),
-      ],
-    });
-    const usual = (id: number | null) => sourcesView(at(store), id, { length: "7d" })?.usual;
-    // 8 Fridays each: 12 visits before 14:00 on one site, 16 on the other.
-    expect(usual(one.id)?.bars.at(-1)).toBe(12 / 8);
-    expect(usual(two.id)?.bars.at(-1)).toBe(16 / 8);
-    expect(usual(null)?.bars.at(-1)).toBe(28 / 8);
-    expect(usual(null)?.soFar).toBe(2);
-    const back = sourcesView(at(store), one.id, { length: "7d", back: 1 })?.usual;
-    expect(back?.bars.at(-1)).toBe(8 / 8);
-    expect(back?.soFar).toBeNull();
-  });
 });
 
 describe("pages", () => {

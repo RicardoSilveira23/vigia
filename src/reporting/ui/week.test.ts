@@ -52,11 +52,4 @@ describe("a usual week", () => {
       "Sunday, 0 visits",
     ]);
   });
-
-  test("R531: each day carries the number a date has in UTC, for the script to find it by", () => {
-    const names = all(card([1, 1, 1, 1, 1, 1, 1]), /data-weekday="(\d)"/g);
-    // 14 December 2026 was a Monday.
-    const dates = Array.from({ length: 7 }, (_, i) => new Date(Date.UTC(2026, 11, 14 + i)));
-    expect(names).toEqual(dates.map((date) => String(date.getUTCDay())));
-  });
 });
