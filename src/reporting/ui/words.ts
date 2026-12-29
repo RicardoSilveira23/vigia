@@ -85,20 +85,20 @@ export function sitesChangeWords(
 }
 
 /**
- * What a row says of its change, of one site or of several (R510, R512, R513); no words when it has
- * nothing to say. A row that had no visits before, nor has any now on the sites that were counted
- * then, is only new. `figure` as in changeWords.
+ * What a row says of its change, of one site or of several (R510, R512); no words when it has nothing
+ * to say. Of several sites it is the change of those that have one: the others stand under the main
+ * figure (R513). A row that had no visits before, nor has any now on the sites that were counted then,
+ * is new. `figure` as in changeWords.
  */
 export function rowWords(
   row: Counted & Pick<Series, "newVisits">,
   range: { from: string; to: string },
   figure: (value: number) => string = rowFigure,
-): TwoParts {
+): string {
   const change = changeOf(row);
-  if (change === null) return { moved: rowChangeWords(row, range), added: null };
-  if (change.diff === 0 && change.before === 0 && row.newVisits > 0)
-    return { moved: "new", added: null };
-  return sitesChangeWords(change, row.newVisits, figure);
+  if (change === null) return rowChangeWords(row, range);
+  if (change.diff === 0 && change.before === 0 && row.newVisits > 0) return "new";
+  return changeWords(change.diff, figure);
 }
 
 /** A site whose visits have no change, and its first counted day. */

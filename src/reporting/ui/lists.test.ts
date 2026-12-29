@@ -33,15 +33,13 @@ describe("rows and bands", () => {
     expect(barRow({ ...row, name: "<b>x" }).text).toContain('<b class="nm">&lt;b&gt;x</b>');
   });
 
-  test("R513: a row says its change after its name, and nothing where there is none", () => {
-    const say = (moved: string, added: string | null) => {
-      const words = { moved, added };
+  test("R512: a row says its change after its name, and nothing where there is none", () => {
+    const say = (words: string) => {
       const { text } = barRow({ ...row, change: { shown: words, full: words } });
       return [...text.matchAll(/<span class="change">([^<]*)</g)].map((m) => m[1]);
     };
-    expect(say("30 more", "and 344 new")).toEqual(["30 more", "and 344 new"]);
-    expect(say("new", null)).toEqual(["new"]);
-    expect(say("", null)).toEqual([]);
+    expect(say("30 more")).toEqual(["30 more"]);
+    expect(say("")).toEqual([]);
     expect(barRow(row).text).not.toContain("change");
   });
 

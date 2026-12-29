@@ -1755,23 +1755,12 @@ a.src:active {
 }
 
 .src-line,
-.src-who,
 .src-name {
   display: flex;
+  flex: 1;
   align-items: baseline;
   gap: var(--gap-8);
   min-width: 0;
-}
-
-/* the visits of new sites go under the name where they have no room beside it */
-.src-who {
-  flex: 1;
-  flex-wrap: wrap;
-  gap: 0 var(--gap-4);
-}
-
-.src-name {
-  max-width: 100%;
 }
 
 .src .nm {

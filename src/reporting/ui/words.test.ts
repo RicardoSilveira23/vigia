@@ -92,21 +92,21 @@ describe("changes", () => {
     expect(full).toEqual({ moved: "142,000 more", added: "and 100,000 new" });
   });
 
-  test("R512, R513: a row says its change, its new visits, or only that it is new", () => {
+  test("R512, R513: a row says the change of the sites that have one, or that it is new", () => {
     const row = (
       comparedVisits: number | null,
       previousVisits: number | null,
       newVisits: number,
       since: string | null = "2026-01-01",
     ) => rowWords({ comparedVisits, previousVisits, newVisits, since }, range);
-    expect(row(30, 10, 344)).toEqual({ moved: "20 more", added: "and 344 new" });
-    expect(row(30, 10, 0)).toEqual({ moved: "20 more", added: null });
+    expect(row(30, 10, 344)).toBe("20 more");
+    expect(row(30, 10, 0)).toBe("20 more");
     // None before and none since, but for the sites that were not counted then.
-    expect(row(0, 0, 7)).toEqual({ moved: "new", added: null });
-    expect(row(0, 0, 0)).toEqual({ moved: "the same", added: null });
-    expect(row(5, 5, 7)).toEqual({ moved: "the same", added: "and 7 new" });
-    expect(row(null, null, 7, "2026-11-28")).toEqual({ moved: "new", added: null });
-    expect(row(null, null, 7)).toEqual({ moved: "", added: null });
+    expect(row(0, 0, 7)).toBe("new");
+    expect(row(0, 0, 0)).toBe("the same");
+    expect(row(5, 5, 7)).toBe("the same");
+    expect(row(null, null, 7, "2026-11-28")).toBe("new");
+    expect(row(null, null, 7)).toBe("");
   });
 
   test("R513: the visits of new sites are said with their site while its name fits the line", () => {
