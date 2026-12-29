@@ -1,7 +1,7 @@
 // `bun run phone`: how long a tap takes on a phone. The seeded sites, not marked as sample data (so
 // the worker runs, R476), behind a relay that adds a mobile link's round trip and bandwidth, in a
 // headless Chromium with touch and a slowed CPU, driven through one visit: open, open again, a site,
-// a range, a page, back, Overview. Each round starts as a phone never seen. For each step it prints
+// a range, a page, back, Sources. Each round starts as a phone never seen. For each step it prints
 // the time from the finger lifting to the new screen's first frame (median and worst of the rounds),
 // and the bytes and requests it took. Reports only; exits 2 without a browser.
 //
@@ -80,7 +80,8 @@ const STEPS: readonly Step[] = [
     name: "swipe back (history)",
     act: (page) => page.evaluate("probeBegin(), setTimeout(() => history.back())"),
   },
-  { name: "tap Overview in the bar", act: tap(".tabs a") },
+  // On the screen of a site the first place of the bar is that screen itself.
+  { name: "tap Sources in the bar", act: tap(".tabs a:nth-child(2)") },
 ];
 
 interface Sample {
@@ -152,6 +153,10 @@ async function main(args: readonly string[]): Promise<number> {
       mobile: true,
     });
     await page.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+    // The browser starts without movement; what a phone's owner sees moves (R575).
+    await page.send("Emulation.setEmulatedMedia", {
+      features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+    });
     await page.send("Emulation.setCPUThrottlingRate", { rate: CPU });
     await page.send("Page.addScriptToEvaluateOnNewDocument", { source: PROBE });
     await page.send("Network.enable");
