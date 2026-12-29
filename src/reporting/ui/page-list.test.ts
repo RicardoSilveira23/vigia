@@ -77,6 +77,14 @@ describe("a row of a page", () => {
     expect(list(rows).text).not.toMatch(/class="[^"]*\b(up|down)\b/);
   });
 
+  test("R531: the most visited pages carry their days, the pages that changed most do not", () => {
+    const moved = row("/a", 90, 10, { days: [40, null, 50] });
+    expect(list([moved]).text).toContain('data-days="40 - 50"');
+    const [rose] = movedPages({ rose: [moved], fell: [] }, { range });
+    expect(rose?.text).toContain("80 more");
+    expect(rose?.text).not.toContain("data-days");
+  });
+
   test("R517: from 100,000 up its figures are short, and spoken in full", () => {
     const { text: markup } = list([row("/", 1_423_000, 1_100_000)]);
     expect(markup).toContain(
