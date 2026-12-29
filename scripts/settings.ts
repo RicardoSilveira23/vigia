@@ -6,7 +6,7 @@
 //   VIGIA_BROWSER=<path of the browser> bun run settings
 
 import { PREVIEW_NOW } from "../src/preview";
-import { type Store, withPairs } from "../src/store";
+import { openStore, type Store, withPairs } from "../src/store";
 import { type Page, pause } from "./browser";
 import { type Check, runScreen, type Screen } from "./screen";
 import { NEW_SITE, seeded, serve } from "./states";
@@ -374,7 +374,93 @@ const CHECKS: readonly Check<Context>[] = [
       return null;
     },
   ),
+  {
+    what: "R546: over all sites it asks no more after 30 minutes until the reader is back, and says nothing of a visit when the last site is removed",
+    run: (page) =>
+      waiting([NEW_SITE], ({ url, store }) =>
+        before(page, COUNT_ASKED, async () => {
+          await sizeTo(page, 390, 2);
+          await page.navigate(`${url}/`);
+          await page.evaluate(`(() => { window.__said = [];
+            new MutationObserver(() => { for (const { textContent } of document.querySelectorAll("[role=status]"))
+              if (textContent) window.__said.push(textContent); })
+              .observe(document.body, { childList: true, characterData: true, subtree: true });
+            return true; })()`);
+          await page.waitFor("window.__asked.at(-1)?.status === 204", "the first question");
+          await page.evaluate(
+            "window.__now = Date.now, Date.now = () => window.__now() + 31 * 60_000, true",
+          );
+          await pause(5_000);
+          if ((await asked(page)).length > 1) return "it asks after 30 minutes";
+          await page.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+          await page.waitFor("window.__asked.at(1)?.status === 204", "the question on return");
+          for (const { id } of store.sites()) store.removeSite(id);
+          await page.waitFor(
+            `document.querySelector("main[data-waits]") === null`,
+            "the screen without a site",
+            WITHIN_MS,
+          );
+          await pause(300);
+          const said = await page.evaluate<string[]>("window.__said");
+          return said.includes(CAME) ? `said ${JSON.stringify(said)}` : null;
+        }),
+      ),
+  },
+  {
+    what: "R544a: 390 touch: the last site removed and another added in Settings: the switches come back as this device has them",
+    run: (page) =>
+      waiting(["typo.example.com"], async ({ url }) => {
+        await sizeTo(page, 390, 2);
+        await page.navigate(`${url}/settings`);
+        const press = async (selector: string, until: string, what: string) => {
+          await page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click(), true`);
+          await page.waitFor(until, what);
+        };
+        const screen = (name: string) => `document.body.dataset.screen === "${name}"`;
+        await press(
+          '#main a[href^="/sites/typo.example.com/settings"]',
+          screen("site-settings"),
+          "its settings",
+        );
+        await press(
+          "[data-part=remove] a",
+          `document.querySelector("#dialog-remove:modal") !== null`,
+          "the question",
+        );
+        await press("#remove-form [type=submit]", `location.pathname === "/"`, "the site to go");
+        await press('.tabs a[href="/settings"]', screen("settings"), "Settings");
+        await press(
+          '#main a[href="/add"]',
+          `document.querySelector("#dialog-add:modal") !== null`,
+          "the sheet",
+        );
+        await page.evaluate(`(() => { const form = document.querySelector("#add-form");
+          form.host.value = "right.example.com"; form.requestSubmit(); return true; })()`);
+        await page.waitFor(`document.querySelector("#dialog-add .live") !== null`, "the code");
+        await page.waitFor(
+          `document.querySelectorAll("#notifications [data-kind][aria-busy]").length === 2`,
+          "the switches as this device has them",
+        );
+        return null;
+      }),
+  },
 ];
+
+/** Sites of its own that wait, served for one check and gone after it. */
+async function waiting<T>(
+  hosts: readonly string[],
+  run: (context: Context) => Promise<T>,
+): Promise<T> {
+  const store = openStore(":memory:", { now: () => PREVIEW_NOW });
+  for (const host of hosts) store.addSite(host, PREVIEW_NOW - DAY);
+  const server = serve(store, PREVIEW_NOW, { pushContact: true });
+  try {
+    return await run({ store, url: `http://127.0.0.1:${server.port}` });
+  } finally {
+    await server.stop(true);
+    store.close();
+  }
+}
 
 /** Settings on the preview's sites, served from a store the checks can write to. */
 export const settingsScreen: Screen<Context> = {

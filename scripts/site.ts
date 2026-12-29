@@ -16,7 +16,6 @@ const RANGE = "?r=7d&back=1";
 const SITE = "/sites/example.com";
 /** Removed by the last check; nothing after it needs it. */
 const GONE = "shop.example.com";
-/** The snippet line the preview shows (its ingest origin is a placeholder). */
 
 async function size(page: Page, wide: boolean): Promise<void> {
   const s = wide ? WIDE : PHONE;

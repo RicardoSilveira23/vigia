@@ -1194,7 +1194,10 @@
     patch(document.body, doc.body);
     point(row?.isConnected && row.dataset.days ? row : null);
     // Under a sheet it says nothing: the sheet has a line of its own for it.
-    if (waited && !sheet && !document.querySelector("main[data-waits]")) tell(FIRST_CAME);
+    // A screen with a range has figures: it does not wait because its last site was removed.
+    const counted =
+      !document.querySelector("main[data-waits]") && document.querySelector(".lengths");
+    if (waited && !sheet && counted) tell(FIRST_CAME);
     graphsIn(document).forEach(placeWords);
     // A row that moved lost the focus it had.
     if (focus?.isConnected && document.activeElement !== focus)
@@ -1203,7 +1206,9 @@
     shownAt = at;
     showTheme();
     keep(asked, text, doc);
-    if (!alerts.known) readDevice();
+    // Switches that came with this answer are as the server wrote them, without what this device gets.
+    if (!alerts.known || document.querySelector(`#${ROW} [data-kind]:not([aria-busy])`))
+      readDevice();
   };
 
   // Sheets (R506, R507): a list of links or a form over the screen it is part of. Open, it is a modal
@@ -1613,7 +1618,7 @@
       place.textContent = FIRST_CAME;
     }
     const focus = document.activeElement;
-    await renew({ at: now, text, headers: [...answer.headers], cleared: null, answer });
+    await renew({ at: now, text, headers: [...answer.headers], cleared: null, answer, own: true });
     // The button that copied the code went with the screen that waited.
     if (!focus?.isConnected) document.querySelector("#main")?.focus({ preventScroll: true });
   };
