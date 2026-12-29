@@ -32,6 +32,7 @@ import {
 } from "../dates";
 import { type DayReads, dayReads } from "./first-hour";
 import { capRows, type ListRow, listRows, mostNewVisits, OTHER, sortRows } from "./lists";
+import { readUsual, readWeek, sumUsual, type Usual } from "./read-usual";
 
 /** The most rows a site's pages list holds (R64); past it, pages fold into Other. */
 export const MAX_PAGE_ROWS = 100;
@@ -50,6 +51,7 @@ import {
   sumDays,
   sumFigures,
 } from "./series";
+import type { UsualWeek } from "./usual";
 
 /** What every query needs: the store, the instance's time zone (R24) and the time now. */
 export interface QueryContext {
@@ -68,6 +70,7 @@ export interface RangeChoice {
 export interface SiteSummary {
   readonly site: Site;
   readonly series: Series;
+  readonly usual: Usual;
   /** The site with the largest rise in visits over the range before (R57). */
   readonly mostNewVisits: boolean;
 }
@@ -85,6 +88,8 @@ export interface HomeView {
   readonly range: Range;
   /** All sites added together, day by day. */
   readonly total: Series;
+  /** The sites' usuals added together (R533). */
+  readonly usual: Usual;
   /** Sorted by visits, then host. */
   readonly sites: readonly SiteSummary[];
   /** The most visited pages of all sites, by visits, then host, then path; none without visits. */
@@ -120,6 +125,9 @@ export interface SiteView {
   /** Every site of the instance: as referrers they lead nowhere (R415). */
   readonly hosts: readonly string[];
   readonly series: Series;
+  readonly usual: Usual;
+  /** The last 56 finished days, whatever the range (R540a); null for a site too new to have one. */
+  readonly week: UsualWeek | null;
   /** The site's marked days, newest first (R424). */
   readonly marks: readonly Mark[];
   /** Sorted by visits, then path, Other last (R44), at most MAX_PAGE_ROWS; empty when no day is counted. */
@@ -283,10 +291,11 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
   const earliest = added.map((entry) => entry.first).sort()[0] ?? null;
   // Every row's small plot draws the days of the total's chart.
   const window = windowOf(context, choice, earliest);
-  const read = added.map((entry) => ({
-    ...entry,
-    ...readSeries(context, entry.site, window, entry.first),
-  }));
+  const read = added.map((entry) => {
+    const figures = readSeries(context, entry.site, window, entry.first);
+    const usual = readUsual(context, entry.site, window, entry.first, figures.days);
+    return { ...entry, ...figures, usual };
+  });
 
   const all = sumDays(read.map((entry) => entry.days));
   const compared = sumCompared(read.map((entry) => entry.compared));
@@ -309,6 +318,7 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
       summary: {
         site: entry.site,
         series: entry.series,
+        usual: entry.usual,
         mostNewVisits: entry.site.host === marked,
       },
     })),
@@ -318,6 +328,7 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
     today: window.today,
     range: window.range,
     total,
+    usual: sumUsual(read.map((entry) => entry.usual)),
     sites,
     mostRead: mostRead(context, window, read),
   };
@@ -411,7 +422,7 @@ export function siteView(
   const first = addedDay(site.addedAt, context.timeZone);
   const window = windowOf(context, choice, first);
   const { range } = window;
-  const { series: siteSeries } = readSeries(context, site, window, first);
+  const { days, series: siteSeries } = readSeries(context, site, window, first);
   const reads = readsOf(context, site);
 
   const counted = isCounted(range.to, first);
@@ -448,6 +459,8 @@ export function siteView(
     site,
     hosts: hostsOf(context),
     series: siteSeries,
+    usual: readUsual(context, site, window, first, days),
+    week: readWeek(context, site, first),
     marks: store.marks(siteId),
     pages,
     lists,

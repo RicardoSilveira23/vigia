@@ -11,6 +11,7 @@ export {
   type Row,
   sortRows,
 } from "./lists";
+export type { Usual } from "./read-usual";
 export {
   addUp,
   type Bar,
@@ -27,6 +28,7 @@ export {
   totals,
 } from "./series";
 export { type SourceView, sourceView } from "./source";
+export type { UsualWeek } from "./usual";
 export {
   type HomeView,
   hasPage,
