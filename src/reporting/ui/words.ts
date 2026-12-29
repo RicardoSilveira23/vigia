@@ -111,13 +111,15 @@ export function listName(kind: ListKind, name: string): string {
 
 /**
  * The two lines that name a page (R518): its title over its address, or without a title its path
- * over the host. In a list over all sites a root page is its host over "Home page".
+ * over the host, a root page being "Home page". In a list over all sites a root page is its host
+ * over "Home page".
  */
 export function pageName(
   { host, path, title }: { host: string; path: string; title: string | null },
   overAll = false,
 ): { readonly name: string; readonly under: string } {
   if (overAll && path === "/") return { name: host, under: "Home page" };
-  if (title === null || title === "") return { name: path, under: host };
+  if (title === null || title === "")
+    return { name: path === "/" ? "Home page" : path, under: host };
   return { name: title, under: path === "/" ? host : `${host}${path}` };
 }

@@ -141,7 +141,10 @@ describe("names", () => {
       name: "/blog",
       under: "example.com",
     });
-    expect(pageName({ ...page, path: "/" })).toEqual({ name: "/", under: "example.com" });
+    expect(pageName({ ...page, path: "/" })).toEqual({
+      name: "Home page",
+      under: "example.com",
+    });
   });
 
   test("R518: over all sites a root page is its host, Home page under it", () => {

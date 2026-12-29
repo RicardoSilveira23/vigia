@@ -1,7 +1,6 @@
 // A site's letter and colour (R519). Plain functions, no I/O.
 
 import { domainToUnicode } from "node:url";
-import type { Site } from "../../store";
 
 /** How many colours sites take in turn; the tokens hold them. */
 export const SITE_COLOURS = 12;
@@ -20,11 +19,9 @@ export function siteLetter(host: string): string {
 }
 
 /**
- * Which colour a site takes, 0 to SITE_COLOURS - 1: by the order the sites were added, then from
- * the start again. `sites` are all the sites of the instance, in any order.
+ * Which colour a site takes, 0 to SITE_COLOURS - 1. Ids are given out in the order sites are added,
+ * so the colours follow that order, and a site keeps its own when another is removed.
  */
-export function siteColour(siteId: number, sites: readonly Site[]): number {
-  const added = [...sites].sort((a, b) => a.addedAt - b.addedAt || a.id - b.id);
-  const position = added.findIndex((site) => site.id === siteId);
-  return Math.max(0, position) % SITE_COLOURS;
+export function siteColour(siteId: number): number {
+  return (siteId - 1) % SITE_COLOURS;
 }
