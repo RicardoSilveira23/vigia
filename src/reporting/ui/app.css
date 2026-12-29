@@ -1904,6 +1904,11 @@ a.item:active {
     min-width: 0;
   }
 
+  /* a long name stays whole as long as its address can be shorter */
+  .title .under {
+    flex-shrink: 1000;
+  }
+
   .round.wide-only {
     display: grid;
   }
@@ -3648,6 +3653,13 @@ a.src:active {
 [data-day] .sec:not(:has(.day-read)),
 [data-day] .sec:not(:has(.day-read)) :is(.aside, .all, .quiet-btn, small, b, button) {
   color: var(--ink-dim);
+}
+
+/* On a phone the label of the day stands where the sites that are new have their line. */
+@media not all and (min-width: 1000px) {
+  [data-day] .new-sites {
+    visibility: hidden;
+  }
 }
 
 [data-day] .week svg {
