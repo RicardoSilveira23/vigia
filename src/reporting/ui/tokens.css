@@ -416,16 +416,16 @@
   --sites-around: 220px;
   --total-graph: clamp(150px, 26dvh, 250px);
   /* beside the list, once all of a long list is open and the graph stays in sight */
-  --total-stays: min(460px, 100dvh - 60px);
+  --total-stays: min(460px, 100dvh - 60px - env(safe-area-inset-top));
   /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
      its least height, its height under the line of the total; between columns by range */
   --stage: 316px;
   /* when wide the stage grows with the sites: what their rows share at least, what stands around them
      on the screen, and the most it takes, also of a low window */
   --stage-rows: 224px;
-  --stage-around: 618px;
+  --stage-around: calc(618px + env(safe-area-inset-top));
   --stage-most: 380px;
-  --stage-rest: 580px;
+  --stage-rest: calc(580px + env(safe-area-inset-top));
   --say-height: 44px;
   /* a page's screen has its part of the visits under the sentence; a sentence without a button is lower */
   --say-part-height: 47px;

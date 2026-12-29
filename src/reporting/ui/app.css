@@ -1716,6 +1716,10 @@ a.item:active {
 
 /* ---------- wide: the side list, the panel and the cards ---------- */
 @media (min-width: 1000px) {
+  html {
+    scroll-padding-top: env(safe-area-inset-top);
+  }
+
   html,
   body {
     background: var(--page);
@@ -3513,7 +3517,7 @@ a.src:active {
   /* the whole list is open: the graph stays in sight */
   .beside:has(.more-sites [open]) .total {
     position: sticky;
-    top: var(--gap-20);
+    top: calc(env(safe-area-inset-top) + var(--gap-20));
     align-self: flex-start;
     height: var(--total-stays);
   }

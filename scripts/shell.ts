@@ -1506,7 +1506,9 @@ const DRAWN =
   "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))";
 const isSmall = async (page: Page) => {
   await page.evaluate(DRAWN);
-  return page.evaluate<boolean>(SMALL);
+  const small = await page.evaluate<boolean | string>(SMALL);
+  if (typeof small === "string") throw new Error(`the bar at the foot is ${small}`);
+  return small;
 };
 /** Moves the page and says whether the bar is small then. */
 async function movedTo(page: Page, y: number): Promise<boolean> {
