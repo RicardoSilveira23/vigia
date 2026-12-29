@@ -1,7 +1,7 @@
 // Add a site and the step after it: the sheet, and the same as pages (R502a). Text in, escaped HTML
 // out; no I/O.
 import type { Site } from "../store";
-import { ADD_HREF, SETTINGS_HREF, siteHref } from "./routes";
+import { ADD_HREF, SETTINGS_HREF, siteHref, snippetHref } from "./routes";
 import { snippetBox } from "./ui/components";
 import { dialog } from "./ui/dialog";
 import { type Html, html } from "./ui/html";
@@ -22,7 +22,7 @@ const TITLE = "Add a site";
 function addForm(form?: AddForm): Html {
   const invalid = form === undefined ? "" : html` aria-invalid="true" autofocus`;
   const value = (form?.value ?? "").slice(0, ECHO_LIMIT);
-  return html`<form class="ask" id="add-form" method="post" action="${ADD_HREF}" novalidate><div class="address">${icon("globe")}<input id="host" name="host" type="text" value="${value}" placeholder="your-site.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" aria-label="Address of the site" aria-describedby="host-err" data-focus="always"${invalid}></div><p class="err" id="host-err" role="alert">${form?.error ?? ""}</p><button class="main-btn" type="submit">Add site</button></form>`;
+  return html`<form class="ask" id="add-form" method="post" action="${ADD_HREF}" data-to="${snippetHref("")}" novalidate><div class="address">${icon("globe")}<input id="host" name="host" type="text" value="${value}" placeholder="your-site.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" aria-label="Address of the site" aria-describedby="host-err" data-focus="always"${invalid}></div><p class="err" id="host-err" role="alert">${form?.error ?? ""}</p><button class="main-btn" type="submit">Add site</button></form>`;
 }
 
 /**

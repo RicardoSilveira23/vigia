@@ -1,5 +1,5 @@
 // Serves a written snapshot as a plain static server would and opens it in a headless Chromium:
-// Overview, a site, a page, the sources, Settings, Add site and an earlier range, at 390 px with touch and 1280 px with a
+// Overview, also by name, a site, a page, the sources, Settings, Add site and an earlier range, at 390 px with touch and 1280 px with a
 // mouse. Each must load with its style sheet and fonts, ask for no address the folder lacks, break
 // no content policy and switch its theme. One PASS or FAIL line per view; exits 1 on a FAIL, 2
 // without a browser or a folder.
@@ -19,6 +19,7 @@ const WIDE = { width: 1280, height: 900 };
 
 const VIEWS: Readonly<Record<string, string>> = {
   home: "/",
+  order: "/7d/order-name/",
   site: "/sites/example.com/",
   page: "/sites/example.com/pages/blog/",
   sources: "/sources/",

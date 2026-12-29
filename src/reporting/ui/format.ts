@@ -1,19 +1,10 @@
-// How figures, changes and times read on every screen. Plain functions, no I/O.
+// How figures and times read on every screen. Plain functions, no I/O.
 
 const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-const MINUS = "\u2212";
 
 /** A whole figure in full, with thousands separators: 34,053 (I5: never shortened). */
 export function formatNumber(value: number): string {
   return NUMBER.format(value);
-}
-
-/** A change in whole percent: "+8%", "\u22123%", "0%"; null (nothing to compare) is "". */
-export function formatChange(percent: number | null): string {
-  if (percent === null) return "";
-  if (percent > 0) return `+${formatNumber(percent)}%`;
-  if (percent < 0) return `${MINUS}${formatNumber(-percent)}%`;
-  return "0%";
 }
 
 /** Kept by zone and shape: making one costs far more than using it, and a chart names every bar. */
@@ -52,6 +43,12 @@ export function formatDay(at: number, timeZone: string, now: number): string {
   const day = `${Number(p.day)} ${MONTHS[Number(p.month) - 1]}`;
   const year = parts(now, timeZone, { year: "numeric" }).year;
   return p.year === year ? day : `${day} ${p.year}`;
+}
+
+/** A `YYYY-MM-DD` day with its month in full: "7 December", with the year when it is not today's. */
+export function longDay(day: string, today: string): string {
+  const year = day.slice(0, 4) === today.slice(0, 4) ? {} : ({ year: "numeric" } as const);
+  return formatter("UTC", { day: "numeric", month: "long", ...year }).format(Date.parse(day));
 }
 
 /** Whether two instants fall on the same calendar day in the time zone. */

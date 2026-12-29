@@ -70,12 +70,11 @@ describe("one source over time", () => {
       ["/b", 3, null],
       ["Other", 5, null],
     ]);
-    expect(view?.pagesSince).toBeNull();
-    expect(view?.pages.some((p) => p.mostNewVisits)).toBe(false);
-    // A row's plot is of the visits its figure counts.
+    // All visits of the site, of which the source's are a part: 11 of its 15.
+    expect(view?.total.visits).toBe(15);
+    // A row's days are of the visits its figure counts.
     for (const page of view?.pages ?? []) {
-      const bars = page.series?.bars.reduce((sum, bar) => sum + (bar.visits ?? 0), 0);
-      expect(bars).toBe(page.visits);
+      expect(page.days.reduce<number>((sum, visits) => sum + (visits ?? 0), 0)).toBe(page.visits);
     }
   });
 
@@ -171,7 +170,7 @@ describe("one source over time", () => {
     expect(leads("country", "Other")).toBe(false);
   });
 
-  test("R414, R64: at most 100 pages are listed; the rest fold into Other, which has no plot", () => {
+  test("R414, R64: at most 100 pages are listed; the rest fold into Other, which has no change", () => {
     const store = storeAt();
     const site = store.addSite("example.com", NOW - 90 * DAY);
     const hits = Array.from({ length: 130 }, (_, i) =>
@@ -181,7 +180,7 @@ describe("one source over time", () => {
     const pages =
       sourceView(at(store), site.id, "referrer", "Google", { length: "7d" })?.pages ?? [];
     expect(pages.length).toBe(MAX_PAGE_ROWS);
-    expect(pages.at(-1)).toMatchObject({ name: OTHER, series: null });
+    expect(pages.at(-1)).toMatchObject({ name: OTHER, comparedVisits: null });
     expect(pages.reduce((sum, p) => sum + p.visits, 0)).toBe(hits.length);
   });
 
@@ -203,9 +202,9 @@ describe("one source over time", () => {
       ],
     });
     const view = sourceView(at(store), site.id, "referrer", "Google", { length: "7d" });
-    const figures = { visits: 11, comparedVisits: 6, previousVisits: 4, visitsChange: 50 };
-    expect(view?.pages[0]?.series).toMatchObject(figures);
-    expect(view?.series).toMatchObject(figures);
+    const figures = { visits: 11, comparedVisits: 6, previousVisits: 4 };
+    expect(view?.pages[0]).toMatchObject(figures);
+    expect(view?.series).toMatchObject({ ...figures, visitsChange: 50 });
   });
 
   test("I9: with one page only, its row has the figures of the source at every range", () => {
@@ -223,7 +222,11 @@ describe("one source over time", () => {
             back,
           });
           expect(view?.series.visitsChange).not.toBeNull();
-          expect(view?.pages[0]?.series).toEqual(view?.series as never);
+          const { bars, visits, pageViews, comparedVisits, previousVisits } = view?.series ?? {};
+          expect(view?.pages[0]).toMatchObject({
+            ...{ visits, pageViews, comparedVisits, previousVisits },
+            days: bars?.map((bar) => bar.visits),
+          });
         }
   });
 
@@ -237,14 +240,14 @@ describe("one source over time", () => {
       });
       const view = sourceView(at(store, now), site.id, "referrer", "Google", { length: "7d" });
       expect(view?.series.visitsChange).not.toBeNull();
-      return view?.pages[0]?.series?.visitsChange ?? null;
+      return view?.pages[0]?.previousVisits ?? null;
     };
     const began = Date.UTC(2026, 11, 4, 10, 20);
     expect(shown(began, NOW)).toBeNull();
     expect(shown(began, NOW + DAY)).not.toBeNull();
   });
 
-  test("R416: a site older than its pairs says the first full day, and lists only from it", () => {
+  test("R416: the pages of a site older than its pairs count from the first full day", () => {
     const store = storeAt(Date.UTC(2026, 11, 13, 10, 20));
     const site = store.addSite("example.com", NOW - 300 * DAY);
     store.applyBatch({
@@ -253,19 +256,16 @@ describe("one source over time", () => {
         ...many(3, site.id, Date.UTC(2026, 11, 14, 15)),
       ],
     });
-    const of = (length: "7d" | "30d", back = 0, now = NOW) =>
-      sourceView(at(store, now), site.id, "referrer", "Google", { length, back });
-    expect(of("30d")?.pagesSince).toBe("2026-12-14");
+    const of = (length: "7d" | "30d", back = 0) =>
+      sourceView(at(store), site.id, "referrer", "Google", { length, back });
     expect(of("30d")?.series.visits).toBe(7);
     expect(of("30d")?.pages.map((p) => p.visits)).toEqual([3]);
-    // A range that starts on that day or later needs no note; one that ended before it lists nothing.
-    expect(of("7d", 0, NOW + 2 * DAY)?.pagesSince).toBeNull();
-    expect(of("7d", 1)).toMatchObject({ pagesSince: "2026-12-14", pages: [] });
+    // A range that ended before that day lists nothing.
+    expect(of("7d", 1)?.pages).toEqual([]);
     // A site added later counts both from its first day.
     const late = store.addSite("late.example.com", NOW - 2 * DAY);
     store.applyBatch({ hits: [hit(late.id, NOW - DAY)] });
     const view = sourceView(at(store), late.id, "referrer", "Google", { length: "30d" });
-    expect(view?.pagesSince).toBeNull();
     expect(view?.pages.map((p) => p.visits)).toEqual([1]);
   });
 
@@ -279,7 +279,6 @@ describe("one source over time", () => {
         const view = sourceView(at(store), id, "country", country, { length });
         for (const p of view?.pages ?? []) {
           visits.set(p.name, (visits.get(p.name) ?? 0) + p.visits);
-          expect(p.series?.visits).toBe(p.visits);
         }
       }
       const range = {

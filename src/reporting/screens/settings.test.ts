@@ -95,9 +95,7 @@ describe("a site's settings", () => {
       "Code for this site",
       "Remove this site",
     ]);
-    expect(card(html, "notes")).toContain(
-      "<bdi>Launch</bdi></strong><small>7 December 2025</small>",
-    );
+    expect(card(html, "notes")).toContain("<bdi>Launch</bdi></b><small>7 December 2025</small>");
     expect(card(html, "code")).toContain(
       "Paste it into each page of example.com, before &lt;/head&gt;.",
     );

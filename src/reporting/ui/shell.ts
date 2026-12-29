@@ -18,7 +18,7 @@ import { formatNumber, headlineFigure } from "./format";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
 import { siteColour, siteLetter } from "./site-mark";
-import { changeOf, changeTone, sitesChangeWords } from "./words";
+import { changeOf, changeTone, type NewSite, newSitesWords, sitesChangeWords } from "./words";
 
 export type Screen =
   | "home"
@@ -83,6 +83,8 @@ export interface Back {
 export interface Heading {
   /** What the screen is about: a site, "All sites", a page, "Settings". */
   readonly title: string;
+  /** Said instead of the title under 1,000 px. */
+  readonly narrow?: string;
   /** A second line: what the title belongs to. */
   readonly under?: string;
   /** Before the title: a site's letter, a country's flag. */
@@ -117,10 +119,18 @@ export interface Hero {
   readonly words: Html;
 }
 
+/** The sites of Overview and the graph of all of them, in place of a main figure and its graph. */
+export interface Overview {
+  /** All visits, for the small top bar (R551); null when no day was counted. */
+  readonly visits: number | null;
+  readonly body: Html;
+}
+
 /** The dark panel: heading and range, then the main figure beside its graph or words of its own. */
 export interface Panel {
   readonly heading: Heading;
   readonly range?: RangeControl;
+  readonly overview?: Overview;
   readonly hero?: Hero;
   /** The days of the figure (`graph`). */
   readonly graph?: Html;
@@ -130,9 +140,10 @@ export interface Panel {
 
 /**
  * How the cards stand when wide: "one" is three equal columns, "half" two, "set" three that end where
- * they end. From 1,000 to 1,299 px all have two.
+ * they end. From 1,000 to 1,299 px all have two. "pair" is two as wide as the list of sites and the
+ * graph of Overview, which stand over them.
  */
-export type SheetLayout = "one" | "half" | "set";
+export type SheetLayout = "one" | "half" | "set" | "pair";
 
 /** What a screen gives; the rest of the page is the same for all. */
 export interface ScreenParts {
@@ -169,14 +180,24 @@ export const roundLink = (name: IconName, label: string, href: string, className
  * The line under the main figure: the change in visits and what it is measured against (R510), or why
  * there is none (R512). With `before` its last words are the button that shows those days on the graph
  * (R526): for a graph drawn with `before`. Over several sites it says the visits of those without a
- * change apart (R513).
+ * change apart (R513), and on a line of their own which sites they are: `fresh`.
  */
-export function heroWords(series: Series, range: Range, today: string, before = false): Html {
+export function heroWords(
+  series: Series,
+  range: Range,
+  today: string,
+  before = false,
+  fresh: readonly NewSite[] = [],
+): Html {
   if (series.visits === null) return html`<p class="say">Nothing was counted in these days</p>`;
   const change = changeOf(series);
   if (change === null) return comparedLine(series, range, today);
   const { moved, added } = sitesChangeWords(change, series.newVisits);
-  if (before) return comparedLine(series, range, today, added);
+  if (before) {
+    const named = newSitesWords(series.newVisits, fresh, today);
+    const last = named === null ? added : html`<span class="new-sites">${named}</span>`;
+    return comparedLine(series, range, today, last);
+  }
   const tone = changeTone(change);
   return html`<p class="say"><b${tone === null ? "" : html` class="${tone}"`}>${moved}</b> ${change.diff === 0 ? "as" : "than"} ${spanBefore(range.length)}${added === null ? "" : ` ${added}`}</p>`;
 }
@@ -203,21 +224,18 @@ export const mainLink = (text: string, href: string, name?: IconName): Html =>
 
 export interface SectionHead {
   readonly title: string;
-  /** Said beside the title. */
-  readonly note?: string | undefined;
   /** "All" at the end of the line: the whole list on its own screen. */
   readonly all?: { readonly href: string; readonly label: string };
   /** A button or a word at the end of the line, in place of "All". */
   readonly side?: Html;
 }
 
-export function sectionHead(id: string, { title, note, all, side }: SectionHead): Html {
-  const beside = note === undefined ? "" : html` <span class="since">${note}</span>`;
+export function sectionHead(id: string, { title, all, side }: SectionHead): Html {
   const end =
     all === undefined
       ? (side ?? "")
       : html`<a class="all" data-root href="${all.href}" aria-label="${all.label}">All${icon("right")}</a>`;
-  return html`<div class="sec-head"><h2 id="${id}">${title}${beside}</h2>${end}</div>`;
+  return html`<div class="sec-head"><h2 id="${id}">${title}</h2>${end}</div>`;
 }
 
 export interface Section {
@@ -284,7 +302,9 @@ function rangeControl(control: RangeControl): Html {
 const backLink = ({ href }: Back): Html =>
   html`<a class="round" data-back href="${href}" aria-label="Back">${icon("left")}</a>`;
 
-function title({ title: name, under, scope, lead }: Heading): Html {
+function title({ title: name, narrow, under, scope, lead }: Heading): Html {
+  if (narrow !== undefined)
+    return html`<h1 class="title"><span class="tt narrow">${narrow}</span><span class="whole"><span class="tt">${name}</span></span></h1>`;
   if (scope === undefined)
     return html`${lead ?? ""}<h1 class="title"><span class="tt">${name}</span>${under === undefined ? "" : html`<span class="under">${under}</span>`}</h1>`;
   const wide =
@@ -294,7 +314,10 @@ function title({ title: name, under, scope, lead }: Heading): Html {
   return html`<h1 class="title">${opener("sites", `${name}, choose a site`, "choose", html`${lead ?? MARK}<span class="tt">${name}</span>${icon("down")}`)}<span class="whole">${wide}</span></h1>`;
 }
 
-function panel({ heading, range, hero, graph, notice: words }: Panel, sites: number): Html {
+function panel(
+  { heading, range, overview, hero, graph, notice: words }: Panel,
+  sites: number,
+): Html {
   const { back, actions, scope, lead } = heading;
   // The mark stands on a phone where there is nothing else to stand there.
   const mark = scope === undefined && back === undefined && lead === undefined ? MARK : "";
@@ -305,22 +328,23 @@ function panel({ heading, range, hero, graph, notice: words }: Panel, sites: num
   const head = html`<header class="head" data-part="head">${back === undefined ? "" : backLink(back)}${mark}${title(heading)}${actions ?? ""}${today}${range === undefined ? "" : rangeControl(range)}</header>`;
   const main =
     hero === undefined
-      ? (words ?? "")
-      : html`<div class="stage"><div class="hero" data-part="hero"><p class="label">${hero.label}${hero.note === undefined ? "" : html`<span>${hero.note}</span>`}</p><p class="figure" data-part="figure"${hero.visits === null ? html` aria-label="Not counted"` : html` aria-label="${formatNumber(hero.visits)}"`}>${hero.visits === null ? "–" : headlineFigure(hero.visits)}</p>${hero.words}</div>${graph ?? ""}</div>`;
-  const low = hero === undefined && words === undefined ? " low" : "";
+      ? (overview?.body ?? words ?? "")
+      : html`<div class="stage"><div class="hero" data-part="hero"><p class="label">${hero.label}${hero.note === undefined ? "" : html` <span>${hero.note}</span>`}</p><p class="figure" data-part="figure"${hero.visits === null ? html` aria-label="Not counted"` : html` aria-label="${formatNumber(hero.visits)}"`}>${hero.visits === null ? "–" : headlineFigure(hero.visits)}</p>${hero.words}</div>${graph ?? ""}</div>`;
+  const low = [hero, overview, words].every((part) => part === undefined) ? " low" : "";
   return html`<section class="panel${low}" data-part="panel" data-rows="${Math.max(1, Math.min(8, sites))}">${head}${main}</section>`;
 }
 
 /** The small bar at the top of a phone once the heading has gone (R551): the script shows it. */
-function topBar({ heading, range, hero }: Panel): Html {
+function topBar({ heading, range, overview, hero }: Panel): Html {
   const days =
     range === undefined
       ? ""
       : html`<span class="when">${rangeLabel(range.range, range.today)}</span>`;
+  const main = overview ?? hero;
   const figure =
-    hero === undefined
+    main === undefined
       ? ""
-      : html`<b data-part="top-figure">${hero.visits === null ? "–" : headlineFigure(hero.visits)}</b>`;
+      : html`<b data-part="top-figure">${main.visits === null ? "–" : headlineFigure(main.visits)}</b>`;
   return html`<div class="top-bar">${heading.back === undefined ? "" : backLink(heading.back)}<p aria-hidden="true"><span class="tt">${heading.title}</span>${days}${figure}</p></div>`;
 }
 

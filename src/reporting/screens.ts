@@ -22,7 +22,7 @@ import {
   siteHref,
   sourcesHref,
 } from "./routes";
-import { homeScreen } from "./screens/home";
+import { firstRun, homeScreen } from "./screens/home";
 import { type MarkForm, noteScreen } from "./screens/marks";
 import { pageScreen } from "./screens/page";
 import { pagesScreen, sourcesScreen } from "./screens/places";
@@ -30,7 +30,7 @@ import { removeScreen, settingsScreen, siteSettingsScreen } from "./screens/sett
 import { siteScreen } from "./screens/site";
 import { sitesDialog, sitesScreen } from "./screens/sites";
 import { sourceOverAllScreen, sourceScreen } from "./screens/source";
-import { waitingScreen } from "./screens/waiting";
+import { allWaitingScreen, waitingScreen } from "./screens/waiting";
 import type { Html } from "./ui/html";
 import {
   mainLink,
@@ -204,10 +204,28 @@ export function renderMissing(context: ScreenContext): string {
   });
 }
 
+/**
+ * What stands in the place of figures until there is a first visit (R524, R546): of a site, or of any
+ * over all of them. Null from then on.
+ */
+function beforeFirst(
+  context: ScreenContext,
+  site: Site | null,
+  view: "Overview" | "Sources" | "Pages",
+): ScreenParts | null {
+  const named = view === "Overview" ? undefined : view;
+  if (site !== null) return site.lastHitAt === null ? waitingScreen(site, context, named) : null;
+  const sites = context.store.sites();
+  if (sites.length === 0) return firstRun(view);
+  return sites.every(({ lastHitAt }) => lastHitAt === null)
+    ? allWaitingScreen(sites, context, named)
+    : null;
+}
+
 /** A site's screen; `solo` when it is the only one and stands at `/`. */
 function ofSite(context: ScreenContext, site: Site, solo = false): string | null {
-  if (site.lastHitAt === null)
-    return page(context, "site", site, waitingScreen(site, { ...context, solo }));
+  const before = beforeFirst(context, site, "Overview");
+  if (before !== null) return page(context, "site", site, before);
   const view = siteView(context, site.id, context.range);
   return page(context, "site", site, view && siteScreen(view, { ...context, solo }));
 }
@@ -222,7 +240,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
       return null;
     case "home":
       return solo === null
-        ? page(context, "home", null, homeScreen(context))
+        ? page(context, "home", null, beforeFirst(context, null, "Overview") ?? homeScreen(context))
         : ofSite(context, solo, true);
     case "settings":
       return page(context, "settings", null, settingsScreen(context));
@@ -241,9 +259,8 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
       if (site === undefined) return null;
       const sources = route.screen === "sources";
       const parts =
-        site?.lastHitAt === null
-          ? waitingScreen(site, { ...context, solo: false }, sources ? "Sources" : "Pages")
-          : (sources ? sourcesScreen : pagesScreen)(site, context);
+        beforeFirst(context, site, sources ? "Sources" : "Pages") ??
+        (sources ? sourcesScreen : pagesScreen)(site, context);
       return page(context, route.screen, site, parts);
     }
     default:

@@ -37,6 +37,10 @@ export interface Urls {
   readonly normal: string;
   /** No sites (S1). */
   readonly empty: string;
+  /** Two sites, neither visited yet (V11). */
+  readonly waiting: string;
+  /** More sites than the list shows at first (V12). */
+  readonly many: string;
   /** The preview's sites, a stopped one and a new one (S3, S5). */
   readonly stopped: string;
   /** No site hit for 7 hours (S4). */
@@ -106,6 +110,25 @@ export const seeded = (now: number, sites = PREVIEW_SITES, began = 0) => {
   return store;
 };
 
+/** How many sites the state with many of them has. */
+export const MANY_SITES = 24;
+
+function manyStore(): Store {
+  const store = opened();
+  // Half a year holds the range drawn and the one before it.
+  seedStore(store, { years: 0.5, sites: MANY_SITES, seed: 2026, now: PREVIEW_NOW });
+  return store;
+}
+
+function waitingStore(): Store {
+  const store = opened();
+  for (const host of [EARLY_SITE, NEW_SITE]) store.addSite(host, PREVIEW_NOW - 2 * DAY);
+  return store;
+}
+
+/** Where the visits of the stopped site came from in July: more of each kind than a list first shows. */
+const MANY_COUNTRIES = ["PT", "ES", "FR", "DE", "IT", "NL", "BE", "SE", "PL", "IE", "AT", "CH"];
+
 /** The preview's sites, a site stopped since 23 Aug and one never hit (S3, S5). */
 function stoppedStore(): Store {
   const store = seeded(PREVIEW_NOW);
@@ -113,6 +136,17 @@ function stoppedStore(): Store {
   // Daily visits in the week before the day it stopped: without them its silence is no warning (R486).
   const last = Date.UTC(2026, 7, 23, 9, 40);
   store.applyBatch({ hits: Array.from({ length: 8 }, (_, i) => hit(old.id, last - i * DAY)) });
+  store.applyBatch({
+    hits: MANY_COUNTRIES.flatMap((country, i) =>
+      Array.from({ length: 3 * (MANY_COUNTRIES.length - i) }, (_, k) =>
+        hit(old.id, last - (40 + k) * DAY, {
+          country,
+          referrer: `site-${i + 1}.example.net`,
+          campaign: i < 9 ? `letter-${i + 1}` : "",
+        }),
+      ),
+    ),
+  });
   store.addSite(NEW_SITE, PREVIEW_NOW - 2 * DAY);
   return store;
 }
@@ -217,6 +251,8 @@ export async function startStates(root: string): Promise<{ urls: Urls; stop(): P
     const urls: Urls = {
       normal: preview.url,
       empty: at(opened()),
+      waiting: at(waitingStore()),
+      many: at(manyStore()),
       stopped: at(stoppedStore()),
       quiet: at(seeded(PREVIEW_NOW - 7 * HOUR)),
       upgraded: at(seeded(PREVIEW_NOW, PREVIEW_SITES, UPGRADED_AT)),

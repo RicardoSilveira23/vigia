@@ -532,7 +532,7 @@ describe("Add site", () => {
   test("R49: the form posts the address to /add", async () => {
     const page = await (await get("/add")).text();
     expect(page).toContain(
-      '<form class="ask" id="add-form" method="post" action="/add" novalidate>',
+      '<form class="ask" id="add-form" method="post" action="/add" data-to="/add/snippet/" novalidate>',
     );
     expect(page).toMatch(/<input id="host" name="host"[^>]* aria-label="Address of the site"/);
   });

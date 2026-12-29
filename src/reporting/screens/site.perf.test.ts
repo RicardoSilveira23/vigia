@@ -92,10 +92,11 @@ describe("site screen timing", () => {
     console.log(
       `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: cold ${cold.toFixed(0)} ms, warm p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
     );
-    expect(body).toContain("Show more (94)");
-    // A row's plot is at most three paths, however many bars it has. The notes have no plot, only icons.
-    const [before, notes] = body.split('data-part="notes"');
-    expect(notes).toBeDefined();
-    expect(before?.match(/<path/g)?.length ?? 0).toBeLessThan(500);
+    // Of all the pages read, the first 6 are drawn (R540).
+    expect(body.match(/class="page-row"/g)).toHaveLength(6);
+    // Up to the notes, which have icons in each row, paths are the icons and flags: no row has a graph.
+    const [above = ""] = body.split('data-part="notes"');
+    expect(above).toContain('data-part="country"');
+    expect(above.match(/<path/g)?.length ?? 0).toBeLessThan(100);
   }, 120_000);
 });

@@ -113,7 +113,18 @@ const OVER: readonly View[] = [
 
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "V1", url: (u) => `${u.normal}/` },
-  // A range before one of the sites was added: its row says since when it counts.
+  // The graph under the line of the total; a wide screen has it beside the sites already.
+  {
+    name: "home-open",
+    frame: "V1",
+    url: (u) => `${u.normal}/`,
+    prepare: async (page) => {
+      await page.evaluate(
+        `document.querySelector(".total summary").getClientRects().length > 0 && document.querySelector(".total summary").click()`,
+      );
+    },
+  },
+  // A range before one of the sites was added: it has no row.
   { name: "home-before", frame: "V1", url: (u) => `${u.normal}/?back=1` },
   // Both notification switches on, and why none can come.
   {
@@ -142,7 +153,28 @@ export const VIEWS: readonly View[] = [
     prepare: drawnSwitches,
   },
   { name: "site", frame: "V3", url: (u) => `${u.normal}/sites/example.com` },
-  // A day with a note held, and the notes with the form that adds one.
+  // Its foot: the usual week and the notes.
+  {
+    name: "site-below",
+    frame: "V3",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: (page) =>
+      page.evaluate(`scrollTo({ top: document.body.scrollHeight, behavior: "instant" })`),
+  },
+  // The 30 days before, over the graph.
+  {
+    name: "site-compared",
+    frame: "V4",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: async (page) => {
+      await page.evaluate(`document.querySelector("[data-compare]").click()`);
+      await page.waitFor(
+        `document.querySelector("[data-compare]").getAttribute("aria-pressed") === "true"`,
+        "the days before",
+      );
+    },
+  },
+  // A day with a note held.
   {
     name: "marked",
     frame: "V4",
@@ -173,7 +205,7 @@ export const VIEWS: readonly View[] = [
     },
   },
   { name: "page", frame: "V7", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
-  // Just after an upgrade: the lists say since when they count.
+  // Just after an upgrade: the lists count fewer days than the figure.
   { name: "upgraded", frame: "V7", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
   // The range before the upgrade: a figure without lists.
   {
@@ -182,7 +214,7 @@ export const VIEWS: readonly View[] = [
     url: (u) => `${u.upgraded}/sites/example.com/pages/docs?back=1`,
   },
   { name: "source", frame: "V8", url: (u) => `${u.normal}/sites/example.com/referrer?name=Google` },
-  // A country, just after an upgrade: its pages say since when they count.
+  // A country, just after an upgrade: its pages count fewer days than its figure.
   {
     name: "upgraded-source",
     frame: "V8",
@@ -196,6 +228,12 @@ export const VIEWS: readonly View[] = [
   },
   { name: "sources", frame: "V5", url: (u) => `${u.normal}/sources?site=example.com` },
   { name: "sources-all", frame: "V5", url: (u) => `${u.normal}/sources` },
+  // More of each kind than a list first shows.
+  {
+    name: "sources-long",
+    frame: "V5",
+    url: (u) => `${u.stopped}/sources?site=${STOPPED_SITE}&r=12m`,
+  },
   { name: "source-all", frame: "V8", url: (u) => `${u.normal}/sources/referrer?name=Google` },
   { name: "pages", frame: "V6", url: (u) => `${u.normal}/pages?site=example.com` },
   { name: "pages-all", frame: "V6", url: (u) => `${u.normal}/pages` },
@@ -222,11 +260,15 @@ export const VIEWS: readonly View[] = [
   // The step after adding the new site of S5.
   { name: "snippet", frame: "V10", url: (u) => `${u.stopped}/add/snippet/${NEW_SITE}` },
   { name: "first-run", frame: "V11", url: (u) => `${u.empty}/` },
+  { name: "waiting", frame: "V11", url: (u) => `${u.waiting}/` },
+  // Without a visit Sources and Pages say the same.
+  { name: "waiting-sources", frame: "V11", url: (u) => `${u.waiting}/sources` },
+  { name: "many", frame: "V12", url: (u) => `${u.many}/` },
   { name: "stopped", frame: "V3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
   { name: "stopped-home", frame: "V1", url: (u) => `${u.stopped}/` },
   { name: "quiet", frame: "V1", url: (u) => `${u.quiet}/` },
   { name: "new-site", frame: "V11", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
-  // The first weeks of counting; Home with its most read pages (P10).
+  // The first weeks of counting.
   { name: "day1", frame: "V12", url: (u) => `${u.day1}/` },
   { name: "day4", frame: "V12", url: (u) => `${u.day4}/` },
   { name: "week3", frame: "V12", url: (u) => `${u.week3}/` },

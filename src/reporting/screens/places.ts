@@ -2,6 +2,7 @@
 // in, escaped HTML out.
 import type { Site } from "../../store";
 import {
+  type ChangedRow,
   type PagesView,
   pagesView,
   type QueryContext,
@@ -11,7 +12,7 @@ import {
 import { pagesHref, type Scope, sourcesHref } from "../routes";
 import { graph } from "../ui/chart";
 import { html } from "../ui/html";
-import { rankedPages } from "../ui/page-list";
+import { movedPages, pageList } from "../ui/page-list";
 import {
   type Heading,
   type Hero,
@@ -21,8 +22,8 @@ import {
   type RangeControl,
   type ScreenParts,
 } from "../ui/shell";
+import { changeOfRow, devicesCard, type SourceScope, sourceCard } from "../ui/source-lists";
 import { pageName, share } from "../ui/words";
-import { sourceLists } from "./site";
 
 export interface PlaceContext extends QueryContext {
   readonly range: Required<RangeChoice>;
@@ -49,14 +50,21 @@ const rangeOf = (
 });
 
 /** "55% of all"; nothing without a visit. */
-const partOf = (visits: number | null, all: number | null) =>
+export const partOf = (visits: number | null, all: number | null) =>
   visits === null || all === null || all === 0 ? {} : { note: `${share(visits, all)} of all` };
 
 /** Sources: the visits that came from somewhere, then where all of them came from. */
 export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
   const view = sourcesView(context, site?.id ?? null, context.range);
   if (view === null) return null;
-  const { total, referred, range, today, usual, marks } = view;
+  const { total, referred, fresh, range, today, usual, marks, hosts, lists } = view;
+  const scope: SourceScope = {
+    host: site?.host ?? null,
+    hosts,
+    visits: total.visits ?? 0,
+    range: context.range,
+  };
+  const change = (row: ChangedRow) => changeOfRow(row, range);
   return {
     title: titleOf("Sources", site),
     panel: {
@@ -66,11 +74,22 @@ export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenP
         label: "Visits from links and searches",
         ...partOf(referred.visits, total.visits),
         visits: referred.visits,
-        words: heroWords(referred, range, today, true),
+        words: heroWords(referred, range, today, true, fresh),
       },
       graph: graph({ range, today, series: referred, usual, marks, before: true }),
     },
-    cards: (total.visits ?? 0) === 0 ? [noVisits(total)] : sourceLists(view, context.range),
+    cards:
+      scope.visits === 0
+        ? [noVisits(total)]
+        : [
+            ...sourceCard("referrer", lists.referrer, scope, {
+              title: "Where all visits come from",
+              change,
+            }),
+            ...sourceCard("country", lists.country, scope, { change }),
+            ...devicesCard(lists),
+            ...sourceCard("campaign", lists.campaign, scope, { change }),
+          ],
   };
 }
 
@@ -79,7 +98,12 @@ function pagesHero({ top, total, range, today }: PagesView): Hero {
   if (top === null)
     return { label: "Visits", visits: total.visits, words: heroWords(total, range, today) };
   const { site, page, title, series } = top;
-  const { name, under } = pageName({ host: site.host, path: page, title });
+  // Here a root page is "Home page" whatever its title: its host stands under it.
+  const { name, under } = pageName({
+    host: site.host,
+    path: page,
+    title: page === "/" ? null : title,
+  });
   return {
     label: "Most visited page",
     ...partOf(series.visits, total.visits),
@@ -92,12 +116,8 @@ function pagesHero({ top, total, range, today }: PagesView): Hero {
 export function pagesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
   const view = pagesView(context, site?.id ?? null, context.range);
   if (view === null) return null;
-  const { total, top, range, today, marks, pages, rose, fell } = view;
-  const lists = [
-    { part: "pages", title: "Most visited pages", rows: pages },
-    { part: "rose", title: "More visits than before", rows: rose },
-    { part: "fell", title: "Fewer visits than before", rows: fell },
-  ].filter(({ rows }) => rows.length > 0);
+  const { total, top, range, today, marks, pages } = view;
+  const options = { range, overAll: site === null };
   return {
     title: titleOf("Pages", site),
     panel: {
@@ -107,10 +127,16 @@ export function pagesScreen(site: Site | null, context: PlaceContext): ScreenPar
       graph: graph({ range, today, series: top?.series ?? total, marks }),
     },
     cards:
-      top === null
+      (total.visits ?? 0) === 0
         ? [noVisits(total)]
-        : lists.map(({ part, title, rows }) =>
-            rankedPages({ part, head: { title }, rows, range: context.range }),
-          ),
+        : [
+            pageList({
+              rows: pages,
+              head: { title: "Most visited pages" },
+              width: "two",
+              ...options,
+            }),
+            ...movedPages(view, options),
+          ],
   };
 }

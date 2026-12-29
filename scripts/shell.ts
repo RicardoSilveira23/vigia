@@ -35,10 +35,11 @@ const ADDRESSES = [
 
 type Scheme = "light" | "dark";
 
-async function size(page: Page, wide: boolean): Promise<void> {
+async function size(page: Page, wide: boolean, height?: number): Promise<void> {
   const s = wide ? WIDE : PHONE;
   await page.send("Emulation.setDeviceMetricsOverride", {
     ...s,
+    height: height ?? s.height,
     deviceScaleFactor: wide ? 1 : 2,
     mobile: !wide,
   });
@@ -63,11 +64,6 @@ const token = (page: Page, name: string) =>
     probe.remove();
     return color;
   })()`);
-
-/** Which theme is drawn, by the scheme in use on the root. */
-const theme = (page: Page) =>
-  page.evaluate<Scheme>(`(document.documentElement.dataset.theme ??
-    (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"))`);
 
 const shows = (page: Page, selector: string) =>
   page.evaluate<boolean>(
@@ -189,7 +185,7 @@ const CHECKS: Check[] = [
         await page.navigate(`${url}${path}`);
         if (await shows(page, ".top-bar")) return `${path}: it shows at the top`;
         const seen = await page.evaluate<{ tall: boolean; name: string; same: boolean }>(`(() => {
-          const figure = document.querySelector("[data-part=figure]").textContent;
+          const figure = document.querySelector("[data-part=figure], .total summary b").textContent;
           return { tall: document.documentElement.scrollHeight > innerHeight + 420,
             name: document.querySelector(".top-bar .tt").textContent,
             same: document.querySelector("[data-part=top-figure]").textContent === figure };
@@ -215,7 +211,8 @@ const CHECKS: Check[] = [
   {
     what: "R505: 390 touch: Back returns to the screen seen before at its scroll; on a typed address it leads to where the screen belongs",
     run: async (page, url) => {
-      await size(page, false);
+      // Low enough for Overview to scroll.
+      await size(page, false, 560);
       await page.navigate(`${url}/?r=7d`);
       const at = () =>
         page.evaluate<string>(`location.pathname + location.search + " " + Math.round(scrollY)`);
@@ -230,14 +227,20 @@ const CHECKS: Check[] = [
         await page.tapOn(selector);
         return y;
       };
-      const first = await tapRow(`.row[href="${SITE}?r=7d"]`);
+      // The first row is never in the middle of the window: it is tapped where it stands.
+      const [first, x, y] = await page.evaluate<[number, number, number]>(`(() => {
+        scrollTo(0, 40);
+        const row = document.querySelector('.site[href="${SITE}?r=7d"]').getBoundingClientRect();
+        return [Math.round(scrollY), row.x + row.width / 2, row.y + row.height / 2];
+      })()`);
+      await page.tap(x, y);
       await reach(`${SITE}?r=7d`);
       if (!(await shows(page, ".head [data-back]")))
         return "no Back on a site opened from Overview";
       // Another range is the same screen: Back passes it by.
       await page.tapOn('.lengths a[href$="r=12m"]');
       await reach(`${SITE}?r=12m`);
-      const second = await tapRow(`.row[href^="${SITE}/pages/blog?"]`);
+      const second = await tapRow(`.page-row[href^="${SITE}/pages/blog?"]`);
       if (first === 0 || second === 0) return "nothing was scrolled";
       await reach(`${SITE}/pages/blog?r=12m`);
       await page.tapOn(".head [data-back]");
@@ -295,8 +298,8 @@ const CHECKS: Check[] = [
       }>(`(() => {
         const style = (sel) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).fontVariantNumeric);
         const width = (el, text) => { const s = document.createElement("span"); s.textContent = text; el.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; };
-        const name = document.querySelector(".row .nm strong");
-        return { names: style(".row .nm strong, .brow .nm, h1"), counts: style(".v"),
+        const name = document.querySelector(".page-row strong");
+        return { names: style(".page-row strong, .src .nm, h1"), counts: style(".count b, .src .count"),
           hyphen: [width(name, "-"), width(name, "0")] };
       })()`);
       const tabular = seen.names.filter((v) => v !== "normal");
@@ -498,11 +501,18 @@ const ADD_CHECKS: Check[] = [
         const small = await targets(page);
         if (small !== null) return small;
         await page.evaluate(`navigator.clipboard.writeText("")`);
+        const colour = () =>
+          page.evaluate<string>(
+            `getComputedStyle(document.querySelector("[data-copy]")).backgroundColor`,
+          );
+        const rest = await colour();
         if (wide) {
           await page.evaluate(`document.querySelector("[data-copy]").focus()`);
           await page.press("Enter", 13, "\r");
         } else await page.tapOn("[data-copy]");
         await page.waitFor(`${SAID} === "Code copied"`, "the message");
+        if (!wide && (await colour()) !== rest)
+          return `after a tap Copy is ${await colour()}, at rest ${rest}`;
         const held = await clipboard(page);
         if (held !== SNIPPET) return `the clipboard holds "${held}"`;
       }
@@ -778,7 +788,7 @@ const SHEET_CHECKS: Check[] = [
   {
     what: "R543: both widths: a note added and one removed are said, and Undo takes each back",
     run: async (page, url) => {
-      const list = `[...document.querySelectorAll(".notes li")].map((li) => li.querySelector("bdi").textContent).join("|")`;
+      const list = `[...document.querySelectorAll("#marks-list .note-row")].map((li) => li.querySelector("bdi").textContent).join("|")`;
       const before = "Newsletter sent|New docs published";
       for (const wide of [false, true]) {
         const where = wide ? 1280 : 390;
@@ -804,7 +814,7 @@ const SHEET_CHECKS: Check[] = [
           return `${where}: added: ${added}`;
         await pressOn(page, wide, ".message button");
         await page.waitFor(`${list} === ${JSON.stringify(before)}`, "Undo to take it away");
-        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await pressOn(page, wide, "#marks-list [value='2026-12-07']");
         await page.waitFor(`${SAID} === "Note removed"`, "the message");
         if ((await page.evaluate<string>(list)) !== "New docs published")
           return `${where}: the note is still listed`;
@@ -829,7 +839,7 @@ const SHEET_CHECKS: Check[] = [
       const said = (page: Page) => page.waitFor(`${SAID} === "Note removed"`, "the message");
       try {
         await begin(page, false, `${url}${SITE}`);
-        await page.tapOn("#mark-2026-12-07 button");
+        await page.tapOn("#marks-list [value='2026-12-07']");
         await said(page);
         const place = await page.evaluate<{ gap: number; panel: boolean }>(
           `({ gap: document.querySelector(".tabs").getBoundingClientRect().top - document.querySelector(".message").getBoundingClientRect().bottom,
@@ -838,9 +848,12 @@ const SHEET_CHECKS: Check[] = [
         if (place.gap < 0) return `it covers the bar by ${-place.gap} px`;
         if (place.panel) return "over the light sheet it is drawn as over the panel";
         await page.tapOn(".message button");
-        await page.waitFor(`document.querySelector("#mark-2026-12-07") !== null`, "Undo");
+        await page.waitFor(
+          `document.querySelector("#marks-list [value='2026-12-07']") !== null`,
+          "Undo",
+        );
         await begin(page, true, `${url}${SITE}`);
-        await pressOn(page, true, "#mark-2026-12-07 button");
+        await pressOn(page, true, "#marks-list [value='2026-12-07']");
         await said(page);
         const box = await page.box(".message");
         await page.hover(box.x + 30, box.y + 10);
@@ -848,7 +861,7 @@ const SHEET_CHECKS: Check[] = [
         if ((await page.evaluate<string>(SAID)) === "") return "it went while pointed at";
         await page.hover(20, 20);
         await page.waitFor(`${SAID} === ""`, "it to go once left");
-        await page.evaluate(`document.querySelector("#mark-2026-11-24 button").focus()`);
+        await page.evaluate(`document.querySelector("#marks-list [value='2026-11-24']").focus()`);
         await page.press("Enter", 13, "\r");
         await said(page);
         await page.press("Enter", 13, "\r");
@@ -857,7 +870,10 @@ const SHEET_CHECKS: Check[] = [
         await pause(900);
         if ((await page.evaluate<string>(SAID)) === "") return "it went while it had the focus";
         await page.press("Enter", 13, "\r");
-        await page.waitFor(`document.querySelector("#mark-2026-11-24") !== null`, "Undo by Enter");
+        await page.waitFor(
+          `document.querySelector("#marks-list [value='2026-11-24']") !== null`,
+          "Undo by Enter",
+        );
         await page.evaluate(`fetch("${SITE}/marks", { method: "POST",
           body: new URLSearchParams({ day: "2026-12-07", text: "Newsletter sent" }) }).then(() => true)`);
         // In a window this low the message lies over the panel.
@@ -865,7 +881,9 @@ const SHEET_CHECKS: Check[] = [
         await page.send("Emulation.setDeviceMetricsOverride", {
           ...{ width: 1280, height: 360, deviceScaleFactor: 1, mobile: false },
         });
-        await page.evaluate(`document.querySelector("#mark-2026-12-07 button").click(), true`);
+        await page.evaluate(
+          `document.querySelector("#marks-list [value='2026-12-07']").click(), true`,
+        );
         await said(page);
         const look = await page.evaluate<string[]>(
           `[".message", "body"].map((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor)`,
@@ -873,7 +891,10 @@ const SHEET_CHECKS: Check[] = [
         const light = await token(page, "--message-panel");
         if (look[0] !== light) return `over the panel it is ${look[0]}, not ${light}`;
         await pressOn(page, true, ".message button");
-        await page.waitFor(`document.querySelector("#mark-2026-12-07") !== null`, "Undo");
+        await page.waitFor(
+          `document.querySelector("#marks-list [value='2026-12-07']") !== null`,
+          "Undo",
+        );
         return null;
       } finally {
         await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
@@ -897,8 +918,9 @@ const SHEET_CHECKS: Check[] = [
       if (small !== null) return small;
       await page.tapOn("#dialog-remove [type=submit]");
       await page.waitFor(`${SAID} === "${gone} removed"`, "the message");
+      // The name is that of a source as well, which stays: only the rows of sites count.
       const seen = await page.evaluate<string>(
-        `[location.pathname, ${OPEN}, window.stayed, document.querySelector(".message button") === null, document.querySelector("main").textContent.includes("${gone}")].join()`,
+        `[location.pathname, ${OPEN}, window.stayed, document.querySelector(".message button") === null, document.querySelector(".sites").textContent.includes("${gone}")].join()`,
       );
       return seen === "/,,true,true,false" ? null : seen;
     },
@@ -950,6 +972,461 @@ const SHEET_CHECKS: Check[] = [
   },
 ];
 
+/** The notes listed, newest first. */
+const NOTES_LISTED = `[...document.querySelectorAll("#marks-list bdi")].map((one) => one.textContent).join("|")`;
+const SEEDED = "Newsletter sent|New docs published";
+const removeOf = (day: string) => `#marks-list [value="${day}"]`;
+
+/**
+ * Stands between the page and Vigia: `window.link.post` says how a form is answered ("lost", "500",
+ * "elsewhere" for a redirect to a page that is not Vigia's, "in front" for one that something else
+ * answers), `wait` and `slow` after how many ms a form and a page are asked for.
+ */
+async function between(page: Page): Promise<void> {
+  await page.evaluate(`(() => {
+    const real = window.fetch;
+    window.link = { post: "", wait: 0, slow: 0, posts: 0 };
+    const redirected = (answer, url) =>
+      Object.defineProperties(answer, { redirected: { value: true }, url: { value: url } });
+    window.fetch = async (href, options) => {
+      const post = options?.method === "POST";
+      const { post: how, wait, slow } = link;
+      if (post) link.posts += 1;
+      await new Promise((done) => setTimeout(done, post ? wait : slow));
+      if (!post || how === "") return real(href, options);
+      if (how === "lost") throw new TypeError("lost");
+      if (how === "500") return new Response("", { status: 500 });
+      if (how === "elsewhere") return redirected(new Response("Sign in"), location.origin + "/health");
+      const answer = await real(href, options);
+      return redirected(new Response("Sign in"), answer.url);
+    };
+  })(), true`);
+}
+const link = (page: Page, now: { post?: string; wait?: number; slow?: number }) =>
+  page.evaluate(
+    `Object.assign(window.link, { post: "", wait: 0, slow: 0 }, ${JSON.stringify(now)}), true`,
+  );
+
+/** Writes a note in the open sheet and sends it. */
+const sendNote = (page: Page, text: string, day: string) =>
+  page.evaluate(`(() => { const form = document.querySelector("#mark-form");
+    form.text.value = ${JSON.stringify(text)}; form.day.value = "${day}"; form.requestSubmit(); })(), true`);
+/** The sheet that is open, the text and the reason in its form, and what is said. */
+const noteState = (page: Page) =>
+  page.evaluate<string>(`[${OPEN}, document.querySelector("#mark-text").value,
+    [...document.querySelectorAll("#mark-form .err")].map((one) => one.textContent).join(""), ${SAID}].join("|")`);
+
+/** The screen shown is taken for an old one and brought up to date, as on coming back to it. */
+async function broughtUp(page: Page): Promise<void> {
+  await page.evaluate(`(() => { const real = Date.now; Date.now = () => real() + 20_000;
+    document.dispatchEvent(new Event("visibilitychange")); })(), true`);
+  await pause(500);
+}
+
+/** Two presses at once in one place: a double click, or two taps. */
+async function pressTwice(page: Page, wide: boolean, selector: string): Promise<void> {
+  const box = await page.box(selector);
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  if (!wide) {
+    await page.tap(x, y);
+    return page.tap(x, y);
+  }
+  await page.click(x, y);
+  for (const type of ["mousePressed", "mouseReleased"])
+    await page.send("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 2 });
+}
+
+/** What comes late, twice or not at all while a sheet or a message is there. */
+const LATE_CHECKS: Check[] = [
+  {
+    what: "R506, R530: both widths: with a day held, Escape closes the sheet and leaves the day; the next one lets it go",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}${SITE}`);
+        await pressOn(page, wide, ".plot");
+        const held = () =>
+          page.evaluate<string>(`document.querySelector("[data-graph]").dataset.held ?? "none"`);
+        const day = await held();
+        if (day === "none") return "no day is held";
+        await page.evaluate(`document.querySelector(${JSON.stringify(NOTE)}).click(), true`);
+        await opened(page, "note");
+        await page.press("Escape", 27);
+        await settled(page);
+        if ((await held()) !== day) return `with the sheet the day went (${await held()})`;
+        await page.press("Escape", 27);
+        if ((await held()) !== "none") return "the next Escape left the day held";
+      }
+      return null;
+    },
+  },
+  {
+    what: "R506: both widths: a sheet opened as another closes stays open, and nothing goes back",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}/`);
+        const add = `document.querySelector('.head a[href="/add"]').click()`;
+        for (const gap of [null, 0, 1, 10]) {
+          await page.evaluate(`${add}, true`);
+          await opened(page, "add");
+          await pause(100);
+          const again = gap === null ? add : `setTimeout(() => ${add}, ${gap})`;
+          await page.evaluate(
+            `document.querySelector("#dialog-add [data-close]").click(), ${again}, true`,
+          );
+          await pause(300);
+          const seen = await page.evaluate<string>(
+            `[${OPEN}, history.state.sheet, location.pathname, window.stayed].join()`,
+          );
+          if (seen !== "add,true,/,true") return `${wide ? 1280 : 390}, after ${gap} ms: ${seen}`;
+          await page.press("Escape", 27);
+          await settled(page);
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "R506, R505: both widths: closed by Close, Escape or Back, a sheet gives up the choice that is on its way",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}/?r=7d`);
+        await between(page);
+        await link(page, { slow: 500 });
+        for (const way of ["Close", "Escape", "Back"] as const) {
+          // Past the age of what was fetched ahead.
+          await page.evaluate(
+            `(() => { const real = Date.now; Date.now = () => real() + 600_000; })()`,
+          );
+          await pressOn(page, wide, "[popovertarget=dialog-order]");
+          await opened(page, "order");
+          await pressOn(page, wide, "#dialog-order .choice:last-child");
+          await pause(200);
+          if (way === "Back") await page.evaluate("history.back()");
+          else await close(page, wide, way);
+          await settled(page);
+          await pause(1_000);
+          const seen = await page.evaluate<string>(
+            `[location.search, ${OPEN}, window.stayed].join()`,
+          );
+          if (seen !== "?r=7d,,true") return `${wide ? 1280 : 390}, ${way}: ${seen}`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "R507: both widths, from a site's screen and its settings: a note that is not saved after its sheet was closed is said, and its text is there when the form opens again",
+    run: async (page, url) => {
+      for (const [wide, path] of [
+        [false, SITE],
+        [true, SITE],
+        [false, `${SITE}/settings`],
+        [true, `${SITE}/settings`],
+      ] as const) {
+        await begin(page, wide, `${url}${path}`);
+        await between(page);
+        for (const [post, day, why] of [
+          ["lost", "2026-12-05", "No connection"],
+          ["500", "2026-12-05", "That did not work. Try again."],
+          ["", "2026-12-07", "That day already has a note."],
+        ] as const) {
+          const where = `${wide ? 1280 : 390} ${path}, ${why}`;
+          for (const reopened of [false, true]) {
+            const text = `My long text ${reopened}`;
+            await pressOn(page, wide, NOTE);
+            await opened(page, "note");
+            await link(page, { post, wait: 500 });
+            await sendNote(page, text, day);
+            await close(page, wide, "Close");
+            await settled(page);
+            if (reopened) await pressOn(page, wide, NOTE);
+            else {
+              await page.waitFor(`${SAID} === ${JSON.stringify(why)}`, `${where} to be said`);
+              await pressOn(page, wide, NOTE);
+            }
+            await opened(page, "note");
+            await page.waitFor(
+              `document.querySelector("#mark-text").value === ${JSON.stringify(text)}`,
+              `${where}: the text to be back`,
+            );
+            if ((await page.evaluate(`document.querySelector("#mark-day").value`)) !== day)
+              return `${where}: the day was lost`;
+            const reason = (await noteState(page)).split("|")[2];
+            if (reopened && reason !== why) return `${where}: the open form says "${reason}"`;
+            await close(page, wide, "Close");
+            await settled(page);
+          }
+          // Once only: after that the form is empty again.
+          await pressOn(page, wide, NOTE);
+          await opened(page, "note");
+          const last = await noteState(page);
+          if (!last.startsWith("note|||")) return `${where}: opened once more: ${last}`;
+          await close(page, wide, "Close");
+          await settled(page);
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "R507: both widths: a form led to a page that is not Vigia's failed and keeps its text; led to the page it is for, the browser goes there",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        const where = wide ? 1280 : 390;
+        await begin(page, wide, `${url}${SITE}?r=7d`);
+        await between(page);
+        await pressOn(page, wide, NOTE);
+        await opened(page, "note");
+        await link(page, { post: "elsewhere" });
+        await sendNote(page, "My long text", "2026-12-05");
+        await pause(400);
+        const seen = `${await page.evaluate(`[location.pathname, window.stayed].join()`)},${await noteState(page)}`;
+        if (seen !== `${SITE},true,note|My long text|That did not work. Try again.|`)
+          return `${where}: ${seen}`;
+        await link(page, { post: "in front" });
+        await sendNote(page, "By another way", "2026-12-05");
+        await page.waitFor(
+          `window.stayed === undefined && document.readyState === "complete" && ${NOTES_LISTED}.includes("By another way")`,
+          "the browser to load the site",
+        );
+        const at = await page.evaluate<string>("location.pathname + location.search");
+        if (at !== `${SITE}?r=7d`) return `${where}: it went to ${at}`;
+        await pressOn(page, wide, removeOf("2026-12-05"));
+        await page.waitFor(`${NOTES_LISTED} === ${JSON.stringify(SEEDED)}`, "the note to go");
+      }
+      return null;
+    },
+  },
+  {
+    what: "R543: both widths: an Undo that fails is offered again, and the note is not lost",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}${SITE}`);
+        await between(page);
+        await pressOn(page, wide, removeOf("2026-12-07"));
+        await page.waitFor(`${SAID} === "Note removed"`, "the message");
+        for (const [post, why] of [
+          ["lost", "No connection"],
+          ["500", "That did not work. Try again."],
+          ["elsewhere", "That did not work. Try again."],
+        ] as const) {
+          await link(page, { post });
+          await page.evaluate(`document.querySelector(".message span").textContent = ""`);
+          await pressOn(page, wide, ".message button");
+          await page.waitFor(`${SAID} === ${JSON.stringify(why)}`, `${post}: why it failed`);
+          if (!(await page.evaluate<boolean>(`document.querySelector(".message button") !== null`)))
+            return `${wide ? 1280 : 390}, ${post}: no Undo any more`;
+          // Not one press with the last.
+          await pause(600);
+        }
+        await link(page, {});
+        await pressOn(page, wide, ".message button");
+        await page.waitFor(`${NOTES_LISTED} === ${JSON.stringify(SEEDED)}`, "the note to be back");
+      }
+      return null;
+    },
+  },
+  {
+    what: "R543: both widths: a message stays through a sheet, a range and another screen, its Undo works from there, and one that is over goes",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        const where = wide ? 1280 : 390;
+        await begin(page, wide, `${url}${SITE}`);
+        await between(page);
+        await pressOn(page, wide, removeOf("2026-12-07"));
+        await page.waitFor(`${SAID} === "Note removed"`, "the message");
+        await pressOn(page, wide, NOTE);
+        await opened(page, "note");
+        await close(page, wide, "Close");
+        await settled(page);
+        await pressOn(page, wide, '.lengths a[href*="r=7d"]');
+        await page.waitFor(`location.search === "?r=7d"`, "the range");
+        await pressOn(
+          page,
+          wide,
+          wide ? '.side a[href^="/settings"]' : '.tabs a[href^="/settings"]',
+        );
+        await landed(page, "/settings");
+        // Brought up to date meanwhile.
+        await broughtUp(page);
+        const seen = await page.evaluate<string>(
+          `[${SAID}, document.querySelectorAll(".message").length, window.stayed].join()`,
+        );
+        if (seen !== "Note removed,1,true") return `${where}: ${seen}`;
+        await pressOn(page, wide, ".message button");
+        await page.waitFor(`${SAID} === "" && link.posts === 2`, "Undo");
+        await page.evaluate("history.back()");
+        await page.waitFor(`${NOTES_LISTED} === ${JSON.stringify(SEEDED)}`, "the note to be back");
+        // What could not be reached a moment ago is there.
+        await page.evaluate(`(() => { const real = Date.now; Date.now = () => real() + 600_000;
+          window.fetched = window.fetch; window.fetch = async () => { throw new TypeError("lost"); }; })()`);
+        await pressOn(page, wide, '.lengths a[href*="r=12m"]');
+        await page.waitFor(`${SAID} === "No connection"`, "no connection");
+        await page.evaluate("window.fetch = window.fetched, true");
+        await pressOn(page, wide, '.lengths a[href*="r=12m"]');
+        await page.waitFor(`location.search === "?r=12m"`, "the range, once there is a connection");
+        const left = await page.evaluate<string>(SAID);
+        if (left !== "") return `${where}: with the screen there it still says "${left}"`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R543: both widths: a message with a sheet open covers no control of the sheet, and is there once after the screen was brought up to date",
+    run: async (page, url) => {
+      await grantClipboard(page, url);
+      for (const wide of [false, true]) {
+        const where = wide ? 1280 : 390;
+        await begin(page, wide, `${url}/`);
+        await page.evaluate(`document.querySelector('.head a[href="/add"]').click(), true`);
+        await opened(page, "add");
+        await page.evaluate(`(() => { const form = document.querySelector("#add-form");
+          form.host.value = "${wide ? "ash" : "birch"}.example"; form.requestSubmit(); })(), true`);
+        await page.waitFor(`document.querySelector("#dialog-add .live") !== null`, "the code");
+        await pause(200);
+        await pressOn(page, wide, "#dialog-add [data-copy]");
+        await page.waitFor(`${SAID} === "Code copied"`, "the message");
+        const covered = await page.evaluate<string>(`(() => {
+          const line = document.querySelector(".message").getBoundingClientRect();
+          const over = (el) => { const r = el.getBoundingClientRect();
+            return r.left < line.right && r.right > line.left && r.top < line.bottom && r.bottom > line.top; };
+          return [...document.querySelectorAll("#dialog-add :is(button, a, input)")]
+            .filter(over).map((el) => el.textContent || el.name).join(); })()`);
+        if (covered !== "") return `${where}: the message covers ${covered}`;
+        await broughtUp(page);
+        const lines = `[...document.querySelectorAll(".message, #message")].map((one) => one.closest("dialog") ? "sheet" : "page").join()`;
+        if ((await page.evaluate<string>(lines)) !== "sheet")
+          return `${where}: messages in ${await page.evaluate<string>(lines)}`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R543, R506: both widths: two presses at once on Undo and on what opens a sheet do it once; a later press beside the sheet closes it",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        const where = wide ? 1280 : 390;
+        await begin(page, wide, `${url}${SITE}`);
+        await between(page);
+        await pressOn(page, wide, removeOf("2026-12-07"));
+        await page.waitFor(`${SAID} === "Note removed"`, "the message");
+        await page.evaluate(`window.hit = [], ["pointerdown", "click"].forEach((name) =>
+          document.addEventListener(name, ({ target }) => {
+            if (!target.closest(".message")) hit.push(name + " on " + target.localName); })), true`);
+        await pressTwice(page, wide, ".message button");
+        await page.waitFor(`${NOTES_LISTED} === ${JSON.stringify(SEEDED)}`, "Undo");
+        const undone = await page.evaluate<string>(`[link.posts, ...hit].join()`);
+        if (undone !== "2") return `${where}: Undo pressed twice: ${undone}`;
+        await pressTwice(page, wide, NOTE);
+        await pause(300);
+        const open = await page.evaluate<string>(`[${OPEN}, history.state.sheet].join()`);
+        if (open !== "note,true") return `${where}: Add a note pressed twice: ${open}`;
+        await pause(300);
+        await close(page, wide, "outside");
+        await settled(page);
+      }
+      return null;
+    },
+  },
+  {
+    what: "R543: both widths: a slow removal is sent once, also when the screen is brought up to date meanwhile",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}${SITE}`);
+        await between(page);
+        await link(page, { wait: 1_500 });
+        await pressOn(page, wide, removeOf("2026-12-07"));
+        await broughtUp(page);
+        await pressOn(page, wide, removeOf("2026-12-07"));
+        await page.waitFor(`${SAID} === "Note removed"`, "the message");
+        const seen = await page.evaluate<string>(
+          `[link.posts, document.querySelector("#marks-list").hasAttribute("aria-busy")].join()`,
+        );
+        await link(page, {});
+        await pressOn(page, wide, ".message button");
+        await page.waitFor(`${NOTES_LISTED} === ${JSON.stringify(SEEDED)}`, "Undo");
+        if (seen !== "1,false") return `${wide ? 1280 : 390}: sent, still busy: ${seen}`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R547, R507: both widths: a late answer to Remove leaves the reader where they went, with what is typed there, and says it; one who stayed goes to Overview",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        for (const moved of [true, false]) {
+          const gone = `${moved ? "alder" : "hazel"}${wide ? 2 : 1}.example`;
+          const where = `${wide ? 1280 : 390}, ${moved ? "gone on" : "stayed"}`;
+          await begin(page, wide, `${url}/`);
+          await page.evaluate(
+            `fetch("/add", { method: "POST", body: new URLSearchParams({ host: "${gone}" }) }).then(() => true)`,
+          );
+          await begin(page, wide, `${url}/sites/${gone}/settings`);
+          await between(page);
+          await page.evaluate(`document.querySelector("[data-part=remove] a").click(), true`);
+          await opened(page, "remove");
+          await link(page, { wait: 2_000 });
+          await pressOn(page, wide, "#remove-form [type=submit]");
+          await close(page, wide, "Close");
+          await settled(page);
+          if (moved) {
+            if (wide) await pressOn(page, wide, `.side-sites a[href^="${SITE}"]`);
+            else {
+              await page.tapOn(".tabs a");
+              await landed(page, `/sites/${gone}`);
+              await page.waitFor(`document.querySelector(".choose") !== null`, "the site's name");
+              await page.tapOn(".choose");
+              await opened(page, "sites");
+              await page.tapOn(`#dialog-sites a[href^="${SITE}"]`);
+            }
+            await landed(page, SITE);
+            await page.waitFor(
+              `document.querySelector(${JSON.stringify(NOTE)}) !== null`,
+              "the site",
+            );
+            await pressOn(page, wide, NOTE);
+            await opened(page, "note");
+            await page.evaluate(`document.querySelector("#mark-text").value = "Half a text", true`);
+          }
+          await page.waitFor(`${SAID} === "${gone} removed"`, `${where}: the message`);
+          const seen = await page.evaluate<string>(
+            `[location.pathname, ${OPEN}, document.querySelector("#mark-text")?.value, window.stayed].join()`,
+          );
+          const want = moved ? `${SITE},note,Half a text,true` : "/,,,true";
+          if (seen !== want) return `${where}: ${seen}`;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "R506: both widths: a page the browser brings back as it was left closes a sheet whose entry is gone, and keeps one that is still there",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}/`);
+        const back = `dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })), true`;
+        await pressOn(page, wide, "[popovertarget=dialog-order]");
+        await opened(page, "order");
+        await page.evaluate(back);
+        await pause(100);
+        if ((await page.evaluate(OPEN)) !== "order")
+          return "the sheet was closed with its entry there";
+        // As after a choice that the browser loaded in place of the sheet.
+        await page.evaluate(`(() => { const { sheet, ...state } = history.state;
+          history.replaceState(state, ""); })()`);
+        await page.evaluate(back);
+        await settled(page);
+        await pause(100);
+        const seen = await page.evaluate<string>(`[location.pathname, window.stayed].join()`);
+        if (seen !== "/,true") return `${wide ? 1280 : 390}: ${seen}`;
+        await pressOn(page, wide, "[popovertarget=dialog-order]");
+        await opened(page, "order");
+      }
+      return null;
+    },
+  },
+];
+
 const SCREENS: readonly (readonly [string, string])[] = [
   ["home", "/"],
   ["site", "/sites/example.com"],
@@ -994,7 +1471,7 @@ export const shellScreen: Screen<string> = {
     const preview: Preview = await startPreview({ port: 0, root, quiet: true });
     return { context: preview.url, stop: () => preview.stop() };
   },
-  checks: [...CHECKS, ...ADD_CHECKS, ...SHEET_CHECKS],
+  checks: [...CHECKS, ...ADD_CHECKS, ...SHEET_CHECKS, ...LATE_CHECKS],
   shots,
 };
 

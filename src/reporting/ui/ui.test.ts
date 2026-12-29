@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { type RangeLength, rangeAt } from "../dates";
 import { series } from "../queries/series";
-import { cardRow, comparedLine } from "./components";
-import { chartScale, formatChange, formatDay, formatNumber, formatTime } from "./format";
+import { comparedLine } from "./components";
+import { chartScale, formatDay, formatNumber, formatTime, longDay } from "./format";
 import { escapeHtml, html, trusted } from "./html";
 import { ICON_NAMES, icon, MARK } from "./icons";
 
@@ -30,13 +30,6 @@ describe("format", () => {
     expect(formatNumber(0)).toBe("0");
   });
 
-  test("R42: a change reads as a signed whole percent, none for null", () => {
-    expect(formatChange(8)).toBe("+8%");
-    expect(formatChange(-3)).toBe("\u22123%");
-    expect(formatChange(0)).toBe("0%");
-    expect(formatChange(null)).toBe("");
-  });
-
   test("R56: times and days are read in the instance's time zone", () => {
     const at = Date.UTC(2026, 11, 8, 23, 30);
     expect(formatTime(at, "UTC")).toBe("23:30");
@@ -56,34 +49,16 @@ describe("format", () => {
     );
   });
 
+  test("R424: the day of a note has its month in full, and its year when it is not today's", () => {
+    expect(longDay("2026-12-07", "2026-12-18")).toBe("7 December");
+    expect(longDay("2025-12-07", "2026-12-18")).toBe("7 December 2025");
+    expect(longDay("2026-01-01", "2026-01-01")).toBe("1 January");
+  });
+
   test("R41: the chart scale gives heights in percent of the tallest, keeping days not counted", () => {
     expect(chartScale([5, 10, null, 0])).toEqual([50, 100, null, 0]);
     expect(chartScale([0, 0])).toEqual([0, 0]);
     expect(chartScale([1, 3])).toEqual([33.3, 100]);
-  });
-});
-
-describe("components", () => {
-  test("R57, R44: a card row shows name, note, figure and change, escaped, edged when it rose most", () => {
-    const row = cardRow({
-      href: "/sites/example.com",
-      name: "<b>example.com",
-      note: "Most new visits",
-      value: 12480,
-      change: -3,
-      hot: true,
-    }).text;
-    expect(row).toContain('class="row hot"');
-    expect(row).toContain("&lt;b&gt;example.com");
-    expect(row).toContain("<small>Most new visits</small>");
-    expect(row).toContain('<span class="v">12,480</span>');
-    expect(row).toContain('<span class="c down">\u22123%</span>');
-  });
-
-  test("R43: a row without a figure or change leaves both empty", () => {
-    const row = cardRow({ href: "/", name: "new.example.com", value: null, change: null }).text;
-    expect(row).toContain('<span class="v"></span><span class="c"></span>');
-    expect(row).toContain('class="row"');
   });
 });
 

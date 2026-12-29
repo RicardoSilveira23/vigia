@@ -12,7 +12,7 @@ import { createDashboard } from "../server";
 import { barReadings } from "../ui/chart";
 import { formatNumber } from "../ui/format";
 import { escapeHtml } from "../ui/html";
-import { pageScreen } from "./page";
+import { share } from "../ui/words";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
@@ -115,6 +115,25 @@ describe("one page over time", () => {
     expect(page.match(/<svg class="was"/g)).toHaveLength(30);
   });
 
+  test("R515: under the sentence stands the page's part of the site's visits, also without a comparison", async () => {
+    const context = { store, timeZone: "UTC", now: NOW };
+    const range = { length: "12m", back: 1 } as const;
+    for (const [path, choice] of [
+      ["/", { length: "30d" }],
+      ["/contact", { length: "7d" }],
+      ["/docs", range],
+    ] as const) {
+      const view = pageView(context, site.id, path, choice);
+      const part = share(view?.series.visits ?? 0, view?.total.visits ?? 0);
+      expect(part).toMatch(/^([1-9]\d?|under 1)%$/);
+      const page = await (await get(pageHref(site.host, path, choice))).text();
+      expect(page).toContain(`<p>${part} of the visits to ${site.host}</p>`);
+    }
+    // The first counted year has nothing before it.
+    const first = await (await get(pageHref(site.host, "/docs", range))).text();
+    expect(first).toContain("Nothing earlier to compare with");
+  });
+
   test("R525, R512, R482: a page of a site added 4 days ago has all 30 days and says since when", async () => {
     const fresh = store.addSite("fresh.example.com", NOW - 3 * 86_400_000);
     const at = { siteId: fresh.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
@@ -130,31 +149,29 @@ describe("one page over time", () => {
     expect(page).not.toContain("Not counted for the whole period before");
   });
 
-  test("R413, R404: Referrers, Campaigns and Countries like a site's lists, with no change", async () => {
+  test("R413: where visits come from, countries and campaigns as on Sources, with no change", async () => {
     const page = await (await get(pageHref(site.host, "/docs"))).text();
     const body = page.slice(page.indexOf('<div class="sheet'), page.indexOf("</main>"));
     const headings = [...body.matchAll(/<h2 id="([^"]*)">([^<]*)<\/h2>/g)];
     expect(headings.map((m) => m.slice(1))).toEqual([
-      ["sec-referrer", "Referrers"],
-      ["sec-campaign", "Campaigns"],
+      ["sec-referrer", "Where visits come from"],
       ["sec-country", "Countries"],
+      ["sec-campaign", "Campaign links"],
     ]);
     const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/docs", {
       length: "30d",
     });
     const rows = [
-      ...body.matchAll(
-        /<li class="brow"><(?:a|span) class="nm[^>]*>([^<]*)<\/(?:a|span)><span class="v">([^<]*)</g,
-      ),
+      ...body.matchAll(/<b class="nm">([^<]*)<\/b><\/span> <span class="count">([^<]*)</g),
     ];
     const { referrer = [], campaign = [], country = [] } = view?.lists ?? {};
     expect(rows.map((m) => m[2])).toEqual(
-      [...referrer, ...campaign, ...country].map((row) => formatNumber(row.visits)),
+      [...referrer, ...country, ...campaign].map((row) => formatNumber(row.visits)),
     );
     expect(rows.map((m) => m[1])).toContain("Portugal");
-    expect(rows.map((m) => m[1])).toContain("Direct");
-    expect(body).not.toContain("%<");
-    expect(page).not.toContain("Since ");
+    expect(rows.map((m) => m[1])).toContain("Typed or unknown");
+    expect(body).not.toContain('class="change"');
+    expect(body).not.toContain(">Direct<");
   });
 
   test("R413, R541d: a list with nothing in the range is left out; without a visit the sheet says so", async () => {
@@ -165,27 +182,12 @@ describe("one page over time", () => {
     const page = await (await get(pageHref(quiet.host, "/"))).text();
     const before = await (await get(pageHref(quiet.host, "/", { length: "7d", back: 1 }))).text();
     store.removeSite(quiet.id);
-    expect(page).toContain(">Referrers</h2>");
+    expect(page).toContain(">Where visits come from</h2>");
     expect(page).toContain(">Countries</h2>");
-    expect(page).not.toContain("Campaigns");
+    expect(page).not.toContain("Campaign links");
     expect(before).toContain('data-part="figure" aria-label="0"');
+    expect(before).not.toContain("of the visits to");
     expect(before).toContain("No visits in these days");
-  });
-
-  test("R416: just after the upgrade every list says since when it counts", async () => {
-    const upgraded = openStore(":memory:", { now: () => Date.UTC(2026, 11, 13, 10, 20) });
-    const [first] = seedStore(upgraded, { years: 0.3, sites: 1, seed: 3, now: NOW });
-    const view = pageView({ store: upgraded, timeZone: "UTC", now: NOW }, first?.id ?? 0, "/", {
-      length: "30d",
-    });
-    upgraded.close();
-    if (view === null) throw new Error("no view");
-    const body = (pageScreen(view, { length: "30d", back: 0 }).cards ?? [])
-      .map((card) => card.text)
-      .join("");
-    for (const title of ["Referrers", "Campaigns", "Countries"]) {
-      expect(body).toContain(`>${title} <span class="since">Since 14 Dec</span></h2>`);
-    }
   });
 
   test("R513: a page whose visits in the range all came before its sources were counted lists none", async () => {
@@ -214,11 +216,12 @@ describe("one page over time", () => {
       expect(body).not.toContain('class="sheet');
     }
     expect(await read({ length: "7d", back: 3 })).toContain("No visits in these days");
-    // With a visit since, the lists say it.
+    // With a visit since, the lists hold it alone, and say no date (I5).
     upgraded.applyBatch({ hits: [visit(NOW - 86_400_000)] });
     const lists = await read({ length: "30d" });
     upgraded.close();
-    expect(lists).toContain('<span class="since">Since 14 Dec</span>');
+    expect(lists).toMatch(/Typed or unknown<\/b><\/span> <span class="count">1</);
+    expect(lists).not.toContain("Since ");
   });
 
   test("R52: a source with markup in its name is escaped", async () => {

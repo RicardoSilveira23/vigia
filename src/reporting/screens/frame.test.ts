@@ -140,11 +140,15 @@ describe("going between the places", () => {
     // Another range stays at /, and no Back leads from it.
     expect(page("/")).toContain('href="/?r=7d"');
     expect(backOf("/")).toBeUndefined();
+    // A second one is added from the heading, on a phone from the list of sites its name opens.
+    const plus = 'class="round wide-only" href="/add" aria-label="Add a site"';
+    expect(page("/")).toContain(plus);
     // Opened by its own address it has Back like any site (R505).
     expect(backOf(`/sites/${one}?r=7d`)).toBe("/?r=7d");
     // A second site brings the sites back.
     add(two, 1);
     expect(titleOf("/")).toBe("All sites, Vigia");
+    expect(page(`/sites/${one}`)).not.toContain(plus);
   });
 
   test("R505: Back leads to where a screen belongs, at its range", () => {

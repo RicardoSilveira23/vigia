@@ -11,7 +11,6 @@ import {
   findSite,
   hostsOf,
   type NameReads,
-  type PageRow,
   pageRows,
   pairSpan,
   type QueryContext,
@@ -37,15 +36,15 @@ export interface SourceView {
   readonly kind: PairKind;
   /** The source as listed: Direct for visits with no referrer, a country by its code. */
   readonly name: string;
+  /** All visits of the site, which the source's are a part of. */
+  readonly total: Series;
   /** The site's visits that began with the source. */
   readonly series: Series;
   readonly usual: Usual;
   /** The marked days of the site, newest first (R423). */
   readonly marks: readonly Mark[];
-  /** The pages opened from it, sorted and capped like a site's pages; none is marked as most new. */
-  readonly pages: readonly PageRow[];
-  /** The first day the pages count, when they cover fewer of the days drawn; else null (R416). */
-  readonly pagesSince: string | null;
+  /** The pages opened from it, sorted and capped like a site's pages. */
+  readonly pages: readonly SitePage[];
 }
 
 /** A site that a source led to: a row named by its host. */
@@ -115,20 +114,21 @@ export function sourceView(
   const { today, range } = window;
   const own = siteReads(context, site, { dimension: kind, name: stored });
   const { days, series } = readSeries(context, site, window, first, own);
-  const { since, span, said } = pairSpan(context, site, window);
+  const { since, span } = pairSpan(context, site, window);
   const reads = readsOf(context, site);
   const side = { name: stored };
   const paired = span === null ? [] : reads.pairSeries(span, kind, side, stepOf(range));
   const known =
     days.length > 0 || paired.length > 0 || everCounted(context, site, today, kind, stored);
   if (!known) return null;
-  const pages = pageRows(context, siteId, window, since, paired, {
+  const pages = pageRows(context, site, window, since, paired, {
     days: (over, _names, by) => store.pairSeries(over, kind, side, by),
     hours: (over) => store.hourPairs(over, kind, side),
-  }).map((row) => ({ ...row, mostNewVisits: false }));
+  });
   const usual = readUsual(context, site, window, first, days, own);
   const marks = store.marks(siteId);
-  return { today, range, site, kind, name, series, usual, marks, pages, pagesSince: said };
+  const { series: total } = readSeries(context, site, window, first);
+  return { today, range, site, kind, name, total, series, usual, marks, pages };
 }
 
 /** The pages paired with a source on a site. */

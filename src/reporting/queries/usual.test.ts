@@ -74,4 +74,10 @@ describe("which days say what is usual", () => {
     expect(usualWeek(whole("2026-12-04"), one)).toBeNull();
     expect(usualWeek(whole("2026-12-18"), one)).toBeNull();
   });
+
+  test("R540a: a week without a visit on any day is left out", () => {
+    expect(usualWeek(whole("2020-01-01"), () => 0)).toBeNull();
+    const single = (day: string) => (day === "2026-12-14" ? 1 : 0);
+    expect(usualWeek(whole("2020-01-01"), single)?.days).toEqual([1 / 8, 0, 0, 0, 0, 0, 0]);
+  });
 });

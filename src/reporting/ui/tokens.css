@@ -46,6 +46,7 @@
   --soft: light-dark(#f3f3f4, #29292b);
   --press: light-dark(#f3f3f4, #252527);
   --line: light-dark(#ececee, #2b2b2d);
+  --selection: light-dark(#d4d4d8, #3a3b40);
   /* text: first, second, icons only, and what stepped back while a day is read */
   --ink: light-dark(#17171a, #f1f0ec);
   --ink-2: light-dark(#5f5f66, #a6a5a2);
@@ -96,6 +97,11 @@
   /* the other columns while a day is read, and while a row is pointed at */
   --column-rest: 0.6;
   --column-behind: 0.38;
+  /* on the light sheet of a phone, under the line of the total */
+  --column-sheet-top: light-dark(rgba(200, 138, 56, 0.62), rgba(224, 166, 84, 0.66));
+  --column-sheet-foot: light-dark(rgba(200, 138, 56, 0.3), rgba(212, 154, 74, 0.2));
+  --column-sheet-now: light-dark(#c98a38, #e6ac5a);
+  --column-sheet-none: light-dark(#ececee, rgba(255, 255, 255, 0.12));
   /* the lines: the earlier days, a note, the scale */
   --line-earlier: rgba(255, 255, 255, 0.62);
   --line-note: rgba(255, 255, 255, 0.16);
@@ -211,8 +217,9 @@
   /* the words under the main figure; help, buttons, messages */
   --type-say: 0.9375rem;
   --type-body: 0.9375rem;
-  /* a name in a row; the days of the range; the small top bar; the figure of the total */
+  /* a name in a row, and in one with a bar; the days of the range; the small top bar; the figure of the total */
   --type-name: 1rem;
+  --type-source: 1rem;
   --type-range: 1rem;
   --type-total: 1.03125rem;
   /* a figure in a row; the choices of a sheet, a field, the main button */
@@ -254,6 +261,7 @@
   --leading-body: 1.5;
 
   /* ---------- space: named by its pixels ---------- */
+  --gap-0: 0px;
   --gap-2: 2px;
   --gap-3: 3px;
   --gap-4: 4px;
@@ -275,7 +283,6 @@
   --gap-28: 28px;
   --gap-30: 30px;
   --gap-32: 32px;
-  --gap-36: 36px;
   --gap-42: 42px;
   --gap-44: 44px;
   --gap-46: 46px;
@@ -403,6 +410,13 @@
   --row-site: 62px;
   --row-site-most: 88px;
   --row-total: 62px;
+  /* a site's change on a phone: the least width, so that the bars end on one line */
+  --site-change: 82px;
+  /* what stands round the rows of a phone, over and under them, and the graph under its total */
+  --sites-around: 220px;
+  --total-graph: clamp(150px, 26dvh, 250px);
+  /* beside the list, once all of a long list is open and the graph stays in sight */
+  --total-stays: min(460px, 100dvh - 60px);
   /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
      its least height, its height under the line of the total; between columns by range */
   --stage: 316px;
@@ -413,6 +427,8 @@
   --stage-most: 380px;
   --stage-rest: 580px;
   --say-height: 44px;
+  /* a page's screen has its part of the visits under the sentence; a sentence without a button is lower */
+  --say-part-height: 47px;
   --caption: 34px;
   --graph-least: 60px;
   --graph-axis: 18px;
@@ -426,11 +442,19 @@
   --column-none-height: 2px;
   --earlier-height: 1.5px;
   --note-width: 1.5px;
+  /* the room of a share at the end of a row; the least of rows side by side in one card */
+  --share-room: 38px;
+  --column-least: 300px;
   /* bars, bands, the usual week; the line at the visits before; the dot that waits, and its ring */
   --bar-height: 7px;
+  --bar-height-some: 8px;
+  --bar-height-few: 9px;
   --band-height: 22px;
   --legend: 10px;
   --week-height: 152px;
+  --week-most: 360px;
+  /* what its highest bar leaves for the figure over it */
+  --week-figure: 34px;
   --before-width: 2px;
   --before-over: 4px;
   --wait-dot: 10px;
@@ -504,6 +528,7 @@
     --type-site-few: 1.0625rem;
     --type-site-figure-few: 1.15625rem;
     --type-site-change: 0.90625rem;
+    --bar-height-few: 8px;
     --type-screen: 1.625rem;
     --type-screen-note: 1.0625rem;
     --type-main: 3.625rem;
@@ -546,11 +571,14 @@
 @media (min-width: 1000px) and (max-width: 1299px) {
   :root {
     --type-badge: 0.6875rem;
+    --type-source: 0.9375rem;
     --type-side-site: 0.875rem;
     --type-main: 3.125rem;
     --side: 28px;
     --side-list: 200px;
-    --list: 360px;
+    /* narrower towards 1000px, so that the graph beside it keeps its share */
+    --list: clamp(312px, 312px + (100vw - 1000px) * 0.24, 360px);
+    --share-room: 34px;
     --range-part: 92px;
     --column-gap-30d: 4px;
     --column-gap-12m: 10px;
@@ -583,6 +611,7 @@
     --type-site-few: 1.125rem;
     --type-site-figure-few: 1.25rem;
     --letter-site-few: 48px;
+    --bar-height-few: 9px;
     --list: 520px;
     --type-site-change-few: 1rem;
     --row-site-most: 140px;
@@ -610,42 +639,6 @@
     --time-tabs: 0ms;
     --time-top-bar: 0ms;
   }
-}
-
-/*
- * ---------- 2.3 ---------- What the screens of 2.3 still use until they are replaced. A new screen
- * takes nothing from here; a value goes with the last style that uses it, the block with the last value.
- */
-:root {
-  --warn: light-dark(#a85400, #e0a458);
-  --share-track: light-dark(#e4e4e7, #26272c);
-  --share-fill: light-dark(#85858c, #6e6e75);
-  --selection: light-dark(#d4d4d8, #3a3b40);
-  --text-xs: 0.75rem;
-  --text-meta: 0.78125rem;
-  --text-change: 0.8125rem;
-  --text-sm: 0.875rem;
-  --text-lead: 0.96875rem;
-  --leading-lead: 1.45;
-  --space-0: 2px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --nudge: 10px;
-  --icon-sm: 20px;
-  --icon-xs: 16px;
-  --mark: 28px;
-  --row: 52px;
-  --row-wide: 60px;
-  --plot: 240px;
-  --figure: 88px;
-  --change: 60px;
-  --form: 620px;
-  --text-row: 0.90625rem;
-  --brow: 48px;
-  --share: 3px;
-  --underline-gap: 3px;
 }
 
 [data-theme="light"] {

@@ -13,7 +13,9 @@ import {
 } from "../../store";
 import { addDays, comparison, RANGE_LENGTHS, type Range, rangeAt, todayIn } from "../dates";
 import { type ListRow, listedName, NO_NAME, OTHER } from "./lists";
+import { pagesView } from "./pages";
 import { sourceView } from "./source";
+import { sourcesView } from "./sources";
 import { homeView, LIST_DIMENSIONS, pageView, type QueryContext, siteView } from "./views";
 
 const DAY = 24 * HOUR_MS;
@@ -99,18 +101,15 @@ describe("the figures of every day", () => {
         for (const back of [0, 1]) {
           const choice = { length, back };
           const what = `${length} back ${back}`;
-          const view = siteView(context, siteId, choice);
-          if (view === null) throw new Error("no such site");
+          const view = sourcesView(context, siteId, choice);
+          const listed = pagesView(context, siteId, choice);
+          if (view === null || listed === null) throw new Error("no such site");
           for (const dimension of ["page", ...LIST_DIMENSIONS] as const) {
-            const rows = dimension === "page" ? view.pages : view.lists[dimension];
+            const rows = dimension === "page" ? listed.pages : view.lists[dimension];
             if (rows.length === 100) folded += 1;
             check(rows, view.range, first, `${what}, ${dimension}`, (from, to) =>
               named(dimension, store.dayBreakdown({ siteId, from, to }, dimension)),
             );
-          }
-          for (const row of view.pages) {
-            if (row.series === null) continue;
-            expect(row.series.bars.map((bar) => bar.visits)).toEqual([...row.days]);
           }
 
           const page = pageView(context, siteId, "/", choice);
@@ -232,12 +231,7 @@ describe("the days before", () => {
           expect(homeView(context, choice).total.earlier).toEqual(view?.series.earlier ?? []);
           const page = pageView(context, site.id, "/", choice)?.series;
           const source = sourceView(context, site.id, "country", "PT", choice)?.series;
-          for (const series of [
-            view?.series,
-            page,
-            source,
-            ...(view?.pages ?? []).map((p) => p.series),
-          ]) {
+          for (const series of [view?.series, page, source]) {
             if (series === undefined || series === null) continue;
             expect(
               series.earlier?.reduce((sum, n) => sum + n, 0),
@@ -247,7 +241,7 @@ describe("the days before", () => {
           // A page's row and its own screen say the same of each day.
           const row = view?.pages.find(({ name }) => name === "/");
           if (row === undefined) continue;
-          expect(row.series?.earlier, what).toEqual(page?.earlier ?? []);
+          expect(row.days, what).toEqual(page?.bars.map((bar) => bar.visits) ?? []);
           rows += 1;
         }
       }

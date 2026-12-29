@@ -54,6 +54,18 @@ describe("#331: static addresses", () => {
     expect(viewKey(at("name="))).toBeNull();
   });
 
+  test("R521: Overview has a file for each order and range; an order not known is the one it has", () => {
+    const at = (query: string) => new URL(`/?${query}`, BASE);
+    expect(staticPath(at("order=name"))).toBe("/order-name/");
+    expect(staticPath(at("order=change&r=7d&back=1"))).toBe("/7d/back-1/order-change/");
+    expect(staticPath(at("order=size&r=7d"))).toBe("/7d/");
+    expect(viewKey(at("r=7d&order=name"))).toBe(viewKey(at("order=name&r=7d")));
+    expect(new Set(["", "order=name", "order=change"].map((q) => viewKey(at(q)))).size).toBe(3);
+    expect(viewKey(at("order=most"))).toBe(viewKey(at("")));
+    // No other screen has an order.
+    expect(staticPath(new URL("/pages?order=name", BASE))).toBe("/pages/");
+  });
+
   test("R415: a source's folder is safe and its own, whatever its name", () => {
     const names = ["launch", "Launch", "..", ".", "a/b", "a\\b", "a b", "a-b", "con", "nul.txt"];
     names.push("%2e%2e", "<b>", '"', "a:b", "?", "*", "лето", "зима", "🌞", " ", "x".repeat(255));
@@ -119,7 +131,7 @@ describe("#331: pages rewritten for the demo", () => {
   );
 
   test("R420: the demo's notes are shown, their Remove is off, and only a form that asks has the words", () => {
-    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" class="bin" name="day" value="2026-12-07" aria-label="Remove Newsletter sent, 7 December"></button></li></ul></form>`;
+    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" name="day" value="2026-12-07" aria-label="Remove Newsletter sent, 7 December"></button></li></ul></form>`;
     const out = inertForms(form);
     expect(out).not.toContain("/marks");
     expect(out).not.toContain('method="post"');
@@ -209,6 +221,9 @@ describe("#331: the snapshot of the seeded preview", () => {
         "7d/index.html",
         "12m/index.html",
         "30d/back-1/index.html",
+        "order-name/index.html",
+        "7d/order-change/index.html",
+        "12m/back-1/order-name/index.html",
         "add/index.html",
         "sources/index.html",
         "7d/sources/example.com/index.html",
