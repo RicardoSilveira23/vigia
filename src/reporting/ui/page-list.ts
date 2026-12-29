@@ -2,7 +2,7 @@
 // address, its visits and what changed, or in a list of what moved the change alone. A row opens the
 // page's screen at the same range. Text in, escaped HTML out.
 import type { Range } from "../dates";
-import { OTHER, type PagesView, type SitePage } from "../queries";
+import { OTHER, type PagesView, packBars, type SitePage } from "../queries";
 import { pageHref } from "../routes";
 import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
@@ -21,13 +21,21 @@ export interface PageListOptions {
 const changed = (row: SitePage, range: Range): Html =>
   spoken(rowWords(row, range), rowWords(row, range, formatNumber));
 
-/** One row: whose page it is, then `end`. Other is no one page: it leads nowhere. */
-function pageRow(row: SitePage, { range, overAll }: PageListOptions, end: Html): Html {
+/**
+ * One row: whose page it is, then `end`. Other is no one page: it leads nowhere. With `days` the script
+ * writes a day that is read in place of `end` (R531).
+ */
+function pageRow(
+  row: SitePage,
+  { range, overAll }: PageListOptions,
+  end: Html,
+  days: Html | "" = "",
+): Html {
   const { site, name: path, title } = row;
   if (site === null)
-    return html`<div class="page-row"><span class="nm"><strong>${OTHER}</strong></span>${end}</div>`;
+    return html`<div class="page-row"${days}><span class="nm"><strong>${OTHER}</strong></span>${end}</div>`;
   const { name, under } = pageName({ host: site.host, path, title }, overAll);
-  return html`<a class="page-row" href="${pageHref(site.host, path, range)}"><span class="nm"><strong>${name}</strong><small>${under}</small></span>${end}</a>`;
+  return html`<a class="page-row" href="${pageHref(site.host, path, range)}"${days}><span class="nm"><strong>${name}</strong><small>${under}</small></span>${end}</a>`;
 }
 
 /** Rows of pages, each with its visits and under them what changed. */
@@ -39,6 +47,7 @@ function visited(rows: readonly SitePage[], options: PageListOptions): Html[] {
       row,
       options,
       html`<span class="count"><b>${visits}</b><small>${change}</small></span>`,
+      html` data-days="${packBars(row.days)}"`,
     );
   });
 }
@@ -59,7 +68,7 @@ const OPENS: OpenList = {
 
 export interface PageList extends PageListOptions {
   readonly rows: readonly SitePage[];
-  readonly head: SectionHead;
+  readonly head: Pick<SectionHead, "title">;
   readonly width?: "two" | "full";
 }
 
@@ -68,7 +77,7 @@ export function pageList({ rows, head, width, ...options }: PageList): Html {
   return section({
     part: "pages",
     ...(width === undefined ? {} : { width }),
-    head,
+    head: { ...head, daily: true },
     body: openList(visited(rows, options), OPENS),
   });
 }
@@ -77,7 +86,7 @@ export function pageList({ rows, head, width, ...options }: PageList): Html {
 export const firstPages = (rows: readonly SitePage[], range: Range, all: string): Html =>
   section({
     part: "pages",
-    head: { title: "Most visited pages", all: { href: all, label: "All pages" } },
+    head: { title: "Most visited pages", all: { href: all, label: "All pages" }, daily: true },
     body: openList(visited(rows.slice(0, 6), { range }), { id: "pages" }),
   });
 

@@ -22,14 +22,14 @@ function row(name: string, now: number, before: number | null, extra: Partial<Si
 const text = (markup: string) => markup.replace(/<span class="sr">.*?<\/span>/g, "");
 /** Each row as its address, name, second line, and what stands at its end. */
 const drawn = ({ text: markup }: { text: string }) =>
-  [...markup.matchAll(/<(?:a|div) class="page-row"(?: href="([^"]*)")?>(.*?)<\/(?:a|div)>/g)].map(
-    ([, href, inside = ""]) => [
-      href ?? null,
-      ...[...text(inside).matchAll(/<(?:strong|small|b)[^>]*>(.*?)<\/(?:strong|small|b)>/g)].map(
-        ([, words = ""]) => words.replace(/<[^>]*>/g, ""),
-      ),
-    ],
-  );
+  [
+    ...markup.matchAll(/<(?:a|div) class="page-row"(?: href="([^"]*)")?[^>]*>(.*?)<\/(?:a|div)>/g),
+  ].map(([, href, inside = ""]) => [
+    href ?? null,
+    ...[...text(inside).matchAll(/<(?:strong|small|b)[^>]*>(.*?)<\/(?:strong|small|b)>/g)].map(
+      ([, words = ""]) => words.replace(/<[^>]*>/g, ""),
+    ),
+  ]);
 const list = (rows: readonly SitePage[], overAll = false) =>
   pageList({ rows, range, overAll, head: { title: "Most visited pages" } });
 const pages = (count: number) => Array.from({ length: count }, (_, i) => row(`/p${i}`, 9, 9));
@@ -75,6 +75,14 @@ describe("a row of a page", () => {
     ]);
     // Colour is for the lists that are about the change.
     expect(list(rows).text).not.toMatch(/class="[^"]*\b(up|down)\b/);
+  });
+
+  test("R531: the most visited pages carry their days, the pages that changed most do not", () => {
+    const moved = row("/a", 90, 10, { days: [40, null, 50] });
+    expect(list([moved]).text).toContain('data-days="40 - 50"');
+    const [rose] = movedPages({ rose: [moved], fell: [] }, { range });
+    expect(rose?.text).toContain("80 more");
+    expect(rose?.text).not.toContain("data-days");
   });
 
   test("R517: from 100,000 up its figures are short, and spoken in full", () => {

@@ -54,6 +54,7 @@ const TOP_PAGES = 12;
 const SITE_PAGES = 6;
 
 import {
+  barVisits,
   type Compared,
   compareWith,
   type Series,
@@ -165,7 +166,6 @@ export interface PageView {
   readonly series: Series;
   /** All visits of the site, which the page's are a part of (R515). */
   readonly total: Series;
-  readonly usual: Usual;
   /** The marked days of its site, newest first (R423). */
   readonly marks: readonly Mark[];
   /** What its visits came with, sorted and capped like a site's lists (R413). */
@@ -314,7 +314,7 @@ export function seriesRow(name: string, of: Series): ChangedRow {
     name,
     visits: visits ?? 0,
     pageViews: pageViews ?? 0,
-    days: of.bars.map((bar) => bar.visits),
+    days: barVisits(of),
     comparedVisits,
     previousVisits,
     newVisits,
@@ -705,7 +705,6 @@ export function pageView(
     title,
     series: pageSeries,
     total: readSeries(context, site, window, first).series,
-    usual: readUsual(context, site, window, first, days, own),
     marks: context.store.marks(siteId),
     lists,
   };

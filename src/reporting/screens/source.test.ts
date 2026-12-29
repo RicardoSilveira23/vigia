@@ -66,7 +66,7 @@ const rowLinks = (body: string) =>
   new Map(
     [
       ...body.matchAll(
-        /<(?:a class="src" href="([^"]*)"|div class="src")>.*?<b class="nm">([^<]*)<\/b>/g,
+        /<(?:a class="src" href="([^"]*)"|div class="src")[^>]*>.*?<b class="nm">([^<]*)<\/b>/g,
       ),
     ].map((m) => [m[2] ?? "", m[1]?.replaceAll("&amp;", "&") ?? null]),
   );
@@ -104,9 +104,9 @@ describe("a source's screen", () => {
     );
     expect(body).toContain('id="sec-pages">Pages visited</h2>');
     expect(body).toContain(
-      `<a class="page-row" href="/sites/example.com/pages/docs"><span class="nm"><strong>Documentation</strong><small>example.com/docs</small>`,
+      `<a class="page-row" href="/sites/example.com/pages/docs" data-days="${"0 ".repeat(28)}3 0"><span class="nm"><strong>Documentation</strong><small>example.com/docs</small>`,
     );
-    expect(body).toContain('<div class="page-row"><span class="nm"><strong>Other</strong>');
+    expect(body).toMatch(/<div class="page-row"[^>]*><span class="nm"><strong>Other<\/strong>/);
     // What the frame lacks: the last hit, page views, the lists, the snippet.
     expect(body).not.toContain("Last hit");
     expect(main(body)).not.toMatch(/page view|class="panels"|Snippet|Most new visits|Since/);

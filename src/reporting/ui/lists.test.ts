@@ -13,7 +13,7 @@ const drawn = (markup: { text: string }) =>
   ].map(([, row, width, id, words]) => row ?? [id, width, words].filter(Boolean).join("|"));
 
 describe("rows and bands", () => {
-  const row = { href: null, name: "Google", visits: 496, whole: 3300 };
+  const row = { href: null, name: "Google", visits: 496, whole: 3300, days: [null, 0, 496] };
   const width = (visits: number, whole: number) =>
     /<svg width="([^"]*)"/.exec(barRow({ ...row, visits, whole }).text)?.[1];
 
@@ -27,9 +27,9 @@ describe("rows and bands", () => {
 
   test("R541: a row leads to its source, or is text; what is in its name is escaped", () => {
     expect(barRow({ ...row, href: "/a?b=1&c=2" }).text).toStartWith(
-      '<a class="src" href="/a?b=1&amp;c=2">',
+      '<a class="src" href="/a?b=1&amp;c=2" data-days="- 0 496">',
     );
-    expect(barRow(row).text).toStartWith('<div class="src">');
+    expect(barRow(row).text).toStartWith('<div class="src" data-days="- 0 496">');
     expect(barRow({ ...row, name: "<b>x" }).text).toContain('<b class="nm">&lt;b&gt;x</b>');
   });
 
@@ -53,12 +53,14 @@ describe("rows and bands", () => {
 
   test("R541: a band has its parts in the order given, each named under it with its share", () => {
     const { text } = band("Browsers", [
-      { name: "Chrome", visits: 199 },
-      { name: "<Other>", visits: 1 },
+      { name: "Chrome", visits: 199, days: [199, 0] },
+      { name: "<Other>", visits: 1, days: [0, 1] },
     ]);
     expect(text).toContain("<h3>Browsers</h3>");
     expect(text).toContain('aria-hidden="true"><svg width="99.5%"/><svg width="0.5%"/></div>');
-    expect(text).toContain("<li>Chrome <b>100%</b></li><li>&lt;Other&gt; <b>under 1%</b></li>");
+    expect(text).toContain(
+      '<li data-days="199 0">Chrome <b>100%</b></li><li data-days="0 1">&lt;Other&gt; <b>under 1%</b></li>',
+    );
     expect(text).not.toContain("style");
   });
 });

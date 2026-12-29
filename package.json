@@ -13,6 +13,7 @@
     "shell": "bun scripts/shell.ts",
     "chart": "bun scripts/chart.ts",
     "home": "bun scripts/home.ts",
+    "day": "bun scripts/day.ts",
     "page": "bun scripts/page.ts",
     "site": "bun scripts/site.ts",
     "settings": "bun scripts/settings.ts",

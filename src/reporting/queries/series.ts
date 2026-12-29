@@ -208,6 +208,10 @@ export function addUp(lists: readonly BarVisits[]): (number | null)[] {
   return sums;
 }
 
+/** The visits of a series for each of its bars. */
+export const barVisits = ({ bars: list }: Pick<Series, "bars">): BarVisits =>
+  list.map((bar) => bar.visits);
+
 /**
  * The figures of a row as one attribute (R537), read back with
  * `split(" ").map((v) => (v === "-" ? null : Number(v)))`: a bar not counted cannot pass for a 0.
