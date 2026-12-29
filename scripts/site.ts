@@ -103,7 +103,7 @@ const MARK_CHECKS: Check[] = [
       const texts = [
         "A longer text of sixty characters, as many as a mark can hol",
         "BLACK FRIDAY SALE STARTED AND THE NEWSLETTER WENT OUT TO ALL",
-        "🎉".repeat(30),
+        "🎉".repeat(60),
       ];
       const paths = [SITE, `${SITE}/pages/docs`, `${SITE}/referrer?name=Google`];
       for (const [path, text] of paths.flatMap((p) => texts.map((t) => [p, t] as const))) {
