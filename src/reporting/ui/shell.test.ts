@@ -201,6 +201,13 @@ describe("the frame", () => {
     }
   });
 
+  test("R550: each place in the bar has a name of its own, for its words are not shown in the small bar", () => {
+    const bar = /<nav class="tabs".*?<\/nav>/s.exec(page({}))?.[0] ?? "";
+    const names = [...bar.matchAll(/aria-label="(\w+)"><svg.*?<\/svg><span>(\w+)<\/span><\/a>/gs)];
+    expect(names.map(([, name]) => name)).toEqual(["Overview", "Sources", "Pages", "Settings"]);
+    expect(names.map(([, , words]) => words)).toEqual(names.map(([, name]) => name));
+  });
+
   test("R552: the bars take the panel's colour on a phone and the page's when wide, in both themes", () => {
     const metas = [
       ...page({}).matchAll(/<meta name="theme-color" media="([^"]*)" content="(#[0-9a-f]{6})">/g),

@@ -58,7 +58,7 @@ const places = (path: string) =>
 const backOf = (path: string) =>
   /<a class="round" data-back href="([^"]*)"/.exec(page(path))?.[1]?.replaceAll("&amp;", "&");
 const on = (path: string) =>
-  /<nav class="tabs".*?aria-current="page">.*?<span>([^<]*)</s.exec(page(path))?.[1];
+  /<nav class="tabs".*?aria-current="page"[^>]*>.*?<span>([^<]*)</s.exec(page(path))?.[1];
 
 describe("the addresses", () => {
   test.each([

@@ -1,5 +1,5 @@
 // Drives the seeded preview's shell in a headless Chromium: with touch at 390 px and with mouse
-// and keys at 1280 px (R501 to R507, R543, R551, R552, R571, R52, Add site R49). One PASS or FAIL
+// and keys at 1280 px (R501 to R507, R543, R550 to R552, R571, R52, Add site R49). One PASS or FAIL
 // line per behaviour; exits 1 on a FAIL, 2 without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run shell [--shots <dir>]
@@ -1484,6 +1484,273 @@ const LATE_CHECKS: Check[] = [
   },
 ];
 
+/* ---------- the bar at the foot, the small bar at the top and the bars of the browser (R550 to R552) ---------- */
+
+const NAMES = ["Overview", "Sources", "Pages", "Settings"];
+/** The bar is its icons alone: smaller, and no name shows. */
+const SMALL = `(() => {
+  const names = [...document.querySelectorAll(".tabs span")].filter((el) => el.checkVisibility({ visibilityProperty: true }));
+  const small = document.querySelector(".tabs").getBoundingClientRect().height < 60;
+  return names.length === (small ? 0 : 4) ? small : "half of both";
+})()`;
+/** Waits until what was done is drawn. */
+const DRAWN =
+  "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))";
+const isSmall = async (page: Page) => {
+  await page.evaluate(DRAWN);
+  return page.evaluate<boolean>(SMALL);
+};
+/** Moves the page and says whether the bar is small then. */
+async function movedTo(page: Page, y: number): Promise<boolean> {
+  await page.evaluate(`scrollTo(0, ${y}), true`);
+  return isSmall(page);
+}
+/** Taps what is in the window where it stands: `tapOn` moves the page to it first. */
+async function tapHere(page: Page, selector: string): Promise<void> {
+  const [x, y] = await page.evaluate<[number, number]>(`(() => {
+    const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  })()`);
+  await page.tap(x, y);
+}
+/** A finger goes down in the middle of the window, by each step in turn, and up. */
+async function finger(page: Page, steps: readonly number[], each: () => Promise<void>) {
+  let y = 300;
+  const points = [y, ...steps.map((step) => (y += step))].map((at) => ({ x: 195, y: at }));
+  await page.drag(points, async () => {
+    await page.evaluate(DRAWN);
+    await each();
+  });
+}
+
+const BAR_CHECKS: Check[] = [
+  {
+    what: "R550: 390 touch: past 80 px down the bar is its icons, 8 px up bring the names back and less does not, on every screen",
+    run: async (page, url) => {
+      await scheme(page, "light");
+      await size(page, false, 420);
+      const steps = [
+        [80, false],
+        [81, true],
+        [74, true],
+        [73, false],
+        [80, false],
+        [81, true],
+        [95, true],
+        [88, true],
+        [95, true],
+        [87, false],
+        [94, false],
+        [95, true],
+        [0, false],
+      ] as const;
+      let proved = 0;
+      for (const path of ADDRESSES) {
+        await page.navigate(`${url}${path}`);
+        if (await isSmall(page)) return `${path}: it opens with the small bar`;
+        const far = await page.evaluate<number>(
+          "document.documentElement.scrollHeight - innerHeight",
+        );
+        // Too short to move that far: the bar stays whole.
+        if (far < 95) {
+          if (far <= 80 && (await movedTo(page, 95))) return `${path}: small on a short page`;
+          continue;
+        }
+        proved += 1;
+        for (const [i, [y, small]] of steps.entries())
+          if ((await movedTo(page, y)) !== small)
+            return `${path}: step ${i}, at ${y} px it is ${small ? "whole" : "small"}`;
+      }
+      return proved >= 8 ? null : `only ${proved} screens are long enough to prove it`;
+    },
+  },
+  {
+    what: "R550, R571: 390 touch: the small bar keeps its names for a screen reader and 44 px for a finger, clears the last row, and is whole with the focus of a key",
+    run: async (page, url) => {
+      await size(page, false);
+      await page.navigate(`${url}/sources`);
+      const end = await page.evaluate<number>("document.documentElement.scrollHeight");
+      if (!(await movedTo(page, end))) return "at the end of the page it is whole";
+      const gap = await page.evaluate<number>(`(() => {
+        const rows = [...document.querySelectorAll("main .sec *")].filter((el) => el.checkVisibility() && el.getClientRects().length > 0);
+        return document.querySelector(".tabs").getBoundingClientRect().top - Math.max(...rows.map((el) => el.getBoundingClientRect().bottom));
+      })()`);
+      if (gap < 0) return `it covers the last ${-gap} px of the page`;
+      const tight = await page.evaluate<
+        string[]
+      >(`[...document.querySelectorAll(".tabs a")].filter((a) => {
+        const r = a.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+        return ![[0, -22], [0, 21.9], [-22, 0], [21.9, 0]].every(([dx, dy]) => a.contains(document.elementFromPoint(x + dx, y + dy)));
+      }).map((a) => a.textContent)`);
+      if (tight.length > 0) return `under 44 px: ${tight.join(", ")}`;
+      type Node = { role?: { value: string }; name?: { value: string } };
+      const tree = (await page.send("Accessibility.getFullAXTree")) as { nodes: Node[] };
+      const links = tree.nodes.filter((n) => n.role?.value === "link").map((n) => n.name?.value);
+      const mute = NAMES.filter((name) => !links.includes(name));
+      if (mute.length > 0) return `no name is read for ${mute.join(", ")}`;
+      // The first key takes the focus, and the page, to its first link.
+      await page.press("Tab", 9);
+      await movedTo(page, end);
+      await page.evaluate(`document.querySelectorAll(".tabs a")[2].focus({ preventScroll: true })`);
+      if (await isSmall(page)) return "it is small though it has the focus of a key";
+      await page.evaluate("document.activeElement.blur()");
+      return (await isSmall(page)) ? null : "it is whole once the focus has gone";
+    },
+  },
+  {
+    what: "R550: 390 touch: a trembling finger, the bounce at both ends, a list, a sheet, a field, new figures and a higher window leave the bar as it is",
+    run: async (page, url) => {
+      await size(page, false);
+      const path = "/pages?site=example.com";
+      await page.navigate(`${url}${path}`);
+      const seen: string[] = [];
+      const keeps = async (what: string, small: boolean) => {
+        if ((await isSmall(page)) !== small) seen.push(`${what}: ${small ? "whole" : "small"}`);
+      };
+      for (const y of [82, 300]) {
+        // Up to 300 px it is small, down again by 20 px whole.
+        for (const small of [true, false]) {
+          await movedTo(page, 0);
+          await movedTo(page, small ? y : y + 20);
+          if (!small && (await movedTo(page, y))) return `at ${y} px it is not whole again`;
+          await finger(page, [-3, 4, -5, 3, 2, -4, 5, -2], () =>
+            keeps(`a finger trembles at ${y} px`, small),
+          );
+        }
+      }
+
+      // The bounce of a phone: the page is drawn past its end and comes back.
+      const bounce = (ys: string) =>
+        page.evaluate<string>(`(async () => {
+          const most = document.documentElement.scrollHeight - innerHeight, was = [];
+          const real = Object.getOwnPropertyDescriptor(window, "scrollY");
+          for (const y of ${ys}) {
+            Object.defineProperty(window, "scrollY", { ...real, get: () => y });
+            dispatchEvent(new Event("scroll"));
+            was.push(${SMALL});
+          }
+          Object.defineProperty(window, "scrollY", real);
+          return was.join();
+        })()`);
+      await movedTo(page, 0);
+      if ((await bounce("[0, -60, -20, -90, 0]")) !== Array(5).fill("false").join())
+        seen.push("the bounce at the top");
+      await page.evaluate("scrollTo(0, 400), true");
+      await movedTo(page, 1e6);
+      const ends = await bounce("[most, most + 60, most + 20, most + 90, most]");
+      if (ends !== Array(5).fill("true").join()) seen.push("the bounce at the end");
+      // Whole there, as on Back to the end of a screen.
+      await page.evaluate("dispatchEvent(new PageTransitionEvent('pageshow')), true");
+      await keeps("a new screen at its end", false);
+      if ((await bounce("[most, most + 60, most + 20, most]")) !== Array(4).fill("false").join())
+        seen.push("the bounce at the end, whole");
+      await movedTo(page, 0);
+      await movedTo(page, 1e6);
+
+      // The bars of the browser go: the window is higher and the page at its end is pushed down.
+      await size(page, false, PHONE.height + 80);
+      await keeps("a higher window at the end", true);
+      await size(page, false);
+      await keeps("the window as it was", true);
+
+      for (const small of [true, false]) {
+        await page.navigate(`${url}${path}`);
+        await movedTo(page, 0);
+        await movedTo(page, small ? 200 : 260);
+        if (!small) await movedTo(page, 200);
+        await keeps("before a list is opened", small);
+        const rest = "#rest-pages-narrow summary";
+        const button = await page.evaluate<number>(
+          `document.querySelector("${rest}").getBoundingClientRect().y + scrollY - 400`,
+        );
+        await movedTo(page, small ? button : button + 30);
+        if (!small) await movedTo(page, button);
+        await tapHere(page, rest);
+        await keeps("a list was opened", small);
+
+        // New figures: a row more over what is read moves the page with it.
+        await page.evaluate(`document.querySelector(".sheet").prepend(Object.assign(
+          document.createElement("p"), { id: "more", textContent: "More" })), true`);
+        await keeps("the page grew", small);
+        await page.evaluate(`document.querySelector("#more").remove(), true`);
+        await keeps("the page shrank", small);
+
+        await page.evaluate(`document.querySelector(".top-bar").insertAdjacentHTML("afterend",
+          '<input id="typed" class="sr">'), document.querySelector("#typed").focus({ preventScroll: true }), true`);
+        await page.evaluate(`scrollBy(0, ${small ? -60 : 60}), true`);
+        await keeps("a field moves the page over the keyboard", small);
+        await page.evaluate(`scrollBy(0, ${small ? 60 : -60}), true`);
+        await page.evaluate("document.activeElement.blur()");
+        await keeps("the keyboard goes", small);
+        await page.evaluate(`document.querySelector("#typed").focus({ preventScroll: true })`);
+        await movedTo(page, 0);
+        await keeps("the top of the page, typing", false);
+      }
+
+      for (const small of [true, false]) {
+        await page.navigate(`${url}${SITE}`);
+        const y = await page.evaluate<number>(
+          `Math.min(document.querySelector("${NOTE}").getBoundingClientRect().y + scrollY - 400,
+            document.documentElement.scrollHeight - innerHeight - 40)`,
+        );
+        await movedTo(page, small ? y : y + 30);
+        if (!small) await movedTo(page, y);
+        await keeps("before the sheet", small);
+        await tapHere(page, NOTE);
+        await opened(page, "note");
+        await keeps("a sheet is open", small);
+        await page.evaluate(`scrollBy(0, ${small ? -30 : 30}), true`);
+        await keeps("the page moves behind a sheet", small);
+        await page.evaluate(`scrollBy(0, ${small ? 30 : -30}), true`);
+        await close(page, false, "Close");
+        await settled(page);
+        await keeps("the sheet is closed", small);
+      }
+      return seen.length === 0 ? null : seen.join("; ");
+    },
+  },
+  {
+    what: "R550: 390 touch: the bar is whole on every new screen: after a tap on its small form, Back to where a screen was scrolled, and a reload there; at 1280 there is none",
+    run: async (page, url) => {
+      await size(page, false);
+      await page.navigate(`${url}/sources`);
+      if (!(await movedTo(page, 500))) return "the bar did not shrink";
+      await tapHere(page, '.tabs a[href="/pages"]');
+      await landed(page, "/pages");
+      await page.waitFor(`document.body.dataset.screen === "pages"`, "the pages");
+      if (await isSmall(page)) return "it is small on the screen opened from it";
+      if (!(await movedTo(page, 300))) return "the bar of the next screen did not shrink";
+      await page.evaluate("setTimeout(() => history.back()), true");
+      await page.waitFor(`document.body.dataset.screen === "sources" && scrollY === 500`, "Back");
+      if (await isSmall(page)) return "it is small on Back";
+      if (await movedTo(page, 505)) return "it shrinks 5 px after Back";
+      if (!(await movedTo(page, 520))) return "it does not shrink after Back";
+      // Scrolled by the browser before all of it is there.
+      const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `document.addEventListener("DOMContentLoaded", () => {
+          for (const y of [100, 300]) {
+            scrollTo(0, y);
+            dispatchEvent(new Event("scroll"));
+          }
+          window.early = document.documentElement.hasAttribute("data-small-bar");
+        });`,
+      })) as { identifier: string };
+      const loaded = new Promise<void>((done) => page.on("Page.loadEventFired", () => done()));
+      await page.send("Page.reload");
+      await loaded;
+      await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      await pause(200);
+      if (await page.evaluate<boolean>("scrollY < 100")) return "a reload does not scroll the page";
+      if (await page.evaluate<boolean>("window.early")) return "it is small while the page loads";
+      if (await isSmall(page)) return "it is small after a reload";
+      await movedTo(page, 520);
+      if (!(await movedTo(page, 540))) return "it does not shrink after a reload";
+      await size(page, true);
+      return (await shows(page, ".tabs")) ? "it shows at 1280 px" : null;
+    },
+  },
+];
+
 const SCREENS: readonly (readonly [string, string])[] = [
   ["home", "/"],
   ["site", "/sites/example.com"],
@@ -1528,7 +1795,7 @@ export const shellScreen: Screen<string> = {
     const preview: Preview = await startPreview({ port: 0, root, quiet: true });
     return { context: preview.url, stop: () => preview.stop() };
   },
-  checks: [...CHECKS, ...ADD_CHECKS, ...SHEET_CHECKS, ...LATE_CHECKS],
+  checks: [...CHECKS, ...ADD_CHECKS, ...SHEET_CHECKS, ...LATE_CHECKS, ...BAR_CHECKS],
   shots,
 };
 

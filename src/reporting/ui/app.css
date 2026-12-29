@@ -186,6 +186,7 @@ svg.i {
 .sec-head .all::after,
 .side-head a::after,
 .quiet-btn::after,
+.tabs a::after,
 .message button::after {
   position: absolute;
   inset: var(--reach-y, 0) var(--reach-x, 0);
@@ -943,6 +944,8 @@ svg.i {
   box-shadow: var(--shadow-tabs);
   -webkit-backdrop-filter: var(--tabs-glass);
   backdrop-filter: var(--tabs-glass);
+  transform-origin: 50% 100%;
+  transition: scale var(--time-tabs) var(--ease-beside);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -954,6 +957,9 @@ svg.i {
 }
 
 .tabs a {
+  /* as high as the bar: also when it is small 44 px take the press */
+  --reach-y: calc(-1 * var(--gap-5));
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -970,6 +976,31 @@ svg.i {
 .tabs svg.i {
   width: var(--icon);
   height: var(--icon);
+  transition:
+    translate var(--time-tabs) var(--ease-beside),
+    scale var(--time-tabs) var(--ease-beside);
+}
+
+.tabs span {
+  transition: opacity var(--time-press);
+}
+
+/* the page is read downwards: its icons alone, but never while it has the focus (R550) */
+:root[data-small-bar] .tabs:not(:has(:focus-visible)) {
+  scale: var(--tabs-small);
+}
+
+:root[data-small-bar] .tabs:not(:has(:focus-visible)) svg.i {
+  scale: var(--tabs-small-icon);
+  translate: 0 var(--gap-8);
+}
+
+:root[data-small-bar] .tabs:not(:has(:focus-visible)) span {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--time-press),
+    visibility 0s var(--time-press);
 }
 
 .tabs a[aria-current] {
