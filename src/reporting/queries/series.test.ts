@@ -121,7 +121,23 @@ describe("series", () => {
       earlier: [1, 2, 3, 4, 0, 0, 0],
       visitsChange: 20,
       pageViewsChange: -30,
+      newVisits: 0,
     });
+  });
+
+  test("R513: the visits without a change are all of a site that has none, and those given for several", () => {
+    const range = rangeAt("7d", TODAY);
+    const days = [day("2026-03-10", 10), day("2026-03-15", 4)];
+    const compared = {
+      now: { visits: 5, pageViews: 5 },
+      before: { visits: 3, pageViews: 3 },
+      earlier: [0, 0, 0, 0, 0, 0, 3],
+    };
+    expect(series(range, days, "2026-03-01", null).newVisits).toBe(14);
+    expect(series(range, days, "2026-03-01", compared, 8).newVisits).toBe(8);
+    expect(series(range, days, "2026-03-01", null, 0).newVisits).toBe(0);
+    // Added after the range: no figure, so nothing new.
+    expect(series(rangeAt("7d", TODAY, 2), [], "2026-03-14", null).newVisits).toBe(0);
   });
 
   test("R42, R404: no change without compared spans, or against 0", () => {

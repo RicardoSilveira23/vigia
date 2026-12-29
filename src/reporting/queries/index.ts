@@ -1,4 +1,5 @@
 export {
+  type ChangedRow,
   capRows,
   DIRECT,
   isSource,
@@ -11,6 +12,7 @@ export {
   type Row,
   sortRows,
 } from "./lists";
+export { type PagesView, pagesView, type TopPage } from "./pages";
 export type { Usual } from "./read-usual";
 export {
   addUp,
@@ -18,6 +20,7 @@ export {
   type BarVisits,
   bars,
   busiest,
+  type Changed,
   type Compared,
   isCounted,
   packBars,
@@ -27,7 +30,14 @@ export {
   type Totals,
   totals,
 } from "./series";
-export { type SourceView, sourceView } from "./source";
+export {
+  type AllSourceView,
+  allSourceView,
+  type SourceSite,
+  type SourceView,
+  sourceView,
+} from "./source";
+export { type SourcesView, sourcesView } from "./sources";
 export type { UsualWeek } from "./usual";
 export {
   type HomeView,
@@ -42,6 +52,7 @@ export {
   pageView,
   type QueryContext,
   type RangeChoice,
+  type SitePage,
   type SiteSummary,
   type SiteView,
   siteView,
