@@ -143,6 +143,12 @@ describe("the main figure", () => {
     );
   });
 
+  test("R517, R551: from 100,000 up the small top bar shortens the figure, the panel does not yet", () => {
+    const markup = hero({ visits: 142_300 });
+    expect(markup).toMatch(/data-part="figure"[^>]*>142,300</);
+    expect(markup).toContain('data-part="top-figure">142K</b>');
+  });
+
   test("I5: the figure is spoken in full; a range with no counted day shows none", () => {
     expect(hero({})).toContain('data-part="figure" aria-label="13,370"');
     expect(hero({ visits: null })).toContain('data-part="figure" aria-label="Not counted">–</p>');

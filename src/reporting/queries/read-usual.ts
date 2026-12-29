@@ -12,7 +12,7 @@ import {
   usualWeek,
   wholeDays,
 } from "./usual";
-import type { QueryContext, SeriesReads, Window } from "./views";
+import type { QueryContext, Window } from "./views";
 
 /** What is usual for the bars of a range (R533). */
 export interface Usual {
@@ -31,10 +31,9 @@ function between(days: readonly DayFigures[], from: string, to: string): number 
 }
 
 /**
- * What is usual for a site's bars, or for those of one page or source of it, from `days`, its days
- * over the range. The running bar's usual is
- * cut as its change is (R403): as many hours of each day as have ended of the running one, and on 12
- * months the days before it in the month. `reads` gives the figures of a part of the site's visits.
+ * What is usual for a site's bars, from `days`, its days over the range. The running bar's usual is cut
+ * as its change is (R403): as many hours of each day as have ended of the running one, and on 12 months
+ * the days before it in the month.
  */
 export function readUsual(
   { store, timeZone, now }: QueryContext,
@@ -42,7 +41,6 @@ export function readUsual(
   { range, comparison }: Window,
   first: string,
   days: readonly DayFigures[],
-  reads: SeriesReads = store,
 ): Usual {
   const siteId = site.id;
   const running = runningDay(now, timeZone);
@@ -53,7 +51,7 @@ export function readUsual(
   /** A day's visits up to the hours that have ended today. */
   const cutDay = (day: string) => {
     const hours = begun ? firstHours(day, running.ended, timeZone) : null;
-    return hours === null ? 0 : sumFigures(reads.hours({ siteId, ...hours })).visits;
+    return hours === null ? 0 : sumFigures(store.hours({ siteId, ...hours })).visits;
   };
 
   let usualOf: (bar: Bucket, cut: boolean) => number | null;
@@ -70,7 +68,7 @@ export function readUsual(
     // The days before the range; its own are in `days`. None of them is the day the site was added.
     const from = laterOf(addDays(range.from, -DAYS_BACK), whole.from);
     const to = addDays(range.from, -1);
-    const before = from > to ? [] : reads.days({ siteId, from, to });
+    const before = from > to ? [] : store.days({ siteId, from, to });
     const visits = new Map([...before, ...days].map((day) => [day.day, day.visits]));
     usualOf = (bar, cut) =>
       mean(
@@ -81,7 +79,7 @@ export function readUsual(
   let soFar: number | null = null;
   if (range.endsToday) {
     const { leftOut } = comparison;
-    const hours = leftOut === null ? [] : reads.hours({ siteId, ...leftOut });
+    const hours = leftOut === null ? [] : store.hours({ siteId, ...leftOut });
     soFar = begun ? between(days, last.from, last.to) - sumFigures(hours).visits : 0;
   }
   return {

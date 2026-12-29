@@ -13,9 +13,9 @@ import type { Series } from "../queries";
 import { ADD_HREF, MAX_BACK } from "../routes";
 import { assetHref, BAR_COLOURS, FONT_PRELOAD } from "./assets";
 import { rangeLabel } from "./chart";
-import { comparedLine, spanBefore } from "./components";
+import { comparedLine, dayButton, spanBefore } from "./components";
 import { opener } from "./dialog";
-import { formatNumber, headlineFigure } from "./format";
+import { formatNumber, headlineFigure, rowFigure } from "./format";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
 import { siteColour, siteLetter } from "./site-mark";
@@ -229,14 +229,16 @@ export interface SectionHead {
   readonly all?: { readonly href: string; readonly label: string };
   /** A button or a word at the end of the line, in place of "All". */
   readonly side?: Html;
+  /** What is under it shows a day that is read, which then stands at the end of the line (R531). */
+  readonly daily?: boolean;
 }
 
-export function sectionHead(id: string, { title, all, side }: SectionHead): Html {
+export function sectionHead(id: string, { title, all, side, daily }: SectionHead): Html {
   const end =
     all === undefined
       ? (side ?? "")
       : html`<a class="all" data-root href="${all.href}" aria-label="${all.label}">All${icon("right")}</a>`;
-  return html`<div class="sec-head"><h2 id="${id}">${title}</h2>${end}</div>`;
+  return html`<div class="sec-head"><h2 id="${id}">${title}</h2>${end}${daily === true ? dayButton() : ""}</div>`;
 }
 
 export interface Section {
@@ -345,7 +347,7 @@ function topBar({ heading, range, overview, hero }: Panel): Html {
   const figure =
     main === undefined
       ? ""
-      : html`<b data-part="top-figure">${main.visits === null ? "–" : headlineFigure(main.visits)}</b>`;
+      : html`<b data-part="top-figure">${main.visits === null ? "–" : rowFigure(main.visits)}</b>`;
   return html`<div class="top-bar">${heading.back === undefined ? "" : backLink(heading.back)}<p aria-hidden="true"><span class="tt">${heading.narrow ?? heading.title}</span>${days}${figure}</p></div>`;
 }
 

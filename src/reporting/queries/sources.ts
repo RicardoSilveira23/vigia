@@ -3,7 +3,6 @@
 import type { Figures, Mark, Only, PairKind, Site } from "../../store";
 import type { Range } from "../dates";
 import { type ChangedRow, capRows, changedRows, cutRows, type ListRow, NO_NAME } from "./lists";
-import { readUsual, sumUsual, type Usual } from "./read-usual";
 import type { Series } from "./series";
 import {
   dimensionReads,
@@ -40,8 +39,6 @@ export interface SourcesView {
   readonly referred: Series;
   /** The sites whose visits among them have no change, when it is over several (R513). */
   readonly fresh: readonly { readonly host: string; readonly since: string }[];
-  /** What is usual for them (R533). */
-  readonly usual: Usual;
   /** The marked days of the site, newest first (R423); none over all sites. */
   readonly marks: readonly Mark[];
   /**
@@ -85,11 +82,9 @@ export function sourcesView(
       days: (range) => less(all.days(range), none.days(range), (row) => row.day),
       hours: (range) => less(all.hours(range), none.hours(range), (row) => row.hour),
     };
-    const referred = readSeries(context, one, window, first, some);
     return {
       total: readSeries(context, one, window, first, all),
-      referred,
-      usual: readUsual(context, one, window, first, referred.days, some),
+      referred: readSeries(context, one, window, first, some),
     };
   });
   const listOf = (dimension: PairKind) => {
@@ -120,7 +115,6 @@ export function sourcesView(
         ? []
         : [{ host: entry.site.host, since: entry.first }];
     }),
-    usual: sumUsual(read.map((entry) => entry.usual)),
     marks: site === null ? [] : context.store.marks(site.id),
     lists: {
       referrer: listOf("referrer"),

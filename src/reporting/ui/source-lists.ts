@@ -1,12 +1,19 @@
 // The lists of where visits come from (R540, R541): referrers, campaigns, countries and devices, of a
 // site, of a page or over all sites, each row leading to its source. Text in, escaped HTML out.
 import type { PairKind } from "../../store";
-import { isSource, type RangeChoice, type Row, type SourcesView } from "../queries";
+import {
+  addUp,
+  type BarVisits,
+  isSource,
+  type ListRow,
+  type RangeChoice,
+  type SourcesView,
+} from "../queries";
 import { sourceHref, sourcesHref } from "../routes";
 import { flag } from "./flag";
 import { formatNumber } from "./format";
 import { type Html, html } from "./html";
-import { type BarRow, band, barRow, countryName, openList } from "./lists";
+import { type BarRow, band, barRow, countryName, openList, wholeOf } from "./lists";
 import { section } from "./shell";
 import { listName, rowWords, shareWhole } from "./words";
 
@@ -29,6 +36,8 @@ export interface SourceScope {
   readonly hosts: readonly string[];
   /** All visits, which campaigns are parts of (R515). */
   readonly visits: number;
+  /** The same day by day. */
+  readonly days: BarVisits;
   readonly range: Required<RangeChoice>;
   /** The page whose sources they are: the way back from them. */
   readonly page?: string;
@@ -49,7 +58,7 @@ export const changeOfRow = (
 
 type ChangeOf<T> = (row: T) => NonNullable<BarRow["change"]>;
 
-function sourceRows<T extends Row>(
+function sourceRows<T extends ListRow>(
   kind: PairKind,
   rows: readonly T[],
   { host, hosts, range, page }: SourceScope,
@@ -64,9 +73,14 @@ function sourceRows<T extends Row>(
       ...(change === undefined ? {} : { change: change(row) }),
       visits: row.visits,
       whole,
+      days: row.days,
     }),
   );
 }
+
+/** What the shares of a list are parts of on each day, as `shareWhole` says it for the range. */
+const wholeDays = (kind: PairKind, rows: readonly ListRow[], { days }: SourceScope): BarVisits =>
+  kind === "campaign" ? days : addUp(rows.map((row) => row.days));
 
 export interface SourceCard<T> {
   readonly title?: string;
@@ -75,7 +89,7 @@ export interface SourceCard<T> {
 }
 
 /** A whole list, the rest of it opened in place; nothing for one without rows. */
-export function sourceCard<T extends Row>(
+export function sourceCard<T extends ListRow>(
   kind: PairKind,
   rows: readonly T[],
   scope: SourceScope,
@@ -83,38 +97,44 @@ export function sourceCard<T extends Row>(
 ): Html[] {
   if (rows.length === 0) return [];
   const items = sourceRows(kind, rows, scope, shareWhole(kind, rows, scope.visits), change);
+  const list = { id: kind, whole: wholeDays(kind, rows, scope) };
   if (kind !== "campaign")
-    return [section({ part: kind, head: { title }, body: openList(items, { id: kind }) })];
+    return [section({ part: kind, head: { title, daily: true }, body: openList(items, list) })];
   // A visit by a campaign's link has a referrer or none too, so it stands in that list as well.
   const side = html`<span class="aside">also counted above</span>`;
-  const body = openList(items, { id: kind, first: FIRST_CAMPAIGNS });
-  return [section({ part: kind, width: "full", head: { title, side }, body })];
+  const body = openList(items, { ...list, first: FIRST_CAMPAIGNS });
+  return [section({ part: kind, width: "full", head: { title, side, daily: true }, body })];
+}
+
+/** What the shares of a list are parts of, over the range and on each day. */
+export interface Whole {
+  readonly visits: number;
+  readonly days: BarVisits;
 }
 
 /**
- * The first rows of a list, for a screen that leads to the whole of it on Sources (R540). `whole` is
- * what their shares are parts of; `rows` may be only the first ones.
+ * The first rows of a list as a card with its link to the whole of it on Sources (R540); nothing for
+ * one without rows. `whole` is said where `rows` are not all there are.
  */
-export function firstSources(
+export function firstSourcesCard(
   kind: PairKind,
-  rows: readonly Row[],
+  rows: readonly ListRow[],
   scope: SourceScope,
-  whole = shareWhole(kind, rows, scope.visits),
-): Html {
-  const first = sourceRows(kind, rows.slice(0, FIRST_ON_OTHER_SCREENS), scope, whole);
-  return html`<ul class="list">${first.map((row) => html`<li>${row}</li>`)}</ul>`;
-}
-
-/** The first rows of a list as a card with its link to the whole; nothing for one without rows. */
-export function firstSourcesCard(kind: PairKind, rows: readonly Row[], scope: SourceScope): Html[] {
+  whole: Whole = {
+    visits: shareWhole(kind, rows, scope.visits),
+    days: wholeDays(kind, rows, scope),
+  },
+): Html[] {
   if (rows.length === 0) return [];
   const { host, range } = scope;
   const all = {
     href: sourcesHref(host, range),
     label: kind === "country" ? "All countries" : "All sources",
   };
-  const head = { title: TITLES[kind], all };
-  return [section({ part: kind, head, body: firstSources(kind, rows, scope) })];
+  const head = { title: TITLES[kind], all, daily: true };
+  const first = sourceRows(kind, rows.slice(0, FIRST_ON_OTHER_SCREENS), scope, whole.visits);
+  const body = html`<ul class="list"${wholeOf(whole.days)}>${first.map((row) => html`<li>${row}</li>`)}</ul>`;
+  return [section({ part: kind, head, body })];
 }
 
 const BANDS = [
@@ -130,5 +150,5 @@ export function devicesCard(lists: Pick<SourcesView["lists"], (typeof BANDS)[num
   );
   if (bands.length === 0) return [];
   const body = html`<div class="bands">${bands}</div>`;
-  return [section({ part: "devices", head: { title: "Devices" }, body })];
+  return [section({ part: "devices", head: { title: "Devices", daily: true }, body })];
 }

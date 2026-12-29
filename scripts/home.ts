@@ -1,7 +1,8 @@
 // Drives Overview in a headless Chromium: the seeded preview, and seeded stores for the first run and
 // the wait for a first visit (V11), a site that waits among others, few and many sites (V12) and the
 // first weeks of counting; with touch at 390 px, and with mouse and keys at 1440 px (R513, R514, R520
-// to R525, R541d). One PASS or FAIL line per behaviour; exits 1 on a FAIL, 2 without a browser.
+// to R525, R541d). The total is pulled by a finger at three sizes of phone (R522). One PASS or FAIL
+// line per behaviour; exits 1 on a FAIL, 2 without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run home [--shots <dir>]
 //
@@ -57,6 +58,99 @@ const total = (page: Page) =>
       top: Math.round(line.top), bottom: Math.round(line.bottom),
       fixed: getComputedStyle(document.querySelector(".total")).position === "fixed" };
   })()`);
+
+/** The phones the total is pulled on. */
+const PHONES = [
+  [390, 844],
+  [393, 852],
+  [360, 640],
+] as const;
+
+/** The total while a finger pulls it: where its line is, how much of the graph shows, and the rest. */
+interface Pulled {
+  readonly top: number;
+  /** How far the line goes from closed to open. */
+  readonly way: number;
+  readonly graph: number;
+  readonly open: boolean;
+  readonly row: number;
+  readonly scrolled: number;
+  /** A pull that is going on, or left something behind. */
+  readonly held: boolean;
+}
+const pulled = (page: Page) =>
+  page.evaluate<Pulled>(`(() => {
+    const total = document.querySelector(".total");
+    const details = total.querySelector("details");
+    const graph = total.querySelector(".graph");
+    return { top: total.querySelector("summary").getBoundingClientRect().top,
+      way: graph.getBoundingClientRect().height,
+      graph: getComputedStyle(graph).opacity * getComputedStyle(details, "::details-content").opacity,
+      open: details.open, row: document.querySelector(".site").getBoundingClientRect().height,
+      scrolled: scrollY,
+      held: total.dataset.pull !== undefined || total.style.translate !== "" || graph.style.opacity !== "" };
+  })()`);
+
+let clock = 0;
+/**
+ * A finger put down at a point, with a clock of its own: how fast it goes does not hang on the machine.
+ * `by` moves it on in some steps, `up` lifts it after it rested there for so long.
+ */
+async function finger(page: Page, x: number, y: number) {
+  clock = Math.max(clock + 1, Date.now());
+  let at = { x, y };
+  const send = (type: string, touchPoints: { x: number; y: number }[]) =>
+    page.send("Input.dispatchTouchEvent", { type, touchPoints, timestamp: clock / 1000 });
+  await send("touchStart", [at]);
+  return {
+    async by(
+      dx: number,
+      dy: number,
+      { ms = 240, steps = 4 }: { ms?: number; steps?: number } = {},
+      each: (y: number) => Promise<string | null> = async () => null,
+    ): Promise<string | null> {
+      for (let i = 0; i < steps; i += 1) {
+        clock += ms / steps;
+        at = { x: at.x + dx / steps, y: at.y + dy / steps };
+        await send("touchMove", [at]);
+        const fault = await each(at.y - y);
+        if (fault !== null) return fault;
+      }
+      return null;
+    },
+    async up(rested = 120) {
+      clock += rested;
+      await send("touchEnd", []);
+    },
+    second: () => send("touchStart", [at, { x: 60, y: 300 }]),
+    cancel: () => send("touchCancel", []),
+  };
+}
+/** A finger on the line of the total. */
+const onLine = async (page: Page) => finger(page, 180, (await pulled(page)).top + 36);
+
+/** Waits until the line stands somewhere; null once it does. */
+async function lineAt(page: Page, top: number): Promise<string | null> {
+  const end = Date.now() + 1_500;
+  let seen = await pulled(page);
+  while (Math.abs(seen.top - top) > 0.6 && Date.now() < end) {
+    await Bun.sleep(10);
+    seen = await pulled(page);
+  }
+  return Math.abs(seen.top - top) > 0.6 ? `the line is at ${seen.top} px, not at ${top}` : null;
+}
+/** Null when the total stands at this end and nothing is left of a pull. */
+async function atEnd(page: Page, open: boolean, what: string): Promise<string | null> {
+  const { top, way, open: is, held } = await pulled(page);
+  const height = await page.evaluate<number>("innerHeight");
+  // The line and the bar under it: closed, nothing else of the total is in the window.
+  const closed = await page.evaluate<number>(
+    `innerHeight - parseFloat(getComputedStyle(document.querySelector(".total")).paddingBottom) - document.querySelector("${SUMMARY}").offsetHeight`,
+  );
+  const want = open ? closed - way : closed;
+  if (is === open && !held && Math.abs(top - want) < 0.6) return null;
+  return `${what}, ${height} px high: ${JSON.stringify({ top, is, held })}, want ${open ? "open" : "closed"} at ${want}`;
+}
 
 /** What the graph beside the list shows: its line, its colour, its days and its scale. */
 interface Beside {
@@ -235,6 +329,277 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "R522: 390, 393 and 360 touch: a slow pull takes the line with the finger and the graph appears with it, over the rows; after a third of the way it goes on, before that back, and at once",
+    run: async (page, urls) => {
+      for (const [width, height] of PHONES) {
+        await size(page, width, height);
+        // With reduced motion the finger is followed as well (R563).
+        await media(page, "light", width !== 393);
+        await page.navigate(`${urls.normal}/`);
+        for (const [part, open] of [
+          [-0.3, false],
+          [-0.37, true],
+          [0.3, true],
+          [0.37, false],
+        ] as const) {
+          await Bun.sleep(450);
+          const start = await pulled(page);
+          const closed = start.open ? start.top + start.way : start.top;
+          const hand = await onLine(page);
+          const fault = await hand.by(0, part * start.way, {}, async (moved) => {
+            const late = await lineAt(page, start.top + moved);
+            if (late !== null) return late;
+            const seen = await pulled(page);
+            const share = (closed - seen.top) / seen.way;
+            if (Math.abs(seen.graph - share) > 0.01)
+              return `${seen.graph} of the graph at ${share} of the way`;
+            if (seen.open !== start.open) return "it is open or closed before it is let go";
+            if (seen.row !== start.row)
+              return `the rows change from ${start.row} to ${seen.row} px`;
+            return seen.scrolled === 0 ? null : "the page scrolled";
+          });
+          if (fault !== null) return `${width} px, ${part} of the way: ${fault}`;
+          await hand.up();
+          const end = await atEnd(page, open, `${part} of the way at ${width} px`);
+          if (end !== null) return end;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "R522: 390, 393 and 360 touch: a throw opens and closes it however short it is, and against the way it came; a finger that rested first throws nothing",
+    run: async (page, urls) => {
+      const FAST = { ms: 40, steps: 3 };
+      for (const [width, height] of PHONES) {
+        await size(page, width, height);
+        await media(page, "dark");
+        await page.navigate(`${urls.normal}/`);
+        const { way } = await pulled(page);
+        for (const [what, slow, fast, rested, open] of [
+          ["a rest after a quick pull", 0, -24, 120, false],
+          ["a throw up", 0, -24, 8, true],
+          ["a throw up from far down", 0.8 * way, -24, 8, true],
+          ["a throw down", 0, 24, 8, false],
+          ["a throw down from far up", -0.8 * way, 24, 8, false],
+        ] as const) {
+          const hand = await onLine(page);
+          if (slow !== 0) await hand.by(0, slow);
+          await hand.by(0, fast, FAST);
+          await hand.up(rested);
+          const end = await atEnd(page, open, `${what} at ${width} px`);
+          if (end !== null) return end;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "R522: 390 touch: a pull let go near its start is no tap; the tap and the Enter after a pull still are",
+    run: async (page, urls) => {
+      await phone(page);
+      await media(page, "light");
+      await page.navigate(`${urls.normal}/`);
+      await page.evaluate(
+        "window.clicks = 0; addEventListener('click', () => { clicks += 1; }, true)",
+      );
+      const small = await onLine(page);
+      await small.by(0, -10, { steps: 2 });
+      await small.up();
+      await Bun.sleep(150);
+      const clicks = await page.evaluate<number>("clicks");
+      if (clicks !== 1) return `the browser sent ${clicks} clicks: this proves nothing`;
+      const back = await atEnd(page, false, "after 10 px");
+      if (back !== null) return back;
+      await page.tapOn(SUMMARY);
+      const tapped = await atEnd(page, true, "after a tap");
+      if (tapped !== null) return tapped;
+      const hand = await onLine(page);
+      await hand.by(0, 200);
+      await hand.up();
+      await page.evaluate(`document.querySelector("${SUMMARY}").focus()`);
+      await page.press("Enter", 13, "\r");
+      return atEnd(page, true, "after Enter");
+    },
+  },
+  {
+    what: "R522: 390 touch: a finger drawn sideways first pulls nothing, one on a row or on the graph scrolls the page; the head of the open graph pulls",
+    run: async (page, urls) => {
+      await phone(page);
+      await media(page, "dark");
+      await page.navigate(`${urls.many}/`);
+      const side = await onLine(page);
+      await side.by(90, 5);
+      await side.by(0, -200);
+      await side.up();
+      const still = await atEnd(page, false, "after sideways");
+      if (still !== null) return still;
+      const scrolls = async (y: number, open: boolean, what: string) => {
+        await page.evaluate("scrollTo(0, 0)");
+        const hand = await finger(page, 200, y);
+        await hand.by(0, -160, { steps: 8 });
+        const { scrolled, held } = await pulled(page);
+        await hand.up();
+        if (held || scrolled < 40) return `${what}: scrolled by ${scrolled} px`;
+        const there = await page.evaluate<string>("document.body.dataset.screen");
+        return there === "home" ? atEnd(page, open, what) : `${what} opened ${there}`;
+      };
+      const row = await scrolls(400, false, "from a row");
+      if (row !== null) return row;
+      await page.tapOn(SUMMARY);
+      const plot = () =>
+        page.evaluate<number>(`document.querySelector(".total .plot").getBoundingClientRect().top`);
+      const graph = await scrolls((await plot()) + 60, true, "from the graph");
+      if (graph !== null) return graph;
+      const hand = await finger(page, 200, (await plot()) - 12);
+      await hand.by(0, 200);
+      await hand.up();
+      return atEnd(page, false, "from the head of the graph");
+    },
+  },
+  {
+    what: "R522: 390 touch: a pull that is cut short leaves the total where it was: by the system, a second finger, a turned phone, another app or another screen",
+    run: async (page, urls) => {
+      type Hand = Awaited<ReturnType<typeof finger>>;
+      const cuts: [string, (hand: Hand) => Promise<unknown>, () => Promise<unknown>][] = [
+        ["cancelled", (hand) => hand.cancel(), async () => {}],
+        ["a second finger", (hand) => hand.second(), async () => {}],
+        ["turned", () => size(page, 844, 390), () => phone(page)],
+        [
+          "another app",
+          () =>
+            page.evaluate(`Object.defineProperty(document, "hidden", { value: true, configurable: true });
+              document.dispatchEvent(new Event("visibilitychange"))`),
+          () => page.evaluate("delete document.hidden"),
+        ],
+        [
+          "another screen",
+          async () => {
+            await page.evaluate("history.back()");
+            await at(page, "/sources");
+          },
+          async () => {
+            await page.evaluate("history.forward()");
+            await at(page, "/");
+          },
+        ],
+      ];
+      await phone(page);
+      await media(page, "light");
+      await page.navigate(`${urls.normal}/sources`);
+      await page.tapOn(".tabs a:first-child");
+      await at(page, "/");
+      for (const open of [false, true]) {
+        if (open) await page.tapOn(SUMMARY);
+        for (const [what, cut, after] of cuts) {
+          const hand = await onLine(page);
+          await hand.by(0, open ? 200 : -200);
+          if (!(await pulled(page)).held) return `${what}: nothing was pulled`;
+          await cut(hand);
+          // What the finger does after it changes nothing.
+          if (what !== "cancelled") {
+            await hand.by(0, open ? 20 : -20);
+            await hand.up(8);
+          }
+          await after();
+          const end = await atEnd(page, open, what);
+          if (end !== null) return end;
+        }
+      }
+      return null;
+    },
+  },
+  {
+    what: "R566: 390 touch: newer figures that come during a pull wait for its end, and leave the total there",
+    run: async (page, urls) => {
+      await phone(page);
+      await page.navigate(`${urls.normal}/`);
+      const hand = await onLine(page);
+      await hand.by(0, -120);
+      await page.evaluate(`(() => {
+        const real = window.fetch, now = Date.now;
+        Date.now = () => now() + 20_000;
+        window.answers = 0;
+        window.fetch = async (href, options) => {
+          const text = await (await real(href, options)).text();
+          window.answers += 1;
+          return new Response(text.replaceAll(">All visits<", ">All of them<"), { headers: { "content-type": "text/html" } });
+        };
+        document.dispatchEvent(new Event("visibilitychange"));
+      })()`);
+      await page.waitFor("window.answers > 0", "the newer figures");
+      await Bun.sleep(250);
+      const name = `document.querySelector("${SUMMARY} .name").textContent`;
+      if ((await page.evaluate<string>(name)) !== "All visits") return "they came during the pull";
+      const fault = await hand.by(0, -80, {}, async () => null);
+      if (fault !== null || !(await pulled(page)).held) return "the pull ended";
+      await hand.up();
+      await page.waitFor(`${name} === "All of them"`, "the newer figures on the screen");
+      return atEnd(page, true, "after the refresh");
+    },
+  },
+  {
+    what: "R522: opened or closed by a pull it stays so on the way through the app, until that is loaded again",
+    run: async (page, urls) => {
+      await phone(page);
+      for (const [url, open] of [
+        [urls.normal, true],
+        [urls.day4, false],
+      ] as const) {
+        await page.navigate(`${url}/`);
+        const hand = await onLine(page);
+        await hand.by(0, open ? -200 : 200);
+        await hand.up();
+        await page.tapOn('.tabs a[href="/sources"]');
+        await at(page, "/sources");
+        await page.tapOn(".tabs a:first-child");
+        await at(page, "/");
+        const after = await atEnd(page, open, "after Sources");
+        if (after !== null) return after;
+        await page.tapOn('.lengths a[href*="r=7d"]');
+        await at(page, "/?r=7d");
+        const range = await atEnd(page, open, "with another range");
+        if (range !== null) return range;
+        await page.navigate(`${url}/`);
+        const loaded = await atEnd(page, !open, "after a load");
+        if (loaded !== null) return loaded;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R522: 390 touch: a move of the finger lays nothing out",
+    run: async (page, urls) => {
+      await phone(page);
+      await media(page, "light", true);
+      await page.navigate(`${urls.normal}/`);
+      // What a load starts is over.
+      await Bun.sleep(600);
+      const layouts = async () => {
+        const { metrics } = (await page.send("Performance.getMetrics")) as {
+          metrics: { name: string; value: number }[];
+        };
+        return metrics.find(({ name }) => name === "LayoutCount")?.value ?? -1;
+      };
+      await page.send("Performance.enable");
+      try {
+        const hand = await onLine(page);
+        await hand.by(0, -40);
+        await lineAt(page, 662);
+        const before = await layouts();
+        const start = await pulled(page);
+        await hand.by(0, -120, { steps: 12 }, async () => Bun.sleep(20).then(() => null));
+        const moved = start.top - (await pulled(page)).top;
+        const count = (await layouts()) - before;
+        await hand.up();
+        if (moved < 100) return `the line moved by ${moved} px: this proves nothing`;
+        return count === 0 ? null : `${count} layouts for 12 moves`;
+      } finally {
+        await page.send("Performance.disable");
+      }
+    },
+  },
+  {
     what: "R522: with fewer than 4 sites the graph comes open above 620 px of height and closed up to there; from 4 on closed",
     run: async (page, urls) => {
       for (const [url, height, open] of [
@@ -287,6 +652,43 @@ const CHECKS: Check[] = [
         if (!fixed && seen.top < last) return `${height} px: the line covers the sites`;
       }
       return null;
+    },
+  },
+  {
+    what: "R522a: 852 by 393 and 1,180 touch: nothing is pulled; on its side the page scrolls from the line too and a tap opens the graph under it",
+    run: async (page, urls) => {
+      await media(page, "light");
+      for (const [width, height, line] of [
+        [852, 393, SUMMARY],
+        [1180, 820, ".total-line"],
+      ] as const) {
+        await size(page, width, height, true);
+        await page.navigate(`${urls.normal}/`);
+        const { x, y } = await page.box(line);
+        const before = await page.evaluate<number>("scrollY");
+        const hand = await finger(page, x + 40, y + 20);
+        await hand.by(0, 120, { steps: 8 });
+        const { held, scrolled } = await pulled(page);
+        await hand.up(8);
+        if (held) return `${width} px: the total is pulled`;
+        if (width === 852 && before - scrolled < 40)
+          return `the page scrolled from ${before} to ${scrolled} px`;
+      }
+      await size(page, 852, 393);
+      await page.navigate(`${urls.normal}/`);
+      await page.tapOn(SUMMARY);
+      const { shown, fixed } = await total(page);
+      const { sites, line, plot } = await page.evaluate<{
+        sites: number;
+        line: number;
+        plot: number;
+      }>(`({
+        sites: document.querySelector(".sites").getBoundingClientRect().bottom,
+        line: document.querySelector("${SUMMARY}").getBoundingClientRect().bottom,
+        plot: document.querySelector(".total .plot").getBoundingClientRect().top })`);
+      return shown && !fixed && plot > line && line > sites
+        ? null
+        : JSON.stringify({ shown, fixed, sites, line, plot });
     },
   },
   {

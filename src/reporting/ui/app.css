@@ -3204,6 +3204,11 @@ a.src:active {
     outline-color: var(--focus);
   }
 
+  /* what opens cuts off a pixel of it over the highest column */
+  .total .tag {
+    bottom: calc(100% - var(--border));
+  }
+
   /* the lists under it are those of Sources and Pages */
   .panel:has(.total) + .sheet {
     display: none;
@@ -3216,6 +3221,38 @@ a.src:active {
       var(--row-total) +
       var(--gap-16)
     );
+  }
+}
+
+/* the total at the foot goes with the finger (R522), from its line and from the head of the open graph.
+   It is laid out open meanwhile, and the script moves it and lets the graph appear: see "The finger on
+   the total" in app.js. A finger that goes sideways, or a second one, is still the browser's. */
+@media (max-width: 999px) and (min-height: 500px) {
+  .total-head {
+    position: absolute;
+    inset: var(--row-total) 0 auto;
+    height: var(--gap-26);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  :root[data-script] :is(.total summary, .total-head) {
+    touch-action: pan-x pinch-zoom;
+  }
+
+  .total[data-pull],
+  .total[data-pull] .graph {
+    will-change: translate, opacity;
+  }
+
+  .total[data-pull] details::details-content {
+    transition: none;
+  }
+
+  .total[data-pull="finger"] details::details-content {
+    height: var(--fold);
+    content-visibility: visible;
+    opacity: 1;
   }
 }
 
@@ -3459,15 +3496,11 @@ a.src:active {
     bottom: auto;
   }
 
-  .total .own .tag {
-    display: none;
-  }
-
   .total .col small {
     transition: opacity var(--time-hover);
   }
 
-  .total .graph[data-at]:not(.own) .col small {
+  .total .graph[data-at] .col small {
     opacity: 0;
     visibility: hidden;
   }
@@ -3537,4 +3570,108 @@ a.src:active {
   color: var(--ink-2);
   background: var(--soft);
   border-radius: var(--corner-tile);
+}
+
+/* ---------- a day that is read (R531, R532), and the part of a row pointed at (R538) ---------- */
+/* The day over a list, with the cross that lets it go; it takes the place of what stands there. */
+.day-read {
+  display: none;
+  position: relative;
+  flex: none;
+  align-items: center;
+  gap: var(--gap-4);
+  font-size: var(--type-key);
+  font-weight: var(--weight-day);
+  color: var(--brass-ink);
+  white-space: nowrap;
+}
+
+[data-day] .day-read {
+  display: flex;
+}
+
+/* 44 px for a finger; what is drawn stays as it is */
+.day-read::after {
+  content: "";
+  position: absolute;
+  inset: calc((100% - var(--control)) / 2) calc(-1 * var(--gap-10));
+}
+
+.day-read svg.i {
+  width: var(--icon-cross);
+  height: var(--icon-cross);
+  margin-right: calc(-1 * var(--border));
+  stroke-width: var(--icon-stroke-cross);
+}
+
+.caption .day-read {
+  font-size: inherit;
+  color: var(--panel-brass);
+}
+
+[data-day] .caption h2,
+[data-day] .sec-head:has(.day-read) > :not(h2, .day-read),
+.stands-for[hidden] {
+  display: none;
+}
+
+/* What changed over the range steps aside: beside a name it leaves its room, under a figure the figure
+   takes it, in a row that is as high as its name and address. */
+[data-day] .src .change {
+  visibility: hidden;
+}
+
+[data-day] .page-row .count small {
+  display: none;
+}
+
+/* What has no value for a day steps back by its colour, so that it can still be read. */
+.hero :is(.label, .figure, .say, .before),
+.hero .say :is(b, .new-sites) {
+  transition: color var(--time-hover);
+}
+
+[data-day] .hero,
+[data-day] .hero :is(.label, .label span, .figure, .say, .say b, .say-part p, .before) {
+  color: var(--panel-ink-dim);
+}
+
+[data-day] .sec:not(:has(.day-read)),
+[data-day] .sec:not(:has(.day-read)) :is(.aside, .all, .quiet-btn, small, b, button) {
+  color: var(--ink-dim);
+}
+
+[data-day] .week svg {
+  background: var(--brass-dim);
+}
+
+/* a part of a band without a visit on that day */
+.band svg[width="0%"] {
+  display: none;
+}
+
+/* The part of every column that the row pointed at has. */
+.graph[data-lit] .bar {
+  opacity: var(--column-behind);
+}
+
+.graph[data-lit] .now .bar {
+  background: linear-gradient(var(--column-first), var(--column-last));
+}
+
+.graph[data-lit] .was {
+  display: none;
+}
+
+.graph[data-lit] bdi {
+  color: var(--panel-ink-dim);
+}
+
+.col .lit {
+  border-radius: var(--corner) var(--corner) var(--corner-foot) var(--corner-foot);
+  background: linear-gradient(to bottom, var(--column-part-top), var(--column-part-foot));
+}
+
+.col.now .lit {
+  background: var(--column-lit);
 }
