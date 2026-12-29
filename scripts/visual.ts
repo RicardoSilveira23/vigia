@@ -4,8 +4,8 @@
 //   VIGIA_BROWSER=<path of the browser> bun run visual [--update]
 //
 // References are per platform, in tests/visual/<platform>/ (linux, win32, darwin), since each
-// system draws text a little differently; CI compares against tests/visual/linux/. `--update`
-// writes the references of the platform it runs on. Every render is also written to
+// system draws text a little differently; CI compares against tests/visual/linux/, the only ones in
+// the repository. `--update` writes the references of the platform it runs on. Every render is also written to
 // reports/visual/<platform>/, with a diff image beside each view that fails; CI keeps that folder
 // as an artifact, so Linux references can be taken from a CI run. A platform with no references
 // yet compares nothing and passes, saying so. Exits 1 on a FAIL, 2 without a browser.
@@ -57,9 +57,20 @@ async function stillStyle(page: Page): Promise<void> {
   });
 }
 
+async function capture(page: Page, options = {}): Promise<Buffer> {
+  const shot = (await page.send(
+    "Page.captureScreenshot",
+    { format: "png", ...options },
+    SHOT_MS,
+  )) as { data?: string };
+  if (shot.data === undefined) throw new Error("no screenshot");
+  return Buffer.from(shot.data, "base64");
+}
+
 /**
- * The whole page in one shot: the window is made as tall as the page first, so that what is fixed
- * to the window (the phone's tab bar) is drawn once at the bottom, as on a phone scrolled to the end.
+ * The whole page in one shot. On a phone the window is made as tall as the page first, so that what
+ * is fixed to it (the bar) is drawn once at the bottom, as scrolled to the end. When wide the graph
+ * grows with the window, so the window stays as it is and the shot goes on below it.
  */
 async function fullPage(page: Page, width: Width): Promise<Buffer> {
   const metrics = (await page.send("Page.getLayoutMetrics")) as {
@@ -68,21 +79,21 @@ async function fullPage(page: Page, width: Width): Promise<Buffer> {
   const size = metrics.cssContentSize;
   if (size === undefined) throw new Error("the page has no size");
   const height = Math.max(WIDTHS[width].height, Math.ceil(size.height));
+  if (width !== 390) {
+    const clip = { x: 0, y: 0, width: WIDTHS[width].width, height, scale: 1 };
+    return capture(page, { captureBeyondViewport: true, clip });
+  }
   await page.send("Emulation.setDeviceMetricsOverride", {
     width: WIDTHS[width].width,
     height,
     deviceScaleFactor: 1,
-    mobile: width === 390,
+    mobile: true,
   });
   try {
     await page.evaluate(
       `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))`,
     );
-    const shot = (await page.send("Page.captureScreenshot", { format: "png" }, SHOT_MS)) as {
-      data?: string;
-    };
-    if (shot.data === undefined) throw new Error("no screenshot");
-    return Buffer.from(shot.data, "base64");
+    return await capture(page);
   } finally {
     await sizeTo(page, width);
   }

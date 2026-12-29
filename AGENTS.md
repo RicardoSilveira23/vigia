@@ -26,8 +26,8 @@ is in history at commit 76a22f9.
 - `bun run phone [--json <file>]` - times a tap to the next screen behind a relay with a phone's round trip and bandwidth and a slowed CPU (`VIGIA_BROWSER`; `VIGIA_PHONE_RTT`, `_MBPS`, `_CPU`, `_ROUNDS`, `_THINK`); reports only.
 - Slow layers (`VIGIA_BROWSER` names a Chromium for the first two): `bun run touch` (every screen
   script's checks, contrast, 44 px targets); `bun run visual [--update]` (references per platform in
-  `tests/visual/<platform>/`; CI compares `linux`, refreshed from its `visual-renders` artifact or
-  `--update` on Linux); `bun run perf [--gate]` (gates in CI); `bun run mutation` (nightly; fails under 90 %).
+  `tests/visual/<platform>/`; only `linux` is tracked, CI compares it, and it is
+  refreshed from the `visual-renders` artifact or with `--update` on Linux); `bun run perf [--gate]` (gates in CI); `bun run mutation` (nightly; fails under 90 %).
 - `bun run backup <file>` - copies the store of `VIGIA_STORE` while Vigia runs; `bun run explain <code>` gives an error code's cause and fix.
 - `bun audit` - checks `bun.lock` against published advisories; `audit.yml` runs it on lockfile changes and nightly. An `overrides` entry in `package.json` holds a patched version until the parent package asks for it.
 - `bun run check:exposure` - keeps identifiers, local paths and personal addresses out of tracked files; run before a push.
