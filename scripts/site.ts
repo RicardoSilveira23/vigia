@@ -347,6 +347,18 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "R540: 390 touch: the link beside a list opens the whole of it on Sources, at the same range",
+    run: async (page, url) => {
+      await size(page, false);
+      for (const part of ["referrer", "country"]) {
+        await page.navigate(`${url}${SITE}${RANGE}`);
+        await page.tapOn(`[data-part=${part}] .sec-head a`);
+        await at(page, `/sources?site=example.com&${RANGE.slice(1)}`, `Sources from ${part}`);
+      }
+      return null;
+    },
+  },
+  {
     what: "390 touch: in the site's settings Copy copies the line",
     run: async (page, url) => {
       await page.send("Browser.grantPermissions", {
