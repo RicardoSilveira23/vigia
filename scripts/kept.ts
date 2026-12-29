@@ -1196,14 +1196,14 @@ const CHECKS: readonly Check<Context>[] = [
           `${SITE}/marks`,
           "#mark-form",
           { text: "Launch day", day: "2026-12-18" },
-          `document.querySelector(".notes")?.textContent.includes("Launch day")`,
+          `document.querySelector("#marks-list")?.textContent.includes("Launch day")`,
         ],
         [
           "the mark's removal",
           SITE,
           "#marks-list",
           {},
-          `location.pathname === "${SITE}" && !document.querySelector(".notes")`,
+          `location.pathname === "${SITE}" && !document.querySelector("#marks-list")`,
         ],
         ["Remove", `${added}/remove`, REMOVE_FORM, {}, `document.body.dataset.screen === "home"`],
       ];
@@ -1334,7 +1334,7 @@ const CHECKS: readonly Check<Context>[] = [
         await untilKept(second.page, holds(SITE), "the other tab's copy");
         if (taken) return "the post was over too soon to prove anything";
         await page.waitFor(
-          `document.readyState === "complete" && document.querySelector(".notes")?.textContent.includes("Two tabs")`,
+          `document.readyState === "complete" && document.querySelector("#marks-list")?.textContent.includes("Two tabs")`,
           "the mark on the page the form led to",
         );
         if (await fromKept(page)) return "the form's page came from a kept screen";
@@ -1361,7 +1361,7 @@ const CHECKS: readonly Check<Context>[] = [
           form.elements.text.value = "${text}"; form.elements.day.value = "${day}";
           setTimeout(() => form.requestSubmit()); })()`;
       const shows = (text: string) =>
-        `document.readyState === "complete" && document.querySelector(".notes")?.textContent.includes("${text}")`;
+        `document.readyState === "complete" && document.querySelector("#marks-list")?.textContent.includes("${text}")`;
       await visit(page, context, SITE);
       const second = await page.tab();
       try {

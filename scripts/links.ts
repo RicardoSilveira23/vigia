@@ -308,10 +308,10 @@ const REFRESH_CHECKS: Check<string>[] = [
       await page.evaluate(MARK_ELSEWHERE("2026-12-03", "First").replace(SITE, other));
       await again(
         "the first note",
-        `document.querySelector(".notes")?.textContent.includes("First")`,
+        `document.querySelector("#marks-list")?.textContent.includes("First")`,
       );
       await page.evaluate(MARK_ELSEWHERE("2026-12-03", "").replace(SITE, other));
-      await again("the last note to go", `!document.querySelector(".notes")`);
+      await again("the last note to go", `!document.querySelector("#marks-list")`);
       await page.evaluate(`(() => { const real = window.fetch;
         window.fetch = () => real("/sites/nowhere.example.com"); })()`);
       await again("Not found", `document.body.dataset.screen === "missing"`);

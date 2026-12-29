@@ -1,4 +1,5 @@
-// Pieces every screen shares: the snippet and the sentence of what changed. Text in, escaped HTML out.
+// Pieces screens share: the snippet, the step that is left before the first visit and the sentence of
+// what changed. Text in, escaped HTML out.
 import { type Range, type RangeLength, rangeBefore } from "../dates";
 import type { Series } from "../queries/series";
 import { rangeLabel } from "./chart";
@@ -17,6 +18,18 @@ export function snippetLine(ingestOrigin: string): string {
  */
 export function snippetBox(ingestOrigin: string): Html {
   return html`<div class="snip"><code>${snippetLine(ingestOrigin)}</code><button type="button" data-copy data-scripted><span class="cp-idle">${icon("copy", "i-xs")}Copy</span><span class="cp-done">${icon("check", "i-xs")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p>`;
+}
+
+/**
+ * The step that is left until the first visit, on all sites or on the screen of one (V11): the code
+ * with one main button that copies it. The script finds both by what stands around them. A narrow
+ * screen breaks the line before the file's name.
+ */
+export function codeCard(ingestOrigin: string, host: string | null = null): Html {
+  const line = snippetLine(ingestOrigin);
+  const file = line.lastIndexOf("count.js");
+  const where = host === null ? "" : html` of ${host}`;
+  return html`<section class="sec two" data-part="code" aria-label="The code to paste"><p class="step-left"><b>One step left.</b> Paste this code into every page${where}, before <code>&lt;/head&gt;</code>. The first visit shows here at once.</p><div class="to-paste"><pre><code>${line.slice(0, file)}<wbr>${line.slice(file)}</code></pre><button type="button" class="main-btn" data-copy data-scripted><span class="cp-idle">${icon("copy")}Copy the code</span><span class="cp-done">${icon("check")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p></section>`;
 }
 
 const SPANS: Readonly<Record<RangeLength, string>> = {

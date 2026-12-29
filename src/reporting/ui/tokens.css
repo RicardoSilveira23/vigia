@@ -452,6 +452,9 @@
   --band-height: 22px;
   --legend: 10px;
   --week-height: 152px;
+  --week-most: 360px;
+  /* what its highest bar leaves for the figure over it */
+  --week-figure: 34px;
   --before-width: 2px;
   --before-over: 4px;
   --wait-dot: 10px;
@@ -650,7 +653,6 @@
   --text-code: 0.8125rem;
   --text-sm: 0.875rem;
   --text-body: 0.9375rem;
-  --text-lead: 0.96875rem;
   --leading-lead: 1.45;
   --space-0: 2px;
   --space-1: 4px;
@@ -664,7 +666,6 @@
   --icon-theme: 22px;
   --icon-sm: 20px;
   --icon-xs: 16px;
-  --form: 620px;
   --dim: 0.55;
   --text-row: 0.90625rem;
   --brow: 48px;

@@ -12,7 +12,7 @@ import {
 import type { Series } from "../queries/series";
 import { ADD_HREF, homeHref, type Order, pagesHref, siteHref } from "../routes";
 import { graph, scaleLines } from "../ui/chart";
-import { snippetLine, spanBefore } from "../ui/components";
+import { codeCard, spanBefore } from "../ui/components";
 import { choices, dialog, opener } from "../ui/dialog";
 import { formatNumber, rowFigure } from "../ui/format";
 import { type Html, html } from "../ui/html";
@@ -76,16 +76,6 @@ function firstRun(view: Before): ScreenParts {
   };
 }
 
-/**
- * The code with one main button that copies it: the script finds both by what stands around them. A
- * narrow screen breaks the line before the file's name.
- */
-function codeToPaste(ingestOrigin: string): Html {
-  const line = snippetLine(ingestOrigin);
-  const file = line.lastIndexOf("count.js");
-  return html`<section class="sec two" data-part="code" aria-label="The code to paste"><p class="step-left"><b>One step left.</b> Paste this code into every page, before <code>&lt;/head&gt;</code>. The first visit shows here at once.</p><div class="to-paste"><pre><code>${line.slice(0, file)}<wbr>${line.slice(file)}</code></pre><button type="button" class="main-btn" data-copy data-scripted><span class="cp-idle">${icon("copy")}Copy the code</span><span class="cp-done">${icon("check")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p></section>`;
-}
-
 /** Sites are there and none was visited yet: the step that is left, and the sites that wait. */
 function waitingForFirst(
   view: Before,
@@ -108,7 +98,7 @@ function waitingForFirst(
     },
     layout: "set",
     cards: [
-      codeToPaste(ingestOrigin),
+      codeCard(ingestOrigin),
       section({
         part: "waiting",
         head: {

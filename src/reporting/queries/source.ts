@@ -11,7 +11,6 @@ import {
   findSite,
   hostsOf,
   type NameReads,
-  type PageRow,
   pageRows,
   pairSpan,
   type QueryContext,
@@ -45,7 +44,7 @@ export interface SourceView {
   /** The marked days of the site, newest first (R423). */
   readonly marks: readonly Mark[];
   /** The pages opened from it, sorted and capped like a site's pages. */
-  readonly pages: readonly PageRow[];
+  readonly pages: readonly SitePage[];
 }
 
 /** A site that a source led to: a row named by its host. */

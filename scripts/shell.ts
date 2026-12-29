@@ -864,7 +864,7 @@ const SHEET_CHECKS: Check[] = [
   {
     what: "R543: both widths: a note added and one removed are said, and Undo takes each back",
     run: async (page, url) => {
-      const list = `[...document.querySelectorAll(".notes li")].map((li) => li.querySelector("bdi").textContent).join("|")`;
+      const list = `[...document.querySelectorAll("#marks-list .note-row")].map((li) => li.querySelector("bdi").textContent).join("|")`;
       const before = "Newsletter sent|New docs published";
       for (const wide of [false, true]) {
         const where = wide ? 1280 : 390;
@@ -890,7 +890,7 @@ const SHEET_CHECKS: Check[] = [
           return `${where}: added: ${added}`;
         await pressOn(page, wide, ".message button");
         await page.waitFor(`${list} === ${JSON.stringify(before)}`, "Undo to take it away");
-        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await pressOn(page, wide, "#marks-list [value='2026-12-07']");
         await page.waitFor(`${SAID} === "Note removed"`, "the message");
         if ((await page.evaluate<string>(list)) !== "New docs published")
           return `${where}: the note is still listed`;
@@ -915,7 +915,7 @@ const SHEET_CHECKS: Check[] = [
       const said = (page: Page) => page.waitFor(`${SAID} === "Note removed"`, "the message");
       try {
         await begin(page, false, `${url}${SITE}`);
-        await page.tapOn("#mark-2026-12-07 button");
+        await page.tapOn("#marks-list [value='2026-12-07']");
         await said(page);
         const place = await page.evaluate<{ gap: number; panel: boolean }>(
           `({ gap: document.querySelector(".tabs").getBoundingClientRect().top - document.querySelector(".message").getBoundingClientRect().bottom,
@@ -924,9 +924,12 @@ const SHEET_CHECKS: Check[] = [
         if (place.gap < 0) return `it covers the bar by ${-place.gap} px`;
         if (place.panel) return "over the light sheet it is drawn as over the panel";
         await page.tapOn(".message button");
-        await page.waitFor(`document.querySelector("#mark-2026-12-07") !== null`, "Undo");
+        await page.waitFor(
+          `document.querySelector("#marks-list [value='2026-12-07']") !== null`,
+          "Undo",
+        );
         await begin(page, true, `${url}${SITE}`);
-        await pressOn(page, true, "#mark-2026-12-07 button");
+        await pressOn(page, true, "#marks-list [value='2026-12-07']");
         await said(page);
         const box = await page.box(".message");
         await page.hover(box.x + 30, box.y + 10);
@@ -934,7 +937,7 @@ const SHEET_CHECKS: Check[] = [
         if ((await page.evaluate<string>(SAID)) === "") return "it went while pointed at";
         await page.hover(20, 20);
         await page.waitFor(`${SAID} === ""`, "it to go once left");
-        await page.evaluate(`document.querySelector("#mark-2026-11-24 button").focus()`);
+        await page.evaluate(`document.querySelector("#marks-list [value='2026-11-24']").focus()`);
         await page.press("Enter", 13, "\r");
         await said(page);
         await page.press("Enter", 13, "\r");
@@ -943,7 +946,10 @@ const SHEET_CHECKS: Check[] = [
         await pause(900);
         if ((await page.evaluate<string>(SAID)) === "") return "it went while it had the focus";
         await page.press("Enter", 13, "\r");
-        await page.waitFor(`document.querySelector("#mark-2026-11-24") !== null`, "Undo by Enter");
+        await page.waitFor(
+          `document.querySelector("#marks-list [value='2026-11-24']") !== null`,
+          "Undo by Enter",
+        );
         await page.evaluate(`fetch("${SITE}/marks", { method: "POST",
           body: new URLSearchParams({ day: "2026-12-07", text: "Newsletter sent" }) }).then(() => true)`);
         // In a window this low the message lies over the panel.
@@ -951,7 +957,9 @@ const SHEET_CHECKS: Check[] = [
         await page.send("Emulation.setDeviceMetricsOverride", {
           ...{ width: 1280, height: 360, deviceScaleFactor: 1, mobile: false },
         });
-        await page.evaluate(`document.querySelector("#mark-2026-12-07 button").click(), true`);
+        await page.evaluate(
+          `document.querySelector("#marks-list [value='2026-12-07']").click(), true`,
+        );
         await said(page);
         const look = await page.evaluate<string[]>(
           `[".message", "body"].map((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor)`,
@@ -959,7 +967,10 @@ const SHEET_CHECKS: Check[] = [
         const light = await token(page, "--message-panel");
         if (look[0] !== light) return `over the panel it is ${look[0]}, not ${light}`;
         await pressOn(page, true, ".message button");
-        await page.waitFor(`document.querySelector("#mark-2026-12-07") !== null`, "Undo");
+        await page.waitFor(
+          `document.querySelector("#marks-list [value='2026-12-07']") !== null`,
+          "Undo",
+        );
         return null;
       } finally {
         await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
@@ -1038,8 +1049,9 @@ const SHEET_CHECKS: Check[] = [
 ];
 
 /** The notes listed, newest first. */
-const NOTES_LISTED = `[...document.querySelectorAll(".notes li bdi")].map((one) => one.textContent).join("|")`;
+const NOTES_LISTED = `[...document.querySelectorAll("#marks-list bdi")].map((one) => one.textContent).join("|")`;
 const SEEDED = "Newsletter sent|New docs published";
+const removeOf = (day: string) => `#marks-list [value="${day}"]`;
 
 /**
  * Stands between the page and Vigia: `window.link.post` says how a form is answered ("lost", "500",
@@ -1250,7 +1262,7 @@ const LATE_CHECKS: Check[] = [
         );
         const at = await page.evaluate<string>("location.pathname + location.search");
         if (at !== `${SITE}?r=7d`) return `${where}: it went to ${at}`;
-        await pressOn(page, wide, "#mark-2026-12-05 button");
+        await pressOn(page, wide, removeOf("2026-12-05"));
         await page.waitFor(`${NOTES_LISTED} === ${JSON.stringify(SEEDED)}`, "the note to go");
       }
       return null;
@@ -1262,7 +1274,7 @@ const LATE_CHECKS: Check[] = [
       for (const wide of [false, true]) {
         await begin(page, wide, `${url}${SITE}`);
         await between(page);
-        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await pressOn(page, wide, removeOf("2026-12-07"));
         await page.waitFor(`${SAID} === "Note removed"`, "the message");
         for (const [post, why] of [
           ["lost", "No connection"],
@@ -1292,7 +1304,7 @@ const LATE_CHECKS: Check[] = [
         const where = wide ? 1280 : 390;
         await begin(page, wide, `${url}${SITE}`);
         await between(page);
-        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await pressOn(page, wide, removeOf("2026-12-07"));
         await page.waitFor(`${SAID} === "Note removed"`, "the message");
         await pressOn(page, wide, NOTE);
         await opened(page, "note");
@@ -1367,7 +1379,7 @@ const LATE_CHECKS: Check[] = [
         const where = wide ? 1280 : 390;
         await begin(page, wide, `${url}${SITE}`);
         await between(page);
-        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await pressOn(page, wide, removeOf("2026-12-07"));
         await page.waitFor(`${SAID} === "Note removed"`, "the message");
         await page.evaluate(`window.hit = [], ["pointerdown", "click"].forEach((name) =>
           document.addEventListener(name, ({ target }) => {
@@ -1394,9 +1406,9 @@ const LATE_CHECKS: Check[] = [
         await begin(page, wide, `${url}${SITE}`);
         await between(page);
         await link(page, { wait: 1_500 });
-        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await pressOn(page, wide, removeOf("2026-12-07"));
         await broughtUp(page);
-        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await pressOn(page, wide, removeOf("2026-12-07"));
         await page.waitFor(`${SAID} === "Note removed"`, "the message");
         const seen = await page.evaluate<string>(
           `[link.posts, document.querySelector("#marks-list").hasAttribute("aria-busy")].join()`,

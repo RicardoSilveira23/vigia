@@ -102,18 +102,19 @@ function texts(body: string, pattern: RegExp): string[] {
 }
 
 describe("a site's screen", () => {
-  test("R540: pages, then where visits come from and countries, then the notes", async () => {
+  test("R540: where visits come from, pages and countries, then the usual week and the notes", async () => {
     // What opens over the screen stands after it.
     const body = (await page("/sites/example.com")).split("<dialog")[0] ?? "";
     const order = [
-      ">Most visited pages</h2>",
       ">Where visits come from</h2>",
+      ">Most visited pages</h2>",
       ">Countries</h2>",
-      ">Notes</h2>",
+      ">A usual week</h2>",
+      ">Notes on the graph</h2>",
     ].map((part) => body.indexOf(part));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(body.match(/<h2 /g)?.length).toBe(4);
+    expect(body.match(/<h2 /g)?.length).toBe(5);
     // The code and the removal are in the site's settings (R502).
     expect(body).not.toContain("count.js");
     expect(body).not.toContain("/remove");
@@ -210,19 +211,42 @@ describe("a site's screen", () => {
     expect(body).not.toContain("<us>");
   });
 
-  test("R541d: a range without a visit says so and lists nothing but the notes", async () => {
-    const body = await page("/sites/stopped.example.com");
-    expect(body).toContain('<p class="empty-list">No visits in these days</p>');
-    expect(body).not.toContain(">Where visits come from</h2>");
-    expect(body).toContain(">Notes</h2>");
+  test("R541d, R540a: a range without a visit says so, over the usual week, if it had any, and the notes", async () => {
+    const parts = (body: string) => texts(body, /<section class="sec[^>]*data-part="([^"]*)"/g);
+    const none = await page("/sites/stopped.example.com");
+    expect(none).toContain('<p class="empty-list">No visits in these days</p>');
+    // Stopped for so long that no day of a week has a visit.
+    expect(parts(none)).toEqual(["none", "notes"]);
+    // Before the first counted day the graph has nothing either, and the week is that of now.
+    const before = await page("/sites/example.com?back=4");
+    expect(before).toContain('<p class="empty-list">Nothing was counted in these days</p>');
+    expect(parts(before)).toEqual(["none", "week", "notes"]);
   });
 
-  test("S5: a site never hit shows how to start with its code, no figure and no range", async () => {
+  test("R540a: a site too new to have a usual week has no card of one", async () => {
+    const fresh = store.addSite("fresh.example.com", NOW - 10 * DAY);
+    store.applyBatch({ hits: [hit(fresh.id, NOW - DAY)] });
+    const body = await page("/sites/fresh.example.com");
+    store.removeSite(fresh.id);
+    expect(body).toContain('data-part="country"');
+    expect(body).not.toContain("A usual week");
+  });
+
+  test("R512: a site with days before the range that are not whole says there is nothing to compare with", async () => {
+    const young = store.addSite("young.example.com", NOW - 40 * DAY);
+    store.applyBatch({ hits: [hit(young.id, NOW - DAY)] });
+    const body = await page("/sites/young.example.com");
+    store.removeSite(young.id);
+    expect(body).toContain('<p class="say">Nothing earlier to compare with</p>');
+    expect(body).not.toContain("data-compare");
+  });
+
+  test("R546: a site never hit shows how to start with its code, no figure and no range", async () => {
     const body = await page("/sites/new.example.com");
     expect(body).toContain('<p class="notice-words">Waiting for the first visit</p>');
-    expect(body).toContain("Added 16 Dec, 14:05.");
+    expect(body).toContain("Paste this code into every page of new.example.com, before <code>");
     expect(body).toContain(
-      `&lt;script defer src=&quot;${INGEST}/count.js&quot;&gt;&lt;/script&gt;`,
+      `&lt;script defer src=&quot;${INGEST}/<wbr>count.js&quot;&gt;&lt;/script&gt;`,
     );
     for (const part of ["hero", "range", "graph"])
       expect(body).not.toContain(`data-part="${part}"`);

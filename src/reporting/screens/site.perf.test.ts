@@ -94,7 +94,9 @@ describe("site screen timing", () => {
     );
     // Of all the pages read, the first 6 are drawn (R540).
     expect(body.match(/class="page-row"/g)).toHaveLength(6);
-    // Paths are the icons and flags: no row has a graph.
-    expect(body.match(/<path/g)?.length ?? 0).toBeLessThan(500);
+    // Up to the notes, which have icons in each row, paths are the icons and flags: no row has a graph.
+    const [above = ""] = body.split('data-part="notes"');
+    expect(above).toContain('data-part="country"');
+    expect(above.match(/<path/g)?.length ?? 0).toBeLessThan(100);
   }, 120_000);
 });

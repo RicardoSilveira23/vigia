@@ -150,7 +150,28 @@ export const VIEWS: readonly View[] = [
     prepare: openRow,
   },
   { name: "site", frame: "V3", url: (u) => `${u.normal}/sites/example.com` },
-  // A day with a note held, and the notes with the form that adds one.
+  // Its foot: the usual week and the notes.
+  {
+    name: "site-below",
+    frame: "V3",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: (page) =>
+      page.evaluate(`scrollTo({ top: document.body.scrollHeight, behavior: "instant" })`),
+  },
+  // The 30 days before, over the graph.
+  {
+    name: "site-compared",
+    frame: "V4",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: async (page) => {
+      await page.evaluate(`document.querySelector("[data-compare]").click()`);
+      await page.waitFor(
+        `document.querySelector("[data-compare]").getAttribute("aria-pressed") === "true"`,
+        "the days before",
+      );
+    },
+  },
+  // A day with a note held.
   {
     name: "marked",
     frame: "V4",
