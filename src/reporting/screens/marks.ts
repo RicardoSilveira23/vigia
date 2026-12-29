@@ -45,23 +45,33 @@ function dayError(error: NonNullable<MarkErrors["day"]>, first: string, today: s
     case "taken":
       return "That day already has a note.";
     case "full":
-      return `A site holds at most ${MAX_MARKS} marked days. Remove one to mark another.`;
+      return `A site holds at most ${MAX_MARKS} notes. Remove one to add another.`;
   }
 }
 
 const textError = (error: NonNullable<MarkErrors["text"]>) =>
   error === "empty" ? "Say what happened." : `Use at most ${MAX_MARK_TEXT} characters.`;
 
+const MONTH = new Intl.DateTimeFormat("en-GB", { month: "long", timeZone: "UTC" });
+
+/** "7 December", with the year when it is not today's. */
+function longDay(day: string, today: string): string {
+  const at = new Date(`${day}T00:00:00Z`);
+  const year = day.slice(0, 4);
+  return `${at.getUTCDate()} ${MONTH.format(at)}${year === today.slice(0, 4) ? "" : ` ${year}`}`;
+}
+
 /**
  * One form for the whole list: the button pressed names its day. The script takes the text that Undo
  * puts back from the `bdi` of the button's row.
  */
 function markList({ site, marks, today, range }: Notes): Html {
-  if (marks.length === 0) return html`<p class="empty-list">No notes yet</p>`;
-  const rows = marks.map(
-    ({ day, text }) =>
-      html`<li id="mark-${day}"><span class="nd">${dayName(day, today)}</span><span class="nt"><bdi>${text}</bdi></span><button type="submit" class="lnk warn" name="day" value="${day}" aria-label="Remove ${text}, ${dayName(day, today)}">Remove</button></li>`,
-  );
+  if (marks.length === 0)
+    return html`<p class="empty-list">Mark a launch or a post, and it shows on the graph above that day.</p>`;
+  const rows = marks.map(({ day, text }) => {
+    const on = longDay(day, today);
+    return html`<li class="item" id="mark-${day}"><span class="tile filled">${icon("pin")}</span><span class="nm"><strong><bdi>${text}</bdi></strong><small>${on}</small></span><button type="submit" class="bin" name="day" value="${day}" aria-label="Remove ${text}, ${on}">${icon("trash")}</button></li>`;
+  });
   return html`<form id="marks-list" method="post" action="${unmarkHref(site.host, range)}" data-said="Note removed" data-undo="${marksHref(site.host, range)}"><ul class="notes">${rows}</ul></form>`;
 }
 
@@ -81,14 +91,14 @@ function markForm({ site, today, timeZone, range, form }: NoteForm): Html {
   return html`<form class="ask" id="mark-form" method="post" action="${marksHref(site.host, range)}" data-said="Note added on {day}" data-undo="${unmarkHref(site.host, range)}" novalidate><label for="mark-text">What happened</label><input id="mark-text" name="text" type="text" dir="auto" value="${form?.text.slice(0, ECHO_LIMIT) ?? ""}" placeholder="For example: new post published" autocomplete="off" enterkeyhint="done" data-focus${wrong("mark-text", text !== undefined, true)}>${textReason}<label for="mark-day">Day</label><input id="mark-day" name="day" type="date" value="${form?.day.slice(0, ECHO_LIMIT) ?? today}" min="${first}" max="${today}"${wrong("mark-day", day !== undefined, text === undefined)}>${dayReason}<button class="main-btn" type="submit">Add note</button></form>`;
 }
 
-/** The notes of a site, and the way to add one. */
-export const notesSection = (notes: Notes): Html =>
+/** The notes of a site, and the way to add one: two columns wide on its screen, one in its settings. */
+export const notesSection = (notes: Notes, width?: "one"): Html =>
   section({
     part: "notes",
-    width: "full",
+    ...(width === "one" ? {} : { width: "two" }),
     head: {
-      title: "Notes",
-      side: html`<a class="quiet-btn" href="${marksHref(notes.site.host, notes.range)}">${icon("plus")}Add a note</a>`,
+      title: "Notes on the graph",
+      side: html`<a class="quiet-btn" href="${marksHref(notes.site.host, notes.range)}" aria-label="Add a note">${icon("plus")}Add</a>`,
     },
     body: markList(notes),
   });

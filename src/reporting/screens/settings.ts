@@ -1,7 +1,7 @@
 // Settings, the settings of one site and the question before a removal, in a sheet and as a page
 // (R502). Text in, escaped HTML out.
 import type { Site } from "../../store";
-import type { QueryContext, RangeChoice } from "../queries";
+import { type QueryContext, type RangeChoice, sitesByVisits } from "../queries";
 import { ADD_HREF, removeHref, SETTINGS_HREF, siteSettingsHref } from "../routes";
 import { snippetBox } from "../ui/components";
 import { dialog } from "../ui/dialog";
@@ -10,9 +10,9 @@ import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
 import { letter, plainSection, type ScreenParts, section } from "../ui/shell";
 import { noteDialog, notesSection } from "./marks";
-import { type NotificationsRow, notificationsRow } from "./notifications";
+import { type NotificationsOptions, notificationsSection } from "./notifications";
 
-export interface SettingsContext extends QueryContext, NotificationsRow {
+export interface SettingsContext extends QueryContext, NotificationsOptions {
   readonly range: Required<RangeChoice>;
   /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
   readonly ingestOrigin: string;
@@ -27,44 +27,54 @@ function lastVisit({ lastHitAt }: Site, { now, timeZone }: SettingsContext): str
   return `Last visit ${when}`;
 }
 
-/** A row that opens the settings of a site. */
-function siteRow(site: Site, href: string, note: string, end: Html): Html {
-  return html`<a class="site-row" href="${href}">${letter(site)}<span class="nm"><strong>${site.host}</strong><small>${note}</small></span>${end}</a>`;
-}
+/** The sites, each with a line under its name and where it leads, and the way to add one. */
+const sitesCard = (rows: readonly Html[]): Html =>
+  section({
+    part: "sites",
+    head: {
+      title: "Sites",
+      side: html`<a class="quiet-btn" href="${ADD_HREF}" aria-label="Add a site">${icon("plus")}Add</a>`,
+    },
+    body: rows.length === 0 ? html`<p class="empty-list">No sites yet</p>` : html`${rows}`,
+  });
 
-const addLink = html`<a class="quiet-btn" href="${ADD_HREF}">${icon("plus")}Add</a>`;
+const siteRow = (site: Site, href: string, note: string): Html =>
+  html`<a class="item" href="${href}">${letter(site)}<span class="nm"><strong>${site.host}</strong><small>${note}</small></span>${icon("right")}</a>`;
 
-const byName = (sites: readonly Site[]) => [...sites].sort((a, b) => a.host.localeCompare(b.host));
+const THEMES = [
+  ["auto", "Automatic"],
+  ["light", "Light"],
+  ["dark", "Dark"],
+] as const;
 
-/** The theme button of 2.3; it needs the script, so without one it does not show (R506). */
+/** One of three (R544). Kept on the device, so the script marks the one chosen. */
 const themeSection = section({
   part: "theme",
   scripted: true,
-  head: {
-    title: "Light or dark",
-    side: html`<button type="button" class="tbtn" data-theme-flip aria-label="Switch theme">${icon("moon", "to-dark")}${icon("sun", "to-light")}</button>`,
-  },
-  body: html``,
+  head: { title: "Light or dark" },
+  body: html`<div class="seg" role="radiogroup" aria-labelledby="sec-theme">${THEMES.map(
+    ([theme, name]) =>
+      html`<label><input class="sr" type="radio" name="theme" value="${theme}" autocomplete="off"${theme === "auto" ? html` checked` : ""}>${name}</label>`,
+  )}</div>`,
 });
 
 export function settingsScreen(context: SettingsContext): ScreenParts {
-  const sites = byName(context.store.sites());
-  const rows = sites.map((site) =>
-    siteRow(site, siteSettingsHref(site.host), lastVisit(site, context), icon("right")),
+  const rows = sitesByVisits(context).map((site) =>
+    siteRow(site, siteSettingsHref(site.host), lastVisit(site, context)),
   );
   return {
     title: "Settings",
     panel: { heading: { title: "Settings" } },
     layout: "set",
     cards: [
-      section({
-        part: "sites",
-        head: { title: "Sites", side: addLink },
-        body: rows.length === 0 ? html`<p class="empty-list">No sites yet</p>` : html`${rows}`,
-      }),
       // Before the first site there is nothing to send (R451).
-      ...(rows.length === 0 ? [] : [notificationsRow(context)]),
-      themeSection,
+      html`<div class="stack" data-scripted>${themeSection}${rows.length === 0 ? "" : notificationsSection(context)}</div>`,
+      sitesCard(rows),
+      section({
+        part: "code",
+        head: { title: "Code for your sites" },
+        body: html`<p class="told">Vigia counts only pages with this code. Paste it into each page, before &lt;/head&gt;. It is the same for every site.</p>${snippetBox(context.ingestOrigin, true)}`,
+      }),
     ],
   };
 }
@@ -76,6 +86,9 @@ export function siteSettingsScreen(
 ): ScreenParts {
   const { host } = site;
   const { range, timeZone } = context;
+  // Before the first visit there is no graph to write a note on.
+  const counted = site.lastHitAt !== null;
+  const marks = counted ? context.store.marks(site.id) : [];
   return {
     title: `Settings of ${host}`,
     panel: {
@@ -86,21 +99,24 @@ export function siteSettingsScreen(
         back: { href: SETTINGS_HREF },
       },
     },
-    layout: "half",
+    layout: "set",
     cards: [
-      notesSection({ site, marks: context.store.marks(site.id), today, range }),
+      ...(counted ? [notesSection({ site, marks, today, range }, "one")] : []),
       section({
         part: "code",
-        head: { title: "Code" },
-        body: html`<p class="help">The line that counts visits, in the &lt;head&gt; of every page of this site.</p>${snippetBox(context.ingestOrigin)}`,
+        head: { title: "Code for this site" },
+        body: html`<p class="told">Vigia counts only pages with this code. Paste it into each page of ${host}, before &lt;/head&gt;.</p>${snippetBox(context.ingestOrigin, true)}`,
       }),
       section({
         part: "remove",
-        head: { title: "Remove" },
-        body: html`<p class="help">Stops counting and deletes its counts.</p><a class="btn danger" href="${removeHref(host)}">Remove this site</a>`,
+        head: { title: "Remove this site" },
+        body: html`<p class="told">Vigia deletes every visit it counted here. The website itself is not touched.</p><a class="main-btn bad" href="${removeHref(host)}">${icon("trash")}Remove</a>`,
       }),
     ],
-    dialogs: [noteDialog({ site, today, timeZone, range }), removeDialog(site)],
+    dialogs: [
+      ...(counted ? [noteDialog({ site, today, timeZone, range })] : []),
+      removeDialog(site),
+    ],
   };
 }
 
@@ -110,7 +126,7 @@ const removeForm = ({ host }: Site): Html =>
 
 const removeTitle = ({ host }: Site) => `Remove ${host}?`;
 
-const removeDialog = (site: Site): Html =>
+export const removeDialog = (site: Site): Html =>
   dialog({
     name: "remove",
     title: removeTitle(site),

@@ -113,7 +113,7 @@ describe("a site's screen", () => {
       ">Screen sizes</h2>",
       ">Browsers</h2>",
       ">Systems</h2>",
-      ">Notes</h2>",
+      ">Notes on the graph</h2>",
     ].map((part) => body.indexOf(part));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
@@ -236,15 +236,14 @@ describe("a site's screen", () => {
     const body = await page("/sites/stopped.example.com");
     expect(body).toContain('<p class="empty-list">No visits in these days</p>');
     expect(body).not.toContain(">Referrers</h2>");
-    expect(body).toContain(">Notes</h2>");
+    expect(body).toContain(">Notes on the graph</h2>");
   });
 
   test("S5: a site never hit shows how to start with its code, no figure and no range", async () => {
     const body = await page("/sites/new.example.com");
     expect(body).toContain('<p class="notice-words">Waiting for the first visit</p>');
-    expect(body).toContain("Added 16 Dec, 14:05.");
     expect(body).toContain(
-      `&lt;script defer src=&quot;${INGEST}/count.js&quot;&gt;&lt;/script&gt;`,
+      `&lt;script defer src=&quot;${INGEST}/<wbr>count.js&quot;&gt;<wbr>&lt;/script&gt;`,
     );
     for (const part of ["hero", "range", "graph"])
       expect(body).not.toContain(`data-part="${part}"`);
@@ -253,9 +252,9 @@ describe("a site's screen", () => {
 
 describe("removing a site", () => {
   test("R50: the site's settings lead to the question, which says what is lost and posts to its own address", async () => {
-    expect(await page("/sites/example.com/settings")).toContain(
-      'href="/sites/example.com/remove">Remove this site</a>',
-    );
+    const settings = await page("/sites/example.com/settings");
+    expect(settings).toContain(">Remove this site</h2>");
+    expect(settings).toMatch(/<a class="main-btn bad" href="\/sites\/example\.com\/remove">/);
     const body = await page("/sites/example.com/remove");
     expect(body).toContain("Remove example.com?");
     expect(body).toContain("Vigia deletes every visit it counted here. It cannot be undone.");
@@ -266,7 +265,15 @@ describe("removing a site", () => {
   });
 
   test("R51: a cross-origin remove gets 403 and removes nothing", async () => {
-    for (const headers of [{ origin: "https://evil.example.net" }, { origin: "null" }, {}]) {
+    const refused: Record<string, string>[] = [
+      { origin: "https://evil.example.net" },
+      { origin: "http://127.0.0.1:9999" },
+      { origin: "null" },
+      { origin: "null", "sec-fetch-site": "cross-site" },
+      { origin: ORIGIN, "sec-fetch-site": "same-site" },
+      {},
+    ];
+    for (const headers of refused) {
       const answer = await ask("/sites/stopped.example.com/remove", { method: "POST", headers });
       expect(answer.status).toBe(403);
     }

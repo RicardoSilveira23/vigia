@@ -93,7 +93,9 @@ describe("site screen timing", () => {
       `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: cold ${cold.toFixed(0)} ms, warm p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
     );
     expect(body).toContain("Show more (94)");
-    // A row's plot is at most three paths, however many bars it has.
-    expect(body.match(/<path/g)?.length ?? 0).toBeLessThan(500);
+    // A row's plot is at most three paths, however many bars it has. The notes have no plot, only icons.
+    const [before, notes] = body.split('data-part="notes"');
+    expect(notes).toBeDefined();
+    expect(before?.match(/<path/g)?.length ?? 0).toBeLessThan(500);
   }, 120_000);
 });

@@ -2,7 +2,7 @@
 // out; no I/O.
 import type { Site } from "../store";
 import { ADD_HREF, SETTINGS_HREF } from "./routes";
-import { snippetLine } from "./ui/components";
+import { snippetBox } from "./ui/components";
 import { dialog } from "./ui/dialog";
 import { type Html, html } from "./ui/html";
 import { icon } from "./ui/icons";
@@ -28,7 +28,7 @@ function addForm(form?: AddForm): Html {
 /** The step after adding: the code to paste, and that the site waits for its first visit. */
 function codeStep({ lastHitAt }: Site, ingestOrigin: string): Html {
   const waits = lastHitAt === null ? html`<p class="live">Waiting for the first visit</p>` : "";
-  return html`<p class="told"><b>One step left.</b> Paste this code into every page, before &lt;/head&gt;.</p><div><code class="code">${snippetLine(ingestOrigin)}</code><button type="button" class="main-btn" data-copy data-scripted>${icon("copy")}Copy the code</button></div>${waits}`;
+  return html`<p class="told"><b>One step left.</b> Paste this code into every page, before &lt;/head&gt;.</p><div>${snippetBox(ingestOrigin)}</div>${waits}`;
 }
 
 const screen = (title: string, body: Html): ScreenParts => ({

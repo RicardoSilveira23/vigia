@@ -54,11 +54,13 @@ export function snippetLine(ingestOrigin: string): string {
 }
 
 /**
- * The snippet in a code box that scrolls sideways, with Copy. The script copies the code box's
- * text and swaps the label; without script the line can still be selected and copied.
+ * The line to paste and the button that copies it: brass where pasting it is the step that is left,
+ * quiet elsewhere. It breaks before the file and the end tag. Without the script the line can still be
+ * selected and copied.
  */
-export function snippetBox(ingestOrigin: string): Html {
-  return html`<div class="snip"><code>${snippetLine(ingestOrigin)}</code><button type="button" data-copy data-scripted><span class="cp-idle">${icon("copy", "i-xs")}Copy</span><span class="cp-done">${icon("check", "i-xs")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p>`;
+export function snippetBox(ingestOrigin: string, quiet = false): Html {
+  const [before, file, end] = snippetLine(ingestOrigin).split(/(?=count\.js")|(?=<\/)/);
+  return html`<code class="code">${before}<wbr>${file}<wbr>${end}</code><button type="button" class="main-btn${quiet ? " quiet" : ""}" data-copy data-scripted>${icon("copy")}Copy the code</button>`;
 }
 
 const SPANS: Readonly<Record<RangeLength, string>> = {

@@ -186,7 +186,7 @@ describe("marking a day", () => {
     }
     expect(await say("2026-12-07", "x")).toEqual([
       "mark-day-err",
-      "A site holds at most 500 marked days. Remove one to mark another.",
+      "A site holds at most 500 notes. Remove one to add another.",
     ]);
   });
 
@@ -283,15 +283,13 @@ describe("showing the marks", () => {
     store.setMark(site.id, { day: "2026-12-07", text: "Newest" });
     store.setMark(site.id, { day: "2026-11-24", text: "Middle" });
     const html = await page(SITE);
-    const rows = [
-      ...html.matchAll(/<span class="nd">([^<]*)<\/span><span class="nt"><bdi>([^<]*)/g),
-    ];
+    const rows = [...html.matchAll(/<strong><bdi>([^<]*)<\/bdi><\/strong><small>([^<]*)</g)];
     expect(rows.map((m) => [m[1], m[2]])).toEqual([
-      ["7 Dec", "Newest"],
-      ["24 Nov", "Middle"],
-      ["7 Dec 2025", "Last year"],
+      ["Newest", "7 December"],
+      ["Middle", "24 November"],
+      ["Last year", "7 December 2025"],
     ]);
-    expect(html).toContain('name="day" value="2026-11-24" aria-label="Remove Middle, 24 Nov"');
+    expect(html).toContain('name="day" value="2026-11-24" aria-label="Remove Middle, 24 November"');
     // The site's settings list the same.
     expect(await page(`${SITE}/settings`)).toContain("<bdi>Newest</bdi>");
   });
@@ -299,6 +297,9 @@ describe("showing the marks", () => {
   test("R424: without a note there is no list and no line, and the way to add one is there", async () => {
     const html = await page(SITE);
     expect(html).not.toContain('class="notes"');
+    expect(html).toContain(
+      '<p class="empty-list">Mark a launch or a post, and it shows on the graph above that day.</p>',
+    );
     expect(html).not.toContain('class="note"');
     expect(html).toContain(`href="${SITE}/marks"`);
   });
@@ -321,7 +322,7 @@ describe("showing the marks", () => {
     expect(html).toContain(`data-notes="${escaped}"`);
     expect(written(html)).toContain(escaped);
     expect(html).toContain(`<bdi>${escaped}</bdi>`);
-    expect(html).toContain(`aria-label="Remove ${escaped}, 7 Dec"`);
+    expect(html).toContain(`aria-label="Remove ${escaped}, 7 December"`);
     expect(html).toContain('data-notes="פוסט חדש! 🎉"');
     // In the form too, both fields.
     const refused = await (

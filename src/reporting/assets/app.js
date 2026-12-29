@@ -1,54 +1,36 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
-// It only adds the theme switch (R54), the graph (R526 to R528), the snippet's Copy button (R49),
-// links that open in place, the way back to the screen seen before (R505), the small bar at the top
-// of a phone (R551), the notification switches (R451) and the copies of screens the worker answers
-// page loads with (R470); every page is complete without it, and what needs it shows only with it
-// (R506). The theme follows the device; the button switches to the other theme until the device's
-// own scheme changes.
+// It only adds the choice of a theme (R544), the graph (R526 to R528), the button that copies the code
+// (R546), links that open in place, the way back to the screen seen before (R505), the small bar at the
+// top of a phone (R551), the notification switches (R451) and the copies of screens the worker answers page loads with (R470); every page is complete
+// without it, and what needs it shows only with it (R506).
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
   root.dataset.script = "";
-  const media = matchMedia("(prefers-color-scheme: dark)");
-  const device = () => (media.matches ? "dark" : "light");
-  const current = () => root.dataset.theme || device();
 
-  /**
-   * The picked theme, kept only while the device scheme it was picked against holds. A pick made
-   * against another scheme is forgotten, so it does not come back when the device turns again.
-   */
-  const read = () => {
+  /** The theme chosen on this device; null to follow it. */
+  const chosen = () => {
     try {
-      const kept = JSON.parse(localStorage.getItem(KEY) || "null");
-      if (kept && (kept.theme === "light" || kept.theme === "dark") && kept.device === device()) {
-        return kept.theme;
-      }
-      if (kept !== null) localStorage.removeItem(KEY);
+      const kept = localStorage.getItem(KEY);
+      // 2.3 kept the device's own scheme beside it: {"theme":"dark","device":"light"}.
+      const theme = kept?.startsWith("{") ? JSON.parse(kept).theme : kept;
+      return theme === "light" || theme === "dark" ? theme : null;
     } catch {
-      // No storage, or a value not written here: follow the device.
-    }
-    return null;
-  };
-  const write = (theme) => {
-    try {
-      if (theme) localStorage.setItem(KEY, JSON.stringify({ theme, device: device() }));
-      else localStorage.removeItem(KEY);
-    } catch {
-      // Storage refused: the switch still holds for this page.
+      // No storage, or a value not written here.
+      return null;
     }
   };
-  const label = () => {
-    const other = current() === "dark" ? "light" : "dark";
-    for (const button of document.querySelectorAll("[data-theme-flip]")) {
-      button.setAttribute("aria-label", `Switch to ${other} theme`);
-    }
+  /** Marks the theme chosen in Settings. */
+  const showTheme = () => {
+    for (const radio of document.querySelectorAll(".seg input"))
+      radio.checked = radio.value === (root.dataset.theme ?? "auto");
   };
   /** The colours of the bars around the page, each for a scheme and a width (R552). */
   const bars = [...document.querySelectorAll("meta[name=theme-color]")].map((bar) => ({
     bar,
     media: bar.media,
   }));
-  /** A theme picked against the device's scheme picks its bars too. */
+  /** A theme that is chosen has its own bars, whatever the device's scheme. */
   const tint = () => {
     const picked = root.dataset.theme;
     for (const { bar, media: own } of bars) {
@@ -58,58 +40,47 @@
     }
   };
   const apply = (theme) => {
-    if (theme && theme !== device()) root.dataset.theme = theme;
+    if (theme) root.dataset.theme = theme;
     else delete root.dataset.theme;
     tint();
-    label();
+    showTheme();
   };
 
-  apply(read());
-  media.addEventListener("change", () => {
-    write(null);
-    apply(null);
+  apply(chosen());
+  document.addEventListener("DOMContentLoaded", showTheme);
+  document.addEventListener("change", ({ target }) => {
+    if (!target.matches(".seg input")) return;
+    const theme = target.value === "auto" ? null : target.value;
+    try {
+      if (theme) localStorage.setItem(KEY, theme);
+      else localStorage.removeItem(KEY);
+    } catch {
+      // Storage refused: the choice holds for this page.
+    }
+    apply(theme);
   });
-  document.addEventListener("DOMContentLoaded", label);
-  document.addEventListener("click", (event) => {
-    const target = event.target;
-    if (!(target instanceof Element) || !target.closest("[data-theme-flip]")) return;
-    const next = current() === "dark" ? "light" : "dark";
-    const picked = next === device() ? null : next;
-    write(picked);
-    apply(picked);
+  // Chosen in another tab.
+  addEventListener("storage", ({ key }) => {
+    if (key === KEY || key === null) apply(chosen());
   });
 
   /**
-   * Copy puts the snippet on the clipboard and says "Copied" for two seconds. Without the clipboard
-   * API (a page not served over https or from loopback) the selected line is copied the old way;
-   * where that fails too, the line stays selected so it can be copied by hand.
+   * Copies the code and says so. Without the clipboard API (a page not served over https or from
+   * loopback) the selected line is copied the old way; where that fails too, it stays selected so it can
+   * be copied by hand.
    */
-  const COPIED_MS = 2000;
   document.addEventListener("click", (event) => {
     const target = event.target;
     const button = target instanceof Element ? target.closest("[data-copy]") : null;
     const code = button?.parentElement?.querySelector("code");
-    if (!button || !code) return;
-    const status = button.parentElement.parentElement.querySelector("[data-copy-status]");
-    const note = (text) => {
-      if (status) status.textContent = text;
-    };
-    const select = () => {
+    if (!code) return;
+    const copied = () => say("Code copied");
+    const refused = () => {
       const range = document.createRange();
       range.selectNodeContents(code);
       const selection = getSelection();
       selection?.removeAllRanges();
       selection?.addRange(range);
-    };
-    const copied = () => {
-      if (!status) return say("Code copied");
-      button.setAttribute("data-copied", "");
-      note("Snippet copied");
-      clearTimeout(button.vigiaTimer);
-      button.vigiaTimer = setTimeout(() => button.removeAttribute("data-copied"), COPIED_MS);
-    };
-    const refused = () => {
-      select();
       let done = false;
       try {
         done = document.execCommand("copy");
@@ -117,7 +88,6 @@
         // No copy command here: the line stays selected.
       }
       if (done) copied();
-      else if (status) note("Copy failed: select the line and copy it");
       else say("Copying is blocked here. Select the text and copy it.");
     };
     const text = code.textContent || "";
@@ -499,7 +469,7 @@
   const WAIT_MS = 10_000;
   /** After this long without an answer the tapped tab shows as selected. */
   const MARK_MS = 100;
-  /** The id of the row with the notification switches. */
+  /** The id of what holds the notification switches and their sentence. */
   const ROW = "notifications";
   /** Fetched pages by address: when, and a promise of the text (null: let the browser load it). */
   const fetched = new Map();
@@ -828,7 +798,7 @@
     shownAt = at;
     shownHref = location.href;
     place = history.state?.place;
-    label();
+    showTheme();
     settleSide(side);
     readDevice();
     setTimeout(() => {
@@ -849,10 +819,7 @@
   };
 
   /** Attributes the reader's own actions set: a refresh leaves them as they are. */
-  const own = (el, name) =>
-    (name === "open" && el.localName === "details") ||
-    (name === "aria-label" && el.hasAttribute("data-theme-flip")) ||
-    name === "data-copied";
+  const own = (el, name) => name === "open" && el.localName === "details";
 
   /** A form that says why it was refused, or where something was typed: it is the reader's (R421). */
   const held = (form) =>
@@ -1018,7 +985,7 @@
       focus.focus({ preventScroll: true });
     document.title = doc.title;
     shownAt = at;
-    label();
+    showTheme();
     keep(asked, text, doc);
     if (!alerts.known) readDevice();
   };
@@ -1306,7 +1273,7 @@
     say(said);
   });
 
-  // Notifications (R451, R452): the row in Settings shows what this device gets. The device
+  // Notifications (R451, R452): the switches in Settings show what this device gets. The device
   // is known by a random id kept here; the server tells its switches by it, and they are believed only
   // when the push address it holds is this browser's (R459f).
   const DEVICE = "vigia-device";
@@ -1325,13 +1292,13 @@
     refused:
       "The push service refused the last notification. Turn both switches off, then on again.",
   };
-  /** What the row shows: `known` once the switches are, `problem` over the note. */
+  /** What Settings shows: `known` once the switches are, `problem` in place of the sentence (R544a). */
   let alerts = { known: false, weekly: false, busy: false, problem: "" };
   /** A switch is on its way, the browser's question included. */
   let switching = false;
   let reads = 0;
-  /** What the note says when nothing is in the way, by note. */
-  const notes = new WeakMap();
+  /** What the sentence says when nothing is in the way, by the line it stands in. */
+  const sentences = new WeakMap();
 
   const deviceId = () => {
     try {
@@ -1359,7 +1326,6 @@
   const drawDevice = () => {
     const row = document.getElementById(ROW);
     if (!row) return;
-    row.hidden = false;
     const off = row.hasAttribute("data-off");
     const why = off ? null : barrier();
     const usable = !off && why === null && alerts.known;
@@ -1369,14 +1335,11 @@
       button.disabled = !usable;
       button.setAttribute("aria-busy", String(switching));
     }
-    const note = row.querySelector(".pnote");
-    if (!notes.has(note)) notes.set(note, note.textContent);
-    note.textContent = why ?? notes.get(note);
-    const problem = off || why !== null ? "" : alerts.problem;
-    const err = row.querySelector(".err");
-    const said = err.querySelector("span");
-    if (said.textContent !== problem) said.textContent = problem;
-    err.hidden = problem === "";
+    const line = row.querySelector("[role=status]");
+    if (!sentences.has(line)) sentences.set(line, line.textContent);
+    const says = why ?? ((!off && alerts.problem) || sentences.get(line));
+    // Only what is new is written: a screen reader says it again whenever it is.
+    if (line.textContent !== says) line.textContent = says;
   };
 
   /** Asks the server about this device; null when Vigia gave no answer of its own. */
@@ -1531,14 +1494,7 @@
     switching = false;
     drawDevice();
   });
-  // Opening the row reads it again, as does coming back to it: a permission can change meanwhile.
-  document.addEventListener(
-    "toggle",
-    (event) => {
-      if (event.target.open && event.target.closest(`#${ROW}`)) readDevice();
-    },
-    true,
-  );
+  // Coming back to it reads it again: a permission can change meanwhile.
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") readDevice();
   });
