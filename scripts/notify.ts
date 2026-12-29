@@ -1,4 +1,4 @@
-// Drives the Notifications row at the foot of Home (R451, R452, R459 to R459g, P7) in a headless
+// Drives the Notifications row of Settings (R451, R452, R459 to R459g, P7) in a headless
 // Chromium: the switches by touch, mouse and keys, every reason for them to be off, what is refused,
 // and the service worker with a message signed, encrypted and sent by Vigia's own sender. The
 // browser's push calls and the push service are stand-ins; nothing leaves the machine. One PASS or
@@ -67,12 +67,12 @@ const until = (page: Page, weekly: string, busy: string) =>
     `weekly ${weekly}, busy ${busy}`,
   );
 
-/** Every device gone from the server; Home loaded anew as a browser never seen, its row open. */
+/** Every device gone from the server; Settings loaded anew as a browser never seen, its row open. */
 async function fresh(page: Page, context: Context, url = context.on, before = ""): Promise<void> {
   for (const device of context.store.devices()) context.store.removeDevice(device.id);
-  await page.navigate(`${url}/`);
+  await page.navigate(`${url}/settings`);
   await page.evaluate(`localStorage.clear(); ${before}; true`);
-  await page.navigate(`${url}/`);
+  await page.navigate(`${url}/settings`);
   await openRow(page);
   await settled(page);
 }
@@ -164,7 +164,7 @@ const CHECKS: readonly Check<Context>[] = [
         return `subscribed ${JSON.stringify(calls.subscribed)}`;
       await page.tapOn(kindAt("busy"));
       await until(page, "on", "on");
-      await page.navigate(`${context.on}/`);
+      await page.navigate(`${context.on}/settings`);
       await openRow(page);
       await until(page, "on", "on");
       await page.tapOn(kindAt("weekly"));
@@ -203,9 +203,9 @@ const CHECKS: readonly Check<Context>[] = [
         const stop = await inject(page, script ?? "");
         try {
           // Also where a device was added before.
-          await page.navigate(`${at === undefined ? context.on : context[at]}/`);
+          await page.navigate(`${at === undefined ? context.on : context[at]}/settings`);
           await page.evaluate(`localStorage.setItem("vigia-device", "${"A".repeat(32)}")`);
-          await page.navigate(`${at === undefined ? context.on : context[at]}/`);
+          await page.navigate(`${at === undefined ? context.on : context[at]}/settings`);
           await openRow(page);
           const row = await rowOf(page);
           if (row.weekly !== "disabled" || row.busy !== "disabled" || !says.test(row.note))
@@ -224,7 +224,7 @@ const CHECKS: readonly Check<Context>[] = [
     run: async (page, context) => {
       await page.send("Emulation.setScriptExecutionDisabled", { value: true });
       try {
-        await page.navigate(`${context.on}/`);
+        await page.navigate(`${context.on}/settings`);
         const shown = await page.evaluate<number>(
           `document.querySelector("#notifications").getClientRects().length`,
         );
@@ -298,7 +298,7 @@ const CHECKS: readonly Check<Context>[] = [
         ["taken", /^$/],
       ] as const) {
         context.store.recordSend(id, result, null);
-        await page.navigate(`${context.on}/`);
+        await page.navigate(`${context.on}/settings`);
         await openRow(page);
         await until(page, "on", "off");
         const row = await rowOf(page);
@@ -317,7 +317,7 @@ const CHECKS: readonly Check<Context>[] = [
       const first = context.store.devices()[0]?.id;
       await page.evaluate(`(() => { const { subscription, permission } = window.__push.read();
         window.__push.write({ permission, subscription: { ...subscription, endpoint: subscription.endpoint + "x" } }); })()`);
-      await page.navigate(`${context.on}/`);
+      await page.navigate(`${context.on}/settings`);
       await openRow(page);
       await until(page, "off", "off");
       await clickOn(page, kindAt("busy"));
@@ -326,31 +326,31 @@ const CHECKS: readonly Check<Context>[] = [
       if (devices.length !== 1 || devices[0]?.id === first)
         return `${devices.length} devices, the first ${devices[0]?.id === first ? "stayed" : "went"}`;
       context.store.removeDevice(devices[0]?.id ?? "");
-      await page.navigate(`${context.on}/`);
+      await page.navigate(`${context.on}/settings`);
       await openRow(page);
       await until(page, "off", "off");
       return null;
     },
   ),
   withPush(
-    "a refresh of Home changes its figures and leaves the row alone; Home opened in place has it",
+    "a refresh of Settings changes what is new and leaves the row alone; Settings opened in place has it",
     async (page, context) => {
       await fresh(page, context);
       await clickOn(page, kindAt("weekly"));
       await until(page, "on", "off");
       await page.evaluate(`(() => { window.__row = document.querySelector("#notifications");
-        document.querySelector(".big").textContent = "stale";
+        document.querySelector("h1").textContent = "stale";
         const now = Date.now; Date.now = () => now() + 60000; dispatchEvent(new Event("online")); })()`);
-      await page.waitFor(`document.querySelector(".big").textContent !== "stale"`, "the refresh");
+      await page.waitFor(`document.querySelector("h1").textContent !== "stale"`, "the refresh");
       const same = await page.evaluate<boolean>(
         `document.querySelector("#notifications") === window.__row && window.__row.querySelector("details").open`,
       );
       const { weekly } = await rowOf(page);
       if (!same || weekly !== "on") return `the row ${same ? `reads ${weekly}` : "was replaced"}`;
-      await clickOn(page, ".cards a");
-      await page.waitFor(`document.body.dataset.screen === "site"`, "the site");
-      await clickOn(page, ".rail nav a");
-      await page.waitFor(`document.body.dataset.screen === "home"`, "Home");
+      await clickOn(page, '[data-part=sites] a[href$="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "site-settings"`, "the site's settings");
+      await clickOn(page, '.side a[href="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
       await openRow(page);
       await until(page, "on", "off");
       return (await page.evaluate<number>("window.__vigiaBlocked")) === 0
@@ -370,7 +370,7 @@ const CHECKS: readonly Check<Context>[] = [
           window.__silent && String(path).startsWith("/notifications") ? Promise.reject(new TypeError("no")) : real(path, init); }`,
       );
       try {
-        await page.navigate(`${context.on}/`);
+        await page.navigate(`${context.on}/settings`);
         await openRow(page);
         await until(page, "on", "off");
         await page.evaluate("window.__silent = true");
@@ -430,15 +430,15 @@ const CHECKS: readonly Check<Context>[] = [
     },
   ),
   withPush(
-    "while the browser asks, a second press does nothing and Home opened anew shows the row",
+    "while the browser asks, a second press does nothing and Settings opened anew shows the row",
     async (page, context) => {
       await fresh(page, context, context.on, `localStorage.standin = '{"waits":true}'`);
       await clickOn(page, kindAt("weekly"));
       await clickOn(page, kindAt("busy"));
-      await clickOn(page, ".cards a");
-      await page.waitFor(`document.body.dataset.screen === "site"`, "the site");
-      await clickOn(page, ".rail nav a");
-      await page.waitFor(`document.body.dataset.screen === "home"`, "Home");
+      await clickOn(page, '[data-part=sites] a[href$="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "site-settings"`, "the site's settings");
+      await clickOn(page, '.side a[href="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
       await openRow(page);
       const asked = await page.evaluate<number>("window.__push.asked");
       if (asked !== 1) return `the browser asked ${asked} times`;
@@ -549,6 +549,8 @@ const CHECKS: readonly Check<Context>[] = [
           })
         )
           return `the notification reads ${JSON.stringify(shown)}`;
+        // The window stands on Overview, where a message that names no address of Vigia leads.
+        await page.navigate(`${context.on}/`);
         // A tap, in the real worker: the browser lets only a real one open a window, so that is noted.
         const worker = await page.worker(`${context.on}/worker.js`);
         try {
@@ -608,7 +610,7 @@ async function shots(page: Page, context: Context, dir: string): Promise<void> {
         }
         if (state === "problem") {
           context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused", null);
-          await page.navigate(`${context.on}/`);
+          await page.navigate(`${context.on}/settings`);
           await openRow(page);
           await until(page, "on", "on");
         }

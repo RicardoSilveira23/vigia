@@ -22,7 +22,7 @@ export const VIEWS: readonly View[] = [
   {
     name: "notifications",
     frame: "V9",
-    url: (u) => `${u.contact}/`,
+    url: (u) => `${u.contact}/settings`,
     prepare: async (page) => {
       await page.evaluate(PUSH_STAND_IN);
       await openRow(page);
@@ -38,11 +38,11 @@ export const VIEWS: readonly View[] = [
   {
     name: "notifications-off",
     frame: "V9",
-    url: (u) => `${u.quiet}/`,
+    url: (u) => `${u.quiet}/settings`,
     prepare: openRow,
   },
   { name: "site", frame: "V3", url: (u) => `${u.normal}/sites/example.com` },
-  // A marked bar read by touch, and the marks with their form open.
+  // A marked bar read by touch, and the notes with the form that adds one.
   {
     name: "marked",
     frame: "V4",
@@ -57,17 +57,12 @@ export const VIEWS: readonly View[] = [
   {
     name: "marks",
     frame: "V9",
-    url: (u) => `${u.normal}/sites/example.com`,
-    prepare: async (page) => {
-      await page.evaluate(
-        `document.querySelector("#mark-form").closest("details").open = true, true`,
-      );
-    },
+    url: (u) => `${u.normal}/sites/example.com/marks`,
   },
   {
     name: "marks-error",
     frame: "V9",
-    url: (u) => `${u.normal}/sites/example.com?r=7d`,
+    url: (u) => `${u.normal}/sites/example.com/marks?r=7d`,
     prepare: async (page) => {
       await page.evaluate(`(() => { const f = document.querySelector("#mark-form");
         f.day.value = "2026-12-24"; f.text.value = "New post published"; f.requestSubmit(); })()`);
@@ -80,7 +75,7 @@ export const VIEWS: readonly View[] = [
   { name: "page", frame: "V7", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
   // Just after an upgrade: the lists say since when they count.
   { name: "upgraded", frame: "V7", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
-  // The range before the upgrade: a line in the place of the lists.
+  // The range before the upgrade: a figure without lists.
   {
     name: "upgraded-before",
     frame: "V7",
@@ -99,6 +94,16 @@ export const VIEWS: readonly View[] = [
     frame: "V8",
     url: (u) => `${u.stopped}/sites/${STOPPED_SITE}/referrer?name=Direct`,
   },
+  { name: "sources", frame: "V5", url: (u) => `${u.normal}/sources?site=example.com` },
+  { name: "sources-all", frame: "V5", url: (u) => `${u.normal}/sources` },
+  { name: "source-all", frame: "V8", url: (u) => `${u.normal}/sources/referrer?name=Google` },
+  { name: "pages", frame: "V6", url: (u) => `${u.normal}/pages?site=example.com` },
+  { name: "pages-all", frame: "V6", url: (u) => `${u.normal}/pages` },
+  { name: "settings", frame: "V9", url: (u) => `${u.normal}/settings` },
+  { name: "site-settings", frame: "V9", url: (u) => `${u.normal}/sites/example.com/settings` },
+  { name: "remove", frame: "V9", url: (u) => `${u.normal}/sites/example.com/remove` },
+  { name: "sites", frame: "V10", url: (u) => `${u.normal}/sites` },
+  { name: "not-found", frame: "V11", url: (u) => `${u.normal}/nope` },
   { name: "add", frame: "V10", url: (u) => `${u.normal}/add` },
   {
     name: "add-error",
@@ -169,7 +174,7 @@ export async function show(page: Page, view: View, urls: Urls): Promise<void> {
   // A theme picked on an earlier view would win over the device's.
   await page.evaluate("localStorage.clear()");
   await page.navigate(view.url(urls));
-  if (!(await page.evaluate<boolean>(`document.querySelector(".rail, .tabbar") !== null`))) {
+  if (!(await page.evaluate<boolean>(`document.querySelector(".tabs") !== null`))) {
     throw new Error(
       `${view.name} did not load: "${await page.evaluate<string>("document.body.innerText.slice(0, 40)")}"`,
     );

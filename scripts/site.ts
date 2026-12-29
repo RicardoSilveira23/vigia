@@ -32,10 +32,6 @@ const count = (page: Page, selector: string) =>
   page.evaluate<number>(
     `[...document.querySelectorAll(${JSON.stringify(selector)})].filter((el) => el.getClientRects().length > 0).length`,
   );
-const focused = (page: Page) =>
-  page.evaluate<string>(
-    `(() => { const el = document.activeElement; return el ? el.tagName + "." + (el.closest("details")?.className ?? "") : ""; })()`,
-  );
 
 async function at(page: Page, path: string, what: string): Promise<void> {
   await page.waitFor(
@@ -46,18 +42,21 @@ async function at(page: Page, path: string, what: string): Promise<void> {
 
 type Check = ScreenCheck<string>;
 
-const TOOL = ".tools details:has(#mark-form)";
+const NOTES = "[data-part=notes]";
 const LIST = `[...document.querySelectorAll(".notes li")].map((li) => li.innerText.replace(/\\s+/g, " ")).join("|")`;
 const READOUT = `document.querySelector(".readout").textContent`;
 
-/** Opens Marked days with a tap or a click, and waits for its form. */
-async function openMarks(page: Page, touch: boolean): Promise<void> {
-  if (touch) await page.tapOn(`${TOOL} > summary`);
+/** Goes from the notes to the form that adds one, with a tap or a click. */
+async function openForm(page: Page, touch: boolean): Promise<void> {
+  if (touch) await page.tapOn(`${NOTES} .quiet-btn`);
   else {
-    const box = await page.box(`${TOOL} > summary`);
+    const box = await page.box(`${NOTES} .quiet-btn`);
     await page.click(box.x + box.width / 2, box.y + box.height / 2);
   }
-  await page.waitFor(`document.querySelector("${TOOL}").open`, "Marked days to open");
+  await page.waitFor(
+    `location.pathname === "${SITE}/marks" && document.querySelector("#mark-form") !== null`,
+    "the form",
+  );
 }
 
 /** What is wrong with the marked bar when it is read by touch, or null. */
@@ -98,7 +97,7 @@ const MARK_CHECKS: Check[] = [
     },
   },
   {
-    what: "320 to 1440 px: the longest text read shows whole and moves nothing under it; each mark's Remove is 44 px and ends where the other rows' links do; nothing is wider than the window",
+    what: "320 to 1440 px: the longest text read shows whole and moves nothing under it; each note's Remove is 44 px and all end at one line; nothing is wider than the window",
     run: async (page, url) => {
       const texts = [
         "A longer text of sixty characters, as many as a mark can hol",
@@ -111,8 +110,7 @@ const MARK_CHECKS: Check[] = [
         await page.navigate(`${url}${path}`);
         await page.evaluate(`(() => { document.querySelector("g.b[data-m]").dataset.m = decodeURIComponent("${encodeURIComponent(text)}");
           document.querySelector("g.b[data-m]").dataset.t = " · 12,345 visits · 23,456 page views";
-          for (const t of document.querySelectorAll(".nt bdi")) t.textContent = "W".repeat(60);
-          const tool = document.querySelector("${TOOL}"); if (tool) tool.open = true; })()`);
+          for (const t of document.querySelectorAll(".nt bdi")) t.textContent = "W".repeat(60); })()`);
         for (let width = 320; width <= 1440; width += 40) {
           await page.send("Emulation.setDeviceMetricsOverride", {
             width,
@@ -121,7 +119,7 @@ const MARK_CHECKS: Check[] = [
             mobile: false,
           });
           await page.evaluate("document.activeElement.blur()");
-          const spot = `(() => { const b = document.querySelector(".site-body").getBoundingClientRect(); return b.top + scrollY; })()`;
+          const spot = `(() => { const b = document.querySelector(".sheet").getBoundingClientRect(); return b.top + scrollY; })()`;
           await page.evaluate("scrollTo(0, 0)");
           const before = await page.evaluate<number>(spot);
           const at = await page.evaluate<{ x: number; y: number }>(
@@ -148,7 +146,7 @@ const MARK_CHECKS: Check[] = [
               return over !== null && out.contains(over);
             });
             const cut = style.overflow !== "visible" || style.clipPath !== "none" || !top;
-            const links = [...document.querySelectorAll(".tools .lnk")].filter((l) => l.checkVisibility());
+            const links = [...document.querySelectorAll(".notes .lnk")].filter((l) => l.checkVisibility());
             const ends = links.map((l) => { const r = document.createRange(); r.selectNodeContents(l);
               return Math.round(Math.max(...[...r.getClientRects()].map((c) => c.right)) * 10) / 10; });
             const sizes = [...document.querySelectorAll(".notes .lnk")].map((l) => l.getBoundingClientRect());
@@ -160,7 +158,7 @@ const MARK_CHECKS: Check[] = [
             return `${width} ${path}: what follows moved by ${now.top - before} px`;
           if (now.hidden > 0) return `${width} ${path}: the end of "${text}" is cut or covered`;
           if (now.ends.length > 1)
-            return `${width} ${path}: the links at the foot end at ${now.ends.join(", ")} px`;
+            return `${width} ${path}: the notes' Remove end at ${now.ends.join(", ")} px`;
           if (now.small < 44) return `${width} ${path}: Remove is ${now.small} px`;
           if (now.wide > 0) return `${width} ${path}: ${now.wide} px wider than the window`;
         }
@@ -169,11 +167,11 @@ const MARK_CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a day is marked by the form and shows on the chart and in the list; Remove takes it away; Back marks nothing twice",
+    what: "390 touch: a day is marked on the form's own screen and shows on the chart and in the list; Remove takes it away; Back marks nothing twice",
     run: async (page, url) => {
       await size(page, false);
       await page.navigate(`${url}${SITE}?r=7d`);
-      await openMarks(page, true);
+      await openForm(page, true);
       await page.tapOn("#mark-text");
       await page.type("פוסט <b>חדש</b> 🎉");
       await page.tapOn("#mark-form .btn");
@@ -186,13 +184,11 @@ const MARK_CHECKS: Check[] = [
       if (wrong !== null) return wrong;
       const marked =
         "18 Dec פוסט <b>חדש</b> 🎉 Remove|7 Dec Newsletter sent Remove|24 Nov New docs published Remove";
-      await openMarks(page, true);
       if ((await page.evaluate<string>(LIST)) !== marked)
         return `listed: ${await page.evaluate<string>(LIST)}`;
       await page.evaluate("setTimeout(() => history.back()), true");
       await pause(500);
       await page.navigate(`${url}${SITE}?r=7d`);
-      await openMarks(page, true);
       if ((await page.evaluate<string>(LIST)) !== marked) return "Back changed the list";
       await page.tapOn(".notes li:first-child button");
       await page.waitFor(
@@ -200,7 +196,6 @@ const MARK_CHECKS: Check[] = [
         "the dot to go",
       );
       await at(page, `${SITE}?r=7d`, "the site at the same range");
-      await openMarks(page, true);
       const left = await page.evaluate<string>(LIST);
       return left === marked.split("|").slice(1).join("|") ? null : `after Remove: ${left}`;
     },
@@ -210,23 +205,23 @@ const MARK_CHECKS: Check[] = [
     run: async (page, url) => {
       await size(page, true);
       await page.navigate(`${url}${SITE}`);
-      await page.evaluate(`document.querySelector("${TOOL} > summary").focus()`);
-      await page.press("Enter", 13, "\r");
-      await page.waitFor(`document.querySelector("${TOOL}").open`, "Enter to open Marked days");
+      await page.evaluate(`document.querySelector("${NOTES} .quiet-btn").focus()`);
       const on = () =>
         page.evaluate<string>(
           `document.activeElement.getAttribute("aria-label") ?? document.activeElement.id`,
         );
       const order: string[] = [];
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 2; i++) {
         await page.press("Tab", 9);
         order.push(await on());
       }
-      if (
-        order.join("|") !==
-        "Remove Newsletter sent, 7 Dec|Remove New docs published, 24 Nov|mark-day"
-      )
+      if (order.join("|") !== "Remove Newsletter sent, 7 Dec|Remove New docs published, 24 Nov")
         return `Tab went through ${order.join("|")}`;
+      await page.evaluate(`document.querySelector("${NOTES} .quiet-btn").focus()`);
+      await page.press("Enter", 13, "\r");
+      await page.waitFor(`document.querySelector("#mark-day") !== null`, "Enter to open the form");
+      for (let i = 0; i < 30 && (await on()) !== "mark-day"; i++) await page.press("Tab", 9);
+      if ((await on()) !== "mark-day") return "Tab does not reach the day";
       await page.press("ArrowDown", 40);
       const day = await page.evaluate<string>(`document.querySelector("#mark-day").value`);
       if (day === "2026-12-18" || day === "") return `the arrow left the day at "${day}"`;
@@ -248,7 +243,7 @@ const MARK_CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths, without script too: a refused day comes back open, said at its field, in sight, with what was typed",
+    what: "both widths, without script too: a refused day comes back on the form, said at its field, in sight, with what was typed",
     run: async (page, url) => {
       try {
         for (const [wide, script] of [
@@ -259,7 +254,7 @@ const MARK_CHECKS: Check[] = [
           await size(page, wide);
           await page.send("Emulation.setScriptExecutionDisabled", { value: !script });
           await page.navigate(`${url}${SITE}?r=7d`);
-          await openMarks(page, !wide);
+          await openForm(page, !wide);
           await page.evaluate(`document.querySelector("#mark-day").value = "2020-01-01", true`);
           await (wide
             ? page.box("#mark-text").then((b) => page.click(b.x + 9, b.y + 9))
@@ -278,10 +273,9 @@ const MARK_CHECKS: Check[] = [
             const day = document.querySelector("#mark-day"), text = document.querySelector("#mark-text");
             const err = document.querySelector("#mark-day-err"), box = err.getBoundingClientRect();
             const top = document.elementFromPoint(box.x + 30, box.y + box.height / 2);
-            return { open: document.querySelector("${TOOL}").open, day: day.value, text: text.value,
+            return { day: day.value, text: text.value,
               focus: document.activeElement === day, seen: err.contains(top) }; })()`);
           const want = {
-            open: true,
             day: "2020-01-01",
             text: 'Kept "as" <typed>',
             focus: true,
@@ -301,13 +295,13 @@ const MARK_CHECKS: Check[] = [
 const CHECKS: Check[] = [
   ...MARK_CHECKS,
   {
-    what: "390 touch: the picker switches site and keeps the range",
+    what: "390 touch: the site's name leads to the list of sites, and one of them opens at the same range",
     run: async (page, url) => {
       await size(page, false);
       await page.navigate(`${url}${SITE}${RANGE}`);
-      await page.tapOn(".pick > summary");
-      await page.waitFor(`document.querySelector(".pick").open`, "the picker to open");
-      await page.tapOn('.pick-list a[href^="/sites/blog.example.com"]');
+      await page.tapOn(".choose");
+      await at(page, `/sites${RANGE}`, "the list of sites");
+      await page.tapOn('.site-row[href^="/sites/blog.example.com"]');
       await at(page, `/sites/blog.example.com${RANGE}`, "blog.example.com at the same range");
       return null;
     },
@@ -355,12 +349,12 @@ const CHECKS: Check[] = [
     what: "390 touch: Show more opens the pages in place, without scrolling",
     run: async (page, url) => {
       await page.navigate(`${url}${SITE}${RANGE}`);
-      const before = await count(page, ".site-pages .cards > a");
-      const box = await page.box(".site-pages .more");
+      const before = await count(page, "[data-part=pages] .cards > a");
+      const box = await page.box("[data-part=pages] .more");
       const y = await page.evaluate<number>("scrollY");
       await page.tap(box.x + box.width / 2, box.y + box.height / 2);
       await pause(100);
-      const after = await count(page, ".site-pages .cards > a");
+      const after = await count(page, "[data-part=pages] .cards > a");
       const moved = (await page.evaluate<number>("scrollY")) - y;
       if (before !== 6) return `${before} pages before Show more`;
       if (after <= before) return `still ${after} pages after Show more`;
@@ -368,143 +362,75 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths: on the phone the lists after the first are rows that open in place and stay open on a refresh; wide, all are open",
+    what: "both widths: every list of a site shows whole or with Show more, and an opened one stays open on a refresh",
     run: async (page, url) => {
-      const lists = ".panels .rows";
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        await page.navigate(`${url}${SITE}`);
+        const all = await page.evaluate<number>(`document.querySelectorAll(".sheet .rows").length`);
+        if (all !== 6 || (await count(page, ".sheet .rows")) !== all) return `${all} lists`;
+      }
       await size(page, false);
-      await page.navigate(`${url}${SITE}`);
-      const all = await page.evaluate<number>(`document.querySelectorAll("${lists}").length`);
-      if ((await count(page, lists)) !== 1)
-        return `${await count(page, lists)} lists open at first`;
-      await page.evaluate(
-        `document.querySelector("#fold-country").scrollIntoView({ block: "center" })`,
-      );
-      const y = await page.evaluate<number>("scrollY");
-      const top = `document.querySelector("#fold-country").getBoundingClientRect().top`;
-      const was = await page.evaluate<number>(top);
-      await page.tapOn("#fold-country");
+      const rows = "[data-part=pages] .cards > *";
+      const before = await count(page, rows);
+      await page.tapOn("[data-part=pages] .more");
       await pause(100);
-      const open = await page.evaluate<string>(
-        `[...document.querySelectorAll("${lists}")].filter((l) => l.getClientRects().length).at(-1).closest("section").getAttribute("aria-labelledby")`,
-      );
-      if ((await count(page, lists)) !== 2 || open !== "sec-country") return `a tap opened ${open}`;
-      if (
-        (await page.evaluate<number>("scrollY")) !== y ||
-        (await page.evaluate<number>(top)) !== was
-      )
-        return "the tapped row moved";
+      const open = await count(page, rows);
+      if (before !== 6 || open <= before) return `${before} pages became ${open}`;
       await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 10_000;
         document.dispatchEvent(new Event("visibilitychange")); })()`);
       await pause(500);
-      if ((await count(page, lists)) !== 2) return "a refresh closed the list";
-      await page.tapOn("#fold-country");
-      await pause(100);
-      if ((await count(page, lists)) !== 1) return "a second tap did not close it";
-      await size(page, true);
-      const wide = await count(page, lists);
-      const boxes = await count(page, ".fold-t");
-      await size(page, false);
-      return wide === all && boxes === 0 ? null : `wide: ${wide} of ${all} lists, ${boxes} boxes`;
+      return (await count(page, rows)) === open ? null : "a refresh closed the list";
     },
   },
   {
-    what: "390 touch: Snippet opens and Copy copies the line",
+    what: "390 touch: in the site's settings Copy copies the line",
     run: async (page, url) => {
       await page.send("Browser.grantPermissions", {
         origin: url,
         permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
       });
-      await page.navigate(`${url}${SITE}${RANGE}`);
-      await page.tapOn(".tools details:has(.snip) > summary");
-      await page.tapOn(".tools .snip button");
+      await page.navigate(`${url}${SITE}/settings`);
+      await page.tapOn(".snip button");
       await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
       const held = await page.evaluate<string>("navigator.clipboard.readText()");
       return held === SNIPPET ? null : `the clipboard holds "${held}"`;
     },
   },
   {
-    what: "1280 keys: Enter opens the picker; Escape closes it and gives the focus back",
+    what: "1280 keys: Remove asks on a screen of its own, and Keep it leads back removing nothing",
     run: async (page, url) => {
       await size(page, true);
-      await page.navigate(`${url}${SITE}${RANGE}`);
-      await page.evaluate(`document.querySelector(".pick > summary").focus()`);
+      await page.navigate(`${url}${SITE}/settings`);
+      await page.evaluate(`document.querySelector("[data-part=remove] a").focus()`);
       await page.press("Enter", 13, "\r");
-      await page.waitFor(`document.querySelector(".pick").open`, "Enter to open the picker");
-      await page.press("Escape", 27);
-      if (await page.evaluate<boolean>(`document.querySelector(".pick").open`)) {
-        return "Escape left the picker open";
-      }
-      const on = await focused(page);
-      return on === "SUMMARY.pick" ? null : `the focus is on ${on}`;
+      await at(page, `${SITE}/remove`, "the question");
+      const asks = await page.evaluate<string>(`document.querySelector("main").innerText`);
+      if (!asks.includes("Remove example.com?") || !asks.includes("Its counts are deleted"))
+        return `it says "${asks}"`;
+      await page.evaluate(`document.querySelector(".btns [data-back]").focus()`);
+      await page.press("Enter", 13, "\r");
+      await at(page, `${SITE}/settings`, "the site's settings");
+      return null;
     },
   },
   {
-    what: "1280 keys: Tab reaches Remove; it asks, and Keep it closes it",
-    run: async (page, url) => {
-      await page.navigate(`${url}${SITE}${RANGE}`);
-      await page.evaluate(`document.querySelector(".tools details:has(.snip) > summary").focus()`);
-      await page.press("Tab", 9);
-      if ((await focused(page)) !== "SUMMARY.tool rm") return `Tab went to ${await focused(page)}`;
-      await page.press("Enter", 13, "\r");
-      await page.waitFor(`document.querySelector("details.rm").open`, "Enter to open Remove");
-      const asks = await page.evaluate<string>(`document.querySelector("details.rm").innerText`);
-      if (!asks.includes("Its counts are deleted")) return `Remove says "${asks}"`;
-      await page.press("Tab", 9);
-      if ((await focused(page)) !== "BUTTON.tool rm") return `Tab went to ${await focused(page)}`;
-      await page.press("Tab", 9);
-      await page.press("Enter", 13, "\r");
-      await pause(100);
-      const open = await page.evaluate<boolean>(`document.querySelector("details.rm").open`);
-      if (open) return "Keep it left Remove open";
-      const on = await focused(page);
-      return on === "SUMMARY.tool rm" ? null : `after Keep it by key the focus is on ${on}`;
-    },
-  },
-  {
-    what: "390 touch: Keep it closes Remove and leaves no focus ring on its row",
-    run: async (page, url) => {
-      await size(page, false);
-      await page.navigate(`${url}${SITE}${RANGE}`);
-      await page.tapOn("details.rm > summary");
-      await page.waitFor(`document.querySelector("details.rm").open`, "Remove to ask");
-      await page.evaluate("document.activeElement.blur()");
-      await page.tapOn("details.rm [data-keep]");
-      await pause(100);
-      if (await page.evaluate<boolean>(`document.querySelector("details.rm").open`)) {
-        return "Keep it left Remove open";
-      }
-      const on = await focused(page);
-      return on === "SUMMARY.tool rm" ? "a tap on Keep it moved the focus to the row" : null;
-    },
-  },
-  {
-    what: "1280 mouse: a disabled Remove button is dimmed like the disabled step, and stays so on hover",
+    what: "1280 mouse: a disabled Remove button is dimmed, and stays so on hover",
     run: async (page, url) => {
       await size(page, true);
       await page.navigate(`${url}${SITE}`);
       const look = `((el) => { const s = getComputedStyle(el);
         return s.opacity + " " + s.cursor + " " + s.backgroundColor; })`;
-      const step = await page.evaluate<string>(
-        `getComputedStyle(document.querySelector(".step[disabled]")).opacity`,
-      );
-      await page.evaluate(`document.querySelector("details.rm").open = true, true`);
-      const live = await page.evaluate<string>(
-        `${look}(document.querySelector(".tools .btn.danger"))`,
-      );
+      await page.navigate(`${url}${SITE}/remove`);
+      const live = await page.evaluate<string>(`${look}(document.querySelector(".btn.danger"))`);
       // The demo snapshot turns every submit button off this way.
-      await page.evaluate(`document.querySelector(".tools .btn.danger").disabled = true, true`);
-      const off = await page.evaluate<string>(
-        `${look}(document.querySelector(".tools .btn.danger"))`,
-      );
+      await page.evaluate(`document.querySelector(".btn.danger").disabled = true, true`);
+      const off = await page.evaluate<string>(`${look}(document.querySelector(".btn.danger"))`);
       if (off === live) return `a disabled Remove looks enabled (${off})`;
-      if (!off.startsWith(`${step} default `)) {
-        return `a disabled Remove (${off}) is not dimmed like the disabled step (${step})`;
-      }
-      const box = await page.box(".tools .btn.danger");
+      if (!/^0\.\d+ default /.test(off)) return `a disabled Remove (${off}) is not dimmed`;
+      const box = await page.box(".btn.danger");
       await page.hover(box.x + box.width / 2, box.y + box.height / 2);
-      const hovered = await page.evaluate<string>(
-        `${look}(document.querySelector(".tools .btn.danger"))`,
-      );
+      const hovered = await page.evaluate<string>(`${look}(document.querySelector(".btn.danger"))`);
       return hovered === off ? null : `hover changes a disabled Remove (${off} to ${hovered})`;
     },
   },
@@ -517,14 +443,14 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: Remove asks, then removes the site and lands Home at the range",
+    what: "R547: 390 touch: Remove asks, then removes the site and leads to Overview",
     run: async (page, url) => {
       await size(page, false);
-      await page.navigate(`${url}/sites/${GONE}${RANGE}`);
-      await page.tapOn("details.rm > summary");
-      await page.waitFor(`document.querySelector("details.rm").open`, "Remove to ask");
-      await page.tapOn("details.rm button.danger");
-      await at(page, `/${RANGE}`, "Home at the same range");
+      await page.navigate(`${url}/sites/${GONE}/settings`);
+      await page.tapOn("[data-part=remove] a");
+      await at(page, `/sites/${GONE}/remove`, "the question");
+      await page.tapOn("button.danger");
+      await at(page, "/", "Overview");
       const listed = await page.evaluate<boolean>(
         `document.body.innerHTML.includes(${JSON.stringify(GONE)})`,
       );

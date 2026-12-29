@@ -1,5 +1,5 @@
 // Drives the day chart in a headless Chromium on a fixture page: with touch at 390 px and with
-// mouse and keys at 1280 px (R40, R40a, R41, R58, R59, I8). One PASS or FAIL line per behaviour;
+// mouse and keys at 1280 px (R40, R41, R58, R59, I8). One PASS or FAIL line per behaviour;
 // exits 1 on a FAIL, 2 without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run chart [--shots <dir>]
@@ -19,9 +19,9 @@ import {
 import { series } from "../src/reporting/queries/series";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { loadAssets } from "../src/reporting/ui/assets";
-import { hero, type RangeLink } from "../src/reporting/ui/chart";
+import { chart } from "../src/reporting/ui/chart";
 import { html } from "../src/reporting/ui/html";
-import { renderShell } from "../src/reporting/ui/shell";
+import { type RangeLink, renderShell } from "../src/reporting/ui/shell";
 import type { DayFigures } from "../src/store";
 import type { Page } from "./browser";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
@@ -52,14 +52,18 @@ function fixture(params: URLSearchParams): string {
   const firstCounted = params.has("fresh") ? addDays(TODAY, -2) : "2025-01-01";
   const range = drawnRange(rangeAt(length, TODAY, back), firstCounted);
   const s = series(range, DAYS, firstCounted, null);
+  const links = { overview: "/", sources: "/", pages: "/", settings: "/" };
   return renderShell({
     screen: "home",
     title: "Chart",
-    heading: html`<h1>Chart</h1>`,
-    lastHit: null,
-    links: { home: "/", pages: "/", add: "/" },
+    nav: { place: "overview", links, host: null, sites: 6, side: null },
     preview: true,
-    body: hero({ id: "visits", range, today: TODAY, series: s, href }),
+    panel: {
+      heading: { title: "Chart" },
+      range: { range, today: TODAY, since: firstCounted, href },
+      hero: { label: "Visits", visits: s.visits, words: html`Said of the change` },
+      graph: chart({ id: "visits", range, today: TODAY, series: s }),
+    },
   });
 }
 
@@ -113,12 +117,12 @@ const reading = (page: Page, i: number) =>
 async function barPoint(page: Page, i: number): Promise<{ x: number; y: number }> {
   const box = await page.box(".chart");
   const n = await page.evaluate<number>(`document.querySelectorAll(".chart g.b").length`);
-  return { x: box.x + ((i + 0.5) / n) * box.width, y: box.y + box.height - 4 };
+  return { x: box.x + ((i + 0.5) / n) * box.width, y: Math.floor(box.y + box.height) - 8 };
 }
 
-/** Where every length tab sits. */
+/** Where every length sits. */
 const tabSpots = (page: Page) =>
-  page.evaluate<string>(`JSON.stringify([...document.querySelectorAll(".tabs a:not(.now)")]
+  page.evaluate<string>(`JSON.stringify([...document.querySelectorAll(".lengths a")]
     .map((a) => { const r = a.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))`);
 
 /** Bars reaching above the chart box or past its sides; the busiest bar must fill it. */
@@ -195,7 +199,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 and 1280: the length tabs do not move when Back to today shows",
+    what: "390 and 1280: the lengths do not move when Today shows",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
@@ -203,8 +207,8 @@ const CHECKS: Check[] = [
           await page.navigate(`${url}/?r=${length}`);
           const today = await tabSpots(page);
           await page.navigate(`${url}/?r=${length}&back=2`);
-          const shown = await page.evaluate<boolean>(`!!document.querySelector(".tabs .now")`);
-          if (!shown) return `${length}: no Back to today when stepped back`;
+          const shown = await page.evaluate<boolean>(`!!document.querySelector(".today")`);
+          if (!shown) return `${length}: no Today when stepped back`;
           const back = await tabSpots(page);
           if (today !== back) return `${wide ? 1280 : 390} ${length}: ${today} became ${back}`;
         }
@@ -229,22 +233,22 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 and 1280: steps, tabs and Back to today are at least 44 px; later is off at today",
+    what: "390 and 1280: steps, lengths and Today take at least 44 px; later is off at today",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
         await page.navigate(`${url}/?back=1`);
         const small = await page.evaluate<
           string[]
-        >(`[...document.querySelectorAll(".step, .tabs a")]
-          .map((el) => { const r = el.getBoundingClientRect(); const after = getComputedStyle(el, "::after");
-            const h = el.classList.contains("now") ? r.height - 2 * parseFloat(after.top) : r.height;
-            return [el.textContent.trim() || el.getAttribute("aria-label"), r.width, h]; })
-          .filter(([, w, h]) => w < 44 || h < 44).map(([n, w, h]) => n + " " + w + "x" + h)`);
+        >(`[...document.querySelectorAll(".step, .today, .lengths a")].filter((el) => {
+            const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+            return ![[0, -21], [0, 21], [-21, 0], [21, 0]]
+              .every(([dx, dy]) => el.contains(document.elementFromPoint(x + dx, y + dy)));
+          }).map((el) => el.getAttribute("aria-label") || el.textContent)`);
         if (small.length > 0) return `under 44 px: ${small.join(", ")}`;
         await page.navigate(`${url}/`);
         const off = await page.evaluate<boolean>(
-          `document.querySelector('.step[aria-label="Later range"]').disabled`,
+          `document.querySelector('.step:last-child').disabled`,
         );
         if (!off) return "later is enabled at today";
       }
