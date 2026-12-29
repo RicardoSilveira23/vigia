@@ -109,7 +109,7 @@ device.
 
 ### What is sent
 
-- **Weekly summary**: on Sunday at 19:00, the visits and change that Home shows for 7 days, the most read
+- **Weekly summary**: on Sunday at 19:00, the visits and change that Overview shows for 7 days, the most read
   page and the site that rose most.
 - **Busy day**: when a site's visits today reach 3 times the median of the last 4 same weekdays, and at least 30.
   It comes once for a site and day, and needs those 4 weekdays counted whole.
@@ -125,8 +125,9 @@ kind, and `notification taken by its push service`. A failure has a code from `V
 
 Over https (or on the server itself at `localhost`), a browser keeps the last 30 screens it showed, with
 their style sheet, script and fonts, so that the dashboard opens at once and also without a
-connection. Each is brought up to date as soon as it opens; without a connection it says when its
-figures were read. After 7 days it is no longer shown.
+connection. Each is brought up to date as soon as it opens. Without a connection it shows the figures it
+had and does not say so; a tap on something that was not kept says "No connection". After 7 days a kept
+screen is no longer shown.
 
 These delete all of them: a form sent from the dashboard, clearing the browser's data for its address,
 and the first answer after an upgrade, after going back to an older version or after a sign-in in front
@@ -154,6 +155,9 @@ It answers 200 while the store is reachable and 503 when it is not. `lastHitAt` 
 accepted hit, or `null`; `dropsToday` counts today's dropped hits by reason. Point a monitor at
 it, and alert when it is not 200 or `lastHitAt` grows old. The image's health check polls it.
 The ingest port answers 404 to `/health`.
+
+Nothing tells you when a single site goes quiet, as when its pages lose the code: Settings lists each site
+with its last visit.
 
 Logs are one line per event on standard error, each failure with a code: `bun run explain <code>`
 (or paste a log line) gives the cause and the fix.
@@ -255,19 +259,25 @@ version may change what is kept: its notes say what to do.
 
 Set the image back to the previous version and start it on the same store with
 `docker compose up -d vigia`. A release whose notes say it changes the store cannot be rolled back
-that way: the older version refuses the newer store and stops with `V103`. 2.3.0 is such a release.
+that way: the older version refuses the newer store and stops with `V103`. 2.3.0 is such a release,
+2.4.0 is not.
 
-### From 2.3 back to 2.2.1
+### From 2.4 back to 2.3.0
 
-2.2.1 needs the backup taken before the upgrade. What was counted or marked since then is not in it.
+2.3.0 opens the store as 2.4 left it, with its visits, notes and notifications, and nothing has to be
+restored. The addresses that came with 2.4, as `/sources` and `/settings`, answer Not found there.
 
-1. To keep the counts of 2.3 for later, take a backup now, as in Backup, while 2.3 still runs. The
-   backup command of 2.2.1 must not be used on a store of 2.3: it would copy the signing key and the
+### From 2.3 or 2.4 back to 2.2.1
+
+2.2.1 needs the backup taken before the upgrade to 2.3.0. What was counted or noted since then is not in it.
+
+1. To keep the later counts, take a backup now, as in Backup, while the newer version still runs. The
+   backup command of 2.2.1 must not be used on its store: it would copy the signing key and the
    devices too.
 2. In `compose.yaml` set `image: ghcr.io/ricardosilveira23/vigia:2.2.1`, then `docker compose pull vigia`.
 3. Follow Restore with `before-2.3.0.db` as the copy. Its last command must be
-   `docker compose up -d vigia`: `docker compose start` would start 2.3 again, which upgrades the
-   restored store.
+   `docker compose up -d vigia`: `docker compose start` would start the newer version again, which
+   upgrades the restored store.
 4. Check `/health` and the dashboard, then delete the dated folder the same day, without a backup of it.
 
 The `VIGIA_PUSH_` settings can stay: 2.2.1 does not read them. On the devices there is nothing to do:
