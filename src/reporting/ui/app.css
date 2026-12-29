@@ -3063,6 +3063,38 @@ a.src:active {
   }
 }
 
+/* the total at the foot goes with the finger (R522), from its line and from the head of the open graph.
+   It is laid out open meanwhile, and the script moves it and lets the graph appear: see "The finger on
+   the total" in app.js. A finger that goes sideways, or a second one, is still the browser's. */
+@media (max-width: 999px) and (min-height: 500px) {
+  .total-head {
+    position: absolute;
+    inset: var(--row-total) 0 auto;
+    height: var(--gap-26);
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  :root[data-script] :is(.total summary, .total-head) {
+    touch-action: pan-x pinch-zoom;
+  }
+
+  .total[data-pull],
+  .total[data-pull] .graph {
+    will-change: translate, opacity;
+  }
+
+  .total[data-pull] details::details-content {
+    transition: none;
+  }
+
+  .total[data-pull="finger"] details::details-content {
+    height: var(--fold);
+    content-visibility: visible;
+    opacity: 1;
+  }
+}
+
 /* room for larger rows with 4 to 6 sites */
 @media (max-width: 999px) and (min-height: 760px) {
   .beside.some {
