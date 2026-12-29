@@ -1216,6 +1216,55 @@ const CHECKS: readonly Check<Context>[] = [
     },
   ),
   check(
+    "R553: 390 touch: a form that is a page of its own says there is no connection and keeps what was typed; back online it is sent once",
+    async (page, context) => {
+      const { proxy, store } = context;
+      const forms: readonly [string, string, string, string][] = [
+        ["/add", "form", "host", "late.example.com"],
+        [`${SITE}/marks`, "#mark-form", "text", "Sent late"],
+        ["/sites/late.example.com/remove", REMOVE_FORM, "", ""],
+      ];
+      for (const [path, form, name, typed] of forms) {
+        await page.navigate(`${proxy.url}${path}`);
+        await page.evaluate("window.stayed = true");
+        if (name !== "")
+          await page.evaluate(
+            `document.querySelector('${form}').elements.${name}.value = "${typed}"`,
+          );
+        const button = `${form} button.main-btn`;
+        proxy.seen = [];
+        await proxy.stop();
+        try {
+          await page.tapOn(button);
+          await page.waitFor(
+            `document.querySelector('${form} .err')?.textContent === "No connection" || ${SAID} === "No connection"`,
+            `${path}: the message`,
+          );
+          const now = await page.evaluate<string>(
+            `JSON.stringify([window.stayed, location.pathname, document.querySelector('${form}').elements["${name}"]?.value ?? ""])`,
+          );
+          if (now !== JSON.stringify([true, path, typed])) return `${path}: after it, ${now}`;
+        } finally {
+          proxy.start();
+        }
+        await page.tapOn(button);
+        await page.waitFor(
+          'window.stayed === undefined && document.readyState === "complete"',
+          `${path}: the page after it`,
+        );
+        const posts = proxy.seen.filter((seen) => seen.method === "POST").length;
+        if (posts !== 1) return `${path}: ${posts} posts`;
+      }
+      const site = store.sites().find((one) => one.host === "example.com");
+      const note = store.marks(site?.id ?? 0).find((mark) => mark.text === "Sent late");
+      if (site === undefined || note === undefined) return "the note was not added";
+      store.removeMark(site.id, note.day);
+      return store.sites().some((one) => one.host === "late.example.com")
+        ? "the site is still there"
+        : null;
+    },
+  ),
+  check(
     "R552: a kept screen has the browser's bar in the colour of its top at once, in the theme that was chosen too",
     async (page, context) => {
       await visit(page, context, SITE);

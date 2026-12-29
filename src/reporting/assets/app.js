@@ -1874,7 +1874,7 @@
 
   // The forms of the sheets and the list of notes are sent in place (R507, R543): what a form refuses
   // comes back in it, and what was done shows on the screen under it. A form that is a page of its own
-  // is the browser's to send.
+  // is the browser's to send, once the server answers: without a connection its page would be lost (R553).
   /** Sends a form; null when no answer came. */
   const post = async (href, fields) => {
     // The worker sees the posts of the pages it controls; one loaded past it has to say (R473).
@@ -1973,12 +1973,38 @@
     else say(reasonIn(new DOMParser().parseFromString(sent.text, "text/html")));
   };
 
+  /** The form the browser is sending now. */
+  let sending = null;
+  const goOn = async (form, submitter) => {
+    form.setAttribute("aria-busy", "true");
+    const there = await fetch(form.action, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(WAIT_MS),
+    }).then(
+      () => true,
+      () => false,
+    );
+    form.removeAttribute("aria-busy");
+    if (!form.isConnected) return;
+    if (!there) {
+      fail(form, LOST);
+      return;
+    }
+    sending = form;
+    form.requestSubmit(submitter);
+    sending = null;
+  };
+
   document.addEventListener("submit", async (event) => {
     const form = event.target;
-    if (!form.matches(".dialog form, #marks-list") || event.defaultPrevented) return;
+    if (event.defaultPrevented || form === sending) return;
     event.preventDefault();
     if (form.hasAttribute("aria-busy")) return;
     const { submitter } = event;
+    if (!form.matches(".dialog form, #marks-list")) {
+      goOn(form, submitter);
+      return;
+    }
     const fields = Object.fromEntries(new FormData(form));
     if (submitter?.name) fields[submitter.name] = submitter.value;
     const removed = submitter?.closest("li")?.querySelector("bdi")?.textContent;
