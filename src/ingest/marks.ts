@@ -1,16 +1,18 @@
-// Marking a day of a site with what happened (R420 to R424): the rules are plain functions;
+// Marking a day of a site with what happened (R420 to R424, R542): the rules are plain functions;
 // `markDay` and `unmarkDay` write through the store. Ingest owns every write, so the dashboard
 // goes through here.
 import { dayNumber, localDay, type Site, type Store } from "../store";
 
-/** The most characters a mark holds, counted as a form's `maxlength` counts them: UTF-16 units. */
+/** The most characters a mark holds, counted as a reader sees them: an emoji is one (R542). */
 export const MAX_MARK_TEXT = 60;
 /** The most days of one site that can be marked. */
 export const MAX_MARKS = 500;
 
+const CHARACTERS = new Intl.Segmenter();
+
 /** Why a mark is refused, by the field it is about. */
 export interface MarkErrors {
-  readonly day?: "missing" | "before" | "after" | "full";
+  readonly day?: "missing" | "before" | "after" | "taken" | "full";
   readonly text?: "empty" | "long";
 }
 
@@ -25,7 +27,7 @@ export function cleanMark(raw: string): string {
 function textError(text: string): MarkErrors["text"] {
   // Joiners and direction marks alone would show as nothing.
   if (!/[^\s\p{Cf}]/u.test(text)) return "empty";
-  return text.length > MAX_MARK_TEXT ? "long" : undefined;
+  return [...CHARACTERS.segment(text)].length > MAX_MARK_TEXT ? "long" : undefined;
 }
 
 /** Whether the text is a calendar day, `YYYY-MM-DD`. */
@@ -44,8 +46,8 @@ export function markableDays(site: Pick<Site, "addedAt">, now: number, timeZone:
 }
 
 /**
- * Marks a day of the site, in place of the mark it had (R422), or says why not. The time zone is
- * the one the charts cut their days in.
+ * Marks a day of the site that has no mark yet (R542), or says why not. The time zone is the one
+ * the charts cut their days in.
  */
 export function markDay(
   store: Store,
@@ -61,7 +63,8 @@ export function markDay(
   else if (typed.day < first) day = "before";
   else {
     const marks = store.marks(site.id);
-    if (marks.length >= MAX_MARKS && !marks.some((m) => m.day === typed.day)) day = "full";
+    if (marks.some((m) => m.day === typed.day)) day = "taken";
+    else if (marks.length >= MAX_MARKS) day = "full";
   }
   const wrong = textError(text);
   if (day !== undefined || wrong !== undefined) {

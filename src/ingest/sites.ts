@@ -1,4 +1,4 @@
-// Adding and removing a site (R49, R50): the hostname rule is a plain function; `addSite` and
+// Adding and removing a site (R49, R50, R545): the hostname rule is a plain function; `addSite` and
 // `removeSite` write through the store. Ingest owns every write, so the dashboard goes through here.
 import { type Site, STORE_SITE_LISTED, type Store, StoreError } from "../store";
 
@@ -8,46 +8,27 @@ export const MAX_SITES = 50;
 const LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 /** Two or more labels; the last is letters, or an IDN label in its ASCII form. */
 const HOSTNAME = new RegExp(`^(?=.{1,253}$)(?:${LABEL}\\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})$`);
-const SCHEME = /^[a-z][a-z0-9+.-]*:\/\//;
-const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}(?::\d*)?$/;
-const PORT = /^([^:]+):\d*$/;
+/** What a pasted address holds before its host, and from where the host ends (R545). */
+const SCHEME = /^(?:[a-z][a-z0-9+.-]*:)?\/\//;
+const AFTER_HOST = /[/\\?#].*$/s;
 
-export const EXAMPLE_HOST = "blog.example.com";
+const NOTHING_TYPED = "Type the address of the site first.";
+const NOT_AN_ADDRESS = "That is not an address. Try blog.example.com.";
+const ALREADY_COUNTED = "This site is already counted.";
 
 export type HostCheck =
   { readonly ok: true; readonly host: string } | { readonly ok: false; readonly error: string };
 
-const refuse = (error: string): HostCheck => ({ ok: false, error });
-
 /**
- * The hostname typed into Add site, lower-cased, or the reason it is refused. A message may repeat
- * a part of the input only when that part is itself a valid hostname.
+ * The hostname in what was typed or pasted into Add site, lower-cased, or the reason it is refused.
+ * The scheme, path, query and fragment are taken off (R545); what is left has to be a DNS hostname
+ * (R49), so a port, a user part and an IP address are refused. A reason never repeats the input.
  */
 export function checkHost(input: string): HostCheck {
   const text = input.trim().toLowerCase();
-  if (text === "") return refuse(`Enter the site’s hostname, like ${EXAMPLE_HOST}.`);
-  if (SCHEME.test(text) || /[/?#\s\\]/.test(text)) {
-    const bare = text.replace(SCHEME, "").split(/[/?#\s\\]/)[0] ?? "";
-    return HOSTNAME.test(bare)
-      ? refuse(`Use the hostname only, without https:// or a path: ${bare}`)
-      : refuse(`Use the hostname only, like ${EXAMPLE_HOST}.`);
-  }
-  if (IPV4.test(text) || text.startsWith("[") || (text.match(/:/g) ?? []).length > 1) {
-    return refuse(`Use a hostname, not an IP address, like ${EXAMPLE_HOST}.`);
-  }
-  const port = PORT.exec(text);
-  if (port !== null) {
-    const bare = port[1] ?? "";
-    return HOSTNAME.test(bare)
-      ? refuse(`Use the hostname without a port: ${bare}`)
-      : refuse(`Use the hostname only, like ${EXAMPLE_HOST}.`);
-  }
-  if (!HOSTNAME.test(text)) {
-    return refuse(
-      `That is not a hostname. Use letters, digits, dots and hyphens, like ${EXAMPLE_HOST}.`,
-    );
-  }
-  return { ok: true, host: text };
+  if (text === "") return { ok: false, error: NOTHING_TYPED };
+  const host = text.replace(SCHEME, "").replace(AFTER_HOST, "");
+  return HOSTNAME.test(host) ? { ok: true, host } : { ok: false, error: NOT_AN_ADDRESS };
 }
 
 export type AddResult =
@@ -58,7 +39,7 @@ export function addSite(store: Store, input: string, now: number): AddResult {
   const check = checkHost(input);
   if (!check.ok) return check;
   const sites = store.sites();
-  const listed = (): AddResult => ({ ok: false, error: `${check.host} is already added.` });
+  const listed = (): AddResult => ({ ok: false, error: ALREADY_COUNTED });
   if (sites.some((s) => s.host === check.host)) return listed();
   if (sites.length >= MAX_SITES) {
     return {

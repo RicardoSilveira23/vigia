@@ -25,27 +25,19 @@ describe("the text of a mark", () => {
     }
   });
 
-  test("R420: 1 to 60 characters are taken, counted as the form's maxlength counts them", () => {
+  test("R542: 1 to 60 characters are taken, trimmed and counted as a reader sees them", () => {
     expect(mark("2026-12-07", "x")).toEqual({ ok: true });
     expect(mark("2026-12-08", "x".repeat(MAX_MARK_TEXT))).toEqual({ ok: true });
-    expect(mark("2026-12-09", "x".repeat(MAX_MARK_TEXT + 1))).toEqual({
-      ok: false,
-      errors: { text: "long" },
-    });
-    // An emoji beyond U+FFFF counts as two, here and in the form.
-    expect(mark("2026-12-10", "🎉".repeat(30))).toEqual({ ok: true });
-    expect(mark("2026-12-11", `${"🎉".repeat(30)}x`)).toEqual({
-      ok: false,
-      errors: { text: "long" },
-    });
+    // One character each, however many code units.
+    expect(mark("2026-12-09", "🎉".repeat(MAX_MARK_TEXT))).toEqual({ ok: true });
+    expect(mark("2026-12-10", "👩‍👩‍👧".repeat(MAX_MARK_TEXT))).toEqual({ ok: true });
+    expect(mark("2026-12-11", "e\u0301".repeat(MAX_MARK_TEXT))).toEqual({ ok: true });
     // Only what is kept counts.
-    expect(mark("2026-12-12", `  ${"x".repeat(60)}\u0007  `)).toEqual({ ok: true });
-    expect(store.marks(site.id).map((m) => m.day)).toEqual([
-      "2026-12-12",
-      "2026-12-10",
-      "2026-12-08",
-      "2026-12-07",
-    ]);
+    expect(mark("2026-12-12", `  ${"x".repeat(MAX_MARK_TEXT)}\u0007  `)).toEqual({ ok: true });
+    for (const long of ["x", "🎉", "👩‍👩‍👧"].map((c) => c.repeat(MAX_MARK_TEXT + 1))) {
+      expect(mark("2026-12-13", long)).toEqual({ ok: false, errors: { text: "long" } });
+    }
+    expect(store.marks(site.id)).toHaveLength(6);
   });
 
   test("R420: a text that would show as nothing is refused", () => {
@@ -98,20 +90,38 @@ describe("the day of a mark", () => {
 });
 
 describe("how many marks", () => {
-  test("R422: marking a marked day replaces its text; the same twice leaves one", () => {
-    mark("2026-12-07", "First");
-    mark("2026-12-07", "Second");
-    mark("2026-12-07", "Second");
-    expect(store.marks(site.id)).toEqual([{ day: "2026-12-07", text: "Second" }]);
+  test("R542: a day that has a note is refused and keeps it", () => {
+    expect(mark("2026-12-07", "First")).toEqual({ ok: true });
+    for (const text of ["Second", "First"]) {
+      expect(mark("2026-12-07", text)).toEqual({ ok: false, errors: { day: "taken" } });
+    }
+    expect(store.marks(site.id)).toEqual([{ day: "2026-12-07", text: "First" }]);
   });
 
-  test("R422: at most 500 a site: one more is refused, a marked day can still change", () => {
+  test("R543: a removed note added again with the same day and text is as it was", () => {
+    mark("2026-12-07", '👩‍👩‍👧 "New" <post> & פוסט');
+    const before = store.marks(site.id);
+    const [{ day, text }] = before as [{ day: string; text: string }];
+    expect(unmarkDay(store, site, day)).toBe(true);
+    expect(mark(day, text)).toEqual({ ok: true });
+    expect(store.marks(site.id)).toEqual(before);
+  });
+
+  test("R542: a longer note already stored stays readable and removable", () => {
+    const text = "x".repeat(80);
+    store.setMark(site.id, { day: "2026-12-07", text });
+    expect(store.marks(site.id)).toEqual([{ day: "2026-12-07", text }]);
+    expect(unmarkDay(store, site, "2026-12-07")).toBe(true);
+    expect(store.marks(site.id)).toEqual([]);
+  });
+
+  test("R422: at most 500 a site: one more is refused, a marked day says it has a note", () => {
     const old = store.addSite("old.example.com", NOW - 600 * DAY);
     const day = (ago: number) => new Date(NOW - ago * DAY).toISOString().slice(0, 10);
-    const put = (ago: number, text = "x") => markDay(store, old, { day: day(ago), text }, AT);
+    const put = (ago: number) => markDay(store, old, { day: day(ago), text: "x" }, AT);
     for (let i = 0; i < MAX_MARKS; i++) expect(put(i)).toEqual({ ok: true });
     expect(put(500)).toEqual({ ok: false, errors: { day: "full" } });
-    expect(put(3, "Changed")).toEqual({ ok: true });
+    expect(put(3)).toEqual({ ok: false, errors: { day: "taken" } });
     expect(store.marks(old.id)).toHaveLength(MAX_MARKS);
     // Another site has its own 500.
     expect(mark("2026-12-07")).toEqual({ ok: true });
