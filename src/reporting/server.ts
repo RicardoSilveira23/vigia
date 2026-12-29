@@ -79,8 +79,8 @@ export interface DashboardDeps {
   readonly pushContact?: boolean;
 }
 
-/** The largest form body read; a hostname, or a day and what happened, needs far less. */
-export const MAX_FORM_BYTES = 4096;
+/** The largest form body read: room for a note of 60 emoji, each up to 41 bytes, three times that sent. */
+export const MAX_FORM_BYTES = 8192;
 
 /** Names the dashboard answers to whatever the settings say. */
 export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
