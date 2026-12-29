@@ -113,14 +113,20 @@ describe("the weekly summary", () => {
     const [first = "", second = "", third = ""] = lines();
     const [, visits, way] = /^([\d,]+) visits, \d+% (more|fewer) than/.exec(first) ?? [];
     expect(text).toContain(` ${visits} `);
-    expect(text).toMatch(new RegExp(` \\d+ ${way} than the 7 days before `));
+    expect(text).toMatch(new RegExp(` All visits ${visits} [\\d,]+ ${way} `));
     const [, page, host, read] =
       /^Most read: (\S+) on (\S+), ([\d,]+) visits\.$/.exec(second) ?? [];
-    expect(text.split("Most read")[1]).toMatch(
-      new RegExp(`^ All ${page} ${host?.replaceAll(".", "\\.")} ${read} `),
+    // A home page goes by its site's name.
+    expect(page).toBe("/");
+    expect(text.split("Most visited pages")[1]).toMatch(
+      new RegExp(`^ All ${host?.replaceAll(".", "\\.")} Home page ${read} `),
     );
-    const [, rose] = /^Biggest rise: (\S+), [\d,]+ more visits?\.$/.exec(third) ?? [];
-    expect(text).toContain(`${rose} Most new visits`);
+    const [, rose, more] = /^Biggest rise: (\S+), ([\d,]+) more visits?\.$/.exec(third) ?? [];
+    const rises = [
+      ...text.matchAll(/ (\S+\.example\.com|example\.com) [\d,]+ ([\d,]+) more(?= )/g),
+    ];
+    expect(rises.map(([, site, by]) => [site, by])).toContainEqual([rose, more]);
+    expect(Math.max(...rises.map(([, , by]) => Number(by)))).toBe(Number(more));
   });
 });
 

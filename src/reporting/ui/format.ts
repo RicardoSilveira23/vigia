@@ -1,19 +1,10 @@
-// How figures, changes and times read on every screen. Plain functions, no I/O.
+// How figures and times read on every screen. Plain functions, no I/O.
 
 const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-const MINUS = "\u2212";
 
 /** A whole figure in full, with thousands separators: 34,053 (I5: never shortened). */
 export function formatNumber(value: number): string {
   return NUMBER.format(value);
-}
-
-/** A change in whole percent: "+8%", "\u22123%", "0%"; null (nothing to compare) is "". */
-export function formatChange(percent: number | null): string {
-  if (percent === null) return "";
-  if (percent > 0) return `+${formatNumber(percent)}%`;
-  if (percent < 0) return `${MINUS}${formatNumber(-percent)}%`;
-  return "0%";
 }
 
 /** Kept by zone and shape: making one costs far more than using it, and a chart names every bar. */

@@ -42,7 +42,7 @@ const CHECKS: Check<string>[] = [
     what: "390 touch: a site, a range, the list of sites and Overview open in place, at the top, with their title and tab",
     run: async (page, url) => {
       await start(page, url, "/");
-      await page.tapOn(`.cards a[href="${SITE}"]`);
+      await page.tapOn(`a.site[href="${SITE}"]`);
       await at(page, SITE, "the site");
       if (!(await stayed(page))) return "the site was loaded as a page";
       const site = await page.evaluate<{ title: string; y: number; tab: string; screen: string }>(
@@ -95,10 +95,10 @@ const CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "390 touch: a most read page opens in place from Home, also after a refresh there",
+    what: "1280 mouse: a most visited page opens in place from Overview, also after a refresh there",
     run: async (page, url) => {
-      const row = "[data-part=pages] .cards a";
-      await start(page, url, "/?r=7d");
+      const row = "[data-part=pages] a.page-row";
+      await start(page, url, "/?r=7d", 1280);
       for (const refreshed of [false, true]) {
         if (refreshed) {
           await page.evaluate(LATER());
@@ -111,7 +111,8 @@ const CHECKS: Check<string>[] = [
         const href = await page.evaluate<string>(
           `document.querySelector(${JSON.stringify(row)}).getAttribute("href")`,
         );
-        await page.tapOn(row);
+        const box = await page.box(row);
+        await page.click(box.x + box.width / 2, box.y + box.height / 2);
         await at(page, href, "the page");
         if (!(await stayed(page))) return "the page was loaded";
         await back(page);
@@ -124,7 +125,7 @@ const CHECKS: Check<string>[] = [
     what: "390 touch: back after a reload shows the screen of the address",
     run: async (page, url) => {
       await start(page, url, "/");
-      await page.tapOn(`.cards a[href="${SITE}"]`);
+      await page.tapOn(`a.site[href="${SITE}"]`);
       await at(page, SITE, "the site");
       await page.navigate(`${url}${SITE}`);
       await back(page);
@@ -378,9 +379,9 @@ const REFRESH_CHECKS: Check<string>[] = [
       await at(page, "/", "Home");
       await Bun.sleep(1200);
       const seen = await page.evaluate<string>(
-        `document.body.dataset.screen + " " + document.title + " " + document.querySelectorAll(".cards").length`,
+        `document.body.dataset.screen + " " + document.title + " " + document.querySelectorAll(".sites").length`,
       );
-      return seen === "home All sites, Vigia 2" ? null : `Home became "${seen}"`;
+      return seen === "home All sites, Vigia 1" ? null : `Home became "${seen}"`;
     },
   },
   {
@@ -454,15 +455,15 @@ const REFRESH_CHECKS: Check<string>[] = [
         Date.now = () => now() + 20_000;
         window.fetch = async (href, options) => {
           const doc = new DOMParser().parseFromString(await (await real(href, options)).text(), "text/html");
-          const cards = doc.querySelectorAll(".cards a.row");
-          cards[0].before(cards[1]);
+          const rows = doc.querySelectorAll(".sites li");
+          rows[0].before(rows[1]);
           return new Response("<!DOCTYPE html>" + doc.documentElement.outerHTML, { headers: { "content-type": "text/html" } });
         };
-        const card = document.querySelectorAll(".cards a.row")[1];
+        const card = document.querySelectorAll("a.site")[1];
         card.focus();
         const before = card.getAttribute("href");
         document.dispatchEvent(new Event("visibilitychange"));
-        const first = () => document.querySelector(".cards a.row").getAttribute("href");
+        const first = () => document.querySelector("a.site").getAttribute("href");
         for (let i = 0; i < 60 && first() !== before; i++) await new Promise((r) => setTimeout(r, 50));
         return { before, after: document.activeElement.getAttribute("href") ?? "nothing", first: first() };
       })()`);
@@ -517,7 +518,7 @@ const REFRESH_CHECKS: Check<string>[] = [
     what: "390 touch: Back after a tap leaves the focus alone",
     run: async (page, url) => {
       await start(page, url, "/");
-      await page.tapOn(`.cards a[href="${SITE}"]`);
+      await page.tapOn(`a.site[href="${SITE}"]`);
       await at(page, SITE, "the site");
       await back(page);
       await at(page, "/", "Home");

@@ -401,6 +401,157 @@
     }
   });
 
+  // Overview (R520 to R523). Until the app is loaded again the sites keep the order chosen, on the way
+  // through the other screens too, and the graph of all visits stays open or closed as the reader left
+  // it. Beside the list the graph is that of the site pointed at.
+  const WIDE = matchMedia("(min-width: 1000px)");
+  /** A screen no higher than this has no room for the sites and the open graph (R522). */
+  const ROOM = 620;
+  /** A pointer that only passes over a row changes nothing; one that leaves is not kept waiting. */
+  const POINT_MS = 70;
+  const LEAVE_MS = 90;
+  const SVG = "http://www.w3.org/2000/svg";
+  /** The order chosen, as an address says it; empty for the most visits first. */
+  let order = "";
+  /** Whether the reader opened or closed the graph of a phone; null while they did neither. */
+  let opened = null;
+
+  /**
+   * Takes the order from the address of Overview; on the other screens of the app the links to it,
+   * which the server wrote without one, get the order chosen (R521).
+   */
+  const keepOrder = (doc, href) => {
+    if (doc.body.dataset.screen === "home") {
+      const asked = new URL(href).searchParams.get("order");
+      order = asked === "change" || asked === "name" ? asked : "";
+      return;
+    }
+    for (const link of doc.querySelectorAll('a[href="/"], a[href^="/?"]')) {
+      const query = new URLSearchParams(link.getAttribute("href").slice(2));
+      query.delete("order");
+      const parts = [order && `order=${order}`, query.toString()].filter(Boolean);
+      link.setAttribute("href", parts.length > 0 ? `/?${parts.join("&")}` : "/");
+    }
+  };
+  /** Gives the screen that has just been put in the document what the reader had set. */
+  const showOverview = () => {
+    keepOrder(document, location.href);
+    const graph = document.querySelector(".total details");
+    if (graph) graph.open = opened ?? (graph.open && innerHeight > ROOM);
+  };
+  document.addEventListener("DOMContentLoaded", showOverview);
+  document.addEventListener("click", (event) => {
+    const button = event.target instanceof Element ? event.target.closest("summary") : null;
+    if (button?.closest(".total")) opened = !button.parentElement.open;
+    // The button of the list is gone once pressed: after keys the first row it opened has the focus.
+    if (!button?.closest(".more-sites") || event.detail > 0) return;
+    event.preventDefault();
+    button.parentElement.open = true;
+    button.closest("li").nextElementSibling.querySelector("a").focus();
+  });
+
+  /** The row whose site has the graph, and what gives the graph back to all sites. */
+  let pointed = null;
+  let unpoint = () => {};
+  let aiming = 0;
+  /** The lines of a scale: "50:73.3 100:46.5", their visits and how far from the top they are. */
+  const linesOf = (scale) =>
+    scale
+      .split(" ")
+      .filter(Boolean)
+      .flatMap((one) => {
+        const [words, y] = one.split(":");
+        const line = document.createElementNS(SVG, "line");
+        const text = document.createElementNS(SVG, "text");
+        for (const [key, value] of [
+          ["x2", "100%"],
+          ["y1", `${y}%`],
+          ["y2", `${y}%`],
+        ])
+          line.setAttribute(key, value);
+        text.setAttribute("x", "100%");
+        text.setAttribute("y", `${y}%`);
+        text.textContent = words;
+        return [line, text];
+      });
+  /**
+   * Turns the graph beside the list into that of a row's site, in its colour, with the line over it
+   * (R523); null gives it back to all sites. The days are in the row, so nothing is asked for.
+   */
+  const point = (row) => {
+    clearTimeout(aiming);
+    if (row === pointed) return;
+    unpoint();
+    const total = document.querySelector(".total");
+    if (!row || !total) return;
+    const graph = total.querySelector("[data-graph]");
+    const scale = graph.querySelector(".scale");
+    const line = total.querySelector(".total-line");
+    const days = row.dataset.days.split(" ");
+    const most = Math.max(1, ...days.map((day) => Number(day) || 0));
+    const colour = [...row.classList].find((name) => name.startsWith("site-"));
+    const columns = columnsOf(graph).map((column) => {
+      const bar = column.querySelector(".bar");
+      return { column, bar, name: column.className, height: bar.getAttribute("height") };
+    });
+    const lines = [...scale.childNodes];
+
+    columns.forEach(({ column, bar }, i) => {
+      column.classList.toggle("none", days[i] === "-");
+      column.classList.toggle("zero", days[i] === "0");
+      bar.setAttribute("height", `${((Number(days[i]) || 0) / most) * 100}%`);
+    });
+    graph.classList.add("own", colour);
+    scale.replaceChildren(...linesOf(row.dataset.scale));
+    const own = line.cloneNode(true);
+    const [name, figure, words] = own.children;
+    // The row says it already.
+    own.setAttribute("aria-hidden", "true");
+    name.textContent = row.querySelector(".nm").textContent;
+    figure.textContent = row.querySelector(".v").textContent;
+    words.replaceChildren(...row.querySelector(".c").cloneNode(true).childNodes);
+    line.hidden = true;
+    line.after(own);
+
+    pointed = row;
+    unpoint = () => {
+      pointed = null;
+      unpoint = () => {};
+      for (const { column, bar, name: was, height } of columns) {
+        const read = column.classList.contains("on");
+        column.className = was;
+        column.classList.toggle("on", read);
+        bar.setAttribute("height", height);
+      }
+      graph.classList.remove("own", colour);
+      scale.replaceChildren(...lines);
+      own.remove();
+      line.hidden = false;
+    };
+  };
+  const aim = (row) => {
+    clearTimeout(aiming);
+    if (row !== pointed) aiming = setTimeout(point, row ? POINT_MS : LEAVE_MS, row);
+  };
+  /** The row of a counted site an event is on, where the graph stands beside the list. */
+  const rowAt = (target) =>
+    WIDE.matches && target instanceof Element ? target.closest(".site[data-days]") : null;
+  // Only a mouse points: a tap, also on a wide touch screen, opens the site.
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "mouse") aim(rowAt(event.target));
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.relatedTarget === null) aim(null);
+  });
+  document.addEventListener("focusin", (event) => {
+    const row = rowAt(event.target);
+    if (row?.matches(":focus-visible")) aim(row);
+  });
+  document.addEventListener("focusout", (event) => {
+    if (rowAt(event.target)) aim(null);
+  });
+  WIDE.addEventListener("change", () => point(null));
+
   /** The small bar at the top of a phone stands once the heading and its figure have gone (R551). */
   const track = () => {
     const end = document.querySelector(".panel")?.getBoundingClientRect().bottom ?? 0;
@@ -822,6 +973,7 @@
     const side = document.querySelector(".side-sites")?.scrollTop ?? 0;
     // A day that is only pointed at is not found again on the way back; one that is held is (R536).
     graphsIn(document).forEach(rest);
+    point(null);
     const left = [...document.body.childNodes];
     kept.delete(shown);
     kept.set(shown, {
@@ -837,6 +989,7 @@
     document.body.dataset.screen = screen;
     document.title = title;
     showGraphs();
+    showOverview();
     shown = entry;
     owed = null;
     shownAt = at;
@@ -1024,8 +1177,13 @@
     // The day read is read on the new screen before it goes in, so a reading that did not change is
     // not written again (a screen reader would say it again).
     equip(doc, graphsIn(document));
+    keepOrder(doc, shownHref);
     const focus = document.activeElement;
+    // The new figures are those of all sites: the site pointed at has the graph again after them.
+    const row = pointed;
+    point(null);
     patch(document.body, doc.body);
+    point(row?.isConnected && row.dataset.days ? row : null);
     graphsIn(document).forEach(placeWords);
     // A row that moved lost the focus it had.
     if (focus?.isConnected && document.activeElement !== focus)

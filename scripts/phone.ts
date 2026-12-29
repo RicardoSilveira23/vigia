@@ -72,7 +72,7 @@ const tap = (selector: string) => (page: Page) => page.tapOn(selector);
 const STEPS: readonly Step[] = [
   { name: "open, nothing cached", act: (page, base) => page.navigate(`${base}/`) },
   { name: "open again", act: (page, base) => page.navigate(`${base}/`) },
-  { name: "tap a site", act: tap(".cards a.row") },
+  { name: "tap a site", act: tap("a.site") },
   { name: "tap 7 days", act: tap('.lengths a[href*="r=7d"]') },
   { name: "tap a page", act: tap("[data-part=pages] .page-row") },
   { name: "tap the back arrow", act: tap(".head [data-back]") },

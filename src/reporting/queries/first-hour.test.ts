@@ -5,7 +5,7 @@ import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { RANGE_LENGTHS } from "../dates";
 import { sourceView } from "./source";
 import { sourcesView } from "./sources";
-import { hasPage, homeView, LIST_DIMENSIONS, lastWeek, pageView, siteView } from "./views";
+import { hasPage, homeView, LIST_DIMENSIONS, pageView, siteView } from "./views";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -176,13 +176,6 @@ describe("a site added at 00:05", () => {
     };
     expect(changeOn(13)).toEqual([null, null]);
     expect(changeOn(14)).toEqual([1, 1]);
-  });
-
-  test("R486: the days before the last hit hold them on the day of adding", () => {
-    const { store, site, time, context } = added("Asia/Kolkata", "+05:30", ["00:10", "03:00"]);
-    const last = time("12:00") + 2 * DAY;
-    store.applyBatch({ hits: [hit(site.id, last)] });
-    expect(lastWeek(context(last + 30 * DAY), store.sites())).toEqual([0, 0, 0, 0, 0, 2, 0]);
   });
 
   test("R416: added in the hour in which sources were first counted, the lists count from the next day", () => {

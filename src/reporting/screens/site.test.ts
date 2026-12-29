@@ -243,9 +243,9 @@ describe("a site's screen", () => {
   test("R546: a site never hit shows how to start with its code, no figure and no range", async () => {
     const body = await page("/sites/new.example.com");
     expect(body).toContain('<p class="notice-words">Waiting for the first visit</p>');
-    expect(body).toContain("Paste this code into every page of new.example.com, before");
+    expect(body).toContain("Paste this code into every page of new.example.com, before <code>");
     expect(body).toContain(
-      `&lt;script defer src=&quot;${INGEST}/count.js&quot;&gt;&lt;/script&gt;`,
+      `&lt;script defer src=&quot;${INGEST}/<wbr>count.js&quot;&gt;&lt;/script&gt;`,
     );
     for (const part of ["hero", "range", "graph"])
       expect(body).not.toContain(`data-part="${part}"`);

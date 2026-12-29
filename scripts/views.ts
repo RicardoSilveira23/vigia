@@ -113,7 +113,18 @@ const OVER: readonly View[] = [
 
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "V1", url: (u) => `${u.normal}/` },
-  // A range before one of the sites was added: its row says since when it counts.
+  // The graph under the line of the total; a wide screen has it beside the sites already.
+  {
+    name: "home-open",
+    frame: "V1",
+    url: (u) => `${u.normal}/`,
+    prepare: async (page) => {
+      await page.evaluate(
+        `document.querySelector(".total summary").getClientRects().length > 0 && document.querySelector(".total summary").click()`,
+      );
+    },
+  },
+  // A range before one of the sites was added: it has no row.
   { name: "home-before", frame: "V1", url: (u) => `${u.normal}/?back=1` },
   // The Notifications row open with both switches on, and why none can come.
   {
@@ -246,11 +257,15 @@ export const VIEWS: readonly View[] = [
   // The step after adding the new site of S5.
   { name: "snippet", frame: "V10", url: (u) => `${u.stopped}/add/snippet/${NEW_SITE}` },
   { name: "first-run", frame: "V11", url: (u) => `${u.empty}/` },
+  { name: "waiting", frame: "V11", url: (u) => `${u.waiting}/` },
+  // Without a visit Sources and Pages say the same.
+  { name: "waiting-sources", frame: "V11", url: (u) => `${u.waiting}/sources` },
+  { name: "many", frame: "V12", url: (u) => `${u.many}/` },
   { name: "stopped", frame: "V3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
   { name: "stopped-home", frame: "V1", url: (u) => `${u.stopped}/` },
   { name: "quiet", frame: "V1", url: (u) => `${u.quiet}/` },
   { name: "new-site", frame: "V11", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
-  // The first weeks of counting; Home with its most read pages (P10).
+  // The first weeks of counting.
   { name: "day1", frame: "V12", url: (u) => `${u.day1}/` },
   { name: "day4", frame: "V12", url: (u) => `${u.day4}/` },
   { name: "week3", frame: "V12", url: (u) => `${u.week3}/` },

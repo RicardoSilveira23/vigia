@@ -3,16 +3,14 @@
 import type { QueryContext, RangeChoice, SiteView } from "../queries";
 import { ADD_HREF, homeHref, pagesHref, siteHref, siteSettingsHref } from "../routes";
 import { graph } from "../ui/chart";
-import { snippetLine } from "../ui/components";
-import { type Html, html } from "../ui/html";
-import { icon } from "../ui/icons";
+import { codeCard } from "../ui/components";
+import { html } from "../ui/html";
 import { firstPages } from "../ui/page-list";
 import {
   heroWords,
   letter,
   notice,
   noVisits,
-  plainSection,
   type RangeLink,
   roundLink,
   type ScreenParts,
@@ -29,14 +27,6 @@ export interface SiteContext extends QueryContext {
   /** It is the one site there is and stands at `/` (R504), where nothing lies before it. */
   readonly solo: boolean;
 }
-
-/** What is left to do on a site that waits for its first visit (V11). */
-const waitingCard = (host: string, ingestOrigin: string): Html =>
-  plainSection(
-    "code",
-    html`<p class="told"><b>One step left.</b> Paste this code into every page of ${host}, before &lt;/head&gt;. The first visit shows here at once.</p><div><code class="code">${snippetLine(ingestOrigin)}</code><button type="button" class="main-btn" data-copy data-scripted>${icon("copy")}Copy the code</button></div>`,
-    "two",
-  );
 
 export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
   const { range, solo, timeZone } = context;
@@ -57,7 +47,8 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
         heading,
         notice: notice({ label: "Added, not counted yet", words: "Waiting for the first visit" }),
       },
-      cards: [waitingCard(host, context.ingestOrigin)],
+      layout: "set",
+      cards: [codeCard(context.ingestOrigin, host)],
     };
   const href = (link: RangeLink) => (solo ? homeHref(link) : siteHref(host, link));
   const scope: SourceScope = { host, hosts: view.hosts, visits: series.visits ?? 0, range };
