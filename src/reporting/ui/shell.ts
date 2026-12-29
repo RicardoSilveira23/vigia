@@ -12,11 +12,12 @@ import type { Series } from "../queries";
 import { ADD_HREF, MAX_BACK } from "../routes";
 import { assetHref, BAR_COLOURS, FONT_PRELOAD } from "./assets";
 import { rangeLabel } from "./chart";
+import { comparedLine, spanBefore } from "./components";
 import { formatNumber, headlineFigure } from "./format";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
 import { siteColour, siteLetter } from "./site-mark";
-import { changeOf, changeTone, screenChangeWords, sitesChangeWords } from "./words";
+import { changeOf, changeTone, sitesChangeWords } from "./words";
 
 export type Screen =
   | "home"
@@ -76,8 +77,6 @@ export interface Navigation {
 export interface Back {
   /** Where Back leads on a screen opened by its address (R505). */
   readonly href: string;
-  /** Shown only once there is a screen to go back to: a site's own screen belongs to no other. */
-  readonly waits?: boolean;
 }
 
 export interface Heading {
@@ -113,7 +112,7 @@ export interface Hero {
   readonly note?: string;
   /** The headline figure, also in the small top bar (R551); null when no day was counted. */
   readonly visits: number | null;
-  /** What changed, in words (`heroWords`). */
+  /** What changed (`heroWords`), or another line of the class `say`. */
   readonly words: Html;
 }
 
@@ -122,6 +121,7 @@ export interface Panel {
   readonly heading: Heading;
   readonly range?: RangeControl;
   readonly hero?: Hero;
+  /** The days of the figure (`graph`). */
   readonly graph?: Html;
   /** In place of a figure and a graph (`notice`). */
   readonly notice?: Html;
@@ -160,23 +160,20 @@ export const letter = (site: Pick<Site, "id" | "host">): Html =>
 export const roundLink = (name: IconName, label: string, href: string, className = ""): Html =>
   html`<a class="round${className === "" ? "" : ` ${className}`}" href="${href}" aria-label="${label}">${icon(name)}</a>`;
 
-/** What a change is measured against. */
-function before(length: RangeLength): string {
-  return length === "12m" ? "the year before" : `the ${LENGTH_NAMES[length]} before`;
-}
-
 /**
- * The words under the main figure: the change in visits and what it is measured against (R510), or
- * why there is none (R512). `added` is the visits of the sites without a change (R513).
+ * The line under the main figure: the change in visits and what it is measured against (R510), or why
+ * there is none (R512). With `before` its last words are the button that shows those days on the graph
+ * (R526): for a graph drawn with `before`. Over several sites it says the visits of those without a
+ * change apart (R513).
  */
-export function heroWords(series: Series, range: Range, today: string, added = 0): Html {
+export function heroWords(series: Series, range: Range, today: string, before = false): Html {
+  if (series.visits === null) return html`<p class="say">Nothing was counted in these days</p>`;
   const change = changeOf(series);
-  if (series.visits === null) return html`Nothing was counted in these days`;
-  if (change === null) return html`${screenChangeWords(series, range, today)}`;
+  if (change === null) return comparedLine(series, range, today);
+  const { moved, added } = sitesChangeWords(change, series.newVisits);
+  if (before) return comparedLine(series, range, today, added);
   const tone = changeTone(change);
-  const words = sitesChangeWords(change, added);
-  const more = words.added === null ? "" : ` ${words.added}`;
-  return html`<b${tone === null ? "" : html` class="${tone}"`}>${words.moved}</b> ${change.diff === 0 ? "as" : "than"} ${before(range.length)}${more}`;
+  return html`<p class="say"><b${tone === null ? "" : html` class="${tone}"`}>${moved}</b> ${change.diff === 0 ? "as" : "than"} ${spanBefore(range.length)}${added === null ? "" : ` ${added}`}</p>`;
 }
 
 export interface Notice {
@@ -279,8 +276,8 @@ function rangeControl(control: RangeControl): Html {
   return html`<div class="range" data-part="range"><div class="days">${step("left", earlier, control)}<b>${rangeLabel(range, today)}</b>${step("right", later, control)}</div><nav class="lengths" aria-label="How far back">${lengths}</nav></div>`;
 }
 
-const backLink = ({ href, waits }: Back): Html =>
-  html`<a class="round" data-back href="${href}" aria-label="Back"${waits === true ? html` data-waits hidden` : ""}>${icon("left")}</a>`;
+const backLink = ({ href }: Back): Html =>
+  html`<a class="round" data-back href="${href}" aria-label="Back">${icon("left")}</a>`;
 
 function title({ title: name, under, scope, lead }: Heading): Html {
   if (scope === undefined)
@@ -304,7 +301,7 @@ function panel({ heading, range, hero, graph, notice: words }: Panel, sites: num
   const main =
     hero === undefined
       ? (words ?? "")
-      : html`<div class="stage"><div class="hero" data-part="hero"><p class="label">${hero.label}${hero.note === undefined ? "" : html`<span>${hero.note}</span>`}</p><p class="figure" data-part="figure"${hero.visits === null ? html` aria-label="Not counted"` : html` aria-label="${formatNumber(hero.visits)}"`}>${hero.visits === null ? "–" : headlineFigure(hero.visits)}</p><p class="say">${hero.words}</p></div>${graph === undefined ? "" : html`<div class="graph" data-part="graph">${graph}</div>`}</div>`;
+      : html`<div class="stage"><div class="hero" data-part="hero"><p class="label">${hero.label}${hero.note === undefined ? "" : html`<span>${hero.note}</span>`}</p><p class="figure" data-part="figure"${hero.visits === null ? html` aria-label="Not counted"` : html` aria-label="${formatNumber(hero.visits)}"`}>${hero.visits === null ? "–" : headlineFigure(hero.visits)}</p>${hero.words}</div>${graph ?? ""}</div>`;
   const low = hero === undefined && words === undefined ? " low" : "";
   return html`<section class="panel${low}" data-part="panel" data-rows="${Math.max(1, Math.min(8, sites))}">${head}${main}</section>`;
 }

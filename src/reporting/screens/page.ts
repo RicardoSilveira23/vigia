@@ -3,7 +3,7 @@
 import { PAIR_KINDS } from "../../store";
 import { isSource, type PageView, type RangeChoice } from "../queries";
 import { pageHref, siteHref, sourceHref } from "../routes";
-import { chart, dayName } from "../ui/chart";
+import { dayName, graph } from "../ui/chart";
 import { formatNumber } from "../ui/format";
 import { lists } from "../ui/lists";
 import { heroWords, noVisits, type ScreenParts } from "../ui/shell";
@@ -38,9 +38,9 @@ export function pageScreen(view: PageView, range: Required<RangeChoice>): Screen
           ? {}
           : { note: opened(series.pageViews) }),
         visits: series.visits,
-        words: heroWords(series, view.range, today),
+        words: heroWords(series, view.range, today, true),
       },
-      graph: chart({ id: "page", range: view.range, today, series, pageViews: true, marks }),
+      graph: graph({ range: view.range, today, series, usual: view.usual, marks, before: true }),
     },
     cards: (series.visits ?? 0) === 0 ? [noVisits(series)] : cards,
   };

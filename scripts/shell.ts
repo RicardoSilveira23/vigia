@@ -247,13 +247,12 @@ const CHECKS: Check[] = [
         [`${SITE}/pages/docs`, SITE],
         ["/sources/campaign?name=launch", "/sources"],
         [`${SITE}/settings`, "/settings"],
+        [`${SITE}?r=7d`, "/?r=7d"],
       ] as const) {
         await page.navigate(`${url}${typed}`);
         await page.tapOn(".head [data-back]");
         await reach(home);
       }
-      await page.navigate(`${url}${SITE}`);
-      if (await shows(page, ".head [data-back]")) return "a typed site shows Back";
       return null;
     },
   },
@@ -317,7 +316,6 @@ const CHECKS: Check[] = [
         for (const [path, hidden] of [
           ["/settings", ".tbtn, #notifications"],
           [`${SITE}/settings`, ".snip button"],
-          [SITE, ".head [data-back]"],
         ] as const) {
           await page.navigate(`${url}${path}`);
           const seen = await page.evaluate<string[]>(

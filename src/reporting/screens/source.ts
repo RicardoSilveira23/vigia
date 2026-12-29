@@ -1,13 +1,13 @@
 // One source over time: the visits a referrer, a campaign or a country brought to a site and the pages
 // it led to (R414), or to all sites and the sites it led to (R502). Text in, escaped HTML out.
 import type { PairKind } from "../../store";
-import type { RangeChoice, SourceOverAll, SourceView } from "../queries";
+import type { AllSourceView, RangeChoice, SourceView } from "../queries";
 import { pageHref, siteHref, sourceHref, sourcesHref } from "../routes";
-import { chart, dayName } from "../ui/chart";
-import { cardRow, flush, rowPlot } from "../ui/components";
+import { dayName, graph } from "../ui/chart";
+import { cardRow, flush } from "../ui/components";
 import { html } from "../ui/html";
 import { countryName } from "../ui/lists";
-import { pageList } from "../ui/page-list";
+import { pageList, rankedPages, rowPercent } from "../ui/page-list";
 import { heroWords, noVisits, type ScreenParts, section } from "../ui/shell";
 import { listName } from "../ui/words";
 
@@ -44,8 +44,12 @@ export function sourceScreen(
         since: series.since,
         href: (link) => sourceHref(host, kind, name, link, from),
       },
-      hero: { label: "Visits", visits: series.visits, words: heroWords(series, view.range, today) },
-      graph: chart({ id: "source", range: view.range, today, series, marks }),
+      hero: {
+        label: "Visits",
+        visits: series.visits,
+        words: heroWords(series, view.range, today, true),
+      },
+      graph: graph({ range: view.range, today, series, usual: view.usual, marks, before: true }),
     },
     cards:
       view.pages.length > 0
@@ -63,21 +67,21 @@ export function sourceScreen(
   };
 }
 
-/** One source over all sites: the sites it led to, each opening the source at that site. */
+/** One source over all sites: the sites it led to, each opening the source there, and the pages. */
 export function sourceOverAllScreen(
-  view: SourceOverAll,
+  view: AllSourceView,
   range: Required<RangeChoice>,
 ): ScreenParts {
-  const { kind, name, series, today, sites } = view;
+  const { kind, name, series, today, sites, pages } = view;
   const title = sourceName(view);
-  const changes = sites.map((row) => ({ change: row.series.visitsChange }));
+  const country = kind === "country";
+  const changes = sites.map((row) => ({ change: rowPercent(row) }));
   const rows = sites.map((row) =>
     cardRow({
       href: sourceHref(row.site.host, kind, name, range),
       name: row.site.host,
-      value: row.series.visits,
-      change: row.series.visitsChange,
-      plot: rowPlot(row.series, range.length),
+      value: row.visits,
+      change: rowPercent(row),
     }),
   );
   return {
@@ -94,16 +98,33 @@ export function sourceOverAllScreen(
         since: series.since,
         href: (link) => sourceHref(null, kind, name, link),
       },
-      hero: { label: "Visits", visits: series.visits, words: heroWords(series, view.range, today) },
-      graph: chart({ id: "source", range: view.range, today, series }),
+      hero: {
+        label: "Visits",
+        visits: series.visits,
+        words: heroWords(series, view.range, today, true),
+      },
+      graph: graph({ range: view.range, today, series, before: true }),
     },
-    cards: [
-      section({
-        part: "sites",
-        width: "full",
-        head: { title: kind === "country" ? "Sites" : "Sites it led to" },
-        body: html`<div class="cards${flush(changes)}">${rows}</div>`,
-      }),
-    ],
+    cards:
+      sites.length === 0
+        ? [noVisits(series)]
+        : [
+            section({
+              part: "sites",
+              width: "full",
+              head: { title: country ? "Sites" : "Sites it led to" },
+              body: html`<div class="cards${flush(changes)}">${rows}</div>`,
+            }),
+            ...(pages.length === 0
+              ? []
+              : [
+                  rankedPages({
+                    part: "pages",
+                    head: { title: country ? "Pages" : "Pages it led to" },
+                    rows: pages,
+                    range,
+                  }),
+                ]),
+          ],
   };
 }

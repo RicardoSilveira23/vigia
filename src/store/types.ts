@@ -209,6 +209,11 @@ export interface Store {
     names: readonly string[],
     by?: "day" | "month",
   ): NameDayFigures[];
+  /**
+   * Figures of every value of a dimension per day, or per month keyed by the last day read of it;
+   * only days with counts, in no order.
+   */
+  valueSeries(range: DayRange, dimension: Dimension, by: "day" | "month"): NameDayFigures[];
   /** Figures per value of a dimension, summed over the hours, by name. */
   hourBreakdown(range: HourRange, dimension: Dimension): NameFigures[];
   /**
@@ -216,16 +221,12 @@ export interface Store {
    * A visit is one to the page: the first view of it by a visitor that day.
    */
   dayPairs(range: DayRange, kind: PairKind, side: PairSide): NameFigures[];
-  /**
-   * The figures of the named pages from one source per day, or per month keyed by the month's last
-   * counted day; by page, then day; only days with counts. Pages not stored are left out.
-   */
+  /** The same as dayPairs, per day or per month as in valueSeries. */
   pairSeries(
     range: DayRange,
     kind: PairKind,
-    name: string,
-    pages: readonly string[],
-    by?: "day" | "month",
+    side: PairSide,
+    by: "day" | "month",
   ): NameDayFigures[];
   /** The same as dayPairs, summed over the hours. */
   hourPairs(range: HourRange, kind: PairKind, side: PairSide): NameFigures[];

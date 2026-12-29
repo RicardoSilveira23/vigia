@@ -102,12 +102,15 @@ describe("the addresses", () => {
     expect(page("/?order=size")).toBe(page("/"));
   });
 
-  test("R502a: the places over all sites add the sites up; with a site they show that site", () => {
+  test("R502a: Sources adds the sites up and Pages shows the most visited page of them all; with a site both are of that site", () => {
     add(two, 2);
     const figure = (path: string) =>
       /data-part="figure" aria-label="([^"]*)"/.exec(page(path))?.[1];
     expect(figure("/sources")).toBe("5");
-    expect(figure("/pages")).toBe("5");
+    expect(figure("/pages")).toBe("3");
+    expect(figure(`/pages?site=${two}`)).toBe("2");
+    for (const host of [one, two])
+      expect(page("/pages")).toContain(attr(`href="/sites/${host}/pages/docs"`));
     expect(figure(`/sources?site=${two}`)).toBe("2");
     expect(figure("/sources/referrer?name=Google")).toBe("5");
     expect(figure(`/sites/${two}/referrer?name=Google`)).toBe("2");
@@ -137,6 +140,8 @@ describe("going between the places", () => {
     // Another range stays at /, and no Back leads from it.
     expect(page("/")).toContain('href="/?r=7d"');
     expect(backOf("/")).toBeUndefined();
+    // Opened by its own address it has Back like any site (R505).
+    expect(backOf(`/sites/${one}?r=7d`)).toBe("/?r=7d");
     // A second site brings the sites back.
     add(two, 1);
     expect(titleOf("/")).toBe("All sites, Vigia");
@@ -152,8 +157,8 @@ describe("going between the places", () => {
     expect(backOf(`/sites/${one}/remove`)).toBe(`/sites/${one}/settings`);
     for (const path of ["/", "/sources", "/pages", "/settings"])
       expect(backOf(path)).toBeUndefined();
-    // On a site's own screen it waits for the script to say that something was seen before it.
-    expect(page(`/sites/${one}`)).toContain('aria-label="Back" data-waits hidden>');
+    // A site belongs to Overview, also where it is opened by its address and without script.
+    expect(backOf(`/sites/${one}${q}`)).toBe(`/${q}`);
   });
 
   test("R505: a page of a list over all sites, and one opened under a site, name the same screen", () => {

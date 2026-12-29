@@ -104,7 +104,7 @@ async function look(page: Page, width: number): Promise<string | null> {
   }>(`(async () => {
     await document.fonts.ready;
     return {
-      styled: getComputedStyle(document.documentElement).getPropertyValue("--ground").trim() !== "",
+      styled: getComputedStyle(document.documentElement).getPropertyValue("--sheet").trim() !== "",
       fonts: document.fonts.check('16px "Hanken Grotesk"'),
       blocked: window.__vigiaBlocked,
     };

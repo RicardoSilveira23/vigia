@@ -111,11 +111,14 @@ describe("a site's figures on a small store", () => {
     ]);
     expect(view.lists.campaign.map((r) => [r.name, r.visits])).toEqual([["launch", 1]]);
 
-    // R480: the site was added 14 days ago, so 30 days draw 15, from the day it was added.
+    // R525: the site was added 14 days ago, and all 30 days are there, those before it not counted.
     const month = siteView(context, site.id, { length: "30d" });
-    expect(month?.range).toMatchObject({ from: "2026-12-06", to: "2026-12-20" });
-    expect(month?.series.bars).toHaveLength(15);
-    expect(month?.series.bars[0]?.visits).toBe(0);
+    expect(month?.range).toMatchObject({ from: "2026-11-21", to: "2026-12-20" });
+    expect(month?.series.bars.map((bar) => bar.visits).slice(0, 16)).toEqual([
+      ...Array(15).fill(null),
+      0,
+    ]);
+    expect(month?.series.bars).toHaveLength(30);
     expect(month?.series.visitsChange).toBeNull();
     expect(month?.series.visits).toBe(12);
 
@@ -456,12 +459,10 @@ describe("a page's sources", () => {
     store.applyBatch({ hits: [hit(site.id, NOW - 9 * DAY), hit(site.id, NOW - DAY)] });
     const at = (now: number, length: "7d" | "30d" | "12m") =>
       pageView({ store, timeZone: "UTC", now }, site.id, "/", { length, back: 0 });
-    expect(at(NOW, "30d")?.range.from).toBe(added);
-    expect(at(NOW, "30d")?.listsSince).toBeNull();
     expect(names(at(NOW, "30d")?.lists.referrer)).toEqual([[DIRECT, 2]]);
     expect(at(NOW, "7d")?.listsSince).toBeNull();
-    // A week drawn on its third day, and months, which are drawn whole, start before it was added.
-    for (const view of [at(NOW - 7 * DAY, "7d"), at(NOW, "12m")]) {
+    // Every one of these ranges starts before the site was added.
+    for (const view of [at(NOW - 7 * DAY, "7d"), at(NOW, "30d"), at(NOW, "12m")]) {
       expect((view?.range.from ?? "") < added).toBe(true);
       expect(view?.listsSince).toBeNull();
       expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);

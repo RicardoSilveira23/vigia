@@ -12,6 +12,7 @@ import {
   type CountedHit,
   DIMENSIONS,
   type Dimension,
+  type NameDayFigures,
   openStore,
   type Store,
   withPairs,
@@ -246,6 +247,19 @@ function compare(store: Store, raw: Database, sites: readonly number[], seed: nu
       for (const month of [true, false]) {
         expect(store.dayNameSeries(span, dimension, names, month ? "month" : "day"), what).toEqual(
           plainSeries(raw, siteId, dimension, names, from, to, month),
+        );
+        // Every value at once, in no order: a month is keyed by the last day read of it.
+        const pieces = monthPieces(from, to);
+        const last = (day: string) =>
+          month ? dayString(pieces.find((p) => p.month === day.slice(0, 7))?.to ?? 0) : day;
+        const inOrder = (rows: readonly NameDayFigures[]) =>
+          rows
+            .map((r) => [r.name, r.day, r.visits, r.pageViews])
+            .sort((a, b) => (String(a) < String(b) ? -1 : 1));
+        const every = store.valueSeries(span, dimension, month ? "month" : "day");
+        const plain = plainSeries(raw, siteId, dimension, pool, from, to, month);
+        expect(inOrder(every), what).toEqual(
+          inOrder(plain.map((r) => ({ ...r, day: last(r.day) }))),
         );
       }
     }

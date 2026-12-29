@@ -1,10 +1,11 @@
-// Pieces every screen shares: the card row and the snippet. Text in, escaped HTML out.
-import type { RangeLength } from "../dates";
+// Pieces every screen shares: the card row, the snippet and the sentence of what changed. Text in, escaped HTML out.
+import { type Range, type RangeLength, rangeBefore } from "../dates";
 import type { Series } from "../queries/series";
-import { chartShapes } from "./chart";
+import { chartShapes, rangeLabel } from "./chart";
 import { formatChange, formatNumber } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
+import { changeOf, changeTone, changeWords, screenChangeWords } from "./words";
 
 /** The class a list carries when no row has a change: no room is kept for one (R484). */
 export function flush(rows: readonly { readonly change: number | null }[]): string {
@@ -58,6 +59,35 @@ export function snippetLine(ingestOrigin: string): string {
  */
 export function snippetBox(ingestOrigin: string): Html {
   return html`<div class="snip"><code>${snippetLine(ingestOrigin)}</code><button type="button" data-copy data-scripted><span class="cp-idle">${icon("copy", "i-xs")}Copy</span><span class="cp-done">${icon("check", "i-xs")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p>`;
+}
+
+const SPANS: Readonly<Record<RangeLength, string>> = {
+  "7d": "7 days",
+  "30d": "30 days",
+  "12m": "year",
+};
+
+/** What a change is measured against. */
+export const spanBefore = (length: RangeLength) => `the ${SPANS[length]} before`;
+
+/**
+ * What changed, under the figure of a screen whose graph can show the days before: "6 more than the
+ * 30 days before" (R510). Its last words are the button that shows them (R526): the script puts it
+ * in the place of the plain words, so that it is not there without one. Without a change it says why
+ * there is none (R512). `added` ends it: what has no comparison, over several sites (R513).
+ */
+export function comparedLine(
+  series: Series,
+  range: Range,
+  today: string,
+  added: string | null = null,
+): Html {
+  const change = changeOf(series);
+  if (change === null) return html`<p class="say">${screenChangeWords(series, range, today)}</p>`;
+  const before = spanBefore(range.length);
+  const dates = rangeLabel(rangeBefore(range, today), today);
+  const tone = changeTone(change);
+  return html`<p class="say"><b${tone === null ? "" : html` class="${tone}"`}>${changeWords(change.diff)}</b> ${change.diff === 0 ? "as" : "than"} <span>${before}</span><button type="button" class="before" data-compare hidden aria-pressed="false" aria-label="Show ${before} on the graph, ${dates}"><span class="words">${before}</span><span class="dates">${dates}${icon("close")}</span></button>${added === null ? "" : ` ${added}`}</p>`;
 }
 
 /**

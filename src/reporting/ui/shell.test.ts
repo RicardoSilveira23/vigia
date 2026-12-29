@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { addDays, drawnRange, type RangeLength, rangeAt } from "../dates";
+import { addDays, type RangeLength, rangeAt } from "../dates";
 import { type Series, series } from "../queries/series";
 import { html } from "./html";
 import {
@@ -17,7 +17,7 @@ const TODAY = "2026-12-18";
 
 const control = (length: RangeLength, back = 0, since: string | null = "2025-01-01") =>
   ({
-    range: drawnRange(rangeAt(length, TODAY, back), since),
+    range: rangeAt(length, TODAY, back),
     today: TODAY,
     since,
     href: (link) => `/?r=${link.length}${link.back > 0 ? `&back=${link.back}` : ""}`,
@@ -149,7 +149,7 @@ describe("the main figure", () => {
     const [since, compared] =
       before === null
         ? [addDays(range.from, 2), null]
-        : ["2020-01-01", { now: at(now), before: at(before) }];
+        : ["2020-01-01", { now: at(now), before: at(before), earlier: [] }];
     const made: Series = series(range, days, since, compared);
     return heroWords(made, range, TODAY).text.replace(/<[^>]*>/g, "");
   };
@@ -160,6 +160,23 @@ describe("the main figure", () => {
     expect(of(100, 100)).toEndWith(" as the 30 days before");
     expect(of(9, 8, "7d")).toBe("1 more than the 7 days before");
     expect(of(9, 8, "12m")).toBe("1 more than the year before");
+  });
+
+  test("R526: with `before` the last words are the button that shows those days; no change, no button", () => {
+    const range = rangeAt("30d", TODAY);
+    const at = (visits: number) => ({ visits, pageViews: visits });
+    const days = [{ day: TODAY, ...at(9) }];
+    const compared = { now: at(9), before: at(4), earlier: [] };
+    const words = (made: Series) => heroWords(made, range, TODAY, true).text;
+    expect(words(series(range, days, "2020-01-01", compared))).toContain("data-compare");
+    expect(words(series(range, days, TODAY, null))).not.toContain("data-compare");
+    // R513: over several sites the visits of those without a comparison come after it.
+    expect(words(series(range, days, "2020-01-01", compared, 1827))).toEndWith(
+      "</button> and 1,827 new</p>",
+    );
+    expect(words(series(range, [], null, null))).toBe(
+      '<p class="say">Nothing was counted in these days</p>',
+    );
   });
 
   test("R512: without a change the words say why, with no figure of a change", () => {

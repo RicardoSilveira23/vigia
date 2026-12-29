@@ -1,40 +1,34 @@
-// The one chart every range uses (R41): a bar per day, or per month on 12 months. Drawn on the server as SVG whose
-// geometry is in percent of the chart box, so no inline style is needed; the script only adds
-// the reading of a bar (R58). Plain functions, no I/O.
+// The one graph every range uses (R525): a column per day, or per month on 12 months. Drawn on the
+// server. A column and each line is an SVG of its own whose height is an attribute in percent of the plot, so that no style
+// attribute is needed (R573) and a column's corners and the gap beside it stay as they are at every
+// width. The script adds the reading of a day (R528). Plain functions, no I/O.
 
 import type { Mark } from "../../store";
-import type { Range, RangeLength } from "../dates";
-import type { Bar, Series } from "../queries/series";
-import { chartScale, formatDay, formatNumber } from "./format";
+import { type Range, type RangeLength, rangeBefore } from "../dates";
+import type { Usual } from "../queries/read-usual";
+import type { Bar, BarVisits, Series } from "../queries/series";
+import { chartScale, formatDay, formatNumber, MONTHS } from "./format";
 import { type Html, html } from "./html";
 
-/** One bar's place in the chart box, in percent of its width and height. */
+/** One bar's place in a row's small plot, in percent of its width and height. */
 export interface BarShape {
   readonly key: string;
   readonly x: number;
   readonly width: number;
   /** Percent of the box's height; null when the bar holds no counted day (drawn as nothing). */
   readonly height: number | null;
-  /** The busiest bar, lit in brass (R58). */
+  /** The busiest bar, drawn darker. */
   readonly busiest: boolean;
-  /** The running day or month, hatched (R59). */
+  /** The running day or month, drawn fainter. */
   readonly soFar: boolean;
 }
 
 /** The space between bars in percent of the box: a little wider between months. */
 const GAP: Readonly<Record<RangeLength, number>> = { "7d": 0.7, "30d": 0.7, "12m": 1.6 };
-/** How far a bar reaches under the box (in percent of its height), so only its top is rounded. */
-export const OVERHANG = 2;
-/** The least height (in percent of the box) the running bar is drawn at, so its hatch shows even
- * before today has a hit (R59). */
-export const MIN_RUN = 8;
 
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
-/**
- * Where each bar sits. One scale for every chart (`chartScale`): the busiest bar fills the box,
- * so the top of the box is the busiest figure and no bar reaches past it.
- */
+/** Where each bar of a row's small plot sits: the busiest one fills the box (`chartScale`). */
 export function chartShapes(
   bars: readonly Bar[],
   busiest: string | null,
@@ -54,8 +48,6 @@ export function chartShapes(
   }));
 }
 
-const MONTH = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
-const YEAR = new Intl.DateTimeFormat("en-GB", { year: "numeric", timeZone: "UTC" });
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
 
 /** Noon UTC of a `YYYY-MM-DD` day or the first of a `YYYY-MM` month. */
@@ -64,12 +56,13 @@ const at = (key: string) => Date.parse(`${key.length === 7 ? `${key}-01` : key}T
 /** "8 Dec" (with the year when it is not today's). */
 export const dayName = (key: string, today: string) => formatDay(at(key), "UTC", at(today));
 
+/** The month of a day or month key, in three letters. */
+const month = (key: string) => MONTHS[Number(key.slice(5, 7)) - 1] ?? "";
+
 /** "Aug" (with the year when it is not today's). */
 function monthName(key: string, today: string): string {
-  const year = YEAR.format(at(key));
-  return year === YEAR.format(at(today))
-    ? MONTH.format(at(key))
-    : `${MONTH.format(at(key))} ${year}`;
+  const year = key.slice(0, 4);
+  return year === today.slice(0, 4) ? month(key) : `${month(key)} ${year}`;
 }
 
 /** The days of a range: "19 Nov – 18 Dec", "12 – 18 Dec" in one month; on 12 months "Jan – Dec 2026". */
@@ -83,132 +76,178 @@ export function rangeLabel(range: Range, today: string): string {
   const first = range.from.slice(0, 7);
   const last = range.to.slice(0, 7);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
-  const from = sameYear
-    ? MONTH.format(at(first))
-    : `${MONTH.format(at(first))} ${first.slice(0, 4)}`;
-  return `${from} – ${MONTH.format(at(last))} ${last.slice(0, 4)}`;
+  const from = sameYear ? month(first) : `${month(first)} ${first.slice(0, 4)}`;
+  return `${from} – ${month(last)} ${last.slice(0, 4)}`;
 }
 
-/** A bar's name in its reading: "Mon 8 Dec", or "Dec 2026" on 12 months. */
-export function barName(bar: Bar, length: RangeLength): string {
-  if (length === "12m") return `${MONTH.format(at(bar.key))} ${bar.key.slice(0, 4)}`;
-  return `${WEEKDAY.format(at(bar.key))} ${formatDay(at(bar.key), "UTC", at(bar.key))}`;
+/** A day or month by its full name: "Mon 7 Dec", "Nov" (with the year when it is not today's). */
+function fullName(key: string, today: string): string {
+  if (key.length === 7) return monthName(key, today);
+  return `${WEEKDAY.format(at(key))} ${dayName(key, today)}`;
 }
 
 const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
 
+/** How high a column stands and where the line of the earlier day is, in percent of the plot. */
+export interface ColumnHeights {
+  /** Null for a bar that was not counted. */
+  readonly column: number | null;
+  /** The column and the line while the earlier days are shown; null without earlier days. */
+  readonly beside: { readonly column: number | null; readonly line: number } | null;
+}
+
 /**
- * What happened on a bar's days (R423): the text of its one mark, or how many days are marked. Null
- * without a mark, and for a bar that is not counted, which reads nothing.
+ * The heights of a graph. The highest column reaches the top of the plot; while the earlier days are
+ * shown they count for the scale too (R526), so the highest of both does.
  */
-export function barMark(bar: Bar, marks: readonly Mark[]): string | null {
-  if (bar.visits === null) return null;
-  const own = marks.filter((mark) => mark.day >= bar.from && mark.day <= bar.to);
-  if (own.length > 1) return `${own.length} marked days`;
-  return own[0]?.text ?? null;
+export function columnHeights(
+  visits: BarVisits,
+  earlier: readonly number[] | null,
+): ColumnHeights[] {
+  const alone = chartScale(visits);
+  const both = earlier === null ? null : chartScale([...visits, ...earlier]);
+  return alone.map((column, i) => ({
+    column,
+    beside: both === null ? null : { column: both[i] ?? null, line: both[visits.length + i] ?? 0 },
+  }));
 }
 
-/** What a bar reads when touched, hovered or keyed: the bold part and the rest (R58, R59). */
-export function barReading(
-  bar: Bar,
-  length: RangeLength,
-  pageViews: boolean,
-): { readonly bold: string; readonly rest: string } {
-  const name = barName(bar, length);
-  if (bar.visits === null) return { bold: `${name} · not counted`, rest: "" };
-  const views = pageViews ? ` · ${plural(bar.pageViews ?? 0, "page view")}` : "";
-  return {
-    bold: `${name} · ${plural(bar.visits, "visit")}`,
-    rest: `${bar.soFar ? " so far" : ""}${views}`,
-  };
+/** The words of a usual that is not a whole number of visits: "50", "under 1". */
+function usualWords(usual: number, soFar: boolean): string {
+  const figure = usual > 0 && usual < 0.5 ? "under 1" : formatNumber(Math.round(usual));
+  return `usual ${soFar ? "by now " : ""}${figure}`;
 }
 
-/** What the chart reads by default: the busiest day or month, and what the hatch is (R58, R59). */
-export function defaultReading(series: Series, length: RangeLength, today: string): Html {
-  const best = series.bars.find((b) => b.key === series.busiest);
-  if (best === undefined || best.visits === null) return html``;
-  const unit = length === "12m" ? "month" : "day";
-  const name = length === "12m" ? monthName(best.key, today) : dayName(best.key, today);
-  const running = series.bars.find((b) => b.soFar);
-  const hatch =
-    running === undefined
-      ? ""
-      : length === "12m"
-        ? `· ${MONTH.format(at(running.key))} so far is hatched`
-        : "· today so far is hatched";
-  return html`Busiest ${unit} <b>${name} · ${plural(best.visits, "visit")}</b>${hatch === "" ? "" : html` <span class="hint">${hatch}</span>`}`;
+/** What is said of a bar, part by part; the script joins them with commas (R528). */
+export interface BarReading {
+  /** "Mon 7 Dec", "Nov", "Today so far". */
+  readonly name: string;
+  /** "42 visits, usual 50", "not counted" (R525). */
+  readonly says: string;
+  /** "Sat 7 Nov: 26", said while the earlier days are shown. */
+  readonly earlier: string | null;
+  /** Every note of the bar's days (R527), the earliest first. */
+  readonly notes: readonly string[];
 }
 
-const pct = (n: number) => `${round(n)}%`;
+/** The notes on the days of a bar, the earliest first. */
+const notesOf = (bar: Bar, marks: readonly Mark[]) =>
+  marks
+    .filter((mark) => mark.day >= bar.from && mark.day <= bar.to)
+    .sort((a, b) => (a.day < b.day ? -1 : 1))
+    .map((mark) => mark.text);
 
-function barMarks(id: string, shape: BarShape): Html {
-  if (shape.height === null) {
-    return html`<line class="nc" x1="${pct(shape.x)}" x2="${pct(shape.x + shape.width)}" y1="100%" y2="100%"/>`;
-  }
-  const x = pct(shape.x);
-  const width = pct(shape.width);
-  const fill = shape.soFar
-    ? html` fill="url(#${id}-${shape.busiest ? "hatch-lit" : "hatch"})"`
-    : html``;
-  // The running bar keeps a hatch tall enough to see whatever its count, 0 included.
-  const height = shape.soFar ? Math.max(shape.height, MIN_RUN) : shape.height;
-  const top = html`<rect x="${x}" y="${pct(100 - height)}" width="${width}" height="${pct(height + OVERHANG)}"${fill}/>`;
-  // The baseline keeps a bar of 0, or one too small to see, a visible line (never nothing).
-  const base = html`<line x1="${x}" x2="${pct(shape.x + shape.width)}" y1="100%" y2="100%"/>`;
-  return html`${height > 0 ? top : ""}${base}`;
+/** The readings of a graph, a bar each. */
+export function barReadings({
+  range,
+  today,
+  series,
+  usual,
+  marks,
+  before,
+}: GraphOptions): BarReading[] {
+  const earlier = before === true ? series.earlier : null;
+  const buckets = earlier === null ? [] : rangeBefore(range, today).buckets;
+  return series.bars.map((bar, i) => {
+    const name = bar.soFar
+      ? `${range.length === "12m" ? "This month" : "Today"} so far`
+      : fullName(bar.key, today);
+    const said = usual?.bars[i] ?? null;
+    const says = bar.visits === null ? ["not counted"] : [plural(bar.visits, "visit")];
+    // Every day a site is counted on is one, but its first month may lack days (I5).
+    const { since } = series;
+    if (range.length === "12m" && since !== null && since > bar.from && since <= bar.to)
+      says.push("counted in part");
+    if (bar.visits !== null && said !== null) says.push(usualWords(said, bar.soFar));
+    const then = buckets[i];
+    return {
+      name,
+      says: says.join(", "),
+      earlier:
+        earlier === null || then === undefined
+          ? null
+          : `${fullName(then.key, today)}: ${formatNumber(earlier[i] ?? 0)}`,
+      notes: notesOf(bar, marks ?? []),
+    };
+  });
 }
 
-/** Where a dot sits under the chart box, and its size, in the units of the page (P3). */
-const DOT = { y: 5.5, r: 2.5 } as const;
-
-/** A dot under each marked bar: drawn apart, under the box, so that no bar and no text moves for it. */
-function dots(shapes: readonly BarShape[], texts: readonly (string | null)[]): Html {
-  const marked = shapes.filter((_, i) => texts[i] !== null);
-  if (marked.length === 0) return html``;
-  const circles = marked.map(
-    (shape) => html`<circle cx="${pct(shape.x + shape.width / 2)}" cy="${DOT.y}" r="${DOT.r}"/>`,
-  );
-  return html`<svg class="dots" aria-hidden="true" focusable="false">${circles}</svg>`;
+/** The words under the columns: on 30 days three dates and the end, on 12 months every third one. */
+function axisWords({ length, endsToday }: Range, bars: readonly Bar[]): (string | null)[] {
+  const last = bars.length - 1;
+  return bars.map(({ key }, i) => {
+    if (length === "12m") return i % 3 === 0 || i === last ? month(key) : null;
+    if (i === last && endsToday) return length === "7d" ? "Today" : "Today so far";
+    if (length === "7d") return WEEKDAY.format(at(key));
+    // The range over the graph names the year.
+    return i === last || (i % 9 === 0 && i < 20) ? formatDay(at(key), "UTC", at(key)) : null;
+  });
 }
 
-function hatch(id: string, name: string): Html {
-  return html`<pattern id="${id}-${name}" class="${name}" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="2" height="4"/></pattern>`;
-}
-
-export interface ChartOptions {
-  /** Unique on the page: names the readout and the hatch patterns. */
-  readonly id: string;
+export interface GraphOptions {
   readonly range: Range;
   readonly today: string;
   readonly series: Series;
-  /** Each bar's reading also names its page views (a page's screen, F3). */
-  readonly pageViews?: boolean;
-  /** The marked days of the chart's site (R423); none on Home. */
+  /** What is usual for each bar (R533). */
+  readonly usual?: Usual;
+  /** The notes of the graph's site (R527); none on Overview. */
   readonly marks?: readonly Mark[];
+  /** The days of the range before can be shown (R526): not over all sites, not on Pages. */
+  readonly before?: boolean;
+  /** The colour of a site instead of brass (R519): which of the site colours, from 0. */
+  readonly colour?: number;
 }
 
-/** The bars and the readout under them. */
-export function chart(options: ChartOptions): Html {
-  const { id, range, today, series } = options;
+/** A height as an attribute, and the one it has while the earlier days are shown, if there are any. */
+const height = (alone: number, beside: number | undefined) =>
+  html` height="${round(alone)}%"${beside === undefined ? "" : html` data-beside="${round(beside)}%"`}`;
+
+/** One column: its bar, the line of the earlier day, its note and the word under it. */
+function column(bar: Bar, heights: ColumnHeights, reading: BarReading, word: string | null): Html {
+  const { visits } = bar;
+  const { beside } = heights;
+  const own = heights.column ?? 0;
+  const shown = beside === null ? undefined : (beside.column ?? 0);
+  const cls = [
+    "col",
+    visits === null ? "none" : visits === 0 ? "zero" : "",
+    bar.soFar ? "now" : "",
+  ].filter((c) => c !== "");
+  const line = beside === null ? "" : html`<svg class="was"${height(beside.line, undefined)}/>`;
+  // The newest of a month's notes is the one with words; its reading names them all.
+  const text = reading.notes.at(-1);
+  const note =
+    text === undefined
+      ? ""
+      : html`<svg class="note"${height(100 - own, shown === undefined ? undefined : 100 - shown)}/><bdi>${text}</bdi>`;
+  const said = html` data-name="${reading.name}" data-says="${reading.says}"${reading.earlier === null ? "" : html` data-earlier="${reading.earlier}"`}${text === undefined ? "" : html` data-notes="${reading.notes.join(", ")}"`}`;
+  return html`<div class="${cls.join(" ")}" data-day="${bar.key}"${said}><svg class="bar"${height(own, shown)}/>${line}${note}${word === null ? "" : html`<small>${word}</small>`}</div>`;
+}
+
+/**
+ * The graph. Without script it is a picture with a name; the script makes it the one control that
+ * reads a day, for keys and screen readers too (R528). It fills the height it is given.
+ */
+export function graph(options: GraphOptions): Html {
+  const { range, series } = options;
+  const { bars } = series;
+  const earlier = options.before === true ? series.earlier : null;
+  const readings = barReadings(options);
+  const heights = columnHeights(
+    bars.map((bar) => bar.visits),
+    earlier,
+  );
+  const words = axisWords(range, bars);
+  const columns = bars.map((bar, i) =>
+    column(bar, heights[i] as ColumnHeights, readings[i] as BarReading, words[i] ?? null),
+  );
+  const cls = [
+    "graph",
+    `in-${range.length}`,
+    readings.some((reading) => reading.notes.length > 0) ? "noted" : "",
+    options.colour === undefined ? "" : `own site-${options.colour + 1}`,
+  ].filter((c) => c !== "");
   const unit = range.length === "12m" ? "month" : "day";
-  const shapes = chartShapes(series.bars, series.busiest, range.length);
-  const texts = series.bars.map((bar) => barMark(bar, options.marks ?? []));
-  const groups = shapes.map((shape, i) => {
-    const bar = series.bars[i] as Bar;
-    const reading = barReading(bar, range.length, options.pageViews === true);
-    const cls = [
-      "b",
-      shape.busiest ? "lit" : "",
-      shape.soFar ? "run" : "",
-      shape.height === null ? "none" : "",
-    ]
-      .filter((c) => c !== "")
-      .join(" ");
-    const mark = texts[i] === null ? "" : html` data-m="${texts[i]}"`;
-    return html`<g class="${cls}" data-b="${reading.bold}" data-t="${reading.rest}"${mark}>${barMarks(id, shape)}</g>`;
-  });
-  // A range that ends before counting began has no bar to read: it takes no touch, focus or keys.
-  const read = series.bars.some((b) => b.visits !== null);
-  const label = `Visits per ${unit}, ${rangeLabel(range, today)}.${read ? ` Arrow keys read each ${unit}.` : " Not counted."}`;
-  return html`<div class="chart${range.length === "12m" ? " months" : ""}" ${read ? html`data-chart tabindex="0" ` : ""}role="group" aria-label="${label}" aria-describedby="${id}-read"><svg aria-hidden="true" focusable="false"><defs>${hatch(id, "hatch")}${hatch(id, "hatch-lit")}</defs>${groups}</svg>${dots(shapes, texts)}</div><p class="readout" id="${id}-read" aria-live="polite">${defaultReading(series, range.length, today)}</p>`;
+  const total = series.visits === null ? "not counted" : `${plural(series.visits, "visit")} in all`;
+  return html`<div class="${cls.join(" ")}" data-graph><div class="plot" role="img" aria-label="Visits by ${unit}, ${total}" data-keys="Visits by ${unit}. Arrow keys read one." data-total="${total}"><div class="cols" aria-hidden="true">${columns}</div><div class="tag" aria-hidden="true"><svg width="0"/><span></span></div></div></div>`;
 }

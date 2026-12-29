@@ -1,5 +1,5 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
-// It only adds the theme switch (R54), the chart reading (R58), the snippet's Copy button (R49),
+// It only adds the theme switch (R54), the graph (R526 to R528), the snippet's Copy button (R49),
 // links that open in place, the way back to the screen seen before (R505), the small bar at the top
 // of a phone (R551), the notification switches (R451) and the copies of screens the worker answers
 // page loads with (R470); every page is complete without it, and what needs it shows only with it
@@ -123,97 +123,272 @@
     else refused();
   });
 
-  // The chart reading (R58): touching, hovering or arrow-keying a bar names it under the chart;
-  // leaving the chart puts the busiest day back. The days before counting began have nothing to read:
-  // there the busiest day stays. Text only, never markup.
-  const defaults = new WeakMap();
-  const readoutOf = (chart) =>
-    chart.ownerDocument.getElementById(chart.getAttribute("aria-describedby"));
-  const barsOf = (chart) => [...chart.querySelectorAll("g.b")];
-  const counted = (bar) => bar !== undefined && !bar.classList.contains("none");
-  const show = (chart, at) => {
-    const out = readoutOf(chart);
-    const bars = barsOf(chart);
-    const index = at === null ? null : Math.max(0, Math.min(bars.length - 1, at));
-    const bar = index === null ? undefined : bars[index];
-    // The same bar, or still none: writing the readout again would cost a layout and say it again.
-    const now = chart.dataset.at;
-    if (!out || (counted(bar) ? now === String(index) : now === undefined)) return;
-    if (!defaults.has(chart))
-      defaults.set(
-        chart,
-        [...out.childNodes].map((n) => n.cloneNode(true)),
-      );
-    for (const other of bars) other.classList.remove("sel");
-    if (!counted(bar)) {
-      delete chart.dataset.at;
-      out.replaceChildren(...defaults.get(chart).map((n) => n.cloneNode(true)));
-      return;
-    }
-    chart.dataset.at = String(index);
-    bar.classList.add("sel");
-    const bold = document.createElement("b");
-    bold.textContent = bar.dataset.b || "";
-    const read = [bold, document.createTextNode(bar.dataset.t || "")];
-    if (!bar.dataset.m) {
-      out.replaceChildren(...read);
-      return;
-    }
-    // What happened that day, last (R423); apart, so that its direction of writing is its own. The
-    // whole reading is in one box, which can be taller than the line kept for it.
-    const mark = document.createElement("bdi");
-    mark.textContent = bar.dataset.m;
-    const long = document.createElement("span");
-    long.append(...read, document.createTextNode(" · "), mark);
-    out.replaceChildren(long);
+  // The graph (R526 to R528): what is read of a day, by finger, mouse or keys, and the days before.
+  // A graph carries its own state, so that a screen put back is as it was left: `data-at` is the day
+  // read, `data-held` the one that stays read once the finger, the pointer or the focus is gone.
+  /** A press that moved less than this is a tap. */
+  const TAP_PX = 6;
+  /** The words of a note keep this far from its line and from the next one. */
+  const NOTE_GAP = 8;
+  /** The days before are shown on every graph that has them, until the app is loaded again (R526). */
+  let compared = false;
+  const graphsIn = (doc) => [...doc.querySelectorAll("[data-graph]")];
+  const plotIn = (graph) => graph.querySelector(".plot");
+  const columnsOf = (graph) => [...graph.querySelectorAll(".col")];
+  const middle = (box) => box.left + box.width / 2;
+
+  /** Puts the label over the day read, as far to a side as the edges let it. */
+  const placeTag = (graph) => {
+    const column = graph.querySelector(".col.on");
+    if (!column) return;
+    const [before, label] = graph.querySelector(".tag").children;
+    const plot = plotIn(graph).getBoundingClientRect();
+    const half = label.getBoundingClientRect().width / 2;
+    const x = middle(column.getBoundingClientRect()) - plot.left - half;
+    before.setAttribute("width", String(Math.max(0, Math.min(plot.width - 2 * half, x))));
   };
-  const indexAt = (chart, x) => {
-    const box = chart.getBoundingClientRect();
-    return Math.floor(((x - box.left) / box.width) * barsOf(chart).length);
+
+  /**
+   * Shows the words of each note that fit beside its line, the newest first: to the right, else to the
+   * left, as far as the edges, the words already shown and the lines that stand alone leave room
+   * (R527). A line under words that are shown starts below them.
+   */
+  const placeNotes = (graph) => {
+    const plot = plotIn(graph).getBoundingClientRect();
+    const notes = [...graph.querySelectorAll(".col bdi")].reverse().map((words) => ({
+      column: words.parentElement,
+      x: middle(words.parentElement.getBoundingClientRect()) - plot.left,
+      width: words.getBoundingClientRect().width + NOTE_GAP,
+    }));
+    const taken = [];
+    for (const { column, x, width } of notes) {
+      if (taken.some(([from, to]) => x > from && x < to)) {
+        column.dataset.note = "under";
+        continue;
+      }
+      const right = Math.min(plot.width, ...taken.map(([from]) => from).filter((at) => at >= x));
+      const left = Math.max(0, ...taken.map(([, to]) => to).filter((at) => at <= x));
+      const side = x + width <= right ? "right" : x - width >= left ? "left" : null;
+      if (side === null) delete column.dataset.note;
+      else column.dataset.note = side;
+      taken.push([
+        x - NOTE_GAP - (side === "left" ? width : 0),
+        x + NOTE_GAP + (side === "right" ? width : 0),
+      ]);
+    }
   };
-  const chartFrom = (event) =>
-    event.target instanceof Element ? event.target.closest("[data-chart]") : null;
-  document.addEventListener("pointermove", (event) => {
-    const chart = chartFrom(event);
-    if (chart && event.pointerType === "mouse") show(chart, indexAt(chart, event.clientX));
+  const placeWords = (graph) => {
+    placeNotes(graph);
+    placeTag(graph);
+  };
+  /** Told before the first paint of a graph and whenever its width changes. */
+  const sized = new ResizeObserver((entries) => {
+    for (const { target } of entries) if (target.isConnected) placeWords(target.parentElement);
   });
+
+  /** What the label and a screen reader say of a graph: the day read, or the range's total. */
+  const sayDay = (graph) => {
+    const plot = plotIn(graph);
+    const columns = columnsOf(graph);
+    const at = columns.findIndex((column) => column.classList.contains("on"));
+    let text = plot.dataset.total;
+    if (at >= 0) {
+      const { name, says, earlier, notes } = columns[at].dataset;
+      const read = [name, says, compared ? earlier : undefined].filter(Boolean).join(", ");
+      // The notes last, apart: their direction of writing is their own.
+      const own = document.createElement("bdi");
+      own.textContent = notes ?? "";
+      graph.querySelector(".tag span").replaceChildren(notes ? `${read}, ` : read, own);
+      text = notes ? `${read}, ${notes}` : read;
+      placeTag(graph);
+    }
+    // Only what is new is written: a screen reader says it again whenever it is.
+    const value = { "aria-valuenow": at < 0 ? columns.length : at + 1, "aria-valuetext": text };
+    for (const [key, now] of Object.entries(value))
+      if (plot.getAttribute(key) !== String(now)) plot.setAttribute(key, String(now));
+  };
+
+  /**
+   * The one place where a day is read, held and let go: `day` is the one to read and `held` the one to
+   * hold, null for none. The graph shows it, and the event tells the rest of the screen: `detail` is
+   * the day read and whether it is held, a day by its key ("2026-12-07", or "2026-12" for a month).
+   */
+  const readDay = (graph, day, held = graph.dataset.held ?? null) => {
+    const was = { at: graph.dataset.at ?? null, held: graph.dataset.held ?? null };
+    if (was.at === day && was.held === held) return;
+    for (const [key, value] of [
+      ["at", day],
+      ["held", held],
+    ]) {
+      if (value === null) delete graph.dataset[key];
+      else graph.dataset[key] = value;
+    }
+    if (was.at !== day) {
+      for (const column of columnsOf(graph))
+        column.classList.toggle("on", column.dataset.day === day);
+      sayDay(graph);
+    }
+    graph.dispatchEvent(
+      new CustomEvent("vigia:day", {
+        bubbles: true,
+        detail: { day, held: day !== null && held === day },
+      }),
+    );
+  };
+  /** Back to the day that is held, or to none. */
+  const rest = (graph) => readDay(graph, graph.dataset.held ?? null);
+  /** Lets the day read or held on the screen go; false when there was none. */
+  const letGo = () => {
+    const reading = graphsIn(document).filter((graph) => graph.dataset.at !== undefined);
+    for (const graph of reading) readDay(graph, null, null);
+    return reading.length > 0;
+  };
+
+  /** Shows or hides the days before: the server drew the graph for both, so each height is swapped. */
+  const compare = (doc) => {
+    for (const button of doc.querySelectorAll("[data-compare]"))
+      button.setAttribute("aria-pressed", String(compared));
+    for (const graph of graphsIn(doc)) {
+      if (graph.hasAttribute("data-compared") === compared || !graph.querySelector(".was"))
+        continue;
+      graph.toggleAttribute("data-compared", compared);
+      for (const part of graph.querySelectorAll("[data-beside]")) {
+        const height = part.getAttribute("height");
+        part.setAttribute("height", part.dataset.beside);
+        part.dataset.beside = height;
+      }
+      if (graph.dataset.at !== undefined) sayDay(graph);
+    }
+  };
+
+  /**
+   * Makes the graphs of a page controls, with what the reader had set: on the screen shown, or on a
+   * fetched one before its figures go in, which then keeps the day `from` holds (R566).
+   */
+  const equip = (doc, from = []) => {
+    graphsIn(doc).forEach((graph, i) => {
+      const plot = plotIn(graph);
+      if (plot.getAttribute("role") !== "slider") {
+        plot.setAttribute("role", "slider");
+        plot.setAttribute("aria-label", plot.dataset.keys);
+        plot.setAttribute("aria-valuemin", "1");
+        plot.setAttribute("aria-valuemax", String(columnsOf(graph).length));
+        plot.tabIndex = 0;
+        sayDay(graph);
+      }
+      const { at = null, held = null } = from[i]?.dataset ?? {};
+      const has = (day) => columnsOf(graph).some((column) => column.dataset.day === day);
+      if (has(at)) readDay(graph, at, has(held) ? held : null);
+    });
+    for (const button of doc.querySelectorAll("[data-compare][hidden]")) {
+      button.hidden = false;
+      button.previousElementSibling.hidden = true;
+    }
+    compare(doc);
+  };
+  /** The graphs of the screen that has just been put in the document. */
+  const showGraphs = () => {
+    equip(document);
+    sized.disconnect();
+    for (const graph of graphsIn(document)) sized.observe(plotIn(graph));
+  };
+  document.addEventListener("DOMContentLoaded", showGraphs);
+  // The words are measured again in the typeface that came.
+  document.fonts.addEventListener("loadingdone", () => graphsIn(document).forEach(placeWords));
+
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("[data-compare]")) {
+      compared = !compared;
+      compare(document);
+      return;
+    }
+    // A press beside the graph, on the ground it stands on, lets the day go (R530).
+    const ground = target?.closest(".plot, a, button, summary") ? null : target?.closest("section");
+    if (ground?.querySelector("[data-graph][data-at]")) letGo();
+  });
+
+  const graphAt = (event) =>
+    event.target instanceof Element
+      ? (event.target.closest(".plot[role=slider]")?.parentElement ?? null)
+      : null;
+  const dayAt = (graph, x) => {
+    const box = plotIn(graph).getBoundingClientRect();
+    const columns = columnsOf(graph);
+    const at = Math.floor(((x - box.left) / box.width) * columns.length);
+    return columns[Math.max(0, Math.min(columns.length - 1, at))].dataset.day;
+  };
+  /** Where the finger or the button went down on a graph; null while it is up. */
+  let down = null;
   document.addEventListener("pointerdown", (event) => {
-    const chart = chartFrom(event);
-    if (chart) show(chart, indexAt(chart, event.clientX));
+    const graph = event.button === 0 ? graphAt(event) : null;
+    if (!graph) return;
+    down = { x: event.clientX, y: event.clientY, graph };
+    plotIn(graph).setPointerCapture(event.pointerId);
+    readDay(graph, dayAt(graph, event.clientX));
+  });
+  document.addEventListener("pointermove", (event) => {
+    const graph = graphAt(event);
+    if (graph && (event.pointerType === "mouse" || down?.graph === graph))
+      readDay(graph, dayAt(graph, event.clientX));
+  });
+  document.addEventListener("pointerup", (event) => {
+    const from = down;
+    down = null;
+    if (from === null) return;
+    const { graph } = from;
+    const tap = Math.hypot(event.clientX - from.x, event.clientY - from.y) < TAP_PX;
+    const day = dayAt(graph, event.clientX);
+    // A tap holds the day, and lets it go when it was held; a finger that was drawn along lets go.
+    if (tap) {
+      const held = graph.dataset.held === day ? null : day;
+      readDay(graph, held, held);
+    } else if (event.pointerType !== "mouse") rest(graph);
+  });
+  // The page scrolls under the finger, or the pointer is taken away: the reading ends.
+  document.addEventListener("pointercancel", () => {
+    if (down) rest(down.graph);
+    down = null;
   });
   document.addEventListener("pointerout", (event) => {
-    const chart = chartFrom(event);
-    if (!chart || event.pointerType !== "mouse") return;
-    if (chart.contains(event.relatedTarget) || document.activeElement === chart) return;
-    show(chart, null);
+    const graph = graphAt(event);
+    if (graph && !down && !plotIn(graph).contains(event.relatedTarget)) rest(graph);
   });
   document.addEventListener("focusout", (event) => {
-    const chart = chartFrom(event);
-    if (chart) show(chart, null);
+    const graph = graphAt(event);
+    if (graph) rest(graph);
   });
   document.addEventListener("keydown", (event) => {
-    const chart = chartFrom(event);
-    if (!chart) return;
-    const bars = barsOf(chart);
-    const count = bars.length;
-    const first = bars.findIndex(counted);
-    const at = chart.dataset.at === undefined ? null : Number(chart.dataset.at);
+    if (event.key === "Escape") {
+      if (!document.querySelector("details[data-pick][open]") && letGo()) event.preventDefault();
+      return;
+    }
+    const graph = graphAt(event);
+    if (!graph || event.ctrlKey || event.metaKey || event.altKey) return;
+    const days = columnsOf(graph).map((column) => column.dataset.day);
+    const { at: day, held } = graph.dataset;
+    const last = days.length - 1;
+    const at = day === undefined ? null : days.indexOf(day);
     const next = {
-      ArrowLeft: at === null ? count - 1 : at - 1,
-      ArrowRight: at === null ? first : at + 1,
-      Home: first,
-      End: count - 1,
+      ArrowLeft: at === null ? last : Math.max(0, at - 1),
+      ArrowRight: at === null ? last : Math.min(last, at + 1),
+      Home: 0,
+      End: last,
     }[event.key];
     if (next !== undefined) {
       event.preventDefault();
-      show(chart, Math.max(first, next));
-    } else if (event.key === "Escape") show(chart, null);
+      // A day that is held moves along with the keys.
+      readDay(graph, days[next], held === undefined ? null : days[next]);
+    } else if ((event.key === "Enter" || event.key === " ") && day !== undefined) {
+      event.preventDefault();
+      readDay(graph, day, held === day ? null : day);
+    }
   });
 
   /** The small bar at the top of a phone stands once the heading and its figure have gone (R551). */
   const track = () => {
     const end = document.querySelector(".panel")?.getBoundingClientRect().bottom ?? 0;
-    const back = document.querySelector(".head [data-back]:not([hidden])");
+    const back = document.querySelector(".head [data-back]");
     root.toggleAttribute("data-scrolled", scrollY > 6);
     root.toggleAttribute("data-past", scrollY > 24 && (back !== null || end < 150));
   };
@@ -553,12 +728,6 @@
     }
   };
 
-  /** A site's own screen has a way back only when another screen led to it. */
-  const trail = () => {
-    for (const back of document.querySelectorAll("[data-waits]"))
-      back.hidden = history.state?.from === undefined;
-  };
-
   /** The list of sites stays where it was scrolled to, unless the site chosen is out of its sight. */
   const settleSide = (y) => {
     const list = document.querySelector(".side-sites");
@@ -577,6 +746,8 @@
     hush();
     const focus = document.activeElement?.closest("a, summary");
     const side = document.querySelector(".side-sites")?.scrollTop ?? 0;
+    // A day that is only pointed at is not found again on the way back; one that is held is (R536).
+    graphsIn(document).forEach(rest);
     const left = [...document.body.childNodes];
     kept.delete(shown);
     kept.set(shown, {
@@ -591,13 +762,13 @@
     document.body.replaceChildren(...nodes);
     document.body.dataset.screen = screen;
     document.title = title;
+    showGraphs();
     shown = entry;
     owed = null;
     shownAt = at;
     shownHref = location.href;
     place = history.state?.place;
     label();
-    trail();
     settleSide(side);
     readDevice();
     setTimeout(() => {
@@ -621,7 +792,6 @@
   const own = (el, name) =>
     (name === "open" && el.localName === "details") ||
     (name === "aria-label" && el.hasAttribute("data-theme-flip")) ||
-    (name === "hidden" && el.hasAttribute("data-waits")) ||
     name === "data-copied";
 
   /** A form that says why it was refused, or where something was typed: it is the reader's (R421). */
@@ -771,19 +941,12 @@
     if (!doc.body.dataset.screen || files(doc) !== files(document)) return;
     // A form in use has no place on the new screen (its site was removed): the old one stays.
     if ([...document.forms].some((form) => held(form) && !doc.getElementById(form.id))) return;
-    // A bar being read is read on the new screen before it goes in, so a reading that did not
-    // change is not written again (a screen reader would say it again).
-    const charts = [...document.querySelectorAll("[data-chart]")];
-    for (const chart of charts) {
-      const id = chart.getAttribute("aria-describedby");
-      const fresh = doc.querySelector(`[data-chart][aria-describedby="${id}"]`);
-      if (fresh && chart.dataset.at !== undefined) show(fresh, Number(chart.dataset.at));
-      // What the readout goes back to is the new screen's, not the one remembered.
-      if (fresh && defaults.has(fresh)) defaults.set(chart, defaults.get(fresh));
-      else defaults.delete(chart);
-    }
+    // The day read is read on the new screen before it goes in, so a reading that did not change is
+    // not written again (a screen reader would say it again).
+    equip(doc, graphsIn(document));
     const focus = document.activeElement;
     patch(document.body, doc.body);
+    graphsIn(document).forEach(placeWords);
     // A row that moved lost the focus it had.
     if (focus?.isConnected && document.activeElement !== focus)
       focus.focus({ preventScroll: true });
@@ -1167,7 +1330,6 @@
   };
 
   document.addEventListener("DOMContentLoaded", () => {
-    trail();
     settleSide(0);
     track();
   });

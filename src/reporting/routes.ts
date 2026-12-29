@@ -5,7 +5,7 @@ import { isRangeLength, maxBack } from "./dates";
 import type { RangeChoice } from "./queries";
 
 /** The name a site goes by in an address; null for all sites. */
-type Scope = string | null;
+export type Scope = string | null;
 
 export type Route =
   | { readonly screen: "home" }

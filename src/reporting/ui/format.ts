@@ -43,11 +43,15 @@ export function formatTime(at: number, timeZone: string): string {
   return `${p.hour}:${p.minute}`;
 }
 
+/** The months in three letters each: "Sep", where the locale writes "Sept". */
+export const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
 /** The calendar day in the instance's time zone: "8 Dec", with the year when it is not `now`'s. */
 export function formatDay(at: number, timeZone: string, now: number): string {
-  const p = parts(at, timeZone, { day: "numeric", month: "short", year: "numeric" });
+  const p = parts(at, timeZone, { day: "numeric", month: "numeric", year: "numeric" });
+  const day = `${Number(p.day)} ${MONTHS[Number(p.month) - 1]}`;
   const year = parts(now, timeZone, { year: "numeric" }).year;
-  return p.year === year ? `${p.day} ${p.month}` : `${p.day} ${p.month} ${p.year}`;
+  return p.year === year ? day : `${day} ${p.year}`;
 }
 
 /** Whether two instants fall on the same calendar day in the time zone. */
