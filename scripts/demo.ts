@@ -1,5 +1,5 @@
 // Serves a written snapshot as a plain static server would and opens it in a headless Chromium:
-// Overview, a site, a page, the sources, Settings, Add site and an earlier range, at 390 px with touch and 1280 px with a
+// Overview, also by name, a site, a page, the sources, Settings, Add site and an earlier range, at 390 px with touch and 1280 px with a
 // mouse. Each must load with its style sheet and fonts, ask for no address the folder lacks, break
 // no content policy and switch its theme. One PASS or FAIL line per view; exits 1 on a FAIL, 2
 // without a browser or a folder.
@@ -19,6 +19,7 @@ const WIDE = { width: 1280, height: 900 };
 
 const VIEWS: Readonly<Record<string, string>> = {
   home: "/",
+  order: "/7d/order-name/",
   site: "/sites/example.com/",
   page: "/sites/example.com/pages/blog/",
   sources: "/sources/",
@@ -96,6 +97,29 @@ async function stepsLook(page: Page, width: number): Promise<string | null> {
   return null;
 }
 
+/** Every control of a sheet that shows opens it over the page, and Escape closes it. */
+async function sheetsOpen(page: Page): Promise<string | null> {
+  const controls = await page.evaluate<number>(`(() => {
+    const opens = [...document.querySelectorAll("dialog[data-opens]")].map((d) => d.dataset.opens);
+    window.controls = [...document.querySelectorAll("[popovertarget]:not([data-close]), a[href]")]
+      .filter((el) => el.checkVisibility() && !el.closest("dialog") &&
+        (el.matches("button") || opens.includes(el.getAttribute("href"))));
+    return window.controls.length; })()`);
+  for (let i = 0; i < controls; i++) {
+    const name = await page.evaluate<string>(
+      `window.controls[${i}].getAttribute("aria-label") ?? window.controls[${i}].textContent`,
+    );
+    await page.evaluate(`window.controls[${i}].click(), true`);
+    await page.waitFor(`document.querySelector("dialog:modal") !== null`, `${name} to open`);
+    await page.press("Escape", 27);
+    await page.waitFor(
+      `document.querySelector("dialog:modal") === null && !history.state?.sheet`,
+      `${name} to close`,
+    );
+  }
+  return null;
+}
+
 async function look(page: Page, width: number): Promise<string | null> {
   const seen = await page.evaluate<{
     styled: boolean;
@@ -114,6 +138,8 @@ async function look(page: Page, width: number): Promise<string | null> {
   if (seen.blocked > 0) return `${seen.blocked} content policy violation(s)`;
   const steps = await stepsLook(page, width);
   if (steps !== null) return steps;
+  const sheets = await sheetsOpen(page);
+  if (sheets !== null) return sheets;
   // The theme is chosen on Settings and nowhere else.
   if (!(await page.evaluate<boolean>(`location.pathname === "/settings/"`))) return null;
   const before = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");

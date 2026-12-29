@@ -1,7 +1,7 @@
 // A site's own screen: its visits and graph, its pages, where its visits come from and its notes; and
 // a site that waits for its first visit. Text in, escaped HTML out.
 import type { QueryContext, RangeChoice, SiteView } from "../queries";
-import { homeHref, pagesHref, siteHref, siteSettingsHref, sitesHref } from "../routes";
+import { homeHref, pagesHref, siteHref, siteSettingsHref } from "../routes";
 import { graph } from "../ui/chart";
 import { snippetBox } from "../ui/components";
 import { formatDay, formatTime } from "../ui/format";
@@ -18,7 +18,7 @@ import {
   type ScreenParts,
 } from "../ui/shell";
 import { firstSourcesCard, type SourceScope } from "../ui/source-lists";
-import { notesSection } from "./marks";
+import { noteDialog, notesSection } from "./marks";
 
 export interface SiteContext extends QueryContext {
   readonly range: Required<RangeChoice>;
@@ -39,13 +39,13 @@ function waitingCard({ site }: SiteView, context: SiteContext): Html {
 }
 
 export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
-  const { range, solo } = context;
+  const { range, solo, timeZone } = context;
   const { site, series, today, marks } = view;
   const { host } = site;
   const heading = {
     title: host,
     lead: letter(site),
-    scope: { choose: sitesHref(range) },
+    scope: {},
     ...(solo ? {} : { back: { href: homeHref(range) } }),
     actions: roundLink("set", `Settings of ${host}`, siteSettingsHref(host)),
   };
@@ -73,6 +73,7 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
       },
       graph: graph({ range: view.range, today, series, usual: view.usual, marks, before: true }),
     },
+    dialogs: [noteDialog({ site, today, timeZone, range })],
     cards:
       view.pages.length === 0
         ? [noVisits(series), notes]

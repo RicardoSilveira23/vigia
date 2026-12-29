@@ -54,6 +54,18 @@ describe("#331: static addresses", () => {
     expect(viewKey(at("name="))).toBeNull();
   });
 
+  test("R521: Overview has a file for each order and range; an order not known is the one it has", () => {
+    const at = (query: string) => new URL(`/?${query}`, BASE);
+    expect(staticPath(at("order=name"))).toBe("/order-name/");
+    expect(staticPath(at("order=change&r=7d&back=1"))).toBe("/7d/back-1/order-change/");
+    expect(staticPath(at("order=size&r=7d"))).toBe("/7d/");
+    expect(viewKey(at("r=7d&order=name"))).toBe(viewKey(at("order=name&r=7d")));
+    expect(new Set(["", "order=name", "order=change"].map((q) => viewKey(at(q)))).size).toBe(3);
+    expect(viewKey(at("order=most"))).toBe(viewKey(at("")));
+    // No other screen has an order.
+    expect(staticPath(new URL("/pages?order=name", BASE))).toBe("/pages/");
+  });
+
   test("R415: a source's folder is safe and its own, whatever its name", () => {
     const names = ["launch", "Launch", "..", ".", "a/b", "a\\b", "a b", "a-b", "con", "nul.txt"];
     names.push("%2e%2e", "<b>", '"', "a:b", "?", "*", "лето", "зима", "🌞", " ", "x".repeat(255));
@@ -100,34 +112,39 @@ describe("#331: pages rewritten for the demo", () => {
     expect(linksOf(out)).not.toContain("/sites/example.com?r=7d&back=2");
   });
 
-  test("#331: Add site posts nowhere, its button is off and the note is under the hint", () => {
-    const form = `<form class="form" method="post" action="/add" novalidate><div class="field"><input id="host"><p class="hint">Hint</p></div><button class="btn" type="submit">Add site</button></form>`;
-    const out = inertForms(form);
-    expect(out).not.toContain(`method="post"`);
-    expect(out).toContain(`action="#"`);
-    expect(out).toContain(`type="submit" disabled>`);
-    expect(out).toContain(
-      `<p class="hint">Hint</p><p class="hint" data-demo>${DEMO_NOTE}</p></div>`,
-    );
-  });
+  test.each([
+    ["Add site", "/add", '<input id="host">'],
+    ["Remove", "/sites/x/remove", ""],
+    ["Add note", "/sites/x/marks", '<input type="date">'],
+  ])(
+    "#331: the form of %s posts nowhere, its button is off and it ends in the note",
+    (name, action, fields) => {
+      const form = `<form class="ask" method="post" action="${action}" novalidate>${fields}<button class="main-btn" type="submit">${name}</button></form>`;
+      const out = inertForms(form);
+      expect(out).not.toContain(`method="post"`);
+      expect(out).toContain(`action="#"`);
+      expect(out).not.toContain(action);
+      expect(out).toContain(
+        `type="submit" disabled>${name}</button><p class="told" data-demo>${DEMO_NOTE}</p></form>`,
+      );
+    },
+  );
 
-  test("#331: Remove site posts nowhere and its warning says it is a demo", () => {
-    const html = `<p class="help">Its counts are deleted.</p><form class="btns" method="post" action="/sites/x/remove"><button class="btn danger" type="submit">Remove</button></form>`;
-    const out = inertForms(html);
-    expect(out).toContain(`<p class="help">Its counts are deleted. ${DEMO_NOTE}</p>`);
-    expect(out).not.toContain("/remove");
-    expect(out).toContain("disabled>Remove</button>");
-  });
-
-  test("R420: the demo's marks are shown, their Remove and the form that marks a day are off", () => {
-    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" class="lnk warn" name="day" value="2026-12-07">Remove</button></li></ul></form><form class="nform" method="post" action="/sites/x/marks"><div class="field"><input type="date"></div><div class="field"><input></div><button class="btn" type="submit">Mark the day</button></form>`;
+  test("R420: the demo's notes are shown, their Remove is off, and only a form that asks has the words", () => {
+    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" class="lnk warn" name="day" value="2026-12-07">Remove</button></li></ul></form>`;
     const out = inertForms(form);
     expect(out).not.toContain("/marks");
     expect(out).not.toContain('method="post"');
-    expect(out.match(/ disabled>/g)).toHaveLength(2);
-    // Under the whole row of fields: inside one it would push that field off the line.
-    expect(out).toContain(`Mark the day</button><p class="hint" data-demo>${DEMO_NOTE}</p></form>`);
-    expect(out.split(DEMO_NOTE)).toHaveLength(2);
+    expect(out.match(/ disabled>/g)).toHaveLength(1);
+    expect(out).not.toContain(DEMO_NOTE);
+  });
+
+  test("R507: a sheet knows its page by the address that the links to it get", () => {
+    const html = `<a href="/sites/x/marks?r=7d">Add a note</a><dialog data-opens="/sites/x/marks?r=7d"></dialog>`;
+    const out = rewritePage(html, BASE, ASSETS, () => true);
+    expect(out).toBe(
+      `<a href="/7d/sites/x/marks/">Add a note</a><dialog data-opens="/7d/sites/x/marks/"></dialog>`,
+    );
   });
 
   test("#331: the headers file puts the dashboard's content policy on every path", () => {
@@ -204,6 +221,9 @@ describe("#331: the snapshot of the seeded preview", () => {
         "7d/index.html",
         "12m/index.html",
         "30d/back-1/index.html",
+        "order-name/index.html",
+        "7d/order-change/index.html",
+        "12m/back-1/order-name/index.html",
         "add/index.html",
         "sources/index.html",
         "7d/sources/example.com/index.html",

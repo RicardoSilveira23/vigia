@@ -148,7 +148,7 @@ describe("marking a day", () => {
     expect(answer.headers.get("content-security-policy")).not.toBeNull();
     const html = await answer.text();
     expect(html).toContain("<title>Add a note, Vigia</title>");
-    expect(html).toContain("<span>Counting began on 1 Oct. Pick that day or a later one.</span>");
+    expect(html).toContain(">Counting began on 1 Oct. Pick that day or a later one.</p>");
     expect(html).toContain('type="date" value="2026-09-30" min="2026-10-01" max="2026-12-18"');
     expect(html).toContain('value="Too soon"');
     expect(html).toContain(`action="${SITE}/marks?r=7d"`);
@@ -157,19 +157,22 @@ describe("marking a day", () => {
   });
 
   test("R421: each reason is said at its own field", async () => {
-    const say = async (day: string, text: string) =>
-      (await (await post(`${SITE}/marks`, { day, text })).text()).match(
-        /(?<=<p class="err" id=")[^"]+|(?<=<span>)[^<]+(?=<\/span><\/p>)/g,
+    const say = async (day: string, text: string) => {
+      const html = await (await post(`${SITE}/marks`, { day, text })).text();
+      const page = html.slice(html.indexOf('id="mark-form"'), html.indexOf("Add note</button>"));
+      return [...page.matchAll(/<p class="err" id="([^"]+)" role="alert">([^<]+)</g)].flatMap((m) =>
+        m.slice(1),
       );
+    };
     expect(await say("2026-12-19", "x")).toEqual([
       "mark-day-err",
       "Today is 18 Dec. Pick today or an earlier day.",
     ]);
     expect(await say("", "   ")).toEqual([
-      "mark-day-err",
-      "Pick a day.",
       "mark-text-err",
       "Say what happened.",
+      "mark-day-err",
+      "Pick a day.",
     ]);
     expect(await say("2026-12-07", "x".repeat(61))).toEqual([
       "mark-text-err",
@@ -192,7 +195,7 @@ describe("marking a day", () => {
     expect(answer.status).toBe(200);
     const html = await answer.text();
     expect(html).toContain(
-      `<form class="nform" id="mark-form" method="post" action="${SITE}/marks?r=7d"`,
+      `<form class="ask" id="mark-form" method="post" action="${SITE}/marks?r=7d"`,
     );
     expect(html).toContain(`data-back href="${SITE}?r=7d"`);
     expect((await ask(`${SITE}/marks/remove`)).status).toBe(404);
@@ -214,7 +217,7 @@ describe("marking a day", () => {
     const answer = await post(`${SITE}/marks`, { day: "2026-12-07", text: "Second" });
     expect(answer.status).toBe(422);
     const html = await answer.text();
-    expect(html).toContain("<span>That day already has a note.</span>");
+    expect(html).toContain(">That day already has a note.</p>");
     expect(html).toContain('value="Second"');
     expect(marks()).toEqual([{ day: "2026-12-07", text: "First" }]);
   });

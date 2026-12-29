@@ -1,7 +1,7 @@
 // The screens in the frame: which screen an address names, and where the navigation leads from it.
 // Reads only.
 import type { Site, Store } from "../store";
-import { type AddForm, addedScreen, addScreen } from "./add";
+import { type AddForm, addDialog, addedScreen, addScreen } from "./add";
 import { todayIn } from "./dates";
 import {
   allSourceView,
@@ -10,6 +10,7 @@ import {
   type RangeChoice,
   sitesByVisits,
   siteView,
+  siteVisits,
   sourceView,
 } from "./queries";
 import {
@@ -21,13 +22,15 @@ import {
   siteHref,
   sourcesHref,
 } from "./routes";
-import { homeScreen } from "./screens/home";
+import { beforeFirstVisit, homeScreen } from "./screens/home";
 import { type MarkForm, noteScreen } from "./screens/marks";
 import { pageScreen } from "./screens/page";
 import { pagesScreen, sourcesScreen } from "./screens/places";
-import { removeScreen, settingsScreen, siteSettingsScreen, sitesScreen } from "./screens/settings";
+import { removeScreen, settingsScreen, siteSettingsScreen } from "./screens/settings";
 import { siteScreen } from "./screens/site";
+import { sitesDialog, sitesScreen } from "./screens/sites";
 import { sourceOverAllScreen, sourceScreen } from "./screens/source";
+import type { Html } from "./ui/html";
 import {
   mainLink,
   type Navigation,
@@ -79,28 +82,33 @@ function soloOf(sites: readonly Site[]): Site | null {
   return only !== undefined && sites.length === 1 && only.lastHitAt !== null ? only : null;
 }
 
+/** Where a site, or all of them, leads from a screen: the place and the range are kept (R503). */
+function toSite({ range, order }: ScreenContext, screen: Screen): (host: string | null) => string {
+  const place = PLACE[screen];
+  if (place === "sources") return (host) => sourcesHref(host, range);
+  if (place === "pages") return (host) => pagesHref(host, range);
+  return (host) => (host === null ? homeHref(range, order) : siteHref(host, range));
+}
+
 /**
  * Where the navigation leads: the range and the site chosen are kept (R503), and a site chosen on
  * Sources or Pages keeps the place. The side list leaves the sites out where the screen lists them
  * itself, or where one site stands for all.
  */
 function navigation(context: ScreenContext, screen: Screen, site: Site | null): Navigation {
-  const { range, order, store } = context;
+  const { range, store } = context;
   const sites = store.sites();
   const solo = soloOf(sites);
   const place = PLACE[screen];
   const chosen = solo === null ? (site?.host ?? null) : null;
-  const overview = (host: string | null) =>
-    host === null ? homeHref(range, order) : siteHref(host, range);
-  const ofPlace = place === "sources" ? sourcesHref : place === "pages" ? pagesHref : null;
-  const to = (host: string | null) => ofPlace?.(host, range) ?? overview(host);
+  const to = toSite(context, screen);
   const counted = sites.some(({ lastHitAt }) => lastHitAt !== null);
   const listed =
     solo !== null ? place === "settings" || place === null : screen !== "home" || !counted;
   return {
     place,
     links: {
-      overview: overview(chosen),
+      overview: toSite(context, "home")(chosen),
       sources: sourcesHref(chosen, range),
       pages: pagesHref(chosen, range),
       settings: SETTINGS_HREF,
@@ -128,7 +136,34 @@ function page(
 ): string | null {
   if (parts === null) return null;
   const { preview } = context;
-  return renderShell({ screen, preview, nav: navigation(context, screen, site), ...parts });
+  const nav = navigation(context, screen, site);
+  return renderShell({
+    ...{ screen, preview, nav, ...parts },
+    dialogs: dialogsOf(context, screen, site, parts),
+  });
+}
+
+/**
+ * The sheets of a screen: the list of sites where its heading names one, its own, and the form that
+ * adds a site, for the side list has a link to it everywhere. The page of that form needs none.
+ */
+function dialogsOf(
+  context: ScreenContext,
+  screen: Screen,
+  site: Site | null,
+  { panel, dialogs = [] }: Pick<ScreenParts, "panel" | "dialogs">,
+): Html[] {
+  const sites = () =>
+    sitesDialog({
+      sites: siteVisits(context, context.range),
+      host: site?.host ?? null,
+      to: toSite(context, screen),
+    });
+  return [
+    ...(panel.heading.scope === undefined ? [] : [sites()]),
+    ...dialogs,
+    ...(screen === "add" ? [] : [addDialog()]),
+  ];
 }
 
 /** The page for an address that names nothing: the frame, with a way back to Overview. */
@@ -138,6 +173,7 @@ export function renderMissing(context: ScreenContext): string {
     title: "Not found",
     preview: context.preview,
     nav: navigation(context, "missing", null),
+    dialogs: [addDialog()],
     panel: {
       heading: { title: "Not found" },
       notice: notice({
@@ -169,13 +205,23 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
     case "settings":
       return page(context, "settings", null, settingsScreen(context));
     case "sites":
-      return page(context, "sites", null, sitesScreen(context));
+      return page(
+        context,
+        "sites",
+        null,
+        sitesScreen({ sites: siteVisits(context, range), to: toSite(context, "sites") }),
+      );
     case "add":
       return page(context, "add", null, addScreen(context.addForm));
     case "sources":
     case "pages": {
       const site = route.host === null ? solo : sites.find(({ host }) => host === route.host);
       if (site === undefined) return null;
+      const before =
+        site === null
+          ? beforeFirstVisit(route.screen === "sources" ? "Sources" : "Pages", context)
+          : null;
+      if (before !== null) return page(context, route.screen, null, before);
       const parts = route.screen === "sources" ? sourcesScreen : pagesScreen;
       return page(context, route.screen, site, parts(site, context));
     }
@@ -215,6 +261,6 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
       );
     }
     case "snippet":
-      return page(context, "add", null, addedScreen(site.host, context.ingestOrigin));
+      return page(context, "add", null, addedScreen(site, context.ingestOrigin));
   }
 }

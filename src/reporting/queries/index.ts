@@ -30,7 +30,7 @@ export {
   type Totals,
   totals,
 } from "./series";
-export { sitesByVisits } from "./sites";
+export { type SiteVisits, sitesByVisits, siteVisits } from "./sites";
 export {
   type AllSourceView,
   allSourceView,
@@ -46,7 +46,6 @@ export {
   homeView,
   LIST_DIMENSIONS,
   type ListDimension,
-  lastWeek,
   MAX_PAGE_ROWS,
   type PageRow,
   type PageView,

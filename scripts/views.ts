@@ -15,9 +15,116 @@ export interface View {
   readonly prepare?: (page: Page) => Promise<void>;
 }
 
+/** Opens a sheet by its control, which a width may not show. */
+async function open(page: Page, name: string, control: string): Promise<void> {
+  await page.evaluate(`document.querySelector(${JSON.stringify(control)}).click(), true`);
+  await page.waitFor(`document.querySelector("#dialog-${name}:modal") !== null`, `${name} to open`);
+}
+
+/** Every form sent from now on is answered with a page there is, so that nothing changes. */
+const answered = (page: Page, path: string) =>
+  page.evaluate(`(() => { const real = window.fetch;
+    window.fetch = (to, options) => options?.method === "POST" ? real("${path}") : real(to, options); })()`);
+
+const ADD = '.head a[href="/add"]';
+const ADD_NOTE = "[data-part=notes] .quiet-btn";
+
+/** What opens over a screen: the sheets and the message. */
+const OVER: readonly View[] = [
+  {
+    name: "sheet-sites",
+    frame: "V10",
+    url: (u) => `${u.normal}/`,
+    prepare: (page) => open(page, "sites", ".choose"),
+  },
+  {
+    name: "sheet-order",
+    frame: "V10",
+    url: (u) => `${u.normal}/`,
+    prepare: (page) => open(page, "order", "[popovertarget=dialog-order]"),
+  },
+  {
+    name: "sheet-add",
+    frame: "V10",
+    url: (u) => `${u.normal}/`,
+    prepare: (page) => open(page, "add", ADD),
+  },
+  {
+    name: "sheet-add-error",
+    frame: "V10",
+    url: (u) => `${u.normal}/`,
+    prepare: async (page) => {
+      await open(page, "add", ADD);
+      await page.evaluate(`(() => { const f = document.querySelector("#add-form");
+        f.host.value = "my site"; f.requestSubmit(); })()`);
+      await page.waitFor(`document.querySelector("#host-err").textContent !== ""`, "the reason");
+    },
+  },
+  {
+    name: "sheet-added",
+    frame: "V10",
+    url: (u) => `${u.stopped}/`,
+    prepare: async (page) => {
+      await answered(page, `/add/snippet/${NEW_SITE}`);
+      await open(page, "add", ADD);
+      await page.evaluate(`document.querySelector("#add-form").requestSubmit(), true`);
+      await page.waitFor(`document.querySelector("#dialog-add .live") !== null`, "the code");
+    },
+  },
+  {
+    name: "sheet-note",
+    frame: "V10",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: (page) => open(page, "note", ADD_NOTE),
+  },
+  {
+    name: "sheet-note-error",
+    frame: "V10",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: async (page) => {
+      await open(page, "note", ADD_NOTE);
+      await page.evaluate(`document.querySelector("#mark-form").requestSubmit(), true`);
+      await page.waitFor(
+        `document.querySelector("#mark-text-err")?.textContent === "Say what happened."`,
+        "the reason",
+      );
+    },
+  },
+  {
+    name: "sheet-remove",
+    frame: "V10",
+    url: (u) => `${u.normal}/sites/example.com/settings`,
+    prepare: (page) => open(page, "remove", "[data-part=remove] a"),
+  },
+  {
+    name: "message",
+    frame: "V10",
+    url: (u) => `${u.normal}/sites/example.com`,
+    prepare: async (page) => {
+      await answered(page, "/sites/example.com");
+      await page.evaluate(`document.querySelector("#marks-list button").click(), true`);
+      await page.waitFor(
+        `document.querySelector(".message span")?.textContent === "Note removed"`,
+        "the message",
+      );
+    },
+  },
+];
+
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "V1", url: (u) => `${u.normal}/` },
-  // A range before one of the sites was added: its row says since when it counts.
+  // The graph under the line of the total; a wide screen has it beside the sites already.
+  {
+    name: "home-open",
+    frame: "V1",
+    url: (u) => `${u.normal}/`,
+    prepare: async (page) => {
+      await page.evaluate(
+        `document.querySelector(".total summary").getClientRects().length > 0 && document.querySelector(".total summary").click()`,
+      );
+    },
+  },
+  // A range before one of the sites was added: it has no row.
   { name: "home-before", frame: "V1", url: (u) => `${u.normal}/?back=1` },
   // The Notifications row open with both switches on, and why none can come.
   {
@@ -68,7 +175,7 @@ export const VIEWS: readonly View[] = [
       await page.evaluate(`(() => { const f = document.querySelector("#mark-form");
         f.day.value = "2026-12-24"; f.text.value = "New post published"; f.requestSubmit(); })()`);
       await page.waitFor(
-        `document.readyState === "complete" && document.querySelector(".nform .err")`,
+        `document.readyState === "complete" && document.querySelector("#mark-day-err").textContent !== ""`,
         "the refused day to come back with its reason",
       );
     },
@@ -117,11 +224,11 @@ export const VIEWS: readonly View[] = [
     frame: "V10",
     url: (u) => `${u.normal}/add`,
     prepare: async (page) => {
-      await page.evaluate(`(() => { const f = document.querySelector(".form");
+      await page.evaluate(`(() => { const f = document.querySelector("#add-form");
         f.host.value = "https://blog.example.com/posts"; f.requestSubmit(); })()`);
       // The post replaces the document: wait for the new one, loaded, with its error.
       await page.waitFor(
-        `document.readyState === "complete" && document.querySelector(".field .err")`,
+        `document.readyState === "complete" && document.querySelector("#host-err").textContent !== ""`,
         "the refused name to come back with its error",
       );
     },
@@ -129,11 +236,15 @@ export const VIEWS: readonly View[] = [
   // The step after adding the new site of S5.
   { name: "snippet", frame: "V10", url: (u) => `${u.stopped}/add/snippet/${NEW_SITE}` },
   { name: "first-run", frame: "V11", url: (u) => `${u.empty}/` },
+  { name: "waiting", frame: "V11", url: (u) => `${u.waiting}/` },
+  // Without a visit Sources and Pages say the same.
+  { name: "waiting-sources", frame: "V11", url: (u) => `${u.waiting}/sources` },
+  { name: "many", frame: "V12", url: (u) => `${u.many}/` },
   { name: "stopped", frame: "V3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
   { name: "stopped-home", frame: "V1", url: (u) => `${u.stopped}/` },
   { name: "quiet", frame: "V1", url: (u) => `${u.quiet}/` },
   { name: "new-site", frame: "V11", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
-  // The first weeks of counting; Home with its most read pages (P10).
+  // The first weeks of counting.
   { name: "day1", frame: "V12", url: (u) => `${u.day1}/` },
   { name: "day4", frame: "V12", url: (u) => `${u.day4}/` },
   { name: "week3", frame: "V12", url: (u) => `${u.week3}/` },
@@ -147,6 +258,7 @@ export const VIEWS: readonly View[] = [
     url: (u) => `${u.day1}/sites/${EARLY_SITE}/referrer?name=Google`,
   },
   { name: "day4-page", frame: "V7", url: (u) => `${u.day4}/sites/${EARLY_SITE}/pages/docs` },
+  ...OVER,
 ];
 
 export const WIDTHS = { 390: { width: 390, height: 844 }, 1280: { width: 1280, height: 900 } };

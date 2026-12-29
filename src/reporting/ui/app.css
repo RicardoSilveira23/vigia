@@ -185,7 +185,8 @@ svg.i {
 .lengths a::after,
 .sec-head .all::after,
 .side-head a::after,
-.quiet-btn::after {
+.quiet-btn::after,
+.message button::after {
   position: absolute;
   inset: var(--reach-y, 0) var(--reach-x, 0);
   content: "";
@@ -257,6 +258,7 @@ svg.i {
   width: fit-content;
   max-width: 100%;
   min-height: var(--head-height);
+  letter-spacing: inherit;
 }
 
 .choose > :first-child {
@@ -272,6 +274,10 @@ svg.i {
 
 .title .whole {
   display: none;
+}
+
+.title .narrow {
+  flex: none;
 }
 
 .round {
@@ -798,7 +804,7 @@ svg.i {
 
 /* words in place of a figure: no sites, nothing at this address, a site that waits */
 .notice {
-  margin-top: var(--gap-14);
+  margin-top: var(--gap-4);
 }
 
 .notice-words {
@@ -808,6 +814,10 @@ svg.i {
   line-height: var(--leading-wait);
   letter-spacing: var(--tracking-wait);
   text-wrap: balance;
+}
+
+.notice-words:first-child {
+  margin-top: var(--gap-10);
 }
 
 .notice .main-btn {
@@ -1049,7 +1059,7 @@ svg.i {
   white-space: nowrap;
 }
 
-/* ---------- a message ---------- */
+/* ---------- a message (R543) ---------- */
 .message {
   position: fixed;
   bottom: calc(
@@ -1061,14 +1071,429 @@ svg.i {
   z-index: 6;
   display: flex;
   align-items: center;
+  gap: var(--gap-6);
+  width: max-content;
+  max-width: calc(100vw - var(--gap-32));
   min-height: var(--message-height);
-  padding: 0 var(--gap-20);
-  font-weight: var(--weight-strong);
+  padding: var(--gap-5) var(--gap-22);
+  font-weight: var(--weight-name);
   color: var(--message-ink);
   background: var(--message);
   border-radius: var(--corner-message);
   box-shadow: var(--shadow-message);
   translate: -50%;
+}
+
+/* over the dark panel it is light */
+.message[data-on-panel] {
+  --ring: var(--panel);
+  color: var(--message-panel-ink);
+  background: var(--message-panel);
+}
+
+.message button {
+  --reach-y: calc((var(--undo) - var(--control)) / 2);
+  position: relative;
+  height: var(--undo);
+  padding: 0 var(--gap-14);
+  margin-right: calc(-1 * var(--gap-14));
+  font-weight: var(--weight-letter);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: var(--gap-3);
+}
+
+.message button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: calc(-1 * var(--outline-gap));
+}
+
+/* ---------- sheets (R506, R507): from below on a phone, in the middle when wide ---------- */
+/* the page behind stands still */
+:root:has(.dialog:is(:modal, :popover-open)) {
+  overflow: hidden;
+}
+
+.dialog {
+  position: fixed;
+  inset: auto 0 var(--covered);
+  width: 100%;
+  max-width: none;
+  height: fit-content;
+  max-height: calc(var(--seen) - env(safe-area-inset-top) - var(--gap-12));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 0;
+  border-radius: var(--corner-dialog) var(--corner-dialog) 0 0;
+  box-shadow: var(--shadow-dialog);
+}
+
+.dialog:is([open], :popover-open) {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+/* the grip */
+.dialog::before {
+  flex: none;
+  align-self: center;
+  width: var(--grip-width);
+  height: var(--grip-height);
+  margin: var(--gap-12) 0 var(--gap-16);
+  content: "";
+  background: var(--grip);
+  border-radius: var(--corner-pill);
+}
+
+.dialog-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-12);
+  padding: 0 var(--side);
+}
+
+.dialog-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-dialog);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-section);
+  text-wrap: balance;
+}
+
+/* it takes the focus of an opened sheet, so reading starts there; not a control */
+.dialog-head h2:focus {
+  outline: none;
+}
+
+.dialog .round {
+  color: var(--ink-2);
+  background: var(--soft);
+}
+
+.dialog .round svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+/* a long list scrolls under the name; the room at the top is that of a field's ring */
+.dialog-body {
+  min-height: 0;
+  padding: var(--gap-6) var(--side) calc(env(safe-area-inset-bottom) + var(--gap-18));
+  margin-top: var(--gap-14);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* with a sheet open it leaves the foot to the button of the sheet */
+.dialog .message {
+  top: calc(env(safe-area-inset-top) + var(--gap-18));
+  bottom: auto;
+}
+
+/* a list to choose from */
+.choices {
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--gap-6)) calc(-1 * var(--gap-12)) 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-choice);
+  padding: 0 var(--gap-12);
+  font-size: var(--type-choice);
+  font-weight: var(--weight-name);
+  border-radius: var(--corner-row);
+}
+
+.choice:active,
+.choice[aria-current] {
+  background: var(--soft);
+}
+
+.choice[aria-current] {
+  font-weight: var(--weight-bold);
+}
+
+.choice .tt {
+  flex: 1;
+}
+
+.choice em {
+  font-size: var(--type-name);
+  font-style: normal;
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+}
+
+.choice > svg.i {
+  width: var(--icon);
+  height: var(--icon);
+  color: var(--brass-ink);
+}
+
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile);
+}
+
+.tile .mark {
+  width: var(--mark-side);
+  height: var(--mark-side);
+}
+
+.tile .mark .rivet {
+  fill: var(--sheet);
+}
+
+.tile svg.i {
+  width: var(--icon);
+  height: var(--icon);
+}
+
+/* a form in a sheet, and as a page of its own */
+.sec .ask,
+.sec .code,
+.sec .code + .main-btn {
+  max-width: var(--dialog-width);
+}
+
+.ask label {
+  display: block;
+  margin: 0 var(--gap-4) var(--gap-6);
+  font-size: var(--type-note);
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+}
+
+.ask > input {
+  width: 100%;
+  min-width: 0;
+  height: var(--field-height);
+  padding: 0 var(--gap-16);
+  font-size: var(--type-choice);
+  font-weight: var(--weight-strong);
+  appearance: none;
+  background: var(--soft);
+  border: 0;
+  border-radius: var(--corner-field);
+}
+
+.ask > input + label {
+  margin-top: var(--gap-12);
+}
+
+/* iOS centres the value of a date field */
+.ask input::-webkit-date-and-time-value {
+  text-align: start;
+}
+
+.ask input::placeholder {
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  height: var(--address);
+  padding: 0 var(--gap-14);
+  background: var(--soft);
+  border-radius: var(--corner-address);
+}
+
+.address svg.i {
+  width: var(--icon);
+  height: var(--icon);
+  margin-left: var(--gap-4);
+  color: var(--ink-2);
+}
+
+.address input {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  font-size: var(--type-address);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-screen);
+  background: none;
+  border: 0;
+}
+
+/* a field in use has the ring, a refused one keeps it in the colour of its reason */
+.ask > input:focus,
+.address:focus-within {
+  outline: var(--outline) solid var(--ring);
+  outline-offset: 0;
+  border-radius: var(--corner-field);
+}
+
+.address:focus-within {
+  border-radius: var(--corner-address);
+}
+
+.address input:focus {
+  outline: none;
+}
+
+.ask > input[aria-invalid],
+.address:has([aria-invalid]) {
+  outline: var(--outline) solid var(--down);
+}
+
+.err {
+  min-height: var(--gap-20);
+  margin: var(--gap-4) var(--gap-4) var(--gap-12);
+  font-size: var(--type-key);
+  font-weight: var(--weight-medium);
+  color: var(--down);
+}
+
+.ask .main-btn,
+.code + .main-btn {
+  width: 100%;
+}
+
+.main-btn.quiet {
+  color: var(--ink);
+  background: var(--soft);
+}
+
+.main-btn.bad {
+  color: var(--down);
+  background: var(--down-soft);
+}
+
+/* pressed until the answer is there (R567) */
+.main-btn {
+  transition: scale var(--time-press) var(--ease-press);
+}
+
+.main-btn:active,
+[aria-busy] [type="submit"].main-btn {
+  scale: var(--press-button);
+}
+
+.main-btn[disabled] {
+  opacity: var(--off);
+  cursor: default;
+  pointer-events: none;
+}
+
+/* the question before a removal, which says what is wrong only when something is */
+.two-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap-10);
+}
+
+.two-btns .main-btn {
+  padding: 0 var(--gap-12);
+}
+
+.ask > .err:first-child:empty {
+  min-height: 0;
+  margin: var(--gap-22) 0 0;
+}
+
+.told {
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+
+/* what the demo says under a form */
+.ask > .told {
+  margin-top: var(--gap-14);
+}
+
+.told b {
+  font-weight: var(--weight-day);
+  color: var(--ink);
+}
+
+.code {
+  display: block;
+  padding: var(--gap-16) var(--gap-18);
+  margin: var(--gap-14) 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--type-code);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  background: var(--soft);
+  border-radius: var(--corner-code);
+}
+
+/* it waits: a dot and its words */
+.live {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-12);
+  padding: var(--gap-8) var(--gap-2) var(--gap-18);
+  color: var(--ink-2);
+}
+
+.live::before {
+  flex: none;
+  width: var(--wait-dot);
+  height: var(--wait-dot);
+  margin-left: var(--wait-ring);
+  content: "";
+  background: var(--brass);
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--wait-ring) var(--brass-soft);
+}
+
+@media (min-width: 1000px) {
+  :root:has(.dialog:is(:modal, :popover-open)) {
+    background: var(--page-behind);
+  }
+
+  .dialog {
+    inset: 0 0 var(--covered);
+    width: var(--dialog-width);
+    margin: auto;
+    border-radius: var(--corner-dialog);
+  }
+
+  .dialog::before {
+    display: none;
+  }
+
+  .dialog-head {
+    padding: var(--gap-26) var(--gap-28) 0;
+  }
+
+  .dialog-body {
+    padding: var(--gap-6) var(--gap-28) var(--gap-28);
+  }
+}
+
+@media (hover: hover) {
+  .dialog .round:hover {
+    background: var(--soft);
+  }
+
+  .choice:hover {
+    background: var(--soft);
+  }
 }
 
 /* ---------- the side list ---------- */
@@ -1237,6 +1662,7 @@ svg.i {
   }
 
   .head > .mark,
+  .title .narrow,
   .choose {
     display: none;
   }
@@ -1297,7 +1723,7 @@ svg.i {
     flex-direction: row;
     gap: var(--apart);
     /* as high as the list of sites beside the total, so that no screen jumps to the next */
-    height: clamp(
+    --height: clamp(
       var(--stage),
       calc(
         var(--caption) +
@@ -1310,6 +1736,7 @@ svg.i {
       ),
       max(var(--stage-most), calc(100dvh - var(--stage-rest)))
     );
+    height: var(--height);
   }
 
   .hero {
@@ -1393,7 +1820,9 @@ svg.i {
     grid-column: 1 / -1;
   }
 
-  .message {
+  .message,
+  .dialog .message {
+    top: auto;
     bottom: var(--gap-28);
   }
 }
@@ -1989,137 +2418,817 @@ a.src:active {
   }
 }
 
-/* ---------- the rows of 2.3, until the lists of 2.4 take their place ---------- */
-/* the rows reach past the section's edge, so that their names stand under its heading */
-.cards {
-  display: grid;
-  gap: calc(var(--space-1) + var(--space-0));
-  margin-inline: calc(-1 * var(--space-3));
-}
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(var(--row), auto);
-  gap: var(--nudge);
-  align-items: center;
-  min-height: var(--row);
-  padding: var(--nudge) var(--space-3);
-  border-radius: var(--corner-row);
-}
-
-/* no row has a change: the figures sit at the row's edge (R484) */
-.flush .row {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.flush .row .c {
-  display: none;
-}
-
-.row.hot {
-  box-shadow: inset 0 0 0 var(--border) var(--brass);
-}
-
-.row .nm {
-  min-width: 0;
-}
-
-.row .nm strong {
-  display: block;
-  font-weight: var(--weight-regular);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.row .nm small {
-  display: block;
-  overflow-wrap: anywhere;
-  font-size: var(--text-xs);
-  color: var(--ink-2);
-}
-
-.row .nm small.warn {
-  color: var(--warn);
-}
-
-.row .plot {
-  display: none;
-}
-
-.row .v {
-  text-align: right;
-  font-weight: var(--weight-strong);
-}
-
-.row .c {
-  text-align: right;
-  font-size: var(--text-change);
-  font-weight: var(--weight-strong);
-  color: var(--ink-2);
-}
-
-.row .c.up {
-  color: var(--up);
-}
-
-.row .c.down {
-  color: var(--down);
-}
-
-.row.wait .nm small {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--space-1) + var(--space-0));
-}
-
-.wait-dot {
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: 50%;
-  background: var(--ink-2);
-}
-
-.row .mini {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.row .plot svg.mini path {
-  fill: color-mix(in srgb, var(--ink) 28%, transparent);
-}
-
-.row .plot svg.mini path.pk {
-  fill: color-mix(in srgb, var(--ink) 50%, transparent);
-}
-
-.row .plot svg.mini path.run {
-  fill: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-
 .empty-list {
   padding: var(--space-2) 0;
   font-size: var(--text-sm);
   color: var(--ink-2);
 }
 
-@media (min-width: 1000px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr) var(--plot) var(--figure) var(--change);
-    gap: var(--space-3);
-    min-height: var(--row-wide);
+/* ---------- Overview: the sites and all visits (R520 to R523) ---------- */
+/* On a phone the rows share the height that is left over the line of the total, which stands at the
+   foot and opens its graph; when wide the graph stands beside the list. */
+.stage.beside {
+  --letter: var(--letter-site);
+  --name-type: var(--type-site);
+  --figure-type: var(--type-site-figure);
+  --change-type: var(--type-site-change);
+  --bar: var(--bar-height);
+  --nearer: var(--gap-2);
+  height: auto;
+}
+
+.beside.few {
+  --letter: var(--letter-site-few);
+  --name-type: var(--type-site-few);
+  --figure-type: var(--type-site-figure-few);
+  --change-type: var(--type-site-change-few);
+  --bar: var(--bar-height-few);
+  --nearer: var(--gap-0);
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-20);
+  min-height: var(--caption);
+  margin-top: var(--gap-10);
+  font-size: var(--type-note);
+  font-weight: var(--weight-medium);
+  color: var(--panel-ink-2);
+}
+
+.caption h2 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* the mark in the bars, and what it stands for */
+.stands-for {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-7);
+}
+
+.stands-for i {
+  width: var(--before-width);
+  height: var(--gap-14);
+  background: var(--site-before);
+  border-radius: var(--corner-mark);
+  forced-color-adjust: none;
+}
+
+.sites ul {
+  list-style: none;
+}
+
+.site {
+  border-radius: var(--corner-row);
+  transition: background var(--time-hover);
+}
+
+.site:active {
+  background: var(--panel-row-press);
+}
+
+.site .nm {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--name-type);
+  font-weight: var(--weight-name);
+  text-overflow: ellipsis;
+  letter-spacing: var(--tracking-name);
+  white-space: nowrap;
+}
+
+.site .v {
+  font-size: var(--figure-type);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-figure);
+}
+
+.site .c {
+  font-size: var(--change-type);
+  font-weight: var(--weight-strong);
+  color: var(--panel-ink-2);
+  white-space: nowrap;
+}
+
+.site .c.none {
+  font-weight: var(--weight-medium);
+}
+
+.site .c b,
+.total .words b {
+  font-weight: inherit;
+}
+
+.site .up,
+.total-line .up {
+  color: var(--panel-up);
+}
+
+.site .down,
+.total-line .down {
+  color: var(--panel-down);
+}
+
+.site .wait {
+  font-size: var(--type-key);
+  color: var(--panel-ink-2);
+}
+
+/* the bar of a site: up to its visits before, what it gained, what it lost, and the mark (R514) */
+.site .bar {
+  position: relative;
+  height: var(--bar);
+}
+
+.bar svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  height: 100%;
+  border-radius: var(--corner-bar);
+  forced-color-adjust: none;
+  transition: width var(--time-bar) var(--ease-place);
+}
+
+.bar .kept {
+  min-width: var(--corner-bar);
+  background: color-mix(in srgb, var(--site) var(--site-kept), var(--panel));
+}
+
+.bar .gained {
+  background: color-mix(in srgb, var(--site) var(--site-gained), var(--site-before));
+}
+
+.bar .gained + .kept {
+  border-radius: var(--corner-bar) 0 0 var(--corner-bar);
+}
+
+.bar .lost {
+  background: color-mix(in srgb, var(--site) var(--site-lost), var(--panel));
+}
+
+.bar .was {
+  top: calc(-1 * var(--before-over));
+  box-sizing: border-box;
+  height: calc(100% + 2 * var(--before-over));
+  min-width: var(--before-width);
+  border-right: var(--before-width) solid var(--site-before);
+  border-radius: var(--corner-mark);
+  translate: calc(var(--before-width) / 2);
+}
+
+/* past 8 sites one button opens the rest, and is gone then (R520) */
+.more-sites:has([open]),
+.more-sites:has(details:not([open])) ~ li {
+  display: none;
+}
+
+.more-sites summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-4);
+  height: var(--control);
+  margin-top: var(--gap-8);
+  font-size: var(--type-body);
+  font-weight: var(--weight-strong);
+  color: var(--panel-ink-2);
+  list-style: none;
+  cursor: pointer;
+  background: var(--panel-fill-quiet);
+  border-radius: var(--corner-pill);
+}
+
+.more-sites summary::-webkit-details-marker,
+.total summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-sites svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+.total .name,
+.total .words,
+.total b {
+  white-space: nowrap;
+}
+
+/* the lines behind the columns: over the graph beside the list, to the right of it their visits */
+.scale {
+  display: none;
+}
+
+@media not all and (min-width: 1000px) {
+  .panel:has(.total) {
+    /* what the floating bar takes, and the graph under the line with the words round it */
+    --zone: calc(
+      max(env(safe-area-inset-bottom), var(--tabs-foot)) +
+      var(--tabs-height) +
+      var(--gap-2)
+    );
+    --fold: calc(var(--total-graph) + var(--gap-52) + var(--gap-6));
+    min-height: 100dvh;
+    padding-bottom: calc(
+      var(--zone) +
+      var(--row-total) +
+      var(--gap-22) +
+      var(--lift, var(--gap-0))
+    );
   }
 
-  .flush .row {
-    grid-template-columns: minmax(0, 1fr) var(--plot) var(--figure);
+  .panel:has(.total [open]) {
+    --lift: var(--fold);
   }
 
-  .row .plot {
+  /* one grid for all the rows, so that every bar ends on the line of the widest change */
+  .sites ul {
+    display: grid;
+    /* a letter stands a little nearer to its name than the other columns to each other */
+    grid-template-columns:
+      calc(var(--letter) - var(--nearer))
+      minmax(0, 1fr)
+      minmax(var(--site-change), max-content);
+    column-gap: var(--gap-14);
+  }
+
+  .sites li,
+  .site {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+  }
+
+  .sites .more-sites {
+    display: block;
+  }
+
+  .sites .more-sites:has([open]) {
+    display: none;
+  }
+
+  .site {
+    row-gap: var(--gap-3);
+    align-content: center;
+    align-items: center;
+    min-height: clamp(
+      var(--row-site),
+      calc(
+        (
+          100dvh -
+          env(safe-area-inset-top) -
+          var(--zone) -
+          var(--sites-around) -
+          var(--lift, var(--gap-0))
+        ) /
+        var(--rows)
+      ),
+      var(--row-site-most)
+    );
+    margin: 0 calc(-1 * var(--gap-12));
+    padding: var(--gap-9) var(--gap-12);
+    transition:
+      background var(--time-hover),
+      min-height var(--time-place) var(--ease-place);
+  }
+
+  .few .site {
+    row-gap: var(--gap-6);
+    min-height: var(--row-site-most);
+  }
+
+  .site .letter {
+    grid-row: 1 / 3;
+  }
+
+  .site .line {
     display: flex;
-    align-items: flex-end;
-    height: var(--mark);
+    grid-column: 2 / -1;
+    gap: var(--gap-14);
+    align-items: baseline;
+  }
+
+  .site .nm {
+    flex: 1;
+  }
+
+  /* without a change the line keeps its height, and the bar its place */
+  .site .c {
+    min-height: 1lh;
+    text-align: right;
+  }
+
+  .site .wait {
+    grid-column: 2 / -1;
+  }
+
+  /* the line of the total at the foot, over the sites that go on behind it */
+  .total {
+    --ring: var(--focus);
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    padding-bottom: var(--zone);
+    color: var(--ink);
+    background: var(--sheet);
+    border-radius: var(--corner-total) var(--corner-total) 0 0;
+    box-shadow: var(--shadow-sheet), var(--shadow-total);
+  }
+
+  .total-line {
+    display: none;
+  }
+
+  .total summary {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-12);
+    height: var(--row-total);
+    padding: var(--gap-12) var(--gap-16) 0 var(--side);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .total summary::before {
+    position: absolute;
+    top: var(--gap-8);
+    left: 50%;
+    width: var(--grip-total-width);
+    height: var(--grip-total-height);
+    content: "";
+    background: var(--grip-total);
+    border-radius: var(--corner-pill);
+    translate: -50%;
+  }
+
+  .total summary:focus-visible {
+    outline-offset: calc(-1 * var(--outline-gap));
+    border-radius: var(--corner-total) var(--corner-total) 0 0;
+  }
+
+  .total .name {
+    font-size: var(--type-name);
+    font-weight: var(--weight-strong);
+    letter-spacing: var(--tracking-name);
+  }
+
+  .total .words {
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    font-size: var(--type-key);
+    font-weight: var(--weight-medium);
+    color: var(--ink-2);
+    text-overflow: ellipsis;
+  }
+
+  .total b {
+    font-size: var(--type-total);
+    font-weight: var(--weight-strong);
+    letter-spacing: var(--tracking-figure);
+  }
+
+  .total summary svg.i {
+    margin-left: calc(-1 * var(--gap-2));
+    color: var(--ink-2);
+    rotate: 180deg;
+    transition: rotate var(--time-tabs) var(--ease-place);
+  }
+
+  .total [open] summary svg.i {
+    rotate: 0deg;
+  }
+
+  .total details::details-content {
+    height: 0;
+    overflow-y: clip;
+    opacity: 0;
+    transition:
+      height var(--time-place) var(--ease-place),
+      opacity var(--time-in),
+      content-visibility var(--time-place) allow-discrete;
+  }
+
+  .total details[open]::details-content {
+    height: var(--fold);
+    opacity: 1;
+  }
+
+  .total .graph {
+    --column-first: var(--column-sheet-top);
+    --column-last: var(--column-sheet-foot);
+    --column-lit: var(--column-sheet-now);
+    --column-off: var(--column-sheet-none);
+    --word: var(--ink-2);
+    --word-end: var(--ink);
+    --tag-ground: var(--ink);
+    --tag-words: var(--sheet);
+    height: var(--fold);
+    padding: var(--gap-26) var(--side) calc(var(--gap-22) + var(--graph-axis));
+  }
+
+  .total .plot:focus-visible {
+    outline-color: var(--focus);
+  }
+
+  /* the lists under it are those of Sources and Pages */
+  .panel:has(.total) + .sheet {
+    display: none;
+  }
+
+  :root:has(.total) body > .message {
+    bottom: calc(
+      max(env(safe-area-inset-bottom), var(--tabs-foot)) +
+      var(--tabs-height) +
+      var(--row-total) +
+      var(--gap-16)
+    );
+  }
+}
+
+/* room for larger rows with 4 to 6 sites */
+@media (max-width: 999px) and (min-height: 760px) {
+  .beside.some {
+    --letter: var(--letter-site-some);
+    --name-type: var(--type-site-some);
+    --figure-type: var(--type-site-figure-some);
+    --bar: var(--bar-height-some);
+    --nearer: var(--border);
+  }
+}
+
+/* the smallest phones: the figure keeps clear of the arrow */
+@media (max-width: 350px) {
+  .total .added {
+    display: none;
+  }
+}
+
+/* a phone on its side: the line stands under the sites (R522a) */
+@media (max-width: 999px) and (max-height: 499px) {
+  .panel:has(.total) {
+    --lift: var(--gap-0);
+    padding-bottom: 0;
+  }
+
+  .total {
+    position: static;
+    margin: var(--gap-14) calc(-1 * var(--side)) 0;
+  }
+}
+
+@media (min-width: 1000px) {
+  .stage.beside {
+    min-height: var(--height);
+  }
+
+  .sites {
+    flex: 0 0 var(--list);
+    min-width: 0;
+  }
+
+  .caption {
+    gap: var(--gap-18);
+    margin: 0;
+    padding-bottom: var(--gap-8);
+  }
+
+  /* name, change and visits on one line, the bar under all three */
+  .site {
+    display: grid;
+    grid-template-columns:
+      calc(var(--letter) + var(--gap-5)) minmax(0, max-content) minmax(max-content, 1fr)
+      auto;
+    gap: var(--gap-7) var(--gap-9);
+    align-content: center;
+    align-items: baseline;
+    min-height: clamp(
+      max(var(--row-site), min(var(--row-site-most), calc(var(--stage-rows) / var(--rows)))),
+      calc((100dvh - var(--stage-around)) / var(--rows)),
+      var(--row-site-most)
+    );
+    margin: 0 calc(-1 * var(--gap-12));
+    padding: 0 var(--gap-12);
+  }
+
+  .few .site {
+    grid-template-columns:
+      calc(var(--letter) + var(--gap-7)) minmax(0, max-content) minmax(max-content, 1fr)
+      auto;
+    row-gap: var(--gap-9);
+  }
+
+  .site .letter {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  .site .line {
+    display: contents;
+  }
+
+  .site .nm {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .site .c {
+    grid-row: 1;
+    grid-column: 3;
+    font-weight: var(--weight-medium);
+  }
+
+  .site .v {
+    grid-row: 1;
+    grid-column: 4;
+    padding-left: var(--gap-7);
+  }
+
+  .site :is(.bar, .wait) {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+
+  .site .wait {
+    margin-top: calc(-1 * var(--gap-3));
+  }
+
+  .waits .nm {
+    grid-column: 2 / -1;
+  }
+
+  .total {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .total-line {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-9);
+    min-height: var(--caption);
+    padding-bottom: var(--gap-8);
+    font-size: var(--type-note);
+    font-weight: var(--weight-medium);
+    color: var(--panel-ink-2);
+  }
+
+  .total-line[hidden] {
+    display: none;
+  }
+
+  .total-line .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .total-line b {
+    font-size: var(--type-total);
+    font-weight: var(--weight-strong);
+    letter-spacing: var(--tracking-figure);
+    color: var(--panel-ink);
+  }
+
+  .total-line .words b {
+    font-size: inherit;
+    letter-spacing: inherit;
+  }
+
+  /* the graph is always there: the line over it is no button */
+  .total details {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .total summary {
+    display: none;
+  }
+
+  .total details::details-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    content-visibility: visible;
+  }
+
+  .total .graph {
+    --between-columns: var(--column-gap-beside-30d);
+    --corner: var(--corner-beside-30d);
+    --corner-foot: var(--corner-beside-foot-30d);
+    --over: var(--gap-12);
+    flex: 1;
+    padding-right: var(--gap-46);
+  }
+
+  .total .graph.in-7d {
+    --between-columns: var(--column-gap-beside-7d);
+    --corner: var(--corner-beside-7d);
+    --corner-foot: var(--corner-beside-foot-7d);
+  }
+
+  .total .graph.in-12m {
+    --between-columns: var(--column-gap-beside-12m);
+    --corner: var(--corner-beside-12m);
+    --corner-foot: var(--corner-beside-foot-12m);
+  }
+
+  .total .graph:not(.own) {
+    --column-first: var(--column-beside-top);
+    --column-last: var(--column-beside-foot);
+  }
+
+  .many .total .graph:not(.own) {
+    --column-first: var(--column-many-top);
+    --column-last: var(--column-many-foot);
+  }
+
+  /* one site takes the place of all of them, and gives it back (R523) */
+  .total .bar {
+    transition:
+      height var(--time-beside) var(--ease-beside),
+      opacity var(--time-hover);
+  }
+
+  .scale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: calc(100% + var(--gap-46));
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .scale line {
+    stroke: var(--line-scale);
+    stroke-width: var(--border);
+    shape-rendering: crispEdges;
+  }
+
+  .scale text {
+    font-size: var(--type-scale);
+    font-weight: var(--weight-medium);
+    text-anchor: end;
+    fill: var(--panel-ink-3);
+    translate: 0 calc(-1 * var(--gap-6));
+  }
+
+  /* the day that is read is named in the row of the dates */
+  .total .tag {
+    top: calc(100% + var(--gap-4));
+    bottom: auto;
+  }
+
+  .total .own .tag {
+    display: none;
+  }
+
+  .total .col small {
+    transition: opacity var(--time-hover);
+  }
+
+  .total .graph[data-at]:not(.own) .col small {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  /* the whole list is open: the graph stays in sight */
+  .beside:has(.more-sites [open]) .total {
+    position: sticky;
+    top: var(--gap-20);
+    align-self: flex-start;
+    height: var(--total-stays);
+  }
+
+  /* the two cards stand under the list and under the graph */
+  .sheet.pair {
+    grid-template-columns: calc(var(--list) + var(--side) * 2) minmax(0, 1fr);
+  }
+
+  .sheet.pair > .full:not([data-part="none"]) {
+    grid-column: auto;
+  }
+}
+
+/* a browser that cannot show a closed one keeps its button when wide too */
+@supports not selector(::details-content) {
+  @media (min-width: 1000px) {
+    .total-line {
+      display: none;
+    }
+
+    .total summary {
+      display: flex;
+      align-items: center;
+      gap: var(--gap-9);
+      min-height: var(--control);
+      cursor: pointer;
+    }
+  }
+}
+
+@media (hover: hover) {
+  .site:hover {
+    background: var(--panel-row-hover);
+  }
+
+  .more-sites summary:hover {
+    background: var(--panel-fill-on);
+  }
+}
+
+/* before the first visit (R524) */
+.how {
+  list-style: none;
+}
+
+.how li {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-list);
+  font-size: var(--type-name);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-name);
+}
+
+.how .tile {
+  height: var(--tile);
+  color: var(--ink-2);
+  background: var(--soft);
+  border-radius: var(--corner-tile);
+}
+
+.step-left {
+  line-height: var(--leading-body);
+  color: var(--ink-2);
+}
+
+.step-left b {
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+
+.step-left code {
+  font: inherit;
+  white-space: nowrap;
+}
+
+.to-paste {
+  display: grid;
+  gap: var(--gap-14);
+  margin: var(--gap-14) 0 var(--gap-6);
+}
+
+.to-paste pre {
+  padding: var(--gap-16) var(--gap-18);
+  font: var(--type-code) / var(--leading-body) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: var(--soft);
+  border-radius: var(--corner-code);
+}
+
+.to-paste pre code {
+  font: inherit;
+}
+
+.to-paste span {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-6);
+}
+
+.to-paste .cp-done,
+.to-paste [data-copied] .cp-idle {
+  display: none;
+}
+
+.to-paste [data-copied] .cp-done {
+  display: flex;
+}
+
+@media (min-width: 1000px) {
+  .to-paste .main-btn {
+    width: var(--button-least);
   }
 }
 
@@ -2210,7 +3319,7 @@ a.src:active {
   }
 }
 
-/* ---------- screens without a chart: Add site and its snippet step ---------- */
+/* ---------- a site that waits for its first visit ---------- */
 .plain {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -2230,73 +3339,10 @@ a.src:active {
   overflow-wrap: anywhere;
 }
 
-.form {
-  display: grid;
-  gap: calc(var(--space-4) + var(--space-0));
-}
-
-.field {
-  display: grid;
-  gap: calc(var(--space-1) + var(--space-0));
-}
-
-.field label {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-}
-
-.field input {
-  height: var(--field);
-  min-width: 0;
-  padding: 0 var(--space-3);
-  font-size: var(--text-md);
-  background: var(--sheet);
-  border: var(--border-field) solid var(--line);
-  border-radius: var(--radius);
-  caret-color: var(--ink);
-}
-
-/* iOS centres the value of a date field */
-.field input::-webkit-date-and-time-value {
-  text-align: start;
-}
-
-.field input::placeholder {
-  color: var(--ink-2);
-}
-
-.field input:focus-visible {
-  outline-offset: calc(var(--outline) / 2);
-  border-radius: var(--radius);
-}
-
-.field input[aria-invalid="true"] {
-  border-color: var(--down);
-}
-
-.field .hint,
-.nform .hint {
-  font-size: var(--text-hint);
-  color: var(--ink-2);
-}
-
-.err {
-  display: flex;
-  align-items: flex-start;
-  gap: calc(var(--space-1) + var(--space-0));
-  font-size: var(--text-meta-wide);
-  font-weight: var(--weight-medium);
-  color: var(--down);
-}
-
-/* the small icons of a field error and of Copy */
+/* the small icons of Copy */
 svg.i-xs {
   width: var(--icon-xs);
   height: var(--icon-xs);
-}
-
-.err > svg.i-xs {
-  margin-top: calc(var(--border) / 2);
 }
 
 .btn {
@@ -2312,18 +3358,6 @@ svg.i-xs {
   color: var(--sheet);
   background: var(--ink);
   border-radius: var(--corner-pill);
-}
-
-.btn.alt {
-  color: var(--ink);
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--border-field) var(--line);
-}
-
-.btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 /* the snippet keeps its one line and scrolls sideways; Copy sits at its end */
@@ -2440,7 +3474,7 @@ svg.i-xs {
   display: inline;
 }
 
-/* ---------- notes (R424), and the form that adds one ---------- */
+/* ---------- notes (R424) ---------- */
 .notes {
   margin-bottom: var(--space-3);
   list-style: none;
@@ -2461,20 +3495,6 @@ svg.i-xs {
 
 .notes .nt {
   overflow-wrap: anywhere;
-}
-
-.nform {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.nform .field input {
-  width: 100%;
-}
-
-/* a reason sits as close to its field as Add site's does */
-.nform .err {
-  margin-top: calc(-1 * (var(--space-1) + var(--space-0)));
 }
 
 .sws {
@@ -2554,35 +3574,19 @@ svg.i-xs {
   pointer-events: none;
 }
 
-@media (min-width: 1000px) {
-  .nform {
-    grid-template-columns: var(--mark-date) minmax(0, 1fr) auto;
-    align-items: end;
-  }
-
-  /* under the row of fields, so that a reason moves none of them */
-  .nform .err,
-  .nform .hint {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-}
-
 @media (hover: hover) {
-  a.row:hover,
   .site-row:hover {
     background: var(--press);
   }
 
   .quiet-btn:hover,
   .tbtn:hover,
-  .btn.alt:hover,
   .snip button:hover,
   .sbrow:hover .lnk {
     background: var(--line);
   }
 
-  .btn:not(.alt, .danger):hover {
+  .btn:not(.danger):hover {
     background: color-mix(in srgb, var(--ink) 86%, var(--sheet));
   }
 
