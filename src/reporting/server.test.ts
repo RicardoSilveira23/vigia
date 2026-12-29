@@ -144,7 +144,7 @@ describe("dashboard listener", () => {
       expect(page).toContain('<nav class="tabs" aria-label="Main">');
       expect(page).toContain('<nav class="side" aria-label="Main">');
       // The theme is chosen in Settings, in no heading.
-      expect(page.includes("data-theme-flip")).toBe(path === "/settings");
+      expect(page.includes('type="radio" name="theme"')).toBe(path === "/settings");
       expect(page).not.toContain("Sample data");
     }
   });
@@ -547,7 +547,7 @@ describe("Add site", () => {
     const page = await step.text();
     expect(page).toContain("<title>cork-oak.example is added, Vigia</title>");
     expect(page).toContain(
-      '<code class="code">&lt;script defer src=&quot;https://count.example.com/count.js&quot;&gt;&lt;/script&gt;</code>',
+      '<code class="code">&lt;script defer src=&quot;https://count.example.com/<wbr>count.js&quot;&gt;<wbr>&lt;/script&gt;</code>',
     );
     expect(page).toContain("data-copy");
     expect(page).toContain("Waiting for the first visit");

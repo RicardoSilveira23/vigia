@@ -140,11 +140,15 @@ describe("going between the places", () => {
     // Another range stays at /, and no Back leads from it.
     expect(page("/")).toContain('href="/?r=7d"');
     expect(backOf("/")).toBeUndefined();
+    // A second one is added from the heading, on a phone from the list of sites its name opens.
+    const plus = 'class="round wide-only" href="/add" aria-label="Add a site"';
+    expect(page("/")).toContain(plus);
     // Opened by its own address it has Back like any site (R505).
     expect(backOf(`/sites/${one}?r=7d`)).toBe("/?r=7d");
     // A second site brings the sites back.
     add(two, 1);
     expect(titleOf("/")).toBe("All sites, Vigia");
+    expect(page(`/sites/${one}`)).not.toContain(plus);
   });
 
   test("R505: Back leads to where a screen belongs, at its range", () => {
@@ -168,11 +172,17 @@ describe("going between the places", () => {
   });
 
   test("R506: without the script no control shows that needs it", () => {
-    // The theme's section and a Copy button are marked; the switches come hidden.
+    // The theme, the switches and the button that copies are marked; so is the column of the first two.
     const settings = page("/settings");
-    expect(/<section[^>]*data-part="theme"[^>]*>/.exec(settings)?.[0]).toContain("data-scripted");
-    expect(/<section[^>]*data-part="notifications"[^>]*>/.exec(settings)?.[0]).toContain("hidden");
-    for (const button of page(`/sites/${one}/settings`).match(/<button[^>]*data-copy[^>]*>/g) ?? [])
-      expect(button).toContain("data-scripted");
+    expect(settings).toContain('<div class="stack" data-scripted>');
+    for (const part of ["theme", "notifications"])
+      expect(new RegExp(`<section[^>]*data-part="${part}"[^>]*>`).exec(settings)?.[0]).toContain(
+        "data-scripted",
+      );
+    for (const shown of [settings, page(`/sites/${one}/settings`)]) {
+      const copies = shown.match(/<button[^>]*data-copy[^>]*>/g) ?? [];
+      expect(copies).toHaveLength(1);
+      expect(copies[0]).toContain("data-scripted");
+    }
   });
 });

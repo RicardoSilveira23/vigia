@@ -46,6 +46,7 @@
   --soft: light-dark(#f3f3f4, #29292b);
   --press: light-dark(#f3f3f4, #252527);
   --line: light-dark(#ececee, #2b2b2d);
+  --selection: light-dark(#d4d4d8, #3a3b40);
   /* text: first, second, icons only, and what stepped back while a day is read */
   --ink: light-dark(#17171a, #f1f0ec);
   --ink-2: light-dark(#5f5f66, #a6a5a2);
@@ -184,7 +185,7 @@
 
   /* ---------- type ---------- */
   --font: "Hanken Grotesk", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --weight-regular: 400;
   --weight-medium: 500;
   /* names in rows; a read day and a change in a list about changes; titles and figures; a site's letter */
@@ -282,7 +283,6 @@
   --gap-28: 28px;
   --gap-30: 30px;
   --gap-32: 32px;
-  --gap-36: 36px;
   --gap-42: 42px;
   --gap-44: 44px;
   --gap-46: 46px;
@@ -452,6 +452,9 @@
   --band-height: 22px;
   --legend: 10px;
   --week-height: 152px;
+  --week-most: 360px;
+  /* what its highest bar leaves for the figure over it */
+  --week-figure: 34px;
   --before-width: 2px;
   --before-over: 4px;
   --wait-dot: 10px;
@@ -636,45 +639,6 @@
     --time-tabs: 0ms;
     --time-top-bar: 0ms;
   }
-}
-
-/*
- * ---------- 2.3 ---------- What the screens of 2.3 still use until they are replaced. A new screen
- * takes nothing from here; a value goes with the last style that uses it, the block with the last value.
- */
-:root {
-  --hover: light-dark(#eaeaed, #202125);
-  --bar: light-dark(#888b93, #6a6c73);
-  --selection: light-dark(#d4d4d8, #3a3b40);
-  --text-meta: 0.78125rem;
-  --text-code: 0.8125rem;
-  --text-sm: 0.875rem;
-  --text-body: 0.9375rem;
-  --text-lead: 0.96875rem;
-  --leading-lead: 1.45;
-  --space-0: 2px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --nudge: 10px;
-  --radius: 6px;
-  --border-field: 1.5px;
-  --copy: 88px;
-  --icon-theme: 22px;
-  --icon-sm: 20px;
-  --icon-xs: 16px;
-  --form: 620px;
-  --dim: 0.55;
-  --text-row: 0.90625rem;
-  --brow: 48px;
-  --tool-row: 60px;
-  --underline-gap: 3px;
-  --mark-day: 60px;
-  --switch: 26px;
-  --switch-knob: 20px;
-  --switch-pad: 3px;
-  --note: 560px;
 }
 
 [data-theme="light"] {

@@ -1,10 +1,34 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { type RangeLength, rangeAt } from "../dates";
 import { series } from "../queries/series";
 import { comparedLine } from "./components";
-import { chartScale, formatDay, formatNumber, formatTime } from "./format";
+import { chartScale, formatDay, formatNumber, formatTime, longDay } from "./format";
 import { escapeHtml, html, trusted } from "./html";
 import { ICON_NAMES, icon, MARK } from "./icons";
+
+describe("styles", () => {
+  test("R567: no style for a pointer over something reaches a touch screen, where it would stay after a tap", async () => {
+    const css = (await Bun.file(join(import.meta.dir, "app.css")).text()).replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const open: string[] = [];
+    const loose: string[] = [];
+    let hovers = 0;
+    for (const [, before = "", brace] of css.matchAll(/([^{};]*)([{};])/g)) {
+      if (brace === "{") open.push(before.trim());
+      if (brace === "{" && before.includes(":hover")) {
+        hovers += 1;
+        if (!open.some((rule) => /^@media.*\(hover: hover\)/.test(rule))) loose.push(before.trim());
+      }
+      if (brace === "}") open.pop();
+    }
+    expect(open).toEqual([]);
+    expect(hovers).toBeGreaterThan(0);
+    expect(loose).toEqual([]);
+  });
+});
 
 describe("html", () => {
   test("R52: every value put into a template is escaped", () => {
@@ -47,6 +71,12 @@ describe("format", () => {
     expect(written.join(", ")).toBe(
       "1 Jan, 2 Feb, 3 Mar, 4 Apr, 5 May, 6 Jun, 7 Jul, 8 Aug, 9 Sep, 10 Oct, 11 Nov, 12 Dec",
     );
+  });
+
+  test("R424: the day of a note has its month in full, and its year when it is not today's", () => {
+    expect(longDay("2026-12-07", "2026-12-18")).toBe("7 December");
+    expect(longDay("2025-12-07", "2026-12-18")).toBe("7 December 2025");
+    expect(longDay("2026-01-01", "2026-01-01")).toBe("1 January");
   });
 
   test("R41: the chart scale gives heights in percent of the tallest, keeping days not counted", () => {

@@ -606,10 +606,10 @@ const CHECKS: Check[] = [
         await page.evaluate(`(() => {
           Object.defineProperty(navigator, "clipboard", { value: { writeText: async (text) => { window.copied = text; } }, configurable: true });
         })()`);
-        await page.evaluate(`document.querySelector(".to-paste [data-copy]").click()`);
+        await page.evaluate(`document.querySelector("[data-copy]").click()`);
         await page.waitFor(
-          `document.querySelector(".to-paste .main-btn").innerText === "Copied"`,
-          "Copied",
+          `document.querySelector(".message span")?.textContent === "Code copied"`,
+          "Code copied",
         );
         const copied = await page.evaluate<string>("window.copied");
         if (!/^<script defer src="[^"]+\/count\.js"><\/script>$/.test(copied))

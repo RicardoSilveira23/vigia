@@ -57,7 +57,7 @@ export interface UsualWeek {
 
 /**
  * The mean of each weekday over the last 56 finished days (R540a); null when no weekday has 3 days
- * counted whole or one has none.
+ * counted whole or one has none, and when no day had a visit.
  */
 export function usualWeek(whole: WholeDays, visitsOf: (day: string) => number): UsualWeek | null {
   const weekdays: number[][] = [[], [], [], [], [], [], []];
@@ -69,5 +69,6 @@ export function usualWeek(whole: WholeDays, visitsOf: (day: string) => number): 
   }
   const weeks = Math.max(...weekdays.map((visits) => visits.length));
   const days = weekdays.map(mean).filter((visits) => visits !== null);
-  return weeks < LEAST_WEEKS || days.length < 7 ? null : { days, weeks };
+  if (weeks < LEAST_WEEKS || days.length < 7) return null;
+  return days.some((visits) => visits > 0) ? { days, weeks } : null;
 }
