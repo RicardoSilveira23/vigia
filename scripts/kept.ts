@@ -1245,7 +1245,7 @@ const CHECKS: readonly Check<Context>[] = [
         source: PUSH_STAND_IN,
       })) as { identifier: string };
       const { proxy, store } = context;
-      const on = `document.querySelector("#notifications [data-kind=weekly]").getAttribute("aria-checked") === "true"`;
+      const on = `document.querySelector("#notifications [data-kind=weekly][aria-checked=true][aria-busy=false]") !== null`;
       try {
         await visit(page, context, "/settings");
         await page.navigate(`${proxy.url}/settings`);

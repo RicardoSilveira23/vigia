@@ -1360,8 +1360,11 @@
   };
   /** What Settings shows: `known` once the switches are, `problem` in place of the sentence (R544a). */
   let alerts = { known: false, weekly: false, busy: false, problem: "" };
-  /** A switch is on its way, the browser's question included. */
-  let switching = false;
+  /**
+   * The switch on its way, the browser's question included: its kind and where it was put. It shows so
+   * from the press on, and goes back when that fails (R567).
+   */
+  let switching = null;
   let reads = 0;
   /** What the sentence says when nothing is in the way, by the line it stands in. */
   const sentences = new WeakMap();
@@ -1396,10 +1399,11 @@
     const why = off ? null : barrier();
     const usable = !off && why === null && alerts.known;
     for (const button of row.querySelectorAll("[data-kind]")) {
-      const on = usable && alerts[button.dataset.kind];
+      const { kind } = button.dataset;
+      const on = usable && (switching?.kind === kind ? switching.on : alerts[kind]);
       button.setAttribute("aria-checked", String(on));
       button.disabled = !usable;
-      button.setAttribute("aria-busy", String(switching));
+      button.setAttribute("aria-busy", String(switching !== null));
     }
     const line = row.querySelector("[role=status]");
     if (!sentences.has(line)) sentences.set(line, line.textContent);
@@ -1546,7 +1550,7 @@
     if (going?.due) halt();
     const { kind } = button.dataset;
     const on = !alerts[kind];
-    switching = true;
+    switching = { kind, on };
     // A read still on its way knows nothing of this switch.
     reads += 1;
     alerts = { ...alerts, problem: "" };
@@ -1557,7 +1561,7 @@
       // The browser would not subscribe, or keeps nothing.
       alerts = { ...alerts, problem: FAILED };
     }
-    switching = false;
+    switching = null;
     drawDevice();
   });
   // Coming back to it reads it again: a permission can change meanwhile.

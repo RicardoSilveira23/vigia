@@ -129,7 +129,7 @@ export const VIEWS: readonly View[] = [
       for (const kind of ["weekly", "busy"]) {
         await page.evaluate(`document.querySelector("[data-kind=${kind}]").click()`);
         await page.waitFor(
-          `document.querySelector("[data-kind=${kind}]").getAttribute("aria-checked") === "true"`,
+          `document.querySelector("[data-kind=${kind}][aria-checked=true][aria-busy=false]") !== null`,
           `${kind} to be on`,
         );
       }

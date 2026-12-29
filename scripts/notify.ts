@@ -57,11 +57,12 @@ const settled = (page: Page) =>
     "the switch to settle",
   );
 
-/** Waits until the switches read so. */
+/** Waits until the switches read so and none is on its way: a pressed one shows its new state at once. */
 const until = (page: Page, weekly: string, busy: string) =>
   page.waitFor(
     `(() => { const said = (k) => { const b = document.querySelector("#notifications [data-kind=" + k + "]");
-      return b.disabled ? "disabled" : b.getAttribute("aria-checked") === "true" ? "on" : "off"; };
+      return b.getAttribute("aria-busy") !== "false" ? "busy" : b.disabled ? "disabled" :
+        b.getAttribute("aria-checked") === "true" ? "on" : "off"; };
       return said("weekly") === "${weekly}" && said("busy") === "${busy}"; })()`,
     `weekly ${weekly}, busy ${busy}`,
   );
@@ -448,9 +449,81 @@ const CHECKS: readonly Check<Context>[] = [
       await drawnSwitches(page);
       const asked = await page.evaluate<number>("window.__push.asked");
       if (asked !== 1) return `the browser asked ${asked} times`;
+      const shown = await rowOf(page);
+      if (shown.weekly !== "on" || shown.busy !== "off")
+        return `while it asks: ${JSON.stringify(shown)}`;
       await page.evaluate("window.__push.answer()");
       await until(page, "on", "off");
       return context.store.devices().length === 1 ? null : "not one device";
+    },
+  ),
+  withPush(
+    "R567: 390 touch: a pressed switch shows its new state within 100 ms of a slow answer, a second press does nothing, and it goes back with the reason when that fails",
+    async (page, context) => {
+      await sizeTo(page, 390, 2);
+      // The posts wait until `__go` says how they end; how long the knob took is noted.
+      const stop = await inject(
+        page,
+        `window.__posts = 0;
+        { const real = window.fetch; window.fetch = async (path, init) => {
+          if (!window.__slow || !String(path).startsWith("/notifications/")) return real(path, init);
+          window.__posts += 1;
+          const how = await new Promise((done) => { window.__go = done; });
+          if (how === "lost") throw new TypeError("no connection");
+          if (how === "wrong") return Response.json({}, { status: 500 });
+          return real(path, init); }; }
+        document.addEventListener("click", (event) => {
+          const from = performance.now(), button = event.target.closest?.("[data-kind]");
+          if (!button || window.__was === undefined) return;
+          const look = () => { if (getComputedStyle(button, "::after").translate === window.__was) return requestAnimationFrame(look);
+            window.__took = performance.now() - from; };
+          look(); }, true)`,
+      );
+      /** Presses a switch whose answer waits; null when it showed the new state in time. */
+      const pressed = async (kind: "weekly" | "busy", want: "on" | "off") => {
+        await page.evaluate(`window.__slow = true; window.__posts = 0; delete window.__took; delete window.__go;
+          window.__was = getComputedStyle(document.querySelector("${kindAt(kind)}"), "::after").translate; true`);
+        await page.tapOn(kindAt(kind));
+        await page.waitFor("window.__took !== undefined", "the knob to move", 1_000);
+        const took = await page.evaluate<number>("window.__took");
+        if (took > 100) return `${kind} took ${Math.round(took)} ms to show`;
+        const shown = (await rowOf(page))[kind];
+        if (shown !== want) return `${kind} moved and reads ${shown}`;
+        await page.waitFor("window.__go", "the post");
+        await page.tapOn(kindAt(kind));
+        await page.tapOn(kindAt(kind === "weekly" ? "busy" : "weekly"));
+        const after = (await rowOf(page))[kind];
+        const posts = await page.evaluate<number>("window.__posts");
+        return after === want && posts === 1 ? null : `pressed again: ${after}, ${posts} posts`;
+      };
+      const end = async (how: "lost" | "wrong" | "well") => {
+        await page.evaluate(`window.__slow = false; window.__go("${how}"); true`);
+        await settled(page);
+        return rowOf(page);
+      };
+      const REASON = { lost: /^Vigia did not answer/, wrong: /^That did not work/ } as const;
+      try {
+        await fresh(page, context);
+        for (const from of ["off", "on"] as const) {
+          const to = from === "off" ? "on" : "off";
+          for (const how of ["lost", "wrong"] as const) {
+            const late = await pressed("weekly", to);
+            if (late !== null) return late;
+            const row = await end(how);
+            if (row.weekly !== from || !REASON[how].test(row.says))
+              return `to ${to}, ${how}: ${JSON.stringify(row)}`;
+          }
+          const late = await pressed("weekly", to);
+          if (late !== null) return late;
+          const row = await end("well");
+          if (row.weekly !== to || row.says !== WHEN) return `to ${to}: ${JSON.stringify(row)}`;
+          if (context.store.devices().length !== (to === "on" ? 1 : 0))
+            return `${to}, and ${context.store.devices().length} devices`;
+        }
+        return null;
+      } finally {
+        await stop();
+      }
     },
   ),
   withPush("a device the server let go says so at the next switch", async (page, context) => {
