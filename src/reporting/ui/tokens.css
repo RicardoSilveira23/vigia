@@ -179,7 +179,7 @@
 
   /* ---------- type ---------- */
   --font: "Hanken Grotesk", system-ui, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --weight-regular: 400;
   --weight-medium: 500;
   /* names in rows; a read day and a change in a list about changes; titles and figures; a site's letter */
