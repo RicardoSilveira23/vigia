@@ -7,7 +7,7 @@ import type { Mark } from "../../store";
 import { type Range, rangeBefore } from "../dates";
 import type { Usual } from "../queries/read-usual";
 import { type Bar, type BarVisits, packBars, type Series } from "../queries/series";
-import { counted } from "./figures";
+import { counted, share } from "./figures";
 import { chartScale, formatDay, formatNumber, MONTHS, rowFigure } from "./format";
 import { type Html, html } from "./html";
 
@@ -115,7 +115,7 @@ export interface BarReading {
   readonly name: string;
   /** What the lists call it: "7 Dec", "Nov", "Today" (R531). */
   readonly short: string;
-  /** "42 visits, usual 50", "not counted" (R525). */
+  /** "42 visits, usual 50", "71 visits, 58% of 123", "not counted" (R525). */
   readonly says: string;
   /** "Sat 7 Nov: 26", said while the earlier days are shown. */
   readonly earlier: string | null;
@@ -136,6 +136,7 @@ export function barReadings({
   today,
   series,
   usual,
+  whole,
   marks,
   before,
 }: GraphOptions): BarReading[] {
@@ -151,7 +152,11 @@ export function barReadings({
     const { since } = series;
     if (range.length === "12m" && since !== null && since > bar.from && since <= bar.to)
       says.push("counted in part");
-    if (bar.visits !== null && said !== null) says.push(usualWords(said, bar.soFar));
+    const all = whole?.bars[i]?.visits ?? 0;
+    if (bar.visits !== null && all > 0)
+      says.push(`${share(bar.visits, all)} of ${formatNumber(all)}`);
+    else if (bar.visits !== null && whole === undefined && said !== null)
+      says.push(usualWords(said, bar.soFar));
     const then = buckets[i];
     return {
       name,
@@ -184,6 +189,8 @@ export interface GraphOptions {
   readonly series: Series;
   /** What is usual for each bar (R533). */
   readonly usual?: Usual;
+  /** All visits its own are parts of: a bar then says its share of them, not what is usual. */
+  readonly whole?: Series;
   /** The notes of the graph's site (R527); none on Overview. */
   readonly marks?: readonly Mark[];
   /** The days of the range before can be shown (R526): not over all sites, not on Pages. */

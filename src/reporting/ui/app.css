@@ -3578,12 +3578,8 @@ a.src:active {
   color: var(--ink-dim);
 }
 
-[data-day] [data-weekday]:not([data-read]) svg {
+[data-day] .week svg {
   background: var(--brass-dim);
-}
-
-[data-day] .sec:not(:has(.day-read)) [data-read] :is(b, small) {
-  color: var(--ink);
 }
 
 /* a part of a band without a visit on that day */

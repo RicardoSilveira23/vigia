@@ -58,7 +58,7 @@ export const partOf = (visits: number | null, all: number | null) =>
 export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
   const view = sourcesView(context, site?.id ?? null, context.range);
   if (view === null) return null;
-  const { total, referred, fresh, range, today, usual, marks, hosts, lists } = view;
+  const { total, referred, fresh, range, today, marks, hosts, lists } = view;
   const scope: SourceScope = {
     host: site?.host ?? null,
     hosts,
@@ -78,7 +78,7 @@ export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenP
         visits: referred.visits,
         words: heroWords(referred, range, today, true, fresh),
       },
-      graph: graph({ range, today, series: referred, usual, marks, before: true }),
+      graph: graph({ range, today, series: referred, whole: total, marks, before: true }),
     },
     cards:
       scope.visits === 0

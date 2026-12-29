@@ -122,6 +122,42 @@ describe("the days that come with a screen", () => {
       }
     });
 
+    test(`R515, R528: a day's share is of all visits of that day, of the site or of all sites (seed ${seed})`, () => {
+      const page = (path: string, length: RangeLength, back: number) =>
+        screens.find((s) => s.path === path && s.length === length && s.back === back)?.page ?? "";
+      let seen = 0;
+      for (const [path, over] of [
+        ["/sources", "/"],
+        ["/sources?site=example.com", "/sites/example.com"],
+        ["/sources/referrer?name=r0.example", "/"],
+        ["/sites/example.com/country?name=PT", "/sites/example.com"],
+        ["/sites/example.com/pages/", "/sites/example.com"],
+      ] as const)
+        for (const length of LENGTHS)
+          for (const back of [0, 1]) {
+            const all = unpack(
+              /data-graph data-days="([^"]*)"/.exec(page(over, length, back))?.[1],
+            );
+            const part = page(path, length, back);
+            const own = unpack(/data-graph data-days="([^"]*)"/.exec(part)?.[1]);
+            const says = [...part.matchAll(/ data-says="([^"]*)"/g)].map((m) => m[1] ?? "");
+            expect(says).toHaveLength(all.length);
+            for (const [i, said] of says.entries()) {
+              const what = `${path} ${length} back ${back}, ${i}`;
+              const [visits, whole] = [own[i] ?? null, all[i] ?? 0];
+              const share = /, (?:under )?(\d+)% of ([\d,]+)$/.exec(said);
+              if (visits === null || whole === 0) {
+                expect(share, what).toBeNull();
+                continue;
+              }
+              seen += 1;
+              expect(share?.[2], what).toBe(whole.toLocaleString("en-US"));
+              expect(Math.abs(Number(share?.[1]) - (visits / whole) * 100), what).toBeLessThan(1);
+            }
+          }
+      expect(seen).toBeGreaterThan(200);
+    });
+
     test(`R531, R535: a day's rows are the store's figures of that day (seed ${seed})`, () => {
       const sites = store.sites();
       for (const { path, length, back, page } of screens) {

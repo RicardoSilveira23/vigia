@@ -177,6 +177,27 @@ describe("the graph's markup", () => {
     ]);
   });
 
+  test("R515, R528: a graph of a part says its share of all visits of the day, not what is usual", () => {
+    const usual = { bars: [9, 9, 9, 9, 9, 9, 9], soFar: 9 };
+    const whole: Series = {
+      ...make("7d"),
+      bars: make("7d").bars.map((bar, i) => ({
+        ...bar,
+        visits: [80, null, 0, 123, 1204, 900, 55][i] ?? null,
+      })),
+    };
+    const drawn = columns(graphOf("7d", [null, 0, 0, 71, 1204, 1, 23], { usual, whole }));
+    expect(drawn.map(({ read }) => read[1])).toEqual([
+      "not counted",
+      "0 visits",
+      "0 visits",
+      "71 visits, 58% of 123",
+      "1,204 visits, 100% of 1,204",
+      "1 visit, under 1% of 900",
+      "23 visits, 42% of 55",
+    ]);
+  });
+
   test("R525: the first month of a site says it was counted in part; the running month is so far", () => {
     const range = rangeAt("12m", TODAY);
     const s = make("12m", 0, "2026-10-09");

@@ -89,7 +89,6 @@ look is a change to that file, and to a rule here when it breaks one.
 - Every figure that has a value for that day shows it, and rows keep their places.
 - What has none steps back by colour, `--ink-dim` or `--panel-ink-dim`. Text never takes its dimness
   from opacity.
-- The usual week keeps its figures, and the weekday that is read keeps its colour in it.
 - With no day read, a row pointed at when wide lights its part of every column, where the rows are parts
   of the graph.
 

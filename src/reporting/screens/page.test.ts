@@ -82,18 +82,18 @@ describe("one page over time", () => {
         expect(page).toContain(
           `<span>opened ${formatNumber(views)} time${views === 1 ? "" : "s"}</span>`,
         );
-        // R528: each column's reading names its visits and what is usual for the page.
+        // R528: each column's reading names its visits and their share of the site's that day.
         const readings = [...page.matchAll(/data-name="([^"]*)" data-says="([^"]*)"/g)];
         const want = barReadings({
           range: view.range,
           today: view.today,
           series,
-          usual: view.usual,
+          whole: view.total,
         });
         expect(readings.map((m) => [m[1], m[2]])).toEqual(
           want.map(({ name, says }) => [attr(name), attr(says)]),
         );
-        expect(want.some(({ says }) => says.includes("usual"))).toBe(true);
+        expect(want.some(({ says }) => says.includes("% of "))).toBe(true);
         // Back returns to the site at the same range.
         const back = attr(siteHref(site.host, range));
         expect(page).toContain(`<a class="round" data-back href="${back}" aria-label="Back">`);

@@ -5,7 +5,7 @@
 //   VIGIA_BROWSER=<path of the browser> bun run day
 
 import type { Page } from "./browser";
-import { columnPoint, focusGraph, label, leaveGraph } from "./graph";
+import { columnPoint, focusGraph, label, leaveGraph, spoken } from "./graph";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 import { startStates, type Urls } from "./states";
 
@@ -284,28 +284,54 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "R531, R540a: both widths: the usual week keeps its figures and the weekday read stands out in it; a month has none",
+    what: "R531, R532, R540a: both widths: the usual week keeps its figures and all seven days step back by colour",
     run: async (page, urls) => {
-      const week = `[...document.querySelectorAll("[data-weekday]")].map((li) => ({ text: li.textContent,
-        look: getComputedStyle(li.querySelector("svg")).backgroundColor + getComputedStyle(li.querySelector("b")).color }))`;
-      const looks = (page: Page) => page.evaluate<{ text: string; look: string }[]>(week);
+      const week = (page: Page) =>
+        page.evaluate<{ text: string; bar: string; words: string }[]>(
+          `[...document.querySelectorAll(".week li")].map((li) => ({ text: li.textContent,
+            bar: getComputedStyle(li.querySelector("svg")).backgroundColor, words: getComputedStyle(li.querySelector("b")).color }))`,
+        );
       for (const set of [phone, wide]) {
         await set(page);
-        for (const [range, back, want] of [
-          ["30d", 11, "Mon"],
-          ["7d", 5, "Sun"],
-          ["12m", 2, null],
-        ] as const) {
-          await page.navigate(`${urls.normal}/sites/example.com?r=${range}`);
-          const before = await looks(page);
-          if (before.length !== 7) return `${before.length} weekdays`;
-          await press(page, back, set === phone);
-          await Bun.sleep(300);
-          const after = await looks(page);
-          if (after.some(({ text }, i) => text !== before[i]?.text)) return "a figure changed";
-          const kept = after.filter(({ look }, i) => look === before[i]?.look).map((d) => d.text);
-          if (kept.length !== (want === null ? 0 : 1) || !(kept[0]?.endsWith(want ?? "") ?? true))
-            return `${range}: "${kept.join()}" stands out, not ${want}`;
+        await page.navigate(`${urls.normal}/sites/example.com`);
+        const before = await week(page);
+        if (before.length !== 7) return `${before.length} weekdays`;
+        await press(page, 11, set === phone);
+        await Bun.sleep(300);
+        const after = await week(page);
+        if (after.some(({ text }, i) => text !== before[i]?.text)) return "a figure changed";
+        const alike = (part: "bar" | "words") => new Set(after.map((one) => one[part])).size === 1;
+        if (!alike("bar") || !alike("words")) return "one weekday stands out";
+        if (after[0]?.bar === before[0]?.bar || after[0]?.words === before[0]?.words)
+          return "the week does not step back";
+      }
+      return null;
+    },
+  },
+  {
+    what: "R515, R528: 390 touch: Sources, a source and a page say a day's share of all visits; a site and Overview what is usual",
+    run: async (page, urls) => {
+      await phone(page);
+      const shares =
+        /^(Mon 7 Dec|Today so far), [\d,]+ visits?, (under )?\d+% of [\d,]+(, Newsletter sent)?$/;
+      const usuals =
+        /^(Mon 7 Dec|Today so far), [\d,]+ visits?, usual (by now )?(under )?[\d,]+(, Newsletter sent)?$/;
+      for (const [path, want] of [
+        ["/sources", shares],
+        ["/sources/referrer?name=Google", shares],
+        ["/sites/example.com/referrer?name=Google", shares],
+        ["/sites/example.com/pages/blog", shares],
+        ["/sites/example.com", usuals],
+        ["/", usuals],
+      ] as const) {
+        await page.navigate(`${urls.normal}${path}`);
+        await unfold(page);
+        for (const back of [11, 0]) {
+          await press(page, back, true);
+          const said = await spoken(page);
+          if (!want.test(said)) return `${path} says "${said}"`;
+          const seen = await label(page);
+          if (path !== "/" && seen !== said) return `${path} shows "${seen}" and says "${said}"`;
         }
       }
       return null;

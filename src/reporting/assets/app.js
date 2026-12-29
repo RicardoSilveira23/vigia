@@ -702,7 +702,7 @@
 
   /** What stands once on a screen: the day over each list, the total and the small bar at the top. */
   const drawAround = (graph, column, at) => {
-    const { day, name, short } = column.dataset;
+    const { name, short } = column.dataset;
     const running = column.classList.contains("now");
     for (const button of document.querySelectorAll("[data-let-go]")) {
       const all = document.querySelector(".lengths [aria-current]").getAttribute("aria-label");
@@ -718,11 +718,6 @@
       rewrite(bar, short);
       rewrite(bar.nextElementSibling, shown);
     }
-
-    // The usual week keeps its figures: the weekday that is read stands out (R531).
-    const weekday = day.length === 10 ? new Date(day).getUTCDay() : null;
-    for (const one of document.querySelectorAll("[data-weekday]"))
-      remark(one, "data-read", Number(one.dataset.weekday) === weekday ? "" : null);
 
     const total = graph.closest(".total");
     if (!total) return { running, usual: "" };

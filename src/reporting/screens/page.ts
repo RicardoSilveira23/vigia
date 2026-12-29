@@ -52,7 +52,7 @@ export function pageScreen(view: PageView, range: Required<RangeChoice>): Screen
         range: view.range,
         today,
         series,
-        usual: view.usual,
+        whole: view.total,
         marks,
         before: true,
         parts: true,

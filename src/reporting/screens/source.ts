@@ -58,7 +58,7 @@ export function sourceScreen(
   from: string | null,
   range: Required<RangeChoice>,
 ): ScreenParts {
-  const { site, kind, name, series, today, usual, marks, pages } = view;
+  const { site, kind, name, series, total, today, marks, pages } = view;
   const { host } = site;
   const back = from === null ? siteHref(host, range) : pageHref(host, from, range);
   return {
@@ -72,7 +72,15 @@ export function sourceScreen(
         href: (link) => sourceHref(host, kind, name, link, from),
       },
       hero: { ...figureOf(view), words: heroWords(series, view.range, today, true) },
-      graph: graph({ range: view.range, today, series, usual, marks, before: true, parts: true }),
+      graph: graph({
+        range: view.range,
+        today,
+        series,
+        whole: total,
+        marks,
+        before: true,
+        parts: true,
+      }),
     },
     cards:
       (series.visits ?? 0) === 0
@@ -120,7 +128,14 @@ export function sourceOverAllScreen(
         href: (link) => sourceHref(null, kind, name, link),
       },
       hero: { ...figureOf(view), words: heroWords(series, view.range, today, true, fresh) },
-      graph: graph({ range: view.range, today, series, before: true, parts: true }),
+      graph: graph({
+        range: view.range,
+        today,
+        series,
+        whole: view.total,
+        before: true,
+        parts: true,
+      }),
     },
     layout: "half",
     cards:
