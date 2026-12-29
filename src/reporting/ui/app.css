@@ -3829,6 +3829,14 @@ a.src:active {
   }
 }
 
+/* ---------- what is laid out before it is asked for (R575): `layOut` of the script ---------- */
+.trial {
+  position: fixed;
+  inset: 0;
+  contain: strict;
+  visibility: hidden;
+}
+
 /* ---------- a sheet that a finger pulls down, and one that goes: "What follows a finger" in the script ---------- */
 /* a copy of a sheet that is closed, over the message and the bar, and the dimming behind it */
 .leaving.closing {

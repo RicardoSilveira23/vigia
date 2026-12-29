@@ -2810,10 +2810,14 @@
     }, MARK_MS);
   };
 
+  const read = (text) => new DOMParser().parseFromString(text, "text/html");
+
   /** The page asked for as a screen in this document; false when the browser has to load it. */
   const draw = (asked, text, entry, before) => {
     if (text === null) return false;
-    const doc = new DOMParser().parseFromString(text, "text/html");
+    const doc = asked.doc ?? read(text);
+    // Its nodes go into this document: another time it is read again.
+    asked.doc = null;
     if (!doc.body.dataset.screen || files(doc) !== files(document)) return false;
     before?.();
     put([...doc.body.childNodes], doc.title, doc.body.dataset.screen, entry, asked.at);
@@ -3846,6 +3850,50 @@
     return link && inPlace(link) ? link : null;
   };
 
+  /** When the browser has nothing else to do; one that does not tell gets it soon. */
+  const idle = () =>
+    new Promise((done) => (globalThis.requestIdleCallback ?? globalThis.setTimeout)(done));
+  /** Lays a part of a page out where nobody sees it, gone again before anything is drawn. */
+  const layOut = (part) => {
+    const box = document.createElement("div");
+    box.className = "trial";
+    let copy = document.importNode(part, true);
+    for (let el = part.parentElement; el.localName !== "body"; el = el.parentElement) {
+      const holder = document.importNode(el, false);
+      holder.append(copy);
+      copy = holder;
+    }
+    box.append(copy);
+    // In the body: the typeface is set there.
+    document.body.append(box);
+    box.getBoundingClientRect();
+    box.remove();
+  };
+  /** The kinds of screens that were laid out before. */
+  const laidOut = new Set([document.body?.dataset.screen]);
+  /**
+   * Reads a page fetched ahead while nothing else goes on, so that its tap does not wait for that (R575).
+   * What a new screen takes longest for is its first text in each size and weight of the typeface: the
+   * first of each kind is laid out as well, a part at a time.
+   */
+  const prepare = async (asked, mine) => {
+    const text = await asked.text;
+    await idle();
+    if (text === null || asked.doc || mine !== turn) return;
+    asked.doc = read(text);
+    const kind = asked.doc.body.dataset.screen;
+    if (laidOut.has(kind)) return;
+    laidOut.add(kind);
+    for (const part of asked.doc.querySelectorAll("#main section")) {
+      await idle();
+      if (mine !== turn) {
+        laidOut.delete(kind);
+        return;
+      }
+      layOut(part);
+    }
+  };
+
   /** Fetches the screens a tap can reach from here, in the order they are likely to be asked for. */
   const ahead = async () => {
     if (document.visibilityState !== "visible" || navigator.connection?.saveData) return;
@@ -3867,6 +3915,7 @@
     const lane = async () => {
       while (queue.length > 0 && mine === turn) {
         const asked = page(queue.shift());
+        prepare(asked, mine);
         await asked.text;
         // Lost or given up: the rest would only take the place of what the reader asked for.
         // Signed out or upgraded: the rest would be answered the same.
