@@ -5,8 +5,8 @@
 // (R551) and the small form of the one at its foot (R550), the notification switches (R451), the first
 // visit of a new site when it comes (R546) and the copies of screens the worker answers page loads with
 // (R470); every page is complete without it, and what needs it shows only with it (R506). A finger also
-// pulls the total of a phone up to its graph and down again (R522), and what changed between two screens
-// moves there (R560).
+// pulls the total of a phone up to its graph and down again (R522) and a sheet away, and what changed
+// between two screens moves there (R560).
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -423,7 +423,7 @@
   };
   /** Gives the screen that has just been put in the document what the reader had set. */
   const showOverview = () => {
-    dropPull();
+    hand.drop();
     keepOrder(document, location.href);
     const graph = document.querySelector(".total details");
     if (graph) graph.open = opened ?? (graph.open && innerHeight > ROOM);
@@ -431,138 +431,17 @@
   document.addEventListener("DOMContentLoaded", showOverview);
   document.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("summary") : null;
-    if (button?.closest(".total")) opened = !button.parentElement.open;
+    const total = button?.closest(".total");
+    if (total) {
+      opened = !button.parentElement.open;
+      if (hand.turn(total, opened)) event.preventDefault();
+    }
     // The button of the list is gone once pressed: after keys the first row it opened has the focus.
     if (!button?.closest(".more-sites") || event.detail > 0) return;
     event.preventDefault();
     button.parentElement.open = true;
     button.closest("li").nextElementSibling.querySelector("a").focus();
   });
-
-  // The finger on the total of a phone (R522). The line at the foot, and the head of the open graph,
-  // follow a mostly vertical pull, and the graph comes and goes with them. Meanwhile it is laid out in
-  // full (`data-pull`, app.css) and only moved and made to appear, so a move lays out nothing. Whether
-  // it is open changes only once the finger has let go, for a screen reader too.
-  /** Let go at this speed, in px per ms, it ends the way it was thrown, however short that was. */
-  const THROW = 0.25;
-  /** The speed at the end is that of the last moves within this time. */
-  const THROW_MS = 80;
-  /** Pulled slowly this much of the way, it goes on to the other end; short of it, back. */
-  const PULLED = 1 / 3;
-  /**
-   * The finger that is down on the total: `x` and `y` where it came down, `trail` its last moves. Once
-   * it pulls, `graph` is what comes with the line, `way` how far it goes from closed to open, `from` how
-   * far it was from open at the start. Null without a finger, and once its pull is given up.
-   */
-  let pull = null;
-  /** When the last pull ended: the click that may follow it is not a tap. */
-  let pulledAt = Number.NEGATIVE_INFINITY;
-
-  /** Stands the total at one of its ends, at once: the movement of a tap is not that of a finger. */
-  const standAt = ({ total, details, graph }, open) => {
-    total.dataset.pull = "end";
-    details.open = open;
-    for (const moved of [total, graph]) moved.removeAttribute("style");
-    // It has to stand there before the transitions of a tap are back, or they would run.
-    total.getBoundingClientRect();
-    delete total.dataset.pull;
-  };
-  /** Gives the pull up, if there is one: the total goes back to where the finger took it from. */
-  const dropPull = () => {
-    if (pull?.graph) {
-      standAt(pull, pull.details.open);
-      pulledAt = performance.now();
-    }
-    pull = null;
-  };
-  /** The finger has moved far enough: from here on the line goes with it, from where it is drawn. */
-  const startPull = () => {
-    const { total, details } = pull;
-    const line = details.querySelector("summary");
-    const drawn = line.getBoundingClientRect().top;
-    total.dataset.pull = "finger";
-    pull.graph = details.querySelector("[data-graph]");
-    pull.way = pull.graph.getBoundingClientRect().height;
-    pull.from = drawn - line.getBoundingClientRect().top;
-  };
-  /** How far the total is from open, in px, with the finger at this height. */
-  const pulledTo = (y) => Math.max(0, Math.min(pull.way, pull.from + y - pull.y));
-  /**
-   * The finger lets the total go `at` px from open, at `speed` px per ms, down being more than 0: a throw
-   * decides by its direction, a slow pull by how much of the way it went. It goes there at once.
-   */
-  const endPull = (at, speed) => {
-    const stays = pull.details.open ? PULLED : 1 - PULLED;
-    const open = Math.abs(speed) >= THROW ? speed < 0 : at < pull.way * stays;
-    if (open !== pull.details.open) opened = open;
-    standAt(pull, open);
-  };
-
-  document.addEventListener("pointerdown", (event) => {
-    // A second finger ends the pull of the first.
-    dropPull();
-    if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
-    pulledAt = Number.NEGATIVE_INFINITY;
-    const { target, clientX: x, clientY: y } = event;
-    const total = target.closest(".total");
-    // In the flow of the page and beside the list there is nothing to pull (R522a).
-    if (!total || getComputedStyle(total).position !== "fixed") return;
-    const grip = target.closest("summary, .total-head");
-    if (!grip) return;
-    grip.setPointerCapture(event.pointerId);
-    pull = {
-      id: event.pointerId,
-      total,
-      details: total.querySelector("details"),
-      x,
-      y,
-      trail: [{ y, time: event.timeStamp }],
-    };
-  });
-  document.addEventListener("pointermove", (event) => {
-    if (event.pointerId !== pull?.id) return;
-    const { clientX: x, clientY: y, timeStamp: time } = event;
-    if (!pull.graph) {
-      if (Math.hypot(x - pull.x, y - pull.y) < TAP_PX) return;
-      // Sideways first, it is no pull, whatever the finger does next.
-      if (Math.abs(x - pull.x) >= Math.abs(y - pull.y)) {
-        pull = null;
-        return;
-      }
-      startPull();
-    }
-    pull.trail = [...pull.trail.filter((was) => time - was.time <= THROW_MS), { y, time }];
-    const at = pulledTo(y);
-    pull.total.style.translate = `0 ${at}px`;
-    pull.graph.style.opacity = 1 - at / pull.way;
-  });
-  document.addEventListener("pointerup", (event) => {
-    if (event.pointerId !== pull?.id) return;
-    if (pull.graph) {
-      const { clientY: y, timeStamp: time } = event;
-      const from = pull.trail.find((was) => time - was.time <= THROW_MS) ?? { y, time };
-      endPull(pulledTo(y), (y - from.y) / Math.max(1, time - from.time));
-      pulledAt = time;
-    }
-    pull = null;
-  });
-  document.addEventListener("pointercancel", (event) => {
-    if (event.pointerId === pull?.id) dropPull();
-  });
-  // A phone that is turned, or another app over this one: the finger may never come up here.
-  addEventListener("resize", dropPull);
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) dropPull();
-  });
-  document.addEventListener(
-    "click",
-    (event) => {
-      if (event.detail === 0 || event.timeStamp - pulledAt >= MARK_MS) return;
-      event.preventDefault();
-      event.stopPropagation();
-    },
-    true,
-  );
 
   /** The row whose site has the graph, and what gives the graph back to all sites. */
   let pointed = null;
@@ -2000,9 +1879,386 @@
     });
     const busy = () =>
       counts.size + veils.size > 0 || [...moving.keys()].some((one) => one.playState === "running");
-    return { watch, on, figuresIn, turn, choose, busy };
+    return { watch, on, figuresIn, turn, choose, busy, asleep };
   })();
 
+  // What follows a finger (R522, R560, R563, R564): a sheet, from its grip and its name, and the total of
+  // a phone, from its line and the head of the open graph. Let go, each goes on to its end from where it
+  // is drawn; opened or closed by a press it goes the same way, and a message rises. Whether a sheet or
+  // the total is open is settled before it moves, so a press meanwhile is answered like any other, and
+  // what cannot move is at its end all the same (R565). With reduced motion it is there at once.
+  const hand = (() => {
+    const { asleep } = move;
+
+    /** Let go at this speed, in px per ms, the total ends the way it was thrown, however short that was. */
+    const THROW = 0.25;
+    /** The speed at the end is that of the last moves within this time. */
+    const THROW_MS = 80;
+    /** Pulled slowly this much of the way, the total goes on to the other end; short of it, back. */
+    const PULLED = 1 / 3;
+    /** A sheet closes once it is pulled down this far, or this much of its height where that is less. */
+    const SHUT_PX = 140;
+    const SHUT = 0.3;
+    /** Let go at this speed it closes sooner, if it was pulled at all. */
+    const SHUT_THROW = 0.45;
+    const SHUT_THROW_PX = 24;
+    /** How much lighter the page behind a sheet gets on its way down. */
+    const LIGHTER = 0.7;
+
+    const between = (least, value, most) => Math.max(least, Math.min(most, value));
+    /** Moves something in the time and with the easing of these names (tokens.css). */
+    const run = (el, frames, time, ease, more) => {
+      const style = getComputedStyle(root);
+      return el.animate(frames, {
+        duration: Number.parseFloat(style.getPropertyValue(`--time-${time}`)),
+        easing: ease ? style.getPropertyValue(`--ease-${ease}`).trim() : "ease",
+        ...more,
+      });
+    };
+    /** Takes away the styles written here. Asked for it first, the browser leaves no empty attribute. */
+    const unstyle = (el) => {
+      if (el.hasAttribute("style")) el.removeAttribute("style");
+    };
+    /** Whatever goes wrong here, `rest` puts what should have moved at its end. */
+    const safely = (start, rest) => {
+      try {
+        start();
+      } catch (error) {
+        rest();
+        console.error(error);
+      }
+    };
+
+    // ----- a sheet
+
+    /** What brings the open sheet to its place. */
+    let coming = [];
+    const still = () => {
+      for (const one of coming) one.cancel();
+      coming = [];
+    };
+    /** What is still drawn of a sheet that is closed: its dialog, a copy, the dimming, their layer. */
+    let closing = null;
+    const clear = () => {
+      closing?.layer.remove();
+      closing = null;
+    };
+
+    /** How a sheet is drawn: where, and how dark the page is behind it. */
+    const drawn = (el, behind) => {
+      const { transform, opacity } = getComputedStyle(el);
+      return { transform, ...(WIDE.matches && { opacity }), dim: behind.opacity };
+    };
+    const drawnOpen = (dialog) => drawn(dialog, getComputedStyle(dialog, "::backdrop"));
+    /** Brings a sheet to its place, and the dimming to its strength. */
+    const come = (dialog, { dim, ...from }, time, ease, dimTime, dimEase) =>
+      safely(() => {
+        coming.push(run(dialog, [from, {}], time, ease));
+        const pseudoElement = "::backdrop";
+        coming.push(run(dialog, [{ opacity: dim }, {}], dimTime, dimEase, { pseudoElement }));
+      }, still);
+    /** A sheet has opened: it comes from below, or from where it still was on its way down. */
+    const open = (dialog) => {
+      const again = closing?.dialog === dialog;
+      const { copy, dimming } = closing ?? {};
+      const from = again ? drawn(copy, getComputedStyle(dimming)) : { dim: 0 };
+      if (again) clear();
+      else if (WIDE.matches)
+        Object.assign(from, { transform: "translateY(10px) scale(0.985)", opacity: 0 });
+      else from.transform = "translateY(100%)";
+      if (!asleep()) come(dialog, from, "dialog-open", "dialog-open", "dim");
+    };
+
+    /** What a copy must not keep, or it would be found in place of the sheet. */
+    const NAMED = /^(id|href|name|for|role|tabindex|popover.*|aria-label.*|data-.*)$/;
+    /** A sheet is about to close: a copy of what is drawn of it goes, over the page in use again. */
+    const close = (dialog, moved) => {
+      const { dim, ...from } = drawnOpen(dialog);
+      held = null;
+      still();
+      clear();
+      delete dialog.dataset.pull;
+      // Without a press since it was opened, the browser closes it before it says so.
+      if (moved || asleep() || !dialog.open) return;
+      safely(() => {
+        const layer = piece("div", "leaving closing", "");
+        layer.inert = true;
+        layer.setAttribute("aria-hidden", "true");
+        const dimming = piece("div", "dimming", "");
+        const copy = dialog.cloneNode(true);
+        for (const el of [copy, ...copy.querySelectorAll("*")])
+          for (const name of el.getAttributeNames()) if (NAMED.test(name)) el.removeAttribute(name);
+        layer.append(dimming, copy);
+        closing = { dialog, copy, dimming, layer };
+        root.append(layer);
+        const list = ".dialog-body";
+        copy.querySelector(list).scrollTop = dialog.querySelector(list).scrollTop;
+        const to = WIDE.matches
+          ? { transform: "scale(0.98)", opacity: 0 }
+          : { transform: "translateY(100%)" };
+        const fill = "forwards";
+        const both = [
+          run(copy, [from, to], "dialog-close", "dialog-close", { fill }),
+          run(dimming, [{ opacity: dim }, { opacity: 0 }], "undim", "in", { fill }),
+        ];
+        const ended = () => both.every(({ playState }) => playState === "finished");
+        for (const one of both) one.onfinish = () => ended() && closing?.layer === layer && clear();
+      }, clear);
+    };
+
+    /**
+     * Something a finger has taken hold of: `from` is how far it was from open, in px, and `most` how
+     * far it goes; `put` moves it there, `release` lets it go, `back` lets it go where it was on its
+     * way to, and `rest` stands it there at once.
+     */
+    const takeSheet = (dialog) => {
+      const { transform, dim } = drawnOpen(dialog);
+      const from = new DOMMatrix(transform).f;
+      const height = dialog.offsetHeight;
+      const dark = (at) => 1 - LIGHTER * Math.min(1, at / height);
+      // Taken on its way, the page behind is lighter than that.
+      const lag = dim - dark(from);
+      still();
+      dialog.dataset.pull = "";
+      const put = (at) => {
+        dialog.style.transform = `translateY(${at}px)`;
+        dialog.style.setProperty("--dim", between(0, dark(at) + lag, 1));
+      };
+      const rest = () => {
+        delete dialog.dataset.pull;
+        for (const name of ["transform", "--dim"]) dialog.style.removeProperty(name);
+      };
+      const back = () => {
+        const now = drawnOpen(dialog);
+        rest();
+        if (!asleep()) come(dialog, now, "dialog-back", "place", "dialog-back", "place");
+      };
+      put(from);
+      return {
+        ...{ from, most: Number.POSITIVE_INFINITY, put, back, rest },
+        release: (at, speed) => {
+          const went = at - from;
+          const thrown = speed > SHUT_THROW && went > SHUT_THROW_PX;
+          if (thrown || went > Math.min(SHUT_PX, SHUT * height)) shut();
+          else back();
+        },
+      };
+    };
+
+    // ----- the total: held or on its way it is laid out open (`data-pull`, app.css) and only moved, and
+    // its graph made to appear, so a move lays out nothing
+
+    /** The total on its way, and what moves. */
+    let gliding = null;
+    /** Stands the total at one of its ends. */
+    const stand = ({ total, details, graph }, end) => {
+      for (const one of gliding?.moves ?? []) one.cancel();
+      gliding = null;
+      details.open = end;
+      for (const el of [total, graph]) unstyle(el);
+      delete total.dataset.pull;
+    };
+    /** Lets the total go to one of its ends, from where it is held. */
+    const send = (one, end) => {
+      const { total, details, graph, way } = one;
+      details.open = end;
+      const { translate } = total.style;
+      const { opacity } = graph.style;
+      if (asleep()) {
+        stand(one, end);
+        return;
+      }
+      safely(
+        () => {
+          const fill = "forwards";
+          const to = { translate: `0 ${end ? 0 : way}px` };
+          gliding = { ...one, moves: [] };
+          gliding.moves.push(run(total, [{ translate }, to], "place", "beside", { fill }));
+          const show = [{ opacity }, { opacity: Number(end) }];
+          gliding.moves.push(run(graph, show, end ? "graph" : "ungraph", "", { fill }));
+          for (const el of [total, graph]) unstyle(el);
+          const { moves } = gliding;
+          moves[0].onfinish = () => gliding?.moves === moves && stand(one, end);
+        },
+        () => stand(one, end),
+      );
+    };
+    const takeTotal = (total) => {
+      const details = total.querySelector("details");
+      const line = details.querySelector("summary");
+      const graph = details.querySelector("[data-graph]");
+      const { top } = line.getBoundingClientRect();
+      const seen = gliding ? Number(getComputedStyle(graph).opacity) : Number(details.open);
+      for (const one of gliding?.moves ?? []) one.cancel();
+      gliding = null;
+      total.dataset.pull = "";
+      const way = graph.getBoundingClientRect().height;
+      const from = top - line.getBoundingClientRect().top;
+      const one = { total, details, graph, way };
+      // Taken on its way, the graph shows more or less than that.
+      const lag = seen - (1 - from / way);
+      const put = (at) => {
+        total.style.translate = `0 ${at}px`;
+        graph.style.opacity = between(0, 1 - at / way + lag, 1);
+      };
+      put(from);
+      return {
+        ...{ from, most: way, put },
+        send: (end) => send(one, end),
+        // A throw decides by its direction, a slow pull by how much of the way it went.
+        release: (at, speed) => {
+          const stays = details.open ? PULLED : 1 - PULLED;
+          const end = Math.abs(speed) >= THROW ? speed < 0 : at < way * stays;
+          if (end !== details.open) opened = end;
+          send(one, end);
+        },
+        back: () => send(one, details.open),
+        rest: () => stand(one, details.open),
+      };
+    };
+    /** The total can be moved: in the flow of the page and beside the list it cannot (R522a). */
+    const loose = (total) => getComputedStyle(total).position === "fixed";
+    /** Opens or closes the total by a press on its line; false where the browser does it. */
+    const turn = (total, end) => {
+      if (!loose(total)) return false;
+      takeTotal(total).send(end);
+      return true;
+    };
+
+    // ----- the finger
+
+    /**
+     * The finger that is down: where, its last moves, and `take`, which takes hold of what it is on;
+     * `one` is that once it pulls, or at once when it was on its way. Null without a finger on it.
+     */
+    let held = null;
+    /** When the last pull ended: the click that may follow it is not a tap. */
+    let pulledAt = Number.NEGATIVE_INFINITY;
+    /** Gives the pull up: what it held goes back. */
+    const giveBack = () => {
+      if (held?.one) {
+        held.one.back();
+        pulledAt = performance.now();
+      }
+      held = null;
+    };
+    /** Ends a pull, and what the total was still doing after one, at once. */
+    const drop = () => {
+      if (held?.one) {
+        held.one.rest();
+        pulledAt = performance.now();
+      }
+      held = null;
+      if (gliding) stand(gliding, gliding.details.open);
+    };
+
+    /** What there is to take hold of under a finger, and whether it is on its way; null for nothing. */
+    const gripOf = (target) => {
+      const grip = target.closest(".total :is(summary, .total-head), .dialog-head");
+      if (!grip) return null;
+      if (grip.matches(".dialog-head")) {
+        const { dialog } = sheet ?? {};
+        if (WIDE.matches || !dialog?.contains(grip) || target.closest("button")) return null;
+        // One that is scrolled stays where it is.
+        if (dialog.querySelector(".dialog-body").scrollTop > 0) return null;
+        const moves = coming.some(({ playState }) => playState !== "finished");
+        return { grip, moves, take: () => takeSheet(dialog) };
+      }
+      const total = grip.closest(".total");
+      return loose(total) ? { grip, moves: gliding !== null, take: () => takeTotal(total) } : null;
+    };
+    document.addEventListener("pointerdown", (event) => {
+      // A second finger ends the pull of the first.
+      giveBack();
+      if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
+      pulledAt = Number.NEGATIVE_INFINITY;
+      const found = gripOf(event.target);
+      if (!found) return;
+      const { grip, moves, take } = found;
+      grip.setPointerCapture(event.pointerId);
+      const { pointerId: id, clientX: x, clientY: y, timeStamp: time } = event;
+      // What moves stands still under the finger.
+      held = { id, x, y, trail: [{ y, time }], take, one: moves ? take() : null, pulls: false };
+    });
+    const heldAt = ({ one, y }, now) => between(0, one.from + now - y, one.most);
+    document.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== held?.id) return;
+      const { clientX: x, clientY: y, timeStamp: time } = event;
+      if (!held.pulls) {
+        if (Math.hypot(x - held.x, y - held.y) < TAP_PX) return;
+        // Sideways first, it is no pull, whatever the finger does next.
+        if (!held.one && Math.abs(x - held.x) >= Math.abs(y - held.y)) {
+          held = null;
+          return;
+        }
+        held.pulls = true;
+        held.one ??= held.take();
+      }
+      held.trail = [...held.trail.filter((was) => time - was.time <= THROW_MS), { y, time }];
+      held.one.put(heldAt(held, y));
+    });
+    document.addEventListener("pointerup", (event) => {
+      if (event.pointerId !== held?.id) return;
+      const { clientY: y, timeStamp: time } = event;
+      const { one, pulls, trail } = held;
+      const at = one ? heldAt(held, y) : 0;
+      held = null;
+      if (pulls) {
+        const from = trail.find((was) => time - was.time <= THROW_MS) ?? { y, time };
+        one.release(at, (y - from.y) / Math.max(1, time - from.time));
+        pulledAt = time;
+      } else one?.back();
+    });
+    document.addEventListener("pointercancel", (event) => {
+      if (event.pointerId === held?.id) giveBack();
+    });
+    document.addEventListener(
+      "click",
+      (event) => {
+        if (event.detail === 0 || event.timeStamp - pulledAt >= MARK_MS) return;
+        event.preventDefault();
+        event.stopPropagation();
+      },
+      true,
+    );
+
+    // ----- a message
+
+    /** What lets the message rise. */
+    let rising = null;
+    const rise = (line) => {
+      if (asleep()) return;
+      safely(
+        () => {
+          rising = run(line, [{ translate: "-50% 24px", opacity: 0 }, {}], "message", "press");
+          // Only there it is seen whether it stands over the panel.
+          rising.onfinish = tone;
+        },
+        () => {},
+      );
+    };
+
+    // ----- what ends all of it
+
+    // A phone that is turned, or another app over this one: the finger may never come up here.
+    addEventListener("resize", drop);
+    const settleAll = () => {
+      drop();
+      still();
+      clear();
+      rising?.cancel();
+    };
+    WIDE.addEventListener("change", settleAll);
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) settleAll();
+    });
+    return { open, close, turn, drop, rise, busy: () => gliding !== null };
+  })();
+
+  /** The reader did something since the page was loaded. */
+  let begun = false;
+  for (const name of ["pointerdown", "keydown", "wheel"])
+    addEventListener(name, () => (begun = true), { capture: true, once: true, passive: true });
   /** The small bar at the top of a phone stands once the heading and its figure have gone (R551). */
   const track = () => {
     const end = document.querySelector(".panel")?.getBoundingClientRect().bottom ?? 0;
@@ -2011,6 +2267,9 @@
     root.toggleAttribute("data-past", scrollY > 24 && (back !== null || end < 150));
     tone();
     settleBar();
+    // Loaded again, the browser scrolls to where the page was: that is its first drawing still (R562).
+    if (begun) return;
+    for (const one of document.getAnimations()) if (one instanceof CSSTransition) one.finish();
   };
   addEventListener("scroll", track, { passive: true });
   // Brought back by the browser, or loaded again and scrolled to where it was: a new screen too.
@@ -2153,9 +2412,15 @@
       });
     }
     (sheet?.dialog ?? document.body).append(line);
+    // Over a sheet, not in it: it stays where it is when a finger moves the sheet.
+    if (sheet) {
+      line.popover = "manual";
+      line.showPopover?.();
+    }
     message = { line, timer: 0, over: text === LOST && !undo };
     wait();
     tone();
+    hand.rise(line);
     // Put in once the line is there: only a change of it is spoken.
     requestAnimationFrame(() => {
       words.textContent = text;
@@ -2690,7 +2955,7 @@
     const asked = given ?? page(shownHref, true);
     const text = await asked.text;
     // Nor while something moves: new figures go on from where it ends.
-    while ((pressed || move.busy()) && entry === shown)
+    while ((pressed || move.busy() || hand.busy()) && entry === shown)
       await new Promise((done) => setTimeout(done, MARK_MS));
     refreshing = false;
     if (entry !== shown) {
@@ -2784,17 +3049,26 @@
     wanted = null;
   };
 
-  /** Closes the open sheet as it was before; `back` also leaves its entry. */
-  const shut = (back = true) => {
+  /**
+   * Closes the open sheet as it was before; `back` also leaves its entry. It moves, but where the
+   * browser itself has `moved` the screen.
+   */
+  const shut = (back = true, moved = false) => {
     if (!sheet) return;
     const { dialog, opener, held } = sheet;
     sheet = null;
     acted = null;
     if (back) giveUp();
-    if (message && dialog.contains(message.line)) document.body.append(message.line);
+    if (message && dialog.contains(message.line)) {
+      message.line.removeAttribute("popover");
+      document.body.append(message.line);
+      // On a phone it stands at the foot from now on.
+      if (!WIDE.matches) hand.rise(message.line);
+    }
+    hand.close(dialog, moved);
     dialog.close();
     dialog.replaceChildren(...held);
-    dialog.removeAttribute("style");
+    if (dialog.hasAttribute("style")) dialog.removeAttribute("style");
     // The browser gave the focus back already; it is given again, with a ring only after keys.
     document.activeElement?.blur();
     opener.focus({ preventScroll: true, focusVisible: byKeys });
@@ -2819,7 +3093,7 @@
     const { height, offsetTop, scale } = visualViewport;
     const covered = scale > 1.01 ? 0 : Math.round(innerHeight - height - offsetTop);
     if (covered <= 0) {
-      sheet.dialog.removeAttribute("style");
+      for (const name of ["--covered", "--seen"]) sheet.dialog.style.removeProperty(name);
       return;
     }
     sheet.dialog.style.setProperty("--covered", `${covered}px`);
@@ -2849,6 +3123,7 @@
       if (aside && beside(event)) shut();
     };
     overKeys();
+    hand.open(dialog);
     // A field that brings up a phone's keyboard has the focus only where it is all there is to do.
     const field = dialog.querySelector(
       matchMedia("(hover: hover)").matches ? "[data-focus]" : "[data-focus=always]",
@@ -2884,7 +3159,17 @@
       location.replace(control.href);
     }
   });
-  // Escape, or a phone's own way to close: the browser has closed it.
+  // Escape, or a phone's own way to close.
+  document.addEventListener(
+    "cancel",
+    (event) => {
+      if (event.target !== sheet?.dialog) return;
+      event.preventDefault();
+      shut();
+    },
+    true,
+  );
+  // The browser has closed it by itself.
   document.addEventListener(
     "close",
     (event) => {
@@ -2902,14 +3187,14 @@
     if (!was && !atSheet) return;
     if ((event.state?.vigia ?? "") !== shown) {
       // On to another screen, which the handler of links puts there.
-      shut(false);
+      shut(false, event.hasUAVisualTransition);
       return;
     }
     event.stopImmediatePropagation();
     if (atSheet) history.back();
     else if (!left) {
       giveUp();
-      shut(false);
+      shut(false, event.hasUAVisualTransition);
     } else if (sheet) {
       // Opened before the entry of the last one was left.
       history.pushState({ ...history.state, sheet: true }, "");
@@ -3416,6 +3701,8 @@
     const { kind } = button.dataset;
     const on = !alerts[kind];
     switching = { kind, on };
+    // From here on they move (app.css): not when this device's are read first.
+    button.closest(`#${ROW}`).dataset.used = "";
     // A read still on its way knows nothing of this switch.
     reads += 1;
     alerts = { ...alerts, problem: "" };

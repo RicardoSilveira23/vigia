@@ -20,7 +20,7 @@ is in history at commit 76a22f9.
 - `bun run page` - drives Pages and one page's screen the same way (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
 - `bun run settings` - drives the choice of a theme, the code to copy and a first visit as it comes the same way (`VIGIA_BROWSER`).
 - `bun run notify` - drives the notification switches and the worker's messages the same way, with stand-ins for the push service (`VIGIA_BROWSER`); `--shots <dir>` saves screenshots.
-- `bun run motion` - drives what moves between two screens and ranges the same way (`VIGIA_BROWSER`).
+- `bun run motion` - drives what moves between two screens and ranges, and what follows a finger, the same way (`VIGIA_BROWSER`).
 - `bun run links` - drives the links that open in place on the preview the same way (`VIGIA_BROWSER`).
 - `bun run kept` - drives the screens kept on the device (the worker's page loads) behind a stand-in proxy the same way (`VIGIA_BROWSER`).
 - `bun run snapshot <dir>` - writes the preview as static pages, the public demo; `bun run demo <dir>` opens every kind of screen in it (`VIGIA_BROWSER`), and `--shots <dir>` takes the README's pictures.

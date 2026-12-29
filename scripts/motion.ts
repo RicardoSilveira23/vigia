@@ -1,5 +1,6 @@
-// Drives what moves between two screens and ranges in a headless Chromium: with touch at 390 px, and
-// with a mouse at 1280 px, on the seeded preview and on one with many sites (R560 to R567). Every
+// Drives what moves between two screens and ranges, and what follows a finger, in a headless Chromium:
+// with touch at 390 px, and with a mouse at 1280 px, on the seeded preview and on one with many sites
+// (R560 to R567). Every
 // movement is held at its start, so that its times, its easing and its places are read from the
 // browser and never from the clock, on a slow machine as on a fast one. One PASS or FAIL line per
 // behaviour; exits 1 on a FAIL, 2 without a browser.
@@ -8,6 +9,7 @@
 
 import type { Page } from "./browser";
 import { columnPoint } from "./graph";
+import { finger } from "./home";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 import { startStates, type Urls } from "./states";
 
@@ -149,8 +151,27 @@ interface Step {
   readonly from: string;
   readonly press: string;
   readonly to: string | RegExp;
-  readonly phone: readonly Move[];
-  readonly wide: readonly Move[];
+  /** Pressed before it, until all is at rest. */
+  readonly first?: string;
+  /** What is there after it, where the address stays the same. */
+  readonly there?: string;
+  /** Nothing goes. */
+  readonly stays?: true;
+  /** Left out where there is no such step. */
+  readonly phone?: readonly Move[];
+  readonly wide?: readonly Move[];
+}
+/** Opens the screen a step is made on, and does what comes before it. */
+async function begin(page: Page, url: string, step: Step): Promise<void> {
+  await open(page, url + step.from);
+  if (step.first === undefined) return;
+  await page.evaluate(`document.querySelector(${JSON.stringify(step.first)}).click(), true`);
+  await finish(page);
+}
+/** Makes the step; ends once the page shows what it leads to. */
+async function make(page: Page, step: Step): Promise<void> {
+  await press(page, step.press, step.to);
+  if (step.there !== undefined) await page.waitFor(step.there, `${step.press}: ${step.there}`);
 }
 /** What the main figure says, what is drawn of it, and its digits. */
 const SAID = `(() => { const { firstChild, dataset, children } = document.querySelector("#main .figure");
@@ -177,6 +198,18 @@ const LENGTHS = ".lengths a[aria-current]";
 
 /** What stands still while a range changes, or the order of a list. */
 const SAME = ".tabs, .tabs *, .side > *, .choose, .title, .label, .range, .sheet, .sec, .sec-head";
+const ORDER = "[popovertarget=dialog-order]";
+const isOpen = (name: string) => `document.querySelector("#dialog-${name}").matches(":modal")`;
+/** The sheet is closed, and its entry in the history is left. */
+const isShut = (name: string) => `!${isOpen(name)} && !history.state?.sheet`;
+const DIMS = "0+250 ease::backdrop: opacity 0 > as it is";
+const LIGHTENS: Move = [".dimming", "0+200 cubic-bezier(0.2, 0, 0, 1): opacity 1 > opacity 0"];
+const SHEET_GOES = "0+230 cubic-bezier(0.4, 0, 0.8, 0.4): transform ";
+const TOTAL = "0+380 cubic-bezier(0.25, 0.8, 0.25, 1): translate ";
+const TOTAL_OPEN = 'document.querySelector(".total details").open';
+/** What stands still while a sheet or the total moves. */
+const PAGE = "#main > *, #main .sites *, .tabs, .tabs *, .side, .side *";
+
 /** On a phone the white sheet carries what is on it; there is one on every screen. */
 const STEPS: Record<string, Step> = {
   "a tab comes from below": {
@@ -275,13 +308,62 @@ const STEPS: Record<string, Step> = {
       ["#main .sites li", `${PLACE}: transform translate(0px, `, FADE],
     ]),
   },
+  "a sheet opens": {
+    from: "/",
+    press: ORDER,
+    to: "/",
+    there: isOpen("order"),
+    stays: true,
+    phone: [[PAGE], [".dialog", `${PLACE}: transform translateY(100%) > as it is`, DIMS]],
+    wide: [
+      [PAGE],
+      [
+        ".dialog",
+        "0+240 cubic-bezier(0.2, 0, 0, 1): opacity 0, transform translateY(10px) scale(0.985) > as it is",
+        DIMS,
+      ],
+    ],
+  },
+  "a sheet closes": {
+    from: "/",
+    first: ORDER,
+    press: "#dialog-order [data-close]",
+    to: "/",
+    there: isShut("order"),
+    phone: [[PAGE], LIGHTENS, [".dialog", `${SHEET_GOES}none > transform translateY(100%)`]],
+    wide: [
+      [PAGE],
+      LIGHTENS,
+      [
+        ".dialog",
+        "0+140 cubic-bezier(0.2, 0, 0, 1): opacity 1, transform none > opacity 0, transform scale(0.98)",
+      ],
+    ],
+  },
+  "a tap opens the total": {
+    from: "/",
+    press: ".total summary",
+    to: "/",
+    there: TOTAL_OPEN,
+    stays: true,
+    phone: [[PAGE], [".total", TOTAL], [".total .graph", "0+300 ease: opacity 0 > opacity 1"]],
+  },
+  "a tap closes the total": {
+    from: "/",
+    first: ".total summary",
+    press: ".total summary",
+    to: "/",
+    there: `!${TOTAL_OPEN}`,
+    stays: true,
+    phone: [[PAGE], [".total", TOTAL], [".total .graph", "0+250 ease: opacity 1 > opacity 0"]],
+  },
 };
 function both(moves: readonly Move[]): Pick<Step, "phone" | "wide"> {
   return { phone: moves, wide: moves };
 }
 
 /** Everything a movement writes into the screen while it goes on. */
-const LEFT = `[...document.querySelectorAll("body [style], body [data-count], body [data-sliding], body [data-passing], body [data-growing], body [data-flown], html[data-gliding]")]
+const LEFT = `[...document.querySelectorAll("body [style], body [data-count], body [data-sliding], body [data-passing], body [data-growing], body [data-flown], body [data-pull], html[data-gliding]")]
   .map((el) => el.cloneNode(false).outerHTML).join()`;
 /** The body once all has ended. */
 const body = (page: Page) => page.evaluate<string>("document.body.outerHTML");
@@ -328,20 +410,26 @@ const WIDTHS = [
   [390, "phone", "390 touch"],
   [1280, "wide", "1280 mouse"],
 ] as const;
+const stepsAt = (name: "phone" | "wide") =>
+  Object.entries(STEPS).filter(([, step]) => step[name] !== undefined);
 for (const [width, name, where] of WIDTHS)
-  for (const [what, step] of Object.entries(STEPS))
+  for (const [what, step] of Object.entries(STEPS)) {
+    const wants = step[name];
+    if (wants === undefined) continue;
     CHECKS.push({
       what: `R560, R561: ${where}: ${what}; it leaves nothing behind`,
       run: moving(width, async (page, urls) => {
         await reduce(page, "reduce");
-        await open(page, urls.normal + step.from);
-        await press(page, step.press, step.to);
+        await begin(page, urls.normal, step);
+        await make(page, step);
         const want = await body(page);
         await reduce(page, "no-preference");
-        await open(page, urls.normal + step.from);
-        await press(page, step.press, step.to);
+        await begin(page, urls.normal, step);
+        await make(page, step);
         await at(page, 0);
-        const off = (await moves(page, step[name])) ?? (await page.evaluate<string | null>(MUTE));
+        const off =
+          (await moves(page, wants)) ??
+          (step.stays ? null : await page.evaluate<string | null>(MUTE));
         if (off !== null) return off;
         await finish(page);
         const left = await page.evaluate<string>(LEFT);
@@ -349,6 +437,7 @@ for (const [width, name, where] of WIDTHS)
         return (await body(page)) === want ? null : "the screen is not the one without movement";
       }),
     });
+  }
 
 CHECKS.push(
   {
@@ -498,28 +587,28 @@ CHECKS.push(
       return null;
     }),
   },
-  ...WIDTHS.map(([width, , where]) => ({
+  ...WIDTHS.map(([width, name, where]) => ({
     what: `R563: ${where}: with reduced motion nothing moves, and nothing of the old is seen`,
     run: moving(width, async (page: Page, urls: Urls) => {
       await reduce(page, "reduce");
-      for (const [what, step] of Object.entries(STEPS)) {
-        await open(page, urls.normal + step.from);
-        await press(page, step.press, step.to);
+      for (const [what, step] of stepsAt(name)) {
+        await begin(page, urls.normal, step);
+        await make(page, step);
         const off = await ended(page);
         if (off !== null || (await made(page)) > 0) return `${what}: ${off ?? "it moves"}`;
       }
       return null;
     }),
   })),
-  ...WIDTHS.map(([width, , where]) => ({
+  ...WIDTHS.map(([width, name, where]) => ({
     what: `R565: ${where}: a movement that throws leaves the new screen, whole`,
     run: moving(width, async (page: Page, urls: Urls) => {
-      for (const [what, step] of Object.entries(STEPS)) {
-        await open(page, urls.normal + step.from);
+      for (const [what, step] of stepsAt(name)) {
+        await begin(page, urls.normal, step);
         await page.evaluate(
           `Element.prototype.animate = () => { window.thrown = true; throw new Error("no movement"); }, true`,
         );
-        await press(page, step.press, step.to);
+        await make(page, step);
         const off = (await ended(page)) ?? ((await page.evaluate<string>(LEFT)) || null);
         if (off !== null) return `${what}: ${off}`;
         if (!(await page.evaluate("window.thrown === true"))) return `${what}: nothing was thrown`;
@@ -533,6 +622,7 @@ CHECKS.push(
       await open(page, `${urls.normal}/`);
       await page.tapOn(".total summary");
       await page.waitFor("document.querySelector('.total details').open", "the open total");
+      await finish(page);
       await page.waitFor("document.getAnimations().length === 0", "the total at rest");
       const [was] = await page.evaluate<string[]>(FIRST);
       await lookAgain(page, `(text) => text.replaceAll(">${was}<", ">${was}9<")`);
@@ -599,6 +689,489 @@ CHECKS.push(
       return (
         off ?? ((await page.evaluate<number>("scrollY")) === now ? null : "the page moved after it")
       );
+    }),
+  },
+);
+
+// ----- what follows a finger
+
+/** Where the top of the open sheet is drawn, or of what is left of one, and how dark it is behind it. */
+interface Sheet {
+  readonly top: number;
+  readonly height: number;
+  readonly dim: number;
+  readonly open: boolean;
+}
+const sheet = (page: Page) =>
+  page.evaluate<Sheet>(`(() => {
+    const open = document.querySelector("dialog:modal");
+    const drawn = open ?? document.querySelector(".closing .dialog");
+    const { top, height } = drawn?.getBoundingClientRect() ?? { top: innerHeight, height: 0 };
+    const behind = open ? getComputedStyle(open, "::backdrop") : drawn ? getComputedStyle(document.querySelector(".dimming")) : null;
+    return { top, height, dim: Number(behind?.opacity ?? 0), open: open !== null }; })()`);
+/** Waits until the sheet is drawn there; null once it is. */
+async function sheetAt(page: Page, top: number): Promise<string | null> {
+  const end = Date.now() + page.stepMs;
+  let seen = await sheet(page);
+  while (Math.abs(seen.top - top) > 1 && Date.now() < end) {
+    await Bun.sleep(20);
+    seen = await sheet(page);
+  }
+  return Math.abs(seen.top - top) > 1 ? `the sheet is at ${seen.top} px, not at ${top}` : null;
+}
+/** Opens the sheet of the sites, which is at rest then. */
+async function openSites(page: Page, url: string): Promise<Sheet> {
+  await open(page, `${url}/sources`);
+  await page.evaluate("document.querySelector('.choose').click(), true");
+  await page.waitFor(isOpen("sites"), "the sheet");
+  await finish(page);
+  return sheet(page);
+}
+/** Where a finger takes a sheet: its grip, over its name, and the name itself. */
+const GRIPS = { "its grip": 14, "its name": 50 };
+const FAST = { ms: 40, steps: 4 };
+/** Where the line of the total is, how far it goes, and how much of its graph shows. */
+interface Total {
+  readonly top: number;
+  readonly way: number;
+  readonly shows: number;
+  readonly open: boolean;
+}
+const total = (page: Page) =>
+  page.evaluate<Total>(`(() => {
+    const graph = document.querySelector(".total .graph");
+    return { top: document.querySelector(".total summary").getBoundingClientRect().top,
+      way: graph.getBoundingClientRect().height, shows: Number(getComputedStyle(graph).opacity),
+      open: ${TOTAL_OPEN} }; })()`);
+/** The first thing that jumped, or null. */
+const went = (before: Total, now: Total) =>
+  Math.abs(before.top - now.top) > 1 || Math.abs(before.shows - now.shows) > 0.02
+    ? `it jumps from ${JSON.stringify(before)} to ${JSON.stringify(now)}`
+    : null;
+/** What a press on a control that is there does, without a finger. */
+const click = (page: Page, selector: string) =>
+  page.evaluate(`document.querySelector(${JSON.stringify(selector)}).click(), true`);
+/** Notes every transition that starts: what of which element, its wait, its time, its easing. */
+const RUNS = `(() => { window.runs = [];
+  document.addEventListener("transitionrun", ({ target, propertyName, pseudoElement }) => {
+    const one = document.getAnimations().find(({ effect, transitionProperty }) => transitionProperty === propertyName &&
+      effect.target === target && (effect.pseudoElement ?? "") === pseudoElement);
+    const { delay, duration, easing } = one?.effect.getTiming() ?? {};
+    runs.push((target.id && "#" + target.id || "." + (target.className.baseVal ?? target.className)) + pseudoElement + " " + propertyName + " " + delay + "+" + duration + " " + easing);
+  }, true); })()`;
+/** Null once each of these transitions has started. */
+async function ran(page: Page, wants: readonly string[]): Promise<string | null> {
+  for (const want of wants)
+    try {
+      await page.waitFor(`runs.includes(${JSON.stringify(want)})`, want);
+    } catch {
+      return `no "${want}" in ${await page.evaluate<string>("[...new Set(runs)].join(', ')")}`;
+    }
+  return null;
+}
+const EASE = "cubic-bezier(0.25, 0.8, 0.25, 1)";
+const SPRING = "cubic-bezier(0.22, 1.2, 0.36, 1)";
+
+CHECKS.push(
+  {
+    what: "R560: 390 touch: a sheet follows the finger from its grip and its name, the page behind it gets lighter, and let go early it goes back from there in 260 ms",
+    run: moving(390, async (page, urls) => {
+      const rest = await openSites(page, urls.normal);
+      for (const [grip, y] of Object.entries(GRIPS)) {
+        const hand = await finger(page, 150, rest.top + y);
+        const off = await hand.by(0, 90, {}, (went) => sheetAt(page, rest.top + went));
+        if (off !== null) return `from ${grip}: ${off}`;
+        const pulled = await sheet(page);
+        const dim = 1 - 0.7 * (90 / rest.height);
+        if (Math.abs(pulled.dim - dim) > 0.01)
+          return `pulled, the dimming is ${pulled.dim}, not ${dim}`;
+        await hand.up();
+        await page.waitFor("motion.all().length > 0", "the way back");
+        await at(page, 0);
+        const back = "0+260 cubic-bezier(0.32, 0.72, 0, 1)";
+        const moved =
+          (await moves(page, [
+            [PAGE],
+            [
+              ".dialog",
+              `${back}: transform matrix(1, 0, 0, 1, 0, 90)`,
+              `${back}::backdrop: opacity `,
+            ],
+          ])) ?? (await sheetAt(page, pulled.top));
+        if (moved !== null) return `from ${grip}: ${moved}`;
+        await finish(page);
+        const now = await sheet(page);
+        if (!now.open || now.top !== rest.top || now.dim !== 1)
+          return `from ${grip}: it ends at ${JSON.stringify(now)}`;
+        const left = await page.evaluate<string>(
+          "document.querySelector('#dialog-sites').getAttribute('style') || ''",
+        );
+        if (left !== "") return `it leaves ${left}`;
+      }
+      return null;
+    }),
+  },
+  {
+    what: "R560, R506: 390 touch: pulled far or thrown down a sheet closes from where the finger left it; the focus and the history are as after Close",
+    run: moving(390, async (page, urls) => {
+      const rest = await openSites(page, urls.normal);
+      const far = Math.ceil(Math.min(140, rest.height * 0.3)) + 8;
+      const length = await page.evaluate<number>("history.length");
+      for (const [what, by, how, rested] of [
+        ["pulled far", far, {}, 120],
+        ["thrown", 40, FAST, 8],
+      ] as const) {
+        const { top } = await openSites(page, urls.normal);
+        const hand = await finger(page, 150, top + GRIPS["its name"]);
+        await hand.by(0, by, how);
+        await hand.up(rested);
+        await page.waitFor(isShut("sites"), `${what}: the closed sheet`);
+        await at(page, 0);
+        const off =
+          (await moves(page, [
+            [PAGE],
+            [".dialog", `${SHEET_GOES}matrix(1, 0, 0, 1, 0, ${by}) > transform translateY(100%)`],
+            [".dimming", "0+200 cubic-bezier(0.2, 0, 0, 1): opacity 0."],
+          ])) ??
+          (await sheetAt(page, top + by)) ??
+          (await page.evaluate<string | null>(
+            `document.activeElement.matches(".choose") ? null : "the focus is lost"`,
+          ));
+        if (off !== null) return `${what}: ${off}`;
+        await finish(page);
+      }
+      // Two sheets were opened on two loads of one address, and each took its entry back.
+      return (await page.evaluate<number>("history.length")) <= length + 2
+        ? null
+        : "entries are left";
+    }),
+  },
+  {
+    what: "R560: 390 touch: a finger up, a slow and short pull, one on the list and one on a sheet that is scrolled do not take it away",
+    run: moving(390, async (page, urls) => {
+      const rest = await openSites(page, urls.many);
+      const list = "document.querySelector('#dialog-sites .dialog-body').scrollTop";
+      const up = await finger(page, 150, rest.top + GRIPS["its name"]);
+      await up.by(0, -60);
+      const high = await sheetAt(page, rest.top);
+      await up.up();
+      if (high !== null) return `pulled up, ${high}`;
+      const drag = await finger(page, 150, 700);
+      await drag.by(0, -200, { steps: 8 });
+      await page.waitFor(`${list} > 50`, "the list to scroll");
+      await drag.up();
+      if ((await sheet(page)).top !== rest.top) return "the list takes the sheet along";
+      const hand = await finger(page, 150, rest.top + GRIPS["its name"]);
+      await hand.by(0, 200);
+      await page.evaluate("motion.at(0)");
+      const now = await sheet(page);
+      await hand.up();
+      if (now.top !== rest.top || !now.open) return "scrolled, it follows";
+      await page.evaluate(
+        "document.querySelector('#dialog-sites .dialog-body').scrollTop = 0, true",
+      );
+      const again = await finger(page, 150, rest.top + GRIPS["its name"]);
+      const off = await again.by(0, 60, {}, (went) => sheetAt(page, rest.top + went));
+      await again.up();
+      return off;
+    }),
+  },
+  {
+    what: "R564: 390 touch: a sheet on its way is taken, closed and opened again from where it is drawn",
+    run: moving(390, async (page, urls) => {
+      const rest = await openSites(page, urls.normal);
+      await click(page, "#dialog-sites [data-close]");
+      await page.waitFor(isShut("sites"), "the closed sheet");
+      await at(page, 120);
+      const going = await sheet(page);
+      if (going.top < rest.top + 20) return `it is still at ${going.top}`;
+      await click(page, ".choose");
+      await at(page, 0);
+      const coming = await sheet(page);
+      if (
+        !coming.open ||
+        Math.abs(coming.top - going.top) > 1 ||
+        Math.abs(coming.dim - going.dim) > 0.02
+      )
+        return `opened again it jumps from ${JSON.stringify(going)} to ${JSON.stringify(coming)}`;
+      if (await page.evaluate("document.querySelector('.leaving') !== null"))
+        return "there are two of it";
+      // A finger on its name stops it there, and takes it from there.
+      await at(page, 60);
+      const { top, dim } = await sheet(page);
+      const hand = await finger(page, 150, top + GRIPS["its name"]);
+      await page.waitFor("motion.all().length === 0", "the sheet to stand still");
+      const taken = await sheetAt(page, top);
+      if (taken !== null) return `taken, ${taken}`;
+      if (Math.abs((await sheet(page)).dim - dim) > 0.02) return "taken, the dimming jumps";
+      const off = await hand.by(0, 20, { steps: 2 }, (went) => sheetAt(page, top + went));
+      if (off !== null) return `pulled on, ${off}`;
+      await hand.up();
+      await page.waitFor("motion.all().length > 0", "the way back");
+      await at(page, 100);
+      const back = await sheet(page);
+      await click(page, "#dialog-sites [data-close]");
+      await at(page, 0);
+      const closing = await sheet(page);
+      if (closing.open || Math.abs(closing.top - back.top) > 1)
+        return `closed at ${back.top} it goes from ${closing.top}`;
+      await finish(page);
+      return null;
+    }),
+  },
+  {
+    what: "R522, R564: 390 touch: the total goes on from where the finger left it; a tap and a finger on its way turn it round from where it is drawn",
+    run: moving(390, async (page, urls) => {
+      await open(page, `${urls.normal}/`);
+      const closed = await total(page);
+      const hand = await finger(page, 180, closed.top + 36);
+      await hand.by(0, -120);
+      await page.waitFor(
+        `Math.abs(document.querySelector(".total summary").getBoundingClientRect().top - ${closed.top - 120}) < 1`,
+        "the line under the finger",
+      );
+      const left = await total(page);
+      await hand.up();
+      await page.waitFor(`${TOTAL_OPEN} && motion.all().length > 0`, "the way up");
+      await at(page, 0);
+      const { top, way } = await total(page);
+      const jumped =
+        went(left, { ...left, top, shows: (await total(page)).shows }) ??
+        (await moves(page, [
+          [PAGE],
+          [".total", `${TOTAL}0px ${Math.floor(way - 120)}`],
+          [".total .graph", "0+300 ease: opacity 0."],
+        ]));
+      if (jumped !== null) return `let go: ${jumped}`;
+      await at(page, 100);
+      const half = await total(page);
+      // The tap: the finger stops it, and the click sends it back.
+      const [x, y] = [180, half.top + 36];
+      const tap = await finger(page, x, y);
+      await page.waitFor("motion.all().length === 0", "the total to stand still");
+      const held = went(half, await total(page));
+      if (held !== null) return `under a finger: ${held}`;
+      await tap.up(8);
+      await page.waitFor(`!${TOTAL_OPEN}`, "the tap");
+      await at(page, 0);
+      const turned = went(half, await total(page));
+      if (turned !== null) return `tapped: ${turned}`;
+      await at(page, 100);
+      const down = await total(page);
+      const again = await finger(page, 180, down.top + 36);
+      await again.by(0, -40, { ms: 40, steps: 4 });
+      await again.up(8);
+      await page.waitFor(`${TOTAL_OPEN} && motion.all().length > 0`, "the throw up");
+      await at(page, 0);
+      const thrown = await total(page);
+      if (Math.abs(thrown.top - (down.top - 40)) > 1)
+        return `thrown from ${down.top - 40}, it starts at ${thrown.top}`;
+      await finish(page);
+      const end = await total(page);
+      const rest = await page.evaluate<string>(LEFT);
+      return end.open &&
+        Math.abs(end.top - (closed.top - way)) < 1 &&
+        end.shows === 1 &&
+        rest === ""
+        ? null
+        : `it ends at ${JSON.stringify(end)} with ${rest}`;
+    }),
+  },
+  {
+    what: "R563: 390 touch: with reduced motion a sheet follows the finger, and once let go it is at its end",
+    run: moving(390, async (page, urls) => {
+      await reduce(page, "reduce");
+      const rest = await openSites(page, urls.normal);
+      const hand = await finger(page, 150, rest.top + GRIPS["its name"]);
+      const off = await hand.by(0, 80, {}, (went) => sheetAt(page, rest.top + went));
+      await hand.up();
+      const back = off ?? (await sheetAt(page, rest.top));
+      if (back !== null) return back;
+      const again = await finger(page, 150, rest.top + GRIPS["its name"]);
+      await again.by(0, 200);
+      await again.up();
+      await page.waitFor(isShut("sites"), "the closed sheet");
+      return (await made(page)) > 0 ? "it moves" : ended(page);
+    }),
+  },
+  {
+    what: "R565: 390 touch: where a movement throws, a sheet that is let go is back or closed, and the total at its end",
+    run: moving(390, async (page, urls) => {
+      const rest = await openSites(page, urls.normal);
+      await page.evaluate(
+        `Element.prototype.animate = () => { window.thrown = (window.thrown ?? 0) + 1; throw new Error("no movement"); }, true`,
+      );
+      for (const by of [60, 200]) {
+        const hand = await finger(page, 150, rest.top + GRIPS["its name"]);
+        await hand.by(0, by);
+        await hand.up();
+        if (by === 60) {
+          const back = await sheetAt(page, rest.top);
+          if (back !== null) return back;
+        } else await page.waitFor(isShut("sites"), "the closed sheet");
+      }
+      await click(page, ".tabs a:first-child");
+      await page.waitFor(`${HERE} === "/"`, "Overview");
+      const closed = await total(page);
+      const hand = await finger(page, 180, closed.top + 36);
+      await hand.by(0, -200);
+      await hand.up();
+      await page.waitFor(TOTAL_OPEN, "the open total");
+      if ((await page.evaluate<number>("window.thrown ?? 0")) < 3) return "nothing was thrown";
+      return (await ended(page)) ?? ((await page.evaluate<string>(LEFT)) || null);
+    }),
+  },
+  {
+    what: "R562: a hidden page and crossing 1,000 px end what a sheet and the total still do",
+    run: moving(390, async (page, urls) => {
+      const hide = (hidden: boolean) =>
+        page.evaluate(`(() => {
+          Object.defineProperty(document, "hidden", { get: () => ${hidden}, configurable: true });
+          document.dispatchEvent(new Event("visibilitychange")); })()`);
+      const starts: Record<string, () => Promise<unknown>> = {
+        "a sheet that opens": () => click(page, ORDER),
+        "a sheet that closes": async () => {
+          await click(page, ORDER);
+          await finish(page);
+          await click(page, "#dialog-order [data-close]");
+        },
+        "the total": () => click(page, ".total summary"),
+      };
+      for (const [what, start] of Object.entries(starts))
+        for (const how of ["hidden", "at 1280 px"]) {
+          await size(page, 390);
+          await open(page, `${urls.normal}/`);
+          await start();
+          if ((await ended(page)) === null) return `${what} does not move`;
+          if (how === "hidden") await hide(true);
+          else {
+            await size(page, 1280);
+            await page.waitFor("innerWidth === 1280", "1280 px");
+            await at(page, 0);
+          }
+          const off = (await ended(page)) ?? ((await page.evaluate<string>(LEFT)) || null);
+          if (off !== null) return `${what}, ${how}: ${off}`;
+        }
+      return null;
+    }),
+  },
+  ...WIDTHS.map(([width, , where]) => ({
+    what: `R560, R543: ${where}: a message rises 24 px in 350 ms; over a sheet it keeps its place while the sheet moves`,
+    run: moving(width, async (page: Page, urls: Urls) => {
+      const RISES = `0+350 ${SPRING}: opacity 0, translate -50% 24px > as it is`;
+      await open(page, `${urls.normal}${SITE}/settings`);
+      await page.evaluate(
+        "navigator.clipboard.writeText = async () => {}, document.querySelector('[data-copy]').click(), true",
+      );
+      await page.waitFor("document.querySelector('.message') !== null", "the message");
+      const off = await moves(page, [[".message", RISES], [PAGE]]);
+      if (off !== null || width >= 1000) return off;
+      await finish(page);
+      await open(page, `${urls.normal}/`);
+      await click(page, ".choose");
+      await page.waitFor(isOpen("sites"), "the sheet");
+      await click(page, "#dialog-sites a[href='/add']");
+      await page.waitFor(isOpen("add"), "the sheet of a new site");
+      await finish(page);
+      await page.evaluate(
+        `document.querySelector("#dialog-add [name=host]").value = "motion.example.com", document.querySelector("#dialog-add form").requestSubmit(), true`,
+      );
+      await page.waitFor("document.querySelector('#dialog-add [data-copy]') !== null", "the code");
+      await click(page, "#dialog-add [data-copy]");
+      await page.waitFor(
+        "document.querySelector('dialog .message') !== null",
+        "the message over the sheet",
+      );
+      await finish(page);
+      const place = "document.querySelector('.message').getBoundingClientRect().top";
+      const [stood, { top }] = [await page.evaluate<number>(place), await sheet(page)];
+      const hand = await finger(page, 100, top + GRIPS["its grip"]);
+      const pulled = await hand.by(0, 80, {}, (went) => sheetAt(page, top + went));
+      const now = await page.evaluate<number>(place);
+      await hand.by(0, 120);
+      await hand.up();
+      if (pulled !== null) return pulled;
+      if (now !== stood) return `it goes from ${stood} to ${now} with the sheet`;
+      await page.waitFor(`!${isOpen("add")}`, "the closed sheet");
+      if (await page.evaluate("document.querySelector('.closing .message') !== null"))
+        return "it leaves with the sheet";
+      return moves(page, [["body > .message", RISES]]);
+    }),
+  })),
+  {
+    what: "R550, R551: 390 touch: the bar and the small top bar take the times of the frames, and a page loaded again half-way down moves nothing",
+    run: moving(390, async (page, urls) => {
+      const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: RUNS,
+      });
+      try {
+        await open(page, `${urls.normal}/pages`);
+        await page.waitFor("document.readyState === 'complete'", "the page");
+        await page.press("Shift", 16);
+        await page.evaluate("scrollTo(0, 400), true");
+        const off = await ran(page, [
+          `.top-bar transform 0+320 ${EASE}`,
+          `.tabs scale 0+300 ${EASE}`,
+          `.i translate 0+300 ${EASE}`,
+          `.i scale 0+300 ${EASE}`,
+          ". opacity 0+200 ease",
+        ]);
+        if (off !== null) return off;
+        // Without a clock to stand behind it has no height here: only what it would do is read.
+        const strip = await page.evaluate<string>(
+          "getComputedStyle(document.querySelector('#main'), '::before').transition",
+        );
+        if (strip !== "opacity 0.2s") return `the strip at the top moves as "${strip}"`;
+        await page.evaluate("window.old = true, setTimeout(() => location.reload()), true");
+        await page.waitFor(
+          "!window.old && document.readyState === 'complete' && scrollY > 300",
+          "the page again",
+        );
+        await page.waitFor(
+          "document.documentElement.hasAttribute('data-past')",
+          "the small top bar",
+        );
+        await page.evaluate("motion.at(0)");
+        // One that was ended as it started is told of, but is not there any more.
+        const again = await page.evaluate<string>(
+          "runs.filter((run) => !run.includes('undefined')).join(', ')",
+        );
+        return again === "" ? null : `loaded again, ${again} moves`;
+      } finally {
+        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      }
+    }),
+  },
+  {
+    what: "R560: 1280 mouse: a switch slides in 300 ms once it is pressed and not when it is first read, and the thumb of the theme in 380 ms",
+    run: moving(1280, async (page, urls) => {
+      const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: RUNS,
+      });
+      try {
+        await open(page, `${urls.normal}/settings`);
+        // The browser here grants no notifications, so what a press sets is set.
+        const set = (on: boolean, used: boolean) =>
+          page.evaluate(`(() => { const row = document.querySelector("#notifications");
+            row.toggleAttribute("data-used", ${used});
+            row.querySelector(".toggle").setAttribute("aria-checked", "${on}"); })()`);
+        await set(true, false);
+        await page.evaluate("motion.at(0)");
+        const first = await page.evaluate<string>("runs.join(', ')");
+        if (first !== "") return `first read, ${first} moves`;
+        await set(false, true);
+        const off = await ran(page, [
+          `.toggle::after translate 0+300 ${SPRING}`,
+          ".toggle::before background-color 0+200 ease",
+        ]);
+        if (off !== null) return off;
+        await click(page, ".seg [value=dark]");
+        const thumb = await ran(page, [`.seg::before translate ${PLACE}`]);
+        await click(page, ".seg [value=auto]");
+        return thumb;
+      } finally {
+        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      }
     }),
   },
 );
