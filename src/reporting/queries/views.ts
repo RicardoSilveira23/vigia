@@ -383,23 +383,6 @@ export function findSite(context: QueryContext, siteId: number): Site | null {
 /** Every site of the instance, as listed. */
 export const hostsOf = (context: QueryContext) => context.store.sites().map((site) => site.host);
 
-/**
- * The visits of each of the 7 days before the day of the last hit of `sites`, added up over them,
- * oldest first (R486); empty when none was ever hit. That day itself may have barely begun.
- */
-export function lastWeek(context: QueryContext, sites: readonly Site[]): number[] {
-  const last = Math.max(...sites.map((site) => site.lastHitAt ?? Number.NEGATIVE_INFINITY));
-  if (!Number.isFinite(last)) return [];
-  // The store counts a hit on the day its hour starts in: a zone off by half an hour can differ.
-  const to = addDays(todayIn(hourIndex(last) * HOUR_MS, context.timeZone), -1);
-  const from = addDays(to, -6);
-  const days = sumDays(
-    sites.map((site) => readsOf(context, site).days({ siteId: site.id, from, to })),
-  );
-  const visits = new Map(days.map((day) => [day.day, day.visits]));
-  return Array.from({ length: 7 }, (_, i) => visits.get(addDays(from, i)) ?? 0);
-}
-
 /** A site as Home reads it: the day it was added and the days counted in the range. */
 interface Counted {
   readonly site: Site;
