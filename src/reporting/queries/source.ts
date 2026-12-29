@@ -5,7 +5,6 @@ import type { Mark, PairKind, Site } from "../../store";
 import { addedDay, type Range } from "../dates";
 import { type ChangedRow, changedRows, DIRECT, isSource, NO_NAME, OTHER, sortRows } from "./lists";
 import { cutPages, ofSite } from "./pages";
-import { readUsual, type Usual } from "./read-usual";
 import { type Series, series as seriesOf } from "./series";
 import {
   findSite,
@@ -40,7 +39,6 @@ export interface SourceView {
   readonly total: Series;
   /** The site's visits that began with the source. */
   readonly series: Series;
-  readonly usual: Usual;
   /** The marked days of the site, newest first (R423). */
   readonly marks: readonly Mark[];
   /** The pages opened from it, sorted and capped like a site's pages. */
@@ -125,10 +123,9 @@ export function sourceView(
     days: (over, _names, by) => store.pairSeries(over, kind, side, by),
     hours: (over) => store.hourPairs(over, kind, side),
   });
-  const usual = readUsual(context, site, window, first, days, own);
   const marks = store.marks(siteId);
   const { series: total } = readSeries(context, site, window, first);
-  return { today, range, site, kind, name, total, series, usual, marks, pages };
+  return { today, range, site, kind, name, total, series, marks, pages };
 }
 
 /** The pages paired with a source on a site. */

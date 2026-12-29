@@ -126,7 +126,11 @@ export function pagesScreen(site: Site | null, context: PlaceContext): ScreenPar
       heading: headingOf("Pages", site),
       range: rangeOf(view, site, pagesHref),
       hero: pagesHero(view),
-      graph: graph({ range, today, series: top?.series ?? total, marks }),
+      graph: graph(
+        top === null
+          ? { range, today, series: total, marks }
+          : { range, today, series: top.series, whole: total, marks },
+      ),
     },
     cards:
       (total.visits ?? 0) === 0

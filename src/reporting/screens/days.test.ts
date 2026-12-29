@@ -129,6 +129,8 @@ describe("the days that come with a screen", () => {
       for (const [path, over] of [
         ["/sources", "/"],
         ["/sources?site=example.com", "/sites/example.com"],
+        ["/pages", "/"],
+        ["/pages?site=example.com", "/sites/example.com"],
         ["/sources/referrer?name=r0.example", "/"],
         ["/sites/example.com/country?name=PT", "/sites/example.com"],
         ["/sites/example.com/pages/", "/sites/example.com"],
