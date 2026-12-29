@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { type RangeLength, rangeAt } from "../dates";
 import { series } from "../queries/series";
 import { cardRow, comparedLine } from "./components";
-import { chartScale, formatChange, formatDay, formatNumber, formatTime } from "./format";
+import { chartScale, formatChange, formatDay, formatNumber, formatTime, longDay } from "./format";
 import { escapeHtml, html, trusted } from "./html";
 import { ICON_NAMES, icon, MARK } from "./icons";
 
@@ -54,6 +54,12 @@ describe("format", () => {
     expect(written.join(", ")).toBe(
       "1 Jan, 2 Feb, 3 Mar, 4 Apr, 5 May, 6 Jun, 7 Jul, 8 Aug, 9 Sep, 10 Oct, 11 Nov, 12 Dec",
     );
+  });
+
+  test("R424: the day of a note has its month in full, and its year when it is not today's", () => {
+    expect(longDay("2026-12-07", "2026-12-18")).toBe("7 December");
+    expect(longDay("2025-12-07", "2026-12-18")).toBe("7 December 2025");
+    expect(longDay("2026-01-01", "2026-01-01")).toBe("1 January");
   });
 
   test("R41: the chart scale gives heights in percent of the tallest, keeping days not counted", () => {
