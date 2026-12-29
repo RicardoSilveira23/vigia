@@ -9,6 +9,7 @@ import {
   type GraphOptions,
   graph,
   rangeLabel,
+  scaleLines,
 } from "./chart";
 import { formatNumber } from "./format";
 
@@ -337,5 +338,60 @@ describe("labels", () => {
     expect(rangeLabel(rangeAt("7d", TODAY, 50), TODAY)).toBe("27 Dec 2025 – 2 Jan");
     expect(rangeLabel(rangeAt("12m", TODAY), TODAY)).toBe("Jan – Dec 2026");
     expect(rangeLabel(rangeAt("12m", "2026-06-03"), TODAY)).toBe("Jul 2025 – Jun 2026");
+  });
+});
+
+describe("the scale behind the columns", () => {
+  const said = (most: number) => scaleLines(most).map(({ words }) => words);
+
+  test.each([
+    [0, []],
+    [1, ["1"]],
+    [2, ["1", "2"]],
+    [3, ["1", "2", "3"]],
+    [4, ["2", "4"]],
+    [9, ["2", "4", "6", "8"]],
+    [10, ["5", "10"]],
+    [19, ["5", "10", "15"]],
+    [20, ["10", "20"]],
+    [99, ["20", "40", "60", "80"]],
+    [100, ["50", "100"]],
+    [160, ["50", "100", "150"]],
+    [199_999, ["50,000", "100K", "150K"]],
+    [1_000_000, ["500K", "1M"]],
+    [3_100_000, ["1M", "2M", "3M"]],
+    [25_000_000, ["10M", "20M"]],
+    [16_000_000, ["5M", "10M", "15M"]],
+  ])("R523: with %p visits in the highest column the lines are %p", (most, lines) => {
+    expect(said(most)).toEqual(lines);
+  });
+
+  test("R523: from one visit on there are one to four lines, evenly apart and none over the top", () => {
+    for (let most = 1; most <= 12_345; most += most < 200 ? 1 : 97) {
+      const heights = scaleLines(most).map(({ height }) => height);
+      expect(heights.length).toBeGreaterThanOrEqual(most === 1 ? 1 : 2);
+      expect(heights.length).toBeLessThanOrEqual(4);
+      expect(heights.at(-1)).toBeLessThanOrEqual(100);
+      heights.forEach((height, i) => {
+        expect(height).toBeCloseTo((heights[0] ?? 0) * (i + 1), 1);
+      });
+    }
+  });
+
+  test("R523, R573: the lines are at their visits' height, their words said to no one twice; only where asked for", () => {
+    const visits = Array.from({ length: 30 }, (_, i) => (i === 3 ? 160 : 10));
+    const drawn = /<svg class="scale"([^>]*)>(.*?)<\/svg>/.exec(
+      graphOf("30d", visits, { scale: true }),
+    );
+    expect(drawn?.[1]).toContain('aria-hidden="true"');
+    const lines = drawn?.[2]?.matchAll(
+      /<line x2="100%" y1="([^"]*)" y2="\1"\/><text x="100%" y="\1">([^<]*)/g,
+    );
+    expect([...(lines ?? [])].map(([, y, words]) => [y, words])).toEqual([
+      ["68.75%", "50"],
+      ["37.5%", "100"],
+      ["6.25%", "150"],
+    ]);
+    expect(graphOf("30d", visits)).not.toContain('class="scale"');
   });
 });

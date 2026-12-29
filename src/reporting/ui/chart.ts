@@ -7,7 +7,7 @@ import type { Mark } from "../../store";
 import { type Range, type RangeLength, rangeBefore } from "../dates";
 import type { Usual } from "../queries/read-usual";
 import type { Bar, BarVisits, Series } from "../queries/series";
-import { chartScale, formatDay, formatNumber, MONTHS } from "./format";
+import { chartScale, formatDay, formatNumber, MONTHS, rowFigure } from "./format";
 import { type Html, html } from "./html";
 
 /** One bar's place in a row's small plot, in percent of its width and height. */
@@ -112,6 +112,31 @@ export function columnHeights(
   }));
 }
 
+/** A line behind the columns: the visits it stands for and its height, in percent of the plot. */
+export interface ScaleLine {
+  readonly words: string;
+  readonly height: number;
+}
+
+/**
+ * The lines behind a graph whose highest column is `most` visits: the largest round step (1, 2 or 5
+ * and zeros) that gives two lines at least, so there are never more than four. One line for one
+ * visit, none without a visit.
+ */
+export function scaleLines(most: number): ScaleLine[] {
+  if (most < 1) return [];
+  const ten = 10 ** Math.floor(Math.log10(most));
+  const step = Math.max(1, [5, 2, 1, 0.5].map((n) => n * ten).find((n) => most >= n * 2) ?? 1);
+  return Array.from({ length: Math.floor(most / step) }, (_, i) => {
+    const value = step * (i + 1);
+    // A round value has no need of the zeros a shortened figure ends with: "1M", not "1.00M".
+    const words = rowFigure(value)
+      .replace(/(\.\d*?)0+M$/, "$1M")
+      .replace(".M", "M");
+    return { words, height: round((value / most) * 100) };
+  });
+}
+
 /** The words of a usual that is not a whole number of visits: "50", "under 1". */
 function usualWords(usual: number, soFar: boolean): string {
   const figure = usual > 0 && usual < 0.5 ? "under 1" : formatNumber(Math.round(usual));
@@ -196,6 +221,18 @@ export interface GraphOptions {
   readonly before?: boolean;
   /** The colour of a site instead of brass (R519): which of the site colours, from 0. */
   readonly colour?: number;
+  /** Lines behind the columns that say how many visits their heights are; shown when wide. */
+  readonly scale?: boolean;
+}
+
+/** The lines of the scale, each with its visits over its end. A height is an attribute (R573). */
+function scale(bars: readonly Bar[]): Html {
+  const lines = scaleLines(Math.max(0, ...bars.map((bar) => bar.visits ?? 0)));
+  const drawn = lines.map(({ words, height }) => {
+    const y = `${round(100 - height)}%`;
+    return html`<line x2="100%" y1="${y}" y2="${y}"/><text x="100%" y="${y}">${words}</text>`;
+  });
+  return html`<svg class="scale" aria-hidden="true" focusable="false">${drawn}</svg>`;
 }
 
 /** A height as an attribute, and the one it has while the earlier days are shown, if there are any. */
@@ -249,5 +286,5 @@ export function graph(options: GraphOptions): Html {
   ].filter((c) => c !== "");
   const unit = range.length === "12m" ? "month" : "day";
   const total = series.visits === null ? "not counted" : `${plural(series.visits, "visit")} in all`;
-  return html`<div class="${cls.join(" ")}" data-graph><div class="plot" role="img" aria-label="Visits by ${unit}, ${total}" data-keys="Visits by ${unit}. Arrow keys read one." data-total="${total}"><div class="cols" aria-hidden="true">${columns}</div><div class="tag" aria-hidden="true"><svg width="0"/><span></span></div></div></div>`;
+  return html`<div class="${cls.join(" ")}" data-graph><div class="plot" role="img" aria-label="Visits by ${unit}, ${total}" data-keys="Visits by ${unit}. Arrow keys read one." data-total="${total}">${options.scale === true ? scale(bars) : ""}<div class="cols" aria-hidden="true">${columns}</div><div class="tag" aria-hidden="true"><svg width="0"/><span></span></div></div></div>`;
 }
