@@ -218,13 +218,14 @@ function totalWords({ total }: HomeView): Html {
 
 /**
  * All visits: one line and its graph. When wide the line stands over the graph; on a phone it is the
- * button at the foot that opens it (R522). Few sites leave room for it, so it comes open.
+ * button at the foot that opens it (R522). Few sites leave room for it, so it comes open. The empty
+ * element is what a finger takes over the open graph to pull it down.
  */
 function totalPart(view: HomeView, few: boolean): Html {
   const { total, today, range, usual } = view;
   const figure = html`<b${total.visits === null ? "" : html` aria-label="${formatNumber(total.visits)}"`}>${total.visits === null ? "–" : rowFigure(total.visits)}</b>`;
   const words = html`<span class="words">${totalWords(view)}</span>`;
-  return html`<div class="total" data-part="total"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details${few ? html` open` : ""}><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary>${graph({ range, today, series: total, usual, scale: true })}</details></div>`;
+  return html`<div class="total" data-part="total"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details${few ? html` open` : ""}><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary><span class="total-head"></span>${graph({ range, today, series: total, usual, scale: true })}</details></div>`;
 }
 
 /** How many sites stand there, for the sizes of their rows. */

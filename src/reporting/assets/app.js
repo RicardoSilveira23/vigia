@@ -4,7 +4,7 @@
 // the screen seen before (R505), the small bar at the top of a phone (R551), the notification switches
 // (R451), the first visit of a new site when it comes (R546) and the copies of screens the worker
 // answers page loads with (R470); every page is complete without it, and what needs it shows only with
-// it (R506).
+// it (R506). A finger also pulls the total of a phone up to its graph and down again (R522).
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -409,6 +409,7 @@
   };
   /** Gives the screen that has just been put in the document what the reader had set. */
   const showOverview = () => {
+    dropPull();
     keepOrder(document, location.href);
     const graph = document.querySelector(".total details");
     if (graph) graph.open = opened ?? (graph.open && innerHeight > ROOM);
@@ -423,6 +424,131 @@
     button.parentElement.open = true;
     button.closest("li").nextElementSibling.querySelector("a").focus();
   });
+
+  // The finger on the total of a phone (R522). The line at the foot, and the head of the open graph,
+  // follow a mostly vertical pull, and the graph comes and goes with them. Meanwhile it is laid out in
+  // full (`data-pull`, app.css) and only moved and made to appear, so a move lays out nothing. Whether
+  // it is open changes only once the finger has let go, for a screen reader too.
+  /** Let go at this speed, in px per ms, it ends the way it was thrown, however short that was. */
+  const THROW = 0.25;
+  /** The speed at the end is that of the last moves within this time. */
+  const THROW_MS = 80;
+  /** Pulled slowly this much of the way, it goes on to the other end; short of it, back. */
+  const PULLED = 1 / 3;
+  /**
+   * The finger that is down on the total: `x` and `y` where it came down, `trail` its last moves. Once
+   * it pulls, `graph` is what comes with the line, `way` how far it goes from closed to open, `from` how
+   * far it was from open at the start. Null without a finger, and once its pull is given up.
+   */
+  let pull = null;
+  /** When the last pull ended: the click that may follow it is not a tap. */
+  let pulledAt = Number.NEGATIVE_INFINITY;
+
+  /** Stands the total at one of its ends, at once: the movement of a tap is not that of a finger. */
+  const standAt = ({ total, details, graph }, open) => {
+    total.dataset.pull = "end";
+    details.open = open;
+    for (const moved of [total, graph]) moved.removeAttribute("style");
+    // It has to stand there before the transitions of a tap are back, or they would run.
+    total.getBoundingClientRect();
+    delete total.dataset.pull;
+  };
+  /** Gives the pull up, if there is one: the total goes back to where the finger took it from. */
+  const dropPull = () => {
+    if (pull?.graph) {
+      standAt(pull, pull.details.open);
+      pulledAt = performance.now();
+    }
+    pull = null;
+  };
+  /** The finger has moved far enough: from here on the line goes with it, from where it is drawn. */
+  const startPull = () => {
+    const { total, details } = pull;
+    const line = details.querySelector("summary");
+    const drawn = line.getBoundingClientRect().top;
+    total.dataset.pull = "finger";
+    pull.graph = details.querySelector("[data-graph]");
+    pull.way = pull.graph.getBoundingClientRect().height;
+    pull.from = drawn - line.getBoundingClientRect().top;
+  };
+  /** How far the total is from open, in px, with the finger at this height. */
+  const pulledTo = (y) => Math.max(0, Math.min(pull.way, pull.from + y - pull.y));
+  /**
+   * The finger lets the total go `at` px from open, at `speed` px per ms, down being more than 0: a throw
+   * decides by its direction, a slow pull by how much of the way it went. It goes there at once.
+   */
+  const endPull = (at, speed) => {
+    const stays = pull.details.open ? PULLED : 1 - PULLED;
+    const open = Math.abs(speed) >= THROW ? speed < 0 : at < pull.way * stays;
+    if (open !== pull.details.open) opened = open;
+    standAt(pull, open);
+  };
+
+  document.addEventListener("pointerdown", (event) => {
+    // A second finger ends the pull of the first.
+    dropPull();
+    if (!event.isPrimary || event.button !== 0 || !(event.target instanceof Element)) return;
+    pulledAt = Number.NEGATIVE_INFINITY;
+    const { target, clientX: x, clientY: y } = event;
+    const total = target.closest(".total");
+    // In the flow of the page and beside the list there is nothing to pull (R522a).
+    if (!total || getComputedStyle(total).position !== "fixed") return;
+    const grip = target.closest("summary, .total-head");
+    if (!grip) return;
+    grip.setPointerCapture(event.pointerId);
+    pull = {
+      id: event.pointerId,
+      total,
+      details: total.querySelector("details"),
+      x,
+      y,
+      trail: [{ y, time: event.timeStamp }],
+    };
+  });
+  document.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== pull?.id) return;
+    const { clientX: x, clientY: y, timeStamp: time } = event;
+    if (!pull.graph) {
+      if (Math.hypot(x - pull.x, y - pull.y) < TAP_PX) return;
+      // Sideways first, it is no pull, whatever the finger does next.
+      if (Math.abs(x - pull.x) >= Math.abs(y - pull.y)) {
+        pull = null;
+        return;
+      }
+      startPull();
+    }
+    pull.trail = [...pull.trail.filter((was) => time - was.time <= THROW_MS), { y, time }];
+    const at = pulledTo(y);
+    pull.total.style.translate = `0 ${at}px`;
+    pull.graph.style.opacity = 1 - at / pull.way;
+  });
+  document.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== pull?.id) return;
+    if (pull.graph) {
+      const { clientY: y, timeStamp: time } = event;
+      const from = pull.trail.find((was) => time - was.time <= THROW_MS) ?? { y, time };
+      endPull(pulledTo(y), (y - from.y) / Math.max(1, time - from.time));
+      pulledAt = time;
+    }
+    pull = null;
+  });
+  document.addEventListener("pointercancel", (event) => {
+    if (event.pointerId === pull?.id) dropPull();
+  });
+  // A phone that is turned, or another app over this one: the finger may never come up here.
+  addEventListener("resize", dropPull);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) dropPull();
+  });
+  document.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail === 0 || event.timeStamp - pulledAt >= MARK_MS) return;
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    true,
+  );
 
   /** The row whose site has the graph, and what gives the graph back to all sites. */
   let pointed = null;
