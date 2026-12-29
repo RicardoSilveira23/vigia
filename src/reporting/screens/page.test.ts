@@ -9,7 +9,7 @@ import { pageView, type RangeChoice } from "../queries";
 import { pageHref, siteHref } from "../routes";
 import { seedStore } from "../seed";
 import { createDashboard } from "../server";
-import { barReading } from "../ui/chart";
+import { barReadings } from "../ui/chart";
 import { formatNumber } from "../ui/format";
 import { escapeHtml } from "../ui/html";
 import { pageScreen } from "./page";
@@ -82,15 +82,18 @@ describe("one page over time", () => {
         expect(page).toContain(
           `<span>opened ${formatNumber(views)} time${views === 1 ? "" : "s"}</span>`,
         );
-        // Each bar's reading names its visits and its page views.
-        const readings = [...page.matchAll(/data-b="([^"]*)" data-t="([^"]*)"/g)];
-        expect(readings.length).toBe(series.bars.length);
-        series.bars.forEach((bar, i) => {
-          const want = barReading(bar, range.length, true);
-          expect(readings[i]?.[1]).toBe(attr(want.bold));
-          expect(readings[i]?.[2]).toBe(attr(want.rest));
-          if (bar.visits !== null) expect(want.rest).toContain("page view");
+        // R528: each column's reading names its visits and what is usual for the page.
+        const readings = [...page.matchAll(/data-name="([^"]*)" data-says="([^"]*)"/g)];
+        const want = barReadings({
+          range: view.range,
+          today: view.today,
+          series,
+          usual: view.usual,
         });
+        expect(readings.map((m) => [m[1], m[2]])).toEqual(
+          want.map(({ name, says }) => [attr(name), attr(says)]),
+        );
+        expect(want.some(({ says }) => says.includes("usual"))).toBe(true);
         // Back returns to the site at the same range.
         const back = attr(siteHref(site.host, range));
         expect(page).toContain(`<a class="round" data-back href="${back}" aria-label="Back">`);
@@ -98,26 +101,31 @@ describe("one page over time", () => {
     }
   });
 
-  test("R510: the words under the figure say the change against the range before", async () => {
+  test("R510, R526: the sentence says the change against the range before, and its button shows those days", async () => {
     const range = { length: "30d", back: 0 } as const;
     const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", range);
     const page = await (await get(pageHref(site.host, "/", range))).text();
     const { comparedVisits, previousVisits } = view?.series ?? {};
     const diff = (comparedVisits ?? 0) - (previousVisits ?? 0);
     expect(diff).not.toBe(0);
-    const words = `${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"}</b> than the 30 days before</p>`;
-    expect(page).toContain(words);
+    const words = `${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"}`;
+    expect(page).toContain(
+      `${words}</b> than <span>the 30 days before</span><button type="button"`,
+    );
+    expect(page.match(/<svg class="was"/g)).toHaveLength(30);
   });
 
-  test("R480, R481, R482: a page of a site added 4 days ago draws a week and says since when", async () => {
+  test("R525, R512, R482: a page of a site added 4 days ago has all 30 days and says since when", async () => {
     const fresh = store.addSite("fresh.example.com", NOW - 3 * 86_400_000);
     const at = { siteId: fresh.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
     const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
     store.applyBatch({ hits: [withPairs({ ...at, ...kind, siteVisit: true, pageVisit: true })] });
     const page = await (await get(pageHref(fresh.host, "/"))).text();
     store.removeSite(fresh.id);
-    expect(page.match(/<g class="b/g)?.length).toBe(7);
-    expect(page).toContain("<b>12 – 18 Dec</b>");
+    expect(page.match(/<div class="col[ "]/g)).toHaveLength(30);
+    expect(page.match(/<div class="col none/g)).toHaveLength(26);
+    expect(page).toContain("<b>19 Nov – 18 Dec</b>");
+    expect(page).toContain('<p class="say">Counted since 15 Dec</p>');
     expect(page).toContain('disabled aria-label="Earlier 30 days"');
     expect(page).not.toContain("Not counted for the whole period before");
   });

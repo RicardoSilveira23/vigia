@@ -6,7 +6,7 @@ import { addedDay, addedHour } from "../dates";
 
 export type DayReads = Pick<
   Store,
-  "days" | "dayBreakdown" | "dayNameSeries" | "dayPairs" | "pairSeries"
+  "days" | "dayBreakdown" | "valueSeries" | "dayPairs" | "pairSeries"
 >;
 
 /** Rows of the same key added up, by key. */
@@ -76,13 +76,12 @@ export function dayReads(store: Store, site: Site, timeZone: string): DayReads {
         (days) => store.dayBreakdown(days, dimension),
         () => store.hourBreakdown(hour, dimension),
       ),
-    dayNameSeries: (range, dimension, names, by) =>
+    valueSeries: (range, dimension, by) =>
       read(
         range,
         byNameAndDay,
-        (days) => store.dayNameSeries(days, dimension, names, by),
-        () =>
-          onFirst(store.hourBreakdown(hour, dimension).filter((row) => names.includes(row.name))),
+        (days) => store.valueSeries(days, dimension, by),
+        () => onFirst(store.hourBreakdown(hour, dimension)),
       ),
     dayPairs: (range, kind, side) =>
       read(
@@ -91,13 +90,12 @@ export function dayReads(store: Store, site: Site, timeZone: string): DayReads {
         (days) => store.dayPairs(days, kind, side),
         () => store.hourPairs(hour, kind, side),
       ),
-    pairSeries: (range, kind, name, pages, by) =>
+    pairSeries: (range, kind, side, by) =>
       read(
         range,
         byNameAndDay,
-        (days) => store.pairSeries(days, kind, name, pages, by),
-        () =>
-          onFirst(store.hourPairs(hour, kind, { name }).filter((row) => pages.includes(row.name))),
+        (days) => store.pairSeries(days, kind, side, by),
+        () => onFirst(store.hourPairs(hour, kind, side)),
       ),
   };
 }

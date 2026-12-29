@@ -95,7 +95,9 @@ describe("a source's screen", () => {
     expect(body).toContain(`<body data-screen="source">`);
     expect(body).toContain('data-root href="/sources" aria-current="page"');
     expect(body).toContain('data-part="figure" aria-label="4"');
-    expect(body).toContain("3 more</b> than the 30 days before");
+    expect(body).toContain(
+      '<p class="say"><b class="up">3 more</b> than <span>the 30 days before</span>',
+    );
     expect(body).toContain('id="sec-pages">Pages it led to</h2>');
     expect(body).toContain(
       `<a class="row" href="/sites/example.com/pages/docs"><span class="nm"><strong>/docs</strong><small>Documentation</small>`,
@@ -118,6 +120,9 @@ describe("a source's screen", () => {
       'Portugal</span><span class="under">Country · example.com</span></h1>',
     );
     expect(country.body).toContain(">Pages</h2>");
+    expect(country.body).toContain(
+      '<p class="say"><b>1 more</b> than <span>the 30 days before</span>',
+    );
   });
 
   test("R417, R541d: no visits in the range show 0 and say so in place of the pages", async () => {

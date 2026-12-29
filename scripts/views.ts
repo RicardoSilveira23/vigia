@@ -1,6 +1,7 @@
 // Every view of the dashboard the frames draw, for `bun run visual` and the sweeps of `bun run touch`.
 
 import type { Page } from "./browser";
+import { focusGraph, leaveGraph } from "./graph";
 import { openRow, PUSH_STAND_IN } from "./push-stand-in";
 import { EARLY_SITE, NEW_SITE, STOPPED_SITE, type Urls } from "./states";
 
@@ -42,16 +43,16 @@ export const VIEWS: readonly View[] = [
     prepare: openRow,
   },
   { name: "site", frame: "V3", url: (u) => `${u.normal}/sites/example.com` },
-  // A marked bar read by touch, and the notes with the form that adds one.
+  // A day with a note held, and the notes with the form that adds one.
   {
     name: "marked",
     frame: "V4",
     url: (u) => `${u.normal}/sites/example.com`,
     prepare: async (page) => {
-      await page.evaluate(`(() => { const chart = document.querySelector("[data-chart]");
-        const bar = chart.querySelector("g.b.lit").getBoundingClientRect();
-        chart.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, clientX: bar.x + bar.width / 2 })); })()`);
-      await page.waitFor(`document.querySelector(".readout bdi")`, "the mark to be read");
+      await focusGraph(page);
+      for (let i = 0; i < 12; i += 1) await page.press("ArrowLeft", 37);
+      await page.press("Enter", 13, "\r");
+      await leaveGraph(page);
     },
   },
   {

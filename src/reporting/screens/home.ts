@@ -1,4 +1,4 @@
-// Overview over all sites: the total with its change and chart, then the sites and the pages read
+// Overview over all sites: the total with its change and graph, then the sites and the pages read
 // most. Without sites it says what to do (R506). Reads only.
 import { type LastHit, siteLastHit } from "../last-hit";
 import {
@@ -10,7 +10,7 @@ import {
   type SiteSummary,
 } from "../queries";
 import { ADD_HREF, homeHref, type Order, pageHref, pagesHref, siteHref } from "../routes";
-import { chart, dayName } from "../ui/chart";
+import { dayName, graph } from "../ui/chart";
 import { cardRow, flush, rowPlot } from "../ui/components";
 import { choices, dialog, opener } from "../ui/dialog";
 import { type Html, html } from "../ui/html";
@@ -98,7 +98,7 @@ function siteCard(row: Listed, view: HomeView, changes: boolean, context: HomeCo
 }
 
 /** The most read pages of all sites, each with its site; nothing without visits. */
-export function mostRead(
+function mostRead(
   { mostRead: rows }: HomeView,
   range: Required<RangeChoice>,
   head: SectionHead,
@@ -123,14 +123,6 @@ export function mostRead(
       body: html`<div class="cards${flush(changes)}">${cards}</div>`,
     }),
   ];
-}
-
-/** The words of the total's change; the visits of sites without one are said apart (R513). */
-export function totalWords({ sites, total, range, today }: HomeView): Html {
-  const added = sites
-    .filter(({ series }) => changeOf(series) === null)
-    .reduce((sum, { series }) => sum + (series.visits ?? 0), 0);
-  return heroWords(total, range, today, added);
 }
 
 /** The sites in the order asked for (R521), those that wait for a first visit last. */
@@ -197,9 +189,9 @@ export function homeScreen(context: HomeContext): ScreenParts {
       hero: {
         label: "Visits",
         visits: total.visits,
-        words: totalWords(view),
+        words: heroWords(total, view.range, today),
       },
-      graph: chart({ id: "home", range: view.range, today, series: total }),
+      graph: graph({ range: view.range, today, series: total, usual: view.usual }),
     },
     cards: [
       section({

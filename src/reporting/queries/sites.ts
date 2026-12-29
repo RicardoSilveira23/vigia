@@ -1,7 +1,7 @@
 // The sites as the side list and the list of sites give them. Reads only.
 import type { Site } from "../../store";
-import { addDays, addedDay, todayIn } from "../dates";
-import { laterOf, type QueryContext, type RangeChoice, readsOf, windowOf } from "./views";
+import { addDays, addedDay, laterOf, todayIn } from "../dates";
+import { type QueryContext, type RangeChoice, readsOf, windowOf } from "./views";
 
 /** The days the order of the side list looks at, whatever range is on the screen. */
 const DAYS = 30;
@@ -33,7 +33,7 @@ export interface SiteVisits {
 
 /** The sites in the order above, each with its visits in the range chosen. */
 export function siteVisits(context: QueryContext, choice: RangeChoice): SiteVisits[] {
-  const { range } = windowOf(context, choice, null);
+  const { range } = windowOf(context, choice);
   return sitesByVisits(context).map((site) => {
     const first = addedDay(site.addedAt, context.timeZone);
     const from = laterOf(first, range.from);

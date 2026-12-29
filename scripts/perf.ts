@@ -1,9 +1,10 @@
 // `bun run perf`: R47 and R26 on a store seeded with 5 years for 10 sites in a temporary folder.
-// Every dashboard page (Home, each site, one page and one source of each, at every range, Add site and the
-// snippet step) is served over HTTP and timed, and Home, the site screen, a page and a source of one site with
-// 2,000 pages a day on a store of its own; then `POST /count` takes 200 hits a second on the
-// 5-year store. Over budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no
-// measure, so elsewhere it is reported.
+// Every dashboard page (Overview, each site, one page and one source of each, Sources and Pages over all
+// sites and of one, at every range, the settings, Add site and the snippet step) is served over HTTP and
+// timed; so are those of one site with 2,000 pages a day on a store of its own, and Overview, Sources and
+// Pages with 50 sites on a third. Then `POST /count` takes 200 hits a second on the 5-year store. Over
+// budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no measure, so elsewhere
+// it is reported.
 //
 //   bun run perf [--gate]
 
@@ -17,7 +18,7 @@ import { startIngest } from "../src/ingest/server";
 import { sourceHref } from "../src/reporting/routes";
 import { seedStore } from "../src/reporting/seed";
 import { startDashboard } from "../src/reporting/server";
-import { openStore, type Store } from "../src/store";
+import { openStore, type PairKind, type Store } from "../src/store";
 import { countLoad } from "./load";
 import {
   COUNT_P95_MS,
@@ -32,6 +33,9 @@ import { LARGE_COUNTRY, LARGE_PAGES, LARGE_SITE, seedLargeSite } from "./seed-la
 
 const YEARS = 5;
 const SITES = 10;
+/** The most sites an instance lists (R49), counted long enough for a change of the 12 months before. */
+const MOST_SITES = 50;
+const MOST_SITES_YEARS = 4;
 const WARMUPS = 3;
 const REQUESTS = 30;
 const COUNT_SECONDS = 5;
@@ -52,8 +56,21 @@ function plan(hosts: readonly string[]): string[] {
       paths.push(`/sites/${host}${SOURCE}${range.replace("?", "&")}`);
     }
   }
+  const google = ["referrer", "Google"] as const;
+  paths.push(...places(google, null), ...places(google, hosts[0] ?? null));
+  paths.push("/sites", "/settings", `/sites/${hosts[0] ?? "example.com"}/settings`);
   paths.push("/add", `/add/snippet/${hosts[0] ?? "example.com"}`);
   return paths;
+}
+
+/** Sources, one source and Pages at every range, over all sites or of `host`. */
+function places([kind, name]: readonly [PairKind, string], host: string | null): string[] {
+  const at = (address: string, range: string) =>
+    `${address}${address.includes("?") ? range.replace("?", "&") : range}`;
+  const site = host === null ? "" : `?site=${host}`;
+  const source = host === null ? [sourceHref(null, kind, name)] : [];
+  const all = [`/sources${site}`, `/pages${site}`, ...source];
+  return all.flatMap((address) => RANGES.map((range) => at(address, range)));
 }
 
 async function timeOne(url: string): Promise<number> {
@@ -68,9 +85,16 @@ async function timeOne(url: string): Promise<number> {
 /**
  * Times each page; prints those over budget and the slowest; returns how many are over. The first
  * request of a page is timed apart: it is the cold one, before the store's month sums are cached
- * (pages read before it may have warmed some of them), and it is held to the same budget.
+ * (pages read before it may have warmed some of them), and it is held to the same budget, unless
+ * `firstCounts` is false: then it is only reported.
  */
-async function timePages(base: string, paths: readonly string[], what: string): Promise<number> {
+async function timePages(
+  port: number | undefined,
+  paths: readonly string[],
+  what: string,
+  firstCounts = true,
+): Promise<number> {
+  const base = `http://127.0.0.1:${port}`;
   let over = 0;
   let slowest = { path: "", p95: 0 };
   let slowestFirst = { path: "", ms: 0 };
@@ -78,8 +102,10 @@ async function timePages(base: string, paths: readonly string[], what: string): 
     const first = await timeOne(`${base}${path}`);
     if (first > slowestFirst.ms) slowestFirst = { path, ms: first };
     if (first >= PAGE_P95_MS) {
-      over++;
-      console.log(`over ${PAGE_P95_MS} ms on its first request: ${path} ${first.toFixed(1)} ms`);
+      if (firstCounts) over++;
+      console.log(
+        `over ${PAGE_P95_MS} ms on its first request${firstCounts ? "" : ", reported only"}: ${path} ${first.toFixed(1)} ms`,
+      );
     }
     for (let i = 1; i < WARMUPS; i++) await timeOne(`${base}${path}`);
     const samples: number[] = [];
@@ -110,6 +136,8 @@ async function main(args: readonly string[]): Promise<number> {
   let ingest: Awaited<ReturnType<typeof startIngest>> | undefined;
   let large: Store | undefined;
   let largeDashboard: ReturnType<typeof startDashboard> | undefined;
+  let many: Store | undefined;
+  let manyDashboard: ReturnType<typeof startDashboard> | undefined;
   try {
     const seeding = performance.now();
     const sites = seedStore(store, { years: YEARS, sites: SITES, seed: 2026, now: NOW });
@@ -131,9 +159,8 @@ async function main(args: readonly string[]): Promise<number> {
       },
       { hostname: "127.0.0.1", port: 0 },
     );
-    const base = `http://127.0.0.1:${dashboard.port}`;
     const paths = plan(sites.map((s) => s.host));
-    let over = await timePages(`${base}`, paths, `${YEARS} years for ${sites.length} sites`);
+    let over = await timePages(dashboard.port, paths, `${YEARS} years for ${sites.length} sites`);
 
     // Home (first, so cold) and the site screen at their heaviest: one site with 2,000 pages a day
     // for two years.
@@ -154,7 +181,7 @@ async function main(args: readonly string[]): Promise<number> {
     const site = `/sites/${LARGE_SITE}`;
     const source = sourceHref(LARGE_SITE, "country", LARGE_COUNTRY);
     over += await timePages(
-      `http://127.0.0.1:${largeDashboard.port}`,
+      largeDashboard.port,
       [
         ...RANGES.map((range) => `/${range}`),
         `${site}?r=12m`,
@@ -165,9 +192,32 @@ async function main(args: readonly string[]): Promise<number> {
         `${source}&r=7d`,
         `${source}&r=12m`,
         `${source}&r=12m&back=1`,
+        ...places(["country", LARGE_COUNTRY], null),
+        ...places(["country", LARGE_COUNTRY], LARGE_SITE),
       ],
       `one site with ${LARGE_PAGES} pages a day`,
     );
+
+    // As many sites as an instance lists. Its first requests sum years of 50 sites, once after a start.
+    many = openStore(join(dir, "many.db"), { timeZone: "UTC", now: () => 0 });
+    seedStore(many, { years: MOST_SITES_YEARS, sites: MOST_SITES, seed: 2026, now: NOW });
+    manyDashboard = startDashboard(
+      {
+        store: many,
+        timeZone: "UTC",
+        now: () => NOW,
+        health,
+        log,
+        ingestOrigin: "https://count.example.com",
+      },
+      { hostname: "127.0.0.1", port: 0 },
+    );
+    const overAll = [
+      ...RANGES.map((range) => `/${range}`),
+      ...places(["referrer", "Google"], null),
+      "/settings",
+    ];
+    over += await timePages(manyDashboard.port, overAll, `${MOST_SITES} sites`, false);
 
     ingest = startIngest({
       store,
@@ -206,7 +256,9 @@ async function main(args: readonly string[]): Promise<number> {
     await ingest?.stop();
     await dashboard?.stop(true);
     await largeDashboard?.stop(true);
+    await manyDashboard?.stop(true);
     large?.close();
+    many?.close();
     store.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }

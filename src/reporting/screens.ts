@@ -4,13 +4,13 @@ import type { Site, Store } from "../store";
 import { type AddForm, addDialog, addedScreen, addScreen } from "./add";
 import { todayIn } from "./dates";
 import {
+  allSourceView,
   hasPage,
   pageView,
   type RangeChoice,
   sitesByVisits,
   siteView,
   siteVisits,
-  sourceOverAll,
   sourceView,
 } from "./queries";
 import {
@@ -25,7 +25,7 @@ import {
 import { homeScreen } from "./screens/home";
 import { type MarkForm, noteScreen } from "./screens/marks";
 import { pageScreen } from "./screens/page";
-import { placeScreen } from "./screens/places";
+import { pagesScreen, sourcesScreen } from "./screens/places";
 import { removeScreen, settingsScreen, siteSettingsScreen } from "./screens/settings";
 import { siteScreen } from "./screens/site";
 import { sitesDialog, sitesScreen } from "./screens/sites";
@@ -184,8 +184,8 @@ export function renderMissing(context: ScreenContext): string {
   });
 }
 
-/** A site's screen, also at `/` when it is the only one. */
-function ofSite(context: ScreenContext, site: Site, solo: boolean): string | null {
+/** A site's screen; `solo` when it is the only one and stands at `/`. */
+function ofSite(context: ScreenContext, site: Site, solo = false): string | null {
   const view = siteView(context, site.id, context.range);
   return page(context, "site", site, view && siteScreen(view, { ...context, solo }));
 }
@@ -217,13 +217,13 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
     case "pages": {
       const site = route.host === null ? solo : sites.find(({ host }) => host === route.host);
       if (site === undefined) return null;
-      const view = route.screen === "sources" ? "Sources" : "Pages";
-      return page(context, route.screen, site, placeScreen(view, site, context));
+      const parts = route.screen === "sources" ? sourcesScreen : pagesScreen;
+      return page(context, route.screen, site, parts(site, context));
     }
     default:
   }
   if (route.screen === "source" && route.host === null) {
-    const view = sourceOverAll(context, route.kind, route.name, range);
+    const view = allSourceView(context, route.kind, route.name, range);
     return page(context, "source", null, view && sourceOverAllScreen(view, range));
   }
   const site = sites.find(({ host }) => host === route.host);
@@ -232,7 +232,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
   const today = todayIn(now, timeZone);
   switch (route.screen) {
     case "site":
-      return ofSite(context, site, solo !== null);
+      return ofSite(context, site);
     case "page": {
       const view = pageView(context, site.id, route.path, range);
       return page(context, "page", site, view && pageScreen(view, range));

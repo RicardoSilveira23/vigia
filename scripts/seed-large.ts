@@ -3,12 +3,14 @@
 // since going through hits would take minutes for 1.5M rows. Shared by the timing test and
 // `bun run perf`. Hourly rows are written only for the days a change reads by the hour (R403): today
 // and the matching day of each range. Page sources are as many as a day may hold (R412): most names
-// are on one page, and one country is on every page that has a pair, for a source's screen. It has as many marked days as a site may (R422).
+// are on one page, and one country is on every page that has a pair, for a source's screen. Referrers
+// and campaigns are as many as a day may hold (R21). It has as many marked days as a site may (R422).
 
 import { Database } from "bun:sqlite";
 import { MAX_MARK_TEXT, MAX_MARKS } from "../src/ingest/marks";
 import { PAIR_LIMIT } from "../src/ingest/rules/drop";
-import { comparison, RANGE_LENGTHS, rangeAt, todayIn } from "../src/reporting/dates";
+import { comparison, RANGE_LENGTHS, rangeAt, sameDayIn, todayIn } from "../src/reporting/dates";
+import { DAYS_BACK } from "../src/reporting/queries/usual";
 import { openStore } from "../src/store";
 import { dayNumber } from "../src/store/days";
 
@@ -19,6 +21,14 @@ const DAYS = 2 * 366;
 /** The country every page with a pair has readers from: the names here are those of the pages. */
 export const LARGE_COUNTRY = "/docs/page-1";
 const COUNTRY = 7;
+/** The referrers, one of them none, and the campaigns of a day (R21), by the number of the dimension. */
+const REFERRER = 2;
+const VALUES = [
+  [REFERRER, 499],
+  [3, 100],
+] as const;
+/** The id of the name of no referrer: it follows those of the pages. */
+const NO_REFERRER = LARGE_PAGES + 1;
 /** The names one page is paired with a day, by the number of the kind: referrer, campaign, country. */
 const PAIR_NAMES = [
   [2, 500],
@@ -38,6 +48,7 @@ export function seedLargeSite(file: string, now: number): void {
     ]);
     const name = db.prepare("INSERT INTO names (id, value) VALUES (?, ?)");
     for (let p = 1; p <= LARGE_PAGES; p++) name.run(p, `/docs/page-${p}`);
+    name.run(NO_REFERRER, "");
     const count = db.prepare(
       "INSERT INTO day_counters (site_id, dimension, day, name_id, page_views, visits) VALUES (1, ?, ?, ?, ?, ?)",
     );
@@ -79,6 +90,12 @@ export function seedLargeSite(file: string, now: number): void {
       const { to } = comparison(rangeAt(length, day), now, "UTC");
       read.add(dayNumber(to) + 1);
     }
+    // What is usual up to this hour reads the site's hours of these: the same weekdays, and the same
+    // day of each month of the range (R534).
+    const usual = new Set(
+      rangeAt("12m", day).buckets.map((month) => dayNumber(sameDayIn(month.to, day))),
+    );
+    for (let back = 7; back <= DAYS_BACK; back += 7) usual.add(today - back);
     for (let d = today - DAYS; d <= today; d++) {
       let total = 0;
       for (let p = 1; p <= LARGE_PAGES; p++) {
@@ -89,11 +106,22 @@ export function seedLargeSite(file: string, now: number): void {
       }
       count.run(0, d, 0, total + LARGE_PAGES, total);
       count.run(COUNTRY, d, 1, total + LARGE_PAGES, total);
+      if (read.has(d) || usual.has(d)) byHour(0, d, 0, total + LARGE_PAGES, total);
       if (read.has(d)) {
-        byHour(0, d, 0, total + LARGE_PAGES, total);
         byHour(COUNTRY, d, 1, total + LARGE_PAGES, total);
       }
       count.run(4, d, 1, total, total);
+      let typed = total;
+      for (const [dimension, names] of VALUES) {
+        for (let n = 1; n <= names; n++) {
+          const visits = 1 + ((Math.floor(1_000 / n) + d) % 10);
+          if (dimension === REFERRER) typed -= visits;
+          count.run(dimension, d, n, visits, visits);
+          if (read.has(d)) byHour(dimension, d, n, visits, visits);
+        }
+      }
+      count.run(REFERRER, d, NO_REFERRER, typed, typed);
+      if (read.has(d) || usual.has(d)) byHour(REFERRER, d, NO_REFERRER, typed, typed);
       pairs(d, read.has(d));
     }
     const mark = db.prepare("INSERT INTO marks (site_id, day, text) VALUES (1, ?, ?)");

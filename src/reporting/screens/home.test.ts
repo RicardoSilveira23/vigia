@@ -134,7 +134,7 @@ describe("Home on a seeded store", () => {
   });
 
   test("R41, R487: the hero carries one bar a day; each site and each most read page has its plot", () => {
-    expect(page.match(/<g class="b/g)?.length).toBe(30);
+    expect(page.match(/<div class="col[ "]/g)?.length).toBe(30);
     expect(page.match(/<svg class="mini"/g)?.length).toBe(view.sites.length + 3);
   });
 
@@ -281,19 +281,21 @@ describe("Home's states", () => {
     });
   });
 
-  test("R480 to R485: on the fourth day the chart draws a week, and nothing leaves room for a change", () => {
+  test("R525, R482 to R485: on the fourth day the graph has all 30 days, and nothing leaves room for a change", () => {
     const store = openStore(":memory:");
     const a = store.addSite("example.com", NOW - 3 * DAY);
     const b = store.addSite("blog.example.com", NOW - 2 * DAY);
     store.applyBatch({ hits: [hit(a.id, NOW - 3 * DAY), hit(a.id, NOW - DAY), hit(b.id, NOW)] });
     const page = home(store);
-    expect(page).toContain("<b>12 – 18 Dec</b>");
-    expect(page.match(/<g class="b/g)?.length).toBe(7);
+    expect(page).toContain("<b>19 Nov – 18 Dec</b>");
+    expect(page.match(/<div class="col[ "]/g)?.length).toBe(30);
+    expect(page.match(/<div class="col none/g)?.length).toBe(26);
+    expect(page).toContain('<p class="say">Counted since 15 Dec</p>');
     expect(page).toContain('disabled aria-label="Earlier 30 days"');
     expect(page).toContain('Sites</h2></div><div class="cards flush">');
     expect(cards(page).map((c) => c.note)).toEqual([null, null]);
-    // A row's small plot is on the chart's days: a bar of 7, not of 30.
-    expect(/<path class="pk" d="M[\d.]+ 100V0h([\d.]+)V/.exec(page)?.[1]).toBe("13.69");
+    // A row's small plot is on the graph's days: a bar of 30.
+    expect(/<path class="pk" d="M[\d.]+ 100V0h([\d.]+)V/.exec(page)?.[1]).toBe("2.66");
   });
 });
 
@@ -344,7 +346,9 @@ describe("the row plot", () => {
     bars: [],
     pageViews: null,
     pageViewsChange: null,
+    earlier: null,
     busiest: null,
+    newVisits: 0,
     since: "2020-01-01",
   };
 

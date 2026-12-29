@@ -122,7 +122,7 @@ svg.i {
   flex: none;
   width: var(--letter);
   height: var(--letter);
-  font-size: var(--type-name);
+  font-size: calc(var(--letter) * var(--letter-type));
   font-weight: var(--weight-letter);
   line-height: 1;
   color: var(--on-site);
@@ -220,8 +220,7 @@ svg.i {
 }
 
 .head .letter {
-  width: var(--letter-head);
-  height: var(--letter-head);
+  --letter: var(--letter-head);
 }
 
 .title {
@@ -441,6 +440,279 @@ svg.i {
   white-space: nowrap;
 }
 
+/* the graph takes what the stage has left */
+.stage > .graph {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- the graph (R525 to R528) ---------- */
+/* It fills the height it is given: its columns take what the words over and under them leave. A
+   height in percent is an attribute of the drawing; everything else about it is here. */
+.graph {
+  --column-first: var(--column-top);
+  --column-last: var(--column-foot);
+  --column-lit: var(--column-now);
+  --column-off: var(--column-none);
+  --earlier: var(--line-earlier);
+  --note-line: var(--line-note);
+  --word: var(--panel-ink-3);
+  --word-end: var(--panel-ink-2);
+  --tag-ground: var(--tag);
+  --tag-words: var(--tag-ink);
+  --between-columns: var(--column-gap-30d);
+  --corner: var(--corner-column-30d);
+  --corner-foot: var(--corner-column-foot-30d);
+  --over: var(--gap-24);
+  display: flex;
+  flex-direction: column;
+  padding: var(--over) 0 calc(var(--gap-9) + var(--graph-axis));
+}
+
+.graph.in-7d {
+  --between-columns: var(--column-gap-7d);
+  --corner: var(--corner-column-7d);
+  --corner-foot: var(--corner-column-foot-7d);
+}
+
+.graph.in-12m {
+  --between-columns: var(--column-gap-12m);
+  --corner: var(--corner-column-12m);
+  --corner-foot: var(--corner-column-foot-12m);
+}
+
+/* room for the words of the notes */
+.graph.noted {
+  --over: var(--gap-52);
+}
+
+/* the colour of a site instead of brass (R519) */
+.graph.own {
+  --column-first: color-mix(in srgb, var(--site) var(--site-column-top), transparent);
+  --column-last: color-mix(in srgb, var(--site) var(--site-column-foot), transparent);
+  --column-lit: color-mix(in srgb, var(--site) var(--site-column-now), var(--on-site));
+  --column-zero: var(--site);
+}
+
+.plot {
+  position: relative;
+  flex: 1;
+  min-height: var(--graph-least);
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.plot[role="slider"] {
+  cursor: crosshair;
+}
+
+.plot:focus-visible {
+  outline-color: var(--panel-focus);
+  outline-offset: var(--outline-gap-graph);
+  border-radius: var(--corner-focus);
+}
+
+.cols {
+  display: flex;
+  gap: var(--between-columns);
+  height: 100%;
+}
+
+.col {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.col svg {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  forced-color-adjust: none;
+}
+
+.col .bar {
+  min-height: var(--column-zero-height);
+  border-radius: var(--corner) var(--corner) var(--corner-foot) var(--corner-foot);
+  background: linear-gradient(var(--column-first), var(--column-last));
+  transition: opacity var(--time-hover);
+}
+
+/* today, or this month, so far: full at its foot, fading upwards as it is not over */
+.graph:not([data-at]) .now .bar {
+  background: linear-gradient(
+    to top,
+    var(--column-lit) var(--column-now-full),
+    color-mix(in srgb, var(--column-lit) var(--column-now-fade), transparent)
+  );
+}
+
+/* counted, without a visit: a foot; not counted: a faint line above it */
+.graph .col.zero .bar {
+  border-radius: var(--corner-mark);
+  background: var(--column-zero);
+}
+
+.col.none .bar {
+  bottom: var(--gap-10);
+  height: var(--column-none-height);
+  min-height: 0;
+  border-radius: var(--corner-mark);
+  background: var(--column-off);
+}
+
+/* a day is read: it is bright, the others step back */
+.graph[data-at] .bar {
+  opacity: var(--column-rest);
+}
+
+.graph[data-at] .col.on .bar {
+  background: var(--column-lit);
+  opacity: 1;
+}
+
+/* the same day of the range before (R526) */
+.col .was {
+  box-sizing: border-box;
+  border-top: var(--earlier-height) solid var(--earlier);
+}
+
+.graph:not([data-compared]) .was {
+  display: none;
+}
+
+/* a note: a line from its words down to its column (R527) */
+.col .note {
+  top: 0;
+  bottom: auto;
+  left: 50%;
+  box-sizing: content-box;
+  width: 0;
+  margin-top: calc(-1 * var(--gap-42));
+  padding-top: var(--gap-42);
+  border-left: var(--note-width) solid var(--note-line);
+}
+
+/* not shown they stand to the left, where words past the edge do not make the page wider */
+.col bdi {
+  position: absolute;
+  right: calc(50% + var(--gap-8));
+  bottom: calc(100% + var(--gap-30) - var(--border));
+  font-size: var(--type-scale);
+  font-weight: var(--weight-medium);
+  color: var(--word-end);
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+.col:is([data-note="right"], [data-note="left"]) bdi {
+  visibility: visible;
+}
+
+.col[data-note="right"] bdi {
+  right: auto;
+  left: calc(50% + var(--gap-8));
+}
+
+/* its line passes under the words of a newer one */
+.col[data-note="under"] .note {
+  margin-top: calc(-1 * var(--gap-20));
+  padding-top: var(--gap-20);
+}
+
+.col .note,
+.col bdi {
+  transition:
+    opacity var(--time-hover),
+    visibility var(--time-hover);
+}
+
+.graph[data-at] .note,
+.graph[data-at] .col bdi {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* the words under the columns */
+.col small {
+  position: absolute;
+  top: calc(100% + var(--gap-9));
+  left: 50%;
+  font-size: var(--type-axis);
+  font-weight: var(--weight-medium);
+  color: var(--word);
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+
+.col:last-child small {
+  color: var(--word-end);
+}
+
+.in-30d .col:first-child small {
+  left: 0;
+  transform: none;
+}
+
+.in-30d .col:last-child small {
+  right: 0;
+  left: auto;
+  transform: none;
+}
+
+/* the reading of a day: over its column, as far as the edges let it; the script sets the room before it */
+.tag {
+  position: absolute;
+  right: 0;
+  bottom: 100%;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--time-hover);
+}
+
+.graph[data-at] .tag {
+  opacity: 1;
+}
+
+.tag svg {
+  flex: none;
+  height: 0;
+}
+
+.tag span {
+  flex: none;
+  width: max-content;
+  max-width: 100%;
+  padding: var(--gap-5) var(--gap-10);
+  border-radius: var(--corner-tag);
+  font-size: var(--type-tag);
+  font-weight: var(--weight-strong);
+  line-height: var(--leading-tag);
+  text-align: center;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  color: var(--tag-words);
+  background: var(--tag-ground);
+}
+
+@media (min-width: 1000px) {
+  .graph {
+    --over: var(--gap-20);
+  }
+
+  .graph.noted {
+    --over: var(--gap-46);
+  }
+}
+
+/* what changed, and the button that shows the days before on the graph (R526) */
 .say {
   font-size: var(--type-say);
   color: var(--panel-ink-2);
@@ -464,26 +736,58 @@ svg.i {
   color: var(--panel-down);
 }
 
-/* the graph takes what the stage has left, in the panel's colours */
-.graph {
-  --bar: var(--panel-ink-3);
-  --ink: var(--panel-ink);
-  --ink-2: var(--panel-ink-2);
-  --ground: var(--panel);
+.before {
   position: relative;
-  /* a long reading reaches over the sheet */
-  z-index: 2;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
+  display: inline-block;
+  /* as high as its words for the line it stands in, which is then the same without it */
+  margin: calc(-1 * var(--gap-3)) 0 calc(-1 * var(--gap-3)) var(--gap-2);
+  padding: var(--gap-2) var(--gap-10) var(--gap-3);
+  border-radius: var(--corner-pill);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-tag);
+  color: var(--panel-ink-2);
+  background: var(--panel-fill-quiet);
+  transition: background var(--time-hover);
 }
 
-.graph .chart {
-  flex: 1;
-  height: auto;
-  min-height: var(--graph-least);
+.before[hidden] {
+  display: none;
+}
+
+/* 44 px for a finger; what is drawn stays as it is */
+.before::after {
+  content: "";
+  position: absolute;
+  inset: calc((100% - var(--control)) / 2) calc(-1 * var(--gap-4));
+}
+
+.before[aria-pressed="true"] {
+  color: var(--panel-ink);
+  background: var(--panel-fill-on);
+}
+
+.before .dates::before {
+  content: "";
+  display: inline-block;
+  width: var(--icon-cross);
+  height: var(--earlier-height);
+  margin: 0 var(--gap-7) 0 var(--border);
+  vertical-align: 0.3em;
+  background: currentColor;
+}
+
+.before svg.i {
+  display: inline-block;
+  width: var(--icon-cross);
+  height: var(--icon-cross);
+  margin: 0 calc(-1 * var(--gap-3)) 0 var(--gap-6);
+  stroke-width: var(--icon-stroke-cross);
+  vertical-align: -0.1em;
+}
+
+.before[aria-pressed="false"] .dates,
+.before[aria-pressed="true"] .words {
+  display: none;
 }
 
 /* words in place of a figure: no sites, nothing at this address, a site that waits */
@@ -1423,7 +1727,7 @@ svg.i {
     line-height: var(--leading-body);
   }
 
-  .graph {
+  .stage > .graph {
     padding-right: var(--gap-46);
   }
 
@@ -1606,154 +1910,6 @@ svg.i {
 
   .sec-head .all:hover {
     color: var(--ink);
-  }
-}
-
-/* ---------- the chart ---------- */
-.chart {
-  position: relative;
-  height: var(--chart);
-  margin-top: var(--chart-gap);
-  touch-action: pan-y;
-}
-
-.chart:has(.sel) {
-  cursor: crosshair;
-}
-
-.chart svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-}
-
-/* a dot under each marked bar (R423), in the gap above the readout: it takes no room and no touch */
-.chart .dots {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  height: var(--nudge);
-  pointer-events: none;
-  fill: var(--ink);
-}
-
-.chart .hatch rect {
-  fill: var(--bar);
-}
-
-.chart .hatch-lit rect {
-  fill: var(--brass);
-}
-
-.chart .b:not(.run) rect {
-  fill: var(--bar);
-}
-
-.chart .b line {
-  stroke: var(--bar);
-  stroke-width: calc(2 * var(--border));
-}
-
-.chart .lit:not(.run) rect {
-  fill: var(--brass);
-}
-
-.chart .b.none line.nc {
-  pointer-events: none;
-  stroke: var(--bar);
-  stroke-width: var(--border);
-  stroke-dasharray: var(--dash-not-counted);
-}
-
-.chart .lit line {
-  stroke: var(--brass);
-}
-
-/* the running day or month: hatched by its pattern fill, edged (R59) */
-.chart .b.run rect {
-  stroke: var(--bar);
-  stroke-width: var(--border);
-}
-
-.chart .lit.run rect {
-  stroke: var(--brass);
-}
-
-.chart .b.sel rect {
-  stroke: var(--ink);
-  stroke-width: var(--outline);
-}
-
-.chart .b.sel line {
-  stroke: var(--ink);
-}
-
-.chart:focus-visible {
-  border-radius: var(--border);
-}
-
-.readout {
-  min-height: var(--readout);
-  margin-top: var(--nudge);
-  font-size: var(--text-meta);
-  color: var(--ink-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* a marked day's text wraps into the gap below (R423). Nothing under it moves for it: with more
-   lines than the gap holds, the reading covers the heading there for as long as it is read */
-.readout:has(bdi) {
-  height: max(var(--readout), 1lh);
-  overflow: visible;
-  white-space: normal;
-}
-
-.readout > span:has(bdi) {
-  position: relative;
-  z-index: 1;
-  display: block;
-  overflow-wrap: anywhere;
-  pointer-events: none;
-  background: var(--ground);
-}
-
-/* from the third line on, the whole heading is covered, not half of its letters */
-.readout > span:has(bdi)::after {
-  position: absolute;
-  inset: 100% 0 auto;
-  height: clamp(0lh, (100% - 2.5lh) * 99, var(--space-4));
-  background: var(--ground);
-  content: "";
-}
-
-/* with no room for all of it, what the hatch means goes whole: it drops to a second line, not shown */
-.readout:has(.hint) {
-  height: max(var(--readout), 1lh);
-  clip-path: inset(0 0 calc(100% - 1lh) 0);
-  white-space: normal;
-}
-
-.hint {
-  display: inline-block;
-  white-space: nowrap;
-}
-
-.readout b {
-  color: var(--ink);
-  font-weight: var(--weight-strong);
-}
-
-@media (min-width: 1000px) {
-  .chart {
-    margin-top: var(--chart-gap-wide);
-  }
-
-  .readout {
-    margin-top: var(--space-3);
-    font-size: var(--text-meta-wide);
   }
 }
 

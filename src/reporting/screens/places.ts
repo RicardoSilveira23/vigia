@@ -1,86 +1,116 @@
-// Sources and Pages (R502), over all sites or of one: the visits of what was chosen, then its lists.
-// Text in, escaped HTML out.
+// Sources and Pages (R502), over all sites or of one: their figure and graph, then their lists. Text
+// in, escaped HTML out.
 import type { Site } from "../../store";
-import { homeView, type QueryContext, type RangeChoice, type SiteView, siteView } from "../queries";
-import { pagesHref, sourcesHref } from "../routes";
-import { chart } from "../ui/chart";
-import { pageList } from "../ui/page-list";
 import {
+  type PagesView,
+  pagesView,
+  type QueryContext,
+  type RangeChoice,
+  sourcesView,
+} from "../queries";
+import { pagesHref, type Scope, sourcesHref } from "../routes";
+import { graph } from "../ui/chart";
+import { html } from "../ui/html";
+import { rankedPages } from "../ui/page-list";
+import {
+  type Heading,
+  type Hero,
   heroWords,
   letter,
   noVisits,
-  type Panel,
-  type RangeLink,
+  type RangeControl,
   type ScreenParts,
 } from "../ui/shell";
-import { mostRead, totalWords } from "./home";
-import { siteLists } from "./site";
+import { pageName, share } from "../ui/words";
+import { sourceLists } from "./site";
 
 export interface PlaceContext extends QueryContext {
   readonly range: Required<RangeChoice>;
 }
 
-type View = "Sources" | "Pages";
-const HREFS = { Sources: sourcesHref, Pages: pagesHref } as const;
+const titleOf = (view: string, site: Site | null) => `${view}, ${site?.host ?? "All sites"}`;
 
-/** The panel both places have; `site` is null over all sites. */
-function placePanel(
-  view: View,
+const headingOf = (view: string, site: Site | null): Heading => ({
+  title: site?.host ?? "All sites",
+  ...(site === null ? {} : { lead: letter(site) }),
+  scope: { view },
+});
+
+/** The range of a place: its steps keep the site. */
+const rangeOf = (
+  { today, range, total }: Pick<PagesView, "today" | "range" | "total">,
   site: Site | null,
-  read: Pick<SiteView, "range" | "today" | "series"> & Partial<Pick<SiteView, "marks">>,
-  words = heroWords(read.series, read.range, read.today),
-): Panel {
-  const { range, today, series, marks } = read;
+  hrefOf: (host: Scope, choice: RangeChoice) => string,
+): RangeControl => ({
+  range,
+  today,
+  since: total.since,
+  href: (link) => hrefOf(site?.host ?? null, link),
+});
+
+/** "55% of all"; nothing without a visit. */
+const partOf = (visits: number | null, all: number | null) =>
+  visits === null || all === null || all === 0 ? {} : { note: `${share(visits, all)} of all` };
+
+/** Sources: the visits that came from somewhere, then where all of them came from. */
+export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
+  const view = sourcesView(context, site?.id ?? null, context.range);
+  if (view === null) return null;
+  const { total, referred, range, today, usual, marks } = view;
   return {
-    heading: {
-      title: site?.host ?? "All sites",
-      ...(site === null ? {} : { lead: letter(site) }),
-      scope: { view },
+    title: titleOf("Sources", site),
+    panel: {
+      heading: headingOf("Sources", site),
+      range: rangeOf(view, site, sourcesHref),
+      hero: {
+        label: "Visits from links and searches",
+        ...partOf(referred.visits, total.visits),
+        visits: referred.visits,
+        words: heroWords(referred, range, today, true),
+      },
+      graph: graph({ range, today, series: referred, usual, marks, before: true }),
     },
-    range: {
-      range,
-      today,
-      since: series.since,
-      href: (link: RangeLink) => HREFS[view](site?.host ?? null, link),
-    },
-    hero: {
-      label: "Visits",
-      visits: series.visits,
-      words,
-    },
-    graph: chart({
-      id: view.toLowerCase(),
-      range,
-      today,
-      series,
-      ...(marks === undefined ? {} : { marks }),
-    }),
+    cards: (total.visits ?? 0) === 0 ? [noVisits(total)] : sourceLists(view, context.range),
   };
 }
 
-/** Sources or Pages; null for a site that is gone. */
-export function placeScreen(
-  view: View,
-  site: Site | null,
-  context: PlaceContext,
-): ScreenParts | null {
-  const { range } = context;
-  const title = `${view}, ${site?.host ?? "All sites"}`;
-  if (site === null) {
-    const all = homeView(context, range);
-    const panel = placePanel(view, null, { ...all, series: all.total }, totalWords(all));
-    // The lists of where visits come from are read for one site at a time as yet.
-    if (view === "Sources") return { title, panel };
-    const read = mostRead(all, range, { title: "Most read" });
-    return { title, panel, cards: read.length === 0 ? [noVisits(all.total)] : read };
-  }
-  const own = siteView(context, site.id, range);
-  if (own === null) return null;
-  const panel = placePanel(view, site, own);
-  if (own.pages.length === 0) return { title, panel, cards: [noVisits(own.series)] };
-  const cards =
-    view === "Sources"
-      ? siteLists(own, range)
-      : [pageList({ head: { title: "Pages" }, host: site.host, pages: own.pages, range })];
-  return { title, panel, cards };
+/** The most visited page, or all visits where no page was visited. */
+function pagesHero({ top, total, range, today }: PagesView): Hero {
+  if (top === null)
+    return { label: "Visits", visits: total.visits, words: heroWords(total, range, today) };
+  const { site, page, title, series } = top;
+  const { name, under } = pageName({ host: site.host, path: page, title });
+  return {
+    label: "Most visited page",
+    ...partOf(series.visits, total.visits),
+    visits: series.visits,
+    words: html`<p class="say"><b>${name}</b><br>${under}</p>`,
+  };
+}
+
+/** Pages: the most visited one, then all of them and those whose visits rose and fell most. */
+export function pagesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
+  const view = pagesView(context, site?.id ?? null, context.range);
+  if (view === null) return null;
+  const { total, top, range, today, marks, pages, rose, fell } = view;
+  const lists = [
+    { part: "pages", title: "Most visited pages", rows: pages },
+    { part: "rose", title: "More visits than before", rows: rose },
+    { part: "fell", title: "Fewer visits than before", rows: fell },
+  ].filter(({ rows }) => rows.length > 0);
+  return {
+    title: titleOf("Pages", site),
+    panel: {
+      heading: headingOf("Pages", site),
+      range: rangeOf(view, site, pagesHref),
+      hero: pagesHero(view),
+      graph: graph({ range, today, series: top?.series ?? total, marks }),
+    },
+    cards:
+      top === null
+        ? [noVisits(total)]
+        : lists.map(({ part, title, rows }) =>
+            rankedPages({ part, head: { title }, rows, range: context.range }),
+          ),
+  };
 }

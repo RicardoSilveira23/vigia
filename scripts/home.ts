@@ -1,6 +1,6 @@
 // Drives Home in a headless Chromium: the seeded preview, and seeded stores for first run (S1),
 // a stopped and a new site (S3, S5), no hits lately (S4) and the first weeks (P9, with a site and a
-// page of theirs); with touch at 390 px and with mouse at 1280 px (R42, R44, R56, R57, R480 to R487). One PASS or FAIL line per behaviour; exits 1 on a FAIL, 2
+// page of theirs); with touch at 390 px and with mouse at 1280 px (R42, R44, R56, R57, R482 to R487, R525). One PASS or FAIL line per behaviour; exits 1 on a FAIL, 2
 // without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run home [--shots <dir>]
@@ -221,7 +221,12 @@ const CHECKS: Check[] = [
                 room: figures.map((r) => inner(r) - r.querySelector(".v").getBoundingClientRect().right) };
             }) })`);
           const where = `${wide ? 1280 : 390} ${new URL(url).pathname} (${flushed.indexOf(url)})`;
-          if (seen.line === "") return `${where}: the total reads "${seen.line}"`;
+          if (
+            !/\bvisits?\b|\d (more|fewer) than the |^Counted since |^Nothing earlier /.test(
+              seen.line,
+            )
+          )
+            return `${where}: the total reads "${seen.line}"`;
           if (flushed.includes(url) && seen.lists.length === 0) return `${where}: no list`;
           for (const list of seen.lists) {
             if (!["Sites", "Pages", "Most read"].includes(list.heading))
@@ -238,29 +243,30 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths: with few days the chart draws a week of bars, and three weeks as many; earlier is off",
+    what: "both widths: the graph has the whole range from the first day on, days before it not counted; earlier is off",
     run: async (page, urls) => {
       const site = `/sites/${EARLY_SITE}`;
       for (const wide of [false, true]) {
         await size(page, wide);
-        for (const [url, bars] of [
-          [`${urls.day1}/`, 7],
-          [`${urls.day4}/`, 7],
-          [`${urls.day4}${site}`, 7],
-          [`${urls.day4}${site}/pages/docs`, 7],
-          [`${urls.week3}/`, 19],
-          [`${urls.week3}/?r=12m`, 3],
-          [`${urls.mixed}/`, 30],
+        for (const [url, bars, counted] of [
+          [`${urls.day1}/`, 30, 1],
+          [`${urls.day4}/`, 30, 4],
+          [`${urls.day4}${site}`, 30, 4],
+          [`${urls.day4}${site}/pages/docs`, 30, 4],
+          [`${urls.week3}/`, 30, 19],
+          [`${urls.week3}/?r=12m`, 12, 1],
+          [`${urls.mixed}/`, 30, 30],
         ] as const) {
           await page.navigate(url);
-          const seen = await page.evaluate<{ bars: number; off: boolean; text: number }>(`({
-            bars: document.querySelectorAll(".chart g.b").length,
-            off: document.querySelector('.step:first-child').matches("[disabled]"),
-            text: document.querySelectorAll(".chart text").length })`);
+          const seen = await page.evaluate<{ bars: number; counted: number; off: boolean }>(`({
+            bars: document.querySelectorAll(".col").length,
+            counted: document.querySelectorAll(".col:not(.none)").length,
+            off: document.querySelector('.step:first-child').matches("[disabled]") })`);
           const where = `${wide ? 1280 : 390} ${new URL(url).pathname}`;
           if (seen.bars !== bars) return `${where}: ${seen.bars} bars, want ${bars}`;
-          if (seen.off !== (bars !== 30)) return `${where}: earlier is ${seen.off ? "off" : "on"}`;
-          if (seen.text > 0) return `${where}: the chart carries text`;
+          if (seen.counted !== counted) return `${where}: ${seen.counted} counted, want ${counted}`;
+          if (seen.off !== (counted !== 30))
+            return `${where}: earlier is ${seen.off ? "off" : "on"}`;
         }
       }
       return null;
