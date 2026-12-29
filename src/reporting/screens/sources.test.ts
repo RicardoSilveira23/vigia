@@ -74,7 +74,7 @@ const rows = (card = "") =>
   );
 /** A band's title, the widths of its parts and its legend. */
 const bands = (card = "") =>
-  [...card.matchAll(/<div class="band-of"><h3>(.*?)<\/h3>(.*?)<\/ul><\/div>/gs)].map((m) => [
+  [...card.matchAll(/<div class="band-of"[^>]*><h3>(.*?)<\/h3>(.*?)<\/ul><\/div>/gs)].map((m) => [
     m[1],
     [...(m[2] ?? "").matchAll(/<svg width="([^"]*)"/g)].map((w) => w[1]),
     [...(m[2] ?? "").matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((li) => li[1]?.replace(/<[^>]*>/g, "")),
@@ -118,6 +118,22 @@ describe("Sources", () => {
       ["Systems", ["100%"], ["Linux 100%"]],
     ]);
     expect(body).not.toMatch(/>Direct<|\sstyle=/);
+  });
+
+  test("R560: a row is known by its source, a country by its code, a band by what it tells apart", async () => {
+    const site = store.addSite("example.com", NOW - 90 * DAY);
+    store.applyBatch({
+      hits: [
+        ...many(2, site.id, NOW - DAY, { referrer: "Google" }),
+        ...many(1, site.id, NOW - DAY, { country: "Unknown" }),
+      ],
+    });
+    const parts = cards(await page(sourcesHref("example.com")));
+    const known = (part: string) =>
+      [...(parts.get(part) ?? "").matchAll(/ data-row="([^"]*)"/g)].map(([, name]) => name);
+    expect(known("referrer")).toEqual(["Google", "Direct"]);
+    expect(known("country")).toEqual(["PT", "Unknown"]);
+    expect(known("devices")).toEqual(["size", "browser", "system"]);
   });
 
   test("R513: over all sites the visits of new sites are said under the figure, not in each row", async () => {

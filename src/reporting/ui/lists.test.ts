@@ -2,13 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { html } from "./html";
 import { band, barRow, openList, spoken } from "./lists";
 
-const rows = (count: number) => Array.from({ length: count }, (_, i) => html`row ${i + 1}`);
+const rows = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({ name: `name ${i + 1}`, row: html`row ${i + 1}` }));
 
 /** The list in one line: a row by its number, a button by its width and words. */
 const drawn = (markup: { text: string }) =>
   [
     ...markup.text.matchAll(
-      /<li>row (\d+)<\/li>|<li class="rest ?(\w*)" id="([^"]*)"><details><summary>([^<]*)</g,
+      /<li data-row="name \d+">row (\d+)<\/li>|<li class="rest ?(\w*)" id="([^"]*)"><details><summary>([^<]*)</g,
     ),
   ].map(([, row, width, id, words]) => row ?? [id, width, words].filter(Boolean).join("|"));
 
@@ -52,20 +53,25 @@ describe("rows and bands", () => {
   });
 
   test("R541: a band has its parts in the order given, each named under it with its share", () => {
-    const { text } = band("Browsers", [
+    const { text } = band("browser", "Browsers", [
       { name: "Chrome", visits: 199, days: [199, 0] },
       { name: "<Other>", visits: 1, days: [0, 1] },
     ]);
     expect(text).toContain("<h3>Browsers</h3>");
     expect(text).toContain('aria-hidden="true"><svg width="99.5%"/><svg width="0.5%"/></div>');
     expect(text).toContain(
-      '<li data-days="199 0">Chrome <b>100%</b></li><li data-days="0 1">&lt;Other&gt; <b>under 1%</b></li>',
+      '<li data-days="199 0" data-name="Chrome">Chrome <b>100%</b></li><li data-days="0 1" data-name="&lt;Other&gt;">&lt;Other&gt; <b>under 1%</b></li>',
     );
     expect(text).not.toContain("style");
   });
 });
 
 describe("openList", () => {
+  test("R560: a row carries the name it is known by on another screen, escaped", () => {
+    const { text } = openList([{ name: 'a "b"', row: html`one` }], { id: "source" });
+    expect(text).toContain('<li data-row="a &quot;b&quot;">one</li>');
+  });
+
   test("R541c: up to one row past the first ones all stand there, without a button", () => {
     for (const count of [1, 8, 9]) {
       const seen = drawn(openList(rows(count), { id: "country" }));

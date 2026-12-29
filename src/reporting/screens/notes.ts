@@ -6,7 +6,7 @@ import { marksHref, siteHref, unmarkHref } from "../routes";
 import { longDay } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
-import { openList } from "../ui/lists";
+import { type NamedRow, openList } from "../ui/lists";
 import { section } from "../ui/shell";
 
 export interface Notes {
@@ -18,9 +18,10 @@ export interface Notes {
 }
 
 /** A note is written in any language: its text stands in a `bdi`. */
-function noteRow({ day, text }: Mark, today: string): Html {
+function noteRow({ day, text }: Mark, today: string): NamedRow {
   const name = longDay(day, today);
-  return html`<div class="note-row"><span class="note-tile">${icon("note")}</span><span class="note-text"><b><bdi>${text}</bdi></b><small>${name}</small></span><button type="submit" name="day" value="${day}" aria-label="Remove ${text}, ${name}">${icon("trash")}</button></div>`;
+  const row = html`<div class="note-row"><span class="note-tile">${icon("note")}</span><span class="note-text"><b><bdi>${text}</bdi></b><small>${name}</small></span><button type="submit" name="day" value="${day}" aria-label="Remove ${text}, ${name}">${icon("trash")}</button></div>`;
+  return { name: day, row };
 }
 
 /**

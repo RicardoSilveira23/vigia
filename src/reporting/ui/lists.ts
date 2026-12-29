@@ -22,6 +22,15 @@ export function countryName(code: string): string {
 /** Rows a list shows before its button, unless its screen says otherwise (R541c). */
 export const FIRST_ROWS = 8;
 
+/** A row and its stable name in its list: what the script knows it by on another screen (R560). */
+export interface NamedRow {
+  readonly name: string;
+  readonly row: Html;
+}
+
+/** A row where it stands in its list. */
+export const listItem = ({ name, row }: NamedRow): Html => html`<li data-row="${name}">${row}</li>`;
+
 export interface OpenList {
   /** The list's stable name on its screen. */
   readonly id: string;
@@ -40,7 +49,7 @@ export interface OpenList {
  * open it is gone. With two numbers there is one for each width, and app.css shows the right one.
  */
 export function openList(
-  rows: readonly Html[],
+  rows: readonly NamedRow[],
   { id, first = FIRST_ROWS, whole, words = (left) => `Show ${left} more` }: OpenList,
 ): Html {
   const { narrow, wide } = typeof first === "number" ? { narrow: first, wide: first } : first;
@@ -54,7 +63,7 @@ export function openList(
       narrow === wide
         ? i === narrow && button(narrow, "")
         : [i === narrow && button(narrow, " narrow"), i === wide && button(wide, " wide")];
-    return html`${before}<li>${row}</li>`;
+    return html`${before}${listItem(row)}`;
   });
   return html`<ul class="list"${wholeOf(whole)}>${items}</ul>`;
 }
@@ -102,8 +111,11 @@ export interface BandPart {
   readonly days: BarVisits;
 }
 
-/** Parts of a whole side by side, in the order given, each named under them with its share (R541). */
-export function band(title: string, parts: readonly BandPart[]): Html {
+/**
+ * Parts of a whole side by side, in the order given, each named under them with its share (R541). `row`
+ * is its stable name on its screen.
+ */
+export function band(row: string, title: string, parts: readonly BandPart[]): Html {
   const whole = parts.reduce((sum, { visits }) => sum + visits, 0);
-  return html`<div class="band-of"><h3>${title}</h3><div class="band" aria-hidden="true">${parts.map(({ visits }) => html`<svg width="${percentOf(visits, whole)}%"/>`)}</div><ul class="legend">${parts.map(({ name, visits, days }) => html`<li data-days="${packBars(days)}">${name} <b>${share(visits, whole)}</b></li>`)}</ul></div>`;
+  return html`<div class="band-of" data-row="${row}"><h3>${title}</h3><div class="band" aria-hidden="true">${parts.map(({ visits }) => html`<svg width="${percentOf(visits, whole)}%"/>`)}</div><ul class="legend">${parts.map(({ name, visits, days }) => html`<li data-days="${packBars(days)}" data-name="${name}">${name} <b>${share(visits, whole)}</b></li>`)}</ul></div>`;
 }

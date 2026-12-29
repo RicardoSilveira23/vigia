@@ -96,6 +96,8 @@ describe("a site's settings", () => {
       "Remove this site",
     ]);
     expect(card(html, "notes")).toContain("<bdi>Launch</bdi></b><small>7 December 2025</small>");
+    // R560: known by its day.
+    expect(card(html, "notes")).toContain('<li data-row="2025-12-07">');
     expect(card(html, "code")).toContain(
       "Paste it into each page of example.com, before &lt;/head&gt;.",
     );

@@ -28,6 +28,11 @@ describe("a usual week", () => {
     ]);
   });
 
+  test("R560: a day of the week is known by its name", () => {
+    const days = all(card([1, 1, 1, 1, 1, 1, 1]), /<li data-name="([^"]*)">/g);
+    expect([days.length, days[0], days[6]]).toEqual([7, "Monday", "Sunday"]);
+  });
+
   test("R540a: says the weeks it is of; a site too new has none", () => {
     expect(card([1, 1, 1, 1, 1, 1, 1])).toContain(">Average, last 8 weeks<");
     expect(card([1, 1, 1, 1, 1, 1, 1], 3)).toContain(">Average, last 3 weeks<");
