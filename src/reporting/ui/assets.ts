@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { brotliCompressSync, constants, gzipSync } from "node:zlib";
+import * as figures from "./figures";
 
 export interface Asset {
   readonly body: Uint8Array;
@@ -64,6 +65,17 @@ const TABLE: readonly (readonly [string, readonly string[], string])[] = [
   ],
 ];
 
+/**
+ * The figures and words the script writes as the server does: `figures.ts` itself, its types and its
+ * exports taken off, as the one name `figures` before the script.
+ */
+function sharedFigures(): string {
+  const source = readFileSync(join(UI, "figures.ts"), "utf8");
+  const script = new Bun.Transpiler({ loader: "ts" }).transformSync(source);
+  const body = script.replace(/^export (?=function|const)/gm, "");
+  return `const figures = (() => {\n${body}return { ${Object.keys(figures).join(", ")} };\n})();\n`;
+}
+
 /** Text types gain from compression; fonts and PNGs are compressed already. */
 const COMPRESSIBLE = /^(text\/|image\/svg\+xml|application\/manifest\+json)/;
 
@@ -111,8 +123,15 @@ function readAssets(): ReadonlyMap<string, Asset> {
         return `url("${path}?v=${versionOf(joined(font[1]))}")`;
       }),
     );
+  const withFigures = (script: Uint8Array) =>
+    new Uint8Array(Buffer.concat([Buffer.from(sharedFigures()), script]));
   for (const [path, files, type] of TABLE) {
-    const body = type.startsWith("text/css") ? withFonts(joined(files)) : joined(files);
+    const own = joined(files);
+    const body = type.startsWith("text/css")
+      ? withFonts(own)
+      : path === "/assets/app.js"
+        ? withFigures(own)
+        : own;
     const version = versionOf(body);
     const etag = `"${version}"`;
     assets.set(

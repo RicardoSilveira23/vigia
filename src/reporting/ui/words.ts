@@ -2,13 +2,10 @@
 
 import { DIRECT, NO_NAME, type Row } from "../queries/lists";
 import type { Series } from "../queries/series";
-import { formatDay, rowFigure } from "./format";
+import { type Change, changeWords, newWords, rowFigure } from "./figures";
+import { formatDay } from "./format";
 
-/** A change in visits: the difference of the compared spans, and the visits of the span before. */
-export interface Change {
-  readonly diff: number;
-  readonly before: number;
-}
+export { type Change, changeTone, changeWords, share } from "./figures";
 
 type Compared = Pick<Series, "comparedVisits" | "previousVisits">;
 type Counted = Compared & Pick<Series, "since">;
@@ -17,22 +14,6 @@ type Counted = Compared & Pick<Series, "since">;
 export function changeOf({ comparedVisits, previousVisits }: Compared): Change | null {
   if (comparedVisits === null || previousVisits === null) return null;
   return { diff: comparedVisits - previousVisits, before: previousVisits };
-}
-
-/** The colour of a change: only from 3 visits and a tenth of the visits before (R511). */
-export function changeTone({ diff, before }: Change): "up" | "down" | null {
-  const size = Math.abs(diff);
-  if (size < 3 || size * 10 < before) return null;
-  return diff > 0 ? "up" : "down";
-}
-
-/**
- * "86 more", "6 fewer" or "the same" (R510). `figure` writes the number: pass formatNumber for a
- * spoken name, which is in full (R517).
- */
-export function changeWords(diff: number, figure: (value: number) => string = rowFigure): string {
-  if (diff === 0) return "the same";
-  return `${figure(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"}`;
 }
 
 /** Whether counting began on a day of the range, so that nothing stands before it (R512). */
@@ -80,7 +61,7 @@ export function sitesChangeWords(
 ): TwoParts {
   return {
     moved: changeWords(change.diff, figure),
-    added: newVisits > 0 ? `and ${figure(newVisits)} new` : null,
+    added: newWords(newVisits, figure),
   };
 }
 
@@ -126,13 +107,6 @@ export function newSitesWords(
   const day = formatDay(Date.parse(site.since), "UTC", Date.parse(today));
   const named = `${visits} ${site.host}, new on ${day}`;
   return named.length > LINE ? `${visits} a site new on ${day}` : named;
-}
-
-/** A part of a whole in whole percent; above nothing and under 1 % is "under 1%" (R515). */
-export function share(part: number, whole: number): string {
-  const percent = whole > 0 ? (part / whole) * 100 : 0;
-  if (percent > 0 && percent < 1) return "under 1%";
-  return `${Math.round(percent)}%`;
 }
 
 export type ListKind = "referrer" | "campaign" | "country" | "size" | "browser" | "system" | "page";
