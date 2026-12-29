@@ -110,7 +110,7 @@ const CHECKS: Check<Urls>[] = [
     },
   },
   {
-    what: "both widths: the chart keeps its place at every range",
+    what: "both widths: the graph keeps its place at every range",
     run: async (page, { normal }) => {
       for (const width of [390, 1280] as const) {
         await sizeTo(page, width, 1);
@@ -119,11 +119,11 @@ const CHECKS: Check<Urls>[] = [
           await page.navigate(`${normal}${GOOGLE}&${range}`);
           tops.add(
             await page.evaluate<number>(
-              `Math.round(document.querySelector(".chart").getBoundingClientRect().top + scrollY)`,
+              `Math.round(document.querySelector("[data-graph]").getBoundingClientRect().top + scrollY)`,
             ),
           );
         }
-        if (tops.size > 1) return `${width}: the chart starts at ${[...tops].join(", ")} px`;
+        if (tops.size > 1) return `${width}: the graph starts at ${[...tops].join(", ")} px`;
       }
       return null;
     },
@@ -192,7 +192,7 @@ const CHECKS: Check<Urls>[] = [
       await start(page, `${normal}${GOOGLE}`);
       const slot = `[...document.querySelectorAll(".live")].map((s) => s.textContent).join("|")`;
       if ((await page.evaluate<string>(slot)) !== "") return "something shows in the last-hit slot";
-      const place = `[...document.querySelectorAll("h1, .chart, .tbtn, .cards")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, e.matches("h1") ? 0 : r.width].map(Math.round); }).join(" ")`;
+      const place = `[...document.querySelectorAll("h1, [data-graph], .tbtn, .cards")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, e.matches("h1") ? 0 : r.width].map(Math.round); }).join(" ")`;
       const before = await page.evaluate<string>(place);
       await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 400_000;
         window.real = window.fetch; window.fetch = async () => { throw new TypeError("no way there"); };

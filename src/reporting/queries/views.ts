@@ -22,7 +22,6 @@ import {
   addedDay,
   type Comparison,
   comparison,
-  drawnRange,
   laterOf,
   type Range,
   type RangeLength,
@@ -84,7 +83,6 @@ export interface MostRead {
 
 export interface HomeView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   /** All sites added together, day by day. */
   readonly total: Series;
@@ -119,7 +117,6 @@ export type ListDimension = (typeof LIST_DIMENSIONS)[number];
 
 export interface SiteView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   readonly site: Site;
   /** Every site of the instance: as referrers they lead nowhere (R415). */
@@ -141,7 +138,6 @@ export interface SiteView {
 
 export interface PageView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   readonly site: Site;
   /** Every site of the instance: as referrers they lead nowhere (R415). */
@@ -170,15 +166,15 @@ export interface Window {
   readonly comparison: Comparison;
 }
 
-/** The range drawn, counting since `since` (R480), and what the change of the whole range compares. */
-export function windowOf(context: QueryContext, choice: RangeChoice, since: string | null): Window {
+/** The range, always whole (R525), and what its change compares. */
+export function windowOf(context: QueryContext, choice: RangeChoice): Window {
   const today = todayIn(context.now, context.timeZone);
-  const whole = rangeAt(choice.length, today, choice.back ?? 0);
+  const range = rangeAt(choice.length, today, choice.back ?? 0);
   return {
     today,
-    range: drawnRange(whole, since),
-    before: rangeBefore(whole, today),
-    comparison: comparison(whole, context.now, context.timeZone),
+    range,
+    before: rangeBefore(range, today),
+    comparison: comparison(range, context.now, context.timeZone),
   };
 }
 
@@ -290,8 +286,7 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
     .sites()
     .map((site) => ({ site, first: addedDay(site.addedAt, context.timeZone) }));
   const earliest = added.map((entry) => entry.first).sort()[0] ?? null;
-  // Every row's small plot draws the days of the total's chart.
-  const window = windowOf(context, choice, earliest);
+  const window = windowOf(context, choice);
   const read = added.map((entry) => {
     const figures = readSeries(context, entry.site, window, entry.first);
     const usual = readUsual(context, entry.site, window, entry.first, figures.days);
@@ -421,7 +416,7 @@ export function siteView(
   const site = findSite(context, siteId);
   if (site === null) return null;
   const first = addedDay(site.addedAt, context.timeZone);
-  const window = windowOf(context, choice, first);
+  const window = windowOf(context, choice);
   const { range } = window;
   const { days, series: siteSeries } = readSeries(context, site, window, first);
   const reads = readsOf(context, site);
@@ -525,7 +520,7 @@ export function pageView(
   const site = findSite(context, siteId);
   if (site === null) return null;
   const first = addedDay(site.addedAt, context.timeZone);
-  const window = windowOf(context, choice, first);
+  const window = windowOf(context, choice);
   const title = context.store.titles(siteId).get(page) ?? null;
   const only = { dimension: "page", name: page } as const;
   const { days, series: pageSeries } = readSeries(context, site, window, first, only);

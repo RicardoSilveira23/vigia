@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { cardRow, sectionHeading } from "./components";
+import { type RangeLength, rangeAt } from "../dates";
+import { series } from "../queries/series";
+import { cardRow, comparedLine, sectionHeading } from "./components";
 import { chartScale, formatChange, formatDay, formatNumber, formatTime } from "./format";
 import { escapeHtml, html, trusted } from "./html";
 import { ICON_NAMES, icon, MARK } from "./icons";
@@ -86,6 +88,40 @@ describe("components", () => {
     const row = cardRow({ href: "/", name: "new.example.com", value: null, change: null }).text;
     expect(row).toContain('<span class="v"></span><span class="c"></span>');
     expect(row).toContain('class="card row"');
+  });
+});
+
+describe("the sentence over the graph", () => {
+  const TODAY = "2026-12-18";
+  /** The sentence for so many visits now and before; `since` is the first counted day. */
+  const line = (length: RangeLength, now: number, before: number, since = "2024-01-01") => {
+    const range = rangeAt(length, TODAY);
+    const figures = (visits: number) => ({ visits, pageViews: visits });
+    const compared =
+      since > "2025-12-01" ? null : { now: figures(now), before: figures(before), earlier: [] };
+    return comparedLine(series(range, [], since, compared), range, TODAY).text;
+  };
+
+  test("R510, R511: it says more, fewer or the same than the days before, coloured when it counts", () => {
+    expect(line("30d", 110, 100)).toContain(
+      '<b class="up">10 more</b> than <span>the 30 days before',
+    );
+    expect(line("7d", 80, 100)).toContain(
+      '<b class="down">20 fewer</b> than <span>the 7 days before',
+    );
+    expect(line("12m", 101, 100)).toContain("<b>1 more</b> than <span>the year before");
+    expect(line("30d", 100, 100)).toContain("<b>the same</b> as <span>the 30 days before");
+  });
+
+  test("R526, R506: its button names the days it shows, and is not there without script", () => {
+    expect(line("30d", 110, 100)).toContain(
+      'data-compare hidden aria-pressed="false" aria-label="Show the 30 days before on the graph, 20 Oct – 18 Nov"',
+    );
+    expect(line("12m", 110, 100)).toContain('<span class="dates">Jan – Dec 2025<svg');
+  });
+
+  test("R512, R526: without a change it says why, and has nothing to press", () => {
+    expect(line("30d", 5, 0, "2026-11-28")).toBe('<p class="say">Counted since 28 Nov</p>');
   });
 });
 

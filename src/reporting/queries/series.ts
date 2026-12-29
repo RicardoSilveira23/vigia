@@ -11,7 +11,7 @@ export interface Bar {
   readonly to: string;
   readonly visits: number | null;
   readonly pageViews: number | null;
-  /** The running day or month: drawn hatched and named "so far" (R59). */
+  /** The running day or month: named "so far" (R59). */
   readonly soFar: boolean;
 }
 

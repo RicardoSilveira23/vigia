@@ -1,5 +1,5 @@
 // Drives one page's screen on the seeded preview in a headless Chromium: with touch at 390 px
-// and with mouse and keys at 1280 px (R45, R58, R413, F3, P1). One PASS or FAIL line per behaviour; exits 1
+// and with mouse and keys at 1280 px (R45, R413, R528, F3, P1). One PASS or FAIL line per behaviour; exits 1
 // on a FAIL, 2 without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run page [--shots <dir>]
@@ -10,6 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Page } from "./browser";
+import { columnPoint, focusGraph, label } from "./graph";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 import { startStates, type Urls } from "./states";
 
@@ -39,19 +40,10 @@ async function scheme(page: Page, value: "light" | "dark"): Promise<void> {
   });
 }
 
-const readout = (page: Page) =>
-  page.evaluate<string>(`document.querySelector(".readout").textContent`);
 const shown = (page: Page, selector: string) =>
   page.evaluate<boolean>(
     `[...document.querySelectorAll(${JSON.stringify(selector)})].some((el) => el.getClientRects().length > 0)`,
   );
-
-/** The middle of bar `i` on screen. */
-async function barPoint(page: Page, i: number): Promise<{ x: number; y: number }> {
-  const box = await page.box(".chart");
-  const n = await page.evaluate<number>(`document.querySelectorAll(".chart g.b").length`);
-  return { x: box.x + ((i + 0.5) / n) * box.width, y: box.y + box.height - 4 };
-}
 
 async function landedOnSite(page: Page): Promise<string | null> {
   await page.waitFor(
@@ -79,13 +71,13 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a tapped bar reads its visits and page views, then what happened that day",
+    what: "390 touch: a tapped day reads its visits, what is usual for the page and the note of that day",
     run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
-      const p = await barPoint(page, 2);
+      const p = await columnPoint(page, 2);
       await page.tap(p.x, p.y);
-      const seen = await readout(page);
-      return /· [\d,]+ visits? · [\d,]+ page views? · Newsletter sent$/.test(seen)
+      const seen = await label(page);
+      return /^Mon 7 Dec, [\d,]+ visits?, usual (under )?[\d,]+, Newsletter sent$/.test(seen)
         ? null
         : `reads "${seen}"`;
     },
@@ -99,17 +91,19 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "1280 keys: arrow keys read visits and page views; the last hit is in the header",
+    what: "1280 keys: arrow keys read a day; the last hit is in the header",
     run: async (page, { normal: url }) => {
       await size(page, true);
       await scheme(page, "dark");
       await page.navigate(`${url}${PAGE}${RANGE}`);
       if (!(await shown(page, ".head .live"))) return "no last hit in the header";
       if (await shown(page, ".lines .live")) return "the last hit shows twice";
-      await page.evaluate(`document.querySelector(".chart").focus()`);
+      await focusGraph(page);
       await page.press("ArrowLeft", 37);
-      const seen = await readout(page);
-      return /· [\d,]+ visits? · [\d,]+ page views?$/.test(seen) ? null : `reads "${seen}"`;
+      const seen = await label(page);
+      return /^Fri 11 Dec, [\d,]+ visits?, usual (under )?[\d,]+$/.test(seen)
+        ? null
+        : `reads "${seen}"`;
     },
   },
   {

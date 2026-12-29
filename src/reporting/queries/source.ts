@@ -23,7 +23,6 @@ import {
 
 export interface SourceView {
   readonly today: string;
-  /** The part of the range that is drawn (R480). */
   readonly range: Range;
   readonly site: Site;
   readonly kind: PairKind;
@@ -57,7 +56,7 @@ export function sourceView(
   if (!isSource(kind, name, hostsOf(context))) return null;
   const stored = kind === "referrer" && name === DIRECT ? NO_NAME : name;
   const first = addedDay(site.addedAt, context.timeZone);
-  const window = windowOf(context, choice, first);
+  const window = windowOf(context, choice);
   const { today, range } = window;
   const only = { dimension: kind, name: stored } as const;
   const { days, series } = readSeries(context, site, window, first, only);
@@ -76,7 +75,7 @@ export function sourceView(
     days: (over, _names, by) => store.pairSeries(over, kind, side, by),
     hours: (over) => store.hourPairs(over, kind, side),
   }).map((row) => ({ ...row, mostNewVisits: false }));
-  const marks = store.marks(siteId);
   const usual = readUsual(context, site, window, first, days, only);
+  const marks = store.marks(siteId);
   return { today, range, site, kind, name, series, usual, marks, pages, pagesSince: said };
 }

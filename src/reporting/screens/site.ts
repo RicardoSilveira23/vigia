@@ -7,7 +7,7 @@ import type { LastHit } from "../last-hit";
 import { isSource, LIST_DIMENSIONS, type SiteView } from "../queries";
 import { rangeQuery, siteHref, sourceHref } from "../routes";
 import { hero } from "../ui/chart";
-import { changeLine, snippetBox } from "../ui/components";
+import { comparedLine, snippetBox } from "../ui/components";
 import { formatDay, formatTime } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
@@ -52,7 +52,7 @@ function heroLines(screen: SiteScreen): Html {
   const last = screen.lastHit;
   // A stopped site with nothing in the range says so in place of the change, at every width (S3).
   if (series.visits === 0 && last.warn) return html`<p class="chg warn" data-last>${last.text}</p>`;
-  return html`${changeLine(series, range, today)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
+  return html`${comparedLine(series, range, today)}<p class="live ph-only${last.warn ? " warn" : ""}">${last.text}</p>`;
 }
 
 /**
@@ -85,10 +85,11 @@ export function siteBody(screen: SiteScreen): Html {
   const { view } = screen;
   if (view.site.lastHitAt === null) return waitingBody(screen);
   const top = hero({
-    id: "site",
     range: view.range,
     today: view.today,
     series: view.series,
+    usual: view.usual,
+    before: true,
     marks: view.marks,
     href: (link) => siteHref(view.site.host, link),
     lines: heroLines(screen),

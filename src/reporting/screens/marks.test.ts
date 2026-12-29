@@ -1,5 +1,5 @@
 // Marked days through the real handler (R420 to R424): the two posts, the screens they lead to and
-// the three charts that show the marks.
+// the three graphs that show the marks.
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
@@ -75,10 +75,16 @@ const post = (
 const page = async (path: string) => (await ask(path)).text();
 const marks = () => store.marks(site.id);
 
-/** The bars that carry a mark: their bold part and what the reading ends with. */
+/** The columns with a note: their name, what is said of them and the notes the reading ends with. */
 const marked = (html: string) =>
-  [...html.matchAll(/data-b="([^"]*)" data-t="[^"]*" data-m="([^"]*)"/g)].map((m) => [m[1], m[2]]);
-const dots = (html: string) => html.match(/<circle cx="[\d.]+%" cy="5.5" r="2.5"\/>/g)?.length ?? 0;
+  [
+    ...html.matchAll(
+      /data-name="([^"]*)" data-says="([^"]*)"(?: data-earlier="[^"]*")? data-notes="([^"]*)"/g,
+    ),
+  ].map((m) => [m[1], m[2], m[3]]);
+/** The words beside the lines of the graph. */
+const written = (html: string) =>
+  [...html.matchAll(/<svg class="note"[^>]*\/><bdi>([^<]*)<\/bdi>/g)].map((m) => m[1]);
 
 describe("marking a day", () => {
   test("R420: a day is marked and the site follows at the same range", async () => {
@@ -197,7 +203,7 @@ describe("marking a day", () => {
     const html = await page(SITE);
     expect(html).toContain('type="date" value="2026-12-19" min="2026-10-01" max="2026-12-19"');
     expect((await post(`${SITE}/marks`, { day: "2026-12-19", text: "Now" })).status).toBe(303);
-    expect(marked(await page(SITE))).toEqual([["Sat 19 Dec · 0 visits", "Now"]]);
+    expect(marked(await page(SITE))).toEqual([["Today so far", "0 visits, usual by now 0", "Now"]]);
   });
 
   test("R542: a second note on a day is refused with the reason, and the first stays", async () => {
@@ -235,7 +241,7 @@ describe("marking a day", () => {
 });
 
 describe("showing the marks", () => {
-  test("R423: the site, its pages and its sources show a dot and end the bar's reading with the text; Home does not", async () => {
+  test("R527: the site, its pages and its sources show a line with the text and end the day's reading with it; Home does not", async () => {
     store.setMark(site.id, { day: "2026-12-07", text: "Newsletter sent" });
     for (const path of [
       SITE,
@@ -244,26 +250,25 @@ describe("showing the marks", () => {
       `${SITE}/country?name=PT`,
     ]) {
       const html = await page(path);
-      expect(marked(html)).toEqual([["Mon 7 Dec · 1 visit", "Newsletter sent"]]);
-      expect(dots(html)).toBe(1);
+      expect(marked(html)).toEqual([["Mon 7 Dec", "1 visit, usual 0", "Newsletter sent"]]);
+      expect(written(html)).toEqual(["Newsletter sent"]);
     }
     const home = await page("/");
-    expect(home).toContain("Mon 7 Dec · 1 visit");
+    expect(home).toContain('data-name="Mon 7 Dec" data-says="1 visit, usual 0"');
     expect(home).not.toContain("Newsletter sent");
-    expect(home).not.toContain('<circle cx="6');
-    expect(dots(home)).toBe(0);
+    expect(home).not.toContain('class="note"');
   });
 
-  test("R423: on 12 months one mark reads its text and several read how many", async () => {
+  test("R527: on 12 months a month reads every note of its days, the earliest first, and writes the newest", async () => {
     store.setMark(site.id, { day: "2026-11-30", text: "Alone" });
     store.setMark(site.id, { day: "2026-12-01", text: "One" });
     store.setMark(site.id, { day: "2026-12-18", text: "Two" });
     const html = await page(`${SITE}?r=12m`);
     expect(marked(html)).toEqual([
-      ["Nov 2026 · 1 visit", "Alone"],
-      ["Dec 2026 · 3 visits", "2 marked days"],
+      ["Nov", "1 visit, usual 1", "Alone"],
+      ["This month so far", "3 visits, usual by now 0", "One, Two"],
     ]);
-    expect(dots(html)).toBe(2);
+    expect(written(html)).toEqual(["Alone", "Two"]);
   });
 
   test("R424: marks are listed newest first, with their year when it is not this one", async () => {
@@ -289,10 +294,10 @@ describe("showing the marks", () => {
     ]);
   });
 
-  test("R424: without a mark there is no list, no dot, and the form is there", async () => {
+  test("R424: without a mark there is no list, no line, and the form is there", async () => {
     const html = await page(SITE);
     expect(html).not.toContain('class="notes"');
-    expect(html).not.toContain('class="dots"');
+    expect(html).not.toContain('class="note"');
     expect(html).toContain("Mark the day");
   });
 
@@ -311,10 +316,11 @@ describe("showing the marks", () => {
     expect(marks()[1]?.text).toBe(typed);
     const html = await page(SITE);
     expect(html).not.toContain("<script>");
-    expect(html).toContain(`data-m="${escaped}"`);
+    expect(html).toContain(`data-notes="${escaped}"`);
+    expect(written(html)).toContain(escaped);
     expect(html).toContain(`<bdi>${escaped}</bdi>`);
     expect(html).toContain(`aria-label="Remove ${escaped}, 7 Dec"`);
-    expect(html).toContain('data-m="פוסט חדש! 🎉"');
+    expect(html).toContain('data-notes="פוסט חדש! 🎉"');
     // In the form too, both fields.
     const refused = await (
       await post(`${SITE}/marks`, { day: `"><script>`, text: `"><script>` })
