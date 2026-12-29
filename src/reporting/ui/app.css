@@ -2116,47 +2116,6 @@ a.src:active {
   color: var(--ink-2);
 }
 
-/* "Show more" opens a list in place without script: a checkbox inside its label. A list shows
-   6 rows (SHOWN_ROWS in ui/lists.ts) until it is opened. */
-.sec:has(.more-t:not(:checked)) :is(.cards, .rows) > :nth-child(n + 7) {
-  display: none;
-}
-
-.more {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: var(--control);
-  margin-top: var(--gap-10);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-  background: var(--soft);
-  border-radius: var(--corner-pill);
-}
-
-.m-shut,
-.m-open {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-}
-
-.m-open,
-.more-t:checked ~ .m-shut {
-  display: none;
-}
-
-.more-t:checked ~ .m-open {
-  display: inline-flex;
-}
-
-.more:has(.more-t:focus-visible) {
-  outline: var(--outline) solid var(--ring);
-  outline-offset: var(--outline-gap);
-}
-
 @media (min-width: 1000px) {
   .row {
     grid-template-columns: minmax(0, 1fr) var(--plot) var(--figure) var(--change);
@@ -2626,7 +2585,6 @@ svg.i-xs {
     background: var(--press);
   }
 
-  .more:hover,
   .quiet-btn:hover,
   .tbtn:hover,
   .btn.alt:hover,
