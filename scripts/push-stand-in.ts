@@ -1,4 +1,4 @@
-// A stand-in for the browser's push calls, for the checks and pictures of the Notifications row: a
+// A stand-in for the browser's push calls, for the checks and pictures of the notification switches: a
 // headless browser has no push service, and none of the real ones may be used. The service worker,
 // its registration and the page's requests stay real.
 
@@ -47,11 +47,10 @@ export const PUSH_STAND_IN = `(() => {
   };
 })()`;
 
-/** Opens the Notifications row and waits until it can say how it stands. */
-export async function openRow(page: Page): Promise<void> {
-  await page.evaluate(`document.querySelector("#notifications details").open = true, true`);
+/** Waits until the switches of Settings say how they stand: the script has drawn them. */
+export async function drawnSwitches(page: Page): Promise<void> {
   await page.waitFor(
-    `document.querySelector("#notifications .sbbody").getClientRects().length > 0`,
-    "the row to open",
+    `document.querySelector("#notifications [data-kind][aria-busy]") !== null`,
+    "the switches to be drawn",
   );
 }

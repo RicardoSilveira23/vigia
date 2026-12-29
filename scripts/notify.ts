@@ -1,4 +1,4 @@
-// Drives the Notifications row of Settings (R451, R452, R459 to R459g, P7) in a headless
+// Drives the notification switches of Settings (R451, R452, R459 to R459g, R544a) in a headless
 // Chromium: the switches by touch, mouse and keys, every reason for them to be off, what is refused,
 // and the service worker with a message signed, encrypted and sent by Vigia's own sender. The
 // browser's push calls and the push service are stand-ins; nothing leaves the machine. One PASS or
@@ -17,7 +17,7 @@ import { createSender } from "../src/push";
 import { receiver, startPushService } from "../src/push/testing/stand-ins";
 import type { Store } from "../src/store";
 import type { Page } from "./browser";
-import { openRow, PUSH_STAND_IN } from "./push-stand-in";
+import { drawnSwitches, PUSH_STAND_IN } from "./push-stand-in";
 import { type Check, runScreen, type Screen } from "./screen";
 import { seeded, serve } from "./states";
 import { sizeTo, THEMES, themeTo } from "./views";
@@ -31,14 +31,15 @@ interface Context {
 }
 
 const PUSH_HOST = "fcm.googleapis.com";
-const NOTE = "#notifications .pnote";
+/** The one line under the switches, and what it says when nothing is in the way (R544a). */
+const LINE = "#notifications [role=status]";
+const WHEN = "Sent to this device, never between 22:00 and 08:00.";
 
-/** What the row shows: its switches as "on", "off" or "disabled", its note and its problem. */
+/** What Settings shows: its switches as "on", "off" or "disabled", and the line under them. */
 interface Row {
   readonly weekly: string;
   readonly busy: string;
-  readonly note: string;
-  readonly problem: string;
+  readonly says: string;
 }
 
 const rowOf = (page: Page) =>
@@ -47,9 +48,7 @@ const rowOf = (page: Page) =>
     const said = (kind) => { const b = row.querySelector("[data-kind=" + kind + "]");
       const on = b.getAttribute("aria-checked") === "true";
       return b.disabled ? (on ? "disabled on" : "disabled") : on ? "on" : "off"; };
-    const err = row.querySelector(".err");
-    return { weekly: said("weekly"), busy: said("busy"), note: row.querySelector(".pnote").innerText,
-      problem: err.getClientRects().length > 0 ? err.innerText : "" };
+    return { weekly: said("weekly"), busy: said("busy"), says: row.querySelector("[role=status]").innerText };
   })()`);
 
 const settled = (page: Page) =>
@@ -67,13 +66,13 @@ const until = (page: Page, weekly: string, busy: string) =>
     `weekly ${weekly}, busy ${busy}`,
   );
 
-/** Every device gone from the server; Settings loaded anew as a browser never seen, its row open. */
+/** Every device gone from the server; Settings loaded anew as a browser never seen. */
 async function fresh(page: Page, context: Context, url = context.on, before = ""): Promise<void> {
   for (const device of context.store.devices()) context.store.removeDevice(device.id);
   await page.navigate(`${url}/settings`);
   await page.evaluate(`localStorage.clear(); ${before}; true`);
   await page.navigate(`${url}/settings`);
-  await openRow(page);
+  await drawnSwitches(page);
   await settled(page);
 }
 
@@ -165,7 +164,7 @@ const CHECKS: readonly Check<Context>[] = [
       await page.tapOn(kindAt("busy"));
       await until(page, "on", "on");
       await page.navigate(`${context.on}/settings`);
-      await openRow(page);
+      await drawnSwitches(page);
       await until(page, "on", "on");
       await page.tapOn(kindAt("weekly"));
       await until(page, "off", "on");
@@ -183,8 +182,7 @@ const CHECKS: readonly Check<Context>[] = [
     await fresh(page, c);
     await clickOn(page, kindAt("weekly"));
     await until(page, "on", "off");
-    await page.evaluate(`document.querySelector("#notifications summary").focus()`);
-    await page.press("Tab", 9);
+    await page.evaluate(`document.querySelector("#notifications [data-kind=weekly]").focus()`);
     await page.press("Tab", 9);
     const at = await page.evaluate<string>("document.activeElement.dataset.kind");
     if (at !== "busy") return `Tab reached ${at}`;
@@ -206,11 +204,12 @@ const CHECKS: readonly Check<Context>[] = [
           await page.navigate(`${at === undefined ? context.on : context[at]}/settings`);
           await page.evaluate(`localStorage.setItem("vigia-device", "${"A".repeat(32)}")`);
           await page.navigate(`${at === undefined ? context.on : context[at]}/settings`);
-          await openRow(page);
+          await drawnSwitches(page);
           const row = await rowOf(page);
-          if (row.weekly !== "disabled" || row.busy !== "disabled" || !says.test(row.note))
+          if (row.weekly !== "disabled" || row.busy !== "disabled" || !says.test(row.says))
             return `${why}: ${JSON.stringify(row)}`;
-          if (row.problem !== "") return `${why}: also says "${row.problem}"`;
+          // The reason stands in the place of the sentence, not beside it.
+          if (row.says.includes("22:00")) return `${why}: also says when they come`;
         } finally {
           await stop();
           await page.evaluate("localStorage.clear()");
@@ -220,7 +219,7 @@ const CHECKS: readonly Check<Context>[] = [
     },
   },
   {
-    what: "without script the row does not show",
+    what: "R506: without script the switches do not show",
     run: async (page, context) => {
       await page.send("Emulation.setScriptExecutionDisabled", { value: true });
       try {
@@ -228,7 +227,7 @@ const CHECKS: readonly Check<Context>[] = [
         const shown = await page.evaluate<number>(
           `document.querySelector("#notifications").getClientRects().length`,
         );
-        return shown === 0 ? null : "the row shows";
+        return shown === 0 ? null : "the switches show";
       } finally {
         await page.send("Emulation.setScriptExecutionDisabled", { value: false });
       }
@@ -241,12 +240,12 @@ const CHECKS: readonly Check<Context>[] = [
       await clickOn(page, kindAt("busy"));
       await settled(page);
       const closed = await rowOf(page);
-      if (closed.busy !== "off" || closed.problem !== "") return JSON.stringify(closed);
+      if (closed.busy !== "off" || closed.says !== WHEN) return JSON.stringify(closed);
       await page.evaluate(`window.__push.write({ answer: "denied" })`);
       await clickOn(page, kindAt("busy"));
       await until(page, "disabled", "disabled");
-      const { note } = await rowOf(page);
-      if (!/blocks notifications/.test(note)) return `it says "${note}"`;
+      const { says } = await rowOf(page);
+      if (!/blocks notifications/.test(says)) return `it says "${says}"`;
       return context.store.devices().length === 0 ? null : "a device was added";
     },
   ),
@@ -271,12 +270,12 @@ const CHECKS: readonly Check<Context>[] = [
         const before = context.store.devices().length;
         await clickOn(page, kindAt("weekly"));
         await page.waitFor(
-          `document.querySelector("#notifications .err").getClientRects().length > 0`,
+          `document.querySelector("${LINE}").innerText !== "${WHEN}"`,
           `the reason (${name})`,
         );
         await settled(page);
         const row = await rowOf(page);
-        if (row.weekly !== "off" || row.busy !== "off" || !says.test(row.problem))
+        if (row.weekly !== "off" || row.busy !== "off" || !says.test(row.says))
           return `${name}: ${JSON.stringify(row)}`;
         if (context.store.devices().length !== before) return `${name}: the devices changed`;
         if (await page.evaluate<boolean>("Boolean(window.__push.read().subscription)"))
@@ -295,15 +294,14 @@ const CHECKS: readonly Check<Context>[] = [
       for (const [result, says] of [
         ["unanswered", /did not answer/],
         ["refused", /refused/],
-        ["taken", /^$/],
+        ["taken", /never between 22:00 and 08:00/],
       ] as const) {
         context.store.recordSend(id, result, null);
         await page.navigate(`${context.on}/settings`);
-        await openRow(page);
+        await drawnSwitches(page);
         await until(page, "on", "off");
         const row = await rowOf(page);
-        if (!says.test(row.problem)) return `${result}: it says "${row.problem}"`;
-        if (!/Sunday/.test(row.note)) return `${result}: the note is gone`;
+        if (!says.test(row.says)) return `${result}: it says "${row.says}"`;
       }
       return null;
     },
@@ -318,7 +316,7 @@ const CHECKS: readonly Check<Context>[] = [
       await page.evaluate(`(() => { const { subscription, permission } = window.__push.read();
         window.__push.write({ permission, subscription: { ...subscription, endpoint: subscription.endpoint + "x" } }); })()`);
       await page.navigate(`${context.on}/settings`);
-      await openRow(page);
+      await drawnSwitches(page);
       await until(page, "off", "off");
       await clickOn(page, kindAt("busy"));
       await until(page, "off", "on");
@@ -327,13 +325,13 @@ const CHECKS: readonly Check<Context>[] = [
         return `${devices.length} devices, the first ${devices[0]?.id === first ? "stayed" : "went"}`;
       context.store.removeDevice(devices[0]?.id ?? "");
       await page.navigate(`${context.on}/settings`);
-      await openRow(page);
+      await drawnSwitches(page);
       await until(page, "off", "off");
       return null;
     },
   ),
   withPush(
-    "a refresh of Settings changes what is new and leaves the row alone; Settings opened in place has it",
+    "a refresh of Settings changes what is new and leaves the switches alone; Settings opened in place has them",
     async (page, context) => {
       await fresh(page, context);
       await clickOn(page, kindAt("weekly"));
@@ -343,15 +341,15 @@ const CHECKS: readonly Check<Context>[] = [
         const now = Date.now; Date.now = () => now() + 60000; dispatchEvent(new Event("online")); })()`);
       await page.waitFor(`document.querySelector("h1").textContent !== "stale"`, "the refresh");
       const same = await page.evaluate<boolean>(
-        `document.querySelector("#notifications") === window.__row && window.__row.querySelector("details").open`,
+        `document.querySelector("#notifications") === window.__row`,
       );
       const { weekly } = await rowOf(page);
-      if (!same || weekly !== "on") return `the row ${same ? `reads ${weekly}` : "was replaced"}`;
+      if (!same || weekly !== "on") return same ? `Weekly reads ${weekly}` : "they were replaced";
       await clickOn(page, '[data-part=sites] a[href$="/settings"]');
       await page.waitFor(`document.body.dataset.screen === "site-settings"`, "the site's settings");
       await clickOn(page, '.side a[href="/settings"]');
       await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
-      await openRow(page);
+      await drawnSwitches(page);
       await until(page, "on", "off");
       return (await page.evaluate<number>("window.__vigiaBlocked")) === 0
         ? null
@@ -371,24 +369,24 @@ const CHECKS: readonly Check<Context>[] = [
       );
       try {
         await page.navigate(`${context.on}/settings`);
-        await openRow(page);
+        await drawnSwitches(page);
         await until(page, "on", "off");
         await page.evaluate("window.__silent = true");
         await clickOn(page, kindAt("weekly"));
         await settled(page);
         const row = await rowOf(page);
-        if (row.weekly !== "on" || !/did not answer/.test(row.problem)) return JSON.stringify(row);
+        if (row.weekly !== "on" || !/did not answer/.test(row.says)) return JSON.stringify(row);
         await page.evaluate("window.__silent = false");
         await clickOn(page, kindAt("weekly"));
         await until(page, "off", "off");
-        return (await rowOf(page)).problem === "" ? null : "the problem stays";
+        return (await rowOf(page)).says === WHEN ? null : "the problem stays";
       } finally {
         await stop();
       }
     },
   ),
   withPush(
-    "a read answered late does not undo a switch; opening the row and coming back to it read it again",
+    "a read answered late does not undo a switch; opening Settings and coming back to it read the device again",
     async (page, context) => {
       const stop = await inject(
         page,
@@ -400,14 +398,22 @@ const CHECKS: readonly Check<Context>[] = [
           }
           return answer; }; }`,
       );
-      const reopen = `(() => { const d = document.querySelector("#notifications details");
-        d.open = false; requestAnimationFrame(() => { d.open = true; }); })()`;
+      const back = `document.dispatchEvent(new Event("visibilitychange"))`;
+      const reopen = async () => {
+        await clickOn(page, '[data-part=sites] a[href$="/settings"]');
+        await page.waitFor(
+          `document.body.dataset.screen === "site-settings"`,
+          "the site's settings",
+        );
+        await clickOn(page, '.side a[href="/settings"]');
+        await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
+      };
       try {
         await fresh(page, context);
         await clickOn(page, kindAt("weekly"));
         await until(page, "on", "off");
-        await page.evaluate(`window.__hold = true; ${reopen}`);
-        await page.waitFor("window.__held", "the row to be read when it opens");
+        await page.evaluate(`window.__hold = true; ${back}`);
+        await page.waitFor("window.__held", "the device to be read on coming back");
         await clickOn(page, kindAt("busy"));
         await until(page, "on", "on");
         await page.evaluate("window.__hold(); window.__hold = null");
@@ -415,13 +421,13 @@ const CHECKS: readonly Check<Context>[] = [
         const { busy } = await rowOf(page);
         if (busy !== "on") return `the late answer turned Busy day ${busy}`;
         context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused", null);
-        await page.evaluate(reopen);
+        await reopen();
         await page.waitFor(
-          `document.querySelector("#notifications .err").innerText.includes("refused")`,
-          "the last result when the row opens",
+          `document.querySelector("${LINE}").innerText.includes("refused")`,
+          "the last result when Settings opens",
         );
         await page.evaluate(`window.__push.write({ permission: "denied" });
-          document.dispatchEvent(new Event("visibilitychange"))`);
+          ${back}`);
         await until(page, "disabled", "disabled");
         return null;
       } finally {
@@ -430,7 +436,7 @@ const CHECKS: readonly Check<Context>[] = [
     },
   ),
   withPush(
-    "while the browser asks, a second press does nothing and Settings opened anew shows the row",
+    "while the browser asks, a second press does nothing and Settings opened anew shows the switches",
     async (page, context) => {
       await fresh(page, context, context.on, `localStorage.standin = '{"waits":true}'`);
       await clickOn(page, kindAt("weekly"));
@@ -439,7 +445,7 @@ const CHECKS: readonly Check<Context>[] = [
       await page.waitFor(`document.body.dataset.screen === "site-settings"`, "the site's settings");
       await clickOn(page, '.side a[href="/settings"]');
       await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
-      await openRow(page);
+      await drawnSwitches(page);
       const asked = await page.evaluate<number>("window.__push.asked");
       if (asked !== 1) return `the browser asked ${asked} times`;
       await page.evaluate("window.__push.answer()");
@@ -454,13 +460,13 @@ const CHECKS: readonly Check<Context>[] = [
     context.store.removeDevice(context.store.devices()[0]?.id ?? "");
     await clickOn(page, kindAt("busy"));
     await until(page, "off", "off");
-    const { problem } = await rowOf(page);
-    if (!/no longer/.test(problem)) return `it says "${problem}"`;
+    const { says } = await rowOf(page);
+    if (!/no longer/.test(says)) return `it says "${says}"`;
     await clickOn(page, kindAt("busy"));
     await until(page, "off", "on");
-    return (await rowOf(page)).problem === "" ? null : "the problem stays";
+    return (await rowOf(page)).says === WHEN ? null : "the problem stays";
   }),
-  withPush("320 px: nothing scrolls sideways, whatever the row says", async (page, context) => {
+  withPush("320 px: nothing scrolls sideways, whatever the line says", async (page, context) => {
     await page.send("Emulation.setDeviceMetricsOverride", {
       width: 320,
       height: 640,
@@ -470,8 +476,7 @@ const CHECKS: readonly Check<Context>[] = [
     for (const url of [context.on, context.bare, context.sample]) {
       await fresh(page, context, url);
       const wide = await page.evaluate<number>(`(() => {
-        const err = document.querySelector("#notifications .err");
-        err.hidden = false; err.querySelector("span").textContent = "The push service refused the last notification. Turn both switches off, then on again.";
+        document.querySelector("${LINE}").textContent = "The push service refused the last notification. Turn both switches off, then on again.";
         return document.documentElement.scrollWidth - innerWidth; })()`);
       if (wide > 0) return `${url}: ${wide} px wider than the window`;
     }
@@ -611,10 +616,10 @@ async function shots(page: Page, context: Context, dir: string): Promise<void> {
         if (state === "problem") {
           context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused", null);
           await page.navigate(`${context.on}/settings`);
-          await openRow(page);
+          await drawnSwitches(page);
           await until(page, "on", "on");
         }
-        await page.box(NOTE);
+        await page.box(LINE);
         await page.evaluate("document.fonts.ready.then(() => scrollTo(0, 99999))");
         const shot = (await page.send("Page.captureScreenshot", { format: "png" }, 20_000)) as {
           data: string;
@@ -627,7 +632,7 @@ async function shots(page: Page, context: Context, dir: string): Promise<void> {
   await stop();
 }
 
-/** The Notifications row on a dashboard with a contact, without one and on sample data. */
+/** The switches on a dashboard with a contact, without one and on sample data. */
 export const notifyScreen: Screen<Context> = {
   name: "notify",
   async start() {

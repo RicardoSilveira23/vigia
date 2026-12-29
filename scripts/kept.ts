@@ -13,7 +13,7 @@ import { SECURITY_HEADERS } from "../src/reporting/server";
 import { loadAssets } from "../src/reporting/ui/assets";
 import type { Store } from "../src/store";
 import { type Page, pause } from "./browser";
-import { openRow, PUSH_STAND_IN } from "./push-stand-in";
+import { drawnSwitches, PUSH_STAND_IN } from "./push-stand-in";
 import { type Check, runScreen, type Screen } from "./screen";
 import { seeded, serve } from "./states";
 import { sizeTo } from "./views";
@@ -808,7 +808,7 @@ const CHECKS: readonly Check<Context>[] = [
           for (const during of [false, true]) {
             await fresh(page, context);
             await visit(page, context, "/settings");
-            await openRow(page);
+            await drawnSwitches(page);
             await page.waitFor(
               `!document.querySelector("#notifications [data-kind=weekly]").disabled`,
               "the switches",
@@ -1250,7 +1250,7 @@ const CHECKS: readonly Check<Context>[] = [
         await visit(page, context, "/settings");
         await page.navigate(`${proxy.url}/settings`);
         if (!(await fromKept(page))) return "Settings did not come from its copy";
-        await openRow(page);
+        await drawnSwitches(page);
         await page.waitFor(
           `!document.querySelector("#notifications [data-kind=weekly]").disabled`,
           "the switches",
@@ -1272,7 +1272,7 @@ const CHECKS: readonly Check<Context>[] = [
           if (kept.includes(secret)) return "the kept screen names the device";
         await page.navigate(`${proxy.url}/settings`);
         if (!(await fromKept(page))) return "Settings did not come from its copy again";
-        await openRow(page);
+        await drawnSwitches(page);
         await page.waitFor(on, "the switch still on, on a kept screen");
         return null;
       } finally {

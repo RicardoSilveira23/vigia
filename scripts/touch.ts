@@ -24,6 +24,7 @@ import { linksScreen } from "./links";
 import { notifyScreen } from "./notify";
 import { pageScreen } from "./page";
 import { browserPath, removeProfile, runChecks, type Screen, WATCH_BLOCKED } from "./screen";
+import { settingsScreen } from "./settings";
 import { shellScreen } from "./shell";
 import { siteScreen } from "./site";
 import { sourceScreen } from "./source";
@@ -39,6 +40,7 @@ const SCREENS: readonly Screen<any>[] = [
   siteScreen,
   sourceScreen,
   linksScreen,
+  settingsScreen,
   notifyScreen,
   keptScreen,
 ];

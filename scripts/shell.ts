@@ -262,65 +262,13 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "R552: 390 touch: the theme follows the device; a tap in Settings switches it with the browser's bar, and it holds across screens",
-    run: async (page, url) => {
-      await page.navigate(`${url}/settings`);
-      await page.evaluate("localStorage.clear()");
-      await scheme(page, "dark");
-      await page.navigate(`${url}/settings`);
-      if ((await theme(page)) !== "dark") return "a dark device does not get the dark theme";
-      const bars = () =>
-        page.evaluate<string>(`[...document.querySelectorAll("meta[name=theme-color]")]
-          .find((bar) => matchMedia(bar.media || "all").matches)?.content ?? "none"`);
-      const dark = await bars();
-      await page.tapOn(".tbtn");
-      if ((await theme(page)) !== "light") return "a tap did not switch to light";
-      if ((await bars()) === dark) return "the browser's bar kept the dark theme's colour";
-      const label = await page.evaluate<string>(
-        `document.querySelector(".tbtn").getAttribute("aria-label")`,
-      );
-      if (label !== "Switch to dark theme") return `the button says "${label}" after the tap`;
-      const kept = await page.evaluate<string>(`localStorage.getItem("vigia-theme") ?? "nothing"`);
-      if (!kept.includes('"theme":"light"')) return `the page kept ${kept} after the tap`;
-      // On to the next screen as a person goes, then by its address.
-      await page.tapOn('.tabs a[href="/pages"]');
-      await landed(page, "/pages");
-      if ((await theme(page)) !== "light") return "the switch did not hold on the next screen";
-      await page.navigate(`${url}/`);
-      if ((await theme(page)) !== "light") return "the switch did not hold on the next page";
-      if (await page.evaluate<boolean>(`document.querySelector("[data-theme-flip]") !== null`))
-        return "a heading has the theme button";
-      await scheme(page, "light");
-      await page.navigate(`${url}/`);
-      if ((await theme(page)) !== "light") return "a light device does not get light";
-      await scheme(page, "dark");
-      // The light pick was made against a dark device that has since turned: it stays forgotten.
-      await page.navigate(`${url}/settings`);
-      if ((await theme(page)) !== "dark") return "an old pick came back on a dark device";
-      return null;
-    },
-  },
-  {
-    what: "390 touch: a tapped button keeps its rest background (no hover left behind)",
-    run: async (page, url) => {
-      await page.navigate(`${url}/settings`);
-      const background = () =>
-        page.evaluate<string>(`getComputedStyle(document.querySelector(".tbtn")).backgroundColor`);
-      const rest = await background();
-      await page.tapOn(".tbtn");
-      await page.tapOn(".tbtn");
-      const tapped = await background();
-      return tapped === rest ? null : `after a tap it is ${tapped}, at rest ${rest}`;
-    },
-  },
-  {
     what: "R506: without the script nothing shows that needs it, and every link still leads on",
     run: async (page, url) => {
       await page.send("Emulation.setScriptExecutionDisabled", { value: true });
       try {
         for (const [path, hidden] of [
-          ["/settings", ".tbtn, #notifications"],
-          [`${SITE}/settings`, ".snip button"],
+          ["/settings", ".stack, .seg, #notifications, [data-copy]"],
+          [`${SITE}/settings`, "[data-copy]"],
         ] as const) {
           await page.navigate(`${url}${path}`);
           const seen = await page.evaluate<string[]>(
@@ -407,23 +355,6 @@ const CHECKS: Check[] = [
         if (seen.rows.some((height) => height !== 44))
           return `${width} px: rows of ${seen.rows.join()}`;
       }
-      return null;
-    },
-  },
-  {
-    what: "1280 mouse and keys: a click and the Enter key each switch the theme",
-    run: async (page, url) => {
-      await size(page, true);
-      await page.navigate(`${url}/settings`);
-      await page.evaluate("localStorage.clear()");
-      await scheme(page, "light");
-      await page.navigate(`${url}/settings`);
-      const box = await page.box(".tbtn");
-      await page.click(box.x + box.width / 2, box.y + box.height / 2);
-      if ((await theme(page)) !== "dark") return "a click did not switch to dark";
-      await page.evaluate(`document.querySelector(".tbtn").focus()`);
-      await page.press("Enter", 13, "\r");
-      if ((await theme(page)) !== "light") return "Enter did not switch back to light";
       return null;
     },
   },
@@ -954,7 +885,7 @@ const SHEET_CHECKS: Check[] = [
     run: async (page, url) => {
       const gone = "news.example.com";
       await begin(page, false, `${url}/settings`);
-      await page.tapOn(`.site-row[href*="${gone}"]`);
+      await page.tapOn(`[data-part=sites] .item[href*="${gone}"]`);
       await landed(page, `/sites/${gone}/settings`);
       await page.tapOn("[data-part=remove] a");
       await opened(page, "remove");
