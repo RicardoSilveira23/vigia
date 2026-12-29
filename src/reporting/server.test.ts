@@ -560,16 +560,14 @@ describe("Add site", () => {
 
   test("R49: an invalid host comes back in the form with the error in place of the hint", async () => {
     const before = store.sites().length;
-    const answer = await post(`https://x.example.com/"><script>alert(1)</script>`);
+    const answer = await post(`x.example.com"><script>alert(1)</script>`);
     expect(answer.status).toBe(422);
     expect(answer.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
     const page = await answer.text();
-    expect(page).toContain("Use the hostname only, without https:// or a path: x.example.com");
+    expect(page).toContain("That is not an address. Try blog.example.com.");
     expect(page).toContain('aria-describedby="host-err" aria-invalid="true" autofocus');
     expect(page).not.toContain("The site’s address without https:// or a path.");
-    expect(page).toContain(
-      'value="https://x.example.com/&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"',
-    );
+    expect(page).toContain('value="x.example.com&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
     expect(page).not.toContain("<script>alert");
     expect(store.sites()).toHaveLength(before);
   });
@@ -578,14 +576,30 @@ describe("Add site", () => {
     const answer = await post("EXAMPLE.com");
     expect(answer.status).toBe(422);
     const page = await answer.text();
-    expect(page).toContain("example.com is already added.");
+    expect(page).toContain("This site is already counted.");
     expect(page).toContain('value="EXAMPLE.com"');
   });
 
-  test("R51: a cross-origin POST adds nothing", async () => {
+  test("R545: a pasted address adds its hostname", async () => {
+    const answer = await post("https://www.pasted.example/a/b?c=d#e");
+    expect(answer.status).toBe(303);
+    expect(answer.headers.get("location")).toBe("/add/snippet/www.pasted.example");
+    expect(store.sites().map((s) => s.host)).toContain("www.pasted.example");
+  });
+
+  test("R51: a POST from another origin, or with none, adds nothing", async () => {
     const before = store.sites().length;
-    const answer = await post("evil-added.example", { origin: "https://evil.example.com" });
-    expect(answer.status).toBe(403);
+    const refused: Record<string, string>[] = [
+      { origin: "https://evil.example.com" },
+      { origin: "null" },
+      { origin: "null", "sec-fetch-site": "cross-site" },
+      { origin: base, "sec-fetch-site": "same-site" },
+      {},
+    ];
+    for (const headers of refused) {
+      const answer = await post("https://evil-added.example/x", headers);
+      expect(answer.status).toBe(403);
+    }
     expect(store.sites()).toHaveLength(before);
   });
 
