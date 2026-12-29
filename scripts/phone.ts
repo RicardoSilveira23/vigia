@@ -74,8 +74,8 @@ const STEPS: readonly Step[] = [
   { name: "open again", act: (page, base) => page.navigate(`${base}/`) },
   { name: "tap a site", act: tap(".cards a.row") },
   { name: "tap 7 days", act: tap('.lengths a[href*="r=7d"]') },
-  { name: "tap a page", act: tap("[data-part=pages] a.row") },
-  { name: "tap the back arrow", act: tap("a.icon-btn") },
+  { name: "tap a page", act: tap("[data-part=pages] .page-row") },
+  { name: "tap the back arrow", act: tap(".head [data-back]") },
   {
     name: "swipe back (history)",
     act: (page) => page.evaluate("probeBegin(), setTimeout(() => history.back())"),

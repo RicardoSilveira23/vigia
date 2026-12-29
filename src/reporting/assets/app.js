@@ -1325,8 +1325,8 @@
     const mine = turn;
     const links = [
       ...document.querySelectorAll(".range a, .today, .tabs a, .side > a"),
-      ...document.querySelectorAll("#main a:not(.row, .go)"),
-      ...document.querySelectorAll("#main a.row"),
+      ...document.querySelectorAll("#main a:not(.row, .page-row, .go)"),
+      ...document.querySelectorAll("#main a:is(.row, .page-row)"),
       ...document.querySelectorAll("#main a.go"),
       ...document.querySelectorAll(".side-sites a"),
     ].filter((a) => inPlace(a) && a.href !== location.href && a.getClientRects().length > 0);

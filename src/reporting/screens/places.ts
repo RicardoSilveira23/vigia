@@ -12,7 +12,7 @@ import {
 import { pagesHref, type Scope, sitesHref, sourcesHref } from "../routes";
 import { graph } from "../ui/chart";
 import { html } from "../ui/html";
-import { rankedPages } from "../ui/page-list";
+import { movedPages, pageList } from "../ui/page-list";
 import {
   type Heading,
   type Hero,
@@ -98,7 +98,12 @@ function pagesHero({ top, total, range, today }: PagesView): Hero {
   if (top === null)
     return { label: "Visits", visits: total.visits, words: heroWords(total, range, today) };
   const { site, page, title, series } = top;
-  const { name, under } = pageName({ host: site.host, path: page, title });
+  // Here a root page is "Home page" whatever its title: its host stands under it.
+  const { name, under } = pageName({
+    host: site.host,
+    path: page,
+    title: page === "/" ? null : title,
+  });
   return {
     label: "Most visited page",
     ...partOf(series.visits, total.visits),
@@ -111,12 +116,8 @@ function pagesHero({ top, total, range, today }: PagesView): Hero {
 export function pagesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
   const view = pagesView(context, site?.id ?? null, context.range);
   if (view === null) return null;
-  const { total, top, range, today, marks, pages, rose, fell } = view;
-  const lists = [
-    { part: "pages", title: "Most visited pages", rows: pages },
-    { part: "rose", title: "More visits than before", rows: rose },
-    { part: "fell", title: "Fewer visits than before", rows: fell },
-  ].filter(({ rows }) => rows.length > 0);
+  const { total, top, range, today, marks, pages } = view;
+  const options = { range, overAll: site === null };
   return {
     title: titleOf("Pages", site),
     panel: {
@@ -126,10 +127,16 @@ export function pagesScreen(site: Site | null, context: PlaceContext): ScreenPar
       graph: graph({ range, today, series: top?.series ?? total, marks }),
     },
     cards:
-      top === null
+      (total.visits ?? 0) === 0
         ? [noVisits(total)]
-        : lists.map(({ part, title, rows }) =>
-            rankedPages({ part, head: { title }, rows, range: context.range }),
-          ),
+        : [
+            pageList({
+              rows: pages,
+              head: { title: "Most visited pages" },
+              width: "two",
+              ...options,
+            }),
+            ...movedPages(view, options),
+          ],
   };
 }

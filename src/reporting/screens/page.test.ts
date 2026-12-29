@@ -12,6 +12,7 @@ import { createDashboard } from "../server";
 import { barReadings } from "../ui/chart";
 import { formatNumber } from "../ui/format";
 import { escapeHtml } from "../ui/html";
+import { share } from "../ui/words";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
@@ -114,6 +115,25 @@ describe("one page over time", () => {
     expect(page.match(/<svg class="was"/g)).toHaveLength(30);
   });
 
+  test("R515: under the sentence stands the page's part of the site's visits, also without a comparison", async () => {
+    const context = { store, timeZone: "UTC", now: NOW };
+    const range = { length: "12m", back: 1 } as const;
+    for (const [path, choice] of [
+      ["/", { length: "30d" }],
+      ["/contact", { length: "7d" }],
+      ["/docs", range],
+    ] as const) {
+      const view = pageView(context, site.id, path, choice);
+      const part = share(view?.series.visits ?? 0, view?.total.visits ?? 0);
+      expect(part).toMatch(/^([1-9]\d?|under 1)%$/);
+      const page = await (await get(pageHref(site.host, path, choice))).text();
+      expect(page).toContain(`<p>${part} of the visits to ${site.host}</p>`);
+    }
+    // The first counted year has nothing before it.
+    const first = await (await get(pageHref(site.host, "/docs", range))).text();
+    expect(first).toContain("Nothing earlier to compare with");
+  });
+
   test("R525, R512, R482: a page of a site added 4 days ago has all 30 days and says since when", async () => {
     const fresh = store.addSite("fresh.example.com", NOW - 3 * 86_400_000);
     const at = { siteId: fresh.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
@@ -166,6 +186,7 @@ describe("one page over time", () => {
     expect(page).toContain(">Countries</h2>");
     expect(page).not.toContain("Campaign links");
     expect(before).toContain('data-part="figure" aria-label="0"');
+    expect(before).not.toContain("of the visits to");
     expect(before).toContain("No visits in these days");
   });
 
@@ -195,7 +216,7 @@ describe("one page over time", () => {
       expect(body).not.toContain('class="sheet');
     }
     expect(await read({ length: "7d", back: 3 })).toContain("No visits in these days");
-    // With a visit since, the lists hold it, and say no date.
+    // With a visit since, the lists hold it alone, and say no date (I5).
     upgraded.applyBatch({ hits: [visit(NOW - 86_400_000)] });
     const lists = await read({ length: "30d" });
     upgraded.close();

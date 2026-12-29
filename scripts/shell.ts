@@ -232,7 +232,7 @@ const CHECKS: Check[] = [
       // Another range is the same screen: Back passes it by.
       await page.tapOn('.lengths a[href$="r=12m"]');
       await reach(`${SITE}?r=12m`);
-      const second = await tapRow(`.row[href^="${SITE}/pages/blog?"]`);
+      const second = await tapRow(`.page-row[href^="${SITE}/pages/blog?"]`);
       if (first === 0 || second === 0) return "nothing was scrolled";
       await reach(`${SITE}/pages/blog?r=12m`);
       await page.tapOn(".head [data-back]");
@@ -342,8 +342,8 @@ const CHECKS: Check[] = [
       }>(`(() => {
         const style = (sel) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).fontVariantNumeric);
         const width = (el, text) => { const s = document.createElement("span"); s.textContent = text; el.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; };
-        const name = document.querySelector(".row .nm strong");
-        return { names: style(".row .nm strong, .src .nm, h1"), counts: style(".v, .src .count"),
+        const name = document.querySelector(".page-row strong");
+        return { names: style(".page-row strong, .src .nm, h1"), counts: style(".count b, .src .count"),
           hyphen: [width(name, "-"), width(name, "0")] };
       })()`);
       const tabular = seen.names.filter((v) => v !== "normal");

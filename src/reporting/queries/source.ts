@@ -44,7 +44,7 @@ export interface SourceView {
   readonly usual: Usual;
   /** The marked days of the site, newest first (R423). */
   readonly marks: readonly Mark[];
-  /** The pages opened from it, sorted and capped like a site's pages; none is marked as most new. */
+  /** The pages opened from it, sorted and capped like a site's pages. */
   readonly pages: readonly PageRow[];
 }
 
@@ -122,10 +122,10 @@ export function sourceView(
   const known =
     days.length > 0 || paired.length > 0 || everCounted(context, site, today, kind, stored);
   if (!known) return null;
-  const pages = pageRows(context, siteId, window, since, paired, {
+  const pages = pageRows(context, site, window, since, paired, {
     days: (over, _names, by) => store.pairSeries(over, kind, side, by),
     hours: (over) => store.hourPairs(over, kind, side),
-  }).map((row) => ({ ...row, mostNewVisits: false }));
+  });
   const usual = readUsual(context, site, window, first, days, own);
   const marks = store.marks(siteId);
   const { series: total } = readSeries(context, site, window, first);

@@ -122,13 +122,12 @@ export interface HomeView {
   readonly topPages: readonly SitePage[];
 }
 
-export interface PageRow extends ListRow {
-  /** The page's stored title; null when it has none. */
-  readonly title: string | null;
-  /** The page with the largest rise in visits over the range before (R57). */
-  readonly mostNewVisits: boolean;
-  /** The page's own bars and change over the range, for its row's plot; null for an Other row
-   * that folds pages past the list's limit (its figures are not one page's). */
+/** A page in a list of one site. */
+export interface PageRow extends SitePage {
+  /**
+   * The page's own bars and change over the range; null for an Other row that folds pages past the
+   * list's limit (its figures are not one page's).
+   */
   readonly series: Series | null;
 }
 
@@ -174,6 +173,8 @@ export interface PageView {
   readonly title: string | null;
   /** The page's visits and page views over the range (R45). */
   readonly series: Series;
+  /** All visits of the site, which the page's are a part of (R515). */
+  readonly total: Series;
   readonly usual: Usual;
   /** The marked days of its site, newest first (R423). */
   readonly marks: readonly Mark[];
@@ -557,32 +558,41 @@ function comparePages(
  */
 export function pageRows(
   context: QueryContext,
-  siteId: number,
+  site: Site,
   window: Window,
   first: string,
   figures: readonly NameDayFigures[],
   reads: PageReads,
-): Omit<PageRow, "mostNewVisits">[] {
+): PageRow[] {
   const capped = capRows(listRows("page", figures, window.range, first), MAX_PAGE_ROWS);
-  const titles = context.store.titles(siteId);
+  const titles = context.store.titles(site.id);
   const isFolded = (row: ListRow) => capped.folded && row.name === OTHER;
   const names = capped.rows.filter((row) => !isFolded(row)).map((row) => row.name);
   const listed = new Set(names);
-  const own = Map.groupBy(
+  const days = Map.groupBy(
     figures.filter((row) => listed.has(row.name)),
     (row) => row.name,
   );
   const compared =
     names.length > 0 && hasChange(window, first)
-      ? comparePages(reads, siteId, window, names)
+      ? comparePages(reads, site.id, window, names)
       : () => null;
-  return capped.rows.map((row) => ({
-    ...row,
-    title: titles.get(row.name) ?? null,
-    series: isFolded(row)
+  return capped.rows.map((row) => {
+    const { name } = row;
+    const own = isFolded(row)
       ? null
-      : series(window.range, own.get(row.name) ?? [], first, compared(row)),
-  }));
+      : series(window.range, days.get(name) ?? [], first, compared(row));
+    return {
+      ...row,
+      site: name === OTHER ? null : site,
+      title: titles.get(name) ?? null,
+      comparedVisits: own?.comparedVisits ?? null,
+      previousVisits: own?.previousVisits ?? null,
+      newVisits: own?.newVisits ?? 0,
+      since: first,
+      series: own,
+    };
+  });
 }
 
 /** A site's screen: its series, its pages with titles, and each breakdown list. */
@@ -605,20 +615,10 @@ export function siteView(
     counted ? reads.valueSeries(span, dimension, stepOf(range)) : [];
 
   const { store } = context;
-  const rows = pageRows(context, siteId, window, first, figures("page"), {
+  const pages = pageRows(context, site, window, first, figures("page"), {
     days: (over, names, by) => store.dayNameSeries(over, "page", names, by),
     hours: (over) => store.hourBreakdown(over, "page"),
   });
-  // R57 among the listed pages, from the spans their changes compare (R406).
-  const now = new Map<string, number>();
-  const before = new Map<string, number>();
-  for (const { name, series: s } of rows) {
-    if (s === null || s.comparedVisits === null || s.previousVisits === null) continue;
-    now.set(name, s.comparedVisits);
-    before.set(name, s.previousVisits);
-  }
-  const marked = mostNewVisits(now, before);
-  const pages = rows.map((row) => ({ ...row, mostNewVisits: row.name === marked }));
 
   const lists = Object.fromEntries(
     LIST_DIMENSIONS.map((dimension) => [
@@ -725,6 +725,7 @@ export function pageView(
     page,
     title,
     series: pageSeries,
+    total: readSeries(context, site, window, first).series,
     usual: readUsual(context, site, window, first, days, own),
     marks: context.store.marks(siteId),
     lists,

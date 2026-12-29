@@ -104,9 +104,9 @@ describe("a source's screen", () => {
     );
     expect(body).toContain('id="sec-pages">Pages visited</h2>');
     expect(body).toContain(
-      `<a class="row" href="/sites/example.com/pages/docs"><span class="nm"><strong>/docs</strong><small>Documentation</small>`,
+      `<a class="page-row" href="/sites/example.com/pages/docs"><span class="nm"><strong>Documentation</strong><small>example.com/docs</small>`,
     );
-    expect(body).toContain('<div class="row"><span class="nm"><strong>Other</strong>');
+    expect(body).toContain('<div class="page-row"><span class="nm"><strong>Other</strong>');
     // What the frame lacks: the last hit, page views, the lists, the snippet.
     expect(body).not.toContain("Last hit");
     expect(main(body)).not.toMatch(/page view|class="panels"|Snippet|Most new visits|Since/);

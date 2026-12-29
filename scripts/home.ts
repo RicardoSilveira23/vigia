@@ -227,7 +227,9 @@ const CHECKS: Check[] = [
             )
           )
             return `${where}: the total reads "${seen.line}"`;
-          if (flushed.includes(url) && seen.lists.length === 0) return `${where}: no list`;
+          // Only the rows of Home have a column for the change; those of pages say it under the figure.
+          if (flushed.includes(url) && new URL(url).pathname === "/" && seen.lists.length === 0)
+            return `${where}: no list`;
           for (const list of seen.lists) {
             if (!["Sites", "Pages", "Most read"].includes(list.heading))
               return `${where}: a list is headed "${list.heading}"`;

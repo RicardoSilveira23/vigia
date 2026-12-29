@@ -72,7 +72,6 @@ describe("one source over time", () => {
     ]);
     // All visits of the site, of which the source's are a part: 11 of its 15.
     expect(view?.total.visits).toBe(15);
-    expect(view?.pages.some((p) => p.mostNewVisits)).toBe(false);
     // A row's plot is of the visits its figure counts.
     for (const page of view?.pages ?? []) {
       const bars = page.series?.bars.reduce((sum, bar) => sum + (bar.visits ?? 0), 0);
