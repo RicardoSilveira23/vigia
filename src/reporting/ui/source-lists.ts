@@ -13,7 +13,16 @@ import { sourceHref, sourcesHref } from "../routes";
 import { flag } from "./flag";
 import { formatNumber } from "./format";
 import { type Html, html } from "./html";
-import { type BarRow, band, barRow, countryName, openList, wholeOf } from "./lists";
+import {
+  type BarRow,
+  band,
+  barRow,
+  countryName,
+  listItem,
+  type NamedRow,
+  openList,
+  wholeOf,
+} from "./lists";
 import { section } from "./shell";
 import { listName, rowWords, shareWhole } from "./words";
 
@@ -64,9 +73,10 @@ function sourceRows<T extends ListRow>(
   { host, hosts, range, page }: SourceScope,
   whole: number,
   change?: ChangeOf<T>,
-): Html[] {
-  return rows.map((row) =>
-    barRow({
+): NamedRow[] {
+  return rows.map((row) => ({
+    name: row.name,
+    row: barRow({
       href: isSource(kind, row.name, hosts) ? sourceHref(host, kind, row.name, range, page) : null,
       ...(kind === "country" ? { lead: flag(row.name) } : {}),
       name: sourceName(kind, row.name),
@@ -75,7 +85,7 @@ function sourceRows<T extends ListRow>(
       whole,
       days: row.days,
     }),
-  );
+  }));
 }
 
 /** What the shares of a list are parts of on each day, as `shareWhole` says it for the range. */
@@ -133,7 +143,7 @@ export function firstSourcesCard(
   };
   const head = { title: TITLES[kind], all, daily: true };
   const first = sourceRows(kind, rows.slice(0, FIRST_ON_OTHER_SCREENS), scope, whole.visits);
-  const body = html`<ul class="list"${wholeOf(whole.days)}>${first.map((row) => html`<li>${row}</li>`)}</ul>`;
+  const body = html`<ul class="list"${wholeOf(whole.days)}>${first.map(listItem)}</ul>`;
   return [section({ part: kind, head, body })];
 }
 
@@ -146,7 +156,7 @@ const BANDS = [
 /** Screens, browsers and systems as bands (R541); nothing when none has a visit. */
 export function devicesCard(lists: Pick<SourcesView["lists"], (typeof BANDS)[number][0]>): Html[] {
   const bands = BANDS.filter(([dimension]) => lists[dimension].length > 0).map(
-    ([dimension, title]) => band(title, lists[dimension]),
+    ([dimension, title]) => band(dimension, title, lists[dimension]),
   );
   if (bands.length === 0) return [];
   const body = html`<div class="bands">${bands}</div>`;

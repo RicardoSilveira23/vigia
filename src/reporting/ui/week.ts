@@ -28,7 +28,7 @@ export function weekCard(week: UsualWeek | null): Html[] {
   const days = WEEKDAYS.map((name, i) => {
     const mean = week.days[i] ?? 0;
     const full = meanWords(mean, formatNumber);
-    return html`<li><span class="sr">${name}, ${full} ${full === "1" ? "visit" : "visits"}</span><span class="week-day" aria-hidden="true"><b>${meanWords(mean, rowFigure)}</b><svg height="${heights[i] ?? 0}%"/></span><small aria-hidden="true">${name.slice(0, 3)}</small></li>`;
+    return html`<li data-name="${name}"><span class="sr">${name}, ${full} ${full === "1" ? "visit" : "visits"}</span><span class="week-day" aria-hidden="true"><b>${meanWords(mean, rowFigure)}</b><svg height="${heights[i] ?? 0}%"/></span><small aria-hidden="true">${name.slice(0, 3)}</small></li>`;
   });
   const side = html`<span class="aside">Average, last ${week.weeks} weeks</span>`;
   return [

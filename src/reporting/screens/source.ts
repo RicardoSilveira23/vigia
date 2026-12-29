@@ -101,8 +101,9 @@ export function sourceOverAllScreen(
   const fresh = sites.flatMap(({ site, comparedVisits, since }) =>
     comparedVisits === null && since !== null ? [{ host: site.host, since }] : [],
   );
-  const rows = sites.map((row) =>
-    barRow({
+  const rows = sites.map((row) => ({
+    name: row.site.host,
+    row: barRow({
       href: sourceHref(row.site.host, kind, name, range),
       lead: letter(row.site),
       name: row.site.host,
@@ -111,7 +112,7 @@ export function sourceOverAllScreen(
       whole,
       days: row.days,
     }),
-  );
+  }));
   const list = section({
     part: "sites",
     head: { title: "Sites visited", daily: true },

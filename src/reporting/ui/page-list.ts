@@ -6,7 +6,7 @@ import { OTHER, type PagesView, packBars, type SitePage } from "../queries";
 import { pageHref } from "../routes";
 import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
-import { type OpenList, openList, spoken } from "./lists";
+import { type NamedRow, type OpenList, openList, spoken } from "./lists";
 import { type SectionHead, section } from "./shell";
 import { pageName, rowWords } from "./words";
 
@@ -30,16 +30,21 @@ function pageRow(
   { range, overAll }: PageListOptions,
   end: Html,
   days: Html | "" = "",
-): Html {
+): NamedRow {
   const { site, name: path, title } = row;
-  if (site === null)
-    return html`<div class="page-row"${days}><span class="nm"><strong>${OTHER}</strong></span>${end}</div>`;
+  if (site === null) {
+    const other = html`<div class="page-row"${days}><span class="nm"><strong>${OTHER}</strong></span>${end}</div>`;
+    return { name: OTHER, row: other };
+  }
   const { name, under } = pageName({ host: site.host, path, title }, overAll);
-  return html`<a class="page-row" href="${pageHref(site.host, path, range)}"${days}><span class="nm"><strong>${name}</strong><small>${under}</small></span>${end}</a>`;
+  return {
+    name: site.host + path,
+    row: html`<a class="page-row" href="${pageHref(site.host, path, range)}"${days}><span class="nm"><strong>${name}</strong><small>${under}</small></span>${end}</a>`,
+  };
 }
 
 /** Rows of pages, each with its visits and under them what changed. */
-function visited(rows: readonly SitePage[], options: PageListOptions): Html[] {
+function visited(rows: readonly SitePage[], options: PageListOptions): NamedRow[] {
   return rows.map((row) => {
     const visits = spoken(rowFigure(row.visits), formatNumber(row.visits));
     const change = changed(row, options.range);

@@ -122,6 +122,30 @@ const CHECKS: Check<string>[] = [
     },
   },
   {
+    what: "R575: 390 touch and 1280 mouse: what stands on a screen was fetched ahead, so a tap on it waits for nothing",
+    run: async (page, url) => {
+      for (const width of [390, 1280] as const)
+        for (const [path, rows] of [
+          ["/", "a.site"],
+          [SITE, "a.page-row"],
+          ["/sources", "a.src"],
+        ] as const) {
+          await start(page, url, path, width);
+          const missing = `[...document.querySelectorAll("#main ${rows}")]
+            .filter((a) => a.checkVisibility() &&
+              performance.getEntriesByName(a.href, "resource").length === 0)
+            .map((a) => a.getAttribute("href"))`;
+          await until<string[]>(
+            page,
+            missing,
+            (left) => left.length === 0,
+            `every ${rows} of ${path} at ${width} px`,
+          );
+        }
+      return null;
+    },
+  },
+  {
     what: "390 touch: back after a reload shows the screen of the address",
     run: async (page, url) => {
       await start(page, url, "/");

@@ -35,6 +35,17 @@ const list = (rows: readonly SitePage[], overAll = false) =>
 const pages = (count: number) => Array.from({ length: count }, (_, i) => row(`/p${i}`, 9, 9));
 
 describe("a row of a page", () => {
+  test("R560: a row is known by its host and path, not by its title; the sum of the rest is one", () => {
+    const rows = [
+      row("/", 9, 9, { title: "Home" }),
+      row("/", 9, 9, { title: "Home", site: site("app.example.com") }),
+      row("/blog", 9, 9, { title: "Blog" }),
+      row(OTHER, 9, 9, { site: null }),
+    ];
+    const names = [...list(rows).text.matchAll(/<li data-row="([^"]*)">/g)].map(([, name]) => name);
+    expect(names).toEqual(["example.com/", "app.example.com/", "example.com/blog", OTHER]);
+  });
+
   test("R518: it is named by its title over its address, or by its path over its host", () => {
     const rows = [
       row("/", 9, 9, { title: "Home" }),
