@@ -39,7 +39,13 @@ describe("openList", () => {
         }),
       );
     expect(pages(9)).toHaveLength(9);
-    expect(pages(11).slice(7)).toEqual(["8", "rest-pages-narrow|narrow|Show 3 of 11", "9", "10", "11"]);
+    expect(pages(11).slice(7)).toEqual([
+      "8",
+      "rest-pages-narrow|narrow|Show 3 of 11",
+      "9",
+      "10",
+      "11",
+    ]);
     expect(pages(12).slice(7)).toEqual([
       "8",
       "rest-pages-narrow|narrow|Show 4 of 12",
