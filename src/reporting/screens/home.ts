@@ -1,6 +1,5 @@
 // Overview over all sites: a row for each beside the graph of all visits, which a phone keeps under one
-// line at its foot (R520 to R523). Before the first visit of any site it says what to do (R524). Reads
-// only.
+// line at its foot (R520 to R523). Without a site it says what to do (R524). Reads only.
 import {
   type HomeView,
   homeView,
@@ -12,7 +11,7 @@ import {
 import type { Series } from "../queries/series";
 import { ADD_HREF, homeHref, type Order, pagesHref, siteHref } from "../routes";
 import { graph, scaleLines } from "../ui/chart";
-import { codeCard, spanBefore } from "../ui/components";
+import { spanBefore } from "../ui/components";
 import { choices, dialog, opener } from "../ui/dialog";
 import { formatNumber, rowFigure } from "../ui/format";
 import { type Html, html } from "../ui/html";
@@ -30,19 +29,21 @@ import {
 } from "../ui/shell";
 import { siteColour } from "../ui/site-mark";
 import { firstSourcesCard } from "../ui/source-lists";
-import { changeOf, changeTone, changeWords, rowChangeWords, sitesChangeWords } from "../ui/words";
+import {
+  changeOf,
+  changeTone,
+  changeWords,
+  rowChangeWords,
+  sitesChangeWords,
+  WAITS,
+} from "../ui/words";
 
 export interface HomeContext extends QueryContext {
   readonly range: Required<RangeChoice>;
   readonly order: Order;
-  /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
-  readonly ingestOrigin: string;
 }
 
-/* ---------- before the first visit (R524) ---------- */
-
-/** The place that is asked for: Overview, or Sources or Pages over all sites. */
-export type Before = "Overview" | "Sources" | "Pages";
+/* ---------- without a site (R524) ---------- */
 
 const STEPS = [
   ["plus", "Add the address of your site"],
@@ -50,8 +51,11 @@ const STEPS = [
   ["dial", "Visits show here from the first one"],
 ] as const;
 
-/** No sites yet: what Vigia is, the way to add one, and how it works. */
-function firstRun(view: Before): ScreenParts {
+/**
+ * No sites yet, on Overview, Sources and Pages alike: what Vigia is, the way to add one, and how it
+ * works.
+ */
+export function firstRun(view: "Overview" | "Sources" | "Pages"): ScreenParts {
   const steps = STEPS.map(
     ([picture, words]) => html`<li><span class="tile">${icon(picture)}</span>${words}</li>`,
   );
@@ -76,57 +80,7 @@ function firstRun(view: Before): ScreenParts {
   };
 }
 
-/** Sites are there and none was visited yet: the step that is left, and the sites that wait. */
-function waitingForFirst(
-  view: Before,
-  { store, range, ingestOrigin }: Pick<HomeContext, "store" | "range" | "ingestOrigin">,
-): ScreenParts {
-  const rows = store
-    .sites()
-    .map(
-      (site) =>
-        html`<a class="site-row" href="${siteHref(site.host, range)}">${letter(site)}<span class="nm"><strong>${site.host}</strong><small>${WAITS}</small></span>${icon("right")}</a>`,
-    );
-  return {
-    title: view === "Overview" ? "All sites" : `${view}, All sites`,
-    panel: {
-      heading: {
-        title: "All sites",
-        scope: view === "Overview" ? {} : { view },
-      },
-      notice: notice({ label: "Added, not counted yet", words: "Waiting for the first visit" }),
-    },
-    layout: "set",
-    cards: [
-      codeCard(ingestOrigin),
-      section({
-        part: "waiting",
-        head: {
-          title: "Sites",
-          side: html`<a class="quiet-btn" href="${ADD_HREF}">${icon("plus")}Add</a>`,
-        },
-        body: html`${rows}`,
-      }),
-    ],
-  };
-}
-
-/**
- * What Overview, Sources and Pages over all sites show until a site has been visited (R524); null
- * from then on.
- */
-export function beforeFirstVisit(
-  view: Before,
-  context: Pick<HomeContext, "store" | "range" | "ingestOrigin">,
-): ScreenParts | null {
-  const sites = context.store.sites();
-  if (sites.length === 0) return firstRun(view);
-  return sites.some((site) => site.lastHitAt !== null) ? null : waitingForFirst(view, context);
-}
-
 /* ---------- the sites ---------- */
-
-const WAITS = "Waiting for its first visit";
 
 /** Rows the list shows before its button (R520). */
 export const SHOWN_SITES = 8;
@@ -310,8 +264,6 @@ function below(view: HomeView, range: Required<RangeChoice>): Html[] {
 /** Overview over all sites. */
 export function homeScreen(context: HomeContext): ScreenParts {
   const { range, order } = context;
-  const before = beforeFirstVisit("Overview", context);
-  if (before !== null) return before;
   const view = homeView(context, range);
   const { total, today, sites } = view;
   // A range that ends before a site was added has no row of it (R520).

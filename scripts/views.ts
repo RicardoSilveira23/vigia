@@ -2,7 +2,7 @@
 
 import type { Page } from "./browser";
 import { focusGraph, leaveGraph } from "./graph";
-import { openRow, PUSH_STAND_IN } from "./push-stand-in";
+import { drawnSwitches, PUSH_STAND_IN } from "./push-stand-in";
 import { EARLY_SITE, NEW_SITE, STOPPED_SITE, type Urls } from "./states";
 
 export interface View {
@@ -126,18 +126,21 @@ export const VIEWS: readonly View[] = [
   },
   // A range before one of the sites was added: it has no row.
   { name: "home-before", frame: "V1", url: (u) => `${u.normal}/?back=1` },
-  // The Notifications row open with both switches on, and why none can come.
+  // Both notification switches on, and why none can come.
   {
     name: "notifications",
     frame: "V9",
     url: (u) => `${u.contact}/settings`,
     prepare: async (page) => {
+      await drawnSwitches(page);
       await page.evaluate(PUSH_STAND_IN);
-      await openRow(page);
+      // Coming back to the page reads the device again, now the stand-in.
+      await page.evaluate(`document.dispatchEvent(new Event("visibilitychange"))`);
+      await page.waitFor(`!document.querySelector("[data-kind=weekly]").disabled`, "the switches");
       for (const kind of ["weekly", "busy"]) {
         await page.evaluate(`document.querySelector("[data-kind=${kind}]").click()`);
         await page.waitFor(
-          `document.querySelector("[data-kind=${kind}]").getAttribute("aria-checked") === "true"`,
+          `document.querySelector("[data-kind=${kind}][aria-checked=true][aria-busy=false]") !== null`,
           `${kind} to be on`,
         );
       }
@@ -147,7 +150,7 @@ export const VIEWS: readonly View[] = [
     name: "notifications-off",
     frame: "V9",
     url: (u) => `${u.quiet}/settings`,
-    prepare: openRow,
+    prepare: drawnSwitches,
   },
   { name: "site", frame: "V3", url: (u) => `${u.normal}/sites/example.com` },
   // Its foot: the usual week and the notes.
@@ -246,7 +249,7 @@ export const VIEWS: readonly View[] = [
     url: (u) => `${u.normal}/add`,
     prepare: async (page) => {
       await page.evaluate(`(() => { const f = document.querySelector("#add-form");
-        f.host.value = "https://blog.example.com/posts"; f.requestSubmit(); })()`);
+        f.host.value = "my site"; f.requestSubmit(); })()`);
       // The post replaces the document: wait for the new one, loaded, with its error.
       await page.waitFor(
         `document.readyState === "complete" && document.querySelector("#host-err").textContent !== ""`,

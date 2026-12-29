@@ -186,7 +186,7 @@ describe("marking a day", () => {
     }
     expect(await say("2026-12-07", "x")).toEqual([
       "mark-day-err",
-      "A site holds at most 500 marked days. Remove one to mark another.",
+      "A site holds at most 500 notes. Remove one to add another.",
     ]);
   });
 
