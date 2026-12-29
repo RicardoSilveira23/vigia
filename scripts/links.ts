@@ -57,8 +57,7 @@ const CHECKS: Check<string>[] = [
       );
       if (range !== "7 days") return `the range selected is ${range}`;
       await page.tapOn(".choose");
-      await at(page, "/sites?r=7d", "the list of sites");
-      await page.tapOn('.sheet a[href="/?r=7d"]');
+      await page.tapOn('#dialog-sites a[href="/?r=7d"]');
       await at(page, "/?r=7d", "Overview over all sites");
       return (await stayed(page)) ? null : "a page was loaded";
     },
@@ -230,16 +229,35 @@ const MARK_ELSEWHERE = (
   method: "POST", redirect: "manual", body: new URLSearchParams({ day: "${day}", text: "${text}" }) }).then(() => true)`;
 const SAID = `document.querySelector(".message")?.textContent ?? ""`;
 const FORM = `JSON.stringify({ text: document.querySelector("#mark-text").value, day: document.querySelector("#mark-day").value,
-  error: document.querySelector(".err")?.textContent ?? "", focus: document.activeElement.id })`;
+  error: document.querySelector("#mark-day-err").textContent, focus: document.activeElement.id })`;
 
 const REFRESH_CHECKS: Check<string>[] = [
   {
-    what: "R421: 390 touch: the form of a note is left alone while it holds a text, a day or an error, and is never asked for",
+    what: "R506, R566: 390 touch: a screen tapped just before a sheet opened does not take it away, nor what is typed in it",
+    run: async (page, url) => {
+      await start(page, url, SITE);
+      await page.evaluate(`(() => { const real = window.fetch, now = Date.now;
+        Date.now = () => now() + 600_000;
+        window.fetch = (href, options) => new Promise((done) => setTimeout(() => done(real(href, options)), 700)); })()`);
+      await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').click()`);
+      await page.evaluate(`document.querySelector("[data-part=notes] .quiet-btn").click()`);
+      await page.evaluate(`document.querySelector("#mark-text").focus()`);
+      await page.type("Half a tex");
+      await Bun.sleep(1_200);
+      const seen = await page.evaluate<string>(
+        `[location.search, document.querySelector("#dialog-note").matches(":modal"), document.querySelector("#mark-text").value,
+          document.querySelector(".lengths [aria-current]").getAttribute("aria-label")].join()`,
+      );
+      return seen === ",true,Half a tex,30 days" ? null : seen;
+    },
+  },
+  {
+    what: "R421, R566: 390 touch: the form of a note is left alone while it holds a text, a day or an error; under it the screen is brought up to date",
     run: async (page, url) => {
       for (const held of ["text", "day", "error"]) {
         await start(page, url, SITE);
         await page.tapOn("[data-part=notes] .quiet-btn");
-        await at(page, `${SITE}/marks`, "the form");
+        await page.waitFor(`document.querySelector("#dialog-note:modal") !== null`, "the form");
         await page.tapOn("#mark-text");
         if (held !== "day") await page.type("Half a tex");
         if (held !== "text")
@@ -247,11 +265,9 @@ const REFRESH_CHECKS: Check<string>[] = [
             `document.querySelector("#mark-day").value = "${held === "day" ? "2026-12-01" : "2020-01-01"}", true`,
           );
         if (held === "error") {
-          await page.tapOn("#mark-form .btn");
-          // The browser focuses the refused field (autofocus) a moment after the page is loaded.
+          await page.tapOn("#mark-form .main-btn");
           await page.waitFor(
-            `document.readyState === "complete" && document.querySelector(".err") &&
-              document.activeElement.id === "mark-day"`,
+            `document.querySelector("#mark-day-err").textContent !== "" && document.activeElement.id === "mark-day"`,
             "the refusal, its field in focus",
           );
         }
@@ -259,8 +275,13 @@ const REFRESH_CHECKS: Check<string>[] = [
         const before = await page.evaluate<string>(FORM);
         await page.evaluate(LATER());
         await page.evaluate(LOOK_AGAIN);
-        await Bun.sleep(500);
-        if ((await page.evaluate<number>("window.asked")) > 0) return `${held}: it was asked for`;
+        await page.waitFor(NEW, "the newer figures under the form");
+        if (
+          !(await page.evaluate<boolean>(
+            `document.querySelector("#dialog-note").matches(":modal")`,
+          ))
+        )
+          return `${held}: the sheet closed`;
         const after = await page.evaluate<string>(FORM);
         if (after !== before) return `${held}: was ${before}, is ${after}`;
         if (!(await page.evaluate<boolean>("window.field.isConnected")))

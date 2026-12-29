@@ -141,7 +141,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths: without a site it says so, and its one button leads to adding one",
+    what: "both widths: without a site it says so, and its one button opens the form that adds one",
     run: async (page, urls) => {
       for (const wide of [false, true]) {
         await size(page, wide);
@@ -154,7 +154,7 @@ const CHECKS: Check[] = [
       }
       const box = await page.box(".main-btn");
       await page.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitFor(`location.pathname === "/add"`, "Add a site");
+      await page.waitFor(`document.querySelector("#dialog-add:modal") !== null`, "Add a site");
       return null;
     },
   },

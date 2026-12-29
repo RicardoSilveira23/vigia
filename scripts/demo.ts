@@ -96,6 +96,29 @@ async function stepsLook(page: Page, width: number): Promise<string | null> {
   return null;
 }
 
+/** Every control of a sheet that shows opens it over the page, and Escape closes it. */
+async function sheetsOpen(page: Page): Promise<string | null> {
+  const controls = await page.evaluate<number>(`(() => {
+    const opens = [...document.querySelectorAll("dialog[data-opens]")].map((d) => d.dataset.opens);
+    window.controls = [...document.querySelectorAll("[popovertarget]:not([data-close]), a[href]")]
+      .filter((el) => el.checkVisibility() && !el.closest("dialog") &&
+        (el.matches("button") || opens.includes(el.getAttribute("href"))));
+    return window.controls.length; })()`);
+  for (let i = 0; i < controls; i++) {
+    const name = await page.evaluate<string>(
+      `window.controls[${i}].getAttribute("aria-label") ?? window.controls[${i}].textContent`,
+    );
+    await page.evaluate(`window.controls[${i}].click(), true`);
+    await page.waitFor(`document.querySelector("dialog:modal") !== null`, `${name} to open`);
+    await page.press("Escape", 27);
+    await page.waitFor(
+      `document.querySelector("dialog:modal") === null && !history.state?.sheet`,
+      `${name} to close`,
+    );
+  }
+  return null;
+}
+
 async function look(page: Page, width: number): Promise<string | null> {
   const seen = await page.evaluate<{
     styled: boolean;
@@ -114,6 +137,8 @@ async function look(page: Page, width: number): Promise<string | null> {
   if (seen.blocked > 0) return `${seen.blocked} content policy violation(s)`;
   const steps = await stepsLook(page, width);
   if (steps !== null) return steps;
+  const sheets = await sheetsOpen(page);
+  if (sheets !== null) return sheets;
   // The theme is chosen on Settings and nowhere else.
   if (!(await page.evaluate<boolean>(`location.pathname === "/settings/"`))) return null;
   const before = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
