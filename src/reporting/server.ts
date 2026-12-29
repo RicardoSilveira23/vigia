@@ -32,7 +32,7 @@ import {
   siteHref,
   snippetHref,
 } from "./routes";
-import { renderMissing, renderScreen } from "./screens";
+import { renderMissing, renderScreen, waitsAt } from "./screens";
 import type { MarkForm } from "./screens/marks";
 import { type Asset, loadAssets } from "./ui/assets";
 
@@ -275,6 +275,12 @@ const json = ({ status, body }: Reply) =>
     "cache-control": "no-store",
   });
 
+/**
+ * On the request of an open screen that waits for a first visit (R546): it is answered with nothing (204)
+ * for as long as the page would still say so, and with the page once it came.
+ */
+export const WAITS_HEADER = "x-vigia-waits";
+
 /** The listener's request handler, without the socket: tests call it directly. */
 export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<Response> {
   const assets = loadAssets();
@@ -400,6 +406,8 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     }
     const asset = assets.get(url.pathname);
     if (asset !== undefined) return serveAsset(req, asset, url.searchParams.get("v"));
+    if (req.headers.has(WAITS_HEADER) && waitsAt(route(url.pathname, url.searchParams), deps.store))
+      return answer(null, 204, { "cache-control": "no-store" });
     const page = render(url);
     if (page === null) return servePage(req, renderMissing(contextOf(url)), 404);
     return servePage(req, page, 200);

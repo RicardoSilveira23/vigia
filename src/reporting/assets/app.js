@@ -1,7 +1,8 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
 // It only adds the choice of a theme (R544), the graph (R526 to R528), the button that copies the code
 // (R546), links that open in place, the way back to the screen seen before (R505), the small bar at the
-// top of a phone (R551), the notification switches (R451) and the copies of screens the worker answers page loads with (R470); every page is complete
+// top of a phone (R551), the notification switches (R451), the first visit of a new site when it comes
+// (R546) and the copies of screens the worker answers page loads with (R470); every page is complete
 // without it, and what needs it shows only with it (R506).
 (() => {
   const KEY = "vigia-theme";
@@ -978,7 +979,10 @@
     // not written again (a screen reader would say it again).
     equip(doc, graphsIn(document));
     const focus = document.activeElement;
+    const waited = document.querySelector("main[data-waits]") !== null;
     patch(document.body, doc.body);
+    // Under a sheet it says nothing: the sheet has a line of its own for it.
+    if (waited && !sheet && !document.querySelector("main[data-waits]")) tell(FIRST_CAME);
     graphsIn(document).forEach(placeWords);
     // A row that moved lost the focus it had.
     if (focus?.isConnected && document.activeElement !== focus)
@@ -1272,6 +1276,68 @@
     document.querySelector("#main")?.focus({ preventScroll: true });
     say(said);
   });
+
+  // The first visit (R546): while the last step of adding a site, or the screen of one that waits, is in
+  // sight, the page asks whether the visit came. The server answers with nothing until it did, then with
+  // the page.
+  /** From an answer to the next question; the tick of a second makes three of it. */
+  const FIRST_MS = 2_500;
+  /** Without an answer the next try waits twice as long, up to this. */
+  const FIRST_SLOWEST_MS = 60_000;
+  /** Looked at for so long without a visit, the page asks no more until the reader comes back to it. */
+  const FIRST_FOR_MS = 1_800_000;
+  const FIRST_CAME = "The first visit is here";
+  /** What is asked for: its address, since when, when next, and how long an answer is waited out. */
+  let watch = { of: "", from: 0, due: 0, gap: FIRST_MS };
+  /** Says something to a screen reader alone. */
+  const tell = (text) => {
+    const line = document.body.appendChild(document.createElement("p"));
+    line.className = "sr";
+    line.setAttribute("role", "status");
+    requestAnimationFrame(() => {
+      line.textContent = text;
+    });
+    setTimeout(() => line.remove(), MESSAGE_MS);
+  };
+  const askFirst = async () => {
+    if (document.visibilityState !== "visible") return;
+    // The sheet over a screen that waits too is what the reader looks at.
+    const place =
+      document.querySelector(".live[data-waits]") ?? document.querySelector("main[data-waits]");
+    const of = place ? new URL(place.dataset.waits, shownHref).href : "";
+    const now = Date.now();
+    if (of !== watch.of) watch = { of, from: now, due: now + FIRST_MS, gap: FIRST_MS };
+    const mine = watch;
+    if (!place || now < mine.due || now - mine.from > FIRST_FOR_MS) return;
+    mine.due = Number.POSITIVE_INFINITY;
+    const answer = await fetch(of, {
+      headers: { "x-vigia-waits": "1" },
+      redirect: "manual",
+      cache: "no-store",
+      signal: AbortSignal.timeout(WAIT_MS),
+    }).catch(() => null);
+    const came = answer?.status === 200 && answer.headers.has(PAGE_HEADER);
+    const text = came ? await answer.text().catch(() => null) : null;
+    if (text === null) {
+      mine.gap = answer?.status === 204 ? FIRST_MS : Math.min(2 * mine.gap, FIRST_SLOWEST_MS);
+      mine.due = Date.now() + mine.gap;
+      return;
+    }
+    if (mine !== watch || !place.isConnected) return;
+    if (place.matches(".live")) {
+      delete place.dataset.waits;
+      place.textContent = FIRST_CAME;
+    }
+    const focus = document.activeElement;
+    await renew({ at: now, text, headers: [...answer.headers], cleared: null, answer });
+    // The button that copied the code went with the screen that waited.
+    if (!focus?.isConnected) document.querySelector("#main")?.focus({ preventScroll: true });
+  };
+  /** Asks anew at once: the reader is back, or the connection. */
+  const askAnew = () => {
+    watch = { ...watch, from: Date.now(), due: 0, gap: FIRST_MS };
+    askFirst();
+  };
 
   // Notifications (R451, R452): the switches in Settings show what this device gets. The device
   // is known by a random id kept here; the server tells its switches by it, and they are believed only
@@ -1701,6 +1767,7 @@
     addEventListener("pointercancel", lift);
     setInterval(() => {
       settle();
+      askFirst();
       if (
         Date.now() - Math.max(shownAt, askedAt) < (offline ? RETRY_MS : EVERY_MS) ||
         navigator.connection?.saveData
@@ -1732,10 +1799,12 @@
       // One still waiting was sent into a network that is gone.
       refreshing = false;
       refresh();
+      askAnew();
     });
     document.addEventListener("visibilitychange", () => {
       refresh();
       ahead();
+      askAnew();
     });
     // The finger is down for about 100 ms before the click: a page not at hand starts then.
     document.addEventListener("pointerdown", (event) => {

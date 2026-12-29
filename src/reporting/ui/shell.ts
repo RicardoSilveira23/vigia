@@ -151,6 +151,8 @@ export interface ShellOptions extends ScreenParts {
   readonly nav: Navigation;
   /** The seeded preview: "Sample data" in the side list, and no worker (R476). */
   readonly preview: boolean;
+  /** What it shows waits for its first visit: the script asks whether that came (R546). */
+  readonly waits?: boolean;
 }
 
 /* ---------- pieces for the screens ---------- */
@@ -237,8 +239,8 @@ export function section({ part, width, head, body, scripted }: Section): Html {
 }
 
 /** A section of a few words, without a heading. */
-export const plainSection = (part: string, body: Html): Html =>
-  html`<section class="sec full" data-part="${part}">${body}</section>`;
+export const plainSection = (part: string, body: Html, width: "two" | "full" = "full"): Html =>
+  html`<section class="sec ${width}" data-part="${part}">${body}</section>`;
 
 /** What stands in place of the lists of a range without a visit (R541d). */
 export const noVisits = ({ visits }: Pick<Series, "visits">): Html =>
@@ -379,7 +381,7 @@ ${barColours()}<meta name="apple-mobile-web-app-status-bar-style" content="black
 <body data-screen="${options.screen}">
 ${sideList(nav, options.preview)}
 ${topBar(options.panel)}
-<main id="main" tabindex="-1">${panel(options.panel, nav.sites)}${sheet}</main>
+<main id="main" tabindex="-1"${options.waits === true ? html` data-waits=""` : ""}>${panel(options.panel, nav.sites)}${sheet}</main>
 <nav class="tabs" aria-label="Main">${PLACES.map((place) => placeLink(place, nav))}</nav>
 ${dialogs}
 </body>

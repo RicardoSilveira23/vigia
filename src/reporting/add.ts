@@ -1,7 +1,7 @@
 // Add a site and the step after it: the sheet, and the same as pages (R502a). Text in, escaped HTML
 // out; no I/O.
 import type { Site } from "../store";
-import { ADD_HREF, SETTINGS_HREF } from "./routes";
+import { ADD_HREF, SETTINGS_HREF, siteHref } from "./routes";
 import { snippetBox } from "./ui/components";
 import { dialog } from "./ui/dialog";
 import { type Html, html } from "./ui/html";
@@ -25,9 +25,15 @@ function addForm(form?: AddForm): Html {
   return html`<form class="ask" id="add-form" method="post" action="${ADD_HREF}" novalidate><div class="address">${icon("globe")}<input id="host" name="host" type="text" value="${value}" placeholder="your-site.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" aria-label="Address of the site" aria-describedby="host-err" data-focus="always"${invalid}></div><p class="err" id="host-err" role="alert">${form?.error ?? ""}</p><button class="main-btn" type="submit">Add site</button></form>`;
 }
 
-/** The step after adding: the code to paste, and that the site waits for its first visit. */
-function codeStep({ lastHitAt }: Site, ingestOrigin: string): Html {
-  const waits = lastHitAt === null ? html`<p class="live">Waiting for the first visit</p>` : "";
+/**
+ * The step after adding: the code to paste, and that the site waits for its first visit. The script asks
+ * the address named there for it, and says when it came (R546).
+ */
+function codeStep({ host, lastHitAt }: Site, ingestOrigin: string): Html {
+  const waits =
+    lastHitAt === null
+      ? html`<p class="live" role="status" data-waits="${siteHref(host)}">Waiting for the first visit</p>`
+      : "";
   return html`<p class="told"><b>One step left.</b> Paste this code into every page, before &lt;/head&gt;.</p><div>${snippetBox(ingestOrigin)}</div>${waits}`;
 }
 
