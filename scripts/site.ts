@@ -169,7 +169,7 @@ const MARK_CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a note is added and shows on the graph and in the list; Remove takes it away; loading the screen again adds nothing twice",
+    what: "390 touch: a note is added and shows on the graph and in the list; Remove takes it away; Back and loading the screen again add nothing twice",
     run: async (page, url) => {
       await size(page, false);
       await page.navigate(`${url}${SITE}?r=7d`);
@@ -188,8 +188,10 @@ const MARK_CHECKS: Check[] = [
         "פוסט <b>חדש</b> 🎉 18 December|Newsletter sent 7 December|New docs published 24 November";
       if ((await page.evaluate<string>(LIST)) !== marked)
         return `listed: ${await page.evaluate<string>(LIST)}`;
+      await page.evaluate("setTimeout(() => history.back()), true");
+      await pause(500);
       await page.navigate(`${url}${SITE}?r=7d`);
-      if ((await page.evaluate<string>(LIST)) !== marked) return "loading again changed the list";
+      if ((await page.evaluate<string>(LIST)) !== marked) return "Back changed the list";
       await page.tapOn(removeOf("2026-12-18"));
       await page.waitFor(
         `document.readyState === "complete" && !document.querySelector("[data-notes*=חדש]")`,

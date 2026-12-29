@@ -1195,8 +1195,10 @@ svg.i {
   overscroll-behavior: contain;
 }
 
+/* with a sheet open it leaves the foot to the button of the sheet */
 .dialog .message {
-  bottom: calc(env(safe-area-inset-bottom) + var(--gap-18));
+  top: calc(env(safe-area-inset-top) + var(--gap-18));
+  bottom: auto;
 }
 
 /* a list to choose from */
@@ -1818,7 +1820,9 @@ svg.i {
     grid-column: 1 / -1;
   }
 
-  .message {
+  .message,
+  .dialog .message {
+    top: auto;
     bottom: var(--gap-28);
   }
 }
@@ -3054,7 +3058,7 @@ a.src:active {
     display: none;
   }
 
-  :root:has(.total) .message {
+  :root:has(.total) body > .message {
     bottom: calc(
       max(env(safe-area-inset-bottom), var(--tabs-foot)) +
       var(--tabs-height) +

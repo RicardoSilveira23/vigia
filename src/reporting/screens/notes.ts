@@ -2,7 +2,7 @@
 // in, escaped HTML out; no I/O.
 import type { Mark, Site } from "../../store";
 import type { RangeChoice } from "../queries";
-import { marksHref, unmarkHref } from "../routes";
+import { marksHref, siteHref, unmarkHref } from "../routes";
 import { longDay } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
@@ -31,7 +31,7 @@ function noteList({ site, marks, today, range }: Notes): Html {
   if (marks.length === 0)
     return html`<p class="empty-list">Mark a launch or a post, and it shows on the graph above that day.</p>`;
   const rows = marks.map((mark) => noteRow(mark, today));
-  return html`<form id="marks-list" method="post" action="${unmarkHref(site.host, range)}" data-said="Note removed" data-undo="${marksHref(site.host, range)}">${openList(rows, { id: "notes" })}</form>`;
+  return html`<form id="marks-list" method="post" action="${unmarkHref(site.host, range)}" data-said="Note removed" data-undo="${marksHref(site.host, range)}" data-to="${siteHref(site.host, range)}">${openList(rows, { id: "notes" })}</form>`;
 }
 
 export const notesCard = (notes: Notes): Html =>
