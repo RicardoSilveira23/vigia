@@ -1812,6 +1812,42 @@ const BAR_CHECKS: Check[] = [
     },
   },
   {
+    what: "R552: installed on a tablet: the clock stands on the panel's colour in both themes, and nothing of a screen lies under it",
+    run: async (page, url) => {
+      const insets = (top: number) =>
+        page.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, topMax: top } });
+      await size(page, true);
+      await insets(24);
+      try {
+        for (const value of ["light", "dark"] as const) {
+          await scheme(page, value);
+          for (const path of ADDRESSES)
+            for (const y of [0, 300]) {
+              await page.navigate(`${url}${path}`);
+              await page.evaluate(`scrollTo(0, ${y}), true`);
+              await page.evaluate(DRAWN);
+              const fault = await page.evaluate<string | null>(`(() => {
+                const strip = getComputedStyle(document.querySelector("#main"), "::before");
+                const probe = document.body.appendChild(document.createElement("i"));
+                probe.style.color = "var(--panel)";
+                const want = getComputedStyle(probe).color;
+                probe.remove();
+                if (strip.display === "none" || strip.opacity !== "1" || strip.height !== "24px" || strip.backgroundColor !== want)
+                  return [strip.display, strip.opacity, strip.height, strip.backgroundColor].join(" ");
+                const under = [...document.querySelectorAll(".side, .side > *, .panel, .sheet, #main > *")]
+                  .filter((el) => el.getClientRects().length > 0 && el.getBoundingClientRect().top + (el.closest(".side") ? 0 : scrollY) < 24);
+                return under.length === 0 ? null : under[0].className + " lies under the clock";
+              })()`);
+              if (fault !== null) return `${value}, ${path} at ${y} px: ${fault}`;
+            }
+        }
+      } finally {
+        await insets(0);
+      }
+      return null;
+    },
+  },
+  {
     what: "R552: both widths and themes: the browser's bar has the colour at the top of every screen, scrolled and opened in place too, and with a theme chosen against the device's",
     run: async (page, url) => {
       const FAULT = `(() => {

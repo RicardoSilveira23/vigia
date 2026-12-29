@@ -1724,21 +1724,26 @@ a.item:active {
   body {
     display: grid;
     grid-template-columns: var(--side-list) minmax(0, 1fr);
+    padding-top: env(safe-area-inset-top);
   }
 
   .tabs,
-  .top-bar,
-  #main::before {
+  .top-bar {
     display: none;
+  }
+
+  /* Installed on a tablet the clock is white whatever the theme: it stands on the panel's colour (R552). */
+  #main::before {
+    opacity: 1;
   }
 
   .side {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top);
     display: flex;
     flex-direction: column;
     gap: var(--gap-2);
-    height: 100dvh;
+    height: calc(100dvh - env(safe-area-inset-top));
     padding: var(--gap-28) var(--gap-14) var(--gap-22);
     overflow-y: auto;
     scrollbar-width: none;
