@@ -174,18 +174,22 @@ describe("what a form tells the script", () => {
     store.setMark(site?.id ?? 0, { day: "2026-12-07", text: "A <post>" });
     const body = page(`/sites/${one}?r=7d`);
     expect(body).toContain(
-      `id="marks-list" method="post" action="/sites/${one}/marks/remove?r=7d" data-said="Note removed" data-undo="/sites/${one}/marks?r=7d"`,
+      `id="marks-list" method="post" action="/sites/${one}/marks/remove?r=7d" data-said="Note removed" data-undo="/sites/${one}/marks?r=7d" data-to="/sites/${one}?r=7d"`,
     );
     // The text Undo puts back is that of the row.
     expect(body).toContain("<bdi>A &lt;post&gt;</bdi>");
     expect(sheet(`/sites/${one}?r=7d`, "note")).toContain(
-      `data-said="Note added on {day}" data-undo="/sites/${one}/marks/remove?r=7d"`,
+      `data-said="Note added on {day}" data-undo="/sites/${one}/marks/remove?r=7d" data-to="/sites/${one}?r=7d"`,
     );
   });
 
   test("R543: a removed site is named and cannot be put back", () => {
     const html = sheet(`/sites/${one}/settings`, "remove");
-    expect(html).toContain(`data-said="${one} removed"`);
+    expect(html).toContain(`data-said="${one} removed" data-to="/"`);
     expect(html).not.toContain("data-undo");
+  });
+
+  test("R507: a site added leads to its code, whose address ends in its name", () => {
+    expect(sheet("/", "add")).toContain('data-to="/add/snippet/"');
   });
 });

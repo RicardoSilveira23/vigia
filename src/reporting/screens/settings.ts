@@ -2,7 +2,7 @@
 // (R502). Text in, escaped HTML out.
 import type { Site } from "../../store";
 import type { QueryContext, RangeChoice } from "../queries";
-import { ADD_HREF, removeHref, SETTINGS_HREF, siteSettingsHref } from "../routes";
+import { ADD_HREF, homeHref, removeHref, SETTINGS_HREF, siteSettingsHref } from "../routes";
 import { snippetBox } from "../ui/components";
 import { dialog } from "../ui/dialog";
 import { formatDay, formatTime, sameDay } from "../ui/format";
@@ -106,7 +106,7 @@ export function siteSettingsScreen(
 
 /** The question before a removal, saying what is lost (R50, R547). */
 const removeForm = ({ host }: Site): Html =>
-  html`<p class="told">Vigia deletes every visit it counted here. It cannot be undone.</p><form class="ask" id="remove-form" method="post" action="${removeHref(host)}" data-said="${host} removed"><p class="err" role="alert"></p><div class="two-btns"><a class="main-btn quiet" data-back href="${siteSettingsHref(host)}">Keep it</a><button class="main-btn bad" type="submit">Remove</button></div></form>`;
+  html`<p class="told">Vigia deletes every visit it counted here. It cannot be undone.</p><form class="ask" id="remove-form" method="post" action="${removeHref(host)}" data-said="${host} removed" data-to="${homeHref()}"><p class="err" role="alert"></p><div class="two-btns"><a class="main-btn quiet" data-back href="${siteSettingsHref(host)}">Keep it</a><button class="main-btn bad" type="submit">Remove</button></div></form>`;
 
 const removeTitle = ({ host }: Site) => `Remove ${host}?`;
 
