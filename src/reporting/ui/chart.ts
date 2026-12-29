@@ -1,23 +1,14 @@
-// The one graph every range uses (R525): a column per day, or per month on 12 months, under the
-// range's total, its length tabs and its steps (R40, R40a). Drawn on the server. A column and each
-// line is an SVG of its own whose height is an attribute in percent of the plot, so that no style
+// The one graph every range uses (R525): a column per day, or per month on 12 months. Drawn on the
+// server. A column and each line is an SVG of its own whose height is an attribute in percent of the plot, so that no style
 // attribute is needed (R573) and a column's corners and the gap beside it stay as they are at every
 // width. The script adds the reading of a day (R528). Plain functions, no I/O.
 
 import type { Mark } from "../../store";
-import { maxBack, RANGE_LENGTHS, type Range, type RangeLength, rangeBefore } from "../dates";
+import { type Range, type RangeLength, rangeBefore } from "../dates";
 import type { Usual } from "../queries/read-usual";
 import type { Bar, BarVisits, Series } from "../queries/series";
-import { MAX_BACK } from "../routes";
 import { chartScale, formatDay, formatNumber, MONTHS } from "./format";
 import { type Html, html } from "./html";
-import { icon } from "./icons";
-
-/** A range to link to: its length and whole ranges back from today. */
-export interface RangeLink {
-  readonly length: RangeLength;
-  readonly back: number;
-}
 
 /** One bar's place in a row's small plot, in percent of its width and height. */
 export interface BarShape {
@@ -74,9 +65,14 @@ function monthName(key: string, today: string): string {
   return year === today.slice(0, 4) ? month(key) : `${month(key)} ${year}`;
 }
 
-/** The range above the total: "19 Nov – 18 Dec"; on 12 months "Jan – Dec 2026". */
+/** The days of a range: "19 Nov – 18 Dec", "12 – 18 Dec" in one month; on 12 months "Jan – Dec 2026". */
 export function rangeLabel(range: Range, today: string): string {
-  if (range.length !== "12m") return `${dayName(range.from, today)} – ${dayName(range.to, today)}`;
+  if (range.length !== "12m") {
+    const { from, to } = range;
+    const first =
+      from.slice(0, 7) === to.slice(0, 7) ? String(Number(from.slice(8))) : dayName(from, today);
+    return `${first} – ${dayName(to, today)}`;
+  }
   const first = range.from.slice(0, 7);
   const last = range.to.slice(0, 7);
   const sameYear = first.slice(0, 4) === last.slice(0, 4);
@@ -254,61 +250,4 @@ export function graph(options: GraphOptions): Html {
   const unit = range.length === "12m" ? "month" : "day";
   const total = series.visits === null ? "not counted" : `${plural(series.visits, "visit")} in all`;
   return html`<div class="${cls.join(" ")}" data-graph><div class="plot" role="img" aria-label="Visits by ${unit}, ${total}" data-keys="Visits by ${unit}. Arrow keys read one." data-total="${total}"><div class="cols" aria-hidden="true">${columns}</div><div class="tag" aria-hidden="true"><svg width="0"/><span></span></div></div></div>`;
-}
-
-const LENGTH_NAMES: Readonly<Record<RangeLength, string>> = {
-  "7d": "7 days",
-  "30d": "30 days",
-  "12m": "12 months",
-};
-
-/** The length tabs, and "Back to today" at their end when the range does not end today (R40a). */
-export function lengthTabs(range: Range, href: (link: RangeLink) => string): Html {
-  const tabs = RANGE_LENGTHS.map(
-    (length) =>
-      html`<a href="${href({ length, back: 0 })}"${length === range.length ? html` aria-current="true"` : ""}>${LENGTH_NAMES[length]}</a>`,
-  );
-  const now = range.endsToday
-    ? ""
-    : html`<a class="now" href="${href({ length: range.length, back: 0 })}">Back to today</a>`;
-  return html`<nav class="tabs" aria-label="Range length">${tabs}${now}</nav>`;
-}
-
-function step(
-  direction: "left" | "right",
-  target: number | null,
-  range: Range,
-  href: (link: RangeLink) => string,
-): Html {
-  const label = direction === "left" ? "Earlier range" : "Later range";
-  if (target === null) {
-    return html`<button type="button" class="step" disabled aria-label="${label}">${icon(direction)}</button>`;
-  }
-  return html`<a class="step" href="${href({ length: range.length, back: target })}" aria-label="${label}">${icon(direction)}</a>`;
-}
-
-export interface HeroOptions extends GraphOptions {
-  /** The link to another range of the same screen. */
-  readonly href: (link: RangeLink) => string;
-  /** Lines under the total (the change, the last hit, page views); the screen writes them. */
-  readonly lines?: Html;
-}
-
-/**
- * The top of Home, a site and a page (F1, F3): length tabs, the total between its steps, the
- * screen's lines, then the graph. A range with no counted day shows no total.
- */
-export function hero(options: HeroOptions): Html {
-  const { range, today, series, href } = options;
-  // The next step would start before 1970, or past the furthest any address may go (R40), or no
-  // day before the range was counted (R482).
-  const furthest = Math.min(MAX_BACK, maxBack(range.length, today));
-  const counted = series.since !== null && series.since < range.from;
-  const earlier = range.back >= furthest || !counted ? null : range.back + 1;
-  const later = range.endsToday ? null : range.back - 1;
-  const total =
-    series.visits === null
-      ? html`<div class="big" aria-label="Not counted">–</div>`
-      : html`<div class="big">${formatNumber(series.visits)}</div>`;
-  return html`<section class="hero" aria-label="Visits">${lengthTabs(range, href)}<div class="mid">${step("left", earlier, range, href)}<div class="total"><div class="lab">${rangeLabel(range, today)}</div>${total}</div>${step("right", later, range, href)}</div><div class="lines">${options.lines ?? ""}</div>${graph(options)}</section>`;
 }

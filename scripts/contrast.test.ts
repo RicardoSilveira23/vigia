@@ -129,7 +129,6 @@ const AT_REST: Pair[] = [
   ...pairs(["--ink"], [["--tabs-on", "--tabs-solid"], ...over(["--tabs-on", "--tabs"], UNDER_BAR)]),
   // Labels and messages.
   ...pairs(["--tag-ink"], [["--tag"]]),
-  ...pairs(["--tag-sheet-ink"], [["--tag-sheet"]]),
   ...pairs(["--message-ink"], [["--message"]]),
   ...pairs(["--message-panel-ink"], [["--message-panel"]]),
   // The letter of a site: at least 18.75 px at 700.

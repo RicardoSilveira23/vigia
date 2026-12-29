@@ -1,5 +1,5 @@
 // Serves a written snapshot as a plain static server would and opens it in a headless Chromium:
-// Home, a site, a page, Add site and an earlier range, at 390 px with touch and 1280 px with a
+// Overview, a site, a page, the sources, Settings, Add site and an earlier range, at 390 px with touch and 1280 px with a
 // mouse. Each must load with its style sheet and fonts, ask for no address the folder lacks, break
 // no content policy and switch its theme. One PASS or FAIL line per view; exits 1 on a FAIL, 2
 // without a browser or a folder.
@@ -21,6 +21,8 @@ const VIEWS: Readonly<Record<string, string>> = {
   home: "/",
   site: "/sites/example.com/",
   page: "/sites/example.com/pages/blog/",
+  sources: "/sources/",
+  settings: "/settings/",
   add: "/add/",
   earlier: "/7d/back-1/sites/example.com/",
 };
@@ -102,7 +104,7 @@ async function look(page: Page, width: number): Promise<string | null> {
   }>(`(async () => {
     await document.fonts.ready;
     return {
-      styled: getComputedStyle(document.documentElement).getPropertyValue("--ground").trim() !== "",
+      styled: getComputedStyle(document.documentElement).getPropertyValue("--sheet").trim() !== "",
       fonts: document.fonts.check('16px "Hanken Grotesk"'),
       blocked: window.__vigiaBlocked,
     };
@@ -112,6 +114,8 @@ async function look(page: Page, width: number): Promise<string | null> {
   if (seen.blocked > 0) return `${seen.blocked} content policy violation(s)`;
   const steps = await stepsLook(page, width);
   if (steps !== null) return steps;
+  // The theme is chosen on Settings and nowhere else.
+  if (!(await page.evaluate<boolean>(`location.pathname === "/settings/"`))) return null;
   const before = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
   await page.evaluate(`document.querySelector("[data-theme-flip]").click(), true`);
   const after = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");

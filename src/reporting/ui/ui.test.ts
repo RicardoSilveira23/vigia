@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type RangeLength, rangeAt } from "../dates";
 import { series } from "../queries/series";
-import { cardRow, comparedLine, sectionHeading } from "./components";
+import { cardRow, comparedLine } from "./components";
 import { chartScale, formatChange, formatDay, formatNumber, formatTime } from "./format";
 import { escapeHtml, html, trusted } from "./html";
 import { ICON_NAMES, icon, MARK } from "./icons";
@@ -64,10 +64,6 @@ describe("format", () => {
 });
 
 describe("components", () => {
-  test("R52: the section heading escapes its text", () => {
-    expect(sectionHeading("Pages & more").text).toBe('<h2 class="sec-h">Pages &amp; more</h2>');
-  });
-
   test("R57, R44: a card row shows name, note, figure and change, escaped, edged when it rose most", () => {
     const row = cardRow({
       href: "/sites/example.com",
@@ -77,7 +73,7 @@ describe("components", () => {
       change: -3,
       hot: true,
     }).text;
-    expect(row).toContain('class="card row hot"');
+    expect(row).toContain('class="row hot"');
     expect(row).toContain("&lt;b&gt;example.com");
     expect(row).toContain("<small>Most new visits</small>");
     expect(row).toContain('<span class="v">12,480</span>');
@@ -87,7 +83,7 @@ describe("components", () => {
   test("R43: a row without a figure or change leaves both empty", () => {
     const row = cardRow({ href: "/", name: "new.example.com", value: null, change: null }).text;
     expect(row).toContain('<span class="v"></span><span class="c"></span>');
-    expect(row).toContain('class="card row"');
+    expect(row).toContain('class="row"');
   });
 });
 

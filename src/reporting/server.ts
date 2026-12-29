@@ -22,7 +22,16 @@ import {
   notify,
   type Reply,
 } from "./notifications";
-import { ADD_HREF, homeHref, rangeOf, route, siteAction, siteHref, snippetHref } from "./routes";
+import {
+  ADD_HREF,
+  homeHref,
+  orderOf,
+  rangeOf,
+  route,
+  siteAction,
+  siteHref,
+  snippetHref,
+} from "./routes";
 import { renderMissing, renderScreen } from "./screens";
 import type { MarkForm } from "./screens/marks";
 import { type Asset, loadAssets } from "./ui/assets";
@@ -58,7 +67,7 @@ export interface DashboardDeps {
   readonly now: () => number;
   readonly health: Health;
   readonly log: Logger;
-  /** The seeded preview: "Sample data" shows in the rail. */
+  /** The seeded preview: "Sample data" shows in the side list. */
   readonly preview?: boolean;
   /** The bound address, answered as a Host besides the loopback names. */
   readonly address?: string;
@@ -280,6 +289,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       timeZone: deps.timeZone,
       now,
       range: rangeIn(url, now),
+      order: orderOf(url.searchParams),
       preview: deps.preview === true,
       pushContact: deps.pushContact === true,
       ingestOrigin: deps.ingestOrigin,
@@ -306,15 +316,15 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     return servePage(req, page ?? "", 422);
   };
 
-  /** POST /sites/<host>/remove: the site goes with its counts (R50) and Home follows (303). */
-  const remove = (host: string, url: URL): Response => {
+  /** POST /sites/<host>/remove: the site goes with its counts (R50) and Overview follows (303). */
+  const remove = (host: string): Response => {
     if (!removeSite(deps.store, host)) return notFound();
     deps.log.info("site removed");
-    return answer(null, 303, { location: homeHref(rangeIn(url, deps.now())) });
+    return answer(null, 303, { location: homeHref() });
   };
 
   /**
-   * POST /sites/<host>/marks: the day is marked (R420) and the site follows (303), or its screen
+   * POST /sites/<host>/marks: the day is marked (R420) and the site follows (303), or the form
    * comes back with the reason and what was typed (R421). POST /sites/<host>/marks/remove takes the
    * mark of a day away; a day without one, as on a second press, leads to the site as well.
    */
@@ -377,7 +387,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       if (switched !== null) return push(req, switched);
       const asked = siteAction(url.pathname);
       if (asked === null) return notFound();
-      if (asked.action === "remove") return remove(asked.host, url);
+      if (asked.action === "remove") return remove(asked.host);
       return mark(req, url, asked.host, asked.action);
     }
     if (url.pathname === "/health") {

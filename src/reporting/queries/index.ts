@@ -30,6 +30,7 @@ export {
   type Totals,
   totals,
 } from "./series";
+export { sitesByVisits } from "./sites";
 export {
   type AllSourceView,
   allSourceView,

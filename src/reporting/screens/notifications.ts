@@ -1,4 +1,4 @@
-// The Notifications row at the foot of Home (R451, R452, P7): a switch per kind for this device.
+// The Notifications row of Settings (R451, R452): a switch per kind for this device.
 // Written hidden with its switches off: the script shows it and sets them, as only the browser knows
 // whether this device has notifications. Text in, escaped HTML out; no I/O.
 import type { AlertKind } from "../../store";
@@ -32,5 +32,5 @@ export function notificationsRow(options: NotificationsRow): Html {
     ([kind, name]) =>
       html`<li><span>${name}</span><button type="button" role="switch" class="sw" data-kind="${kind}" aria-checked="false" aria-label="${name}" disabled></button></li>`,
   );
-  return html`<section class="card tools home-tools" id="notifications" aria-label="Notifications"${reason === null ? "" : html` data-off`} hidden><details class="tool"><summary class="sbrow"><span class="sbt"><strong class="sbt-n">Notifications</strong><small class="sbt-d">On this device</small></span><span class="lnk"><span class="t-shut">Show</span><span class="t-open">Hide</span></span></summary><div class="sbbody"><ul class="sws">${switches}</ul><div role="status"><p class="err" hidden>${icon("alert", "i-xs")}<span></span></p></div><p class="pnote">${reason ?? WHEN}</p></div></details></section>`;
+  return html`<section class="sec" data-part="notifications" id="notifications" aria-label="Notifications"${reason === null ? "" : html` data-off`} hidden><details class="tool"><summary class="sbrow"><span class="sbt"><strong class="sbt-n">Notifications</strong><small class="sbt-d">On this device</small></span><span class="lnk"><span class="t-shut">Show</span><span class="t-open">Hide</span></span></summary><div class="sbbody"><ul class="sws">${switches}</ul><div role="status"><p class="err" hidden>${icon("alert", "i-xs")}<span></span></p></div><p class="pnote">${reason ?? WHEN}</p></div></details></section>`;
 }

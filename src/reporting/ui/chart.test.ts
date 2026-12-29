@@ -8,10 +8,9 @@ import {
   columnHeights,
   type GraphOptions,
   graph,
-  type HeroOptions,
-  hero,
   rangeLabel,
 } from "./chart";
+import { formatNumber } from "./format";
 
 const TODAY = "2026-12-18";
 
@@ -31,18 +30,9 @@ function make(length: RangeLength, back = 0, firstCounted: string | null = "2025
   return series(range, all, firstCounted, null);
 }
 
-const href = ({ length, back }: { length: RangeLength; back: number }) =>
-  `/?r=${length}${back > 0 ? `&back=${back}` : ""}`;
-
-function heroOf(length: RangeLength, back = 0, firstCounted?: string | null): string {
+function drawn(length: RangeLength, back = 0, firstCounted?: string | null): string {
   const s = make(length, back, firstCounted);
-  const options: HeroOptions = {
-    range: rangeAt(length, TODAY, back),
-    today: TODAY,
-    series: s,
-    href,
-  };
-  return hero(options).text;
+  return graph({ range: rangeAt(length, TODAY, back), today: TODAY, series: s }).text;
 }
 
 /** A graph of the figures given, a day or month each; today is the last one. */
@@ -267,19 +257,19 @@ describe("the graph's markup", () => {
   });
 
   test("R528: without script it is a picture with the range's total for a name; nothing in it is reached by keys", () => {
-    const markup = heroOf("30d");
-    const total = /<div class="big">([\d,]+)</.exec(markup)?.[1];
+    const markup = drawn("30d");
+    const total = formatNumber(make("30d").visits ?? 0);
     expect(markup).toContain(`role="img" aria-label="Visits by day, ${total} visits in all"`);
     expect(markup).toContain(`data-total="${total} visits in all"`);
     expect(markup).not.toContain("tabindex");
-    expect(heroOf("12m")).toContain('data-keys="Visits by month. Arrow keys read one."');
-    expect(heroOf("7d", 0, null)).toContain('aria-label="Visits by day, not counted"');
+    expect(drawn("12m")).toContain('data-keys="Visits by month. Arrow keys read one."');
+    expect(drawn("7d", 0, null)).toContain('aria-label="Visits by day, not counted"');
   });
 
   test("R519, R573: a site's colour is a class; there is no style attribute and no colour in the markup", () => {
     const own = graphOf("7d", [1, 1, 1, 1, 1, 1, 1], { colour: 11 });
     expect(own).toContain('class="graph in-7d own site-12"');
-    for (const markup of [own, heroOf("30d"), heroOf("12m", 1)])
+    for (const markup of [own, drawn("30d"), drawn("12m", 1)])
       expect(markup).not.toMatch(/style=|fill=|#[0-9a-f]{3}/);
   });
 });
@@ -339,82 +329,11 @@ describe("a row's small plot", () => {
   });
 });
 
-describe("hero", () => {
-  test("R40: today's range: later is disabled, earlier steps one whole range back", () => {
-    const markup = heroOf("30d");
-    expect(markup).toContain(
-      '<a class="step" href="/?r=30d&amp;back=1" aria-label="Earlier range">',
-    );
-    expect(markup).toContain(
-      '<button type="button" class="step" disabled aria-label="Later range">',
-    );
-    expect(markup).not.toContain("Back to today");
-  });
-
-  test.each([
-    ["7d", 2969],
-    ["30d", 690],
-    ["12m", 54],
-  ] as const)(
-    "R40: %s: earlier is disabled at the furthest range, back %p + 1",
-    (length, before) => {
-      expect(heroOf(length, before, "1970-01-01")).toContain(
-        `href="/?r=${length}&amp;back=${before + 1}" aria-label="Earlier range"`,
-      );
-      const last = heroOf(length, before + 1, "1970-01-01");
-      expect(last).toContain(
-        '<button type="button" class="step" disabled aria-label="Earlier range">',
-      );
-      expect(last).toContain(`href="/?r=${length}&amp;back=${before}" aria-label="Later range"`);
-    },
-  );
-
-  test("R40, R40a: a range stepped back steps both ways and offers Back to today after the tabs", () => {
-    const markup = heroOf("7d", 2);
-    expect(markup).toContain('href="/?r=7d&amp;back=3" aria-label="Earlier range"');
-    expect(markup).toContain('href="/?r=7d&amp;back=1" aria-label="Later range"');
-    expect(markup).toContain(
-      '<a href="/?r=12m">12 months</a><a class="now" href="/?r=7d">Back to today</a></nav>',
-    );
-  });
-
-  test("R40: the length tabs mark the current length and lead to ranges ending today", () => {
-    const markup = heroOf("12m", 1);
-    expect(markup).toContain(
-      '<nav class="tabs" aria-label="Range length"><a href="/?r=7d">7 days</a><a href="/?r=30d">30 days</a><a href="/?r=12m" aria-current="true">12 months</a>',
-    );
-  });
-
-  test.each([
-    ["30d", 0, "2026-11-18", true],
-    ["30d", 0, "2026-11-19", false],
-    ["30d", 0, "2026-12-16", false],
-    ["30d", 1, "2026-11-10", false],
-    ["30d", 1, "2026-10-19", true],
-    ["7d", 0, "2026-12-11", true],
-    ["7d", 0, "2026-12-12", false],
-    ["12m", 0, "2025-12-31", true],
-    ["12m", 0, "2026-01-01", false],
-    ["30d", 3, "2026-12-16", false],
-    ["30d", 0, null, false],
-  ] as const)(
-    "R482: %s, %p back, counting since %s: an earlier step is offered: %p",
-    (length, back, since, offered) => {
-      const off = '<button type="button" class="step" disabled aria-label="Earlier range">';
-      expect(heroOf(length, back, since).includes(off)).toBe(!offered);
-    },
-  );
-
-  test("I5: the total is in full; a range with no counted day shows no figure", () => {
-    expect(heroOf("30d")).toMatch(/<div class="big">\d{2},\d{3}<\/div>/);
-    expect(heroOf("30d", 0, null)).toContain('<div class="big" aria-label="Not counted">–</div>');
-  });
-});
-
 describe("labels", () => {
   test("R40: the range reads from its first to its last day, months on 12 months", () => {
     expect(rangeLabel(rangeAt("30d", TODAY), TODAY)).toBe("19 Nov – 18 Dec");
-    expect(rangeLabel(rangeAt("7d", TODAY, 51), TODAY)).toBe("20 Dec 2025 – 26 Dec 2025");
+    expect(rangeLabel(rangeAt("7d", TODAY), TODAY)).toBe("12 – 18 Dec");
+    expect(rangeLabel(rangeAt("7d", TODAY, 51), TODAY)).toBe("20 – 26 Dec 2025");
     expect(rangeLabel(rangeAt("7d", TODAY, 50), TODAY)).toBe("27 Dec 2025 – 2 Jan");
     expect(rangeLabel(rangeAt("12m", TODAY), TODAY)).toBe("Jan – Dec 2026");
     expect(rangeLabel(rangeAt("12m", "2026-06-03"), TODAY)).toBe("Jul 2025 – Jun 2026");

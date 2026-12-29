@@ -1,10 +1,10 @@
 // `bun run perf`: R47 and R26 on a store seeded with 5 years for 10 sites in a temporary folder.
-// Every dashboard page (Home, each site, one page and one source of each, at every range, Add site and the
-// snippet step) is served over HTTP and timed, and Home, the site screen, a page and a source of one site with
-// 2,000 pages a day on a store of its own, and Home with 50 sites on a third. What the addresses without
-// a screen yet will read is timed on all three without a server; then `POST /count` takes 200 hits a
-// second on the 5-year store. Over budget fails the run (exit 1) only in CI or with `--gate`: a busy
-// machine is no measure, so elsewhere it is reported.
+// Every dashboard page (Overview, each site, one page and one source of each, Sources and Pages over all
+// sites and of one, at every range, the settings, Add site and the snippet step) is served over HTTP and
+// timed; so are those of one site with 2,000 pages a day on a store of its own, and Overview, Sources and
+// Pages with 50 sites on a third. Then `POST /count` takes 200 hits a second on the 5-year store. Over
+// budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no measure, so elsewhere
+// it is reported.
 //
 //   bun run perf [--gate]
 
@@ -15,15 +15,7 @@ import { createLogger } from "../src/errors/logger";
 import { createHealth } from "../src/health/health";
 import { compileScript } from "../src/ingest/script";
 import { startIngest } from "../src/ingest/server";
-import { todayIn } from "../src/reporting/dates";
-import {
-  allSourceView,
-  pagesView,
-  type QueryContext,
-  type RangeChoice,
-  sourcesView,
-} from "../src/reporting/queries";
-import { rangeOf, sourceHref } from "../src/reporting/routes";
+import { sourceHref } from "../src/reporting/routes";
 import { seedStore } from "../src/reporting/seed";
 import { startDashboard } from "../src/reporting/server";
 import { openStore, type PairKind, type Store } from "../src/store";
@@ -64,57 +56,30 @@ function plan(hosts: readonly string[]): string[] {
       paths.push(`/sites/${host}${SOURCE}${range.replace("?", "&")}`);
     }
   }
+  const google = ["referrer", "Google"] as const;
+  paths.push(...places(google, null), ...places(google, hosts[0] ?? null));
+  paths.push("/sites", "/settings", `/sites/${hosts[0] ?? "example.com"}/settings`);
   paths.push("/add", `/add/snippet/${hosts[0] ?? "example.com"}`);
   return paths;
 }
 
-/** Something timed, named by its address. */
-interface Timed {
-  readonly path: string;
-  readonly run: () => unknown;
+/** Sources, one source and Pages at every range, over all sites or of `host`. */
+function places([kind, name]: readonly [PairKind, string], host: string | null): string[] {
+  const at = (address: string, range: string) =>
+    `${address}${address.includes("?") ? range.replace("?", "&") : range}`;
+  const site = host === null ? "" : `?site=${host}`;
+  const source = host === null ? [sourceHref(null, kind, name)] : [];
+  const all = [`/sources${site}`, `/pages${site}`, ...source];
+  return all.flatMap((address) => RANGES.map((range) => at(address, range)));
 }
 
-/** Addresses served over HTTP, each read to its end. */
-function served(port: number | undefined, paths: readonly string[]): Timed[] {
-  return paths.map((path) => ({
-    path,
-    run: async () => {
-      const response = await fetch(`http://127.0.0.1:${port}${path}`);
-      await response.arrayBuffer();
-      if (response.status !== 200) throw new Error(`${path}: status ${response.status}`);
-    },
-  }));
-}
-
-/**
- * The addresses that have no screen yet, each with what it will read. An address moves to `plan`, and
- * to the paths of the other two stores, with its screen.
- */
-function coming(store: Store, [kind, name]: readonly [PairKind, string]): Timed[] {
-  const context: QueryContext = { store, timeZone: "UTC", now: NOW };
-  const first = store.sites()[0];
-  const reads: [string, (choice: RangeChoice) => unknown][] = [
-    ["/sources", (choice) => sourcesView(context, null, choice)],
-    [`/sources?site=${first?.host}`, (choice) => sourcesView(context, first?.id ?? 0, choice)],
-    ["/pages", (choice) => pagesView(context, null, choice)],
-    [`/pages?site=${first?.host}`, (choice) => pagesView(context, first?.id ?? 0, choice)],
-    [`/sources/${kind}?name=${name}`, (choice) => allSourceView(context, kind, name, choice)],
-  ];
-  return reads.flatMap(([address, read]) =>
-    RANGES.map((range) => ({
-      path: `${address}${address.includes("?") ? range.replace("?", "&") : range}`,
-      run: () => {
-        const found = read(rangeOf(new URLSearchParams(range), todayIn(NOW, "UTC")));
-        if (found === null) throw new Error(`${address}: nothing read`);
-      },
-    })),
-  );
-}
-
-async function timeOne({ run }: Timed): Promise<number> {
+async function timeOne(url: string): Promise<number> {
   const start = performance.now();
-  await run();
-  return performance.now() - start;
+  const response = await fetch(url);
+  await response.arrayBuffer();
+  const ms = performance.now() - start;
+  if (response.status !== 200) throw new Error(`${url}: status ${response.status}`);
+  return ms;
 }
 
 /**
@@ -124,16 +89,17 @@ async function timeOne({ run }: Timed): Promise<number> {
  * `firstCounts` is false: then it is only reported.
  */
 async function timePages(
-  pages: readonly Timed[],
+  port: number | undefined,
+  paths: readonly string[],
   what: string,
   firstCounts = true,
 ): Promise<number> {
+  const base = `http://127.0.0.1:${port}`;
   let over = 0;
   let slowest = { path: "", p95: 0 };
   let slowestFirst = { path: "", ms: 0 };
-  for (const page of pages) {
-    const { path } = page;
-    const first = await timeOne(page);
+  for (const path of paths) {
+    const first = await timeOne(`${base}${path}`);
     if (first > slowestFirst.ms) slowestFirst = { path, ms: first };
     if (first >= PAGE_P95_MS) {
       if (firstCounts) over++;
@@ -141,9 +107,9 @@ async function timePages(
         `over ${PAGE_P95_MS} ms on its first request${firstCounts ? "" : ", reported only"}: ${path} ${first.toFixed(1)} ms`,
       );
     }
-    for (let i = 1; i < WARMUPS; i++) await timeOne(page);
+    for (let i = 1; i < WARMUPS; i++) await timeOne(`${base}${path}`);
     const samples: number[] = [];
-    for (let i = 0; i < REQUESTS; i++) samples.push(await timeOne(page));
+    for (let i = 0; i < REQUESTS; i++) samples.push(await timeOne(`${base}${path}`));
     const p95 = percentile(samples, 95);
     if (p95 > slowest.p95) slowest = { path, p95 };
     if (p95 >= PAGE_P95_MS) {
@@ -152,7 +118,7 @@ async function timePages(
     }
   }
   console.log(
-    `R47, ${what}: ${pages.length} pages, ${REQUESTS} requests each; slowest ${slowest.path} at ${slowest.p95.toFixed(1)} ms p95, slowest first request ${slowestFirst.path} at ${slowestFirst.ms.toFixed(1)} ms (limit ${PAGE_P95_MS} ms); ${over} over`,
+    `R47, ${what}: ${paths.length} pages, ${REQUESTS} requests each; slowest ${slowest.path} at ${slowest.p95.toFixed(1)} ms p95, slowest first request ${slowestFirst.path} at ${slowestFirst.ms.toFixed(1)} ms (limit ${PAGE_P95_MS} ms); ${over} over`,
   );
   return over;
 }
@@ -194,14 +160,7 @@ async function main(args: readonly string[]): Promise<number> {
       { hostname: "127.0.0.1", port: 0 },
     );
     const paths = plan(sites.map((s) => s.host));
-    let over = await timePages(
-      served(dashboard.port, paths),
-      `${YEARS} years for ${sites.length} sites`,
-    );
-    over += await timePages(
-      coming(store, ["referrer", "Google"]),
-      `reads to come, ${sites.length} sites`,
-    );
+    let over = await timePages(dashboard.port, paths, `${YEARS} years for ${sites.length} sites`);
 
     // Home (first, so cold) and the site screen at their heaviest: one site with 2,000 pages a day
     // for two years.
@@ -222,7 +181,8 @@ async function main(args: readonly string[]): Promise<number> {
     const site = `/sites/${LARGE_SITE}`;
     const source = sourceHref(LARGE_SITE, "country", LARGE_COUNTRY);
     over += await timePages(
-      served(largeDashboard.port, [
+      largeDashboard.port,
+      [
         ...RANGES.map((range) => `/${range}`),
         `${site}?r=12m`,
         `${site}?r=12m&back=1`,
@@ -232,12 +192,10 @@ async function main(args: readonly string[]): Promise<number> {
         `${source}&r=7d`,
         `${source}&r=12m`,
         `${source}&r=12m&back=1`,
-      ]),
+        ...places(["country", LARGE_COUNTRY], null),
+        ...places(["country", LARGE_COUNTRY], LARGE_SITE),
+      ],
       `one site with ${LARGE_PAGES} pages a day`,
-    );
-    over += await timePages(
-      coming(large, ["country", LARGE_COUNTRY]),
-      `reads to come, ${LARGE_PAGES} pages a day`,
     );
 
     // As many sites as an instance lists. Its first requests sum years of 50 sites, once after a start.
@@ -254,16 +212,12 @@ async function main(args: readonly string[]): Promise<number> {
       },
       { hostname: "127.0.0.1", port: 0 },
     );
-    const homes = served(
-      manyDashboard.port,
-      RANGES.map((range) => `/${range}`),
-    );
-    over += await timePages(homes, `${MOST_SITES} sites`, false);
-    over += await timePages(
-      coming(many, ["referrer", "Google"]),
-      `reads to come, ${MOST_SITES} sites`,
-      false,
-    );
+    const overAll = [
+      ...RANGES.map((range) => `/${range}`),
+      ...places(["referrer", "Google"], null),
+      "/settings",
+    ];
+    over += await timePages(manyDashboard.port, overAll, `${MOST_SITES} sites`, false);
 
     ingest = startIngest({
       store,

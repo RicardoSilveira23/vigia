@@ -44,13 +44,10 @@ type Check = ScreenCheck<Urls>;
 interface Laid {
   readonly heading: string;
   /** The column's name and where it ends. */
-  readonly name: string;
-  readonly nameAt: number;
   /** Rows showing a change. */
   readonly changes: number;
-  /** From each figure's end to its row's edge, and where each figure ends. */
+  /** From each figure's end to its row's edge. */
   readonly room: readonly number[];
-  readonly figuresAt: readonly number[];
 }
 
 /** The computed type of every card's name, figure and change, one string per part. */
@@ -81,19 +78,20 @@ async function opensItsSite(page: Page, url: string, touch: boolean): Promise<st
 
 const CHECKS: Check[] = [
   {
-    what: "390 touch: Home shows the total, its change and a card per site; no card plots",
+    what: "390 touch: Overview shows the total, its change in words and a row per site; no row plots",
     run: async (page, urls) => {
       await size(page, false);
       await scheme(page, "light");
       await page.navigate(`${urls.normal}/`);
       const seen = await page.evaluate<{ big: string; chg: string; cards: number; plots: number }>(
-        `({ big: document.querySelector(".total .big").textContent,
-            chg: document.querySelector(".chg")?.textContent ?? "",
-            cards: document.querySelectorAll("nav[aria-label=Sites] .row").length,
+        `({ big: document.querySelector("[data-part=figure]").textContent,
+            chg: document.querySelector(".hero .say").textContent,
+            cards: document.querySelectorAll("[data-part=sites] .row").length,
             plots: [...document.querySelectorAll(".row .plot")].filter((p) => p.getClientRects().length > 0).length })`,
       );
       if (!/^\d[\d,]*$/.test(seen.big)) return `the total reads "${seen.big}"`;
-      if (!/^[+\u2212]?\d+% · /.test(seen.chg)) return `the change line reads "${seen.chg}"`;
+      if (!/^[\d,]+ (more|fewer) than the 30 days before/.test(seen.chg))
+        return `the words read "${seen.chg}"`;
       if (seen.cards !== PREVIEW_SITES) return `${seen.cards} cards for ${PREVIEW_SITES} sites`;
       if (seen.plots !== 0) return `${seen.plots} card plots show on the phone`;
       return null;
@@ -143,22 +141,20 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths: S1 says what to do and its Add site leads there; no last hit",
+    what: "both widths: without a site it says so, and its one button leads to adding one",
     run: async (page, urls) => {
       for (const wide of [false, true]) {
         await size(page, wide);
         await page.navigate(`${urls.empty}/`);
-        const seen = await page.evaluate<{ lead: string; live: boolean; h: number }>(`({
-          lead: document.querySelector(".first .lead")?.textContent ?? "",
-          live: document.querySelector(".live") !== null,
-          h: document.querySelector(".first .btn").getBoundingClientRect().height })`);
-        if (!seen.lead.startsWith("Nothing counted yet.")) return `the lead reads "${seen.lead}"`;
-        if (seen.live) return "a last-hit slot shows on first run";
-        if (seen.h < 44) return `Add site is ${seen.h} px tall`;
+        const seen = await page.evaluate<{ words: string; h: number }>(`({
+          words: document.querySelector(".notice-words").textContent,
+          h: document.querySelector(".main-btn").getBoundingClientRect().height })`);
+        if (seen.words !== "No sites yet") return `it says "${seen.words}"`;
+        if (seen.h !== 54) return `the button is ${seen.h} px tall`;
       }
-      const box = await page.box(".first .btn");
+      const box = await page.box(".main-btn");
       await page.click(box.x + box.width / 2, box.y + box.height / 2);
-      await page.waitFor(`location.pathname === "/add"`, "Add site");
+      await page.waitFor(`location.pathname === "/add"`, "Add a site");
       return null;
     },
   },
@@ -174,7 +170,7 @@ const CHECKS: Check[] = [
           ink: string;
           last: string;
         }>(`(() => {
-          const rows = [...document.querySelectorAll("nav[aria-label=Sites] .row")];
+          const rows = [...document.querySelectorAll("[data-part=sites] .row")];
           const stop = rows.find((r) => r.querySelector("small.warn"));
           const warn = document.createElement("i"); warn.style.color = "var(--warn)";
           document.body.append(warn); const want = getComputedStyle(warn).color; warn.remove();
@@ -191,17 +187,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "S4: the header warns when no site has had a hit for 6 hours",
-    run: async (page, urls) => {
-      await page.navigate(`${urls.quiet}/`);
-      const text = await page.evaluate<string>(
-        `document.querySelector(".live.warn")?.textContent ?? ""`,
-      );
-      return /^No hits since \S/.test(text) ? null : `the header reads "${text}"`;
-    },
-  },
-  {
-    what: "both widths: a list with no change keeps no room for one, its column name sits over its figures, and every total says what it counts",
+    what: "both widths: a list with no change keeps no room for one, and every total says how it changed or why it does not",
     run: async (page, urls) => {
       const site = `/sites/${EARLY_SITE}`;
       const flushed = [
@@ -223,19 +209,16 @@ const CHECKS: Check[] = [
         for (const url of [...flushed, ...others]) {
           await page.navigate(url);
           const seen = await page.evaluate<{ line: string; lists: Laid[] }>(`({
-            line: document.querySelector(".hero .lines :is(.chg, .say)")?.innerText ?? "",
+            line: document.querySelector(".hero .say").innerText,
             lists: [...document.querySelectorAll(".cards")].map((list) => {
               const rows = [...list.querySelectorAll(".row")].filter((r) => r.getClientRects().length > 0);
               const inner = (el) => { const s = getComputedStyle(el);
                 return el.getBoundingClientRect().right - parseFloat(s.paddingRight) - parseFloat(s.borderRightWidth); };
               const head = list.previousElementSibling;
-              const name = head?.matches(".list-h") ? head.querySelector("span") : null;
               const figures = rows.filter((r) => r.querySelector(".v").textContent !== "");
-              return { heading: head?.querySelector("h2")?.innerText ?? "", name: name?.innerText ?? "",
-                nameAt: name ? inner(name) : 0,
+              return { heading: head?.querySelector("h2")?.innerText ?? "",
                 changes: rows.filter((r) => r.querySelector(".c").textContent !== "").length,
-                room: figures.map((r) => inner(r) - r.querySelector(".v").getBoundingClientRect().right),
-                figuresAt: figures.map((r) => r.querySelector(".v").getBoundingClientRect().right) };
+                room: figures.map((r) => inner(r) - r.querySelector(".v").getBoundingClientRect().right) };
             }) })`);
           const where = `${wide ? 1280 : 390} ${new URL(url).pathname} (${flushed.indexOf(url)})`;
           if (
@@ -246,15 +229,13 @@ const CHECKS: Check[] = [
             return `${where}: the total reads "${seen.line}"`;
           if (flushed.includes(url) && seen.lists.length === 0) return `${where}: no list`;
           for (const list of seen.lists) {
-            if (!["Sites", "Pages", "Most read"].includes(list.heading) || list.name !== "Visits")
-              return `${where}: a list is headed "${list.heading}" and "${list.name}"`;
+            if (!["Sites", "Pages", "Most read"].includes(list.heading))
+              return `${where}: a list is headed "${list.heading}"`;
             if (flushed.includes(url) === list.changes > 0)
               return `${where}: ${list.changes} rows with a change`;
             // Flush, the figure ends at the row's edge; with changes it leaves them their column.
             if (list.room.some((r) => (list.changes === 0 ? Math.abs(r) > 1 : r < 40)))
               return `${where}: figures end ${list.room.join(", ")} px from the row's edge`;
-            if (list.figuresAt.some((x) => Math.abs(x - list.nameAt) > 1))
-              return `${where}: "Visits" ends at ${list.nameAt}, the figures at ${list.figuresAt.join(", ")}`;
           }
         }
       }
@@ -280,7 +261,7 @@ const CHECKS: Check[] = [
           const seen = await page.evaluate<{ bars: number; counted: number; off: boolean }>(`({
             bars: document.querySelectorAll(".col").length,
             counted: document.querySelectorAll(".col:not(.none)").length,
-            off: document.querySelector('.step[aria-label="Earlier range"]').matches("[disabled]") })`);
+            off: document.querySelector('.step:first-child').matches("[disabled]") })`);
           const where = `${wide ? 1280 : 390} ${new URL(url).pathname}`;
           if (seen.bars !== bars) return `${where}: ${seen.bars} bars, want ${bars}`;
           if (seen.counted !== counted) return `${where}: ${seen.counted} counted, want ${counted}`;
@@ -292,20 +273,19 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "a few quiet hours or a quiet day early on do not warn; a new site among old ones says since when",
+    what: "a quiet day early on does not warn; a new site among old ones says since when",
     run: async (page, urls) => {
       const read = (url: string) =>
         page.navigate(url).then(() =>
-          page.evaluate<{ warn: number; live: string; notes: string }>(`({
+          page.evaluate<{ warn: number; notes: string }>(`({
             warn: document.querySelectorAll(".warn:not(.lnk)").length,
-            live: document.querySelector(".head .live").textContent,
             notes: [...document.querySelectorAll(".cards .row")].map((r) => r.querySelector("strong").textContent + ": " +
               (r.querySelector("small")?.textContent ?? "")).join("; ") })`),
         );
       const home = await read(`${urls.day4}/`);
-      if (home.warn > 0 || home.live !== "Last hit 02:53") return `Home: ${JSON.stringify(home)}`;
+      if (home.warn > 0) return `Home: ${JSON.stringify(home)}`;
       const site = await read(`${urls.day4}/sites/${EARLY_SITE}`);
-      if (site.warn > 0 || site.live !== "Last hit 22 Dec") return `site: ${JSON.stringify(site)}`;
+      if (site.warn > 0) return `site: ${JSON.stringify(site)}`;
       const mixed = await read(`${urls.mixed}/`);
       return mixed.notes.includes("new.example.com: Counting since 20 Dec")
         ? null
@@ -315,14 +295,14 @@ const CHECKS: Check[] = [
   {
     what: "both widths: three most read pages follow the sites, and a row opens its page at the same range",
     run: async (page, urls) => {
-      const row = `nav[aria-label="Most read"] .row:nth-child(2)`;
+      const row = "[data-part=pages] .row:nth-child(2)";
       for (const wide of [false, true]) {
         await size(page, wide);
         await page.navigate(`${urls.normal}/?r=7d`);
         const where = wide ? 1280 : 390;
         const seen = await page.evaluate<{ rows: number; below: boolean; href: string }>(`(() => {
-          const list = document.querySelector("nav[aria-label='Most read']");
-          const sites = document.querySelector("nav[aria-label=Sites]");
+          const list = document.querySelector("[data-part=pages] .cards");
+          const sites = document.querySelector("[data-part=sites] .cards");
           return { rows: list.children.length, href: list.children[1].getAttribute("href"),
             below: list.getBoundingClientRect().top > sites.getBoundingClientRect().bottom };
         })()`);
@@ -334,12 +314,12 @@ const CHECKS: Check[] = [
         await page.waitFor(`document.body.dataset.screen === "page"`, "the page");
         const opened = await page.evaluate<{ at: string; range: string }>(`({
           at: location.pathname + location.search,
-          range: document.querySelector(".tabs [aria-current]").textContent })`);
+          range: document.querySelector(".lengths [aria-current]").getAttribute("aria-label") })`);
         if (opened.at !== seen.href || opened.range !== "7 days")
           return `${where}: ${seen.href} opened ${opened.at} at ${opened.range}`;
       }
       await page.navigate(`${urls.empty}/`);
-      const none = await page.evaluate<number>(`document.querySelectorAll(".list-h").length`);
+      const none = await page.evaluate<number>(`document.querySelectorAll(".sec").length`);
       return none === 0 ? null : "a list shows with no sites";
     },
   },
@@ -350,7 +330,7 @@ const CHECKS: Check[] = [
         await size(page, wide);
         await page.navigate(`${urls.normal}/`);
         const out = await page.evaluate<boolean>(`(() => {
-          const row = document.querySelector("nav[aria-label='Most read'] .row");
+          const row = document.querySelector("[data-part=pages] .row");
           row.querySelector("strong").textContent = "/" + "long".repeat(60);
           row.querySelector("small").textContent = "a".repeat(63) + "." + "b".repeat(63) + ".example.com";
           const words = document.createRange(); words.selectNodeContents(row.querySelector("small"));

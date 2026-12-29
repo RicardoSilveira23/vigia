@@ -1,0 +1,116 @@
+// Sources and Pages (R502), over all sites or of one: their figure and graph, then their lists. Text
+// in, escaped HTML out.
+import type { Site } from "../../store";
+import {
+  type PagesView,
+  pagesView,
+  type QueryContext,
+  type RangeChoice,
+  sourcesView,
+} from "../queries";
+import { pagesHref, type Scope, sitesHref, sourcesHref } from "../routes";
+import { graph } from "../ui/chart";
+import { html } from "../ui/html";
+import { rankedPages } from "../ui/page-list";
+import {
+  type Heading,
+  type Hero,
+  heroWords,
+  letter,
+  noVisits,
+  type RangeControl,
+  type ScreenParts,
+} from "../ui/shell";
+import { pageName, share } from "../ui/words";
+import { sourceLists } from "./site";
+
+export interface PlaceContext extends QueryContext {
+  readonly range: Required<RangeChoice>;
+}
+
+const titleOf = (view: string, site: Site | null) => `${view}, ${site?.host ?? "All sites"}`;
+
+const headingOf = (view: string, site: Site | null, { range }: PlaceContext): Heading => ({
+  title: site?.host ?? "All sites",
+  ...(site === null ? {} : { lead: letter(site) }),
+  scope: { choose: sitesHref(range), view },
+});
+
+/** The range of a place: its steps keep the site. */
+const rangeOf = (
+  { today, range, total }: Pick<PagesView, "today" | "range" | "total">,
+  site: Site | null,
+  hrefOf: (host: Scope, choice: RangeChoice) => string,
+): RangeControl => ({
+  range,
+  today,
+  since: total.since,
+  href: (link) => hrefOf(site?.host ?? null, link),
+});
+
+/** "55% of all"; nothing without a visit. */
+const partOf = (visits: number | null, all: number | null) =>
+  visits === null || all === null || all === 0 ? {} : { note: `${share(visits, all)} of all` };
+
+/** Sources: the visits that came from somewhere, then where all of them came from. */
+export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
+  const view = sourcesView(context, site?.id ?? null, context.range);
+  if (view === null) return null;
+  const { total, referred, range, today, usual, marks } = view;
+  return {
+    title: titleOf("Sources", site),
+    panel: {
+      heading: headingOf("Sources", site, context),
+      range: rangeOf(view, site, sourcesHref),
+      hero: {
+        label: "Visits from links and searches",
+        ...partOf(referred.visits, total.visits),
+        visits: referred.visits,
+        words: heroWords(referred, range, today, true),
+      },
+      graph: graph({ range, today, series: referred, usual, marks, before: true }),
+    },
+    cards: (total.visits ?? 0) === 0 ? [noVisits(total)] : sourceLists(view, context.range),
+  };
+}
+
+/** The most visited page, or all visits where no page was visited. */
+function pagesHero({ top, total, range, today }: PagesView): Hero {
+  if (top === null)
+    return { label: "Visits", visits: total.visits, words: heroWords(total, range, today) };
+  const { site, page, title, series } = top;
+  const { name, under } = pageName({ host: site.host, path: page, title });
+  return {
+    label: "Most visited page",
+    ...partOf(series.visits, total.visits),
+    visits: series.visits,
+    words: html`<p class="say"><b>${name}</b><br>${under}</p>`,
+  };
+}
+
+/** Pages: the most visited one, then all of them and those whose visits rose and fell most. */
+export function pagesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
+  const view = pagesView(context, site?.id ?? null, context.range);
+  if (view === null) return null;
+  const { total, top, range, today, marks, pages, rose, fell } = view;
+  const lists = [
+    { part: "pages", title: "Most visited pages", rows: pages },
+    { part: "rose", title: "More visits than before", rows: rose },
+    { part: "fell", title: "Fewer visits than before", rows: fell },
+  ].filter(({ rows }) => rows.length > 0);
+  return {
+    title: titleOf("Pages", site),
+    panel: {
+      heading: headingOf("Pages", site, context),
+      range: rangeOf(view, site, pagesHref),
+      hero: pagesHero(view),
+      graph: graph({ range, today, series: top?.series ?? total, marks }),
+    },
+    cards:
+      top === null
+        ? [noVisits(total)]
+        : lists.map(({ part, title, rows }) =>
+            rankedPages({ part, head: { title }, rows, range: context.range }),
+          ),
+  };
+}

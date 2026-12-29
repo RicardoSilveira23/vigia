@@ -92,6 +92,13 @@ const PAGES = [
   "/sites/example.com",
   "/sites/example.com/pages/docs",
   "/?r=12m&back=1",
+  "/sources",
+  "/pages?site=example.com",
+  "/settings",
+  "/sites",
+  "/sites/example.com/settings",
+  "/sites/example.com/marks",
+  "/sites/example.com/remove",
 ];
 const get = (path: string, init?: RequestInit) => fetch(`${base}${path}`, init);
 
@@ -134,9 +141,10 @@ describe("dashboard listener", () => {
       expect(answer.headers.get("content-type")).toBe("text/html; charset=utf-8");
       const page = await answer.text();
       expect(page).toStartWith("<!DOCTYPE html>");
-      expect(page).toContain('<nav class="tabbar" aria-label="Main">');
-      expect(page).toContain('<aside class="rail">');
-      expect(page).toContain("data-theme-flip");
+      expect(page).toContain('<nav class="tabs" aria-label="Main">');
+      expect(page).toContain('<nav class="side" aria-label="Main">');
+      // The theme is chosen in Settings, in no heading.
+      expect(page.includes("data-theme-flip")).toBe(path === "/settings");
       expect(page).not.toContain("Sample data");
     }
   });
@@ -162,7 +170,7 @@ describe("dashboard listener", () => {
 
   test("R52: a stored name is escaped on output", async () => {
     const page = await (await get("/sites/example.com/pages/docs")).text();
-    expect(page).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt; · example.com");
+    expect(page).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
     expect(page).not.toContain("<img");
   });
 
@@ -205,13 +213,7 @@ describe("dashboard listener", () => {
     expect((await get("/", { method: "PUT" })).status).toBe(405);
   });
 
-  test("R56: the header shows the last hit; a site never hit says so; Add site shows none", async () => {
-    expect(await (await get("/")).text()).toContain('<p class="live">Last hit 14:02</p>');
-    expect(await (await get("/sites/quiet.example.com")).text()).toContain("No hits yet");
-    expect(await (await get("/add")).text()).not.toContain('class="live');
-  });
-
-  test("R40: an unknown address is a 404 page in the shell, with a way back to Home and no tab selected", async () => {
+  test("R40: an unknown address is a 404 page in the shell, with a way to Overview and no place selected", async () => {
     for (const path of ["/elsewhere", "/sites/unknown.example.com?r=12m"]) {
       const answer = await get(path);
       expect(answer.status).toBe(404);
@@ -219,12 +221,12 @@ describe("dashboard listener", () => {
       expect(answer.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
       const page = await answer.text();
       expect(page).toContain("<title>Not found");
-      expect(page).toContain("<h1>Not found</h1>");
+      expect(page).toContain('<span class="tt">Not found</span></h1>');
       expect(page).not.toContain('aria-current="page"');
-      expect(page).toMatch(/<a class="lnk" href="\/(\?r=12m)?">Go to Home<\/a>/);
+      expect(page).toMatch(/<a class="main-btn" href="\/(\?r=12m)?">Go to Overview<\/a>/);
     }
     expect(await get("/sites/unknown.example.com?r=12m").then((r) => r.text())).toContain(
-      '<a class="lnk" href="/?r=12m">Go to Home</a>',
+      '<a class="main-btn" href="/?r=12m">Go to Overview</a>',
     );
     expect((await (await get("/elsewhere", { method: "HEAD" })).arrayBuffer()).byteLength).toBe(0);
   });
@@ -336,20 +338,20 @@ describe("dashboard listener", () => {
     expect(again.headers.get("vary")).toBe("Accept-Encoding");
   });
 
-  test("R55: the manifest names the mark on Graphite as the icon, and every icon is served", async () => {
+  test("R55, R552: the manifest names the icons and the panel's colour, and every icon is served", async () => {
     const manifest = (await (await get("/manifest.webmanifest")).json()) as {
       display: string;
       background_color: string;
+      theme_color: string;
       icons: { src: string; sizes: string; type: string; purpose: string }[];
     };
     expect(manifest.display).toBe("standalone");
-    // The icon's ground is the card colour of the dark theme (Graphite), as is the manifest's.
-    const ground = /<rect [^>]*fill="([^"]+)"/.exec(await (await get("/icon.svg")).text())?.[1];
+    // The installed app opens on the panel, which is what the top of every screen shows.
     const tokens = await Bun.file(join(import.meta.dir, "ui", "tokens.css")).text();
-    const graphite = /--card: light-dark\([^,]+, ([^)]+)\)/.exec(tokens)?.[1];
-    expect(graphite).toBeDefined();
-    expect(ground?.toLowerCase()).toBe(graphite ?? "");
-    expect(manifest.background_color.toLowerCase()).toBe(graphite ?? "");
+    const panel = /--panel: light-dark\(([^,]+),/.exec(tokens)?.[1];
+    expect(panel).toBeDefined();
+    expect(manifest.background_color).toBe(panel ?? "");
+    expect(manifest.theme_color).toBe(panel ?? "");
     expect(manifest.icons.some((i) => i.sizes === "512x512" && i.purpose === "maskable")).toBe(
       true,
     );
@@ -509,7 +511,6 @@ describe("preview", () => {
       expect(preview.url).toStartWith("http://127.0.0.1:");
       const page = await (await fetch(`${preview.url}/`)).text();
       expect(page).toContain('<p class="sample">Sample data</p>');
-      expect(page).toMatch(/Last hit \d\d:\d\d/);
       expect(readdirSync(root).length).toBe(1);
       await preview.stop();
       expect(readdirSync(root)).toEqual([]);
@@ -534,7 +535,6 @@ describe("Add site", () => {
     expect(page).toContain('<label for="host">Hostname</label>');
     expect(page).toContain('placeholder="blog.example.com"');
     expect(page).toContain("The site’s address without https:// or a path.");
-    expect(page).not.toContain('class="live');
   });
 
   test("R49: a valid host is added and leads to its snippet step", async () => {
@@ -667,8 +667,8 @@ describe("ranges far back", () => {
     const res = await get(path);
     expect(res.status).toBe(200);
     const body = await res.text();
-    expect(body).not.toContain("Back to today");
-    expect(body).toContain('aria-label="Earlier range"');
+    expect(body).not.toContain('class="today"');
+    expect(body).toContain('disabled aria-label="Later ');
   });
 
   test.each([
@@ -681,15 +681,13 @@ describe("ranges far back", () => {
       const at = await get(`/sites/example.com?r=${length}&back=${last}`);
       expect(at.status).toBe(200);
       const body = await at.text();
-      expect(body).toContain(
-        '<button type="button" class="step" disabled aria-label="Earlier range">',
-      );
-      expect(body).toContain("Back to today");
+      expect(body).toContain('<button type="button" class="step" disabled aria-label="Earlier ');
+      expect(body).toContain('class="today"');
       const past = await get(`/?r=${length}&back=${last + 1}`);
       expect(past.status).toBe(200);
       const today = await past.text();
-      expect(today).not.toContain("Back to today");
-      expect(today).toContain('disabled aria-label="Later range"');
+      expect(today).not.toContain('class="today"');
+      expect(today).toContain('disabled aria-label="Later ');
     },
   );
 });

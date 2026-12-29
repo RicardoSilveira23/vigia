@@ -147,8 +147,7 @@ describe("marking a day", () => {
     expect(answer.status).toBe(422);
     expect(answer.headers.get("content-security-policy")).not.toBeNull();
     const html = await answer.text();
-    expect(html).toContain("<title>example.com · Vigia</title>");
-    expect(html).toContain('<details class="tool" name="site-tools" open>');
+    expect(html).toContain("<title>Add a note, Vigia</title>");
     expect(html).toContain("<span>Counting began on 1 Oct. Pick that day or a later one.</span>");
     expect(html).toContain('type="date" value="2026-09-30" min="2026-10-01" max="2026-12-18"');
     expect(html).toContain('value="Too soon"');
@@ -188,10 +187,14 @@ describe("marking a day", () => {
     ]);
   });
 
-  test("R421: the form's address answers a GET with the site's screen; Remove's own is no page", async () => {
+  test("R502: the form has an address of its own, with a way back to the site; Remove's own is no page", async () => {
     const answer = await ask(`${SITE}/marks?r=7d`);
     expect(answer.status).toBe(200);
-    expect(await answer.text()).toBe(await page(`${SITE}?r=7d`));
+    const html = await answer.text();
+    expect(html).toContain(
+      `<form class="nform" id="mark-form" method="post" action="${SITE}/marks?r=7d"`,
+    );
+    expect(html).toContain(`data-back href="${SITE}?r=7d"`);
     expect((await ask(`${SITE}/marks/remove`)).status).toBe(404);
     expect((await ask("/sites/nowhere.example.com/marks")).status).toBe(404);
   });
@@ -200,7 +203,7 @@ describe("marking a day", () => {
     now = Date.UTC(2026, 11, 18, 18, 31);
     zone = "Asia/Kolkata";
     serve();
-    const html = await page(SITE);
+    const html = await page(`${SITE}/marks`);
     expect(html).toContain('type="date" value="2026-12-19" min="2026-10-01" max="2026-12-19"');
     expect((await post(`${SITE}/marks`, { day: "2026-12-19", text: "Now" })).status).toBe(303);
     expect(marked(await page(SITE))).toEqual([["Today so far", "0 visits, usual by now 0", "Now"]]);
@@ -241,7 +244,7 @@ describe("marking a day", () => {
 });
 
 describe("showing the marks", () => {
-  test("R527: the site, its pages and its sources show a line with the text and end the day's reading with it; Home does not", async () => {
+  test("R527: the site, its pages and its sources show a line with the text and end the day's reading with it; all sites do not", async () => {
     store.setMark(site.id, { day: "2026-12-07", text: "Newsletter sent" });
     for (const path of [
       SITE,
@@ -253,6 +256,7 @@ describe("showing the marks", () => {
       expect(marked(html)).toEqual([["Mon 7 Dec", "1 visit, usual 0", "Newsletter sent"]]);
       expect(written(html)).toEqual(["Newsletter sent"]);
     }
+    store.addSite("other.example.com", now - 90 * DAY);
     const home = await page("/");
     expect(home).toContain('data-name="Mon 7 Dec" data-says="1 visit, usual 0"');
     expect(home).not.toContain("Newsletter sent");
@@ -285,27 +289,22 @@ describe("showing the marks", () => {
       ["7 Dec 2025", "Last year"],
     ]);
     expect(html).toContain('name="day" value="2026-11-24" aria-label="Remove Middle, 24 Nov"');
-    // Marked days, then Snippet, then Remove (R66).
-    expect([...html.matchAll(/class="sbt-n">([^<]*)/g)].map((m) => m[1])).toEqual([
-      "Marked days",
-      "Snippet",
-      "Remove site",
-      "Remove example.com?",
-    ]);
+    // The site's settings list the same.
+    expect(await page(`${SITE}/settings`)).toContain("<bdi>Newest</bdi>");
   });
 
-  test("R424: without a mark there is no list, no line, and the form is there", async () => {
+  test("R424: without a note there is no list and no line, and the way to add one is there", async () => {
     const html = await page(SITE);
     expect(html).not.toContain('class="notes"');
     expect(html).not.toContain('class="note"');
-    expect(html).toContain("Mark the day");
+    expect(html).toContain(`href="${SITE}/marks"`);
   });
 
   test("R66: a site never hit has no chart to mark", async () => {
     store.addSite("new.example.com", now - DAY);
     const html = await page("/sites/new.example.com");
-    expect(html).toContain("Waiting for the first hit.");
-    expect(html).not.toContain("Marked days");
+    expect(html).toContain("Waiting for the first visit");
+    expect(html).not.toContain('data-part="notes"');
   });
 
   test("R420: markup, quotes, emoji and right-to-left text are shown as typed, escaped everywhere", async () => {

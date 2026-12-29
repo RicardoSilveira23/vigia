@@ -1,5 +1,5 @@
-// Home: all sites at a glance (F1). The total over every site with its change and chart, then one
-// card per site and the pages read most (P10); first run (S1) says what to do. Reads only.
+// Overview over all sites: the total with its change and graph, then the sites and the pages read
+// most. Without sites it says what to do (R506). Reads only.
 import { type LastHit, siteLastHit } from "../last-hit";
 import {
   type HomeView,
@@ -9,29 +9,52 @@ import {
   type RangeChoice,
   type SiteSummary,
 } from "../queries";
-import { ADD_HREF, homeHref, pageHref, siteHref } from "../routes";
-import { dayName, hero, type RangeLink } from "../ui/chart";
-import { cardRow, changeLine, flush, listHeading, rowPlot } from "../ui/components";
+import {
+  ADD_HREF,
+  homeHref,
+  type Order,
+  pageHref,
+  pagesHref,
+  siteHref,
+  sitesHref,
+} from "../routes";
+import { dayName, graph } from "../ui/chart";
+import { cardRow, flush, rowPlot } from "../ui/components";
 import { type Html, html } from "../ui/html";
-import { icon } from "../ui/icons";
-import { notificationsRow } from "./notifications";
+import {
+  heroWords,
+  mainLink,
+  notice,
+  roundLink,
+  type ScreenParts,
+  type SectionHead,
+  section,
+} from "../ui/shell";
+import { changeOf } from "../ui/words";
 
 export interface HomeContext extends QueryContext {
   readonly range: Required<RangeChoice>;
-  readonly preview: boolean;
-  readonly pushContact: boolean;
+  readonly order: Order;
 }
 
-const href = (link: RangeLink) => homeHref(link);
-
-/** S1: no sites yet. What to do, and the way to Add site. */
-function firstRun(): Html {
-  return html`<div class="first"><p class="lead"><strong>Nothing counted yet.</strong> Add a site’s hostname, paste one line into its pages, and visits show here an instant after the first hit.</p><a class="btn" href="${ADD_HREF}">${icon("plus")}Add site</a></div>`;
+/** No sites yet: what Vigia is, and the way to add one. */
+function firstRun(): ScreenParts {
+  return {
+    title: "Overview",
+    panel: {
+      heading: { title: "Overview" },
+      notice: notice({
+        words: "No sites yet",
+        say: "Vigia counts the visits to your own sites. It takes one piece of code in each page.",
+        action: mainLink("Add a site", ADD_HREF, "plus"),
+      }),
+    },
+  };
 }
 
-/** A site never hit (S5 on Home): its name and that it waits, no figures. */
+/** A site never hit: its name and that it waits, no figures. */
 function waitingCard(link: string, host: string): Html {
-  return html`<a class="card row wait" href="${link}"><span class="nm"><strong>${host}</strong><small><span class="wait-dot" aria-hidden="true"></span>Waiting for its first hit</small></span><span class="plot"></span><span class="v"></span><span class="c"></span></a>`;
+  return html`<a class="row wait" href="${link}"><span class="nm"><strong>${host}</strong><small><span class="wait-dot" aria-hidden="true"></span>Waiting for its first hit</small></span><span class="plot"></span><span class="v"></span><span class="c"></span></a>`;
 }
 
 /** A site with its last hit and the change its card shows. */
@@ -80,41 +103,87 @@ function siteCard(row: Listed, view: HomeView, changes: boolean, context: HomeCo
   });
 }
 
-/** The most read pages of all sites under the site cards (R487); nothing without visits. */
-function mostReadList(view: HomeView, context: HomeContext): Html {
-  if (view.mostRead.length === 0) return html``;
-  const changes = view.mostRead.map((row) => ({ change: row.series.visitsChange }));
-  const rows = view.mostRead.map(({ site, page, series }) =>
+/** The most read pages of all sites, each with its site; nothing without visits. */
+function mostRead(
+  { mostRead: rows }: HomeView,
+  range: Required<RangeChoice>,
+  head: SectionHead,
+): Html[] {
+  if (rows.length === 0) return [];
+  const changes = rows.map(({ series }) => ({ change: series.visitsChange }));
+  const cards = rows.map(({ site, page, series }) =>
     cardRow({
-      href: pageHref(site.host, page, context.range),
+      href: pageHref(site.host, page, range),
       name: page,
       note: site.host,
       value: series.visits,
       change: series.visitsChange,
-      plot: rowPlot(series, context.range.length),
+      plot: rowPlot(series, range.length),
     }),
   );
-  return html`${listHeading("Most read", changes)}<nav class="cards${flush(changes)}" aria-label="Most read">${rows}</nav>`;
+  return [
+    section({
+      part: "pages",
+      width: "full",
+      head,
+      body: html`<div class="cards${flush(changes)}">${cards}</div>`,
+    }),
+  ];
 }
 
-/** The body of Home: first run without sites, else the hero, a card per site and the most read pages. */
-export function homeBody(context: HomeContext): Html {
-  const view = homeView(context, context.range);
+/** The sites in the order asked for (R521), those that wait for a first visit last. */
+function ordered({ sites }: HomeView, order: Order): SiteSummary[] {
+  const size = ({ series }: SiteSummary) => Math.abs(changeOf(series)?.diff ?? -1);
+  const has = ({ series }: SiteSummary) => (changeOf(series) === null ? 0 : 1);
+  const by: Readonly<Record<Order, (a: SiteSummary, b: SiteSummary) => number>> = {
+    most: () => 0,
+    change: (a, b) => has(b) - has(a) || size(b) - size(a),
+    name: (a, b) => a.site.host.localeCompare(b.site.host),
+  };
+  const waits = ({ site }: SiteSummary) => (site.lastHitAt === null ? 1 : 0);
+  return [...sites].sort((a, b) => waits(a) - waits(b) || by[order](a, b));
+}
+
+/** Overview over all sites: first run without sites, else the figure, the sites and what is read. */
+export function homeScreen(context: HomeContext): ScreenParts {
+  const { range, order } = context;
+  const view = homeView(context, range);
   if (view.sites.length === 0) return firstRun();
-  const top = hero({
-    range: view.range,
-    today: view.today,
-    series: view.total,
-    usual: view.usual,
-    href,
-    lines: changeLine(view.total, view.range, view.today),
-  });
-  // Sites never hit have no figure to sort by: they come last, by name (S3).
-  const ordered = [
-    ...view.sites.filter((s) => s.site.lastHitAt !== null),
-    ...view.sites.filter((s) => s.site.lastHitAt === null),
-  ].map((summary) => listed(summary, context));
-  const changes = ordered.some((row) => row.change !== null);
-  const cards = ordered.map((row) => siteCard(row, view, changes, context));
-  return html`${top}${listHeading("Sites", ordered)}<nav class="cards${flush(ordered)}" aria-label="Sites">${cards}</nav>${mostReadList(view, context)}${notificationsRow(context)}`;
+  const { total, today } = view;
+  const rows = ordered(view, order).map((summary) => listed(summary, context));
+  const changes = rows.some((row) => row.change !== null);
+  return {
+    title: "All sites",
+    panel: {
+      heading: {
+        title: "All sites",
+        scope: { choose: sitesHref(range) },
+        actions: roundLink("plus", "Add a site", ADD_HREF, "wide-only"),
+      },
+      range: {
+        range: view.range,
+        today,
+        since: total.since,
+        href: (link) => homeHref(link, order),
+      },
+      hero: {
+        label: "Visits",
+        visits: total.visits,
+        words: heroWords(total, view.range, today),
+      },
+      graph: graph({ range: view.range, today, series: total, usual: view.usual }),
+    },
+    cards: [
+      section({
+        part: "sites",
+        width: "full",
+        head: { title: "Sites" },
+        body: html`<div class="cards${flush(rows)}">${rows.map((row) => siteCard(row, view, changes, context))}</div>`,
+      }),
+      ...mostRead(view, range, {
+        title: "Most read",
+        all: { href: pagesHref(null, range), label: "All pages" },
+      }),
+    ],
+  };
 }

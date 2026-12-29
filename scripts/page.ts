@@ -57,17 +57,19 @@ type Check = ScreenCheck<Urls>;
 
 const CHECKS: Check[] = [
   {
-    what: "390 touch: the header has the back arrow, no mark; the last hit sits under the change",
+    what: "390 touch: the heading has Back, the page's name and its site; how often it was opened stands by the figure",
     run: async (page, { normal: url }) => {
       await size(page, false);
       await scheme(page, "light");
       await page.navigate(`${url}${PAGE}${RANGE}`);
-      if (await shown(page, ".head .home-mark")) return "the mark shows on a page's screen";
-      if (!(await shown(page, ".head .icon-btn"))) return "no back arrow";
-      if (await shown(page, ".head .live")) return "the last hit shows in the phone header";
-      if (!(await shown(page, ".lines .live"))) return "no last hit under the change line";
-      if (!(await shown(page, ".lines .pv"))) return "no page views line";
-      return null;
+      if (await shown(page, ".head .mark")) return "the mark shows on a page's screen";
+      if (!(await shown(page, ".head [data-back]"))) return "no Back";
+      const under = await page.evaluate<string>(
+        `document.querySelector(".title .under").textContent`,
+      );
+      if (!under.startsWith("example.com/")) return `under the name it says "${under}"`;
+      const note = await page.evaluate<string>(`document.querySelector(".label span").textContent`);
+      return /^opened (once|[\d,]+ times)$/.test(note) ? null : `beside Visits it says "${note}"`;
     },
   },
   {
@@ -86,18 +88,16 @@ const CHECKS: Check[] = [
     what: "390 touch: back returns to the site at the same range",
     run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
-      await page.tapOn(".head .icon-btn");
+      await page.tapOn(".head [data-back]");
       return landedOnSite(page);
     },
   },
   {
-    what: "1280 keys: arrow keys read a day; the last hit is in the header",
+    what: "1280 keys: arrow keys read a day",
     run: async (page, { normal: url }) => {
       await size(page, true);
       await scheme(page, "dark");
       await page.navigate(`${url}${PAGE}${RANGE}`);
-      if (!(await shown(page, ".head .live"))) return "no last hit in the header";
-      if (await shown(page, ".lines .live")) return "the last hit shows twice";
       await focusGraph(page);
       await page.press("ArrowLeft", 37);
       const seen = await label(page);
@@ -110,53 +110,51 @@ const CHECKS: Check[] = [
     what: "1280 mouse: back returns to the site at the same range",
     run: async (page, { normal: url }) => {
       await page.navigate(`${url}${PAGE}${RANGE}`);
-      const box = await page.box(".head .icon-btn");
+      const box = await page.box(".head [data-back]");
       await page.click(box.x + box.width / 2, box.y + box.height / 2);
       return landedOnSite(page);
     },
   },
   {
-    what: "both widths: the first list is open and the others open in place on the phone; wide, all are open side by side",
+    what: "390: the lists stand under one another; from 1000 px two stand side by side, from 1300 three",
     run: async (page, { normal: url }) => {
       const lists = () =>
         page.evaluate<{ top: number; left: number; right: number }[]>(
-          `[...document.querySelectorAll(".panels .rows")].filter((l) => l.getClientRects().length > 0).map((l) => {
+          `[...document.querySelectorAll(".sheet .rows")].filter((l) => l.getClientRects().length > 0).map((l) => {
             const b = l.closest("section").getBoundingClientRect(); return { top: Math.round(b.top), left: b.left, right: b.right }; })`,
         );
       await size(page, false);
       await page.navigate(`${url}${PAGE}`);
-      if ((await lists()).length !== 1) return `${(await lists()).length} lists open at first`;
-      await page.evaluate(
-        `document.querySelector("#fold-country").scrollIntoView({ block: "center" })`,
-      );
-      await page.tapOn("#fold-country");
-      await page.waitFor(
-        `document.querySelector("#fold-country").closest("section").querySelector(".rows").getClientRects().length > 0`,
-        "a tap to open Countries",
-      );
-      await size(page, true);
-      await page.navigate(`${url}${PAGE}`);
-      const wide = await lists();
-      if (wide.length !== 3) return `wide: ${wide.length} lists open`;
-      const row = wide.every(
-        (l, i) => l.top === wide[0]?.top && l.left >= (wide[i - 1]?.right ?? 0),
-      );
-      return row ? null : "wide: the lists are not side by side";
+      for (const [width, across] of [
+        [390, 1],
+        [1000, 2],
+        [1280, 2],
+        [1300, 3],
+      ] as const) {
+        await page.send("Emulation.setDeviceMetricsOverride", {
+          ...{ width, height: 900, deviceScaleFactor: 1, mobile: width < 1000 },
+        });
+        const seen = await lists();
+        if (seen.length !== 3) return `${width}: ${seen.length} lists`;
+        const beside = seen.filter((l) => l.top === seen[0]?.top).length;
+        if (beside !== across) return `${width}: ${beside} lists side by side`;
+      }
+      return null;
     },
   },
   {
     what: "320 to 1440 px: just after an upgrade nothing is wider than the window and no heading wraps",
     run: async (page, { upgraded }) => {
-      for (const width of [320, 360, 390, 600, 768, 879, 880, 960, 1024, 1280, 1440]) {
+      for (const width of [320, 360, 390, 600, 768, 999, 1000, 1024, 1280, 1440]) {
         await page.send("Emulation.setDeviceMetricsOverride", {
           width,
           height: 900,
           deviceScaleFactor: 1,
-          mobile: width < 880,
+          mobile: width < 1000,
         });
         await page.navigate(`${upgraded}${PAGE}`);
         const wrapped = await page.evaluate<number>(
-          `[...document.querySelectorAll(".panel .sec-h")].filter((h) =>
+          `[...document.querySelectorAll(".sec h2")].filter((h) =>
             h.getBoundingClientRect().height > 1.6 * parseFloat(getComputedStyle(h).fontSize)).length`,
         );
         if (wrapped > 0) return `${width} px: ${wrapped} headings on two lines`;

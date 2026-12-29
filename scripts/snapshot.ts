@@ -1,9 +1,11 @@
 // `bun run snapshot <dir>`: the seeded preview written as static files for the public demo. It
-// crawls every view from Home (each site, every page and source, Add site and one snippet step) in each range
+// crawls every view from Overview (each site, every page and source, the lists of all of them, Settings, the
+// screens with a form and one snippet step) in each range
 // and one step back, and writes each as `index.html` under a folder of its own, with the
 // dashboard's assets beside them. A range lives in the path, not the query: `/7d/sites/<host>/` is
-// the site over 7 days, `/12m/back-1/` Home over the 12 months before. A source's name goes in the path
-// as a safe file name of its own, and its way back is always the site: one file per source. Links to anything not
+// the site over 7 days, `/12m/back-1/` Overview over the 12 months before. A source's name goes in the path
+// as a safe file name of its own, and its way back is always the site: one file per source. A list of one site
+// has the site as its last folder, `/sources/<host>/`. Links to anything not
 // written lose their address, so every link of the demo resolves to a file. The forms post nowhere
 // and their buttons are off: a static demo cannot add or remove a site, or mark a day. Exits 1 when any view
 // fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When that setting names an https
@@ -72,15 +74,22 @@ export function staticHref(
 /** What a dashboard address names, its query read for a source. */
 const routeOf = (url: URL) => route(url.pathname, url.searchParams);
 
+/** The site a list is of, as a folder; empty for the list of all sites and every other screen. */
+const listed = (named: ReturnType<typeof route>) =>
+  (named.screen === "sources" || named.screen === "pages") && named.host !== null
+    ? `${encodeURIComponent(named.host)}/`
+    : "";
+
 /**
- * The key of a screen's address: its path, range and, for a source, its name; the same however the
+ * The key of a screen's address: its path, range and, for a source, its name, for a list the site
+ * it is of; the same however the
  * query is spelled and whichever page led to a source.
  */
 export function viewKey(url: URL): string | null {
   const named = routeOf(url);
   if (named.screen === "none") return null;
   const range = rangeIn(url);
-  const name = named.screen === "source" ? `${encodeURIComponent(named.name)}|` : "";
+  const name = named.screen === "source" ? `${encodeURIComponent(named.name)}|` : listed(named);
   return `${url.pathname}|${name}${range.length}|${range.back}`;
 }
 
@@ -109,7 +118,7 @@ function viewUrl(url: URL): URL {
 export function staticPath(url: URL): string {
   const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
   const named = routeOf(url);
-  const source = named.screen === "source" ? `${sourceFolder(named.name)}/` : "";
+  const source = named.screen === "source" ? `${sourceFolder(named.name)}/` : listed(named);
   return `${rangePrefix(rangeIn(url))}${path}${source}`;
 }
 
@@ -155,8 +164,8 @@ export function rewritePage(
 
 /**
  * Forms post nowhere and their submit buttons are off. The demo's note goes where the page already
- * has small print: under the hostname's hint on Add site, after the warning of Remove site; under
- * the whole row of fields that marks a day.
+ * has small print: under the hostname's hint on Add site, after what Remove says; under the whole row
+ * of fields that adds a note.
  */
 export function inertForms(html: string): string {
   const forms = html.replace(
@@ -173,10 +182,7 @@ export function inertForms(html: string): string {
       return `<form${kept} data-demo>${noted}</form>`;
     },
   );
-  return forms.replace(
-    /(<span class="sbt t-open">[\s\S]*?<small class="sbt-d">)([^<]*)(<\/small>)/,
-    `$1$2 ${DEMO_NOTE}$3`,
-  );
+  return forms.replace(/(<p class="help">[^<]*)(<\/p><form class="btns")/, `$1 ${DEMO_NOTE}$2`);
 }
 
 /** A bare host name: labels of letters, digits and inner hyphens, at least two of them. */
@@ -318,7 +324,10 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
     writeFileSync(join(dir, "_headers"), headersFile(beacon));
 
     const kinds = new Set([...pages.values()].map((p) => routeOf(p.url).screen));
-    for (const kind of ["home", "site", "page", "source", "add", "snippet"] as const) {
+    for (const kind of [
+      ...(["home", "sources", "pages", "sites", "settings", "site", "page", "source"] as const),
+      ...(["site-settings", "marks", "remove", "add", "snippet"] as const),
+    ]) {
       if (!kinds.has(kind)) failures.push(`no ${kind} view was written`);
     }
   } catch (error) {

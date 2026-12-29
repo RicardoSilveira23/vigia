@@ -112,9 +112,9 @@ describe("#331: pages rewritten for the demo", () => {
   });
 
   test("#331: Remove site posts nowhere and its warning says it is a demo", () => {
-    const html = `<details><summary><span class="sbt t-open"><strong>Remove x?</strong><small class="sbt-d">Its counts are deleted.</small></span></summary><form class="btns" method="post" action="/sites/x/remove"><button class="btn danger" type="submit">Remove</button></form></details>`;
+    const html = `<p class="help">Its counts are deleted.</p><form class="btns" method="post" action="/sites/x/remove"><button class="btn danger" type="submit">Remove</button></form>`;
     const out = inertForms(html);
-    expect(out).toContain(`<small class="sbt-d">Its counts are deleted. ${DEMO_NOTE}</small>`);
+    expect(out).toContain(`<p class="help">Its counts are deleted. ${DEMO_NOTE}</p>`);
     expect(out).not.toContain("/remove");
     expect(out).toContain("disabled>Remove</button>");
   });
@@ -205,6 +205,14 @@ describe("#331: the snapshot of the seeded preview", () => {
         "12m/index.html",
         "30d/back-1/index.html",
         "add/index.html",
+        "sources/index.html",
+        "7d/sources/example.com/index.html",
+        "pages/index.html",
+        "pages/example.com/index.html",
+        "sites/index.html",
+        "settings/index.html",
+        "sites/example.com/settings/index.html",
+        "sites/example.com/remove/index.html",
         "sites/example.com/index.html",
         "sites/example.com/pages/index.html",
         "sites/example.com/pages/blog/first-post/index.html",
@@ -230,9 +238,9 @@ describe("#331: the snapshot of the seeded preview", () => {
         );
         if (/[\\/](?:referrer|campaign|country)[\\/]/.test(page)) {
           sources += 1;
-          // Its way back is its site: one file serves every page that leads to it.
+          // Its way back is its site, or the list of sources: one file serves every page that leads to it.
           expect(html).toMatch(
-            /<a class="icon-btn" href="[^"]*\/sites\/([^/"]+)\/" aria-label="Back to \1">/,
+            /<a class="round" data-back href="[^"]*\/(sites\/[^/"]+|sources)\/" aria-label="Back">/,
           );
         }
         // Every row of a list that leads somewhere still does.

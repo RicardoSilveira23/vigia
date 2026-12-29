@@ -1,7 +1,7 @@
 // `bun run phone`: how long a tap takes on a phone. The seeded sites, not marked as sample data (so
 // the worker runs, R476), behind a relay that adds a mobile link's round trip and bandwidth, in a
 // headless Chromium with touch and a slowed CPU, driven through one visit: open, open again, a site,
-// a range, a page, back, Home. Each round starts as a phone never seen. For each step it prints
+// a range, a page, back, Overview. Each round starts as a phone never seen. For each step it prints
 // the time from the finger lifting to the new screen's first frame (median and worst of the rounds),
 // and the bytes and requests it took. Reports only; exits 2 without a browser.
 //
@@ -72,15 +72,15 @@ const tap = (selector: string) => (page: Page) => page.tapOn(selector);
 const STEPS: readonly Step[] = [
   { name: "open, nothing cached", act: (page, base) => page.navigate(`${base}/`) },
   { name: "open again", act: (page, base) => page.navigate(`${base}/`) },
-  { name: "tap a site", act: tap("nav.cards a.card") },
-  { name: "tap 7 days", act: tap('.tabs a[href*="r=7d"]') },
-  { name: "tap a page", act: tap(".site-pages a.card") },
+  { name: "tap a site", act: tap(".cards a.row") },
+  { name: "tap 7 days", act: tap('.lengths a[href*="r=7d"]') },
+  { name: "tap a page", act: tap("[data-part=pages] a.row") },
   { name: "tap the back arrow", act: tap("a.icon-btn") },
   {
     name: "swipe back (history)",
     act: (page) => page.evaluate("probeBegin(), setTimeout(() => history.back())"),
   },
-  { name: "tap Home in the tab bar", act: tap(".tabbar a") },
+  { name: "tap Overview in the bar", act: tap(".tabs a") },
 ];
 
 interface Sample {

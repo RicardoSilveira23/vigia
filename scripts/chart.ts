@@ -22,10 +22,10 @@ import {
 import { bars, type Compared, series } from "../src/reporting/queries/series";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { assetHref, loadAssets } from "../src/reporting/ui/assets";
-import { graph, hero, type RangeLink } from "../src/reporting/ui/chart";
+import { graph } from "../src/reporting/ui/chart";
 import { comparedLine } from "../src/reporting/ui/components";
 import { type Html, html } from "../src/reporting/ui/html";
-import { renderShell } from "../src/reporting/ui/shell";
+import { type RangeLink, renderShell } from "../src/reporting/ui/shell";
 import type { DayFigures, Mark } from "../src/store";
 import type { Page } from "./browser";
 import { columnPoint, focusGraph, label, spoken } from "./graph";
@@ -134,19 +134,23 @@ const FIXTURE_CSS = `.fixture { padding: 0; }
   .panel .graph, .panel .graph:not(.noted) { height: 374px; }
 }`;
 
-/** The range control of the screens of 2.3 over the graph. */
+/** The graph in the frame, under its range. */
 function screen(params: URLSearchParams): string {
   const { range, series: s } = choice(params);
   const href = ({ length, back }: RangeLink) =>
     `/range?r=${length}${back > 0 ? `&back=${back}` : ""}`;
+  const links = { overview: "/", sources: "/", pages: "/", settings: "/" };
   return renderShell({
     screen: "home",
     title: "Graph",
-    heading: html`<h1>Graph</h1>`,
-    lastHit: null,
-    links: { home: "/", pages: "/", add: "/" },
     preview: true,
-    body: hero({ range, today: TODAY, series: s, href }),
+    nav: { place: "overview", links, host: null, sites: 6, side: null },
+    panel: {
+      heading: { title: "Graph" },
+      range: { range, today: TODAY, since: s.since, href },
+      hero: { label: "Visits", visits: s.visits, words: comparedLine(s, range, TODAY) },
+      graph: graph({ range, today: TODAY, series: s, before: true, marks: MARKS }),
+    },
   });
 }
 
@@ -281,9 +285,9 @@ const words = (page: Page) =>
     }
     return { shown: boxes.length, wrong: wrong.join(", ") }; })()`);
 
-/** Where every length tab sits. */
+/** Where every length sits. */
 const tabSpots = (page: Page) =>
-  page.evaluate<string>(`JSON.stringify([...document.querySelectorAll(".tabs a:not(.now)")]
+  page.evaluate<string>(`JSON.stringify([...document.querySelectorAll(".lengths a")]
     .map((a) => { const r = a.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }))`);
 
 /** Notes every event by which the graph tells the screen of the day read. */
@@ -634,7 +638,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 and 1280: the length tabs do not move when Back to today shows; steps and tabs are at least 44 px; later is off at today",
+    what: "390 and 1280: the lengths do not move when Today shows; steps, lengths and Today take at least 44 px; later is off at today",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide, wide ? 1280 : 390);
@@ -642,21 +646,21 @@ const CHECKS: Check[] = [
           await page.navigate(`${url}/range?r=${length}`);
           const today = await tabSpots(page);
           const off = await page.evaluate<boolean>(
-            `document.querySelector('.step[aria-label="Later range"]').disabled`,
+            `document.querySelector(".step:last-child").disabled`,
           );
           if (!off) return "later is enabled at today";
           await page.navigate(`${url}/range?r=${length}&back=2`);
-          const shown = await page.evaluate<boolean>(`!!document.querySelector(".tabs .now")`);
-          if (!shown) return `${length}: no Back to today when stepped back`;
+          const shown = await page.evaluate<boolean>(`!!document.querySelector(".today")`);
+          if (!shown) return `${length}: no Today when stepped back`;
           const back = await tabSpots(page);
           if (today !== back) return `${wide ? 1280 : 390} ${length}: ${today} became ${back}`;
           const small = await page.evaluate<
             string[]
-          >(`[...document.querySelectorAll(".step, .tabs a")]
-          .map((el) => { const r = el.getBoundingClientRect(); const after = getComputedStyle(el, "::after");
-            const h = el.classList.contains("now") ? r.height - 2 * parseFloat(after.top) : r.height;
-            return [el.textContent.trim() || el.getAttribute("aria-label"), r.width, h]; })
-          .filter(([, w, h]) => w < 44 || h < 44).map(([n, w, h]) => n + " " + w + "x" + h)`);
+          >(`[...document.querySelectorAll(".step, .today, .lengths a")].filter((el) => {
+            const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
+            return ![[0, -21], [0, 21], [-21, 0], [21, 0]]
+              .every(([dx, dy]) => el.contains(document.elementFromPoint(x + dx, y + dy)));
+          }).map((el) => el.getAttribute("aria-label") || el.textContent)`);
           if (small.length > 0) return `under 44 px: ${small.join(", ")}`;
         }
       }

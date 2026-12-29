@@ -79,10 +79,6 @@
   --column-top: rgba(224, 166, 84, 0.66);
   --column-foot: rgba(212, 154, 74, 0.2);
   --column-now: #e6ac5a;
-  /* on the phone's sheet */
-  --column-sheet-top: light-dark(rgba(200, 138, 56, 0.62), rgba(224, 166, 84, 0.66));
-  --column-sheet-foot: light-dark(rgba(200, 138, 56, 0.3), rgba(212, 154, 74, 0.2));
-  --column-sheet-now: light-dark(#c98a38, #e6ac5a);
   /* beside the list of sites: up to 6 rows, and 7 or more */
   --column-beside-top: rgba(224, 166, 84, 0.46);
   --column-beside-foot: rgba(212, 154, 74, 0.12);
@@ -97,7 +93,6 @@
   /* a day counted without a visit, and one that was not counted */
   --column-zero: #d49a4a;
   --column-none: rgba(255, 255, 255, 0.12);
-  --column-sheet-none: light-dark(var(--line), rgba(255, 255, 255, 0.12));
   /* the other columns while a day is read, and while a row is pointed at */
   --column-rest: 0.6;
   --column-behind: 0.38;
@@ -108,8 +103,6 @@
   /* the label of a read day */
   --tag: var(--panel-ink);
   --tag-ink: var(--panel);
-  --tag-sheet: var(--ink);
-  --tag-sheet-ink: var(--sheet);
 
   /* ---------- the sites: a colour each, in the order they were added, then again from the first ---------- */
   --site-1: #3b82f6;
@@ -268,6 +261,7 @@
   --gap-8: 8px;
   --gap-9: 9px;
   --gap-10: 10px;
+  --gap-11: 11px;
   --gap-12: 12px;
   --gap-14: 14px;
   --gap-16: 16px;
@@ -281,6 +275,7 @@
   --gap-32: 32px;
   --gap-36: 36px;
   --gap-42: 42px;
+  --gap-44: 44px;
   --gap-46: 46px;
   --gap-52: 52px;
   /* from the edge of the screen, or of a card, to what is in it; between two sections or cards */
@@ -303,8 +298,9 @@
   --corner-tag: 10px;
   /* round at both ends: buttons, the range, the bar and its items, a switch, the comparison */
   --corner-pill: 999px;
-  /* a site's letter, as a part of its size */
+  /* a site's letter: its corners and its type, as parts of its size */
   --corner-letter: 25%;
+  --letter-type: 0.625;
   /* the bars of lists and sites; the parts of a band, its two ends and its legend; a line that marks */
   --corner-bar: 4px;
   --corner-band: 4px;
@@ -359,6 +355,8 @@
   --head-height: 44px;
   --top-bar: 46px;
   --side-list: 236px;
+  /* the least height of the sites in it */
+  --side-sites: 120px;
   --tabs-height: 64px;
   --tabs-width: 420px;
   --tabs-foot: 14px;
@@ -372,9 +370,12 @@
   --step: 34px;
   --range: 40px;
   --range-part: 46px;
+  /* the days between the steps, so that a step stays where it is from one range to the next */
+  --range-days: 116px;
   --button: 36px;
   --button-all: 46px;
   --button-main: 54px;
+  --button-least: 260px;
   --choice: 46px;
   --field-height: 54px;
   --address: 68px;
@@ -399,9 +400,14 @@
   /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
      its least height, its height under the line of the total; between columns by range */
   --stage: 316px;
+  /* when wide the stage grows with the sites: what their rows share at least, what stands around them
+     on the screen, and the most it takes, also of a low window */
+  --stage-rows: 224px;
+  --stage-around: 618px;
+  --stage-most: 380px;
+  --stage-rest: 580px;
   --say-height: 44px;
   --caption: 34px;
-  --graph-total: clamp(150px, 26dvh, 250px);
   --graph-least: 60px;
   --graph-axis: 18px;
   --column-gap-30d: 3.2px;
@@ -460,8 +466,16 @@
   :root {
     --type-main: 2.5rem;
     --type-range: 0.9375rem;
-    --range-part: 38px;
+    --range-part: 44px;
+    --range-days: 108px;
     --step: 30px;
+  }
+}
+
+/* under 360 px there is no room for three lengths of 44 px beside the days */
+@media (max-width: 359px) {
+  :root {
+    --range-part: 36px;
   }
 }
 
@@ -507,6 +521,7 @@
     --letter-site: 36px;
     --tile: 36px;
     --range-part: 96px;
+    --range-days: 150px;
     --row-page: 58px;
     --row-list: 58px;
     --row-site: 56px;
@@ -552,6 +567,7 @@
   :root {
     --type-screen: 1.4375rem;
     --type-range: 1.03125rem;
+    --range-days: 128px;
   }
 }
 
@@ -595,17 +611,12 @@
  * takes nothing from here; a value goes with the last style that uses it, the block with the last value.
  */
 :root {
-  --ground: light-dark(#f4f4f5, #111214);
-  --card: light-dark(#ffffff, #1b1c1f);
   --hover: light-dark(#eaeaed, #202125);
   --bar: light-dark(#888b93, #6a6c73);
-  --nav-on: light-dark(#8a5a10, #e2a955);
   --warn: light-dark(#a85400, #e0a458);
   --share-track: light-dark(#e4e4e7, #26272c);
   --share-fill: light-dark(#85858c, #6e6e75);
   --selection: light-dark(#d4d4d8, #3a3b40);
-  --mark-ring: #d49a4a;
-  --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-meta: 0.78125rem;
   --text-change: 0.8125rem;
@@ -616,28 +627,14 @@
   --text-body: 0.9375rem;
   --text-lead: 0.96875rem;
   --text-md: 1rem;
-  --text-section: 1.0625rem;
-  --text-lg: 1.125rem;
-  --text-brand: 1.25rem;
-  --text-xl: 1.5rem;
-  --text-title: 1.375rem;
-  --text-hero: 3.25rem;
-  --text-hero-wide: 4rem;
-  --tracking-hero: -0.04em;
-  --tracking-title: -0.01em;
-  --leading-hero: 1.02;
   --leading-lead: 1.45;
   --space-0: 2px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
-  --space-5: 24px;
-  --space-6: 32px;
   --nudge: 10px;
-  --gutter-wide: 40px;
   --radius: 6px;
-  --radius-nav: 8px;
   --border-field: 1.5px;
   --field: 48px;
   --copy: 88px;
@@ -645,34 +642,17 @@
   --icon-sm: 20px;
   --icon-xs: 16px;
   --mark: 28px;
-  --wrap: 1120px;
-  --head: 64px;
-  --head-wide: 76px;
-  --rail: 208px;
-  --rail-pad: 18px;
-  --rail-gap: 22px;
-  --tab-item: 48px;
   --row: 52px;
   --row-wide: 60px;
   --plot: 240px;
   --figure: 88px;
   --change: 60px;
   --form: 620px;
-  --plain-top: 34px;
-  --plain-top-wide: 44px;
-  --tab-gap: 18px;
-  --tab-line: 3px;
-  --pill: 32px;
-  --pill-pad: 11px;
-  --text-period: 0.8125rem;
   --dim: 0.55;
   --text-row: 0.90625rem;
   --brow: 48px;
-  --list-min: 260px;
   --share: 3px;
   --tool-row: 60px;
-  --pick-w: 280px;
-  --pick-h: 60vh;
   --underline-gap: 3px;
   --mark-day: 60px;
   --mark-date: 180px;

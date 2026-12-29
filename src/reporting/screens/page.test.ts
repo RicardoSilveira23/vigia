@@ -12,7 +12,7 @@ import { createDashboard } from "../server";
 import { barReadings } from "../ui/chart";
 import { formatNumber } from "../ui/format";
 import { escapeHtml } from "../ui/html";
-import { pageBody } from "./page";
+import { pageScreen } from "./page";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
@@ -77,10 +77,10 @@ describe("one page over time", () => {
         const page = await answer.text();
         const { series } = view;
         expect(series.visits).not.toBeNull();
-        expect(page).toContain(`<div class="big">${formatNumber(series.visits ?? 0)}</div>`);
+        expect(page).toContain(`aria-label="${formatNumber(series.visits ?? 0)}"`);
         const views = series.pageViews ?? 0;
         expect(page).toContain(
-          `<p class="pv">${formatNumber(views)} page view${views === 1 ? "" : "s"}</p>`,
+          `<span>opened ${formatNumber(views)} time${views === 1 ? "" : "s"}</span>`,
         );
         // R528: each column's reading names its visits and what is usual for the page.
         const readings = [...page.matchAll(/data-name="([^"]*)" data-says="([^"]*)"/g)];
@@ -96,9 +96,7 @@ describe("one page over time", () => {
         expect(want.some(({ says }) => says.includes("usual"))).toBe(true);
         // Back returns to the site at the same range.
         const back = attr(siteHref(site.host, range));
-        expect(page).toContain(
-          `<a class="icon-btn" href="${back}" aria-label="Back to ${site.host}">`,
-        );
+        expect(page).toContain(`<a class="round" data-back href="${back}" aria-label="Back">`);
       }
     }
   });
@@ -115,9 +113,6 @@ describe("one page over time", () => {
       `${words}</b> than <span>the 30 days before</span><button type="button"`,
     );
     expect(page.match(/<svg class="was"/g)).toHaveLength(30);
-    // The last hit sits under the sentence on the phone, in the header on wide screens.
-    expect(page).toMatch(/<p class="live ph-only">Last hit [^<]+<\/p><p class="pv">/);
-    expect(page).toContain('<p class="live wide-only">Last hit');
   });
 
   test("R525, R512, R482: a page of a site added 4 days ago has all 30 days and says since when", async () => {
@@ -129,16 +124,16 @@ describe("one page over time", () => {
     store.removeSite(fresh.id);
     expect(page.match(/<div class="col[ "]/g)).toHaveLength(30);
     expect(page.match(/<div class="col none/g)).toHaveLength(26);
-    expect(page).toContain('<div class="lab">19 Nov – 18 Dec</div>');
+    expect(page).toContain("<b>19 Nov – 18 Dec</b>");
     expect(page).toContain('<p class="say">Counted since 15 Dec</p>');
-    expect(page).toContain('disabled aria-label="Earlier range"');
+    expect(page).toContain('disabled aria-label="Earlier 30 days"');
     expect(page).not.toContain("Not counted for the whole period before");
   });
 
   test("R413, R404: Referrers, Campaigns and Countries like a site's lists, with no change", async () => {
     const page = await (await get(pageHref(site.host, "/docs"))).text();
-    const body = page.slice(page.indexOf('<div class="site-body">'), page.indexOf("</main>"));
-    const headings = [...body.matchAll(/<h2 class="sec-h" id="([^"]*)">([^<]*)<\/h2>/g)];
+    const body = page.slice(page.indexOf('<div class="sheet'), page.indexOf("</main>"));
+    const headings = [...body.matchAll(/<h2 id="([^"]*)">([^<]*)<\/h2>/g)];
     expect(headings.map((m) => m.slice(1))).toEqual([
       ["sec-referrer", "Referrers"],
       ["sec-campaign", "Campaigns"],
@@ -162,7 +157,7 @@ describe("one page over time", () => {
     expect(page).not.toContain("Since ");
   });
 
-  test("R413: a list with nothing in the range is left out, and the body when all are", async () => {
+  test("R413, R541d: a list with nothing in the range is left out; without a visit the sheet says so", async () => {
     const quiet = store.addSite("quiet.example.com", NOW - 100 * 86_400_000);
     const kind = { browser: "Firefox", system: "Linux", size: "Laptop", country: "PT" };
     const at = { siteId: quiet.id, at: NOW - 3_600_000, page: "/", referrer: "", campaign: "" };
@@ -173,8 +168,8 @@ describe("one page over time", () => {
     expect(page).toContain(">Referrers</h2>");
     expect(page).toContain(">Countries</h2>");
     expect(page).not.toContain("Campaigns");
-    expect(before).toContain('<div class="big">0</div>');
-    expect(before).not.toContain("site-body");
+    expect(before).toContain('data-part="figure" aria-label="0"');
+    expect(before).toContain("No visits in these days");
   });
 
   test("R416: just after the upgrade every list says since when it counts", async () => {
@@ -185,13 +180,15 @@ describe("one page over time", () => {
     });
     upgraded.close();
     if (view === null) throw new Error("no view");
-    const body = pageBody(view, null, { length: "30d" }).text;
+    const body = (pageScreen(view, { length: "30d", back: 0 }).cards ?? [])
+      .map((card) => card.text)
+      .join("");
     for (const title of ["Referrers", "Campaigns", "Countries"]) {
       expect(body).toContain(`>${title} <span class="since">Since 14 Dec</span></h2>`);
     }
   });
 
-  test("R416: a page whose visits in the range all came before its sources were counted says since when", async () => {
+  test("R513: a page whose visits in the range all came before its sources were counted lists none", async () => {
     const upgradedAt = Date.UTC(2026, 11, 13, 10, 20);
     const upgraded = openStore(":memory:", { now: () => upgradedAt });
     const old = upgraded.addSite("old.example.com", NOW - 100 * 86_400_000);
@@ -206,24 +203,22 @@ describe("one page over time", () => {
       const request = new Request(url, { headers: { host: "127.0.0.1" } });
       return (await dashboard(upgraded, now)(request)).text();
     };
-    const line = (word: string) =>
-      `<div class="site-body"><p class="since">Sources are counted ${word} 14 Dec</p></div>`;
     upgraded.applyBatch({ hits: [visit(NOW - 40 * 86_400_000), visit(NOW - 7 * 86_400_000)] });
-    // Wholly before that day, and reaching past it with no visit since.
-    expect(await read({ length: "30d", back: 1 })).toContain(line("since"));
-    expect(await read({ length: "30d" })).toContain(line("since"));
-    // On the day of the upgrade no day of sources is whole yet.
-    expect(await read({ length: "30d" }, upgradedAt + 3_600_000)).toContain(line("from"));
-    // No visits in the range: no lists and no line.
-    const none = await read({ length: "7d", back: 3 });
-    expect(none).toContain('<div class="big">0</div>');
-    expect(none).not.toContain("site-body");
+    // Wholly before that day, and reaching past it with no visit since: a figure and no lists.
+    for (const body of [
+      await read({ length: "30d", back: 1 }),
+      await read({ length: "30d" }),
+      await read({ length: "30d" }, upgradedAt + 3_600_000),
+    ]) {
+      expect(body).toContain('data-part="figure" aria-label="1"');
+      expect(body).not.toContain('class="sheet');
+    }
+    expect(await read({ length: "7d", back: 3 })).toContain("No visits in these days");
     // With a visit since, the lists say it.
     upgraded.applyBatch({ hits: [visit(NOW - 86_400_000)] });
     const lists = await read({ length: "30d" });
     upgraded.close();
     expect(lists).toContain('<span class="since">Since 14 Dec</span>');
-    expect(lists).not.toContain("Sources are counted");
   });
 
   test("R52: a source with markup in its name is escaped", async () => {
@@ -247,7 +242,7 @@ describe("one page over time", () => {
   test("R52: a page title with markup is escaped in the title block", async () => {
     const page = await (await get(pageHref(site.host, "/about"))).text();
     expect(page).toContain(
-      `<small>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; co · ${site.host}</small>`,
+      `<span class="tt">&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; co</span>`,
     );
     expect(page).not.toContain('<script>alert("x")');
   });

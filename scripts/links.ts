@@ -6,7 +6,6 @@
 
 import { startPreview } from "../src/preview";
 import type { Page } from "./browser";
-import { pause } from "./browser";
 import { columnPoint, focusGraph, LABEL, label, leaveGraph, SPOKEN, spoken } from "./graph";
 import { type Check, runScreen, type Screen } from "./screen";
 import { sizeTo } from "./views";
@@ -37,28 +36,30 @@ const back = (page: Page) => page.evaluate("setTimeout(() => history.back()), tr
 
 const CHECKS: Check<string>[] = [
   {
-    what: "390 touch: a site, a range and Home open in place, at the top, with their title and tab",
+    what: "390 touch: a site, a range, the list of sites and Overview open in place, at the top, with their title and tab",
     run: async (page, url) => {
       await start(page, url, "/");
-      await page.tapOn(`nav.cards a[href="${SITE}"]`);
+      await page.tapOn(`.cards a[href="${SITE}"]`);
       await at(page, SITE, "the site");
       if (!(await stayed(page))) return "the site was loaded as a page";
       const site = await page.evaluate<{ title: string; y: number; tab: string; screen: string }>(
         `({ title: document.title, y: scrollY, screen: document.body.dataset.screen,
-          tab: document.querySelector(".tabbar [aria-current]").textContent })`,
+          tab: document.querySelector(".tabs [aria-current]").textContent })`,
       );
-      if (site.title !== "example.com · Vigia") return `the title is "${site.title}"`;
+      if (site.title !== "example.com, Vigia") return `the title is "${site.title}"`;
       if (site.y !== 0) return `the site opens scrolled to ${site.y}`;
-      if (site.tab !== "Pages" || site.screen !== "site")
+      if (site.tab !== "Overview" || site.screen !== "site")
         return `the tab is ${site.tab} on ${site.screen}`;
-      await page.tapOn('.tabs a[href*="r=7d"]');
+      await page.tapOn('.lengths a[href*="r=7d"]');
       await at(page, `${SITE}?r=7d`, "7 days");
       const range = await page.evaluate<string>(
-        `document.querySelector(".tabs [aria-current]").textContent`,
+        `document.querySelector(".lengths [aria-current]").getAttribute("aria-label")`,
       );
       if (range !== "7 days") return `the range selected is ${range}`;
-      await page.tapOn(".tabbar a");
-      await at(page, "/?r=7d", "Home");
+      await page.tapOn(".choose");
+      await at(page, "/sites?r=7d", "the list of sites");
+      await page.tapOn('.sheet a[href="/?r=7d"]');
+      await at(page, "/?r=7d", "Overview over all sites");
       return (await stayed(page)) ? null : "a page was loaded";
     },
   },
@@ -67,7 +68,7 @@ const CHECKS: Check<string>[] = [
     run: async (page, url) => {
       await start(page, url, SITE);
       await page.evaluate(`document.querySelector("#more-pages").click()`);
-      const row = `.site-pages .card:nth-child(8)`;
+      const row = `[data-part=pages] .row:nth-child(8)`;
       const box = await page.box(row);
       const left = await page.evaluate<number>("scrollY");
       if (left === 0) return "the row is not below the fold, so nothing is proved";
@@ -93,7 +94,7 @@ const CHECKS: Check<string>[] = [
   {
     what: "390 touch: a most read page opens in place from Home, also after a refresh there",
     run: async (page, url) => {
-      const row = `nav[aria-label="Most read"] a`;
+      const row = "[data-part=pages] .cards a";
       await start(page, url, "/?r=7d");
       for (const refreshed of [false, true]) {
         if (refreshed) {
@@ -120,7 +121,7 @@ const CHECKS: Check<string>[] = [
     what: "390 touch: back after a reload shows the screen of the address",
     run: async (page, url) => {
       await start(page, url, "/");
-      await page.tapOn(`nav.cards a[href="${SITE}"]`);
+      await page.tapOn(`.cards a[href="${SITE}"]`);
       await at(page, SITE, "the site");
       await page.navigate(`${url}${SITE}`);
       await back(page);
@@ -145,7 +146,7 @@ const CHECKS: Check<string>[] = [
         // The spoiled page has nothing fetched ahead when it is left at once.
         await start(page, url, "/add");
         await page.evaluate(`${spoil}, true`);
-        await page.evaluate(`document.querySelector(".tabbar a[href='/']").click()`);
+        await page.evaluate(`document.querySelector(".tabs a[href='/']").click()`);
         await page.waitFor(
           `document.body.dataset.screen === "home" && window.stayed === undefined`,
           `${what}: Home loaded as a page`,
@@ -166,13 +167,13 @@ const CHECKS: Check<string>[] = [
         const now = Date.now;
         Date.now = () => now() + 120_000;
       })()`);
-      await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
+      await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').click()`);
       await page.waitFor(
-        `document.querySelector(".tabs [aria-current]").textContent === "7 days"`,
+        `document.querySelector(".lengths [aria-current]").getAttribute("aria-label") === "7 days"`,
         "7 days selected while it is on the way",
         700,
       );
-      await page.evaluate(`document.querySelector('.tabs a[href*="r=12m"]').click()`);
+      await page.evaluate(`document.querySelector('.lengths a[href*="r=12m"]').click()`);
       await at(page, `${SITE}?r=12m`, "12 months");
       await Bun.sleep(900);
       const end = await page.evaluate<string>(HERE);
@@ -183,14 +184,16 @@ const CHECKS: Check<string>[] = [
     what: "1280 mouse and keys: Enter keeps the focus on the range; a click with Ctrl is the browser's",
     run: async (page, url) => {
       await start(page, url, SITE, 1280);
-      await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').focus()`);
+      await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').focus()`);
       await page.press("Enter", 13, "\r");
       await at(page, `${SITE}?r=7d`, "7 days");
-      const focus = await page.evaluate<string>(`document.activeElement.textContent`);
+      const focus = await page.evaluate<string>(
+        `document.activeElement.getAttribute("aria-label") ?? "nothing"`,
+      );
       if (focus !== "7 days") return `the focus is on "${focus.slice(0, 30)}"`;
       const taken = await page.evaluate<boolean>(`new Promise((done) => {
         addEventListener("click", (e) => { done(e.defaultPrevented); e.preventDefault(); }, { once: true });
-        document.querySelector(".tabs a").dispatchEvent(
+        document.querySelector(".lengths a").dispatchEvent(
           new MouseEvent("click", { bubbles: true, cancelable: true, ctrlKey: true, detail: 1 }));
       })`);
       return taken ? "a click with Ctrl was taken" : null;
@@ -199,8 +202,8 @@ const CHECKS: Check<string>[] = [
 ];
 
 /**
- * Makes every page from here on answer with other text ("Newest hit" for "Last hit"), counts the
- * answers in `window.asked`, and moves the clock on so that what is shown is old. `wait` holds
+ * Makes every page from here on answer with other text ("altogether" for "in all", "Lands" for "Countries"), counts the
+ * answers for the screen shown in `window.asked`, and moves the clock on so that what is shown is old. `wait` holds
  * each answer that long.
  */
 const LATER = (wait = 0) => `(() => {
@@ -210,14 +213,14 @@ const LATER = (wait = 0) => `(() => {
   Date.now = () => now() + 20_000;
   window.fetch = async (href, options) => {
     const answer = await real(href, options);
-    const text = (await answer.text()).replaceAll("Last hit", "Newest hit").replaceAll("in all", "altogether");
+    const text = (await answer.text()).replaceAll("Countries", "Lands").replaceAll("in all", "altogether");
     await new Promise((done) => setTimeout(done, ${wait}));
-    window.asked++;
+    if (href === location.href) window.asked++;
     return new Response(text, { headers: { "content-type": "text/html" } });
   };
 })()`;
 const LOOK_AGAIN = `document.dispatchEvent(new Event("visibilitychange")), true`;
-const NEW = `document.querySelector("main").textContent.includes("Newest hit")`;
+const NEW = `document.querySelector("main").textContent.includes("Lands")`;
 
 /** Marks a day behind the page's back, as another device would; `text` "" takes the mark away. */
 const MARK_ELSEWHERE = (
@@ -225,27 +228,18 @@ const MARK_ELSEWHERE = (
   text: string,
 ) => `fetch("${SITE}/marks${text === "" ? "/remove" : ""}", {
   method: "POST", redirect: "manual", body: new URLSearchParams({ day: "${day}", text: "${text}" }) }).then(() => true)`;
+const SAID = `document.querySelector(".message")?.textContent ?? ""`;
 const FORM = `JSON.stringify({ text: document.querySelector("#mark-text").value, day: document.querySelector("#mark-day").value,
-  error: document.querySelector(".err")?.textContent ?? "", open: document.querySelector("#mark-form").closest("details").open,
-  focus: document.activeElement.id })`;
+  error: document.querySelector(".err")?.textContent ?? "", focus: document.activeElement.id })`;
 
 const REFRESH_CHECKS: Check<string>[] = [
   {
-    what: "390 touch: a refresh leaves the form of marked days alone while it holds text, a day or an error; the marks and figures around it are new",
+    what: "R421: 390 touch: the form of a note is left alone while it holds a text, a day or an error, and is never asked for",
     run: async (page, url) => {
-      const refresh = async () => {
-        await page.evaluate(LATER());
-        await page.evaluate(LOOK_AGAIN);
-        await page.waitFor(NEW, "the newer figures");
-        await pause(100);
-      };
-      const listed = (day: string) =>
-        page.evaluate<boolean>(
-          `document.querySelector("#mark-${day}") !== null && document.querySelector(".note") !== null`,
-        );
       for (const held of ["text", "day", "error"]) {
         await start(page, url, SITE);
-        await page.tapOn("details:has(#mark-form) > summary");
+        await page.tapOn("[data-part=notes] .quiet-btn");
+        await at(page, `${SITE}/marks`, "the form");
         await page.tapOn("#mark-text");
         if (held !== "day") await page.type("Half a tex");
         if (held !== "text")
@@ -263,70 +257,57 @@ const REFRESH_CHECKS: Check<string>[] = [
         }
         await page.evaluate("window.field = document.querySelector('#mark-text'), true");
         const before = await page.evaluate<string>(FORM);
-        await page.evaluate(MARK_ELSEWHERE("2026-12-03", "From elsewhere"));
-        await refresh();
+        await page.evaluate(LATER());
+        await page.evaluate(LOOK_AGAIN);
+        await Bun.sleep(500);
+        if ((await page.evaluate<number>("window.asked")) > 0) return `${held}: it was asked for`;
         const after = await page.evaluate<string>(FORM);
         if (after !== before) return `${held}: was ${before}, is ${after}`;
         if (!(await page.evaluate<boolean>("window.field.isConnected")))
           return `${held}: the form was replaced`;
-        if (!(await listed("2026-12-03"))) return `${held}: the new mark is not shown`;
-        await page.evaluate(MARK_ELSEWHERE("2026-12-03", ""));
       }
       return null;
     },
   },
   {
-    what: "390 touch: the first mark arriving and the last one going leave a half-written text; a removed site does not take it",
+    what: "R420: 390 touch: the first note arriving and the last one going show in place; so does the site's removal",
     run: async (page, url) => {
       const other = "/sites/docs.example.com";
       await start(page, url, other);
-      await page.tapOn("details:has(#mark-form) > summary");
-      await page.tapOn("#mark-text");
-      await page.type("Half a tex");
-      const text = () =>
-        page.evaluate<string>(`document.querySelector("#mark-text")?.value ?? "gone"`);
-      await page.evaluate("window.fetched = 0; window.real = fetch; true");
       const again = async (what: string, until: string) => {
         await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 20_000; })()`);
         await page.evaluate(LOOK_AGAIN);
         await page.waitFor(until, what);
       };
       await page.evaluate(MARK_ELSEWHERE("2026-12-03", "First").replace(SITE, other));
-      await again("the first mark", `document.querySelector(".notes")`);
-      if ((await text()) !== "Half a tex") return `after the first mark: ${await text()}`;
-      await page.evaluate(MARK_ELSEWHERE("2026-12-03", "").replace(SITE, other));
-      await again("the last mark to go", `!document.querySelector(".notes")`);
-      if ((await text()) !== "Half a tex") return `after the last one went: ${await text()}`;
-      await page.evaluate(`(() => { const real = window.fetch; window.asked = 0;
-        window.fetch = async () => { const a = await real("/sites/nowhere.example.com"); setTimeout(() => { window.asked++; }, 100); return a; }; })()`);
-      await again("the answer of a removed site", "window.asked > 0");
-      await pause(100);
-      if ((await text()) !== "Half a tex") return `after the site was removed: ${await text()}`;
-      // Emptied again, nothing is held: the screen follows.
-      await page.evaluate(
-        `document.querySelector("#mark-text").value = "", window.asked = 0, true`,
+      await again(
+        "the first note",
+        `document.querySelector(".notes")?.textContent.includes("First")`,
       );
-      await again("Not found", `document.body.textContent.includes("Nothing is at this address")`);
-      return null;
+      await page.evaluate(MARK_ELSEWHERE("2026-12-03", "").replace(SITE, other));
+      await again("the last note to go", `!document.querySelector(".notes")`);
+      await page.evaluate(`(() => { const real = window.fetch;
+        window.fetch = () => real("/sites/nowhere.example.com"); })()`);
+      await again("Not found", `document.body.dataset.screen === "missing"`);
+      return (await stayed(page)) ? null : "a page was loaded";
     },
   },
   {
-    what: "390 touch: an old screen is brought up to date in place: scroll, open list, held day, the days before and theme button stay",
+    what: "390 touch: an old screen is brought up to date in place: scroll, open list, held day, and the days before stay",
     run: async (page, url) => {
       await start(page, url, SITE);
       await page.evaluate(`document.querySelector("#more-pages").click()`);
       await page.tapOn("[data-compare]");
       const day = await columnPoint(page, 15);
       await page.tap(day.x, day.y);
-      await page.box(".site-pages .card:nth-child(8)");
+      await page.box("[data-part=pages] .row:nth-child(8)");
       const state = `JSON.stringify({ y: scrollY, more: document.querySelector("#more-pages").checked,
         day: document.querySelector("[data-graph]").dataset.held, on: document.querySelectorAll(".col.on").length,
         read: ${LABEL}, said: ${SPOKEN}, before: document.querySelector("[data-compare]").getAttribute("aria-pressed"),
         lines: [...document.querySelectorAll(".was")].filter((line) => line.checkVisibility()).length,
-        heights: [...document.querySelectorAll(".bar")].map((bar) => bar.getAttribute("height")).join(),
-        theme: document.querySelector("[data-theme-flip]").getAttribute("aria-label") })`;
+        heights: [...document.querySelectorAll(".bar")].map((bar) => bar.getAttribute("height")).join() })`;
       const before = await page.evaluate<string>(state);
-      await page.evaluate("window.card = document.querySelector('.site-pages .card'), true");
+      await page.evaluate("window.card = document.querySelector('[data-part=pages] .row'), true");
       await page.evaluate(LATER());
       await page.evaluate(LOOK_AGAIN);
       await page.waitFor(NEW, "the newer figures");
@@ -360,33 +341,30 @@ const REFRESH_CHECKS: Check<string>[] = [
       await Bun.sleep(600);
       await page.evaluate(LATER(500));
       await page.evaluate(LOOK_AGAIN);
-      await page.evaluate(`document.querySelector(".tabbar a").click()`);
+      await page.evaluate(`document.querySelector('a[href="/"]').click()`);
       await at(page, "/", "Home");
       await Bun.sleep(1200);
       const seen = await page.evaluate<string>(
-        `document.body.dataset.screen + " " + document.title + " " + document.querySelectorAll("nav.cards").length`,
+        `document.body.dataset.screen + " " + document.title + " " + document.querySelectorAll(".cards").length`,
       );
-      return seen === "home Home · Vigia 2" ? null : `Home became "${seen}"`;
+      return seen === "home All sites, Vigia 2" ? null : `Home became "${seen}"`;
     },
   },
   {
-    what: "390 touch: with no answer the screen stays as it is, but for the last-hit slot; Add site is never refreshed",
+    what: "390 touch: with no answer the screen stays as it is and says nothing; Add site is never refreshed",
     run: async (page, url) => {
       await start(page, url, SITE);
       await page.evaluate(LATER());
       await page.evaluate(
         "window.fetch = async () => { window.asked++; throw new Error(); }, true",
       );
-      const before = await page.evaluate<string>(
-        "document.querySelector('.site-body').textContent",
-      );
+      const before = await page.evaluate<string>("document.querySelector('.sheet').textContent");
       await page.evaluate(LOOK_AGAIN);
       await page.waitFor("window.asked > 0", "a request");
       await Bun.sleep(200);
-      if (
-        (await page.evaluate<string>("document.querySelector('.site-body').textContent")) !== before
-      )
+      if ((await page.evaluate<string>("document.querySelector('.sheet').textContent")) !== before)
         return "the screen changed";
+      if ((await page.evaluate<string>(SAID)) !== "") return "it speaks of the connection";
       if (!(await stayed(page))) return "the page was loaded again";
       await start(page, url, "/add");
       await page.evaluate(`document.querySelector("#host").value = "half.typ"`);
@@ -413,10 +391,10 @@ const REFRESH_CHECKS: Check<string>[] = [
         window.fetch = (href, options) => new Promise((done) =>
           setTimeout(() => done(real(href, options)), String(href).includes("7d") ? 300 : 900));
       })()`);
-      const on = `[...document.querySelectorAll(".tabs [aria-current]")].map((a) => a.textContent).join()`;
-      await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
+      const on = `[...document.querySelectorAll(".lengths [aria-current]")].map((a) => a.getAttribute("aria-label")).join()`;
+      await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').click()`);
       await Bun.sleep(150);
-      await page.evaluate(`document.querySelector('.tabs a[href*="r=12m"]').click()`);
+      await page.evaluate(`document.querySelector('.lengths a[href*="r=12m"]').click()`);
       await Bun.sleep(450);
       const waiting = await page.evaluate<string>(on);
       if (waiting !== "12 months") return `while it is on the way, selected: ${waiting}`;
@@ -443,15 +421,15 @@ const REFRESH_CHECKS: Check<string>[] = [
         Date.now = () => now() + 20_000;
         window.fetch = async (href, options) => {
           const doc = new DOMParser().parseFromString(await (await real(href, options)).text(), "text/html");
-          const cards = doc.querySelectorAll("nav.cards a.card");
+          const cards = doc.querySelectorAll(".cards a.row");
           cards[0].before(cards[1]);
           return new Response("<!DOCTYPE html>" + doc.documentElement.outerHTML, { headers: { "content-type": "text/html" } });
         };
-        const card = document.querySelectorAll("nav.cards a.card")[1];
+        const card = document.querySelectorAll(".cards a.row")[1];
         card.focus();
         const before = card.getAttribute("href");
         document.dispatchEvent(new Event("visibilitychange"));
-        const first = () => document.querySelector("nav.cards a.card").getAttribute("href");
+        const first = () => document.querySelector(".cards a.row").getAttribute("href");
         for (let i = 0; i < 60 && first() !== before; i++) await new Promise((r) => setTimeout(r, 50));
         return { before, after: document.activeElement.getAttribute("href") ?? "nothing", first: first() };
       })()`);
@@ -506,7 +484,7 @@ const REFRESH_CHECKS: Check<string>[] = [
     what: "390 touch: Back after a tap leaves the focus alone",
     run: async (page, url) => {
       await start(page, url, "/");
-      await page.tapOn(`nav.cards a[href="${SITE}"]`);
+      await page.tapOn(`.cards a[href="${SITE}"]`);
       await at(page, SITE, "the site");
       await back(page);
       await at(page, "/", "Home");
@@ -541,7 +519,7 @@ const REFRESH_CHECKS: Check<string>[] = [
             return `${what}: asked ${asked} times in two and a half minutes`;
         }
         const more = await page.evaluate<number>(`(() => { const was = window.asked;
-          document.querySelector(".tabs [aria-current]").click(); return window.asked - was; })()`);
+          document.querySelector(".lengths [aria-current]").click(); return window.asked - was; })()`);
         return more === 1 ? null : "a tap on the tab shown did not ask";
       } finally {
         await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
@@ -549,95 +527,47 @@ const REFRESH_CHECKS: Check<string>[] = [
     },
   },
   {
-    what: "390 touch: with no connection the last-hit slot says so in grey and a tap stays here; back online it is the last hit",
+    what: "R553: 390 touch: with no connection nothing is said until a tap can open nothing; it says so, the screen stays, and back online the tap opens",
     run: async (page, url) => {
-      const slots = `[...document.querySelectorAll(".live")].filter((s) => s.getClientRects().length > 0)
-        .map((s) => s.textContent + (s.classList.contains("warn") ? " (warn)" : ""))`;
-      for (const [path, tab] of [
-        ["/", ""],
-        [SITE, ""],
-      ] as const) {
-        await start(page, url, `${path}${tab}`);
-        const [before = ""] = await page.evaluate<string[]>(slots);
+      for (const path of ["/", SITE]) {
+        await start(page, url, path);
         const height = await page.evaluate<number>("document.querySelector('main').offsetHeight");
         await page.evaluate(`(() => {
           window.real = window.fetch;
           const now = Date.now;
-          Date.now = () => now() + window.shift;
-          window.shift = 400_000;
+          Date.now = () => now() + 400_000;
           window.fetch = async () => { throw new TypeError("no way there"); };
         })()`);
         await page.evaluate(LOOK_AGAIN);
-        await until<string[]>(
-          page,
-          slots,
-          (seen) => seen.length === 1 && /^No connection · \d\d:\d\d$/.test(seen[0] ?? ""),
-          `${path}: the slot to say so`,
-        );
+        await Bun.sleep(300);
+        if ((await page.evaluate<string>(SAID)) !== "")
+          return `${path}: it speaks before a tap needs it`;
+        // Everything fetched ahead is too old by now: a tap has nothing to show.
+        await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').click()`);
+        await until<string>(page, SAID, (s) => s === "No connection", `${path}: the message`);
+        if (!(await stayed(page))) return `${path}: a tap left for the browser's error page`;
         const now = await page.evaluate<number>("document.querySelector('main').offsetHeight");
         if (now !== height) return `${path}: the screen moved, ${height} to ${now} px`;
         if (await page.evaluate<boolean>("document.documentElement.scrollWidth > innerWidth"))
           return `${path}: the screen scrolls sideways`;
-        // Everything fetched ahead is too old by now: a tap has nothing to show.
-        await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
-        await Bun.sleep(300);
-        if (!(await stayed(page))) return `${path}: a tap left for the browser's error page`;
         const on = await page.evaluate<string>(
-          `document.querySelector(".tabs [aria-current]").textContent`,
+          `document.querySelector(".lengths [aria-current]").getAttribute("aria-label")`,
         );
         if (on !== "30 days") return `${path}: ${on} is selected though it was not shown`;
-        await page.evaluate("window.fetch = window.real, dispatchEvent(new Event('online'))");
-        await until<string[]>(
-          page,
-          slots,
-          (seen) => seen[0] === before,
-          `${path}: the last hit again`,
-        );
+        await page.evaluate("window.fetch = window.real, true");
+        await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').click()`);
+        await at(page, `${path}?r=7d`, `${path}: 7 days once online`);
+        if ((await page.evaluate<string>(SAID)) !== "")
+          return `${path}: the message is still there`;
       }
       return null;
-    },
-  },
-  {
-    what: "390 touch: a warning slot turns grey with no connection and is a warning again after; a screen put back follows",
-    run: async (page, url) => {
-      await start(page, url, "/");
-      const slot = `(() => { const s = document.querySelector(".live"); return s.textContent + "|" + s.className; })()`;
-      await page.evaluate(`(() => {
-        const s = document.querySelector(".live");
-        s.textContent = "No hits since 04:10"; s.classList.add("warn");
-        window.real = window.fetch;
-        const now = Date.now;
-        Date.now = () => now() + 10_000;
-      })()`);
-      await Bun.sleep(600);
-      await page.evaluate("window.fetch = async () => { throw new TypeError(); }, true");
-      await page.evaluate(LOOK_AGAIN);
-      await until<string>(page, slot, (s) => /^No connection · .*\|live$/.test(s), "the grey slot");
-      // The site was fetched ahead: it opens, says so too, and Home is put back when online.
-      await page.evaluate(`document.querySelector('nav.cards a[href="${SITE}"]').click()`);
-      await at(page, SITE, "the site");
-      await page.waitFor(
-        `document.querySelector(".lines .live").textContent.startsWith("No connection")`,
-        "the site's slot",
-      );
-      await page.evaluate("window.fetch = window.real, dispatchEvent(new Event('online'))");
-      await page.waitFor(
-        `document.querySelector(".lines .live").textContent.startsWith("Last hit")`,
-        "the site's last hit",
-      );
-      await page.evaluate("window.fetch = () => new Promise(() => {}), true");
-      await back(page);
-      await at(page, "/", "Home");
-      const seen = await page.evaluate<string>(slot);
-      return seen === "No hits since 04:10|live warn" ? null : `Home's slot is "${seen}"`;
     },
   },
   {
     what: "390 touch: a network that drops everything is no connection too; the copies there were still open, and Back to an old screen",
     run: async (page, url) => {
       await start(page, url, SITE);
-      const slot = `document.querySelector(".lines .live").textContent`;
-      const range = (r: string) => `document.querySelector('.tabs a[href${r}]').click()`;
+      const range = (r: string) => `document.querySelector('.lengths a[href${r}]').click()`;
       await Bun.sleep(1_000);
       await page.evaluate(`(() => {
         const now = Date.now;
@@ -646,7 +576,8 @@ const REFRESH_CHECKS: Check<string>[] = [
         window.fetch = async () => { throw new DOMException("late", "TimeoutError"); };
       })()`);
       await page.evaluate(LOOK_AGAIN);
-      await page.waitFor(`${slot}.startsWith("No connection")`, "the slot after a time-out");
+      await Bun.sleep(300);
+      if ((await page.evaluate<string>(SAID)) !== "") return "a refresh speaks of the connection";
       // Each opens from its copy while the refresh that follows, asked twice, waits for no one.
       await page.evaluate("window.fetch = () => new Promise(() => {}), true");
       for (const [link, path] of [
@@ -669,63 +600,15 @@ const REFRESH_CHECKS: Check<string>[] = [
       await page.evaluate("document.dispatchEvent(new Event('visibilitychange')), true");
       await Bun.sleep(600);
       if (!(await stayed(page))) return "a lost tap left for the browser's error page";
+      if ((await page.evaluate<string>(SAID)) !== "No connection") return "a lost tap says nothing";
       await page.evaluate("window.fetch = async () => { throw new TypeError(); }, true");
       await back(page);
       await at(page, `${SITE}?r=12m`, "Back to an old screen");
       await page.waitFor(
-        `document.querySelector(".tabs [aria-current]").textContent === "12 months"`,
+        `document.querySelector(".lengths [aria-current]").getAttribute("aria-label") === "12 months"`,
         "the old screen",
       );
       return (await stayed(page)) ? null : "a page was loaded";
-    },
-  },
-  {
-    what: "390 touch: figures that arrive as the connection goes keep the new last hit; a stopped site's line says so too",
-    run: async (page, url) => {
-      await start(page, url, SITE);
-      await Bun.sleep(1_000);
-      const slot = `document.querySelector(".lines .live").textContent`;
-      await page.evaluate(`(async () => {
-        const text = (await (await fetch(location.href)).text()).replaceAll(/Last hit [^<]*/g, "Last hit 23:59");
-        const now = Date.now;
-        Date.now = () => now() + 10_000;
-        window.real = window.fetch;
-        window.fetch = async () => ({ status: 200, headers: new Headers({ "content-type": "text/html" }),
-          text: () => new Promise((done) => { window.finish = () => done(text); }) });
-      })()`);
-      await page.evaluate(LOOK_AGAIN);
-      await page.waitFor("window.finish !== undefined", "the answer to begin");
-      // An address not fetched yet, so that the finger asks for it.
-      const press = (
-        q: string,
-      ) => `(() => { const a = document.querySelector(".tabs a:not([aria-current])");
-        a.href = "${SITE}?${q}"; a.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-        dispatchEvent(new PointerEvent("pointerup")); })()`;
-      await page.evaluate("window.fetch = async () => { throw new TypeError(); }, true");
-      await page.evaluate(press("back=8"));
-      await Bun.sleep(50);
-      await page.evaluate("window.finish()");
-      await until<string>(page, slot, (s) => s.startsWith("No connection"), "the slot to say so");
-      await Bun.sleep(300);
-      const seen = await page.evaluate<string>(slot);
-      if (!seen.startsWith("No connection")) return `offline, the slot says "${seen}"`;
-      await page.evaluate("window.fetch = window.real, true");
-      await page.evaluate(press("back=9"));
-      await until<string>(page, slot, (s) => !s.startsWith("No connection"), "the last hit");
-      const last = await page.evaluate<string>(slot);
-      if (last !== "Last hit 23:59") return `back online the slot says "${last}"`;
-      await page.evaluate(`(() => {
-        document.querySelector(".lines").innerHTML = '<p class="chg warn" data-last>No hits since 04:10</p>';
-        window.fetch = async () => { throw new TypeError(); };
-        const now = Date.now;
-        Date.now = () => now() + 10_000;
-      })()`);
-      await page.evaluate(LOOK_AGAIN);
-      await page.waitFor(
-        `document.querySelector("[data-last]:not(.warn)")?.textContent.startsWith("No connection")`,
-        "the stopped site's line",
-      );
-      return null;
     },
   },
   {
@@ -749,7 +632,7 @@ const REFRESH_CHECKS: Check<string>[] = [
         const from = Date.now();
         for (let i = 0; i < taps; i++) {
           if ((await page.evaluate<string>(HERE)) === `${SITE}?r=7d`) break;
-          await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
+          await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').click()`);
           if (taps > 1) await Bun.sleep(500);
         }
         await at(page, `${SITE}?r=7d`, `${taps} taps: 7 days`);
@@ -766,12 +649,12 @@ const REFRESH_CHECKS: Check<string>[] = [
   {
     what: "390 touch: on a slow network a tap is not given up for what comes after it: scrolling, a refresh, more taps",
     run: async (page, url) => {
-      const press = `(() => { const rows = document.querySelectorAll(".site-pages a.card");
+      const press = `(() => { const rows = document.querySelectorAll("[data-part=pages] a.row");
         rows[window.row = (window.row ?? -1) + 1]?.dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
         dispatchEvent(new PointerEvent("pointercancel")); })()`;
       const look = `document.dispatchEvent(new Event("visibilitychange")), true`;
-      const tap = `document.querySelector('.tabs a[href*="r=7d"]').click()`;
+      const tap = `document.querySelector('.lengths a[href*="r=7d"]').click()`;
       for (const [what, latency, after, times, every] of [
         ["scrolling", 1_800, press, 5, 180],
         ["a refresh", 1_500, look, 1, 300],
@@ -815,7 +698,7 @@ const REFRESH_CHECKS: Check<string>[] = [
       })()`);
       for (let row = 0; row < 3; row++) {
         await Bun.sleep(200);
-        await page.evaluate(`document.querySelectorAll(".site-pages a.card")[${row}].dispatchEvent(
+        await page.evaluate(`document.querySelectorAll("[data-part=pages] a.row")[${row}].dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true, button: 0 })),
           dispatchEvent(new PointerEvent("pointercancel"))`);
       }
@@ -838,7 +721,7 @@ const REFRESH_CHECKS: Check<string>[] = [
       const from = Date.now();
       while (Date.now() - from < 8_000) {
         if ((await page.evaluate<string>(HERE)) === `${SITE}?r=7d`) break;
-        await page.evaluate(`document.querySelector('.tabs a[href*="r=7d"]').click()`);
+        await page.evaluate(`document.querySelector('.lengths a[href*="r=7d"]').click()`);
         await Bun.sleep(400);
       }
       await at(page, `${SITE}?r=7d`, "7 days");

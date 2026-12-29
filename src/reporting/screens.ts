@@ -1,154 +1,220 @@
-// The screens in their shell. Bodies are filled by the screen tickets; this module decides
-// each screen's header, last-hit slot and navigation. Reads only.
+// The screens in the frame: which screen an address names, and where the navigation leads from it.
+// Reads only.
 import type { Site, Store } from "../store";
-import { type AddForm, addFormBody, snippetStepBody } from "./add";
-import { homeLastHit, siteLastHit } from "./last-hit";
-import { hasPage, lastWeek, pageView, type RangeChoice, siteView, sourceView } from "./queries";
-import { ADD_HREF, homeHref, type Route, siteHref } from "./routes";
-import { homeBody } from "./screens/home";
-import type { MarkForm } from "./screens/marks";
-import { backHref, pageBody, pageHeading } from "./screens/page";
-import { siteBody, sitePicker } from "./screens/site";
-import { sourceBack, sourceBody, sourceHeading, sourceName } from "./screens/source";
-import { type Html, html } from "./ui/html";
-import { renderShell, type Screen } from "./ui/shell";
+import { type AddForm, addedScreen, addScreen } from "./add";
+import { todayIn } from "./dates";
+import {
+  allSourceView,
+  hasPage,
+  pageView,
+  type RangeChoice,
+  sitesByVisits,
+  siteView,
+  sourceView,
+} from "./queries";
+import {
+  homeHref,
+  type Order,
+  pagesHref,
+  type Route,
+  SETTINGS_HREF,
+  siteHref,
+  sourcesHref,
+} from "./routes";
+import { homeScreen } from "./screens/home";
+import { type MarkForm, noteScreen } from "./screens/marks";
+import { pageScreen } from "./screens/page";
+import { pagesScreen, sourcesScreen } from "./screens/places";
+import { removeScreen, settingsScreen, siteSettingsScreen, sitesScreen } from "./screens/settings";
+import { siteScreen } from "./screens/site";
+import { sourceOverAllScreen, sourceScreen } from "./screens/source";
+import {
+  mainLink,
+  type Navigation,
+  notice,
+  type Place,
+  renderShell,
+  type Screen,
+  type ScreenParts,
+} from "./ui/shell";
 
 export interface ScreenContext {
   readonly store: Store;
   readonly timeZone: string;
   readonly now: number;
   readonly range: Required<RangeChoice>;
+  /** How Overview sorts its sites. */
+  readonly order: Order;
   readonly preview: boolean;
   /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
   readonly ingestOrigin: string;
-  /** Whether a push contact is set; without one the Notifications row is off (R452). */
+  /** Whether a push contact is set; without one the notification switches are off (R452). */
   readonly pushContact: boolean;
-  /** Add site shown again with the typed text and its error, after a refused POST. */
+  /** Add a site shown again with the typed text and its error, after a refused POST. */
   readonly addForm?: AddForm;
-  /** A site's marked days shown again with what was typed and its errors, after a refused POST. */
+  /** The form of a note shown again with what was typed and its errors, after a refused POST. */
   readonly markForm?: MarkForm;
 }
 
-/** Where "Pages" leads when no site is open: the site hit last, then by host; Home without sites. */
-function pagesTarget(sites: readonly Site[], range: RangeChoice): string {
-  const first = [...sites].sort(
-    (a, b) => (b.lastHitAt ?? -1) - (a.lastHitAt ?? -1) || a.host.localeCompare(b.host),
-  )[0];
-  return first === undefined ? homeHref(range) : siteHref(first.host, range);
+/** The place each screen stands in; null for an address that names nothing. */
+const PLACE: Readonly<Record<Screen, Place | null>> = {
+  home: "overview",
+  site: "overview",
+  sites: "overview",
+  sources: "sources",
+  source: "sources",
+  pages: "pages",
+  page: "pages",
+  settings: "settings",
+  "site-settings": "settings",
+  add: "settings",
+  marks: "overview",
+  remove: "settings",
+  missing: null,
+};
+
+/** The one site there is, once it is counted: it stands for all sites everywhere (R504). */
+function soloOf(sites: readonly Site[]): Site | null {
+  const [only] = sites;
+  return only !== undefined && sites.length === 1 && only.lastHitAt !== null ? only : null;
 }
 
-function links(sites: readonly Site[], range: RangeChoice, host?: string) {
+/**
+ * Where the navigation leads: the range and the site chosen are kept (R503), and a site chosen on
+ * Sources or Pages keeps the place. The side list leaves the sites out where the screen lists them
+ * itself, or where one site stands for all.
+ */
+function navigation(context: ScreenContext, screen: Screen, site: Site | null): Navigation {
+  const { range, order, store } = context;
+  const sites = store.sites();
+  const solo = soloOf(sites);
+  const place = PLACE[screen];
+  const chosen = solo === null ? (site?.host ?? null) : null;
+  const overview = (host: string | null) =>
+    host === null ? homeHref(range, order) : siteHref(host, range);
+  const ofPlace = place === "sources" ? sourcesHref : place === "pages" ? pagesHref : null;
+  const to = (host: string | null) => ofPlace?.(host, range) ?? overview(host);
+  const counted = sites.some(({ lastHitAt }) => lastHitAt !== null);
+  const listed =
+    solo !== null ? place === "settings" || place === null : screen !== "home" || !counted;
   return {
-    home: homeHref(range),
-    pages: host === undefined ? pagesTarget(sites, range) : siteHref(host, range),
-    add: ADD_HREF,
+    place,
+    links: {
+      overview: overview(chosen),
+      sources: sourcesHref(chosen, range),
+      pages: pagesHref(chosen, range),
+      settings: SETTINGS_HREF,
+    },
+    host: site?.host ?? null,
+    sites: sites.length,
+    side: !listed
+      ? null
+      : {
+          all: sites.length < 2 ? null : to(null),
+          sites: sitesByVisits(context).map(({ host, lastHitAt }) => ({
+            host,
+            href: to(host),
+            waiting: lastHitAt === null,
+          })),
+        },
   };
 }
 
 function page(
   context: ScreenContext,
   screen: Screen,
-  parts: Omit<Parameters<typeof renderShell>[0], "screen" | "preview" | "body"> & {
-    body?: Html;
-  },
-): string {
+  site: Site | null,
+  parts: ScreenParts | null,
+): string | null {
+  if (parts === null) return null;
+  const { preview } = context;
+  return renderShell({ screen, preview, nav: navigation(context, screen, site), ...parts });
+}
+
+/** The page for an address that names nothing: the frame, with a way back to Overview. */
+export function renderMissing(context: ScreenContext): string {
   return renderShell({
-    screen,
+    screen: "missing",
+    title: "Not found",
     preview: context.preview,
-    body: parts.body ?? html``,
-    ...parts,
+    nav: navigation(context, "missing", null),
+    panel: {
+      heading: { title: "Not found" },
+      notice: notice({
+        words: "Nothing is at this address",
+        action: mainLink("Go to Overview", homeHref(context.range)),
+      }),
+    },
   });
 }
 
-/** The page for an address that names nothing: the shell, with a way back to Home. */
-export function renderMissing(context: ScreenContext): string {
-  const sites = context.store.sites();
-  return page(context, "missing", {
-    title: "Not found",
-    heading: html`<h1>Not found</h1>`,
-    lastHit: null,
-    links: links(sites, context.range),
-    body: html`<p class="empty-list solo">Nothing is at this address. <a class="lnk" href="${homeHref(context.range)}">Go to Home</a></p>`,
-  });
+/** A site's screen; `solo` when it is the only one and stands at `/`. */
+function ofSite(context: ScreenContext, site: Site, solo = false): string | null {
+  const view = siteView(context, site.id, context.range);
+  return page(context, "site", site, view && siteScreen(view, { ...context, solo }));
 }
 
 /** The page for a route, or null when it names nothing (an unknown site, a wrong path). */
 export function renderScreen(route: Route, context: ScreenContext): string | null {
-  const sites = context.store.sites();
-  const { now, timeZone, range } = context;
+  const { range, store } = context;
+  const sites = store.sites();
+  const solo = soloOf(sites);
   switch (route.screen) {
-    case "home":
-      return page(context, "home", {
-        title: "Home",
-        heading: html`<h1><span class="ph-only">Vigia</span><span class="dk-only">Home</span></h1>`,
-        lastHit: homeLastHit(sites, lastWeek(context, sites), now, timeZone),
-        links: links(sites, range),
-        body: homeBody(context),
-      });
-    case "add":
-      return page(context, "add", {
-        title: "Add site",
-        heading: html`<h1>Add site</h1>`,
-        lastHit: null,
-        links: links(sites, range),
-        body: addFormBody(context.addForm),
-      });
-    case "snippet": {
-      const site = sites.find((s) => s.host === route.host);
-      if (site === undefined) return null;
-      return page(context, "add", {
-        title: "Add site",
-        heading: html`<h1>Add site</h1>`,
-        lastHit: null,
-        links: links(sites, range),
-        body: snippetStepBody(site.host, context.ingestOrigin),
-      });
-    }
-    case "site":
-    case "page": {
-      const site = sites.find((s) => s.host === route.host);
-      if (site === undefined) return null;
-      const base = {
-        lastHit: siteLastHit(site, lastWeek(context, [site]), now, timeZone),
-        links: links(sites, range, site.host),
-      };
-      if (route.screen === "site") {
-        const view = siteView(context, site.id, range);
-        if (view === null) return null;
-        return page(context, "site", {
-          ...base,
-          title: site.host,
-          heading: sitePicker(sites, site.host, range),
-          body: siteBody({ ...context, view, lastHit: base.lastHit }),
-        });
-      }
-      const view = pageView(context, site.id, route.path, range);
-      if (view === null) return null;
-      return page(context, "page", {
-        ...base,
-        title: route.path,
-        heading: pageHeading(view),
-        back: { href: backHref(view, range), label: `Back to ${site.host}` },
-        body: pageBody(view, base.lastHit, range),
-      });
-    }
-    case "source": {
-      const site = sites.find((s) => s.host === route.host);
-      if (site === undefined) return null;
-      const view = sourceView(context, site.id, route.kind, route.name, range);
-      if (view === null) return null;
-      const from = route.from !== null && hasPage(context, site.id, route.from) ? route.from : null;
-      return page(context, "source", {
-        title: sourceName(view),
-        heading: sourceHeading(view),
-        back: sourceBack(view, from, range),
-        // The frame shows no last hit: the slot is there, empty, for "No connection".
-        lastHit: { text: "", warn: false },
-        links: links(sites, range, site.host),
-        body: sourceBody(view, from, range),
-      });
-    }
     case "none":
       return null;
+    case "home":
+      return solo === null
+        ? page(context, "home", null, homeScreen(context))
+        : ofSite(context, solo, true);
+    case "settings":
+      return page(context, "settings", null, settingsScreen(context));
+    case "sites":
+      return page(context, "sites", null, sitesScreen(context));
+    case "add":
+      return page(context, "add", null, addScreen(context.addForm));
+    case "sources":
+    case "pages": {
+      const site = route.host === null ? solo : sites.find(({ host }) => host === route.host);
+      if (site === undefined) return null;
+      const parts = route.screen === "sources" ? sourcesScreen : pagesScreen;
+      return page(context, route.screen, site, parts(site, context));
+    }
+    default:
+  }
+  if (route.screen === "source" && route.host === null) {
+    const view = allSourceView(context, route.kind, route.name, range);
+    return page(context, "source", null, view && sourceOverAllScreen(view, range));
+  }
+  const site = sites.find(({ host }) => host === route.host);
+  if (site === undefined) return null;
+  const { timeZone, now } = context;
+  const today = todayIn(now, timeZone);
+  switch (route.screen) {
+    case "site":
+      return ofSite(context, site);
+    case "page": {
+      const view = pageView(context, site.id, route.path, range);
+      return page(context, "page", site, view && pageScreen(view, range));
+    }
+    case "source": {
+      const view = sourceView(context, site.id, route.kind, route.name, range);
+      const from = route.from !== null && hasPage(context, site.id, route.from) ? route.from : null;
+      return page(context, "source", site, view && sourceScreen(view, from, range));
+    }
+    case "site-settings":
+      return page(context, "site-settings", site, siteSettingsScreen(site, today, context));
+    case "remove":
+      return page(context, "remove", site, removeScreen(site));
+    case "marks": {
+      const form = context.markForm;
+      return page(
+        context,
+        "marks",
+        site,
+        noteScreen({ site, today, timeZone, range, ...(form === undefined ? {} : { form }) }),
+      );
+    }
+    case "snippet":
+      return page(context, "add", null, addedScreen(site.host, context.ingestOrigin));
   }
 }

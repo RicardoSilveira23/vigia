@@ -1,65 +1,47 @@
-// One page of a site over time (R45, F3): the hero with the page's visits, its change, the last
-// hit on the phone and its page views as a quiet second figure, then where its visits came from
-// (R413, P1). Nothing else. Reads only.
+// One page of a site over time: its visits, how often it was opened, then where its visits came from
+// (R413). Reads only.
 import { PAIR_KINDS } from "../../store";
-import type { LastHit } from "../last-hit";
 import { isSource, type PageView, type RangeChoice } from "../queries";
 import { pageHref, siteHref, sourceHref } from "../routes";
-import { dayName, hero } from "../ui/chart";
-import { comparedLine } from "../ui/components";
+import { dayName, graph } from "../ui/chart";
 import { formatNumber } from "../ui/format";
-import { type Html, html } from "../ui/html";
-import { panels } from "../ui/panels";
+import { lists } from "../ui/lists";
+import { heroWords, noVisits, type ScreenParts } from "../ui/shell";
+import { pageName } from "../ui/words";
 
-const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
+/** "opened once", "opened 88 times": how often the page was looked at within its visits. */
+const opened = (views: number) =>
+  views === 1 ? "opened once" : `opened ${formatNumber(views)} times`;
 
-/** The page's title block: the path, then its title and site under it. */
-export function pageHeading(view: PageView): Html {
-  const note =
-    view.title === null || view.title === "" ? view.site.host : `${view.title} · ${view.site.host}`;
-  return html`<div class="pt"><h1>${view.page}</h1><small>${note}</small></div>`;
-}
-
-/** Where the back arrow leads: the page's site at the same range. */
-export const backHref = (view: PageView, range: RangeChoice) => siteHref(view.site.host, range);
-
-/**
- * What takes the place of the lists when none has a row: since when sources are counted, if the
- * page's visits all came before (R416). On the day of the upgrade that day is still to come. Nothing
- * for a page without visits in the range.
- */
-function noLists({ series, listsSince, today }: PageView): Html {
-  if (listsSince === null || (series.visits ?? 0) === 0) return html``;
-  const word = listsSince > today ? "from" : "since";
-  return html`<div class="site-body"><p class="since">Sources are counted ${word} ${dayName(listsSince, today)}</p></div>`;
-}
-
-/** The body of a page's screen: its hero and its lists. */
-export function pageBody(view: PageView, lastHit: LastHit | null, range: RangeChoice): Html {
-  const { site, page, series, lists, listsSince } = view;
-  const last =
-    lastHit === null
-      ? ""
-      : html`<p class="live ph-only${lastHit.warn ? " warn" : ""}">${lastHit.text}</p>`;
-  const views =
-    series.pageViews === null
-      ? ""
-      : html`<p class="pv">${plural(series.pageViews, "page view")}</p>`;
-  const top = hero({
-    range: view.range,
-    today: view.today,
-    series,
-    usual: view.usual,
-    before: true,
-    marks: view.marks,
-    href: (link) => pageHref(site.host, page, link),
-    lines: html`${comparedLine(series, view.range, view.today)}${last}${views}`,
+export function pageScreen(view: PageView, range: Required<RangeChoice>): ScreenParts {
+  const { site, page, series, listsSince, today, marks } = view;
+  const { host } = site;
+  const { name, under } = pageName({ host, path: page, title: view.title });
+  const cards = lists(PAIR_KINDS, view.lists, {
+    note: listsSince === null ? undefined : `Since ${dayName(listsSince, today)}`,
+    hrefOf: (kind, source) =>
+      isSource(kind, source, view.hosts) ? sourceHref(host, kind, source, range, page) : null,
   });
-  if (PAIR_KINDS.every((kind) => lists[kind].length === 0)) return html`${top}${noLists(view)}`;
-  const sources = panels(PAIR_KINDS, lists, {
-    note: listsSince === null ? undefined : `Since ${dayName(listsSince, view.today)}`,
-    hrefOf: (kind, name) =>
-      isSource(kind, name, view.hosts) ? sourceHref(site.host, kind, name, range, page) : null,
-  });
-  return html`${top}<div class="site-body">${sources}</div>`;
+  return {
+    title: name,
+    panel: {
+      heading: { title: name, under, back: { href: siteHref(host, range) } },
+      range: {
+        range: view.range,
+        today,
+        since: series.since,
+        href: (link) => pageHref(host, page, link),
+      },
+      hero: {
+        label: "Visits",
+        ...(series.pageViews === null || series.pageViews === 0
+          ? {}
+          : { note: opened(series.pageViews) }),
+        visits: series.visits,
+        words: heroWords(series, view.range, today, true),
+      },
+      graph: graph({ range: view.range, today, series, usual: view.usual, marks, before: true }),
+    },
+    cards: (series.visits ?? 0) === 0 ? [noVisits(series)] : cards,
+  };
 }

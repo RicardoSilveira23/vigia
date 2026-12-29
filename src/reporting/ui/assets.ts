@@ -22,9 +22,32 @@ const FILES = join(import.meta.dir, "..", "assets");
 /** The typeface: one variable file for every weight (R572). */
 export const FONT_PRELOAD = "/assets/fonts/hanken-grotesk-latin.woff2";
 
+const TOKENS = join(UI, "tokens.css");
+
+/**
+ * The colour of the bars around a page (R552): on a wide screen that of the page's ground, else the
+ * panel's. A browser takes the first that fits, so the wide ones come first. Read from the tokens,
+ * which alone hold colours and widths; a missing one stops the start.
+ */
+export const BAR_COLOURS: readonly { readonly media: string; readonly content: string }[] = (() => {
+  const css = readFileSync(TOKENS, "utf8");
+  const wide = /@media (\(min-width: \w+\)) \{/.exec(css)?.[1];
+  return (["page", "panel"] as const).flatMap((name) => {
+    const [, light, dark] =
+      new RegExp(`--${name}: light-dark\\((#\\w+), (#\\w+)\\)`).exec(css) ?? [];
+    if (wide === undefined || light === undefined || dark === undefined)
+      throw new Error(`the tokens hold no colour --${name}`);
+    const width = name === "page" ? `${wide} and ` : "";
+    return [
+      { media: `${width}(prefers-color-scheme: light)`, content: light },
+      { media: `${width}(prefers-color-scheme: dark)`, content: dark },
+    ];
+  });
+})();
+
 /** Served path, the file (or files, joined) it comes from, and its type. */
 const TABLE: readonly (readonly [string, readonly string[], string])[] = [
-  ["/assets/app.css", [join(UI, "tokens.css"), join(UI, "app.css")], "text/css; charset=utf-8"],
+  ["/assets/app.css", [TOKENS, join(UI, "app.css")], "text/css; charset=utf-8"],
   ["/assets/app.js", [join(FILES, "app.js")], "text/javascript; charset=utf-8"],
   // At the root, so that its scope is the whole dashboard; asked for without a version.
   ["/worker.js", [join(FILES, "worker.js")], "text/javascript; charset=utf-8"],
