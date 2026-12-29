@@ -59,7 +59,8 @@ function hero(body: string): string[] {
   return markup
     .replace(/<[^>]*>/g, "|")
     .split("|")
-    .filter((words) => words.trim() !== "");
+    .map((words) => words.trim())
+    .filter((words) => words !== "");
 }
 const headings = (body: string) =>
   [...body.matchAll(/<h2 id="sec-([^"]*)">([^<]*)</g)].map((m) => m[2]);

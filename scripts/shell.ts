@@ -343,7 +343,7 @@ const CHECKS: Check[] = [
         const style = (sel) => [...document.querySelectorAll(sel)].map((el) => getComputedStyle(el).fontVariantNumeric);
         const width = (el, text) => { const s = document.createElement("span"); s.textContent = text; el.append(s); const w = s.getBoundingClientRect().width; s.remove(); return w; };
         const name = document.querySelector(".page-row strong");
-        return { names: style(".page-row strong, .brow .nm, h1"), counts: style(".v, .count b"),
+        return { names: style(".page-row strong, .src .nm, h1"), counts: style(".count b, .src .count"),
           hyphen: [width(name, "-"), width(name, "0")] };
       })()`);
       const tabular = seen.names.filter((v) => v !== "normal");

@@ -6,9 +6,9 @@ import { OTHER, type PagesView, type SitePage } from "../queries";
 import { pageHref } from "../routes";
 import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
-import { type OpenList, openList } from "./lists";
+import { type OpenList, openList, spoken } from "./lists";
 import { type SectionHead, section } from "./shell";
-import { changeOf, changeWords, pageName, rowChangeWords, sitesChangeWords } from "./words";
+import { pageName, rowWords } from "./words";
 
 export interface PageListOptions {
   /** The range drawn: that of the figures and of the screens the rows lead to. */
@@ -17,21 +17,13 @@ export interface PageListOptions {
   readonly overAll?: boolean;
 }
 
-/** Words with a figure in them; where it is shortened, the spoken words have it in full (R517). */
-function figured(words: (figure: (value: number) => string) => string): Html {
-  const [short, full] = [words(rowFigure), words(formatNumber)];
-  if (short === full) return html`${short}`;
-  return html`<span aria-hidden="true">${short}</span><span class="sr">${full}</span>`;
-}
-
 /** The change of a row, in two parts where Other is of several sites (R513), or that it is new. */
 function changed(row: SitePage, range: Range): Html {
-  const change = changeOf(row);
-  if (change === null) return html`${rowChangeWords(row, range)}`;
-  if (row.newVisits === 0) return figured((figure) => changeWords(change.diff, figure));
-  if (change.diff === 0 && change.before === 0) return html`new`;
-  const { moved, added } = sitesChangeWords(change, row.newVisits);
-  return html`${moved} ${added}`;
+  const words = (figure: (value: number) => string) => {
+    const { moved, added } = rowWords(row, range, figure);
+    return added === null ? moved : `${moved} ${added}`;
+  };
+  return spoken(words(rowFigure), words(formatNumber));
 }
 
 /** One row: whose page it is, then `end`. Other is no one page: it leads nowhere. */
@@ -46,7 +38,7 @@ function pageRow(row: SitePage, { range, overAll }: PageListOptions, end: Html):
 /** Rows of pages, each with its visits and under them what changed. */
 function visited(rows: readonly SitePage[], options: PageListOptions): Html[] {
   return rows.map((row) => {
-    const visits = figured((figure) => figure(row.visits));
+    const visits = spoken(rowFigure(row.visits), formatNumber(row.visits));
     const change = changed(row, options.range);
     return pageRow(
       row,

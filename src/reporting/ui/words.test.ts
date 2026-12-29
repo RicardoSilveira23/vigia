@@ -6,8 +6,10 @@ import {
   changeTone,
   changeWords,
   listName,
+  newSitesWords,
   pageName,
   rowChangeWords,
+  rowWords,
   screenChangeWords,
   share,
   shareWhole,
@@ -86,6 +88,40 @@ describe("changes", () => {
     expect(sitesChangeWords({ diff: 0, before: 500 }, 1).added).toBe("and 1 new");
     expect(sitesChangeWords({ diff: -4, before: 500 }, 0).added).toBeNull();
     expect(sitesChangeWords({ diff: 4, before: 5 }, 100_000).added).toBe("and 100K new");
+    const full = sitesChangeWords({ diff: 142_000, before: 5 }, 100_000, formatNumber);
+    expect(full).toEqual({ moved: "142,000 more", added: "and 100,000 new" });
+  });
+
+  test("R512, R513: a row says its change, its new visits, or only that it is new", () => {
+    const row = (
+      comparedVisits: number | null,
+      previousVisits: number | null,
+      newVisits: number,
+      since: string | null = "2026-01-01",
+    ) => rowWords({ comparedVisits, previousVisits, newVisits, since }, range);
+    expect(row(30, 10, 344)).toEqual({ moved: "20 more", added: "and 344 new" });
+    expect(row(30, 10, 0)).toEqual({ moved: "20 more", added: null });
+    // None before and none since, but for the sites that were not counted then.
+    expect(row(0, 0, 7)).toEqual({ moved: "new", added: null });
+    expect(row(0, 0, 0)).toEqual({ moved: "the same", added: null });
+    expect(row(5, 5, 7)).toEqual({ moved: "the same", added: "and 7 new" });
+    expect(row(null, null, 7, "2026-11-28")).toEqual({ moved: "new", added: null });
+    expect(row(null, null, 7)).toEqual({ moved: "", added: null });
+  });
+
+  test("R513: the visits of new sites are said with their site while its name fits the line", () => {
+    const say = (visits: number, ...hosts: string[]) =>
+      newSitesWords(
+        visits,
+        hosts.map((host) => ({ host, since: "2026-11-28" })),
+        "2026-12-18",
+      );
+    expect(say(473, "app.example.com")).toBe("and 473 from app.example.com, new on 28 Nov");
+    expect(say(473, "a-longer-name.example.com")).toBe("and 473 from a site new on 28 Nov");
+    expect(say(473, "app.example.com", "b.example.com")).toBe("and 473 from 2 new sites");
+    expect(say(142_000, "app.example.com")).toBe("and 142K from app.example.com, new on 28 Nov");
+    expect(say(0, "app.example.com")).toBeNull();
+    expect(say(5)).toBeNull();
   });
 });
 

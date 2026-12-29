@@ -13,7 +13,7 @@ const DRAWINGS: Readonly<Record<string, string>> = drawings;
  * assistive technology: the country's name stands beside it.
  */
 export function flag(code: string): Html {
-  if (code === "Unknown") return html`<span class="flag no" aria-hidden="true">?</span>`;
+  if (code === "Unknown") return html`<span class="flag no unknown" aria-hidden="true">?</span>`;
   if (!/^[A-Z]{2}$/.test(code)) return html``;
   const drawing = DRAWINGS[code];
   if (drawing === undefined) return html`<span class="flag no" aria-hidden="true">${code}</span>`;

@@ -425,7 +425,7 @@ describe("a page's sources", () => {
     }
   });
 
-  test("R413, I5: the lists of a site older than the upgrade count only from the first full day", () => {
+  test("R416: the lists of a site older than the upgrade count from the first full day", () => {
     // The upgrade is 3 days before now, in the middle of 17 Dec.
     const store = storeAt("upgraded.db", "UTC", NOW - 3 * DAY);
     const site = store.addSite("example.com", NOW - 60 * DAY);
@@ -441,12 +441,12 @@ describe("a page's sources", () => {
     const view = pageView(context, site.id, "/", WEEK);
     expect(view?.series.visits).toBe(2);
     expect(names(view?.lists.referrer)).toEqual([["Google", 1]]);
-    // A range that ends before it has no lists.
+    // A range that ends before that day has no lists.
     const later = { ...context, now: NOW + 4 * DAY };
     expect(pageView(later, site.id, "/", { length: "7d", back: 1 })?.lists.referrer).toEqual([]);
   });
 
-  test("R413: the lists of a site added after the upgrade add up to its visits, also in a range that starts before it", () => {
+  test("R416: the lists of a site added after the upgrade count the same days as its total", () => {
     const store = storeAt("added.db", "UTC", NOW - 40 * DAY);
     const site = store.addSite("example.com", NOW - 9 * DAY);
     const added = "2026-12-11";

@@ -75,7 +75,7 @@ function shown(store: Store, zone: string, now: number, length: (typeof RANGE_LE
     site?.pages,
     source?.pages,
   ];
-  return { series, rows, said: source?.pagesSince };
+  return { series, rows };
 }
 
 describe("a site added at 00:05", () => {
@@ -84,7 +84,7 @@ describe("a site added at 00:05", () => {
       const { store, time } = added(zone, offset, ["00:10", "00:20", "03:00"]);
       for (const now of [time("04:00"), time("12:00") + 3 * DAY]) {
         for (const length of RANGE_LENGTHS) {
-          const { series, rows, said } = shown(store, zone, now, length);
+          const { series, rows } = shown(store, zone, now, length);
           for (const one of series) {
             expect([zone, length, one?.visits, one?.pageViews]).toEqual([zone, length, 3, 3]);
             expect(one?.since).toBe(FIRST);
@@ -97,7 +97,6 @@ describe("a site added at 00:05", () => {
           for (const list of rows) {
             expect(list?.map((row) => [row.visits, row.pageViews])).toEqual([[3, 3]]);
           }
-          expect(said).toBeNull();
         }
       }
     }
@@ -185,11 +184,21 @@ describe("a site added at 00:05", () => {
     expect(lastWeek(context(last + 30 * DAY), store.sites())).toEqual([0, 0, 0, 0, 0, 2, 0]);
   });
 
-  test("R416: added in the hour in which sources were first counted, a source's pages say the next day", () => {
+  test("R416: added in the hour in which sources were first counted, the lists count from the next day", () => {
     const began = Date.parse(`${FIRST}T00:15:00+05:30`);
-    const { store, time } = added("Asia/Kolkata", "+05:30", ["00:20", "03:00"], began);
-    const { said } = shown(store, "Asia/Kolkata", time("12:00") + DAY, "7d");
-    expect(said).toBe("2026-06-02");
+    const { store, site, time, context } = added(
+      "Asia/Kolkata",
+      "+05:30",
+      ["00:20", "03:00"],
+      began,
+    );
+    store.applyBatch({ hits: [hit(site.id, time("03:00") + DAY)] });
+    const at = context(time("12:00") + DAY);
+    const page = pageView(at, site.id, "/", { length: "7d" });
+    const source = sourceView(at, site.id, "referrer", "Google", { length: "7d" });
+    expect([page?.series.visits, source?.series.visits]).toEqual([3, 3]);
+    expect(page?.lists.referrer.map((row) => row.visits)).toEqual([1]);
+    expect(source?.pages.map((row) => row.visits)).toEqual([1]);
   });
 });
 

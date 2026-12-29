@@ -1,19 +1,11 @@
-// A site's own screen: its visits and graph, its pages, the lists that have rows and its notes; and
+// A site's own screen: its visits and graph, its pages, where its visits come from and its notes; and
 // a site that waits for its first visit. Text in, escaped HTML out.
-import { PAIR_KINDS, type Site } from "../../store";
-import {
-  isSource,
-  LIST_DIMENSIONS,
-  type QueryContext,
-  type RangeChoice,
-  type SiteView,
-} from "../queries";
-import { homeHref, pagesHref, siteHref, siteSettingsHref, sitesHref, sourceHref } from "../routes";
+import type { QueryContext, RangeChoice, SiteView } from "../queries";
+import { homeHref, pagesHref, siteHref, siteSettingsHref, sitesHref } from "../routes";
 import { graph } from "../ui/chart";
 import { snippetBox } from "../ui/components";
 import { formatDay, formatTime } from "../ui/format";
 import { type Html, html } from "../ui/html";
-import { lists } from "../ui/lists";
 import { firstPages } from "../ui/page-list";
 import {
   heroWords,
@@ -25,6 +17,7 @@ import {
   roundLink,
   type ScreenParts,
 } from "../ui/shell";
+import { firstSourcesCard, type SourceScope } from "../ui/source-lists";
 import { notesSection } from "./marks";
 
 export interface SiteContext extends QueryContext {
@@ -33,24 +26,6 @@ export interface SiteContext extends QueryContext {
   readonly ingestOrigin: string;
   /** It is the one site there is and stands at `/` (R504), where nothing lies before it. */
   readonly solo: boolean;
-}
-
-/**
- * The lists of where visits come from, of a site or over all sites, each row leading to its source
- * where it has one.
- */
-export function sourceLists(
-  view: Pick<SiteView, "hosts" | "lists"> & { readonly site: Site | null },
-  range: Required<RangeChoice>,
-): Html[] {
-  return lists(LIST_DIMENSIONS, view.lists, {
-    hrefOf: (dimension, name) => {
-      const kind = PAIR_KINDS.find((k) => k === dimension);
-      return kind !== undefined && isSource(kind, name, view.hosts)
-        ? sourceHref(view.site?.host ?? null, kind, name, range)
-        : null;
-    },
-  });
 }
 
 /** How to start counting on a site that waits for its first visit (S5). */
@@ -85,6 +60,7 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
     };
   const href = (link: RangeLink) => (solo ? homeHref(link) : siteHref(host, link));
   const notes = notesSection({ site, marks, today, range });
+  const scope: SourceScope = { host, hosts: view.hosts, visits: series.visits ?? 0, range };
   return {
     title: host,
     panel: {
@@ -102,7 +78,8 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
         ? [noVisits(series), notes]
         : [
             firstPages(view.pages, view.range, pagesHref(host, range)),
-            ...sourceLists(view, range),
+            ...firstSourcesCard("referrer", view.lists.referrer, scope),
+            ...firstSourcesCard("country", view.lists.country, scope),
             notes,
           ],
   };

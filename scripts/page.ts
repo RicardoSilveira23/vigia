@@ -133,8 +133,8 @@ const CHECKS: Check[] = [
     run: async (page, { normal: url }) => {
       const lists = () =>
         page.evaluate<{ top: number; left: number; right: number }[]>(
-          `[...document.querySelectorAll(".sheet .rows")].filter((l) => l.getClientRects().length > 0).map((l) => {
-            const b = l.closest("section").getBoundingClientRect(); return { top: Math.round(b.top), left: b.left, right: b.right }; })`,
+          `[...document.querySelectorAll(".sheet .sec:has(.src)")].filter((l) => l.getClientRects().length > 0).map((l) => {
+            const b = l.getBoundingClientRect(); return { top: Math.round(b.top), left: b.left, right: b.right }; })`,
         );
       await size(page, false);
       await page.navigate(`${url}${PAGE}`);

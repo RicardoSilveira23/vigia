@@ -664,19 +664,17 @@ export function hasPage(context: QueryContext, siteId: number, page: string): bo
   return wasCounted(context, site, first, today, { dimension: "page", name: page });
 }
 
-/** The days of a window that the pairs of a site cover, and what a list of them says (R416). */
+/** The days of a window that the pairs of a site cover. */
 export interface PairSpan {
   /** The first full day of pairs. */
   readonly since: string;
   /** Null when the range ended before that day. */
   readonly span: DayRange | null;
-  /** The day to say, when the list covers fewer of the days drawn than the visits do; else null. */
-  readonly said: string | null;
 }
 
 /**
- * Read from the day the lists name: sources of the hours counted on the day before it are left out,
- * so that the rows add up to the visits since that day.
+ * Read from the first full day of pairs: sources of the hours counted on the day before it are left
+ * out, so that the rows add up to the visits since that day.
  */
 export function pairSpan(context: QueryContext, site: Site, window: Window): PairSpan {
   const since = context.store.pairsSince(site);
@@ -684,7 +682,6 @@ export function pairSpan(context: QueryContext, site: Site, window: Window): Pai
   return {
     since,
     span: since > to ? null : { siteId: site.id, from: laterOf(from, since), to },
-    said: from < since && addedDay(site.addedAt, context.timeZone) < since ? since : null,
   };
 }
 

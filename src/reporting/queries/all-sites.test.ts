@@ -352,6 +352,7 @@ describe("the visits that had a referrer", () => {
     });
     expect(all?.referred.bars.slice(-4).map((bar) => bar.visits)).toEqual([7, 5, 0, 2]);
     expect(all?.referred.earlier?.reduce((total, visits) => total + visits, 0)).toBe(3);
+    expect(all?.fresh).toEqual([{ host: young.host, since: "2026-12-08" }]);
     expect(all?.lists.referrer).toMatchObject([
       { name: "Direct", visits: 11, comparedVisits: 4, previousVisits: 8, newVisits: 6 },
       { name: "Bing", visits: 7, comparedVisits: 0, previousVisits: 0, newVisits: 7 },
@@ -366,6 +367,20 @@ describe("the visits that had a referrer", () => {
       newVisits: 7,
       since: "2026-12-08",
     });
+  });
+
+  test("R513: a site not counted before is named only with visits that came from somewhere", () => {
+    const store = storeAt();
+    const old = store.addSite("old.example.com", NOW - 90 * DAY);
+    const typed = store.addSite("typed.example.com", NOW - 10 * DAY);
+    store.addSite("quiet.example.com", NOW - 9 * DAY);
+    store.applyBatch({
+      hits: [
+        ...many(5, old.id, NOW - 2 * DAY),
+        ...many(4, typed.id, NOW - 3 * DAY, { referrer: "" }),
+      ],
+    });
+    expect(sourcesView(at(store), null, { length: "30d" })?.fresh).toEqual([]);
   });
 
   test("R512, R513: a series and a row are said by the words of a change", () => {

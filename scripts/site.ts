@@ -327,15 +327,15 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths: every list of a site shows, with the first 6 pages and a link to them all",
+    what: "both widths: a site shows the first 6 pages, sources and countries, and a link leads to all the pages",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
         await page.navigate(`${url}${SITE}`);
-        const all = await page.evaluate<number>(`document.querySelectorAll(".sheet .rows").length`);
-        if (all !== 6 || (await count(page, ".sheet .rows")) !== all) return `${all} lists`;
-        const pages = await count(page, "[data-part=pages] .page-row");
-        if (pages !== 6) return `${pages} pages`;
+        for (const row of ["pages] .page-row", "referrer] .src", "country] .src"]) {
+          const rows = await count(page, `[data-part=${row}`);
+          if (rows !== 6) return `[data-part=${row}: ${rows} rows`;
+        }
       }
       await size(page, false);
       await page.tapOn("[data-part=pages] .all");

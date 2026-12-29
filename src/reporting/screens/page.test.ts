@@ -149,31 +149,29 @@ describe("one page over time", () => {
     expect(page).not.toContain("Not counted for the whole period before");
   });
 
-  test("R413, R404: Referrers, Countries and Campaigns like a site's lists, with no change", async () => {
+  test("R413: where visits come from, countries and campaigns as on Sources, with no change", async () => {
     const page = await (await get(pageHref(site.host, "/docs"))).text();
     const body = page.slice(page.indexOf('<div class="sheet'), page.indexOf("</main>"));
     const headings = [...body.matchAll(/<h2 id="([^"]*)">([^<]*)<\/h2>/g)];
     expect(headings.map((m) => m.slice(1))).toEqual([
-      ["sec-referrer", "Referrers"],
+      ["sec-referrer", "Where visits come from"],
       ["sec-country", "Countries"],
-      ["sec-campaign", "Campaigns"],
+      ["sec-campaign", "Campaign links"],
     ]);
     const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/docs", {
       length: "30d",
     });
     const rows = [
-      ...body.matchAll(
-        /<li class="brow"><(?:a|span) class="nm[^>]*>([^<]*)<\/(?:a|span)><span class="v">([^<]*)</g,
-      ),
+      ...body.matchAll(/<b class="nm">([^<]*)<\/b><\/span><\/span> <span class="count">([^<]*)</g),
     ];
     const { referrer = [], campaign = [], country = [] } = view?.lists ?? {};
     expect(rows.map((m) => m[2])).toEqual(
       [...referrer, ...country, ...campaign].map((row) => formatNumber(row.visits)),
     );
     expect(rows.map((m) => m[1])).toContain("Portugal");
-    expect(rows.map((m) => m[1])).toContain("Direct");
-    expect(body).not.toContain("%<");
-    expect(page).not.toContain("Since ");
+    expect(rows.map((m) => m[1])).toContain("Typed or unknown");
+    expect(body).not.toContain('class="change"');
+    expect(body).not.toContain(">Direct<");
   });
 
   test("R413, R541d: a list with nothing in the range is left out; without a visit the sheet says so", async () => {
@@ -184,15 +182,15 @@ describe("one page over time", () => {
     const page = await (await get(pageHref(quiet.host, "/"))).text();
     const before = await (await get(pageHref(quiet.host, "/", { length: "7d", back: 1 }))).text();
     store.removeSite(quiet.id);
-    expect(page).toContain(">Referrers</h2>");
+    expect(page).toContain(">Where visits come from</h2>");
     expect(page).toContain(">Countries</h2>");
-    expect(page).not.toContain("Campaigns");
+    expect(page).not.toContain("Campaign links");
     expect(before).toContain('data-part="figure" aria-label="0"');
     expect(before).not.toContain("of the visits to");
     expect(before).toContain("No visits in these days");
   });
 
-  test("R413: a page whose visits in the range all came before its sources were counted lists none", async () => {
+  test("R513: a page whose visits in the range all came before its sources were counted lists none", async () => {
     const upgradedAt = Date.UTC(2026, 11, 13, 10, 20);
     const upgraded = openStore(":memory:", { now: () => upgradedAt });
     const old = upgraded.addSite("old.example.com", NOW - 100 * 86_400_000);
@@ -218,11 +216,11 @@ describe("one page over time", () => {
       expect(body).not.toContain('class="sheet');
     }
     expect(await read({ length: "7d", back: 3 })).toContain("No visits in these days");
-    // With a visit since, the lists hold it alone, and do not say so (I5).
+    // With a visit since, the lists hold it alone, and say no date (I5).
     upgraded.applyBatch({ hits: [visit(NOW - 86_400_000)] });
     const lists = await read({ length: "30d" });
     upgraded.close();
-    expect(lists).toContain('data-part="country"');
+    expect(lists).toMatch(/Typed or unknown<\/b><\/span><\/span> <span class="count">1</);
     expect(lists).not.toContain("Since ");
   });
 
