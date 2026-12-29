@@ -120,7 +120,7 @@ describe("Sources", () => {
     expect(body).not.toMatch(/>Direct<|\sstyle=/);
   });
 
-  test("R513: over all sites the figure and each row say the visits of the new sites apart", async () => {
+  test("R513: over all sites the visits of new sites are said under the figure, not in each row", async () => {
     const old = store.addSite("example.com", NOW - 90 * DAY);
     const app = store.addSite("app.example.com", NOW - 20 * DAY);
     store.applyBatch({
@@ -134,10 +134,7 @@ describe("Sources", () => {
     expect(body).toContain(
       '<span class="new-sites">and 7 from app.example.com, new on 28 Nov</span>',
     );
-    expect(rows(cards(body).get("referrer"))).toEqual([
-      "Google 5 more and 4 new 9 75%",
-      "Bing new 3 25%",
-    ]);
+    expect(rows(cards(body).get("referrer"))).toEqual(["Google 5 more 9 75%", "Bing new 3 25%"]);
     // With a second new site they are only counted.
     const docs = store.addSite("docs.example.com", NOW - 3 * DAY);
     store.applyBatch({ hits: many(2, docs.id, NOW - DAY, { referrer: "Bing" }) });

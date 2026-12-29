@@ -3,7 +3,7 @@
 import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
-import { share, type TwoParts } from "./words";
+import { share } from "./words";
 
 /** Rows a list shows before "Show more"; app.css hides the rest with :nth-child(n + 7). */
 export const SHOWN_ROWS = 6;
@@ -85,7 +85,7 @@ export interface BarRow {
   readonly lead?: Html;
   readonly name: string;
   /** What changed, as shown and as spoken (`rowWords`); left out where a list compares nothing. */
-  readonly change?: { readonly shown: TwoParts; readonly full: TwoParts };
+  readonly change?: { readonly shown: string; readonly full: string };
   readonly visits: number;
   /** The visits its share and its bar are measured against (R515). */
   readonly whole: number;
@@ -93,13 +93,10 @@ export interface BarRow {
 
 /** A row with its name, change, visits and share over a bar as long as the share. */
 export function barRow({ href, lead, name, change, visits, whole }: BarRow): Html {
-  const words = (part: keyof TwoParts) => {
-    const shown = change?.shown[part] ?? "";
-    return shown === ""
-      ? ""
-      : html` <span class="change">${spoken(shown, change?.full[part] ?? shown)}</span>`;
-  };
-  const inside = html`${lead}<span class="src-text"><span class="src-line"><span class="src-who"><span class="src-name"><b class="nm">${name}</b>${words("moved")}</span>${words("added")}</span> <span class="count">${spoken(rowFigure(visits), formatNumber(visits))}</span> <span class="part">${share(visits, whole)}</span></span><span class="track"><svg width="${percent(visits, whole)}%" aria-hidden="true"/></span></span>`;
+  const words = change?.shown
+    ? html` <span class="change">${spoken(change.shown, change.full)}</span>`
+    : "";
+  const inside = html`${lead}<span class="src-text"><span class="src-line"><span class="src-name"><b class="nm">${name}</b>${words}</span> <span class="count">${spoken(rowFigure(visits), formatNumber(visits))}</span> <span class="part">${share(visits, whole)}</span></span><span class="track"><svg width="${percent(visits, whole)}%" aria-hidden="true"/></span></span>`;
   return href === null
     ? html`<div class="src">${inside}</div>`
     : html`<a class="src" href="${href}">${inside}</a>`;

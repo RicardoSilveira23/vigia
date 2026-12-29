@@ -142,7 +142,7 @@ describe("one page over time", () => {
       length: "30d",
     });
     const rows = [
-      ...body.matchAll(/<b class="nm">([^<]*)<\/b><\/span><\/span> <span class="count">([^<]*)</g),
+      ...body.matchAll(/<b class="nm">([^<]*)<\/b><\/span> <span class="count">([^<]*)</g),
     ];
     const { referrer = [], campaign = [], country = [] } = view?.lists ?? {};
     expect(rows.map((m) => m[2])).toEqual(
@@ -199,7 +199,7 @@ describe("one page over time", () => {
     upgraded.applyBatch({ hits: [visit(NOW - 86_400_000)] });
     const lists = await read({ length: "30d" });
     upgraded.close();
-    expect(lists).toMatch(/Typed or unknown<\/b><\/span><\/span> <span class="count">1</);
+    expect(lists).toMatch(/Typed or unknown<\/b><\/span> <span class="count">1</);
     expect(lists).not.toContain("Since ");
   });
 
