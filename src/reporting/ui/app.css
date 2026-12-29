@@ -2536,7 +2536,7 @@ a.src:active {
 }
 
 @media (min-width: 1000px) {
-  /* the week is as high as the card beside it */
+  /* the week is as high as the card beside it, up to the height of a full list of six */
   [data-part="week"] {
     display: flex;
     flex-direction: column;
@@ -2545,6 +2545,7 @@ a.src:active {
   .week {
     flex: 1 0 var(--week-height);
     min-height: 0;
+    max-height: var(--week-most);
   }
 
   .note-row {

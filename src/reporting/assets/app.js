@@ -126,7 +126,7 @@
   });
 
   // The rest of a list, opened in place (R541c): its button goes, so after keys the focus goes on to
-  // the first link among the rows it opened.
+  // the first link, or button of a note, among the rows it opened.
   document.addEventListener("click", (event) => {
     const target = event.target;
     const button = target instanceof Element ? target.closest(".rest summary") : null;
@@ -135,8 +135,8 @@
     event.preventDefault();
     button.parentElement.open = true;
     let row = button.closest("li").nextElementSibling;
-    while (row && !row.querySelector("a")) row = row.nextElementSibling;
-    row?.querySelector("a").focus();
+    while (row && !row.querySelector("a, button")) row = row.nextElementSibling;
+    row?.querySelector("a, button").focus();
   });
 
   // The graph (R526 to R528): what is read of a day, by finger, mouse or keys, and the days before.
