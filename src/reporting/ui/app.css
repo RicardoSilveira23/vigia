@@ -1025,6 +1025,7 @@ svg.i {
   content: "";
   background: var(--panel);
   opacity: 0;
+  transition: opacity var(--time-press);
 }
 
 :root[data-scrolled] #main::before {
@@ -1046,14 +1047,14 @@ svg.i {
   visibility: hidden;
   transform: translateY(-110%);
   transition:
-    transform var(--time-top-bar) var(--ease-place),
+    transform var(--time-top-bar) var(--ease-beside),
     visibility 0s var(--time-top-bar);
 }
 
 :root[data-past] .top-bar {
   visibility: visible;
   transform: none;
-  transition: transform var(--time-top-bar) var(--ease-place);
+  transition: transform var(--time-top-bar) var(--ease-beside);
 }
 
 .top-bar .round {
@@ -1167,8 +1168,10 @@ svg.i {
   flex-direction: column;
 }
 
+/* a finger that pulls the sheet down makes it lighter */
 .dialog::backdrop {
   background: var(--backdrop);
+  opacity: var(--dim, 1);
 }
 
 /* the grip */
@@ -1226,10 +1229,14 @@ svg.i {
   overscroll-behavior: contain;
 }
 
-/* with a sheet open it leaves the foot to the button of the sheet */
+/* with a sheet open it leaves the foot to the button of the sheet; it is a popover of its own there */
 .dialog .message {
   top: calc(env(safe-area-inset-top) + var(--gap-18));
+  right: auto;
   bottom: auto;
+  margin: 0;
+  overflow: visible;
+  border: 0;
 }
 
 /* a list to choose from */
@@ -1610,6 +1617,7 @@ a.item:active {
   border-radius: var(--corner-pill);
   box-shadow: var(--shadow-thumb);
   translate: calc(100% * var(--at)) 0;
+  transition: translate var(--time-place) var(--ease-place);
 }
 
 .seg label {
@@ -1668,6 +1676,15 @@ a.item:active {
 
 .toggle[aria-checked="true"]::after {
   translate: calc(var(--toggle) - var(--toggle-knob) - 2 * var(--toggle-gap)) 0;
+}
+
+/* once one of them was pressed: read first, they are drawn as they are */
+[data-used] .toggle::before {
+  transition: background var(--time-press);
+}
+
+[data-used] .toggle::after {
+  transition: translate var(--time-switch) var(--ease-press);
 }
 
 .toggle[disabled] {
@@ -1902,6 +1919,11 @@ a.item:active {
   .title .whole {
     display: flex;
     min-width: 0;
+  }
+
+  /* a long name stays whole as long as its address can be shorter */
+  .title .under {
+    flex-shrink: 1000;
   }
 
   .round.wide-only {
@@ -3065,7 +3087,7 @@ a.src:active {
     padding: var(--gap-9) var(--gap-12);
     transition:
       background var(--time-hover),
-      min-height var(--time-place) var(--ease-place);
+      min-height var(--time-place) var(--ease-beside);
   }
 
   .few .site {
@@ -3173,7 +3195,7 @@ a.src:active {
     margin-left: calc(-1 * var(--gap-2));
     color: var(--ink-2);
     rotate: 180deg;
-    transition: rotate var(--time-tabs) var(--ease-place);
+    transition: rotate var(--time-tabs) var(--ease-beside);
   }
 
   .total [open] summary svg.i {
@@ -3181,18 +3203,7 @@ a.src:active {
   }
 
   .total details::details-content {
-    height: 0;
     overflow-y: clip;
-    opacity: 0;
-    transition:
-      height var(--time-place) var(--ease-place),
-      opacity var(--time-in),
-      content-visibility var(--time-place) allow-discrete;
-  }
-
-  .total details[open]::details-content {
-    height: var(--fold);
-    opacity: 1;
   }
 
   .total .graph {
@@ -3233,8 +3244,9 @@ a.src:active {
 }
 
 /* the total at the foot goes with the finger (R522), from its line and from the head of the open graph.
-   It is laid out open meanwhile, and the script moves it and lets the graph appear: see "The finger on
-   the total" in app.js. A finger that goes sideways, or a second one, is still the browser's. */
+   Until it is at its end it is laid out open, and the script moves it and lets the graph appear: see
+   "What follows a finger" in app.js. A finger that goes sideways, or a second one, is still the
+   browser's. */
 @media (max-width: 999px) and (min-height: 500px) {
   .total-head {
     position: absolute;
@@ -3254,13 +3266,7 @@ a.src:active {
   }
 
   .total[data-pull] details::details-content {
-    transition: none;
-  }
-
-  .total[data-pull="finger"] details::details-content {
-    height: var(--fold);
     content-visibility: visible;
-    opacity: 1;
   }
 }
 
@@ -3649,6 +3655,13 @@ a.src:active {
   color: var(--ink-dim);
 }
 
+/* On a phone the label of the day stands where the sites that are new have their line. */
+@media not all and (min-width: 1000px) {
+  [data-day] .new-sites {
+    visibility: hidden;
+  }
+}
+
 [data-day] .week svg {
   background: var(--brass-dim);
 }
@@ -3822,4 +3835,35 @@ a.src:active {
   inset: 0;
   contain: strict;
   visibility: hidden;
+}
+
+/* ---------- a sheet that a finger pulls down, and one that goes: "What follows a finger" in the script ---------- */
+/* a copy of a sheet that is closed, over the message and the bar, and the dimming behind it */
+.leaving.closing {
+  z-index: 6;
+}
+
+.dimming {
+  position: fixed;
+  inset: 0;
+  background: var(--backdrop);
+}
+
+@media (max-width: 999px) {
+  .dialog[data-pull] {
+    will-change: transform;
+  }
+
+  /* the name of a sheet takes the finger over its grip too */
+  .dialog-head {
+    --over: calc(var(--gap-12) + var(--grip-height) + var(--gap-16));
+    padding-top: var(--over);
+    margin-top: calc(-1 * var(--over));
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  :root[data-script] .dialog-head {
+    touch-action: pan-x pinch-zoom;
+  }
 }

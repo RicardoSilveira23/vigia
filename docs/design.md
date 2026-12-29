@@ -62,7 +62,7 @@ look is a change to that file, and to a rule here when it breaks one.
 - Green and red are for changes that matter (R511), and always stand with the words "more" or "fewer".
   The two lists of pages whose visits rose and fell are about the change: there every one has its colour.
 - Cards, sheets and fields have no border. What floats over the page has a shadow; nothing else has,
-  except the chosen item of the side list and of a choice.
+  except the chosen item of the side list and of a choice, and the knob of a switch.
 
 ## Type
 
@@ -100,6 +100,7 @@ look is a change to that file, and to a rule here when it breaks one.
   right; a tab comes up from below.
 - Times and easings are the `--time-*` and `--ease-*` tokens. With reduced motion asked for they are
   zero, and every change shows its end at once. What follows a finger still follows it.
+- What a finger lets go of goes on from where it is drawn, and so does what is pressed on its way.
 - A press is answered at once, also while something moves. The first drawing does not move.
 
 ## Contrast and press areas

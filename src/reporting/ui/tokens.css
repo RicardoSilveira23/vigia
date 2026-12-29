@@ -414,7 +414,7 @@
   --site-change: 82px;
   /* what stands round the rows of a phone, over and under them, and the graph under its total */
   --sites-around: 220px;
-  --total-graph: clamp(150px, 26dvh, 250px);
+  --total-graph: round(clamp(150px, 26dvh, 250px), 1px);
   /* beside the list, once all of a long list is open and the graph stays in sight */
   --total-stays: min(460px, 100dvh - 60px - env(safe-area-inset-top));
   /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
@@ -473,12 +473,20 @@
   /* what waits for its column: the marks of the days before, then the notes */
   --time-before: 60ms;
   --time-notes: 190ms;
+  /* a sheet; let go early, its way back; the page behind it gets dark and light again */
   --time-dialog-open: 380ms;
   --time-dialog-close: 230ms;
-  /* a press or a pointer answered, a message rising, the bar shrinking, the small top bar */
+  --time-dialog-back: 260ms;
+  --time-dim: 250ms;
+  --time-undim: 200ms;
+  /* the graph of a phone's total comes and goes */
+  --time-graph: 300ms;
+  --time-ungraph: 250ms;
+  /* a press or a pointer answered, a message rising, a switch, the bar shrinking, the small top bar */
   --time-press: 200ms;
   --time-hover: 150ms;
   --time-message: 350ms;
+  --time-switch: 300ms;
   --time-tabs: 300ms;
   --time-top-bar: 320ms;
   --ease-in: cubic-bezier(0.2, 0, 0, 1);
@@ -638,9 +646,15 @@
     --time-notes: 0ms;
     --time-dialog-open: 0ms;
     --time-dialog-close: 0ms;
+    --time-dialog-back: 0ms;
+    --time-dim: 0ms;
+    --time-undim: 0ms;
+    --time-graph: 0ms;
+    --time-ungraph: 0ms;
     --time-press: 0ms;
     --time-hover: 0ms;
     --time-message: 0ms;
+    --time-switch: 0ms;
     --time-tabs: 0ms;
     --time-top-bar: 0ms;
   }

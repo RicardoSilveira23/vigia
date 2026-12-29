@@ -790,7 +790,7 @@ const REFRESH_CHECKS: Check<string>[] = [
         window.fetch = (href, options) => new Promise((done, no) => {
           const own = new URL(href, location.href).href === location.href;
           const timer = setTimeout(() => { if (own) window.fresh = true; done(real(href, options)); }, 1_500);
-          options.signal.addEventListener("abort", () => { clearTimeout(timer); no(options.signal.reason); });
+          options.signal.addEventListener("abort", () => { if (own) window.fresh ??= false; clearTimeout(timer); no(options.signal.reason); });
         });
         document.dispatchEvent(new Event("visibilitychange"));
       })()`);
@@ -800,7 +800,7 @@ const REFRESH_CHECKS: Check<string>[] = [
           new PointerEvent("pointerdown", { bubbles: true, button: 0 })),
           dispatchEvent(new PointerEvent("pointercancel"))`);
       }
-      await Bun.sleep(1_800);
+      await page.waitFor("window.fresh !== undefined", "the end of the refresh");
       return (await page.evaluate<boolean>("window.fresh === true"))
         ? null
         : "the refresh was given up";

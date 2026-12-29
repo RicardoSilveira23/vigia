@@ -114,7 +114,7 @@ jobs:
               assets: {
                 directory: `${process.env.RUNNER_TEMP}/demo`,
                 html_handling: "auto-trailing-slash",
-                not_found_handling: "none",
+                not_found_handling: "404-page",
               },
               routes: [{ pattern: host, custom_domain: true }],
             };

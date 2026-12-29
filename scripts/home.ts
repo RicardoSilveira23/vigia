@@ -96,7 +96,7 @@ let clock = 0;
  * A finger put down at a point, with a clock of its own: how fast it goes does not hang on the machine.
  * `by` moves it on in some steps, `up` lifts it after it rested there for so long.
  */
-async function finger(page: Page, x: number, y: number) {
+export async function finger(page: Page, x: number, y: number) {
   clock = Math.max(clock + 1, Date.now());
   let at = { x, y };
   const send = (type: string, touchPoints: { x: number; y: number }[]) =>
@@ -126,6 +126,7 @@ async function finger(page: Page, x: number, y: number) {
     cancel: () => send("touchCancel", []),
   };
 }
+const OPEN = 'document.querySelector(".total details").open';
 /** A finger on the line of the total. */
 const onLine = async (page: Page) => finger(page, 180, (await pulled(page)).top + 36);
 
@@ -329,7 +330,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "R522: 390, 393 and 360 touch: a slow pull takes the line with the finger and the graph appears with it, over the rows; after a third of the way it goes on, before that back, and at once",
+    what: "R522: 390, 393 and 360 touch: a slow pull takes the line with the finger and the graph appears with it, over the rows; after a third of the way it goes on, before that back",
     run: async (page, urls) => {
       for (const [width, height] of PHONES) {
         await size(page, width, height);
@@ -342,7 +343,6 @@ const CHECKS: Check[] = [
           [0.3, true],
           [0.37, false],
         ] as const) {
-          await Bun.sleep(450);
           const start = await pulled(page);
           const closed = start.open ? start.top + start.way : start.top;
           const hand = await onLine(page);
@@ -360,6 +360,10 @@ const CHECKS: Check[] = [
           });
           if (fault !== null) return `${width} px, ${part} of the way: ${fault}`;
           await hand.up();
+          await page.waitFor(
+            `${OPEN} === ${open} && document.getAnimations().length === 0`,
+            "the total at rest",
+          );
           const end = await atEnd(page, open, `${part} of the way at ${width} px`);
           if (end !== null) return end;
         }
