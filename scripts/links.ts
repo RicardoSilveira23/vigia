@@ -146,6 +146,46 @@ const CHECKS: Check<string>[] = [
     },
   },
   {
+    what: "R575: 390 touch: a screen fetched ahead is read and laid out before its tap, and nothing of that is seen",
+    run: async (page, url) => {
+      const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => {
+          Object.assign(window, { parsed: [], tried: 0, drawn: false, tapped: false });
+          const parse = DOMParser.prototype.parseFromString;
+          DOMParser.prototype.parseFromString = function (...all) {
+            const doc = parse.apply(this, all);
+            window.parsed.push({ title: doc.title, tapped: window.tapped });
+            return doc;
+          };
+          addEventListener("click", () => { window.tapped = true; }, { capture: true });
+          new MutationObserver((changes) => {
+            for (const { addedNodes } of changes)
+              for (const node of addedNodes) if (node.className === "trial") window.tried++;
+          }).observe(document, { childList: true, subtree: true });
+          const look = () => {
+            window.drawn ||= document.querySelector(".trial") !== null;
+            requestAnimationFrame(look);
+          };
+          requestAnimationFrame(look);
+        })()`,
+      })) as { identifier: string };
+      try {
+        await start(page, url, "/");
+        const read = `window.parsed.filter((one) => one.title === "example.com, Vigia")`;
+        await page.waitFor(`${read}.length > 0 && window.tried > 0`, "the site, read ahead");
+        await page.tapOn(`a.site[href="${SITE}"]`);
+        await at(page, SITE, "the site");
+        const seen = await page.evaluate<{ late: number; drawn: boolean }>(
+          `({ late: ${read}.filter((one) => one.tapped).length, drawn: window.drawn })`,
+        );
+        if (seen.late > 0) return "the tap had to read the page first";
+        return seen.drawn ? "a page laid out ahead was drawn" : null;
+      } finally {
+        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      }
+    },
+  },
+  {
     what: "390 touch: back after a reload shows the screen of the address",
     run: async (page, url) => {
       await start(page, url, "/");

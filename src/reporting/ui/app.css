@@ -3815,3 +3815,11 @@ a.src:active {
     background: var(--sheet);
   }
 }
+
+/* ---------- what is laid out before it is asked for (R575): `layOut` of the script ---------- */
+.trial {
+  position: fixed;
+  inset: 0;
+  contain: strict;
+  visibility: hidden;
+}
