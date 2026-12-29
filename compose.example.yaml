@@ -2,9 +2,9 @@
 # keep real values out of tracked files.
 services:
   vigia:
-    # The published image, on the latest 2.x release. Pin a full version (2.3.0) to choose when
-    # to upgrade. Take a backup before each upgrade: going back from 2.3 to 2.2.1 means restoring it,
-    # as 2.2.1 refuses a store that 2.3 has opened (docs/running.md, Rollback).
+    # The published image, on the latest 2.x release. Pin a full version (2.4.0) to choose when
+    # to upgrade. Take a backup before each upgrade: going back to 2.2.1 or older means restoring it,
+    # as those refuse a store that 2.3 or later has opened (docs/running.md, Rollback).
     image: ghcr.io/ricardosilveira23/vigia:2
     # To build from source instead, uncomment the line below and run `docker compose build`.
     # build: .

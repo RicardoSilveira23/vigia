@@ -15,7 +15,7 @@ when it is the highest of its minor line, its major line or all releases. Both p
 smoke-tested before anything is pushed (arm64 under emulation).
 
 ```sh
-docker pull ghcr.io/ricardosilveira23/vigia:2.3.0
+docker pull ghcr.io/ricardosilveira23/vigia:2.4.0
 ```
 
 Each image carries an SBOM and a build provenance attestation. This checks that an image was
@@ -238,11 +238,11 @@ store:
 
 ```sh
 mkdir -p ~/vigia-backups &&
-[ ! -e ~/vigia-backups/before-2.3.0.db ] &&
-docker compose exec vigia bun run backup /data/before-2.3.0.db &&
-docker compose cp vigia:/data/before-2.3.0.db ~/vigia-backups/ &&
-chmod 600 ~/vigia-backups/before-2.3.0.db &&
-docker compose exec vigia rm /data/before-2.3.0.db &&
+[ ! -e ~/vigia-backups/before-2.4.0.db ] &&
+docker compose exec vigia bun run backup /data/before-2.4.0.db &&
+docker compose cp vigia:/data/before-2.4.0.db ~/vigia-backups/ &&
+chmod 600 ~/vigia-backups/before-2.4.0.db &&
+docker compose exec vigia rm /data/before-2.4.0.db &&
 docker compose pull vigia &&
 docker compose up -d vigia
 ```
@@ -252,7 +252,7 @@ backup of that name is already there: it may be the only one the older version c
 pull failed, run the last two commands again.
 
 With `image: ghcr.io/ricardosilveira23/vigia:2` the pull takes the latest 2.x release. To choose
-when to upgrade, pin the full version (`:2.3.0`) and change it for each release. A new major
+when to upgrade, pin the full version (`:2.4.0`) and change it for each release. A new major
 version may change what is kept: its notes say what to do.
 
 ## Rollback
@@ -269,13 +269,14 @@ restored. The addresses that came with 2.4, as `/sources` and `/settings`, answe
 
 ### From 2.3 or 2.4 back to 2.2.1
 
-2.2.1 needs the backup taken before the upgrade to 2.3.0. What was counted or noted since then is not in it.
+2.2.1 needs the backup taken before the upgrade from it: `before-2.3.0.db`, or `before-2.4.0.db` when 2.3 was
+skipped. What was counted or noted since then is not in it.
 
 1. To keep the later counts, take a backup now, as in Backup, while the newer version still runs. The
    backup command of 2.2.1 must not be used on its store: it would copy the signing key and the
    devices too.
 2. In `compose.yaml` set `image: ghcr.io/ricardosilveira23/vigia:2.2.1`, then `docker compose pull vigia`.
-3. Follow Restore with `before-2.3.0.db` as the copy. Its last command must be
+3. Follow Restore with that backup as the copy. Its last command must be
    `docker compose up -d vigia`: `docker compose start` would start the newer version again, which
    upgrades the restored store.
 4. Check `/health` and the dashboard, then delete the dated folder the same day, without a backup of it.
