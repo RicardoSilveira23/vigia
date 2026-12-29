@@ -37,6 +37,20 @@ const SCREENS = [
   { path: "/sites/example.com/pages/blog", lights: true },
 ] as const;
 
+/** How many requests the page made that were answered. */
+const ASKED = "performance.getEntriesByType('resource').length";
+/** Waits until nothing was answered for a while: what the page fetches ahead by itself is there. */
+async function quiet(page: Page): Promise<number> {
+  let seen = await page.evaluate<number>(ASKED);
+  for (let since = Date.now(); Date.now() - since < 600; ) {
+    await Bun.sleep(50);
+    const now = await page.evaluate<number>(ASKED);
+    if (now !== seen) since = Date.now();
+    seen = now;
+  }
+  return seen;
+}
+
 /** A frame after the last change: rows out of sight are written some in each frame. */
 const settled = (page: Page) =>
   page.evaluate(`new Promise((done) => {
@@ -159,11 +173,10 @@ const places = (page: Page) =>
     .map((el) => { const r = el.getBoundingClientRect(); return [r.top + scrollY, r.height].map(Math.round).join("+"); }).join()`);
 /** Asks for the screen's figures again, as coming back to the tab does. */
 const lookAgain = async (page: Page) => {
-  const asked = "performance.getEntriesByType('resource').length";
-  const before = await page.evaluate<number>(asked);
+  const before = await quiet(page);
   await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 10_000;
     document.dispatchEvent(new Event("visibilitychange")); })()`);
-  await page.waitFor(`${asked} > ${before}`, "the refresh");
+  await page.waitFor(`${ASKED} > ${before}`, "the refresh");
   await Bun.sleep(150);
   await settled(page);
 };
@@ -511,7 +524,6 @@ const CHECKS: Check[] = [
     what: "R538: 1440 mouse and keys: a row pointed at lights its part of every column where rows are parts of the graph, without a request",
     run: async (page, urls) => {
       await wide(page);
-      const asked = "performance.getEntriesByType('resource').length";
       /** Each column's lit part against the row's share of it. */
       const lit = `((row) => {
         const own = row.dataset.days.split(" ").map(Number);
@@ -525,7 +537,7 @@ const CHECKS: Check[] = [
       for (const { path, lights } of SCREENS) {
         await page.navigate(`${urls.normal}${path}`);
         await settled(page);
-        const before = await page.evaluate<number>(asked);
+        const before = await quiet(page);
         const rows = `:is(.src, .page-row)[data-days]`;
         const box = await page.box(rows);
         await page.hover(box.x + 20, box.y + box.height / 2);
@@ -534,7 +546,7 @@ const CHECKS: Check[] = [
           ? await page.evaluate<boolean>(`${lit}(document.querySelector("${rows}"))`)
           : (await page.evaluate<number>(parts)) === 0;
         if (!right) return `${path}: the parts are not the row's`;
-        if ((await page.evaluate<number>(asked)) !== before)
+        if ((await page.evaluate<number>(ASKED)) !== before)
           return `${path}: it asked for something`;
         await page.hover(5, 5);
         await settled(page);
