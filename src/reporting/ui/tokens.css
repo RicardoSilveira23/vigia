@@ -414,7 +414,7 @@
   --site-change: 82px;
   /* what stands round the rows of a phone, over and under them, and the graph under its total */
   --sites-around: 220px;
-  --total-graph: clamp(150px, 26dvh, 250px);
+  --total-graph: round(clamp(150px, 26dvh, 250px), 1px);
   /* beside the list, once all of a long list is open and the graph stays in sight */
   --total-stays: min(460px, 100dvh - 60px - env(safe-area-inset-top));
   /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
