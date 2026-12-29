@@ -233,7 +233,8 @@ function totalWords({ total }: HomeView): Html {
 
 /**
  * All visits: one line and its graph. When wide the line stands over the graph; on a phone it is the
- * button at the foot that opens it (R522). Few sites leave room for it, so it comes open.
+ * button at the foot that opens it (R522). Few sites leave room for it, so it comes open. The empty
+ * element is what a finger takes over the open graph to pull it down.
  */
 function totalPart(view: HomeView, few: boolean): Html {
   const { total, today, range, usual, sites } = view;
@@ -250,7 +251,7 @@ function totalPart(view: HomeView, few: boolean): Html {
   const soFar = range.endsToday
     ? running.reduce((sum, site) => sum + (site.usual.soFar ?? 0), 0)
     : null;
-  return html`<div class="total" data-part="total"${usualOf({ bars: usual.bars, soFar })} data-new="${packBars(fresh)}"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details${few ? html` open` : ""}><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary>${graph({ range, today, series: total, usual, parts: true, scale: true })}</details></div>`;
+  return html`<div class="total" data-part="total"${usualOf({ bars: usual.bars, soFar })} data-new="${packBars(fresh)}"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details${few ? html` open` : ""}><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary><span class="total-head"></span>${graph({ range, today, series: total, usual, parts: true, scale: true })}</details></div>`;
 }
 
 /** How many sites stand there, for the sizes of their rows. */
