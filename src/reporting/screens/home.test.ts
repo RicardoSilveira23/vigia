@@ -276,10 +276,12 @@ describe("the order of the sites", () => {
 
   test("R521: the button says the order, and without script opens the three to choose from", () => {
     const page = home(store, "order=change&r=7d");
-    expect(page).toContain('popovertarget="order" aria-label="Order: Biggest change"');
-    const list = /<div class="order" id="order" popover.*?<\/div>/s.exec(page)?.[0] ?? "";
+    expect(page).toContain('popovertarget="dialog-order" aria-label="Order: Biggest change"');
+    const list = /<dialog [^>]*id="dialog-order" popover.*?<\/dialog>/s.exec(page)?.[0] ?? "";
+    const link =
+      /<a class="choice" href="([^"]*)"( aria-current="true")?><span class="tt">([^<]*)/g;
     expect(
-      [...list.matchAll(/<a href="([^"]*)"( aria-current="true")?>([^<]*)/g)].map((m) => [
+      [...list.matchAll(link)].map((m) => [
         m[1]?.replaceAll("&amp;", "&"),
         m[3],
         m[2] !== undefined,
@@ -348,7 +350,7 @@ describe("before the first visit", () => {
       expect(page).toMatch(/<a class="main-btn" href="\/add">.*?Add a site<\/a>/);
       expect(page).toContain("How it works</h2>");
       expect(page.match(/<ol class="how">.*?<\/ol>/s)?.[0].match(/<li>/g)).toHaveLength(3);
-      expect(page).not.toMatch(/data-part="(hero|range|total)"|popovertarget="order"/);
+      expect(page).not.toMatch(/data-part="(hero|range|total)"|popovertarget="dialog-order"/);
     }
   });
 
@@ -372,7 +374,7 @@ describe("before the first visit", () => {
       expect(page.match(/<small>Waiting for its first visit<\/small>/g)).toHaveLength(2);
       // Copying needs the script: without it the code is there to select (R506).
       expect(page).toMatch(/<button type="button" class="main-btn" data-copy data-scripted>/);
-      expect(page).not.toMatch(/data-part="(hero|range|total)"|popovertarget="order"/);
+      expect(page).not.toMatch(/data-part="(hero|range|total)"|popovertarget="dialog-order"/);
     }
     // One visit of one of them brings the figures.
     store.applyBatch({ hits: [hit(1, NOW)] });

@@ -168,8 +168,6 @@ export const sourcesHref = (host: Scope, choice?: RangeChoice) =>
 export const pagesHref = (host: Scope, choice?: RangeChoice) =>
   address("/pages", choice, { site: host });
 
-/** The list of sites as a page. */
-export const sitesHref = (choice?: RangeChoice) => address("/sites", choice);
 export const SETTINGS_HREF = "/settings";
 export const siteSettingsHref = (host: string) => `${sitePath(host)}/settings`;
 /** The question before a removal, and where its form posts (R50). */

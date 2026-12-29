@@ -331,11 +331,14 @@ async function askAgain(page: Page, context: Context, path: string): Promise<voi
   await until(() => asksOf(context, path) > before, `${path} to be asked for again`);
   await pause(300);
 }
-/** Puts a form of its own screen on the one shown, as the sheet of #455 holds it. */
+/** Puts a form of its own page among the cards of the screen shown. */
 const borrow = (page: Page, path: string, form: string) =>
   page.evaluate(`fetch("${path}").then((a) => a.text()).then((text) => {
     const doc = new DOMParser().parseFromString(text, "text/html");
-    document.querySelector("main").append(document.adoptNode(doc.querySelector('${form}')));
+    // The page's own sheet has the same form: this one is another.
+    const other = document.adoptNode(doc.querySelector('${form}'));
+    other.id = "borrowed";
+    document.querySelector("main").append(other);
     return true; })`);
 const REMOVE_FORM = 'form[action*="/remove"]:not(#marks-list)';
 /** Follows the link to Overview over all sites, which a site's screen has beside its three places. */
@@ -639,7 +642,7 @@ const CHECKS: readonly Check<Context>[] = [
         proxy.answer = null;
         proxy.seen = [];
         await page.evaluate(`document.querySelector(".lengths [aria-current]").click()`);
-        await page.waitFor(`document.querySelector("#mark-text") === null`, "the screen anew");
+        await page.waitFor(`document.querySelector("#borrowed") === null`, "the screen anew");
         await pause(1_500);
         if (loadsOf(context, SITE) > 0) return "a good screen was loaded once more";
         // Typed while the load is on its way: the load is given up, and comes once the form is empty.
@@ -667,7 +670,7 @@ const CHECKS: readonly Check<Context>[] = [
           form.elements.text.value = "Early"; form.elements.day.value = "2020-01-01";
           setTimeout(() => form.requestSubmit()); })()`);
         await page.waitFor(
-          `document.readyState === "complete" && document.querySelector("#mark-form .err")`,
+          `document.readyState === "complete" && document.querySelector("#mark-form .err:not(:empty)")`,
           "the refusal",
         );
         await pause(500);
@@ -675,7 +678,11 @@ const CHECKS: readonly Check<Context>[] = [
         proxy.seen = [];
         await page.evaluate(LOOK_AGAIN);
         await pause(1_500);
-        if (!(await page.evaluate<boolean>(`document.querySelector("#mark-form .err") !== null`)))
+        if (
+          !(await page.evaluate<boolean>(
+            `document.querySelector("#mark-form .err:not(:empty)") !== null`,
+          ))
+        )
           return "the refused form is gone";
         await page.evaluate(TO_ALL);
         await page.waitFor(SIGN_IN, "the sign-in when the reader leaves");
@@ -829,6 +836,38 @@ const CHECKS: readonly Check<Context>[] = [
       }),
   ),
   check(
+    "R472d, R566: signed out under an open sheet, what is typed in it stays, a form sent says that it failed, and the load comes once the sheet is closed",
+    (page, context) =>
+      quietly(page, async () => {
+        const { proxy } = context;
+        await fresh(page, context);
+        await visit(page, context, SITE);
+        await page.evaluate(`document.querySelector("[data-part=notes] .quiet-btn").click()`);
+        const open = `document.querySelector("#dialog-note:modal #mark-text")`;
+        await page.waitFor(`${open} !== null`, "the sheet");
+        await page.evaluate(TYPED("Half a tex"));
+        answers(async () => other(401))(context);
+        proxy.seen = [];
+        await page.evaluate(LOOK_AGAIN);
+        await untilKept(page, (kept) => kept.length === 0, "the deletion");
+        await page.evaluate(`document.querySelector("#mark-form").requestSubmit(), true`);
+        await page.waitFor(
+          `[...document.querySelectorAll("#mark-form .err")].at(-1).textContent !== ""`,
+          "why it was not taken",
+        );
+        await page.evaluate(TYPED(""));
+        await page.evaluate(TYPED("Half a tex"));
+        await pause(1_500);
+        const text = await page.evaluate<string>(`${open}?.value ?? "gone"`);
+        if (text !== "Half a tex") return `the text is "${text}"`;
+        if (loadsOf(context, SITE) > 0) return "it was loaded over the sheet";
+        await page.press("Escape", 27);
+        await until(() => loadsOf(context, SITE) === 1, "the load once the sheet is closed");
+        await page.waitFor(SIGN_IN, "the sign-in");
+        return null;
+      }),
+  ),
+  check(
     "R472e: a load made on Back is a GET, also where the page came from a sent form",
     (page, context) =>
       quietly(page, async () => {
@@ -839,7 +878,7 @@ const CHECKS: readonly Check<Context>[] = [
           form.elements.text.value = "Early"; form.elements.day.value = "2020-01-01";
           setTimeout(() => form.requestSubmit()); })()`);
         await page.waitFor(
-          `document.readyState === "complete" && document.querySelector("#mark-form .err")`,
+          `document.readyState === "complete" && document.querySelector("#mark-form .err:not(:empty)")`,
           "the refusal",
         );
         await page.evaluate(TO_ALL);
@@ -1131,7 +1170,13 @@ const CHECKS: readonly Check<Context>[] = [
           for (const [name, value] of new URLSearchParams("${new URLSearchParams(fields)}")) form.elements[name].value = value;
           setTimeout(() => form.requestSubmit()); })()`);
       const steps: readonly [string, string, string, Record<string, string>, string][] = [
-        ["a refused name", "/add", "form", { host: "no name" }, `document.querySelector(".err")`],
+        [
+          "a refused name",
+          "/add",
+          "form",
+          { host: "no name" },
+          `document.querySelector(".err:not(:empty)")`,
+        ],
         [
           "Add site",
           "/add",
@@ -1144,7 +1189,7 @@ const CHECKS: readonly Check<Context>[] = [
           `${SITE}/marks`,
           "#mark-form",
           { text: "Early", day: "2020-01-01" },
-          `document.querySelector("#mark-form .err")`,
+          `document.querySelector("#mark-form .err:not(:empty)")`,
         ],
         [
           "Mark the day",
@@ -1169,9 +1214,9 @@ const CHECKS: readonly Check<Context>[] = [
         const before = Date.now();
         // The form's own copy is a trap: were it answered from there, the change would not show.
         proxy.answer = async (req, _url, pass) => {
-          // Only the page load is answered, so nothing new is kept.
-          if (isPage(req) && req.headers.get("sec-fetch-mode") !== "navigate")
-            return new Response("", { status: 503 });
+          // Only the form and the page load are answered, so nothing new is kept.
+          const read = req.method === "GET" && req.headers.get("sec-fetch-mode") !== "navigate";
+          if (isPage(req) && read) return new Response("", { status: 503 });
           return pass();
         };
         const button =
@@ -1494,9 +1539,13 @@ const CHECKS: readonly Check<Context>[] = [
       await page.evaluate(`(() => { const form = document.querySelector("#mark-form");
         form.elements.text.value = "Early"; form.elements.day.value = "2020-01-01";
         setTimeout(() => form.requestSubmit()); })()`);
-      await page.waitFor(`document.querySelector("#mark-form .err")`, "the refusal");
+      await page.waitFor(`document.querySelector("#mark-form .err:not(:empty)")`, "the refusal");
       await pause(1_000);
-      if (!(await page.evaluate<boolean>(`document.querySelector("#mark-form .err") !== null`)))
+      if (
+        !(await page.evaluate<boolean>(
+          `document.querySelector("#mark-form .err:not(:empty)") !== null`,
+        ))
+      )
         return "the error is gone";
       const kept = await keptIn(page);
       return kept.length === 0 ? null : `kept: ${kept.map((k) => k.path).join(" ")}`;

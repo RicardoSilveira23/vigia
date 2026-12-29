@@ -299,8 +299,8 @@ const CHECKS: Check[] = [
         await page.tapOn(SUMMARY);
         if ((await total(page)).top > 500) return "the graph did not open";
         await page.tapOn(SUMMARY);
-        await page.tapOn(".head [popovertarget]");
-        await page.tapOn('.order a[href*="order=name"]');
+        await page.tapOn("[popovertarget=dialog-order]");
+        await page.tapOn('#dialog-order .choice[href*="order=name"]');
         await at(page, "/?order=name");
         const names = (await order(page)).split(",");
         if (names.join() !== [...names].sort((a, b) => a.localeCompare(b)).join())
@@ -352,12 +352,12 @@ const CHECKS: Check[] = [
       await phone(page);
       await page.navigate(`${urls.normal}/`);
       const first = await order(page);
-      await page.tapOn(".head [popovertarget]");
-      await page.tapOn('.order a[href*="order=name"]');
+      await page.tapOn("[popovertarget=dialog-order]");
+      await page.tapOn('#dialog-order .choice[href*="order=name"]');
       await at(page, "/?order=name");
       const named = await order(page);
       if (named === first) return "the order did not change";
-      if ((await visible(page, ".order")) !== 0) return "the choice is still open";
+      if ((await visible(page, "#dialog-order")) !== 0) return "the choice is still open";
       await page.tapOn(".tabs a:nth-child(2)");
       await at(page, "/sources");
       await page.tapOn('.lengths a[href*="r=7d"]');
@@ -370,8 +370,8 @@ const CHECKS: Check[] = [
       await page.tapOn(".head [data-back]");
       await at(page, "/?order=name&r=7d");
       // The most visits again: the address is plain, and so are the links to it.
-      await page.tapOn(".head [popovertarget]");
-      await page.tapOn('.order a:not([href*="order="])');
+      await page.tapOn("[popovertarget=dialog-order]");
+      await page.tapOn('#dialog-order .choice:not([href*="order="])');
       await at(page, "/?r=7d");
       await page.tapOn(".tabs a:nth-child(3)");
       await at(page, "/pages?r=7d");
@@ -430,7 +430,7 @@ const CHECKS: Check[] = [
       await page.navigate(`${urls.normal}/`);
       await page.hover(5, 895);
       const all = await beside(page);
-      await page.evaluate(`document.querySelector(".head [popovertarget]").focus()`);
+      await page.evaluate(`document.querySelector("[popovertarget=dialog-order]").focus()`);
       for (let i = 0; i < 12; i += 1) {
         await page.press("Tab", 9);
         if (await page.evaluate<boolean>(`document.activeElement.matches(".site")`)) break;
@@ -616,8 +616,9 @@ const CHECKS: Check[] = [
           return `copied "${copied}"`;
       }
       await page.navigate(`${urls.empty}/`);
-      await click(page, ".main-btn");
-      return page.waitFor(`location.pathname === "/add"`, "Add a site").then(() => null);
+      await click(page, ".notice .main-btn");
+      await page.waitFor(`document.querySelector("#dialog-add:modal") !== null`, "Add a site");
+      return null;
     },
   },
   {

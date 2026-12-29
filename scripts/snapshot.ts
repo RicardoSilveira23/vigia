@@ -134,7 +134,8 @@ export function fileOf(dir: string, path: string): string {
   return join(dir, ...segments.map((s) => decodeURIComponent(s)), "index.html");
 }
 
-const LINK = /\b(href|src|action)="([^"]*)"/g;
+/** `data-opens` is the page whose links a sheet opens for. */
+const LINK = /\b(href|src|action|data-opens)="([^"]*)"/g;
 const fromAttr = (value: string) => value.replaceAll("&amp;", "&");
 const toAttr = (value: string) => value.replaceAll("&", "&amp;");
 
@@ -162,27 +163,19 @@ export function rewritePage(
   return inertForms(linked);
 }
 
-/**
- * Forms post nowhere and their submit buttons are off. The demo's note goes where the page already
- * has small print: under the hostname's hint on Add site, after what Remove says; under the whole row
- * of fields that adds a note.
- */
+/** Forms post nowhere and their submit buttons are off; one that asks for something ends in the note. */
 export function inertForms(html: string): string {
-  const forms = html.replace(
+  return html.replace(
     /<form\b([^>]*)>([\s\S]*?)<\/form>/g,
     (_whole, attrs: string, body: string) => {
       const kept = attrs
         .replace(/\s+method="[^"]*"/, "")
         .replace(/\s+action="[^"]*"/, ' action="#"');
       const off = body.replace(/<button\b([^>]*\btype="submit"[^>]*)>/g, "<button$1 disabled>");
-      const note = `<p class="hint" data-demo>${DEMO_NOTE}</p>`;
-      const noted = /\bclass="nform"/.test(attrs)
-        ? `${off}${note}`
-        : off.replace(/(<div class="field">[\s\S]*?)(<\/div>)/, `$1${note}$2`);
-      return `<form${kept} data-demo>${noted}</form>`;
+      const note = /\bclass="ask"/.test(attrs) ? `<p class="told" data-demo>${DEMO_NOTE}</p>` : "";
+      return `<form${kept} data-demo>${off}${note}</form>`;
     },
   );
-  return forms.replace(/(<p class="help">[^<]*)(<\/p><form class="btns")/, `$1 ${DEMO_NOTE}$2`);
 }
 
 /** A bare host name: labels of letters, digits and inner hyphens, at least two of them. */
@@ -258,7 +251,8 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
     const origin = new URL(preview.url);
     const assets = loadAssets();
     const assetPaths = new Set(assets.keys());
-    const queue: URL[] = [new URL("/", origin), new URL("/add", origin)];
+    // The list of sites opens as a sheet, so that no link leads to its page.
+    const queue = ["/", "/add", "/sites"].map((path) => new URL(path, origin));
     const seen = new Set<string>();
     let snippetQueued = false;
     const enqueue = (url: URL) => {

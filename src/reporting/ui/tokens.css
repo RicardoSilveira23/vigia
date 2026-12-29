@@ -149,6 +149,8 @@
   /* the chosen part of a choice on the light ground */
   --thumb: light-dark(#ffffff, #48484b);
   --backdrop: rgba(8, 8, 8, 0.6);
+  /* the page under it, for the strip of a scrollbar, which it does not reach */
+  --page-behind: light-dark(#656564, #090a0a);
   --grip: light-dark(#ececee, #4a4a4d);
   --grip-total: color-mix(in srgb, var(--ink-2) 45%, transparent);
   --message: var(--ink);
@@ -372,6 +374,10 @@
   /* the list of sites, or the main figure, beside the graph */
   --list: 420px;
   --dialog-width: 480px;
+  /* how much of the foot of the page a phone's keyboard covers, and what it leaves in sight; the
+     script sets both on an open sheet */
+  --covered: 0px;
+  --seen: 100dvh;
   /* controls as they are drawn */
   --round: 40px;
   --step: 34px;
@@ -643,13 +649,11 @@
   --text-xs: 0.75rem;
   --text-meta: 0.78125rem;
   --text-change: 0.8125rem;
-  --text-hint: 0.8125rem;
   --text-code: 0.8125rem;
   --text-meta-wide: 0.84375rem;
   --text-sm: 0.875rem;
   --text-body: 0.9375rem;
   --text-lead: 0.96875rem;
-  --text-md: 1rem;
   --leading-lead: 1.45;
   --space-0: 2px;
   --space-1: 4px;
@@ -659,7 +663,6 @@
   --nudge: 10px;
   --radius: 6px;
   --border-field: 1.5px;
-  --field: 48px;
   --copy: 88px;
   --icon-theme: 22px;
   --icon-sm: 20px;
@@ -677,7 +680,6 @@
   --tool-row: 60px;
   --underline-gap: 3px;
   --mark-day: 60px;
-  --mark-date: 180px;
   --switch: 26px;
   --switch-knob: 20px;
   --switch-pad: 3px;

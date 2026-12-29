@@ -10,9 +10,10 @@ import {
   type SiteSummary,
 } from "../queries";
 import type { Series } from "../queries/series";
-import { ADD_HREF, homeHref, type Order, pagesHref, siteHref, sitesHref } from "../routes";
+import { ADD_HREF, homeHref, type Order, pagesHref, siteHref } from "../routes";
 import { graph, scaleLines } from "../ui/chart";
 import { snippetLine, spanBefore } from "../ui/components";
+import { choices, dialog, opener } from "../ui/dialog";
 import { formatNumber, rowFigure } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
@@ -101,7 +102,7 @@ function waitingForFirst(
     panel: {
       heading: {
         title: "All sites",
-        scope: { choose: sitesHref(range), ...(view === "Overview" ? {} : { view }) },
+        scope: view === "Overview" ? {} : { view },
       },
       notice: notice({ label: "Added, not counted yet", words: "Waiting for the first visit" }),
     },
@@ -160,16 +161,22 @@ const ORDERS: Readonly<Record<Order, string>> = {
 };
 
 const orderButton = (order: Order): Html =>
-  html`<button type="button" class="round" popovertarget="order" aria-label="Order: ${ORDERS[order]}">${icon("sort")}</button>`;
+  opener("order", `Order: ${ORDERS[order]}`, "round", icon("sort"));
 
-/** The orders to choose from, each the same screen in that order (R521): the browser opens it. */
+/** The orders to choose from, each the same screen in that order (R521). */
 const orderDialog = (order: Order, range: Required<RangeChoice>): Html =>
-  html`<div class="order" id="order" popover role="dialog" aria-labelledby="order-title"><h2 id="order-title">Order of the sites</h2>${(
-    Object.keys(ORDERS) as Order[]
-  ).map(
-    (one) =>
-      html`<a href="${homeHref(range, one)}"${one === order ? html` aria-current="true"` : ""}>${ORDERS[one]}${one === order ? icon("check") : ""}</a>`,
-  )}</div>`;
+  dialog({
+    name: "order",
+    title: "Order of the sites",
+    body: choices(
+      (Object.keys(ORDERS) as Order[]).map((one) => ({
+        href: homeHref(range, one),
+        name: ORDERS[one],
+        chosen: one === order,
+        ...(one === order ? { end: icon("check") } : {}),
+      })),
+    ),
+  });
 
 /** Percent of the largest figure of the list, one decimal. */
 const part = (visits: number, most: number) =>
@@ -324,11 +331,12 @@ export function homeScreen(context: HomeContext): ScreenParts {
   const sorts = sites.length > 1;
   return {
     title: "All sites",
+    ...(sorts ? { dialogs: [orderDialog(order, range)] } : {}),
     panel: {
       heading: {
         title: "All sites",
-        scope: { choose: sitesHref(range) },
-        actions: html`${roundLink("plus", "Add a site", ADD_HREF, "wide-only")}${sorts ? html`${orderButton(order)}${orderDialog(order, range)}` : ""}`,
+        scope: {},
+        actions: html`${roundLink("plus", "Add a site", ADD_HREF, "wide-only")}${sorts ? orderButton(order) : ""}`,
       },
       range: {
         range: view.range,
