@@ -470,6 +470,9 @@
   --time-place: 380ms;
   --time-bar: 420ms;
   --time-beside: 280ms;
+  /* what waits for its column: the marks of the days before, then the notes */
+  --time-before: 60ms;
+  --time-notes: 190ms;
   --time-dialog-open: 380ms;
   --time-dialog-close: 230ms;
   /* a press or a pointer answered, a message rising, the bar shrinking, the small top bar */
@@ -631,6 +634,8 @@
     --time-place: 0ms;
     --time-bar: 0ms;
     --time-beside: 0ms;
+    --time-before: 0ms;
+    --time-notes: 0ms;
     --time-dialog-open: 0ms;
     --time-dialog-close: 0ms;
     --time-press: 0ms;
@@ -649,7 +654,8 @@
   color-scheme: dark;
 }
 
-body {
+body,
+.leaving {
   font-family: var(--font);
   font-weight: var(--weight-regular);
   font-variant-numeric: tabular-nums;

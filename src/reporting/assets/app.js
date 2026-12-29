@@ -5,7 +5,8 @@
 // (R551) and the small form of the one at its foot (R550), the notification switches (R451), the first
 // visit of a new site when it comes (R546) and the copies of screens the worker answers page loads with
 // (R470); every page is complete without it, and what needs it shows only with it (R506). A finger also
-// pulls the total of a phone up to its graph and down again (R522).
+// pulls the total of a phone up to its graph and down again (R522), and what changed between two screens
+// moves there (R560).
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -131,7 +132,7 @@
     const column = graph.querySelector(".col.on");
     if (!column) return;
     const [before, label] = graph.querySelector(".tag").children;
-    const plot = plotIn(graph).getBoundingClientRect();
+    const plot = graph.querySelector(".cols").getBoundingClientRect();
     const half = label.getBoundingClientRect().width / 2;
     const x = middle(column.getBoundingClientRect()) - plot.left - half;
     before.setAttribute("width", String(Math.max(0, Math.min(plot.width - 2 * half, x))));
@@ -143,7 +144,7 @@
    * (R527). A line under words that are shown starts below them.
    */
   const placeNotes = (graph) => {
-    const plot = plotIn(graph).getBoundingClientRect();
+    const plot = graph.querySelector(".cols").getBoundingClientRect();
     const notes = [...graph.querySelectorAll(".col bdi")].reverse().map((words) => ({
       column: words.parentElement,
       x: middle(words.parentElement.getBoundingClientRect()) - plot.left,
@@ -291,7 +292,9 @@
     const target = event.target instanceof Element ? event.target : null;
     if (target?.closest("[data-compare]")) {
       compared = !compared;
+      move.watch("figures", true);
       compare(document);
+      move.on();
       return;
     }
     // The cross beside the day over a list (R530); it goes with the day, so after keys the focus is
@@ -648,7 +651,8 @@
   };
   const aim = (row) => {
     clearTimeout(aiming);
-    if (row !== pointed) aiming = setTimeout(point, row ? POINT_MS : LEAVE_MS, row);
+    const turn = () => move.turn(() => point(row));
+    if (row !== pointed) aiming = setTimeout(turn, row ? POINT_MS : LEAVE_MS);
   };
   /** The row of a counted site an event is on, where the graph stands beside the list. */
   const rowAt = (target) =>
@@ -914,7 +918,7 @@
   };
   document.addEventListener("vigia:day", () => {
     cancelAnimationFrame(frame);
-    frame = requestAnimationFrame(() => follow());
+    frame = requestAnimationFrame(() => move.figuresIn(follow));
   });
 
   /** The row whose part of every column is lit (R538). */
@@ -961,6 +965,1043 @@
     if (event.target === lit) light(null);
   });
   WIDE.addEventListener("change", () => light(null));
+
+  // Movement (R560 to R567, R575): the frame stands still and only what changed moves. The next screen
+  // is in the document first, whole and in use, and what is drawn of it is then led there from where it
+  // was drawn before. So nothing waits for the movement, and when it fails the screen is there all the
+  // same (R565). Pieces are told apart by where they stand and by the names the server gave them
+  // (`data-part`, `data-row`, the day of a column), never by their words. All places are read before
+  // anything is written, a movement ends by itself, and it leaves nothing behind in a screen.
+  const move = (() => {
+    /** How far what is new comes from, in px, by the way to it (R561); in a list that stays, a row. */
+    const WAYS = { figures: [0, 0], tab: [0, 10], deeper: [22, 0], back: [-22, 0] };
+    const ROW_WAY = [0, 8];
+    /** The dates of a step in time come from its side. */
+    const STEP_PX = 14;
+    /** On another screen a piece further from its old place than this is another one. */
+    const NEAR_PX = 24;
+    /** What stood out of sight and further away than this is not led from there. */
+    const FAR_PX = 240;
+    /** Less than this apart, two screens stand at the same height, and so do the feet of two graphs. */
+    const SAME_PX = 4;
+    /** The mark of the side list does not run past a long list. */
+    const SLIDE_PX = 200;
+
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
+    const asleep = () => calm.matches || document.hidden;
+    /** The times and easings of R560, from tokens.css. */
+    const readPace = () => {
+      const style = getComputedStyle(root);
+      const read = (kind, names, as) =>
+        Object.fromEntries(names.map((name) => [name, as(style, `--${kind}-${name}`)]));
+      const times = ["out", "wait", "in", "count", "place", "bar", "beside", "notes", "before"];
+      return {
+        times: read("time", times, (from, name) => Number.parseFloat(from.getPropertyValue(name))),
+        eases: read("ease", ["in", "place", "beside"], (from, name) =>
+          from.getPropertyValue(name).trim(),
+        ),
+      };
+    };
+    let paces = null;
+    const pace = () => {
+      paces ??= readPace();
+      return paces;
+    };
+
+    // ----- what runs
+
+    /** The animations under way in the screen, each with what is put away at its end. */
+    const moving = new Map();
+    /** The bars that grow or shrink: a new length takes the place of the one before. */
+    const stretching = new WeakMap();
+    /** The copies of what is gone. They end by themselves, also when another change comes meanwhile. */
+    const veils = new Set();
+    /** The figures that count: from, to, what follows the number, and since when. */
+    const counts = new Map();
+
+    const drop = (animation) => {
+      const done = moving.get(animation);
+      moving.delete(animation);
+      animation.cancel();
+      done?.();
+    };
+    /** What `done` puts away is put there after this: where nothing moves, nothing stays behind. */
+    const play = (el, frames, { time = "in", ease = "in", wait, done, ...more } = {}) => {
+      const { times, eases } = pace();
+      const animation = el.animate(frames, {
+        duration: times[time],
+        delay: wait ? times[wait] : 0,
+        easing: eases[ease] ?? ease,
+        fill: "backwards",
+        ...more,
+      });
+      moving.set(animation, done);
+      animation.onfinish = () => {
+        moving.delete(animation);
+        done?.();
+      };
+      return animation;
+    };
+    /** Comes in from a little aside, once the old has gone. */
+    const enter = (el, [x, y] = WAYS.figures, wait = "wait") =>
+      play(el, [{ opacity: 0, ...(x || y ? { translate: `${x}px ${y}px` } : {}) }, {}], { wait });
+    /** Goes to its place from another one, and to its size. */
+    const glide = (el, x, y, scale = 1) => {
+      const transformOrigin = "0 0";
+      play(
+        el,
+        [
+          { transform: `translate(${x}px, ${y}px) scale(${scale})`, transformOrigin },
+          { transform: "none", transformOrigin },
+        ],
+        { time: "place", ease: "place" },
+      );
+    };
+    /**
+     * A bar or a column goes to its length from another one, both in px. It is drawn longer or shorter,
+     * which costs no layout; a mark, whose end alone is seen, is moved. What stands beside or over a bar
+     * of a band or of a week goes along with it, so those do change their size.
+     */
+    const stretch = (el, side, from, to, how = { time: "bar", ease: "place" }) => {
+      const before = stretching.get(el);
+      if (moving.has(before)) drop(before);
+      const up = side === "height";
+      const start = () => {
+        if (el.closest(".band, .week")) return { [side]: `${from}px` };
+        if (el.matches(".was"))
+          return { transform: up ? `translateY(${to - from}px)` : `translateX(${from - to}px)` };
+        return { transform: `scale${up ? "Y" : "X"}(${from / to})` };
+      };
+      const transformOrigin = el.matches(".note") ? "top" : up ? "bottom" : "left";
+      stretching.set(el, play(el, [{ ...start(), transformOrigin }, { transformOrigin }], how));
+    };
+
+    // Numbers count in what is drawn alone: the element holds the end from the start, and its place is
+    // that of the end. What counts is drawn over it (`data-count`, app.css).
+    const PLAIN = /^([\d,]+)(%?)$/;
+    const written = (figure) => figure.firstChild?.textContent ?? "";
+    const drawn = (figure) => figure.dataset.count ?? written(figure);
+    /** The width of each digit in the type of the main figure, in em: there they differ. */
+    const digits = later(() => {
+      const { fontFamily, fontSize, fontWeight, letterSpacing } = getComputedStyle(
+        document.querySelector(".figure"),
+      );
+      const ink = document.createElement("canvas").getContext("2d");
+      ink.font = `${fontWeight} 100px ${fontFamily}`;
+      const widths = Array.from({ length: 10 }, (_, digit) => ink.measureText(digit).width / 100);
+      const mean = (widths.reduce((sum, one) => sum + one) / 10 + Math.max(...widths)) / 2;
+      const apart = (Number.parseFloat(letterSpacing) || 0) / Number.parseFloat(fontSize);
+      return { widths, mean, apart };
+    });
+    /** Has them measured while nothing goes on, not in the first frame that counts. */
+    const measure = () => {
+      if (!asleep() && document.querySelector(".figure")) globalThis.requestIdleCallback?.(digits);
+    };
+    document.addEventListener("DOMContentLoaded", measure);
+    /**
+     * The main figure on its way: each digit has a place of its own, or it would tremble. It goes from
+     * the width of the digit that was there to that of the one that comes, by way of one for all.
+     */
+    const places = (text, from, to, part) => {
+      const { widths, mean, apart } = digits();
+      const [old, end] = [from, to].map((one) => one.replace(/\D/g, ""));
+      const even = Math.min(1, part / 0.2, (1 - part) / 0.3);
+      let left = text.replace(/\D/g, "").length;
+      return [...text].map((sign) => {
+        if (!/\d/.test(sign)) return sign;
+        const [was, next] = [old, end].map((all) => widths[all.at(-left) ?? sign] ?? widths[sign]);
+        left -= 1;
+        const own = was + (next - was) * part;
+        const place = document.createElement("i");
+        place.textContent = sign;
+        place.style.width = `${own + (mean - own) * even + apart}em`;
+        return place;
+      });
+    };
+    const uncount = (figure) => {
+      counts.delete(figure);
+      delete figure.dataset.count;
+      figure.querySelector(".digits")?.remove();
+    };
+    let ticking = 0;
+    const tick = (now) => {
+      ticking = 0;
+      for (const [figure, count] of counts) {
+        if (count.since === undefined) {
+          // Its first frame, which the new screen comes in too, shows what was there already.
+          count.since = now;
+          continue;
+        }
+        const part = Math.min(1, (now - count.since) / pace().times.count);
+        if (part === 1) {
+          uncount(figure);
+          continue;
+        }
+        const value = count.from + (count.to - count.from) * (1 - (1 - part) ** 3);
+        const text = formatNumber(Math.round(value)) + count.unit;
+        if (figure.dataset.count !== text) figure.dataset.count = text;
+        count.places?.replaceChildren(...places(text, count.start, count.end, part));
+      }
+      if (counts.size > 0) nextTick();
+    };
+    const nextTick = () => {
+      if (ticking === 0) ticking = requestAnimationFrame((now) => safely(() => tick(now)));
+    };
+    /** Lets a figure count to what it says from what was drawn; false where one is no plain number. */
+    const count = (figure, start) => {
+      const end = written(figure);
+      const [was, is] = [start, end].map((text) => PLAIN.exec(text));
+      uncount(figure);
+      if (!was || !is || was[2] !== is[2]) return false;
+      if (start === end) return true;
+      const [from, to] = [was, is].map(([, number]) => Number(number.replaceAll(",", "")));
+      const counting = { from, to, unit: is[2], start, end };
+      figure.dataset.count = start;
+      if (figure.matches(".figure")) {
+        counting.places = figure.appendChild(piece("span", "digits", start));
+        counting.places.setAttribute("aria-hidden", "true");
+      }
+      counts.set(figure, counting);
+      nextTick();
+      return true;
+    };
+
+    /** Ends what moves in the screen: it stands where it belongs. */
+    const stop = () => {
+      for (const animation of [...moving.keys()]) drop(animation);
+      for (const figure of [...counts.keys()]) uncount(figure);
+    };
+    /** The same, and what was still going is gone. */
+    const end = () => {
+      stop();
+      for (const veil of [...veils]) veil.remove();
+      veils.clear();
+      // Of a movement that failed before it began.
+      for (const nav of document.querySelectorAll("[data-sliding]"))
+        nav.removeAttribute("data-sliding");
+    };
+    /** Whatever goes wrong here, the screen is drawn (R565). */
+    const safely = (run) => {
+      try {
+        return run();
+      } catch (error) {
+        end();
+        console.error(error);
+        return undefined;
+      }
+    };
+
+    // ----- what is gone
+
+    /** Of a copy only what its look depends on: no name, no focus, nothing for the script or the ear. */
+    const NAMED =
+      /^(id|href|name|for|role|tabindex|popover.*|aria-(?!pressed).*|data-(?!part$|rows$|note$|at$|compared$|count$|flown$).*)$/;
+    const mute = (copy) => {
+      for (const el of [copy, ...copy.querySelectorAll("*")])
+        for (const name of el.getAttributeNames()) if (NAMED.test(name)) el.removeAttribute(name);
+      return copy;
+    };
+    /** What stands in the window however far the page is scrolled. */
+    const still = (el) => el.closest(WIDE.matches ? ".side" : ".total, .top-bar") !== null;
+    /** How much of a piece was still see-through: a copy of the screen holds it for each part. */
+    const strength = (el) => (el ? Number(el.style.opacity || 1) * strength(el.parentElement) : 1);
+    /**
+     * A layer for what is gone, over the screen and beside the body, so that it is part of no screen:
+     * each piece where it was drawn, in copies of what held it, which only pass their look on.
+     */
+    const makeVeil = (day, lag) => {
+      const layer = document.createElement("div");
+      layer.className = "leaving";
+      layer.toggleAttribute("data-day", day);
+      layer.inert = true;
+      layer.setAttribute("aria-hidden", "true");
+      const holders = new Map();
+      const around = (el) => {
+        if (!el || el === document.body) return layer;
+        if (!holders.has(el)) {
+          const copy = mute(el.cloneNode(false));
+          copy.classList.add("around");
+          copy.style.display = "contents";
+          holders.set(el, copy);
+          around(el.parentElement).append(copy);
+        }
+        return holders.get(el);
+      };
+      const add = (own, { left, top, width, height }, unseen = []) => {
+        const copy = own.cloneNode(true);
+        const rows = copy.querySelectorAll("li");
+        for (const i of unseen) rows[i].remove();
+        mute(copy);
+        Object.assign(copy.style, {
+          position: "absolute",
+          inset: "auto",
+          left: `${left}px`,
+          top: `${top + (still(own) ? 0 : lag)}px`,
+          // A hair wider, or a line that just fitted would be cut.
+          width: `${width + 0.02}px`,
+          height: `${height}px`,
+          minHeight: 0,
+          margin: 0,
+          zIndex: "auto",
+          transform: "none",
+          translate: "none",
+          opacity: strength(own),
+        });
+        around(own.parentElement).append(copy);
+        return copy;
+      };
+      /** Shows it until its last movement ends. */
+      const show = (frames, time) => {
+        // Where no line was copied for it, the browser would write one of its own.
+        for (const bare of layer.querySelectorAll("details:not(:has(> summary))"))
+          bare.prepend(piece("summary", "bare", ""));
+        root.append(layer);
+        veils.add(layer);
+        const { times } = pace();
+        layer.animate(frames, {
+          duration: times[time],
+          easing: "linear",
+          fill: "forwards",
+        }).onfinish = () => {
+          layer.remove();
+          veils.delete(layer);
+        };
+      };
+      return { layer, add, show };
+    };
+
+    // ----- what is drawn
+
+    const shown = ({ width, height }) => width > 0 && height > 0;
+    /** The foot of the window: asking for it is no less work than asking for a place. */
+    let foot = 0;
+    const visible = (box) => shown(box) && box.top < foot && box.bottom > 0;
+    const boxOf = (el) => el.getBoundingClientRect();
+
+    /** How long a bar or a column is drawn; of a mark, how far its end is from the foot. */
+    const drawnLength = (el, side) => {
+      const box = boxOf(el);
+      if (!el.matches(".was") || !shown(box)) return box[side];
+      const around = boxOf(el.parentElement);
+      return side === "height" ? around.bottom - box.top : box.right - around.left;
+    };
+
+    /** What stands once on a screen. */
+    const ONCE = [
+      ".head > [data-back]",
+      ".head > :is(.mark, .letter, .flag)",
+      ".choose > :first-child",
+      ".choose > .tt",
+      ".choose > .i",
+      ".title > .tt:not(.narrow)",
+      ".title > .narrow",
+      ".title > .under",
+      ".title > .whole",
+      ".today",
+      ".days b",
+      ".hero .label",
+      ".hero .label span",
+      ".figure",
+      ".hero > :is(.say, .say-part)",
+      ".notice",
+      ".top-bar .tt",
+      ".top-bar .when",
+    ];
+    /** What is never changed for another one: it only comes, goes and finds its place. */
+    const FRAME = [".range", ".side-head", ".side-sites"];
+    /** What goes on inside: its figures count, its bars grow, its words change. */
+    const LINES = ".total-line, .total summary, .top-bar p";
+    const ROWS = "[data-row], .sites li, .rest";
+    const FIGURES =
+      ".v, .src .count, .count b, .part, .legend b, .week b, .total-line > b, summary > b, .top-bar b";
+    const WORDS = [".c", ".change", ".count small", ".moved", ".words", ".wait"];
+    const BARS = ".track svg, .band svg, .bar svg, .week svg";
+
+    /** The pieces of a screen by name, what holds others before them; the rows only where they go on. */
+    const piecesOf = (parts, same) => {
+      const pieces = new Map();
+      const all = (what) => parts.flatMap((part) => [...part.querySelectorAll(what)]);
+      const add = (name, el, kind) => {
+        if (el && !pieces.has(name)) pieces.set(name, { el, kind });
+      };
+      for (const what of FRAME) add(what, all(what)[0], "frame");
+      for (const what of ONCE) add(what, all(what)[0], "once");
+      for (const el of all(".head > .round:not([data-back])"))
+        add(`to ${el.getAttribute("popovertarget") ?? el.pathname.split("/").at(-1)}`, el, "once");
+      for (const el of all(same ? `${LINES}, .week` : LINES))
+        add(el.className || el.localName, el, same ? "line" : "once");
+      for (const el of all(".sites, .sheet [data-part]")) add(el.dataset.part, el, "part");
+      if (!same) return pieces;
+      const partOf = (el) => el.closest("[data-part]").dataset.part;
+      for (const el of all(".caption > *, .sheet [data-part] > *, .sec-head > *")) {
+        const holds = el.matches(".sec-head") || el.querySelector(ROWS) !== null;
+        if (!el.matches(`${ROWS}, .week`))
+          add(`${partOf(el)} > ${el.classList[0] ?? el.localName}`, el, holds ? "holder" : "body");
+      }
+      for (const el of all(ROWS)) add(`${partOf(el)} / ${el.dataset.row ?? el.id}`, el, "row");
+      return pieces;
+    };
+
+    /** What goes on inside a line or a row, as it is drawn; `own` is its copy, or itself. */
+    const lineOf = (el, own = el) => {
+      const owns = own.querySelectorAll(FIGURES);
+      const side = el.matches(".week") ? "height" : "width";
+      // The parts of a band and the days of a week have names of their own.
+      const named = [...el.querySelectorAll("[data-name]")].map(({ dataset }) => dataset.name);
+      const nameIn = (figure) => {
+        const { name = "" } = figure.closest("[data-name]")?.dataset ?? {};
+        return `${name} ${figure.classList[0] ?? figure.localName}`;
+      };
+      const figures = [...el.querySelectorAll(FIGURES)].map((figure, i) => {
+        return [
+          nameIn(figure),
+          { el: figure, own: owns[i], box: boxOf(figure), text: drawn(figure) },
+        ];
+      });
+      const bars = [...el.querySelectorAll(BARS)].map((bar, i) => {
+        return [bar.classList[0] ?? named[i] ?? "", { el: bar, px: drawnLength(bar, side) }];
+      });
+      return {
+        side,
+        named: named.join(),
+        figures: new Map(figures),
+        bars: new Map(bars),
+        words: WORDS.map((what) => {
+          const words = el.querySelector(what);
+          return words && { el: words, own: own.querySelector(what), box: boxOf(words) };
+        }),
+      };
+    };
+
+    const graphOf = (main, own) => {
+      const el = main.querySelector("[data-graph]");
+      // Under the line of a phone's total it may be closed.
+      if (!el || (!WIDE.matches && el.closest("details:not([open])"))) return null;
+      const box = boxOf(plotIn(el));
+      const cols = el.querySelector(".cols");
+      const lines = [...el.querySelectorAll(".scale > *")];
+      return {
+        ...{ el, box, cols },
+        own: own.querySelector("[data-graph]"),
+        whole: boxOf(el),
+        aside: boxOf(cols).left - box.left,
+        length: [...el.classList].find((name) => name.startsWith("in-")),
+        compared: el.hasAttribute("data-compared"),
+        beside: WIDE.matches && el.closest(".total") !== null,
+        columns: columnsOf(el).map((column) => ({
+          el: column,
+          day: column.dataset.day,
+          note: column.dataset.notes,
+          heights: [...column.children]
+            .filter((part) => part.matches(".bar, .was, .note"))
+            .map((part) => [part.classList[0], part, drawnLength(part, "height")]),
+        })),
+        scale: lines.map((line) => ({ line, top: boxOf(line).top })),
+      };
+    };
+
+    /** Where the mark of what is chosen stands in each part of the navigation, also on its way. */
+    const marksOf = () =>
+      [".tabs", ".side", ".side-sites", ".lengths"].map((what) => {
+        const nav = document.querySelector(what);
+        const on = [...(nav?.children ?? [])].find((link) => link.hasAttribute("aria-current"));
+        if (!on || on.offsetWidth === 0) return null;
+        const { offsetLeft: x, offsetTop: y, offsetWidth: width } = on;
+        if (!nav.hasAttribute("data-sliding")) return { nav, on, x, y, width };
+        const { a, e, f } = new DOMMatrix(getComputedStyle(on, "::before").transform);
+        return { nav, on, x: x + e, y: y + f, width: width * a };
+      });
+    const leadMarks = (was, now) => {
+      now.forEach((mark, i) => {
+        const old = was[i];
+        if (!old || !mark) return;
+        const { nav, on } = mark;
+        const [x, y, scale] = [old.x - mark.x, old.y - mark.y, old.width / mark.width];
+        if (Math.abs(x) + Math.abs(y) < 0.5 || Math.abs(y) > SLIDE_PX) return;
+        // First: the mark is a part of its own only with it.
+        nav.setAttribute("data-sliding", "");
+        play(
+          on,
+          [
+            {
+              transform: `translate(${x}px, ${y}px) scaleX(${scale})`,
+              transformOrigin: "0 0",
+            },
+            { transform: "none", transformOrigin: "0 0" },
+          ],
+          {
+            time: "place",
+            ease: "place",
+            pseudoElement: "::before",
+            done: () => nav.removeAttribute("data-sliding"),
+          },
+        );
+      });
+    };
+
+    /** A copy of a part of the screen as it is drawn at this moment, on its way or not. */
+    const copyOf = (part) => {
+      const copy = part.cloneNode(true);
+      const running = new Map();
+      for (const { effect } of moving.keys())
+        if (!effect.pseudoElement)
+          running.set(effect.target, {
+            ...running.get(effect.target),
+            ...effect.getKeyframes()[0],
+          });
+      if (running.size === 0) return copy;
+      const copies = copy.querySelectorAll("*");
+      part.querySelectorAll("*").forEach((el, i) => {
+        const frame = running.get(el);
+        if (!frame) return;
+        const style = getComputedStyle(el);
+        for (const name of ["opacity", "transform", "translate", "width", "height"])
+          if (name in frame) copies[i].style[name] = style[name];
+      });
+      return copy;
+    };
+
+    /**
+     * The screen as it is drawn: the places of its pieces, and the nodes a copy can be made of. Those
+     * are its own once it was left; `copied` where they are about to change.
+     */
+    const look = (same, inPlace, copied) => {
+      foot = innerHeight;
+      const main = document.querySelector("#main");
+      const parts = [main, document.querySelector(".side")];
+      if (inPlace && root.hasAttribute("data-past")) parts.push(document.querySelector(".top-bar"));
+      const owns = copied ? parts.map(copyOf) : parts;
+      const pieces = piecesOf(parts, same);
+      const sites = main.querySelector(".sites ul");
+      const { gridTemplateColumns, columnGap } = sites ? getComputedStyle(sites) : {};
+      const columns = { gridTemplateColumns, columnGap };
+      const others = copied ? piecesOf(owns, same) : pieces;
+      for (const [name, one] of pieces) {
+        one.own = others.get(name).el;
+        one.box = boxOf(one.el);
+        const goes = one.kind === "line" || one.kind === "row";
+        one.line = goes && visible(one.box) ? lineOf(one.el, one.own) : null;
+        if (name === ".figure") one.text = drawn(one.el);
+        // A long list goes without the rows nobody saw.
+        if (one.kind === "part" && visible(one.box))
+          one.unseen = [...one.el.querySelectorAll("li")].flatMap((row, i) =>
+            visible(boxOf(row)) ? [] : [i],
+          );
+        // A row of the sites has its columns from the list, which a copy of it is not in.
+        if (one.kind === "row" && one.el.matches(".sites li")) one.columns = columns;
+      }
+      const letters = (from) => [...from.querySelectorAll("a.site .letter")];
+      const ownLetters = same || WIDE.matches ? [] : letters(owns[0]);
+      const groundOf = (what) => {
+        const [el, own] = [main, owns[0]].map((one) => one.querySelector(what));
+        return el && { el, own, box: boxOf(el) };
+      };
+      return {
+        pieces,
+        path: new URL(shownHref).pathname,
+        day: document.body.hasAttribute("data-day"),
+        top: boxOf(main).top,
+        // On a phone the white sheet: on Overview the total, whatever else is there.
+        ground: WIDE.matches ? null : (groundOf(".total") ?? groundOf(".sheet")),
+        panel: { ...groundOf(".panel"), low: main.querySelector(".panel.low") !== null },
+        graph: graphOf(main, owns[0]),
+        marks: marksOf(),
+        letters: ownLetters.map((own, i) => {
+          const el = letters(main)[i];
+          return { el, own, box: boxOf(el), path: el.closest("a").pathname };
+        }),
+      };
+    };
+
+    /** What a piece looks like, as text: without where it leads and what is there for the script. */
+    const UNSEEN =
+      / (?:href|id|title|tabindex|role|popover\w*|aria-(?!pressed)[a-z]+|data-[\w-]+)="[^"]*"/g;
+    const looks = (el) =>
+      el.matches(".label") ? el.firstChild.textContent : el.outerHTML.replace(UNSEEN, "");
+
+    // ----- from the one to the other
+
+    /** Rows in their new order: the longest run that kept its order glides, those that overtook it do not. */
+    const overtakers = (rows) => {
+      const best = rows.map(({ rests }) => rests);
+      const before = rows.map(() => -1);
+      rows.forEach((row, i) => {
+        for (let j = 0; j < i; j++)
+          if (rows[j].was < row.was && best[j] + row.rests > best[i]) {
+            best[i] = best[j] + row.rests;
+            before[i] = j;
+          }
+      });
+      const stay = new Set();
+      for (let i = best.indexOf(Math.max(...best)); i >= 0; i = before[i]) stay.add(rows[i]);
+      return rows.filter((row) => !stay.has(row));
+    };
+
+    /** Where a piece of a bar starts: where it was drawn, or where the piece ended that it comes from. */
+    const startOf = (name, bars) => {
+      const from = { gained: ["gained", "kept"], lost: ["was", "kept"] }[name] ?? [name];
+      return from.map((one) => bars.get(one)?.px).find((px) => px !== undefined);
+    };
+    /** Lets a line go on from how it was drawn; what cannot count or grow goes to `change`. */
+    const goOnIn = (line, old, change) => {
+      for (const [name, figure] of line.figures) {
+        const was = old.figures.get(name);
+        if (!was || (!count(figure.el, was.text) && was.text !== written(figure.el)))
+          change(figure, was);
+      }
+      line.words.forEach((words, i) => {
+        const was = old.words[i];
+        if (words && was && looks(words.el) === looks(was.own)) return;
+        if (words || was) change(words, was);
+      });
+      for (const [name, { el, px }] of line.bars) {
+        const from = startOf(name, old.bars);
+        if (from === undefined) enter(el);
+        else if (Math.abs(from - px) > 0.5) stretch(el, line.side, from, px);
+      }
+    };
+
+    /** A step in time: -1 to an earlier range, 1 to a later one, 0 where the two have days in common. */
+    const stepOf = (was, now) => {
+      if (!was || !now || was.length !== now.length) return 0;
+      const [first, last] = [was.columns[0].day, was.columns.at(-1).day];
+      return now.columns.at(-1).day < first ? -1 : now.columns[0].day > last ? 1 : 0;
+    };
+
+    const leadGraph = (was, now, { same, apart, step, veil, newVeil }) => {
+      const seen = was !== null && visible(was.box);
+      const there =
+        seen && !apart && (same || Math.abs(was.box.bottom - (now?.box.bottom ?? 0)) <= SAME_PX);
+      if (!now || !visible(now.box)) {
+        if (seen) veil.add(was.own, was.whole);
+        return;
+      }
+      const notes = (graph) =>
+        graph.columns.map(({ day, note }) => note && `${day} ${note}`).join();
+      const noted = there && notes(was) === notes(now);
+      const each = (what, run) => {
+        for (const { el } of now.columns) for (const part of el.querySelectorAll(what)) run(part);
+      };
+      if (!noted) each(".note, bdi", (part) => enter(part, WAYS.figures, "notes"));
+
+      const lines = (graph) => graph.scale.map(({ line }) => line.textContent).join();
+      const measured = there && lines(was) === lines(now);
+      if (measured)
+        now.scale.forEach(({ line, top }, i) => {
+          const y = was.scale[i].top - was.box.top - (top - now.box.top);
+          if (Math.abs(y) > 0.5) glide(line, 0, y);
+        });
+      else if (now.scale.length > 0) enter(now.scale[0].line.parentElement);
+
+      if (there && step !== 0) {
+        // The old columns and the new ones pass by sideways, as time does.
+        const { width } = now.whole;
+        const passing = newVeil();
+        const old = passing.add(was.own, was.whole);
+        for (const part of old.querySelectorAll(".scale, .tag")) part.remove();
+        const { times, eases } = pace();
+        const how = { duration: times.place, easing: eases.place, fill: "forwards" };
+        old.setAttribute("data-passing", "");
+        old
+          .querySelector(".cols")
+          .animate(
+            [
+              { transform: `translateX(${was.aside}px)` },
+              { transform: `translateX(${-step * width}px)` },
+            ],
+            how,
+          );
+        for (const word of old.querySelectorAll("small"))
+          word.animate({ opacity: 0 }, { duration: 2 * times.out, fill: "forwards" });
+        passing.show([], "place");
+        play(
+          now.cols,
+          [{ transform: `translateX(${step * width + was.aside}px)` }, { transform: "none" }],
+          { time: "place", ease: "place", done: () => now.el.removeAttribute("data-passing") },
+        );
+        now.el.setAttribute("data-passing", "");
+        return;
+      }
+
+      const how = now.beside
+        ? { time: "beside", ease: "beside" }
+        : { time: "bar", ease: "place", ...(there ? {} : { wait: "wait" }) };
+      const olds = there ? was.columns : [];
+      const both = there && was.compared;
+      const byDay = new Map(olds.map((column) => [column.day, column]));
+      const alike = there && was.length === now.length;
+      now.columns.forEach(({ day, heights }, i) => {
+        // Another length of range has other days: its columns start from the shape there was.
+        const at = Math.min(
+          olds.length - 1,
+          Math.floor(((i + 0.5) / now.columns.length) * olds.length),
+        );
+        const old = alike ? byDay.get(day) : olds[at];
+        for (const [name, part, px] of heights) {
+          // What comes with its own movement does not grow as well.
+          if ((name === "note" && !noted) || (name === "was" && !both)) continue;
+          const from = old?.heights.find(([one]) => one === name)?.[2] ?? 0;
+          if (px > 0 && Math.abs(from - px) > 0.5) stretch(part, "height", from, px, how);
+        }
+      });
+      if (now.compared && !both)
+        each(".was", (part) =>
+          play(part, [{ opacity: 0, transform: "scaleX(0.2)" }, {}], { wait: "before" }),
+        );
+      if (!alike) each("small", (word) => enter(word));
+      if (there && !alike) play(now.cols, [{ opacity: 0 }, {}], { time: "out", ease: "linear" });
+      // Of the graph there was, what this one does not go on from.
+      const stays = [
+        ...(alike ? [".bar", "small"] : []),
+        ...(alike && was.compared === now.compared ? [".was"] : []),
+        ...(measured ? [".scale"] : []),
+        ...(noted ? [".note", "bdi"] : []),
+      ];
+      if (!seen || stays.length === 6) return;
+      const old = veil.add(was.own, was.whole);
+      for (const part of old.querySelectorAll([".tag", ...stays].join())) part.remove();
+    };
+
+    /** On a phone the letter of a site goes from its row to the head of its screen, and back. */
+    const flightOf = (was, now, way) => {
+      if (WIDE.matches || (way !== "deeper" && way !== "back")) return null;
+      const [list, screen] = way === "deeper" ? [was, now] : [now, was];
+      const row = list.letters.find(({ path }) => path === screen.path);
+      const head = screen.pieces.get(".choose > :first-child");
+      if (!row || !head || !visible(row.box) || !visible(head.box)) return null;
+      return way === "deeper" ? { from: row, to: head } : { from: head, to: row };
+    };
+
+    const lead = (was, now, way) => {
+      const same = way === "figures";
+      /** The page itself may stand elsewhere: far enough, all there was in sight goes as one. */
+      const slid = now.top - was.top;
+      const apart = Math.abs(slid) > (same ? FAR_PX : SAME_PX);
+      /** Else the pieces of it are taken as if they had stood where the page is now. */
+      const lag = same && !apart ? slid : 0;
+      const step = same ? stepOf(was.graph, now.graph) : 0;
+      const wide = WIDE.matches;
+      const swept = wide && was.panel.low !== now.panel.low;
+      /** How much higher the panel of a wide screen has got with its list. */
+      const grown =
+        same && wide && !apart ? Math.round(now.panel.box.height - was.panel.box.height) : 0;
+      /** What moves with everything on it: the element and how far, across and down. */
+      const held = [];
+      const shiftOf = (el) => {
+        const on = held.filter(([one]) => one.contains(el));
+        return [1, 2].map((at) => on.reduce((sum, one) => sum + one[at], 0));
+      };
+      const came = [];
+      const left = [];
+      const within = (list, el) => list.some((one) => one.contains(el));
+      const stays = new Set();
+      const newVeil = () => makeVeil(was.day, lag);
+      const veil = newVeil();
+      /** On a phone the old sheet goes along with the new one. */
+      const riding = newVeil();
+
+      /** An old piece goes, along with what comes in its place. */
+      const leave = ({ own, box, columns, unseen }, [x, y] = [0, 0]) => {
+        const to = rise !== 0 && own.closest(".sheet, .total") ? riding : veil;
+        const copy = to.add(own, box, unseen);
+        Object.assign(copy.style, columns);
+        if (Math.abs(x) + Math.abs(y) < 0.5) return;
+        const { times, eases } = pace();
+        copy.animate(
+          { transform: `translate(${-x}px, ${-y}px)` },
+          { duration: times.place, easing: eases.place, fill: "forwards" },
+        );
+      };
+
+      const ground = ({ own, box }) => {
+        if (visible(box)) veil.add(own.cloneNode(false), box);
+      };
+      if (swept && !now.panel.low) enter(now.panel.el);
+      if (apart || (swept && now.panel.low)) ground(was.panel);
+      if (apart && was.ground) ground(was.ground);
+
+      // The white sheet of a phone goes on from where it stood.
+      let rise = 0;
+      if (!same && !apart && was.ground && now.ground && now.ground.box.top < foot)
+        rise = Math.round(Math.min(foot, was.ground.box.top) - now.ground.box.top);
+      if (rise !== 0) {
+        held.push([now.ground.el, 0, rise]);
+        play(now.ground.el, [{ transform: `translateY(${rise}px)` }, { transform: "none" }], {
+          time: "bar",
+          ease: "place",
+          done: () => root.removeAttribute("data-gliding"),
+        });
+        root.setAttribute("data-gliding", "");
+      }
+
+      const flight = flightOf(was, now, way);
+      const fly = () => {
+        const { from, to } = flight;
+        const [x, y] = [from.box.left - to.box.left, from.box.top - to.box.top];
+        glide(to.el, x, y, from.box.width / to.box.width);
+      };
+
+      /** Rows that overtook others, and whole lists whose rows stand in other columns now. */
+      const swapped = later(() => {
+        const lists = new Map();
+        for (const [name, { el, kind, box }] of now.pieces) {
+          const old = was.pieces.get(name);
+          if (kind !== "row" || !shown(box) || !old || !shown(old.box)) continue;
+          const list = el.closest("[data-part]");
+          const [x, y] = shiftOf(el);
+          const top = old.box.top + lag;
+          const rests = Math.abs(top - box.top - y) < 1 ? 99 : 1;
+          const aside = Math.abs(old.box.left - box.left - x) > 1;
+          lists.set(list, [...(lists.get(list) ?? []), { name, was: top, rests, aside }]);
+        }
+        const out = [...lists.values()].flatMap((rows) =>
+          rows.some(({ aside }) => aside) ? rows : overtakers(rows),
+        );
+        return new Set(out.map(({ name }) => name));
+      });
+
+      /** How far the row over a new one moves: the new one comes along, or one would run over the other. */
+      const above = new Map();
+      const comeIn = (el, kind) => {
+        came.push(el);
+        if (kind === "row") {
+          const y = above.get(el.closest("[data-part]")) ?? 0;
+          if (y > 1) glide(el, 0, y);
+          enter(el, y > 1 ? WAYS.figures : ROW_WAY);
+        } else if (kind === "part" && wide && el.matches(".sheet *")) {
+          // A card is there at once and what is on it comes after.
+          enter(el, WAYS.figures, same || swept ? "wait" : null);
+          if (!same) for (const child of el.children) enter(child, WAYS[way]);
+        } else if (flight && way === "back" && el.matches(".sites")) {
+          fly();
+          const own = flight.to.el.closest("li");
+          enter(el.querySelector(".caption"), WAYS[way]);
+          for (const { el: letter, box } of now.letters)
+            if (letter !== flight.to.el && visible(box)) enter(letter.closest("li"), WAYS[way]);
+          for (const one of own.querySelectorAll(".nm, .v, .bar, .c")) enter(one, WAYS[way]);
+        } else enter(el, step !== 0 && el.matches(".days b") ? [step * STEP_PX, 0] : WAYS[way]);
+      };
+
+      for (const [name, piece] of now.pieces) {
+        const { el, kind, box, line } = piece;
+        if (within(came, el)) continue;
+        if (el === flight?.to.el) {
+          fly();
+          continue;
+        }
+        const old = apart ? undefined : was.pieces.get(name);
+        const [sx, sy] = shiftOf(el);
+        if (!shown(box)) continue;
+        // In sight where it ends or where it starts from.
+        const near = visible(box) || (box.top + sy < foot && box.bottom + sy > 0);
+        if (!old || !shown(old.box)) {
+          if (near && kind !== "holder") comeIn(el, kind);
+          continue;
+        }
+        const x = old.box.left - box.left - sx;
+        const y = old.box.top + (still(el) ? 0 : lag) - box.top - sy;
+        const far = Math.hypot(x, y);
+        const fixed = kind === "frame" || kind === "holder";
+        const lost = far > FAR_PX && !(visible(old.box) && (near || grown !== 0));
+        const other =
+          (!same && !fixed && far > NEAR_PX) ||
+          (kind === "part" && (lost || Math.abs(x) > 1)) ||
+          (kind === "row" && (lost || swapped().has(name))) ||
+          (kind === "part" && !same && looks(el) !== looks(old.own));
+        if (other) {
+          if (near) comeIn(el, kind);
+          else if (kind === "part") came.push(el);
+          continue;
+        }
+        const goes = line && old.line && line.figures.size > 0 && line.named === old.line.named;
+        const alike =
+          fixed || goes || kind === "part" || kind === "line" || looks(el) === looks(old.own);
+        if (alike) {
+          stays.add(name);
+          if (far > 0.5 && (near || visible(old.box))) {
+            glide(el, x, y);
+            held.push([el, x, y]);
+          }
+          if (kind === "row") above.set(el.closest("[data-part]"), y);
+          const opacity = strength(old.own);
+          if (opacity < 1 && near) play(el, [{ opacity }, {}]);
+          if (goes)
+            goOnIn(line, old.line, (next, gone) => {
+              if (next) enter(next.el);
+              if (gone) leave(gone, [sx + x, sy + y]);
+            });
+          continue;
+        }
+        if (!near) continue;
+        const label = ".hero .label";
+        if (
+          same &&
+          name === ".figure" &&
+          looks(now.pieces.get(label).el) === looks(was.pieces.get(label).own) &&
+          count(el, old.text)
+        ) {
+          stays.add(name);
+          continue;
+        }
+        comeIn(el, kind);
+      }
+
+      const flown = flight?.from.own;
+      const leaveAll = () => {
+        for (const [name, old] of was.pieces) {
+          const { own, kind, box } = old;
+          if (stays.has(name) || kind === "holder" || !visible(box) || within(left, own)) continue;
+          left.push(own);
+          if (own === flown) continue;
+          const part = own.closest("[data-part]")?.dataset.part;
+          const next = now.pieces.get(name)?.el ?? now.pieces.get(part)?.el;
+          leave(old, next ? shiftOf(next) : undefined);
+        }
+      };
+      // The letter that flies is not in its old place as well, which the old screen itself keeps.
+      flown?.setAttribute("data-flown", "");
+      try {
+        leaveAll();
+      } finally {
+        flown?.removeAttribute("data-flown");
+      }
+      leadGraph(was.graph, now.graph, { same, apart, step, veil, newVeil });
+
+      if (grown !== 0) {
+        // What is under the panel goes along with its foot.
+        const { el } = now.panel;
+        play(
+          el,
+          [
+            { height: `${now.panel.box.height - grown}px`, marginBottom: `${grown}px` },
+            { height: `${now.panel.box.height}px`, marginBottom: 0 },
+          ],
+          { time: "place", ease: "place", done: () => el.removeAttribute("data-growing") },
+        );
+        el.setAttribute("data-growing", "");
+      }
+      if (veil.layer.hasChildNodes()) {
+        const [x, y] = apart || swept || rise ? [0, 0] : WAYS[way];
+        veil.show([{ opacity: 1 }, { opacity: 0, translate: `${-x / 2}px ${-y / 2}px` }], "out");
+      }
+      if (riding.layer.hasChildNodes()) {
+        const { times, eases } = pace();
+        riding.layer.animate(
+          { transform: `translateY(${-rise}px)` },
+          { duration: times.bar, easing: eases.place, fill: "forwards" },
+        );
+        riding.show([{ opacity: 1 }, { opacity: 0 }], "out");
+      }
+      // Last: the browser works the styles out before it lets a part without an element of its own move.
+      leadMarks(was.marks, now.marks);
+    };
+
+    // ----- the calls
+
+    /** What was drawn before the change that is about to be made, and the way it goes. */
+    let was = null;
+    /**
+     * Right before a change: remembers what is drawn, and what moved in it stops. `way` is one of WAYS;
+     * `inPlace` says that the screen stays and only parts of it are written anew.
+     */
+    const watch = (way, inPlace = false) => {
+      was = safely(() => {
+        if (asleep()) return null;
+        const copied = inPlace || reading !== null || moving.size > 0;
+        const wide = WIDE.matches;
+        return { way, wide, inPlace, ...look(way === "figures", inPlace, copied) };
+      });
+      safely(stop);
+    };
+    /** Right after it, once the page is scrolled to where it belongs; null as the way moves nothing. */
+    const on = (way = was?.way) => {
+      const from = was;
+      was = null;
+      if (!from || !way || asleep() || from.wide !== WIDE.matches) return;
+      safely(() => lead(from, look(way === "figures", from.inPlace, false), way));
+      measure();
+    };
+    /** Writes other figures in the lines of the screen; those in sight go on from what they showed. */
+    const figuresIn = (change) => {
+      const lines = safely(() => {
+        foot = innerHeight;
+        const seen = asleep() ? [] : [...document.querySelectorAll(`${LINES}, ${ROWS}`)];
+        const all = seen.filter((el) => visible(boxOf(el))).map((el) => [el, lineOf(el)]);
+        // The main figure is written anew too, and what it counts with is no part of it.
+        for (const figure of [...counts.keys()]) uncount(figure);
+        return all;
+      });
+      change();
+      safely(() => {
+        const both = (lines ?? []).map(([el, old]) => [lineOf(el), old]);
+        for (const [line, old] of both) goOnIn(line, old, () => {});
+      });
+    };
+    /** Turns the graph beside the list into another one: its columns go there by themselves (app.css). */
+    const turn = (change) => {
+      const words = () => document.querySelectorAll(".total-line:not([hidden]), .total .scale");
+      const veil = safely(() => {
+        if (asleep()) return null;
+        const layer = makeVeil(document.body.hasAttribute("data-day"), 0);
+        for (const el of words()) layer.add(el, boxOf(el));
+        return layer;
+      });
+      change();
+      if (!veil) return;
+      safely(() => {
+        veil.show([{ opacity: 1 }, { opacity: 0 }], "out");
+        for (const el of words()) enter(el);
+      });
+    };
+    /** Marks something else in the navigation as chosen: the mark goes there. */
+    const choose = (change) => {
+      const old = safely(() => {
+        const marks = asleep() ? null : marksOf();
+        for (const animation of [...moving.keys()])
+          if (animation.effect.pseudoElement) drop(animation);
+        return marks;
+      });
+      change();
+      if (old) safely(() => leadMarks(old, marksOf()));
+    };
+
+    // The rest of a list, opened in place: it is there before the next frame.
+    document.addEventListener(
+      "click",
+      ({ target }) => {
+        if (!(target instanceof Element) || !target.closest(".rest summary, .more-sites summary"))
+          return;
+        watch("figures", true);
+        requestAnimationFrame(() => on());
+      },
+      true,
+    );
+    // What a finger can draw along or pull stands still under it.
+    document.addEventListener(
+      "pointerdown",
+      ({ target }) => {
+        if (target instanceof Element && target.closest(".plot, .total summary, .total-head"))
+          end();
+      },
+      true,
+    );
+    // Another width is another layout: nothing goes there (R562), and nobody sees a hidden page.
+    WIDE.addEventListener("change", () => {
+      end();
+      for (const animation of document.getAnimations())
+        if (animation instanceof CSSTransition) animation.finish();
+    });
+    calm.addEventListener("change", () => {
+      paces = null;
+      end();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) end();
+    });
+    const busy = () =>
+      counts.size + veils.size > 0 || [...moving.keys()].some((one) => one.playState === "running");
+    return { watch, on, figuresIn, turn, choose, busy };
+  })();
 
   /** The small bar at the top of a phone stands once the heading and its figure have gone (R551). */
   const track = () => {
@@ -1164,6 +2205,8 @@
   });
   /** Where the entry of the screen shown stands among those of this document. */
   let place = 0;
+  /** Where the screen stands that Back returns to from it, as its entry says. */
+  let origin;
   let shown = "";
   /** When the figures shown were read: a kept screen says when, on its root element (R470c). */
   let shownAt = Number(root.dataset.read) || Date.now();
@@ -1447,8 +2490,18 @@
       list.scrollTop += (row.top + row.bottom - top - bottom) / 2;
   };
 
+  /** The way to the screen that comes, from its entry and that of the one shown (R561). */
+  const wayTo = (screen) => {
+    const next = history.state ?? {};
+    if (next.from === place) return "deeper";
+    if (origin !== undefined && next.place === origin) return "back";
+    return screen === document.body.dataset.screen ? "figures" : "tab";
+  };
+
   /** Puts a screen in the document, keeping the one that was there. A message stays where it is. */
   const put = (nodes, title, screen, entry, at) => {
+    move.watch(wayTo(screen));
+    unmark();
     if (message?.over) hush();
     turned = null;
     const focus = document.activeElement?.closest("a, button, summary");
@@ -1481,6 +2534,7 @@
     shownAt = at;
     shownHref = location.href;
     place = history.state?.place;
+    origin = history.state?.from;
     showTheme();
     settleSide(side);
     readDevice();
@@ -1634,7 +2688,9 @@
     askedAt = at;
     const asked = given ?? page(shownHref, true);
     const text = await asked.text;
-    while (pressed && entry === shown) await new Promise((done) => setTimeout(done, MARK_MS));
+    // Nor while something moves: new figures go on from where it ends.
+    while ((pressed || move.busy()) && entry === shown)
+      await new Promise((done) => setTimeout(done, MARK_MS));
     refreshing = false;
     if (entry !== shown) {
       // Another screen came meanwhile: the answer is not its own.
@@ -1671,6 +2727,7 @@
     // A day that is read is read again in them, and a row whose part is lit lights it again.
     const row = pointed;
     const part = lit;
+    move.watch("figures", true);
     point(null);
     light(null);
     asSent();
@@ -1684,6 +2741,7 @@
       !document.querySelector("main[data-waits]") && document.querySelector(".lengths");
     if (waited && !sheet && counted) tell(FIRST_CAME);
     graphsIn(document).forEach(placeWords);
+    move.on();
     // A row that moved lost the focus it had.
     if (focus?.isConnected && document.activeElement !== focus)
       focus.focus({ preventScroll: true });
@@ -2078,6 +3136,7 @@
     kept.delete(entry);
     scrollTo(0, 0);
     track();
+    move.on();
     document.querySelector("#main")?.focus({ preventScroll: true });
     say(said);
   });
@@ -2387,8 +3446,10 @@
     if (!nav?.matches(".tabs, .lengths, .side, .side-sites, .choices")) return;
     const on = [...nav.children].find((one) => one.hasAttribute("aria-current"));
     const value = on?.getAttribute("aria-current") || "page";
-    on?.removeAttribute("aria-current");
-    link.setAttribute("aria-current", value);
+    move.choose(() => {
+      on?.removeAttribute("aria-current");
+      link.setAttribute("aria-current", value);
+    });
     unmark = () => {
       unmark = () => {};
       link.removeAttribute("aria-current");
@@ -2450,8 +3511,8 @@
     clearTimeout(slow);
     if (!asked) return;
     const text = await asked.text;
-    unmark();
     if (text === null && asked.lost) {
+      unmark();
       // The browser could show a kept screen (R472e), or else only its error page: then stay on what
       // there is, and say so (R553).
       const there = await askWorker({ has: plain(href) });
@@ -2468,6 +3529,7 @@
       if (!same) enter(entry, href);
     });
     if (!drawn) {
+      unmark();
       await loadFor(asked, href, mine);
       return;
     }
@@ -2481,6 +3543,7 @@
         )
       : null;
     (again || document.querySelector("#main"))?.focus({ preventScroll: true });
+    move.on(link.hasAttribute("data-back") ? "back" : undefined);
   };
 
   const inPlace = (link) =>
@@ -2533,6 +3596,7 @@
     if (!history.state?.vigia) history.replaceState(newEntry(0), "");
     shown = history.state.vigia;
     place = history.state.place;
+    origin = history.state.from;
     // Screens put back in place are scrolled here; a page the browser loads is scrolled by it.
     history.scrollRestoration = "manual";
     addEventListener("pagehide", () => {
@@ -2678,6 +3742,8 @@
       }
       scrollTo(0, was?.y ?? event.state.y ?? 0);
       track();
+      // A browser that moved the screen itself, as under a finger, has done it.
+      move.on(event.hasUAVisualTransition ? null : undefined);
       // The entry is that of a sheet, which is not open any more.
       if (atSheet) history.back();
     });

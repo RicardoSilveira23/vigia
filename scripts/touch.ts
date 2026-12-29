@@ -22,6 +22,7 @@ import { dayScreen } from "./day";
 import { homeScreen } from "./home";
 import { keptScreen } from "./kept";
 import { linksScreen } from "./links";
+import { motionScreen } from "./motion";
 import { notifyScreen } from "./notify";
 import { pageScreen } from "./page";
 import { browserPath, removeProfile, runChecks, type Screen, WATCH_BLOCKED } from "./screen";
@@ -42,6 +43,7 @@ const SCREENS: readonly Screen<any>[] = [
   siteScreen,
   sourceScreen,
   linksScreen,
+  motionScreen,
   settingsScreen,
   notifyScreen,
   keptScreen,

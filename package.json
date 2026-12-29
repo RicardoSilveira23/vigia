@@ -29,6 +29,7 @@
     "touch": "bun scripts/touch.ts",
     "perf": "bun scripts/perf.ts",
     "links": "bun scripts/links.ts",
+    "motion": "bun scripts/motion.ts",
     "phone": "bun scripts/phone.ts",
     "mutation": "bun scripts/mutation.ts"
   },

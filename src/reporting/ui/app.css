@@ -2923,7 +2923,6 @@ a.src:active {
   height: 100%;
   border-radius: var(--corner-bar);
   forced-color-adjust: none;
-  transition: width var(--time-bar) var(--ease-place);
 }
 
 .bar .kept {
@@ -3683,4 +3682,136 @@ a.src:active {
 
 .col.now .lit {
   background: var(--column-lit);
+}
+
+/* ---------- what moves between two screens (R560, R561): the block "Movement" of the script ---------- */
+/* What is gone, over the screen that took its place: a layer that is no part of it. */
+.leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 4;
+  font-size: var(--type-body);
+  line-height: var(--leading-ui);
+  color: var(--ink);
+  pointer-events: none;
+}
+
+.leaving .around::before,
+.leaving .around::after {
+  content: none;
+}
+
+.leaving .bare {
+  display: none;
+}
+
+[data-flown] {
+  visibility: hidden;
+}
+
+/* A number that counts is drawn over the one it ends at, which keeps its place and is what is read. */
+[data-count] {
+  position: relative;
+  -webkit-text-fill-color: transparent;
+}
+
+[data-count]:not(.figure)::after {
+  position: absolute;
+  top: 0;
+  right: 0;
+  white-space: nowrap;
+  -webkit-text-fill-color: currentcolor;
+  content: attr(data-count) / "";
+}
+
+:is(.legend, .total-line, .top-bar) [data-count]::after {
+  right: auto;
+  left: 0;
+}
+
+.week [data-count]::after {
+  right: -50%;
+  left: -50%;
+}
+
+.digits {
+  position: absolute;
+  top: 0;
+  left: 0;
+  -webkit-text-fill-color: currentcolor;
+}
+
+.digits i {
+  display: inline-block;
+  font-style: normal;
+  text-align: center;
+}
+
+/* The mark of what is chosen, on its way from the one chosen before. */
+[data-sliding] {
+  isolation: isolate;
+}
+
+[data-sliding] > a[aria-current] {
+  position: relative;
+  background: none;
+  box-shadow: none;
+}
+
+[data-sliding] > a[aria-current]::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  content: "";
+  background: var(--sheet);
+  border-radius: inherit;
+  box-shadow: var(--shadow-item);
+}
+
+.tabs[data-sliding] > a[aria-current]::before {
+  background: var(--tabs-on);
+  box-shadow: none;
+}
+
+.lengths[data-sliding] > a[aria-current]::before {
+  background: var(--panel-fill-on);
+  box-shadow: var(--shadow-panel-thumb);
+}
+
+/* The columns of two ranges pass by inside the graph. */
+[data-passing] {
+  overflow-x: clip;
+}
+
+/* The panel gets higher or lower with its list. */
+[data-growing] {
+  overflow: clip;
+}
+
+@media (max-width: 999px) {
+  /* What comes in from the right does not make the page wider, nor the bar at its foot lower. */
+  main {
+    overflow-x: clip;
+  }
+
+  /* The white sheet is on its way: the panel is the ground behind it, and it has no end below. */
+  :root[data-gliding] body {
+    background: var(--panel);
+  }
+
+  [data-gliding] .sheet {
+    box-shadow:
+      0 60vh var(--sheet),
+      var(--shadow-sheet);
+  }
+
+  [data-gliding] .total::after {
+    position: absolute;
+    top: calc(100% - var(--border));
+    right: 0;
+    left: 0;
+    height: 100vh;
+    content: "";
+    background: var(--sheet);
+  }
 }
