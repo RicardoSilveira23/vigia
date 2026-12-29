@@ -349,6 +349,7 @@ describe("the change line and the row plot", () => {
     bars: [],
     pageViews: null,
     pageViewsChange: null,
+    earlier: null,
     busiest: null,
     since: "2020-01-01",
   };

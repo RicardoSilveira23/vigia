@@ -1,7 +1,9 @@
-// List order, which names lead to a source's screen and the "Most new visits" mark. Pure.
+// The rows of a list and their order, which names lead to a source's screen and the "Most new visits" mark. Pure.
 
 import { bareHost, THIS_SITE } from "../../ingest/rules/referrer";
-import type { PairKind } from "../../store";
+import type { Dimension, NameDayFigures, PairKind } from "../../store";
+import type { Range } from "../dates";
+import { addUp, type BarVisits, isCounted, sumFigures } from "./series";
 
 /** The row every list folds values it could not keep into (R21). */
 export const OTHER = "Other";
@@ -12,32 +14,59 @@ export interface Row {
   readonly pageViews: number;
 }
 
+/** A row with its visits for each bar of the range, which add up to its visits (R537). */
+export interface ListRow extends Row {
+  /** Oldest bar first; null for a bar no day of which was counted: never 0 (R535). */
+  readonly days: BarVisits;
+}
+
 /** The name ingest stores a hit with no referrer or no campaign under. */
 export const NO_NAME = "";
 /** How a visit with no referrer is listed. */
 export const DIRECT = "Direct";
 
 /**
- * Names the "none" row of a list: no referrer becomes Direct (added to a row already named so);
- * no campaign is left out, since a campaign list shows only campaigns. Others pass unchanged.
+ * The name a list gives what is stored: no referrer is Direct; no campaign is null, since a campaign
+ * list shows only campaigns. Others pass unchanged.
  */
-export function namedRows(dimension: string, rows: readonly Row[]): Row[] {
-  if (dimension === "campaign") return rows.filter((row) => row.name !== NO_NAME);
-  if (dimension !== "referrer") return [...rows];
-  const out: Row[] = [];
-  let found = false;
-  let visits = 0;
-  let pageViews = 0;
-  for (const row of rows) {
-    if (row.name !== NO_NAME && row.name !== DIRECT) out.push(row);
-    else {
-      found = true;
-      visits += row.visits;
-      pageViews += row.pageViews;
+export function listedName(dimension: Dimension, stored: string): string | null {
+  if (stored !== NO_NAME) return stored;
+  if (dimension === "referrer") return DIRECT;
+  return dimension === "campaign" ? null : stored;
+}
+
+/**
+ * A list from the figures of every name by day (by month on 12 months): named, added up over
+ * `range`, and sorted. `first` is the first day they were counted. A row with no visits is left out
+ * (a campaign first seen on a later hit of a visit): every listed row is someone's way in, and what
+ * says how many are left counts only those.
+ */
+export function listRows(
+  dimension: Dimension,
+  figures: readonly NameDayFigures[],
+  range: Range,
+  first: string,
+): ListRow[] {
+  const none = range.buckets.map((bucket) => (isCounted(bucket.to, first) ? 0 : null));
+  const bars = new Map(range.buckets.map((bucket, index) => [bucket.key, index]));
+  const barOf = (day: string) => bars.get(range.length === "12m" ? day.slice(0, 7) : day);
+  const rows = new Map<string, { visits: number; pageViews: number; days: (number | null)[] }>();
+  for (const { name: stored, day, visits, pageViews } of figures) {
+    const name = listedName(dimension, stored);
+    const bar = barOf(day);
+    if (name === null || bar === undefined || !isCounted(day, first)) continue;
+    let row = rows.get(name);
+    if (row === undefined) {
+      row = { visits: 0, pageViews: 0, days: [...none] };
+      rows.set(name, row);
     }
+    row.visits += visits;
+    row.pageViews += pageViews;
+    row.days[bar] = (row.days[bar] ?? 0) + visits;
   }
-  if (found) out.push({ name: DIRECT, visits, pageViews });
-  return out;
+  return sortRows(
+    [...rows].filter(([, row]) => row.visits > 0).map(([name, row]) => ({ name, ...row })),
+  );
 }
 
 /**
@@ -90,18 +119,17 @@ export function mostNewVisits(
 
 /**
  * A sorted list cut to at most `limit` rows: past it, the rows after the first `limit - 1` that
- * are not Other fold into one Other row, last (R44). `folded` says whether any row was folded.
+ * are not Other fold into one Other row, last (R44), day by day too. `folded` says whether any row
+ * was folded.
  */
-export function capRows(rows: readonly Row[], limit: number): { rows: Row[]; folded: boolean } {
+export function capRows(
+  rows: readonly ListRow[],
+  limit: number,
+): { rows: ListRow[]; folded: boolean } {
   if (rows.length <= limit) return { rows: [...rows], folded: false };
   const kept = rows.filter((row) => row.name !== OTHER).slice(0, Math.max(0, limit - 1));
   const keep = new Set(kept);
-  let visits = 0;
-  let pageViews = 0;
-  for (const row of rows) {
-    if (keep.has(row)) continue;
-    visits += row.visits;
-    pageViews += row.pageViews;
-  }
-  return { rows: [...kept, { name: OTHER, visits, pageViews }], folded: true };
+  const rest = rows.filter((row) => !keep.has(row));
+  const other = { name: OTHER, ...sumFigures(rest), days: addUp(rest.map((row) => row.days)) };
+  return { rows: [...kept, other], folded: true };
 }

@@ -1,18 +1,20 @@
 import { describe, expect, test } from "bun:test";
+import { gzipSync } from "node:zlib";
 import { prng } from "../../ingest/rules/test-gen";
 import type { DayFigures } from "../../store";
 import { addDays, RANGE_LENGTHS, rangeAt } from "../dates";
+import { mostNewVisits, OTHER, type Row, sortRows } from "./lists";
 import {
-  capRows,
-  DIRECT,
-  mostNewVisits,
-  NO_NAME,
-  namedRows,
-  OTHER,
-  type Row,
-  sortRows,
-} from "./lists";
-import { bars, busiest, series, sumCompared, sumDays, totals } from "./series";
+  addUp,
+  bars,
+  busiest,
+  compareWith,
+  packBars,
+  series,
+  sumCompared,
+  sumDays,
+  totals,
+} from "./series";
 
 const TODAY = "2026-03-15";
 
@@ -109,12 +111,14 @@ describe("series", () => {
     const compared = {
       now: { visits: 12, pageViews: 21 },
       before: { visits: 10, pageViews: 30 },
+      earlier: [1, 2, 3, 4, 0, 0, 0],
     };
     expect(series(range, days, "2026-03-01", compared)).toMatchObject({
       visits: 14,
       pageViews: 28,
       comparedVisits: 12,
       previousVisits: 10,
+      earlier: [1, 2, 3, 4, 0, 0, 0],
       visitsChange: 20,
       pageViewsChange: -30,
     });
@@ -127,9 +131,14 @@ describe("series", () => {
       visits: 10,
       comparedVisits: null,
       previousVisits: null,
+      earlier: null,
       ...none,
     });
-    const compared = { now: { visits: 1, pageViews: 1 }, before: { visits: 0, pageViews: 0 } };
+    const compared = {
+      now: { visits: 1, pageViews: 1 },
+      before: { visits: 0, pageViews: 0 },
+      earlier: [0, 0, 0, 0, 0, 0, 0],
+    };
     expect(series(range, [], "2026-03-01", compared)).toMatchObject({
       comparedVisits: 1,
       previousVisits: 0,
@@ -140,14 +149,39 @@ describe("series", () => {
   });
 
   test("R405: Home compares the sites that have spans, and none when no site has", () => {
-    const one = { now: { visits: 1, pageViews: 2 }, before: { visits: 3, pageViews: 4 } };
-    const two = { now: { visits: 10, pageViews: 20 }, before: { visits: 30, pageViews: 40 } };
+    const one = {
+      now: { visits: 1, pageViews: 2 },
+      before: { visits: 3, pageViews: 4 },
+      earlier: [1, 2],
+    };
+    const two = {
+      now: { visits: 10, pageViews: 20 },
+      before: { visits: 30, pageViews: 40 },
+      earlier: [30, 0],
+    };
     expect(sumCompared([one, null, two])).toEqual({
       now: { visits: 11, pageViews: 22 },
       before: { visits: 33, pageViews: 44 },
+      earlier: [31, 2],
     });
     expect(sumCompared([null, null])).toBeNull();
     expect(sumCompared([])).toBeNull();
+  });
+
+  test("R526: the days before stand on the bars they are matched with, and add up to the visits before", () => {
+    const now = { visits: 9, pageViews: 9 };
+    const week = rangeAt("7d", TODAY, 1);
+    const days = [day("2026-03-02", 5), day("2026-03-04", 7), day("2026-03-08", 1)];
+    // Hours of the last day, read apart.
+    const hours = [day("2026-03-08", 2), day("2026-03-08", 3)];
+    expect(compareWith(now, week, [...days, ...hours])).toEqual({
+      now,
+      before: { visits: 18, pageViews: 36 },
+      earlier: [5, 0, 7, 0, 0, 0, 6],
+    });
+    const year = rangeAt("12m", TODAY, 1);
+    const months = [day("2024-04-30", 4), day("2024-05-01", 1), day("2025-03-14", 2)];
+    expect(compareWith(now, year, months).earlier).toEqual([4, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2]);
   });
 
   test("I5: Home's total adds the sites day by day", () => {
@@ -160,17 +194,46 @@ describe("series", () => {
   });
 });
 
-describe("lists", () => {
-  test("R44, R64: a list past its limit folds the rest into one Other, last", () => {
-    const row = (name: string, visits: number) => ({ name, visits, pageViews: visits + 1 });
-    const rows = [row("/a", 9), row("/b", 8), row(OTHER, 7), row("/c", 3), row("/d", 2)];
-    expect(capRows(rows, 5)).toEqual({ rows, folded: false });
-    expect(capRows(rows, 3)).toEqual({
-      rows: [row("/a", 9), row("/b", 8), { name: OTHER, visits: 12, pageViews: 15 }],
-      folded: true,
-    });
+describe("figures bar by bar", () => {
+  test("R535: lists add up bar by bar, and a bar no list has a figure for stays without one", () => {
+    expect(
+      addUp([
+        [null, null, 0, 3],
+        [null, 1, null, 4],
+        [null, null, 2, 0],
+      ]),
+    ).toEqual([null, 1, 2, 7]);
+    expect(addUp([[1, null]])).toEqual([1, null]);
+    expect(addUp([])).toEqual([]);
   });
 
+  test("R535, R537: packed figures read back the same, and a day not counted is no 0", () => {
+    const unpack = (text: string) => text.split(" ").map((v) => (v === "-" ? null : Number(v)));
+    expect(packBars([null, 0, 12, 100_000])).toBe("- 0 12 100000");
+    const next = prng(537);
+    for (let run = 0; run < 100; run += 1) {
+      const visits = Array.from({ length: 1 + Math.floor(next() * 30) }, () =>
+        next() < 0.3 ? null : Math.floor(next() ** 4 * 1e6),
+      );
+      expect(unpack(packBars(visits))).toEqual(visits);
+    }
+  });
+
+  test("R537: the figures of the most rows a screen lists take under 40 KB compressed", () => {
+    // 4 lists of 100 rows and 3 bands of 5 parts over 30 days, with figures that follow no pattern.
+    const next = prng(40);
+    const rows = Array.from({ length: 415 }, (_, row) =>
+      packBars(
+        Array.from({ length: 30 }, () =>
+          Math.floor((next() * 10_000) / Math.sqrt(1 + (row % 100))),
+        ),
+      ),
+    );
+    expect(gzipSync(rows.join("\n")).length).toBeLessThan(40 * 1024);
+  });
+});
+
+describe("lists", () => {
   test("R44: lists sort by visits, then name, with Other last", () => {
     const rows = [
       { name: "b", visits: 3, pageViews: 9 },
@@ -181,19 +244,6 @@ describe("lists", () => {
     ];
     expect(sortRows(rows).map((r) => r.name)).toEqual(["c", "a", "b", "d", OTHER]);
     expect(rows[0]?.name).toBe("b");
-  });
-
-  test("R44: no referrer is listed as Direct; no campaign is left out", () => {
-    const rows = [
-      { name: NO_NAME, visits: 5, pageViews: 6 },
-      { name: "news.example.com", visits: 2, pageViews: 2 },
-    ];
-    expect(namedRows("referrer", rows)).toEqual([
-      { name: "news.example.com", visits: 2, pageViews: 2 },
-      { name: DIRECT, visits: 5, pageViews: 6 },
-    ]);
-    expect(namedRows("campaign", rows).map((r) => r.name)).toEqual(["news.example.com"]);
-    expect(namedRows("browser", rows)).toEqual(rows);
   });
 
   test("R57: most new visits is the largest rise; none when nothing rose", () => {
@@ -286,33 +336,6 @@ describe("order of the input", () => {
 
 describe("list edges", () => {
   const row = (name: string, visits: number) => ({ name, visits, pageViews: visits + 1 });
-
-  test("R44: the folded row is named Other and the no-referrer row Direct", () => {
-    expect(capRows([row("/a", 3), row("/b", 2), row("/c", 1)], 2).rows.at(-1)?.name).toBe("Other");
-    expect(namedRows("referrer", [row(NO_NAME, 1)])).toEqual([
-      { name: "Direct", visits: 1, pageViews: 2 },
-    ]);
-  });
-
-  test("R44: no Direct row when every visit had a referrer", () => {
-    const rows = [row("a.example.com", 3), row("b.example.com", 1)];
-    expect(namedRows("referrer", rows)).toEqual(rows);
-    expect(namedRows("referrer", [])).toEqual([]);
-  });
-
-  test("R44: a row already named Direct joins the no-referrer row", () => {
-    expect(namedRows("referrer", [row(NO_NAME, 5), row(DIRECT, 2), row("x.example", 1)])).toEqual([
-      row("x.example", 1),
-      { name: DIRECT, visits: 7, pageViews: 9 },
-    ]);
-  });
-
-  test("R44: Other among the first rows is folded, never kept as a row", () => {
-    expect(capRows([row("/a", 9), row(OTHER, 8), row("/b", 7), row("/c", 1)], 3)).toEqual({
-      rows: [row("/a", 9), row("/b", 7), { name: OTHER, visits: 9, pageViews: 11 }],
-      folded: true,
-    });
-  });
 
   test("R44: the order is the same whatever the order of the rows (property)", () => {
     const next = prng(44);

@@ -52,6 +52,10 @@ const NAME_CACHE_LIMIT = 50_000;
 const BUSY_TIMEOUT_MS = 5000;
 const HOUR_DAY_CACHE_LIMIT = 10_000;
 
+/** Every time from ?1 to ?2, so that each is looked up in a key that holds the time first. */
+const TIMES = `WITH RECURSIVE times(at) AS (
+  SELECT ?1 WHERE ?1 <= ?2 UNION ALL SELECT at + 1 FROM times WHERE at < ?2)`;
+
 /** Opens (creating if needed) and migrates the store at `path`; `:memory:` gives a throwaway one. */
 export function openStore(path: string, options: OpenOptions = {}): Store {
   const timeZone = options.timeZone ?? "UTC";
@@ -481,9 +485,7 @@ class SqliteStore implements Store {
       // Asked for one time after another, each is found in the key.
       return this.db
         .query(
-          `WITH RECURSIVE times(at) AS (
-             SELECT ?1 WHERE ?1 <= ?2 UNION ALL SELECT at + 1 FROM times WHERE at < ?2)
-           SELECT c.${time} AS key, c.page_views, c.visits FROM times CROSS JOIN ${table} c
+          `${TIMES} SELECT c.${time} AS key, c.page_views, c.visits FROM times CROSS JOIN ${table} c
              ON c.site_id = ?3 AND c.dimension = ?4 AND c.${time} = times.at AND c.name_id = ?5
            ORDER BY times.at`,
         )
@@ -665,12 +667,37 @@ class SqliteStore implements Store {
          ORDER BY n.value, key`,
       )
       .all(siteId, code, ...days, ...ids) as (FigureRow & { name: string })[];
-    return rows.map((r) => ({
-      name: r.name,
-      day: dayString(r.key),
-      pageViews: r.page_views,
-      visits: r.visits,
-    }));
+    return namedDays(rows);
+  }
+
+  valueSeries(range: DayRange, dimension: Dimension, by: "day" | "month"): NameDayFigures[] {
+    const from = dayNumber(range.from);
+    const to = dayNumber(range.to);
+    const code = DIMENSION_CODE[dimension];
+    if (by === "day") {
+      const rows = this.db
+        .query(
+          `SELECT n.value AS name, c.day AS key, c.page_views, c.visits
+           FROM day_counters c JOIN names n ON n.id = c.name_id
+           WHERE c.site_id = ? AND c.dimension = ? AND c.day BETWEEN ? AND ?`,
+        )
+        .all(range.siteId, code, from, to) as (FigureRow & { name: string })[];
+      return namedDays(rows);
+    }
+    return monthPieces(from, to).flatMap((piece) => {
+      const day = dayString(piece.to);
+      if (!piece.whole) {
+        return this.breakdown("day_counters", "day", range.siteId, dimension, [
+          piece.from,
+          piece.to,
+        ]).map((row) => ({ ...row, day }));
+      }
+      const out: NameDayFigures[] = [];
+      for (const [name, sum] of this.wholeMonth(range.siteId, code, piece.month, piece)) {
+        if (sum !== null) out.push({ name, day, pageViews: sum.pageViews, visits: sum.visits });
+      }
+      return out;
+    });
   }
 
   hourBreakdown(range: HourRange, dimension: Dimension): NameFigures[] {
@@ -705,43 +732,33 @@ class SqliteStore implements Store {
   pairSeries(
     range: DayRange,
     kind: PairKind,
-    name: string,
-    pages: readonly string[],
-    by: "day" | "month" = "day",
+    side: PairSide,
+    by: "day" | "month",
   ): NameDayFigures[] {
-    const id = this.lookup(name);
-    const ids = pages.map((page) => this.lookup(page)).filter((page) => page !== null);
-    if (id === null || ids.length === 0) return [];
     const from = dayNumber(range.from);
     const to = dayNumber(range.to);
-    // A month at a time, or the whole range day by day, each a run of the index by name.
-    const runs = by === "month" ? monthPieces(from, to) : [{ from, to }];
+    if (by === "month") {
+      // A month at a time: summing them in one query would sort every pair of the range.
+      return monthPieces(from, to).flatMap((piece) => {
+        const day = dayString(piece.to);
+        const bounds: [number, number] = [piece.from, piece.to];
+        return this.pairs("day_pairs", "day", range.siteId, kind, bounds, side).map((row) => ({
+          ...row,
+          day,
+        }));
+      });
+    }
+    const id = this.lookup("page" in side ? side.page : side.name);
+    if (id === null) return [];
+    const [column, source] = pairSource("day_pairs", "day", side);
     const rows = this.db
       .query(
-        `WITH runs(first, last) AS (VALUES ${runs.map(() => "(?, ?)").join(", ")})
-         SELECT n.value AS name, g.key, g.page_views, g.visits
-         FROM (SELECT c.page_id AS id, max(c.day) AS key,
-                 sum(c.page_views) AS page_views, sum(c.visits) AS visits
-               FROM runs CROSS JOIN day_pairs c INDEXED BY day_pairs_by_name
-               WHERE c.site_id = ? AND c.kind = ? AND c.name_id = ?
-                 AND c.day BETWEEN runs.first AND runs.last
-                 AND c.page_id IN (${ids.map(() => "?").join(", ")})
-               GROUP BY ${by === "month" ? "runs.first" : "c.day"}, c.page_id) g
-         JOIN names n ON n.id = g.id ORDER BY n.value, g.key`,
+        `${TIMES} SELECT n.value AS name, c.day AS key, c.page_views, c.visits
+         FROM (SELECT c.${column} AS id, c.day, c.page_views, c.visits FROM ${source}) c
+         JOIN names n ON n.id = c.id`,
       )
-      .all(
-        ...runs.flatMap((run) => [run.from, run.to]),
-        range.siteId,
-        DIMENSION_CODE[kind],
-        id,
-        ...ids,
-      ) as (FigureRow & { name: string })[];
-    return rows.map((r) => ({
-      name: r.name,
-      day: dayString(r.key),
-      pageViews: r.page_views,
-      visits: r.visits,
-    }));
+      .all(from, to, range.siteId, DIMENSION_CODE[kind], id) as (FigureRow & { name: string })[];
+    return namedDays(rows);
   }
 
   hourPairs(range: HourRange, kind: PairKind, side: PairSide): NameFigures[] {
@@ -756,27 +773,12 @@ class SqliteStore implements Store {
     [from, to]: [number, number],
     side: PairSide,
   ): NameFigures[] {
-    const ofPage = "page" in side;
-    const id = this.lookup(ofPage ? side.page : side.name);
+    const id = this.lookup("page" in side ? side.page : side.name);
     if (id === null) return [];
-    // A page is found in the key one time after another, as in `series`. A name over days is found
-    // in the index; over hours, every pair of those hours is read.
-    const [column, source] = ofPage
-      ? [
-          "name_id",
-          `times CROSS JOIN ${table} c ON c.site_id = ?3 AND c.kind = ?4
-             AND c.${time} = times.at AND c.page_id = ?5`,
-        ]
-      : [
-          "page_id",
-          `${table} c WHERE c.site_id = ?3 AND c.kind = ?4
-             AND c.${time} BETWEEN ?1 AND ?2 AND c.name_id = ?5`,
-        ];
+    const [column, source] = pairSource(table, time, side);
     const rows = this.db
       .query(
-        `WITH RECURSIVE times(at) AS (
-           SELECT ?1 WHERE ?1 <= ?2 UNION ALL SELECT at + 1 FROM times WHERE at < ?2)
-         SELECT n.value AS name, g.page_views, g.visits
+        `${TIMES} SELECT n.value AS name, g.page_views, g.visits
          FROM (SELECT c.${column} AS id, sum(c.page_views) AS page_views, sum(c.visits) AS visits
                FROM ${source} GROUP BY c.${column}) g
          JOIN names n ON n.id = g.id ORDER BY n.value`,
@@ -1073,6 +1075,38 @@ function compareNames(a: string, b: string): number {
 function codeOrder(unit: number): number {
   if (unit < 0xd800) return unit;
   return unit < 0xe000 ? unit + 0x2000 : unit - 0x800;
+}
+
+/**
+ * The other side's column of the pairs of a page or a name (?5) of a site (?3) and kind (?4), and
+ * where they are read. A page is found in the key one time after another, as in `series`. A name
+ * over days is found in the index; over hours, every pair of those hours is read.
+ */
+function pairSource(table: string, time: string, side: PairSide): [string, string] {
+  return "page" in side
+    ? [
+        "name_id",
+        `times CROSS JOIN ${table} c ON c.site_id = ?3 AND c.kind = ?4
+           AND c.${time} = times.at AND c.page_id = ?5`,
+      ]
+    : [
+        "page_id",
+        `${table} c WHERE c.site_id = ?3 AND c.kind = ?4
+           AND c.${time} BETWEEN ?1 AND ?2 AND c.name_id = ?5`,
+      ];
+}
+
+/** Rows of many names by day number, as figures; a day is written out once, not once a row. */
+function namedDays(rows: readonly (FigureRow & { name: string })[]): NameDayFigures[] {
+  const days = new Map<number, string>();
+  return rows.map(({ name, key, page_views: pageViews, visits }) => {
+    let day = days.get(key);
+    if (day === undefined) {
+      day = dayString(key);
+      days.set(key, day);
+    }
+    return { name, day, pageViews, visits };
+  });
 }
 
 function hourBounds(range: HourRange): [number, number] {

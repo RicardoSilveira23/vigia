@@ -1,11 +1,15 @@
 import { describe, expect, test } from "bun:test";
+import type { Dimension, NameDayFigures } from "../../store";
+import { rangeAt } from "../dates";
 import {
   capRows,
   DIRECT,
   isSource,
+  type ListRow,
+  listedName,
+  listRows,
   mostNewVisits,
   NO_NAME,
-  namedRows,
   OTHER,
   sortRows,
 } from "./lists";
@@ -17,22 +21,85 @@ test("R21, R44: the names are those ingest stores and the lists show", () => {
   expect([OTHER, NO_NAME, DIRECT]).toEqual(["Other", "", "Direct"]);
 });
 
-describe("namedRows", () => {
+describe("listRows", () => {
+  const TODAY = "2026-03-15";
+  const on = (day: string, name: string, visits: number, pageViews = visits): NameDayFigures => ({
+    name,
+    day,
+    visits,
+    pageViews,
+  });
+  /** The rows of a 7-day list whose figures all fall on today, without their days. */
+  const listed = (dimension: Dimension, figures: readonly [string, number, number][]) =>
+    listRows(
+      dimension,
+      figures.map(([name, visits, pageViews]) => on(TODAY, name, visits, pageViews)),
+      rangeAt("7d", TODAY),
+      "2026-01-01",
+    ).map(({ name, visits, pageViews }) => row(name, visits, pageViews));
+
   test("R44: no referrer becomes Direct, added to a row already named so", () => {
     expect(
-      namedRows("referrer", [row(NO_NAME, 2, 5), row("Google", 4), row(DIRECT, 1, 3)]),
+      listed("referrer", [
+        [NO_NAME, 2, 5],
+        ["Google", 4, 4],
+        [DIRECT, 1, 3],
+      ]),
     ).toEqual([row("Google", 4), row(DIRECT, 3, 8)]);
+    expect(listedName("referrer", NO_NAME)).toBe(DIRECT);
   });
 
   test("R44: referrers without a direct visit get no Direct row", () => {
-    expect(namedRows("referrer", [row("Google", 4)])).toEqual([row("Google", 4)]);
-    expect(namedRows("referrer", [])).toEqual([]);
+    expect(listed("referrer", [["Google", 4, 4]])).toEqual([row("Google", 4)]);
+    expect(listed("referrer", [])).toEqual([]);
   });
 
   test("R44: no campaign is left out, and other lists pass unchanged", () => {
-    const rows = [row(NO_NAME, 2), row("launch", 1)];
-    expect(namedRows("campaign", rows)).toEqual([row("launch", 1)]);
-    expect(namedRows("country", rows)).toEqual(rows);
+    const figures: [string, number, number][] = [
+      [NO_NAME, 2, 2],
+      ["launch", 1, 1],
+    ];
+    expect(listed("campaign", figures)).toEqual([row("launch", 1)]);
+    expect(listed("country", figures)).toEqual([row(NO_NAME, 2), row("launch", 1)]);
+  });
+
+  test("R44: a name without a visit is no row, and rows are sorted with Other last", () => {
+    expect(
+      listed("page", [
+        [OTHER, 9, 9],
+        ["/b", 2, 2],
+        ["/seen", 0, 4],
+        ["/a", 2, 3],
+        ["/c", 5, 5],
+      ]).map((r) => r.name),
+    ).toEqual(["/c", "/a", "/b", OTHER]);
+  });
+
+  test("R535, R537: a row has a figure for each day, none for a day not counted, and they add up to it", () => {
+    const figures = [
+      on("2026-03-10", "/a", 7),
+      on("2026-03-12", "/a", 2, 3),
+      on("2026-03-15", "/a", 1, 1),
+      on("2026-03-14", "/b", 4),
+      // Outside the range.
+      on("2026-03-16", "/a", 9),
+    ];
+    expect(listRows("page", figures, rangeAt("7d", TODAY), "2026-03-11")).toEqual([
+      { ...row("/b", 4), days: [null, null, 0, 0, 0, 4, 0] },
+      { ...row("/a", 3, 4), days: [null, null, 0, 2, 0, 0, 1] },
+    ]);
+  });
+
+  test("R537: on 12 months a row has a figure for each month", () => {
+    const figures = [
+      on("2026-03-15", "/a", 3),
+      on("2026-02-28", "/a", 2),
+      on("2026-02-01", "/a", 1),
+      on("2026-01-31", "/a", 5),
+    ];
+    // Counted from the middle of January: that month has a figure, December none.
+    const [a] = listRows("page", figures, rangeAt("12m", TODAY), "2026-01-20");
+    expect(a).toEqual({ ...row("/a", 11), days: [...Array(9).fill(null), 5, 3, 3] });
   });
 });
 
@@ -73,6 +140,13 @@ describe("mostNewVisits", () => {
 });
 
 describe("capRows", () => {
+  const row = (name: string, visits: number, pageViews = visits, days = [visits]): ListRow => ({
+    name,
+    visits,
+    pageViews,
+    days,
+  });
+
   test("R44: a list no longer than the limit stays as it is", () => {
     const rows = [row("a", 3), row("b", 2)];
     expect(capRows(rows, 2)).toEqual({ rows, folded: false });
@@ -85,5 +159,19 @@ describe("capRows", () => {
       folded: true,
     });
     expect(capRows(rows, 0).rows).toEqual([row(OTHER, 24, 28)]);
+  });
+
+  test("R537: the row the rest folds into has their figures day by day", () => {
+    const rows = [
+      row("a", 9, 9, [4, 5]),
+      row("b", 3, 3, [0, 3]),
+      row("c", 2, 2, [2, 0]),
+      row(OTHER, 6, 6, [1, 5]),
+    ];
+    expect(capRows(rows, 2).rows).toEqual([rows[0] as ListRow, row(OTHER, 11, 11, [3, 8])]);
+    const uncounted = [null, 1] as unknown as number[];
+    expect(
+      capRows([row("a", 1, 1, uncounted), row("b", 1, 1, uncounted)], 1).rows[0]?.days,
+    ).toEqual([null, 2]);
   });
 });

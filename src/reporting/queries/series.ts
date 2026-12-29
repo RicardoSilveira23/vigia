@@ -15,6 +15,9 @@ export interface Bar {
   readonly soFar: boolean;
 }
 
+/** Visits for each bar of a range, oldest first; null for a bar without a counted day (R535). */
+export type BarVisits = readonly (number | null)[];
+
 export interface Series {
   readonly bars: readonly Bar[];
   /** Totals over the range; null when no day of the range is counted. */
@@ -29,6 +32,11 @@ export interface Series {
    */
   readonly comparedVisits: number | null;
   readonly previousVisits: number | null;
+  /**
+   * Visits of the range before for each bar, matched one by one, the running bar's up to the hours
+   * that have ended (R526). They add up to `previousVisits`; null when that is null.
+   */
+  readonly earlier: readonly number[] | null;
   /** Key of the bar with the most visits, the earliest on a tie; null when every bar is 0 or not counted (R58). */
   readonly busiest: string | null;
   /** The first counted day, `YYYY-MM-DD`, whether or not the range holds it; null without one. */
@@ -39,6 +47,8 @@ export interface Series {
 export interface Compared {
   readonly now: Figures;
   readonly before: Figures;
+  /** The visits of `before` for each bar of the range (R526). */
+  readonly earlier: readonly number[];
 }
 
 /** Totals of one range: null when none of its days is counted. */
@@ -137,6 +147,7 @@ export function series(
     pageViewsChange: change("pageViews"),
     comparedVisits: compared?.now.visits ?? null,
     previousVisits: compared?.before.visits ?? null,
+    earlier: compared?.earlier ?? null,
     busiest: busiest(list),
     since: firstCounted,
   };
@@ -160,7 +171,37 @@ export function sumCompared(list: readonly (Compared | null)[]): Compared | null
   return {
     now: sumFigures(shown.map((compared) => compared.now)),
     before: sumFigures(shown.map((compared) => compared.before)),
+    earlier: addUp(shown.map((compared) => compared.earlier)).map((visits) => visits ?? 0),
   };
+}
+
+/** What a change compares: `now`, and the days read of the range `before`, counted throughout. */
+export function compareWith(now: Figures, before: Range, days: readonly DayFigures[]): Compared {
+  return {
+    now,
+    before: sumFigures(days),
+    earlier: bars(before, days, before.from).map((bar) => bar.visits ?? 0),
+  };
+}
+
+/** Lists over the same bars added up, bar by bar; null where no list has a figure. */
+export function addUp(lists: readonly BarVisits[]): (number | null)[] {
+  const [first = [], ...rest] = lists;
+  const sums = [...first];
+  for (const list of rest) {
+    list.forEach((visits, bar) => {
+      if (visits !== null) sums[bar] = (sums[bar] ?? 0) + visits;
+    });
+  }
+  return sums;
+}
+
+/**
+ * The figures of a row as one attribute (R537), read back with
+ * `split(" ").map((v) => (v === "-" ? null : Number(v)))`: a bar not counted cannot pass for a 0.
+ */
+export function packBars(visits: BarVisits): string {
+  return visits.map((value) => value ?? "-").join(" ");
 }
 
 /** Adds day totals of several series day by day (Home's all-sites total). */
