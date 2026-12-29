@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { openStore, type Site, type Store, withPairs } from "../../store";
-import { createDashboard, SECURITY_HEADERS } from "../server";
+import { createDashboard, MAX_FORM_BYTES, SECURITY_HEADERS } from "../server";
 
 const DAY = 86_400_000;
 const ORIGIN = "http://127.0.0.1:8081";
@@ -131,7 +131,7 @@ describe("marking a day", () => {
   });
 
   test("R420: a body larger than a form is refused; an unknown site or address is not found", async () => {
-    const large = { day: "2026-12-07", text: "x".repeat(5_000) };
+    const large = { day: "2026-12-07", text: "x".repeat(MAX_FORM_BYTES) };
     for (const path of [`${SITE}/marks`, `${SITE}/marks/remove`]) {
       expect((await post(path, large)).status).toBe(413);
       expect((await post(path.replace("example", "nowhere"), { day: "2026-12-07" })).status).toBe(
@@ -220,6 +220,12 @@ describe("marking a day", () => {
     expect(html).toContain(">That day already has a note.</p>");
     expect(html).toContain('value="Second"');
     expect(marks()).toEqual([{ day: "2026-12-07", text: "First" }]);
+  });
+
+  test("R542: a note of 60 emoji, each of many code points, is taken", async () => {
+    const text = "👩🏽‍👩🏽‍👧🏽‍👦🏽".repeat(60);
+    expect((await post(`${SITE}/marks`, { day: "2026-12-07", text })).status).toBe(303);
+    expect(marks()).toEqual([{ day: "2026-12-07", text }]);
   });
 
   test("R543: removing a note and adding its day and text again puts it back", async () => {
