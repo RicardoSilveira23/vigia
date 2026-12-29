@@ -462,6 +462,8 @@
   const THROW = 0.25;
   /** The speed at the end is that of the last moves within this time. */
   const THROW_MS = 80;
+  /** Pulled slowly this much of the way, it goes on to the other end; short of it, back. */
+  const PULLED = 1 / 3;
   /**
    * The finger that is down on the total: `x` and `y` where it came down, `trail` its last moves. Once
    * it pulls, `graph` is what comes with the line, `way` how far it goes from closed to open, `from` how
@@ -502,10 +504,11 @@
   const pulledTo = (y) => Math.max(0, Math.min(pull.way, pull.from + y - pull.y));
   /**
    * The finger lets the total go `at` px from open, at `speed` px per ms, down being more than 0: a throw
-   * decides by its direction, a slow pull by the end that is nearer. It goes there at once.
+   * decides by its direction, a slow pull by how much of the way it went. It goes there at once.
    */
   const endPull = (at, speed) => {
-    const open = Math.abs(speed) >= THROW ? speed < 0 : at < pull.way / 2;
+    const stays = pull.details.open ? PULLED : 1 - PULLED;
+    const open = Math.abs(speed) >= THROW ? speed < 0 : at < pull.way * stays;
     if (open !== pull.details.open) opened = open;
     standAt(pull, open);
   };

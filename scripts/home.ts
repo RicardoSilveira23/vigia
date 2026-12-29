@@ -329,7 +329,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "R522: 390, 393 and 360 touch: a slow pull takes the line with the finger and the graph appears with it, over the rows; it ends open or closed by the half it is let go in, and at once",
+    what: "R522: 390, 393 and 360 touch: a slow pull takes the line with the finger and the graph appears with it, over the rows; after a third of the way it goes on, before that back, and at once",
     run: async (page, urls) => {
       for (const [width, height] of PHONES) {
         await size(page, width, height);
@@ -337,10 +337,10 @@ const CHECKS: Check[] = [
         await media(page, "light", width !== 393);
         await page.navigate(`${urls.normal}/`);
         for (const [part, open] of [
-          [-0.4, false],
-          [-0.6, true],
-          [0.4, true],
-          [0.6, false],
+          [-0.3, false],
+          [-0.37, true],
+          [0.3, true],
+          [0.37, false],
         ] as const) {
           await Bun.sleep(450);
           const start = await pulled(page);
