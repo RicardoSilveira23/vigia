@@ -8,7 +8,8 @@
 import { Database } from "bun:sqlite";
 import { MAX_MARK_TEXT, MAX_MARKS } from "../src/ingest/marks";
 import { PAIR_LIMIT } from "../src/ingest/rules/drop";
-import { comparison, RANGE_LENGTHS, rangeAt, todayIn } from "../src/reporting/dates";
+import { comparison, RANGE_LENGTHS, rangeAt, sameDayIn, todayIn } from "../src/reporting/dates";
+import { DAYS_BACK } from "../src/reporting/queries/usual";
 import { openStore } from "../src/store";
 import { dayNumber } from "../src/store/days";
 
@@ -79,6 +80,12 @@ export function seedLargeSite(file: string, now: number): void {
       const { to } = comparison(rangeAt(length, day), now, "UTC");
       read.add(dayNumber(to) + 1);
     }
+    // What is usual up to this hour reads the site's hours of these: the same weekdays, and the same
+    // day of each month of the range (R534).
+    const usual = new Set(
+      rangeAt("12m", day).buckets.map((month) => dayNumber(sameDayIn(month.to, day))),
+    );
+    for (let back = 7; back <= DAYS_BACK; back += 7) usual.add(today - back);
     for (let d = today - DAYS; d <= today; d++) {
       let total = 0;
       for (let p = 1; p <= LARGE_PAGES; p++) {
@@ -89,8 +96,8 @@ export function seedLargeSite(file: string, now: number): void {
       }
       count.run(0, d, 0, total + LARGE_PAGES, total);
       count.run(COUNTRY, d, 1, total + LARGE_PAGES, total);
+      if (read.has(d) || usual.has(d)) byHour(0, d, 0, total + LARGE_PAGES, total);
       if (read.has(d)) {
-        byHour(0, d, 0, total + LARGE_PAGES, total);
         byHour(COUNTRY, d, 1, total + LARGE_PAGES, total);
       }
       count.run(4, d, 1, total, total);

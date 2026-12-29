@@ -62,6 +62,11 @@ export function addDays(day: string, days: number): string {
   return dayString(dayNumber(day) + days);
 }
 
+/** The later of two days. */
+export function laterOf(a: string, b: string): string {
+  return a > b ? a : b;
+}
+
 /** No range, nor the range before it that the change reads (R42), starts before this day. */
 export const EARLIEST_DAY = "1970-01-01";
 
@@ -156,6 +161,34 @@ function hourSpan(first: number, end: number): HourSpan | null {
   return first < end ? { from: first * HOUR_MS, to: (end - 1) * HOUR_MS } : null;
 }
 
+/** The day the running hour is counted for, and how many of that day's hours have ended. */
+export interface RunningDay {
+  readonly day: string;
+  readonly ended: number;
+}
+
+/**
+ * The running day of the store, which counts an hour for the day it starts in: in a zone whose offset
+ * is not a whole hour that is still yesterday while the hour that holds midnight runs.
+ */
+export function runningDay(now: number, timeZone: string): RunningDay {
+  const hour = hourIndex(now);
+  const day = localDay(hour * HOUR_MS, timeZone);
+  return { day, ended: hour - firstHourOf(day, timeZone) };
+}
+
+/** The first `count` hours of a day, or all it has where a clock change made it shorter. */
+export function firstHours(day: string, count: number, timeZone: string): HourSpan | null {
+  const first = firstHourOf(day, timeZone);
+  return hourSpan(first, Math.min(first + count, firstHourOf(addDays(day, 1), timeZone)));
+}
+
+/** The same day of the month that ends on `end`, or `end` when the month has no such day. */
+export function sameDayIn(end: string, day: string): string {
+  const same = `${end.slice(0, 8)}${day.slice(8)}`;
+  return same < end ? same : end;
+}
+
 /**
  * What the change of `range` compares (R403). A range that has ended is compared with the whole
  * range before. One that ends today is compared up to the running hour, with as many hours of the
@@ -166,27 +199,16 @@ export function comparison(range: Range, now: number, timeZone: string): Compari
   const today = todayIn(now, timeZone);
   const before = rangeBefore(range, today);
   if (!range.endsToday) return { from: before.from, to: before.to, hours: null, leftOut: null };
-  let matching = before.to;
-  if (range.length === "12m") {
-    const sameDay = `${before.to.slice(0, 8)}${today.slice(8)}`;
-    if (sameDay < matching) matching = sameDay;
-  }
-  const running = hourIndex(now);
-  // In a zone whose offset is not a whole hour the running hour can have started yesterday: then
-  // it is yesterday that is compared in part, with the day before the matching day.
-  let partial = today;
-  if (localDay(running * HOUR_MS, timeZone) < today) {
-    partial = addDays(today, -1);
-    matching = addDays(matching, -1);
-  }
-  const ended = running - firstHourOf(partial, timeZone);
-  const first = firstHourOf(matching, timeZone);
-  const end = Math.min(first + ended, firstHourOf(addDays(matching, 1), timeZone));
+  let matching = range.length === "12m" ? sameDayIn(before.to, today) : before.to;
+  const running = runningDay(now, timeZone);
+  // The running hour can have started yesterday: then it is yesterday that is compared in part, with
+  // the day before the matching day.
+  if (running.day < today) matching = addDays(matching, -1);
   return {
     from: before.from,
     to: addDays(matching, -1),
-    hours: hourSpan(first, end),
-    leftOut: hourSpan(running, firstHourOf(addDays(today, 1), timeZone)),
+    hours: firstHours(matching, running.ended, timeZone),
+    leftOut: hourSpan(hourIndex(now), firstHourOf(addDays(today, 1), timeZone)),
   };
 }
 

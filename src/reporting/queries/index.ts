@@ -2,19 +2,25 @@ export {
   capRows,
   DIRECT,
   isSource,
+  type ListRow,
+  listedName,
+  listRows,
   mostNewVisits,
   NO_NAME,
-  namedRows,
   OTHER,
   type Row,
   sortRows,
 } from "./lists";
+export type { Usual } from "./read-usual";
 export {
+  addUp,
   type Bar,
+  type BarVisits,
   bars,
   busiest,
   type Compared,
   isCounted,
+  packBars,
   type Series,
   series,
   sumDays,
@@ -22,6 +28,7 @@ export {
   totals,
 } from "./series";
 export { type SourceView, sourceView } from "./source";
+export type { UsualWeek } from "./usual";
 export {
   type HomeView,
   hasPage,

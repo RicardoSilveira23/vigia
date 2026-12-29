@@ -34,7 +34,11 @@ export const AREAS: Area[] = [
   { name: "dates", entries: [entry(REPORTING, "dates")] },
   {
     name: "queries",
-    entries: [entry(`${REPORTING}/queries`, "lists"), entry(`${REPORTING}/queries`, "series")],
+    entries: [
+      entry(`${REPORTING}/queries`, "lists"),
+      entry(`${REPORTING}/queries`, "series"),
+      entry(`${REPORTING}/queries`, "usual"),
+    ],
   },
 ];
 

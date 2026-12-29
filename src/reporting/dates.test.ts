@@ -8,11 +8,14 @@ import {
   comparison,
   drawnRange,
   EARLIEST_DAY,
+  firstHours,
   isRangeLength,
   maxBack,
   RANGE_LENGTHS,
   rangeAt,
   rangeBefore,
+  runningDay,
+  sameDayIn,
   todayIn,
 } from "./dates";
 
@@ -386,4 +389,43 @@ test("R43: the hour a site was added in is named only when it began the day befo
   expect(added("2026-05-31T18:29Z", "Asia/Kolkata")).toBeNull();
   expect(added("2026-05-31T19:05Z", "Asia/Kolkata")).toBeNull();
   expect(added("2026-05-31T23:05Z", "Europe/Lisbon")).toBeNull();
+});
+
+describe("the running day and the hours of a day", () => {
+  test("R534: a day has as many ended hours as began and ended on it", () => {
+    const utc = (h: number, m: number) => runningDay(Date.UTC(2026, 11, 18, h, m), "UTC");
+    expect(utc(0, 0)).toEqual({ day: "2026-12-18", ended: 0 });
+    expect(utc(0, 59)).toEqual({ day: "2026-12-18", ended: 0 });
+    expect(utc(1, 0)).toEqual({ day: "2026-12-18", ended: 1 });
+    expect(utc(23, 59)).toEqual({ day: "2026-12-18", ended: 23 });
+  });
+
+  test("R534: in a zone half an hour off, yesterday runs until its last hour has ended", () => {
+    const local = (h: number, m: number) =>
+      runningDay(Date.UTC(2026, 11, 17, h, m), "Asia/Kolkata");
+    expect(local(18, 29)).toEqual({ day: "2026-12-17", ended: 23 }); // 23:59
+    expect(local(18, 59)).toEqual({ day: "2026-12-17", ended: 23 }); // 00:29 on the 18th
+    expect(local(19, 0)).toEqual({ day: "2026-12-18", ended: 0 }); // 00:30
+  });
+
+  test("R534: the first hours of a day are no more than it has over a clock change", () => {
+    const hours = (day: string, count: number) => {
+      const span = firstHours(day, count, "Europe/Lisbon");
+      return span === null
+        ? null
+        : [new Date(span.from).toISOString(), (span.to - span.from) / 3_600_000 + 1];
+    };
+    expect(hours("2026-12-18", 0)).toBeNull();
+    expect(hours("2026-12-18", 14)).toEqual(["2026-12-18T00:00:00.000Z", 14]);
+    // 29 March has 23 hours and 25 October 25.
+    expect(hours("2026-03-29", 24)).toEqual(["2026-03-29T00:00:00.000Z", 23]);
+    expect(hours("2026-10-25", 24)).toEqual(["2026-10-24T23:00:00.000Z", 24]);
+    expect(hours("2026-10-25", 30)).toEqual(["2026-10-24T23:00:00.000Z", 25]);
+  });
+
+  test("R403, R534: a day has its like in every month, the last one where the month is shorter", () => {
+    expect(sameDayIn("2026-11-30", "2026-12-18")).toBe("2026-11-18");
+    expect(sameDayIn("2026-11-30", "2026-12-31")).toBe("2026-11-30");
+    expect(sameDayIn("2027-02-28", "2028-02-29")).toBe("2027-02-28");
+  });
 });
