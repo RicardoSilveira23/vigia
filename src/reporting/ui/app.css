@@ -2846,7 +2846,7 @@ a.src:active {
     display: none;
   }
 
-  :root:has(.total) .message {
+  :root:has(.total) body > .message {
     bottom: calc(
       max(env(safe-area-inset-bottom), var(--tabs-foot)) +
       var(--tabs-height) +
