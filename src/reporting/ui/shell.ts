@@ -1,6 +1,7 @@
 // The frame every screen sits in, and the pieces the screens are made of: the navigation, the panel
 // with its heading, range and main figure, and the cards on the sheet under it. Complete in the HTML
-// (R506); the script adds only the small top bar and the way back to the screen seen before.
+// (R506); the script adds only the small top bar, the small form of the bar at the foot and the way
+// back to the screen seen before.
 //
 // Under 1,000 px a screen is one column under a floating bar, from there on a side list beside the
 // panel and a grid of cards. The server does not know the width: what only one of them shows is in
@@ -347,14 +348,15 @@ function topBar({ heading, range, overview, hero }: Panel): Html {
     main === undefined
       ? ""
       : html`<b data-part="top-figure">${main.visits === null ? "–" : rowFigure(main.visits)}</b>`;
-  return html`<div class="top-bar">${heading.back === undefined ? "" : backLink(heading.back)}<p aria-hidden="true"><span class="tt">${heading.title}</span>${days}${figure}</p></div>`;
+  return html`<div class="top-bar">${heading.back === undefined ? "" : backLink(heading.back)}<p aria-hidden="true"><span class="tt">${heading.narrow ?? heading.title}</span>${days}${figure}</p></div>`;
 }
 
 /* ---------- the navigation ---------- */
 
 function placeLink([place, name, picture]: (typeof PLACES)[number], nav: Navigation): Html {
   const on = place === nav.place ? html` aria-current="page"` : "";
-  return html`<a data-root href="${nav.links[place]}"${on}>${icon(picture)}<span>${name}</span></a>`;
+  // Its own name: in the small bar the words are not shown (R550).
+  return html`<a data-root href="${nav.links[place]}"${on} aria-label="${name}">${icon(picture)}<span>${name}</span></a>`;
 }
 
 function sideSites({ side, host, place }: Navigation): Html {

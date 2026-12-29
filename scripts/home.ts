@@ -745,7 +745,22 @@ const CHECKS: Check[] = [
       const top = await page.evaluate<number>(
         `document.querySelector(".total").getBoundingClientRect().top`,
       );
-      return top === 20 ? null : `the graph stands at ${top} px`;
+      if (top !== 20) return `the graph stands at ${top} px`;
+      // Installed on a tablet it stands under the strip of the clock (R552).
+      const insets = (inset: number) =>
+        page.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: inset, topMax: inset } });
+      await insets(32);
+      try {
+        const [under, foot, low] = await page.evaluate<[number, number, number]>(`(() => {
+          const r = document.querySelector(".total").getBoundingClientRect();
+          return [r.top, r.bottom, innerHeight];
+        })()`);
+        return under === 52 && foot < low
+          ? null
+          : `on a tablet the graph stands from ${under} to ${foot} of ${low} px`;
+      } finally {
+        await insets(0);
+      }
     },
   },
   {

@@ -186,6 +186,7 @@ svg.i {
 .sec-head .all::after,
 .side-head a::after,
 .quiet-btn::after,
+.tabs a::after,
 .message button::after {
   position: absolute;
   inset: var(--reach-y, 0) var(--reach-x, 0);
@@ -943,6 +944,8 @@ svg.i {
   box-shadow: var(--shadow-tabs);
   -webkit-backdrop-filter: var(--tabs-glass);
   backdrop-filter: var(--tabs-glass);
+  transform-origin: 50% 100%;
+  transition: scale var(--time-tabs) var(--ease-beside);
 }
 
 @media (prefers-reduced-transparency: reduce) {
@@ -954,6 +957,9 @@ svg.i {
 }
 
 .tabs a {
+  /* as high as the bar: also when it is small 44 px take the press */
+  --reach-y: calc(-1 * var(--gap-5));
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -970,6 +976,31 @@ svg.i {
 .tabs svg.i {
   width: var(--icon);
   height: var(--icon);
+  transition:
+    translate var(--time-tabs) var(--ease-beside),
+    scale var(--time-tabs) var(--ease-beside);
+}
+
+.tabs span {
+  transition: opacity var(--time-press);
+}
+
+/* the page is read downwards: its icons alone, but never while it has the focus (R550) */
+:root[data-small-bar] .tabs:not(:has(:focus-visible)) {
+  scale: var(--tabs-small);
+}
+
+:root[data-small-bar] .tabs:not(:has(:focus-visible)) svg.i {
+  scale: var(--tabs-small-icon);
+  translate: 0 var(--gap-8);
+}
+
+:root[data-small-bar] .tabs:not(:has(:focus-visible)) span {
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity var(--time-press),
+    visibility 0s var(--time-press);
 }
 
 .tabs a[aria-current] {
@@ -1685,6 +1716,10 @@ a.item:active {
 
 /* ---------- wide: the side list, the panel and the cards ---------- */
 @media (min-width: 1000px) {
+  html {
+    scroll-padding-top: env(safe-area-inset-top);
+  }
+
   html,
   body {
     background: var(--page);
@@ -1693,21 +1728,26 @@ a.item:active {
   body {
     display: grid;
     grid-template-columns: var(--side-list) minmax(0, 1fr);
+    padding-top: env(safe-area-inset-top);
   }
 
   .tabs,
-  .top-bar,
-  #main::before {
+  .top-bar {
     display: none;
+  }
+
+  /* Installed on a tablet the clock is white whatever the theme: it stands on the panel's colour (R552). */
+  #main::before {
+    opacity: 1;
   }
 
   .side {
     position: sticky;
-    top: 0;
+    top: env(safe-area-inset-top);
     display: flex;
     flex-direction: column;
     gap: var(--gap-2);
-    height: 100dvh;
+    height: calc(100dvh - env(safe-area-inset-top));
     padding: var(--gap-28) var(--gap-14) var(--gap-22);
     overflow-y: auto;
     scrollbar-width: none;
@@ -3477,7 +3517,7 @@ a.src:active {
   /* the whole list is open: the graph stays in sight */
   .beside:has(.more-sites [open]) .total {
     position: sticky;
-    top: var(--gap-20);
+    top: calc(env(safe-area-inset-top) + var(--gap-20));
     align-self: flex-start;
     height: var(--total-stays);
   }

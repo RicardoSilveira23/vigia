@@ -2,10 +2,10 @@
 // It only adds the choice of a theme (R544), the graph (R526 to R528), the button that copies the code
 // (R546), the lists for a day that is read (R531), the focus after a list is opened by keys (R541c), links
 // that open in place, the way back to the screen seen before (R505), the small bar at the top of a phone
-// (R551), the notification switches (R451), the first visit of a new site when it comes (R546) and the
-// copies of screens the worker answers page loads with (R470); every page is complete without it, and
-// what needs it shows only with it (R506). A finger also pulls the total of a phone up to its graph and
-// down again (R522).
+// (R551) and the small form of the one at its foot (R550), the notification switches (R451), the first
+// visit of a new site when it comes (R546) and the copies of screens the worker answers page loads with
+// (R470); every page is complete without it, and what needs it shows only with it (R506). A finger also
+// pulls the total of a phone up to its graph and down again (R522).
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
@@ -969,8 +969,47 @@
     root.toggleAttribute("data-scrolled", scrollY > 6);
     root.toggleAttribute("data-past", scrollY > 24 && (back !== null || end < 150));
     tone();
+    settleBar();
   };
   addEventListener("scroll", track, { passive: true });
+  // Brought back by the browser, or loaded again and scrolled to where it was: a new screen too.
+  addEventListener("pageshow", () => {
+    turned = null;
+    track();
+  });
+
+  // The bar at the foot of a phone (R550): its icons alone while the page is read downwards, whole
+  // again once the page moves up and on every new screen; with the focus it is whole (app.css). Only
+  // the reader makes it change: not the bounce at either end, a page that grew or shrank, an open
+  // sheet or a phone's keyboard, which move the page as well.
+  /** It shrinks only below this. */
+  const BAR_FROM = 80;
+  /** How far the page moves one way before the bar changes: a finger at rest trembles less. */
+  const BAR_MOVE = 8;
+  /** The furthest the page was the way it last went, from where a turn is measured; null on a new screen. */
+  let turned = null;
+  /** Where the page stood last, and how high it was. */
+  let stood = 0;
+  let high = 0;
+  const TYPED = "textarea, input:not([type=radio], [type=checkbox])";
+  const settleBar = () => {
+    const height = root.scrollHeight;
+    const most = Math.max(0, height - innerHeight);
+    const y = Math.min(Math.max(scrollY, 0), most);
+    const anew = turned === null || document.readyState !== "complete";
+    const moved =
+      height !== high || stood > most || sheet || document.activeElement?.matches(TYPED);
+    const was = !anew && root.hasAttribute("data-small-bar");
+    if (anew || moved) turned = y;
+    else turned = was ? Math.max(turned, y) : Math.min(turned, y);
+    const small = was
+      ? turned - y < BAR_MOVE && y > BAR_FROM - BAR_MOVE
+      : y > BAR_FROM && y - turned >= BAR_MOVE;
+    if (small !== was) turned = y;
+    root.toggleAttribute("data-small-bar", small);
+    stood = y;
+    high = height;
+  };
 
   /** The last thing used was a key: only then does the focus go where it draws a ring. */
   let byKeys = false;
@@ -1411,6 +1450,7 @@
   /** Puts a screen in the document, keeping the one that was there. A message stays where it is. */
   const put = (nodes, title, screen, entry, at) => {
     if (message?.over) hush();
+    turned = null;
     const focus = document.activeElement?.closest("a, button, summary");
     const side = document.querySelector(".side-sites")?.scrollTop ?? 0;
     // A day that is only pointed at is not found again on the way back; one that is held is (R536).
@@ -1834,7 +1874,7 @@
 
   // The forms of the sheets and the list of notes are sent in place (R507, R543): what a form refuses
   // comes back in it, and what was done shows on the screen under it. A form that is a page of its own
-  // is the browser's to send.
+  // is the browser's to send, once the server answers: without a connection its page would be lost (R553).
   /** Sends a form; null when no answer came. */
   const post = async (href, fields) => {
     // The worker sees the posts of the pages it controls; one loaded past it has to say (R473).
@@ -1933,12 +1973,43 @@
     else say(reasonIn(new DOMParser().parseFromString(sent.text, "text/html")));
   };
 
+  /** The form the browser is sending now. */
+  let sending = null;
+  const goOn = async (form, submitter) => {
+    form.setAttribute("aria-busy", "true");
+    const answer = await fetch(form.action, {
+      cache: "no-store",
+      redirect: "manual",
+      signal: AbortSignal.timeout(WAIT_MS),
+    }).catch(() => null);
+    // Led elsewhere, to sign in again for one: the browser would send nothing, and say nothing.
+    const refused = answer === null ? LOST : answer.type === "opaqueredirect" ? FAILED : null;
+    if (refused !== null || !form.isConnected) {
+      form.removeAttribute("aria-busy");
+      if (form.isConnected) fail(form, refused);
+      return;
+    }
+    // Busy until its page comes: pressed again meanwhile, it is not sent twice.
+    sending = form;
+    form.requestSubmit(submitter);
+    sending = null;
+  };
+  addEventListener("pageshow", ({ persisted }) => {
+    if (persisted)
+      for (const form of document.querySelectorAll("form[aria-busy]"))
+        form.removeAttribute("aria-busy");
+  });
+
   document.addEventListener("submit", async (event) => {
     const form = event.target;
-    if (!form.matches(".dialog form, #marks-list") || event.defaultPrevented) return;
+    if (event.defaultPrevented || form === sending) return;
     event.preventDefault();
     if (form.hasAttribute("aria-busy")) return;
     const { submitter } = event;
+    if (!form.matches(".dialog form, #marks-list")) {
+      goOn(form, submitter);
+      return;
+    }
     const fields = Object.fromEntries(new FormData(form));
     if (submitter?.name) fields[submitter.name] = submitter.value;
     const removed = submitter?.closest("li")?.querySelector("bdi")?.textContent;

@@ -1,4 +1,4 @@
-// Drives the screens kept on the device (R470 to R476) in a headless Chromium: the
+// Drives the screens kept on the device (R470 to R476, R552, R553) in a headless Chromium: the
 // seeded sites, not marked as sample data, behind a stand-in for a reverse proxy that can be stopped,
 // slowed, or made to answer in the dashboard's place. One PASS or FAIL line per behaviour; exits 1 on
 // a FAIL, 2 without a browser.
@@ -16,7 +16,7 @@ import { type Page, pause } from "./browser";
 import { drawnSwitches, PUSH_STAND_IN } from "./push-stand-in";
 import { type Check, runScreen, type Screen } from "./screen";
 import { seeded, serve } from "./states";
-import { sizeTo } from "./views";
+import { sizeTo, themeTo } from "./views";
 
 const DAY = 24 * 3_600_000;
 const SITE = "/sites/example.com";
@@ -1158,6 +1158,182 @@ const CHECKS: readonly Check<Context>[] = [
       await page.navigate(`${proxy.url}/`);
       await untilKept(page, holds("/", since), "the newer figures, back online");
       return null;
+    },
+  ),
+  check(
+    "R553: 390 touch: with no connection a tap in the bar that can open nothing says so and leaves no mark; back online the screen is brought up to date without a word",
+    async (page, context) => {
+      const { proxy, store } = context;
+      const site = store.sites().find((s) => s.host === "example.com");
+      if (site === undefined) return "no site";
+      const day = "2026-12-14";
+      store.removeMark(site.id, day);
+      await themeTo(page, "light");
+      await visit(page, context, SITE);
+      // All that was fetched ahead is too old by now, and every message is noted.
+      await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 400_000;
+        window.stayed = true; window.said = 0;
+        new MutationObserver((all) => { for (const { addedNodes } of all) for (const node of addedNodes)
+          if (node.className === "message") window.said++; }).observe(document.body, { childList: true });
+        scrollTo(0, 200); })()`);
+      await pause(100);
+      const state = () =>
+        page.evaluate<string>(`JSON.stringify([location.pathname, document.body.dataset.screen, scrollY, window.stayed,
+          [...document.querySelectorAll("nav.tabs [aria-current]")].map((one) => one.textContent).join(),
+          document.querySelector(".tabs").getBoundingClientRect().height < 60])`);
+      const before = await state();
+      if (!before.endsWith(',200,true,"Overview",true]')) return `it started as ${before}`;
+      const [x, y] = await page.evaluate<[number, number]>(`(() => {
+        const r = document.querySelector('.tabs a[href^="/sources"]').getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      })()`);
+      await proxy.stop();
+      try {
+        await page.tap(x, y);
+        await page.waitFor(`${SAID} === "No connection"`, "the message");
+        const after = await state();
+        if (after !== before) return `the screen was ${before}, it is ${after}`;
+        store.setMark(site.id, { day, text: "Back online" });
+      } finally {
+        proxy.start();
+      }
+      try {
+        await page.waitFor(
+          `document.querySelector("main").textContent.includes("Back online")`,
+          "the newer figures",
+          8_000,
+        );
+        const now = await state();
+        if (now !== before) return `brought up to date it is ${now}, not ${before}`;
+        const said = await page.evaluate<number>("window.said");
+        if (said !== 1) return `${said} messages, not one`;
+        await page.tap(x, y);
+        await page.waitFor(`document.body.dataset.screen === "sources"`, "Sources, once online");
+        return (await page.evaluate<string>(SAID)) === "" ? null : "the message went on with it";
+      } finally {
+        store.removeMark(site.id, day);
+      }
+    },
+  ),
+  check(
+    "R553: 390 touch: a form that is a page of its own says there is no connection and keeps what was typed; back online it is sent once",
+    async (page, context) => {
+      const { proxy, store } = context;
+      const forms: readonly [string, string, string, string][] = [
+        ["/add", "form", "host", "late.example.com"],
+        [`${SITE}/marks`, "#mark-form", "text", "Sent late"],
+        ["/sites/late.example.com/remove", REMOVE_FORM, "", ""],
+      ];
+      const noteOf = () => {
+        const site = store.sites().find((one) => one.host === "example.com")?.id ?? 0;
+        const day = store.marks(site).find((mark) => mark.text === "Sent late")?.day;
+        return day === undefined ? undefined : { site, day };
+      };
+      try {
+        for (const [path, form, name, typed] of forms) {
+          await page.navigate(`${proxy.url}${path}`);
+          await page.evaluate("window.stayed = true");
+          if (name !== "")
+            await page.evaluate(
+              `document.querySelector('${form}').elements.${name}.value = "${typed}"`,
+            );
+          const button = `${form} button.main-btn`;
+          proxy.seen = [];
+          await proxy.stop();
+          try {
+            await page.tapOn(button);
+            await page.waitFor(
+              `document.querySelector('${form} .err')?.textContent === "No connection" || ${SAID} === "No connection"`,
+              `${path}: the message`,
+            );
+            const now = await page.evaluate<string>(
+              `JSON.stringify([window.stayed, location.pathname, document.querySelector('${form}').elements["${name}"]?.value ?? ""])`,
+            );
+            if (now !== JSON.stringify([true, path, typed])) return `${path}: after it, ${now}`;
+          } finally {
+            proxy.start();
+          }
+          // Something in front leads elsewhere, to sign in again for one.
+          proxy.answer = async (_req, url, pass) =>
+            url.pathname === path ? Response.redirect("http://sign-in.example.com/", 302) : pass();
+          await page.tapOn(button);
+          await page.waitFor(
+            `document.querySelector('${form} .err')?.textContent.startsWith("That did not work") || ${SAID}.startsWith("That did not work")`,
+            `${path}: the message when led elsewhere`,
+          );
+          if (proxy.seen.some((seen) => seen.method === "POST")) return `${path}: it was sent`;
+          // The page presses the button again once the form is on its way, and says so: only then is
+          // the form answered. The browser itself takes no command in between.
+          await page.evaluate(`addEventListener("submit", (event) => {
+            if (event.defaultPrevented || window.again) return;
+            window.again = true;
+            setTimeout(() => { document.querySelector('${button}').click(); fetch("/pressed"); }, 50);
+          }), true`);
+          let again = false;
+          const pressed = Promise.withResolvers<void>();
+          proxy.answer = async (req, url, pass) => {
+            if (url.pathname === "/pressed") {
+              again = true;
+              pressed.resolve();
+              return new Response(null, { status: 204 });
+            }
+            if (req.method === "POST") await Promise.race([pressed.promise, pause(5_000)]);
+            return pass();
+          };
+          await page.tapOn(button);
+          await page.waitFor(
+            'window.stayed === undefined && document.readyState === "complete"',
+            `${path}: the page after it`,
+          );
+          const posts = proxy.seen.filter((seen) => seen.method === "POST").length;
+          if (!again || posts !== 1) return `${path}: ${posts} posts, pressed again: ${again}`;
+          proxy.answer = null;
+        }
+        const kept = noteOf();
+        if (kept === undefined) return "the note was not added";
+        return store.sites().some((one) => one.host === "late.example.com")
+          ? "the site is still there"
+          : null;
+      } finally {
+        // What failed half-way must not fail the checks after it.
+        const left = noteOf();
+        if (left !== undefined) store.removeMark(left.site, left.day);
+      }
+    },
+  ),
+  check(
+    "R552: a kept screen has the browser's bar in the colour of its top at once, in the theme that was chosen too",
+    async (page, context) => {
+      await visit(page, context, SITE);
+      const seen: string[] = [];
+      for (const theme of ["light", "dark"]) {
+        await themeTo(page, theme === "light" ? "dark" : "light");
+        for (const chosen of [false, true]) {
+          await page.evaluate(
+            chosen
+              ? `localStorage.setItem("vigia-theme", "${theme}")`
+              : `localStorage.removeItem("vigia-theme")`,
+          );
+          // Read before the page is drawn for the first time.
+          const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
+            source: `document.addEventListener("DOMContentLoaded", () => {
+              const bar = [...document.querySelectorAll("meta[name=theme-color]")].find((one) => matchMedia(one.media || "all").matches);
+              const probe = document.body.appendChild(document.createElement("i"));
+              probe.style.color = bar?.content;
+              window.bar = [getComputedStyle(probe).color, getComputedStyle(document.querySelector(".panel")).backgroundColor];
+              probe.remove();
+            });`,
+          })) as { identifier: string };
+          await page.navigate(`${context.proxy.url}${SITE}`);
+          await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+          if (!(await fromKept(page))) return "it did not come from its copy";
+          const [bar, top] = await page.evaluate<[string, string]>("window.bar");
+          if (bar !== top) return `${theme}, chosen ${chosen}: the bar is ${bar}, the top ${top}`;
+          seen.push(bar);
+        }
+      }
+      const [dark, light, bright, night] = seen;
+      return dark === night && light === bright && dark !== light ? null : seen.join("; ");
     },
   ),
   check(

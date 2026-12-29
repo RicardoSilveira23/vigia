@@ -136,6 +136,13 @@ describe("the main figure", () => {
     expect(bar).toContain('<p aria-hidden="true">');
   });
 
+  test("R551: the small top bar has the name the heading has on a phone", () => {
+    const heading: Heading = { title: "Overview", narrow: "Vigia" };
+    expect(page({ panel: { heading } })).toContain(
+      '<div class="top-bar"><p aria-hidden="true"><span class="tt">Vigia</span></p></div>',
+    );
+  });
+
   test("R517, R551: from 100,000 up the small top bar shortens the figure, the panel does not yet", () => {
     const markup = hero({ visits: 142_300 });
     expect(markup).toMatch(/data-part="figure"[^>]*>142,300</);
@@ -205,6 +212,13 @@ describe("the frame", () => {
       expect(list.match(/aria-current="page"/g)).toHaveLength(1);
       expect(list).toContain('href="/pages" aria-current="page"');
     }
+  });
+
+  test("R550: each place in the bar has a name of its own, for its words are not shown in the small bar", () => {
+    const bar = /<nav class="tabs".*?<\/nav>/s.exec(page({}))?.[0] ?? "";
+    const names = [...bar.matchAll(/aria-label="(\w+)"><svg.*?<\/svg><span>(\w+)<\/span><\/a>/gs)];
+    expect(names.map(([, name]) => name)).toEqual(["Overview", "Sources", "Pages", "Settings"]);
+    expect(names.map(([, , words]) => words)).toEqual(names.map(([, name]) => name));
   });
 
   test("R552: the bars take the panel's colour on a phone and the page's when wide, in both themes", () => {
