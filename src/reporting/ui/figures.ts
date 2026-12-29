@@ -3,11 +3,12 @@
 // `assets.ts` puts the file, its types taken off, before the script, which finds what is exported here
 // in `figures`. So it imports nothing, and nothing in it is only the server's. Plain functions, no I/O.
 
-const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-
-/** A whole figure in full, with thousands separators: 34,053 (I5: never shortened). */
+/**
+ * A whole figure in full, with thousands separators: 34,053 (I5: never shortened). Written out and not
+ * left to `Intl`: a phone takes longer to load that than all else in the script before the first drawing.
+ */
 export function formatNumber(value: number): string {
-  return NUMBER.format(value);
+  return String(Math.round(value)).replace(/\B(?=(?:\d{3})+$)/g, ",");
 }
 
 /** "1 visit", "1,324 visits". */

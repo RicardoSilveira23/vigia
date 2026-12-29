@@ -23,6 +23,12 @@ describe("figures and words shared with the script", () => {
   ];
   const pairs = values.map((value) => [value, Math.floor(value * next() * 2)] as const);
 
+  test("R575: a figure is written as `Intl` writes it, without loading it", () => {
+    const intl = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+    const all = values.flatMap((value) => [value, value + 0.5, value + 0.49, -value - 1]);
+    expect(all.map(server.formatNumber)).toEqual(all.map((value) => intl.format(value)));
+  });
+
   test("R517, R531: the script writes a figure, a share and a change as the server does", () => {
     const { formatNumber, rowFigure, headlineFigure, counted, share, percentOf } = server;
     const { changeTone, changeWords, dayChangeWords, newWords, siteDayWords } = server;
