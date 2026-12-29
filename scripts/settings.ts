@@ -289,6 +289,8 @@ const CHECKS: readonly Check<Context>[] = [
       await page.tapOn('#dialog-sites a[href="/add"]');
       await page.waitFor(`document.querySelector("#dialog-add:modal") !== null`, "the sheet");
       await page.evaluate(`document.querySelector("#host").value = "added.example.com", true`);
+      // Its button is where the finger was: at once, this would be the second tap of a double one.
+      await pause(600);
       await page.tapOn("#add-form [type=submit]");
       await page.waitFor(`document.querySelector("#dialog-add .live") !== null`, "the code");
       // Nothing is said before there is something to say.
@@ -361,8 +363,8 @@ const CHECKS: readonly Check<Context>[] = [
       if ((await asked(page)).length > 0) return "it asks while hidden";
       await page.evaluate(`delete document.visibilityState; window.__cut = true;
         document.dispatchEvent(new Event("visibilitychange"))`);
-      // After 5 s, then after 10.
-      await pause(18_500);
+      // After 5 s, then after 10, each at the next tick of a second.
+      await page.waitFor("window.__asked.length >= 3", "the third question", 25_000);
       const tries = (await asked(page)).map(({ at }) => at);
       const gaps = tries.slice(1).map((at, i) => at - (tries[i] ?? 0));
       if (gaps.length < 2 || gaps.some((gap, i) => gap < (gaps[i - 1] ?? 0) * 1.5))
