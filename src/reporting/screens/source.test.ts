@@ -85,22 +85,22 @@ describe("a source's screen", () => {
     });
     const { status, body } = await get(sourceHref("example.com", "referrer", "Google"));
     expect(status).toBe(200);
-    expect(body).toContain("<title>Google · Vigia</title>");
+    expect(body).toContain("<title>Google, Vigia</title>");
     expect(body).toContain(
-      `<div class="pt"><h1>Google</h1><small>Referrer · example.com</small></div>`,
+      '<span class="tt">Google</span><span class="under">Referrer · example.com</span></h1>',
     );
     expect(body).toContain(
-      `<a class="icon-btn" href="/sites/example.com" aria-label="Back to example.com">`,
+      '<a class="round" data-back href="/sites/example.com" aria-label="Back">',
     );
     expect(body).toContain(`<body data-screen="source">`);
-    expect(body).toContain(`href="/sites/example.com" aria-current="page"`);
-    expect(body).toContain('<div class="big">4</div>');
-    expect(body).toContain("</b> · 3 more visits</p>");
-    expect(body).toContain('id="sec-pages">Pages it led to</h2><span>Visits</span>');
+    expect(body).toContain('data-root href="/sources" aria-current="page"');
+    expect(body).toContain('data-part="figure" aria-label="4"');
+    expect(body).toContain("3 more</b> than the 30 days before");
+    expect(body).toContain('id="sec-pages">Pages it led to</h2>');
     expect(body).toContain(
-      `<a class="card row" href="/sites/example.com/pages/docs"><span class="nm"><strong>/docs</strong><small>Documentation</small>`,
+      `<a class="row" href="/sites/example.com/pages/docs"><span class="nm"><strong>/docs</strong><small>Documentation</small>`,
     );
-    expect(body).toContain('<div class="card row"><span class="nm"><strong>Other</strong>');
+    expect(body).toContain('<div class="row"><span class="nm"><strong>Other</strong>');
     // What the frame lacks: the last hit, page views, the lists, the snippet.
     expect(body).not.toContain("Last hit");
     expect(main(body)).not.toMatch(/page view|class="panels"|Snippet|Most new visits|Since/);
@@ -109,24 +109,25 @@ describe("a source's screen", () => {
   test("R414: a campaign and a country say what they are; a country leads to nothing, so its list is Pages", async () => {
     store.applyBatch({ hits: [hit(NOW - DAY, { campaign: "launch" })] });
     const campaign = await get(sourceHref("example.com", "campaign", "launch"));
-    expect(campaign.body).toContain("<h1>launch</h1><small>Campaign · example.com</small>");
+    expect(campaign.body).toContain(
+      'launch</span><span class="under">Campaign · example.com</span></h1>',
+    );
     expect(campaign.body).toContain(">Pages it led to</h2>");
     const country = await get(sourceHref("example.com", "country", "PT"));
-    expect(country.body).toContain("<h1>Portugal</h1><small>Country · example.com</small>");
+    expect(country.body).toContain(
+      'Portugal</span><span class="under">Country · example.com</span></h1>',
+    );
     expect(country.body).toContain(">Pages</h2>");
-    // One visit, one page: said in the singular.
-    expect(country.body).toContain('<p class="chg">visit</p>');
   });
 
-  test("R417: no visits in the range show 0 and say there are no pages", async () => {
+  test("R417, R541d: no visits in the range show 0 and say so in place of the pages", async () => {
     store.applyBatch({ hits: [hit(NOW - 60 * DAY)] });
     const { status, body } = await get(
       sourceHref("example.com", "referrer", "Google", { length: "7d" }),
     );
     expect(status).toBe(200);
-    expect(body).toContain('<div class="big">0</div><');
-    expect(body).toContain(">Pages it led to</h2>");
-    expect(body).toContain('<p class="card empty-list solo">No pages in this period</p>');
+    expect(body).toContain('data-part="figure" aria-label="0"');
+    expect(body).toContain('<p class="empty-list">No visits in these days</p>');
     expect(main(body)).not.toContain('class="cards');
   });
 
@@ -139,7 +140,7 @@ describe("a source's screen", () => {
     expect(await of({ length: "30d" })).toContain(since);
     const before = await of({ length: "7d", back: 2 });
     expect(before).toContain(since);
-    expect(before).toContain("No pages in this period");
+    expect(before).toContain("No pages in these days");
   });
 
   test("R415: rows of a site and of a page lead to their source at the same range; the rest are text", async () => {
@@ -180,7 +181,9 @@ describe("a source's screen", () => {
       if (href === null) continue;
       const { status, body } = await get(href);
       expect([name, status]).toEqual([name, 200]);
-      expect(body).toContain(`<h1>${name}</h1>`);
+      expect(body).toContain(
+        `<span class="tt">${name === "Direct" ? "Typed or unknown" : name}</span>`,
+      );
     }
   });
 
@@ -189,7 +192,7 @@ describe("a source's screen", () => {
     const range = { length: "12m", back: 0 } as const;
     const { body } = await get(sourceHref("example.com", "referrer", "Google", range, "/docs"));
     expect(body).toContain(
-      `<a class="icon-btn" href="/sites/example.com/pages/docs?r=12m" aria-label="Back to /docs">`,
+      '<a class="round" data-back href="/sites/example.com/pages/docs?r=12m" aria-label="Back">',
     );
     // Another range keeps the way back.
     expect(body).toContain(
@@ -201,7 +204,7 @@ describe("a source's screen", () => {
         `/sites/example.com/referrer?name=Google&page=${encodeURIComponent(typed)}`,
       );
       expect(answer.status).toBe(200);
-      expect(answer.body).toContain('href="/sites/example.com" aria-label="Back to example.com"');
+      expect(answer.body).toContain('data-back href="/sites/example.com" aria-label="Back"');
       expect(answer.body).not.toContain("page=");
     }
   });
@@ -239,10 +242,10 @@ describe("a source's screen", () => {
       expect([...url.searchParams]).toEqual([["name", name]]);
       const { status, body } = await get(`${url.pathname}${url.search}`);
       expect(status).toBe(200);
-      expect(body).toContain(`<h1>${escapeHtml(name)}</h1>`);
-      expect(body).toContain(`<title>${escapeHtml(name)} · Vigia</title>`);
+      expect(body).toContain(`<h1 class="title"><span class="tt">${escapeHtml(name)}</span>`);
+      expect(body).toContain(`<title>${escapeHtml(name)}, Vigia</title>`);
       expect(body).not.toContain("<img");
-      expect(body).toContain('<div class="big">1</div>');
+      expect(body).toContain('data-part="figure" aria-label="1"');
     }
   });
 
@@ -283,7 +286,7 @@ describe("a source's screen", () => {
     ]) {
       const { status, body } = await get(path);
       expect([path, status]).toEqual([path, 404]);
-      expect(body).toContain("Nothing is at this address.");
+      expect(body).toContain("Nothing is at this address");
     }
     expect((await get(`${base}/campaign?name=launch`)).status).toBe(200);
   });

@@ -1,12 +1,14 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
 // It only adds the theme switch (R54), the chart reading (R58), the snippet's Copy button (R49),
-// the closing of the site picker, links that open in place, the notification switches (R451), a row
-// that shows only with it, and the copies of screens the worker answers page loads with (R470);
-// every page is complete without it (R46). The theme follows the device; the button switches to the
-// other theme until the device's own scheme changes.
+// links that open in place, the way back to the screen seen before (R505), the small bar at the top
+// of a phone (R551), the notification switches (R451) and the copies of screens the worker answers
+// page loads with (R470); every page is complete without it, and what needs it shows only with it
+// (R506). The theme follows the device; the button switches to the other theme until the device's
+// own scheme changes.
 (() => {
   const KEY = "vigia-theme";
   const root = document.documentElement;
+  root.dataset.script = "";
   const media = matchMedia("(prefers-color-scheme: dark)");
   const device = () => (media.matches ? "dark" : "light");
   const current = () => root.dataset.theme || device();
@@ -41,9 +43,24 @@
       button.setAttribute("aria-label", `Switch to ${other} theme`);
     }
   };
+  /** The colours of the bars around the page, each for a scheme and a width (R552). */
+  const bars = [...document.querySelectorAll("meta[name=theme-color]")].map((bar) => ({
+    bar,
+    media: bar.media,
+  }));
+  /** A theme picked against the device's scheme picks its bars too. */
+  const tint = () => {
+    const picked = root.dataset.theme;
+    for (const { bar, media: own } of bars) {
+      const [clause, scheme] = /(?: and )?\(prefers-color-scheme: (\w+)\)/.exec(own) || [];
+      if (!picked) bar.media = own;
+      else bar.media = scheme === picked ? own.replace(clause, "") || "all" : "not all";
+    }
+  };
   const apply = (theme) => {
     if (theme && theme !== device()) root.dataset.theme = theme;
     else delete root.dataset.theme;
+    tint();
     label();
   };
 
@@ -193,31 +210,36 @@
     } else if (event.key === "Escape") show(chart, null);
   });
 
-  // Site: the site picker closes on a tap or click outside it and on Escape, giving the focus
-  // back to its name; "Keep it" closes Remove in place. Without script both still work: the
-  // picker closes from its name, "Keep it" reloads the screen.
-  document.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    for (const pick of document.querySelectorAll("details[data-pick][open]")) {
-      if (!target || !pick.contains(target)) pick.open = false;
-    }
-    const keep = target?.closest("[data-keep]");
-    const tool = keep?.closest("details");
-    if (keep && tool) {
-      event.preventDefault();
-      tool.open = false;
-      // From the keyboard (a click with no pointer behind it) the focus goes back to the row it
-      // left; after a tap or a mouse click it stays where the pointer put it, with no ring.
-      if (event.detail === 0) tool.querySelector("summary")?.focus();
-    }
-  });
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    for (const pick of document.querySelectorAll("details[data-pick][open]")) {
-      pick.open = false;
-      pick.querySelector("summary")?.focus();
-    }
-  });
+  /** The small bar at the top of a phone stands once the heading and its figure have gone (R551). */
+  const track = () => {
+    const end = document.querySelector(".panel")?.getBoundingClientRect().bottom ?? 0;
+    const back = document.querySelector(".head [data-back]:not([hidden])");
+    root.toggleAttribute("data-scrolled", scrollY > 6);
+    root.toggleAttribute("data-past", scrollY > 24 && (back !== null || end < 150));
+  };
+  addEventListener("scroll", track, { passive: true });
+
+  /** How long a message stands. */
+  const MESSAGE_MS = 7_000;
+  let message = null;
+  const hush = () => {
+    clearTimeout(message?.timer);
+    message?.line.remove();
+    message = null;
+  };
+  /** Says something over the screen for a moment. */
+  const say = (text) => {
+    hush();
+    const line = document.createElement("p");
+    line.className = "message";
+    line.setAttribute("role", "status");
+    document.body.append(line);
+    message = { line, timer: setTimeout(hush, MESSAGE_MS) };
+    // Put in once the line is there: only a change of it is spoken.
+    requestAnimationFrame(() => {
+      line.textContent = text;
+    });
+  };
 
   // Links open in place: the next screen is fetched, its body put in this document and its address
   // in the history, so nothing is loaded or set up again. The screens a tap can reach are fetched
@@ -250,7 +272,15 @@
   const kept = new Map();
   let turn = 0;
   let entries = 0;
-  const newEntry = (at) => ({ vigia: `${Date.now()}-${++entries}`, place: at });
+  /**
+   * The state of an entry: its name, where it stands among those of this document, and where the
+   * screen stands that Back returns to; none on the first screen of a way (R505).
+   */
+  const newEntry = (at, from) => ({
+    vigia: `${Date.now()}-${++entries}`,
+    place: at,
+    ...(from === undefined ? {} : { from }),
+  });
   /** Where the entry of the screen shown stands among those of this document. */
   let place = 0;
   let shown = "";
@@ -258,8 +288,6 @@
   let shownAt = Number(root.dataset.read) || Date.now();
   /** The address of the screen shown; the location is ahead of it while a screen is on the way. */
   let shownHref = location.href;
-  /** The screen shown is a kept one, not brought up to date yet. */
-  let shownCopy = Boolean(root.dataset.read);
 
   /** The server cannot be reached: set by a fetch that got no answer, cleared by one that did. */
   let offline = false;
@@ -267,44 +295,6 @@
   let failing = false;
   /** Answers so far: a fetch that fails after a later one was answered says nothing about now. */
   let answers = 0;
-  /** Last-hit slots that say so, with what they said before. */
-  const told = new WeakMap();
-  const slots = () => [...document.querySelectorAll(".live, [data-last]")];
-  const slotSeen = () => slots().some((slot) => slot.getClientRects().length > 0);
-
-  /** When the figures shown were read: the time today, else the day. */
-  const readAt = () => {
-    const at = new Date(shownAt);
-    return at.toDateString() === new Date().toDateString()
-      ? at.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
-      : at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
-  };
-
-  /** The last-hit slots say the last hit again. */
-  const untell = () => {
-    for (const slot of slots()) {
-      const was = told.get(slot);
-      if (!was) continue;
-      told.delete(slot);
-      slot.classList.toggle("warn", was.warn);
-      slot.textContent = was.text;
-    }
-  };
-
-  /**
-   * Without a connection the last-hit slot says so and how old the figures are; with one, the last
-   * hit. A kept screen whose figures cannot be had says the same (R472).
-   */
-  const tell = () => {
-    if (!offline && !(failing && shownCopy)) return untell();
-    for (const slot of slots()) {
-      if (!told.has(slot))
-        told.set(slot, { text: slot.textContent, warn: slot.classList.contains("warn") });
-      slot.classList.remove("warn");
-      slot.textContent = `No connection · ${readAt()}`;
-    }
-  };
-
   /** The first of some requests to be answered, or the last to be lost when none is. */
   const first = (asks) =>
     new Promise((done) => {
@@ -328,8 +318,11 @@
     "navigationPreload" in ServiceWorkerRegistration.prototype;
   /** On every page answer of the dashboard (R472). */
   const PAGE_HEADER = "x-vigia-page";
-  /** Never kept: Add site has no figures and may hold an error, an error page is no screen. */
-  const UNKEPT = ["add", "missing"];
+  /**
+   * Neither kept nor brought up to date: a form has no figures and may hold an error that is not on the
+   * page a GET answers, and what loaded an error page could load it again (R472a).
+   */
+  const FORMS = ["add", "marks", "remove", "missing"];
 
   /** How long the worker may take to answer a message. */
   const WORKER_MS = 2_000;
@@ -431,7 +424,7 @@
    */
   const keep = (asked, text, doc) => {
     const worker = keeping ? navigator.serviceWorker.controller : null;
-    if (!worker || !asked.headers || UNKEPT.includes(doc.body.dataset.screen)) return;
+    if (!worker || !asked.headers || FORMS.includes(doc.body.dataset.screen)) return;
     if (document.querySelector("[aria-invalid]")) return;
     const links = doc.head.querySelectorAll("link[rel=stylesheet], link[rel=preload], script[src]");
     const named = [...links].map(
@@ -480,9 +473,8 @@
         answers += 1;
         failing = answer.status >= 500;
         if (offline) {
-          // Any answer will do: the slot is the last hit again, and the figures follow.
+          // Any answer will do: the figures follow.
           offline = false;
-          tell();
           setTimeout(refresh);
         }
         return judge(asked, answer);
@@ -492,10 +484,7 @@
         // An answer that broke off is lost as well.
         asked.lost = true;
         // One given up here says nothing about the connection.
-        if (answers === before && !asked.dropped) {
-          offline = true;
-          tell();
-        }
+        if (answers === before && !asked.dropped) offline = true;
         return null;
       })
       .finally(() => {
@@ -564,10 +553,30 @@
     }
   };
 
+  /** A site's own screen has a way back only when another screen led to it. */
+  const trail = () => {
+    for (const back of document.querySelectorAll("[data-waits]"))
+      back.hidden = history.state?.from === undefined;
+  };
+
+  /** The list of sites stays where it was scrolled to, unless the site chosen is out of its sight. */
+  const settleSide = (y) => {
+    const list = document.querySelector(".side-sites");
+    if (!list) return;
+    list.scrollTop = y;
+    const on = list.querySelector("[aria-current]");
+    if (!on) return;
+    const { top, bottom } = list.getBoundingClientRect();
+    const row = on.getBoundingClientRect();
+    if (row.top < top || row.bottom > bottom)
+      list.scrollTop += (row.top + row.bottom - top - bottom) / 2;
+  };
+
   /** Puts a screen in the document, keeping the one that was there. */
-  const put = (nodes, title, screen, entry, at, copy = false) => {
-    for (const pick of document.querySelectorAll("details[data-pick][open]")) pick.open = false;
+  const put = (nodes, title, screen, entry, at) => {
+    hush();
     const focus = document.activeElement?.closest("a, summary");
+    const side = document.querySelector(".side-sites")?.scrollTop ?? 0;
     const left = [...document.body.childNodes];
     kept.delete(shown);
     kept.set(shown, {
@@ -575,7 +584,6 @@
       title: document.title,
       screen: document.body.dataset.screen,
       at: shownAt,
-      copy: shownCopy,
       y: scrollY,
       focus,
     });
@@ -586,11 +594,11 @@
     shown = entry;
     owed = null;
     shownAt = at;
-    shownCopy = copy;
     shownHref = location.href;
     place = history.state?.place;
     label();
-    tell();
+    trail();
+    settleSide(side);
     readDevice();
     setTimeout(() => {
       refresh();
@@ -613,6 +621,7 @@
   const own = (el, name) =>
     (name === "open" && el.localName === "details") ||
     (name === "aria-label" && el.hasAttribute("data-theme-flip")) ||
+    (name === "hidden" && el.hasAttribute("data-waits")) ||
     name === "data-copied";
 
   /** A form that says why it was refused, or where something was typed: it is the reader's (R421). */
@@ -725,15 +734,13 @@
 
   /**
    * Brings the screen shown up to date in place when it comes from an older copy. Nothing says so:
-   * the figures change where they stand. Without an answer the screen stays as it is. Add site is
-   * left alone: it has no figures, and its error is not on the page a GET answers. So is Not found:
-   * what loaded it could load it again (R472a).
+   * the figures change where they stand. Without an answer the screen stays as it is (R553).
    */
   const refresh = async () => {
     if (refreshing || document.visibilityState !== "visible") return;
     // Not before the whole page is there to compare with.
     if (document.readyState === "loading") return;
-    if (["add", "missing"].includes(document.body.dataset.screen)) return;
+    if (FORMS.includes(document.body.dataset.screen)) return;
     if (!offline && !once && Date.now() - shownAt < STALE_MS) return;
     refreshing = true;
     once = false;
@@ -757,10 +764,7 @@
       settle();
       return;
     }
-    if (text === null) {
-      tell();
-      return;
-    }
+    if (text === null) return;
     // Good again, as after a sign-in in another tab.
     owed = null;
     const doc = new DOMParser().parseFromString(text, "text/html");
@@ -778,8 +782,6 @@
       if (fresh && defaults.has(fresh)) defaults.set(chart, defaults.get(fresh));
       else defaults.delete(chart);
     }
-    // The slot says the last hit again, so that it is compared with the new one.
-    untell();
     const focus = document.activeElement;
     patch(document.body, doc.body);
     // A row that moved lost the focus it had.
@@ -787,14 +789,12 @@
       focus.focus({ preventScroll: true });
     document.title = doc.title;
     shownAt = at;
-    shownCopy = false;
     label();
-    tell();
     keep(asked, text, doc);
     if (!alerts.known) readDevice();
   };
 
-  // Notifications (R451, R452): the row at the foot of Home shows what this device gets. The device
+  // Notifications (R451, R452): the row in Settings shows what this device gets. The device
   // is known by a random id kept here; the server tells its switches by it, and they are believed only
   // when the push address it holds is this browser's (R459f).
   const DEVICE = "vigia-device";
@@ -922,7 +922,7 @@
     const row = document.getElementById(ROW);
     if (!row) return;
     if (switching) {
-      // Home opened anew meanwhile: its row shows, and the switch on its way sets it.
+      // Settings opened anew meanwhile: its row shows, and the switch on its way sets it.
       drawDevice();
       return;
     }
@@ -1040,9 +1040,9 @@
 
   /** Shows a tapped tab as selected while its screen is on the way. */
   const mark = (link) => {
-    const nav = link.closest(".tabs, .tabbar, .rail nav");
-    if (!nav) return;
-    const on = nav.querySelector("[aria-current]");
+    const nav = link.parentElement;
+    if (!nav?.matches(".tabs, .lengths, .side, .side-sites")) return;
+    const on = [...nav.children].find((one) => one.hasAttribute("aria-current"));
     const value = on?.getAttribute("aria-current") || "page";
     on?.removeAttribute("aria-current");
     link.setAttribute("aria-current", value);
@@ -1071,6 +1071,16 @@
     load(href, how);
   };
 
+  /**
+   * Where Back returns to from the screen a link opens (R505): the screen it is on, or where that one
+   * returns to for another range of it. The navigation, the list of sites and "All" start anew, and so
+   * does Back itself where nothing was seen before.
+   */
+  const cameFrom = (link) => {
+    if (link.closest("[data-root], [data-back]")) return undefined;
+    return link.closest(".range, .today") ? history.state?.from : place;
+  };
+
   const open = async (link, byKey) => {
     // A load still on its way would take the reader from the screen tapped now.
     halt();
@@ -1088,25 +1098,26 @@
     unmark();
     if (text === null && asked.lost) {
       // The browser could show a kept screen (R472e), or else only its error page: then stay on what
-      // there is, and say so. Without a worker a screen that cannot say so is left, as in 2.2.
+      // there is, and say so (R553).
       const there = await askWorker({ has: plain(href) });
       if (mine !== turn) return;
       if (there === true && !same) return load(href);
-      if (slotSeen() || (await workerOf())) {
-        offline = true;
-        tell();
-        return;
-      }
+      offline = true;
+      say("No connection");
+      return;
     }
-    const entry = same ? history.state : newEntry(place + 1);
+    const entry = same ? history.state : newEntry(place + 1, cameFrom(link));
     const drawn = draw(asked, text, entry.vigia, () => {
-      if (!same) history.pushState(entry, "", href);
+      if (same) return;
+      history.replaceState({ ...history.state, y: scrollY }, "");
+      history.pushState(entry, "", href);
     });
     if (!drawn) {
       await loadFor(asked, href, mine);
       return;
     }
     scrollTo(0, 0);
+    track();
     // From the keyboard the focus stays on the same link where the new screen has it.
     const again = byKey
       ? [...document.links].find(
@@ -1129,19 +1140,18 @@
     return link && inPlace(link) ? link : null;
   };
 
-  /**
-   * Fetches the screens a tap can reach from here: the range and the tabs, then the pages and sites,
-   * then the sources in the lists.
-   */
+  /** Fetches the screens a tap can reach from here, in the order they are likely to be asked for. */
   const ahead = async () => {
     if (document.visibilityState !== "visible" || navigator.connection?.saveData) return;
     const now = Date.now();
     for (const [href, { at }] of fetched) if (now - at >= KEEP_MS) fetched.delete(href);
     const mine = turn;
     const links = [
-      ...document.querySelectorAll("a[href]:not(.card, .go)"),
-      ...document.querySelectorAll("a.card[href]"),
-      ...document.querySelectorAll("a.go[href]"),
+      ...document.querySelectorAll(".range a, .today, .tabs a, .side > a"),
+      ...document.querySelectorAll("#main a:not(.row, .go)"),
+      ...document.querySelectorAll("#main a.row"),
+      ...document.querySelectorAll("#main a.go"),
+      ...document.querySelectorAll(".side-sites a"),
     ].filter((a) => inPlace(a) && a.href !== location.href && a.getClientRects().length > 0);
     const queue = [...new Set(links.map((a) => a.href))].slice(0, AHEAD);
     const lane = async () => {
@@ -1155,6 +1165,12 @@
     };
     await Promise.all(Array.from({ length: LANES }, lane));
   };
+
+  document.addEventListener("DOMContentLoaded", () => {
+    trail();
+    settleSide(0);
+    track();
+  });
 
   if (!root.hasAttribute("data-plain-links")) {
     if (!history.state?.vigia) history.replaceState(newEntry(0), "");
@@ -1254,7 +1270,9 @@
       if (!link || event.defaultPrevented || event.button !== 0) return;
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      open(link, event.detail === 0);
+      const from = link.hasAttribute("data-back") ? history.state?.from : undefined;
+      if (from !== undefined) history.go(from - place);
+      else open(link, event.detail === 0);
     });
     /** The next popstate only brings the address back to the screen that stayed. */
     let returning = false;
@@ -1271,7 +1289,7 @@
       unmark();
       const was = kept.get(entry);
       const putBack = () => {
-        put(was.nodes, was.title, was.screen, entry, was.at, was.copy);
+        put(was.nodes, was.title, was.screen, entry, was.at);
         if (byKeys) was.focus?.focus({ preventScroll: true });
       };
       if (was && (offline || Date.now() - was.at < KEEP_MS)) putBack();
@@ -1280,7 +1298,7 @@
         const asked = await reach(href, false, mine);
         if (!asked) return;
         const text = await asked.text;
-        // With no connection an old screen, which says how old it is, beats the browser's error page.
+        // With no connection an old screen beats the browser's error page.
         if (text === null && asked.lost && was) {
           offline = true;
           putBack();
@@ -1289,10 +1307,10 @@
             const there = await askWorker({ has: plain(href) });
             const back = place - event.state.place;
             if (mine !== turn) return;
-            if (there !== true && back && (await workerOf())) {
-              // Nothing to show there: the screen shown stays, and the address goes back to it.
+            if (there !== true && back) {
+              // Nothing to show there: the screen shown stays, and the address goes back to it (R553).
               offline = true;
-              tell();
+              say("No connection");
               returning = true;
               history.go(back);
               return;
@@ -1302,7 +1320,8 @@
           return;
         }
       }
-      scrollTo(0, was?.y ?? 0);
+      scrollTo(0, was?.y ?? event.state.y ?? 0);
+      track();
     });
   }
 })();

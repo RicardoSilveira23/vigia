@@ -2,20 +2,19 @@
 // visits and change, opening the page's screen at the same range. Text in, escaped HTML out.
 import { OTHER, type PageRow, type RangeChoice } from "../queries";
 import { pageHref } from "../routes";
-import { cardRow, flush, listHeading, rowPlot } from "./components";
+import { cardRow, flush, rowPlot } from "./components";
 import { type Html, html } from "./html";
-import { moreToggle, SHOWN_ROWS } from "./panels";
+import { moreToggle } from "./lists";
+import { type SectionHead, section } from "./shell";
 
 export interface PageList {
-  readonly heading: string;
-  /** Said beside the heading. */
-  readonly note?: string | undefined;
+  readonly head: SectionHead;
   readonly host: string;
   readonly pages: readonly PageRow[];
   readonly range: Required<RangeChoice>;
 }
 
-export function pageList({ heading, note, host, pages, range }: PageList): Html {
+export function pageList({ head, host, pages, range }: PageList): Html {
   const rows = pages.map((page) => {
     const notes = [page.title ?? "", page.mostNewVisits ? "Most new visits" : ""].filter(
       (n) => n !== "",
@@ -32,9 +31,10 @@ export function pageList({ heading, note, host, pages, range }: PageList): Html 
     });
   });
   const changes = pages.map((page) => ({ change: page.series?.visitsChange ?? null }));
-  const more =
-    rows.length > SHOWN_ROWS + 1
-      ? html`<div class="card more-card">${moreToggle("more-pages", rows.length)}</div>`
-      : "";
-  return html`<section class="site-pages" aria-labelledby="sec-pages">${listHeading(heading, changes, "sec-pages", note)}<div class="cards${flush(changes)}">${rows}</div>${more}</section>`;
+  return section({
+    part: "pages",
+    width: "full",
+    head,
+    body: html`<div class="cards${flush(changes)}">${rows}</div>${moreToggle("more-pages", rows.length)}`,
+  });
 }

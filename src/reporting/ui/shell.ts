@@ -1,82 +1,374 @@
-// The frame every screen sits in: the desktop rail, the header and the phone tab bar.
-// Complete in the HTML (R46); the one script only adds the theme switch and the chart reading.
-import type { LastHit } from "../last-hit";
-import { assetHref, FONT_PRELOAD } from "./assets";
+// The frame every screen sits in, and the pieces the screens are made of: the navigation, the panel
+// with its heading, range and main figure, and the cards on the sheet under it. Complete in the HTML
+// (R506); the script adds only the small top bar and the way back to the screen seen before.
+//
+// Under 1,000 px a screen is one column under a floating bar, from there on a side list beside the
+// panel and a grid of cards. The server does not know the width: what only one of them shows is in
+// the page for both, and app.css hides the other. A `data-part` names a piece that goes on from one
+// screen to the next; it never holds a range or a visible text.
+import type { Site } from "../../store";
+import { maxBack, RANGE_LENGTHS, type Range, type RangeLength } from "../dates";
+import type { Series } from "../queries";
+import { ADD_HREF, MAX_BACK } from "../routes";
+import { assetHref, BAR_COLOURS, FONT_PRELOAD } from "./assets";
+import { rangeLabel } from "./chart";
+import { formatNumber, headlineFigure } from "./format";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
+import { siteColour, siteLetter } from "./site-mark";
+import { changeOf, changeTone, screenChangeWords, sitesChangeWords } from "./words";
 
-export type Screen = "home" | "site" | "page" | "source" | "add" | "missing";
-type Destination = "home" | "pages" | "add";
+export type Screen =
+  | "home"
+  | "site"
+  | "sources"
+  | "source"
+  | "pages"
+  | "page"
+  | "settings"
+  | "site-settings"
+  | "sites"
+  | "add"
+  | "marks"
+  | "remove"
+  | "missing";
 
-export interface ShellOptions {
-  readonly screen: Screen;
-  /** The document title, before " · Vigia". */
-  readonly title: string;
-  /** What sits in the header's title slot. */
-  readonly heading: Html;
-  /** On a page's or a source's screen the back arrow replaces the mark. */
-  readonly back?: { readonly href: string; readonly label: string };
-  /** The last-hit slot; null shows none (Add site, first run). An empty text shows
-   * nothing either, until the script says there is no connection (a source). */
-  readonly lastHit: LastHit | null;
-  /** Where the three destinations lead (the range is kept). */
-  readonly links: Readonly<Record<Destination, string>>;
-  /** The seeded preview: "Sample data" at the rail's foot, and no worker (R476). */
-  readonly preview: boolean;
-  readonly body: Html;
-}
+/** The four places of the navigation (R501). */
+export type Place = "overview" | "sources" | "pages" | "settings";
 
-const NAV: readonly (readonly [Destination, string])[] = [
-  ["home", "Home"],
-  ["pages", "Pages"],
-  ["add", "Add site"],
+const PLACES: readonly (readonly [Place, string, IconName])[] = [
+  ["overview", "Overview", "dial"],
+  ["sources", "Sources", "from"],
+  ["pages", "Pages", "page"],
+  ["settings", "Settings", "set"],
 ];
 
-const SELECTED: Readonly<Record<Screen, Destination | null>> = {
-  home: "home",
-  site: "pages",
-  page: "pages",
-  source: "pages",
-  add: "add",
-  missing: null,
+/** Another range of the same screen. */
+export interface RangeLink {
+  readonly length: RangeLength;
+  readonly back: number;
+}
+
+/** The sites in the side list; null where a screen has none (see `screens.ts`). */
+export interface SideSites {
+  /** Where "All sites" leads; null with one site in all. */
+  readonly all: string | null;
+  readonly sites: readonly {
+    readonly host: string;
+    readonly href: string;
+    /** It waits for its first visit. */
+    readonly waiting: boolean;
+  }[];
+}
+
+export interface Navigation {
+  /** The place that is lit; null on an address that names nothing. */
+  readonly place: Place | null;
+  /** Where each place leads: the range and the site are kept (R503). */
+  readonly links: Readonly<Record<Place, string>>;
+  /** The site chosen; null over all sites. */
+  readonly host: string | null;
+  /** How many sites there are: the panel is as high as their list (V1). */
+  readonly sites: number;
+  readonly side: SideSites | null;
+}
+
+export interface Back {
+  /** Where Back leads on a screen opened by its address (R505). */
+  readonly href: string;
+  /** Shown only once there is a screen to go back to: a site's own screen belongs to no other. */
+  readonly waits?: boolean;
+}
+
+export interface Heading {
+  /** What the screen is about: a site, "All sites", a page, "Settings". */
+  readonly title: string;
+  /** A second line: what the title belongs to. */
+  readonly under?: string;
+  /** Before the title: a site's letter, a country's flag. */
+  readonly lead?: Html;
+  /**
+   * A screen over all sites or one of them. On a phone its name opens the list of sites; when wide
+   * the side list does that, and Sources and Pages say which they are, with the scope beside it.
+   */
+  readonly scope?: { readonly choose: string; readonly view?: string };
+  readonly back?: Back;
+  /** Round buttons beside the title (`roundLink`). */
+  readonly actions?: Html;
+}
+
+export interface RangeControl {
+  /** The range drawn. */
+  readonly range: Range;
+  readonly today: string;
+  /** The first day counted: no step leads before it (R482). */
+  readonly since: string | null;
+  readonly href: (link: RangeLink) => string;
+}
+
+export interface Hero {
+  /** What the figure counts. */
+  readonly label: string;
+  /** Said beside the label. */
+  readonly note?: string;
+  /** The headline figure, also in the small top bar (R551); null when no day was counted. */
+  readonly visits: number | null;
+  /** What changed, in words (`heroWords`). */
+  readonly words: Html;
+}
+
+/** The dark panel: heading and range, then the main figure beside its graph or words of its own. */
+export interface Panel {
+  readonly heading: Heading;
+  readonly range?: RangeControl;
+  readonly hero?: Hero;
+  readonly graph?: Html;
+  /** In place of a figure and a graph (`notice`). */
+  readonly notice?: Html;
+}
+
+/**
+ * How the cards stand when wide: "one" is three equal columns, "half" two, "set" three that end where
+ * they end. From 1,000 to 1,299 px all have two.
+ */
+export type SheetLayout = "one" | "half" | "set";
+
+/** What a screen gives; the rest of the page is the same for all. */
+export interface ScreenParts {
+  /** The document title, before ", Vigia". */
+  readonly title: string;
+  readonly panel: Panel;
+  readonly layout?: SheetLayout;
+  /** The cards (`section`); none leaves the sheet out. */
+  readonly cards?: readonly Html[];
+}
+
+export interface ShellOptions extends ScreenParts {
+  readonly screen: Screen;
+  readonly nav: Navigation;
+  /** The seeded preview: "Sample data" in the side list, and no worker (R476). */
+  readonly preview: boolean;
+}
+
+/* ---------- pieces for the screens ---------- */
+
+/** A site's letter on its colour (R519). */
+export const letter = (site: Pick<Site, "id" | "host">): Html =>
+  html`<span class="letter site-${siteColour(site.id) + 1}" aria-hidden="true">${siteLetter(site.host)}</span>`;
+
+/** A round button of the heading that leads somewhere. */
+export const roundLink = (name: IconName, label: string, href: string, className = ""): Html =>
+  html`<a class="round${className === "" ? "" : ` ${className}`}" href="${href}" aria-label="${label}">${icon(name)}</a>`;
+
+/** What a change is measured against. */
+function before(length: RangeLength): string {
+  return length === "12m" ? "the year before" : `the ${LENGTH_NAMES[length]} before`;
+}
+
+/**
+ * The words under the main figure: the change in visits and what it is measured against (R510), or
+ * why there is none (R512). `added` is the visits of the sites without a change (R513).
+ */
+export function heroWords(series: Series, range: Range, today: string, added = 0): Html {
+  const change = changeOf(series);
+  if (series.visits === null) return html`Nothing was counted in these days`;
+  if (change === null) return html`${screenChangeWords(series, range, today)}`;
+  const tone = changeTone(change);
+  const words = sitesChangeWords(change, added);
+  const more = words.added === null ? "" : ` ${words.added}`;
+  return html`<b${tone === null ? "" : html` class="${tone}"`}>${words.moved}</b> ${change.diff === 0 ? "as" : "than"} ${before(range.length)}${more}`;
+}
+
+export interface Notice {
+  readonly label?: string;
+  /** Large, in place of the figure. */
+  readonly words: string;
+  readonly say?: string;
+  /** What can be done about it (`mainLink`). */
+  readonly action?: Html;
+}
+
+/** Words in the panel in place of a figure and a graph. */
+export function notice({ label, words, say, action }: Notice): Html {
+  const line = (cls: string, text?: string) =>
+    text === undefined ? "" : html`<p class="${cls}">${text}</p>`;
+  return html`<div class="notice">${line("label", label)}${line("notice-words", words)}${line("say", say)}${action ?? ""}</div>`;
+}
+
+/** The one main button of a panel or a page. */
+export const mainLink = (text: string, href: string, name?: IconName): Html =>
+  html`<a class="main-btn" href="${href}">${name === undefined ? "" : icon(name)}${text}</a>`;
+
+export interface SectionHead {
+  readonly title: string;
+  /** Said beside the title. */
+  readonly note?: string | undefined;
+  /** "All" at the end of the line: the whole list on its own screen. */
+  readonly all?: { readonly href: string; readonly label: string };
+  /** A button or a word at the end of the line, in place of "All". */
+  readonly side?: Html;
+}
+
+export function sectionHead(id: string, { title, note, all, side }: SectionHead): Html {
+  const beside = note === undefined ? "" : html` <span class="since">${note}</span>`;
+  const end =
+    all === undefined
+      ? (side ?? "")
+      : html`<a class="all" data-root href="${all.href}" aria-label="${all.label}">All${icon("right")}</a>`;
+  return html`<div class="sec-head"><h2 id="${id}">${title}${beside}</h2>${end}</div>`;
+}
+
+export interface Section {
+  /** Its stable name, also in the ids of its heading. */
+  readonly part: string;
+  /** How much of the grid it takes when wide: one column unless said. */
+  readonly width?: "two" | "full";
+  readonly head: SectionHead;
+  readonly body: Html;
+  /** It is of use only with the script, and does not show without it (R506). */
+  readonly scripted?: boolean;
+}
+
+/** A section of the phone's sheet, a card when wide. */
+export function section({ part, width, head, body, scripted }: Section): Html {
+  const id = `sec-${part}`;
+  const cls = width === undefined ? "sec" : `sec ${width}`;
+  return html`<section class="${cls}" data-part="${part}"${scripted === true ? html` data-scripted` : ""} aria-labelledby="${id}">${sectionHead(id, head)}${body}</section>`;
+}
+
+/** A section of a few words, without a heading. */
+export const plainSection = (part: string, body: Html): Html =>
+  html`<section class="sec full" data-part="${part}">${body}</section>`;
+
+/** What stands in place of the lists of a range without a visit (R541d). */
+export const noVisits = ({ visits }: Pick<Series, "visits">): Html =>
+  plainSection(
+    "none",
+    html`<p class="empty-list">${visits === null ? "Nothing was counted in these days" : "No visits in these days"}</p>`,
+  );
+
+/* ---------- the panel ---------- */
+
+const LENGTH_NAMES: Readonly<Record<RangeLength, string>> = {
+  "7d": "7 days",
+  "30d": "30 days",
+  "12m": "12 months",
 };
 
-function navItems(options: ShellOptions): Html[] {
-  const on = SELECTED[options.screen];
-  return NAV.map(
-    ([key, label]) =>
-      html`<a href="${options.links[key]}"${key === on ? html` aria-current="page"` : ""}>${icon(key as IconName)}<span>${label}</span></a>`,
+function step(direction: "left" | "right", back: number | null, control: RangeControl): Html {
+  const { length } = control.range;
+  const label = `${direction === "left" ? "Earlier" : "Later"} ${LENGTH_NAMES[length]}`;
+  if (back === null)
+    return html`<button type="button" class="step" disabled aria-label="${label}">${icon(direction)}</button>`;
+  return html`<a class="step" href="${control.href({ length, back })}" aria-label="${label}">${icon(direction)}</a>`;
+}
+
+/** The days shown between the steps, and how far they reach (R40, R482). */
+function rangeControl(control: RangeControl): Html {
+  const { range, today, since, href } = control;
+  // The next step would start before 1970, or past the furthest any address may go (R40), or no
+  // day before the range drawn was counted (R482).
+  const furthest = Math.min(MAX_BACK, maxBack(range.length, today));
+  const counted = since !== null && since < range.from;
+  const earlier = range.back >= furthest || !counted ? null : range.back + 1;
+  const later = range.endsToday ? null : range.back - 1;
+  const lengths = RANGE_LENGTHS.map(
+    (length) =>
+      html`<a href="${href({ length, back: 0 })}" aria-label="${LENGTH_NAMES[length]}"${length === range.length ? html` aria-current="true"` : ""}><span class="short">${length}</span><span class="long">${LENGTH_NAMES[length]}</span></a>`,
   );
+  return html`<div class="range" data-part="range"><div class="days">${step("left", earlier, control)}<b>${rangeLabel(range, today)}</b>${step("right", later, control)}</div><nav class="lengths" aria-label="How far back">${lengths}</nav></div>`;
 }
 
-function lastHitSlot(options: ShellOptions): Html {
-  const last = options.lastHit;
-  if (last === null) return html``;
-  const classes = ["live"];
-  // On a site's screens the phone shows the slot under the change line, not in the header.
-  if (options.screen === "site" || options.screen === "page") classes.push("wide-only");
-  if (last.warn) classes.push("warn");
-  return html`<p class="${classes.join(" ")}">${last.text}</p>`;
+const backLink = ({ href, waits }: Back): Html =>
+  html`<a class="round" data-back href="${href}" aria-label="Back"${waits === true ? html` data-waits hidden` : ""}>${icon("left")}</a>`;
+
+function title({ title: name, under, scope, lead }: Heading): Html {
+  if (scope === undefined)
+    return html`${lead ?? ""}<h1 class="title"><span class="tt">${name}</span>${under === undefined ? "" : html`<span class="under">${under}</span>`}</h1>`;
+  const wide =
+    scope.view === undefined
+      ? html`<span class="tt" title="${name}">${name}</span>`
+      : html`${scope.view}<span class="under">${name}</span>`;
+  return html`<h1 class="title"><a class="choose" href="${scope.choose}" aria-label="${name}, choose a site">${lead ?? MARK}<span class="tt">${name}</span>${icon("down")}</a><span class="whole">${wide}</span></h1>`;
 }
 
-function header(options: ShellOptions): Html {
-  const lead =
-    options.back === undefined
-      ? html`<a class="home-mark" href="${options.links.home}" aria-label="Vigia home">${MARK}</a>`
-      : html`<a class="icon-btn" href="${options.back.href}" aria-label="${options.back.label}">${icon("back")}</a>`;
-  return html`<header class="head">${lead}<div class="ttl">${options.heading}</div>${lastHitSlot(options)}<button type="button" class="tbtn" data-theme-flip aria-label="Switch theme">${icon("moon", "to-dark")}${icon("sun", "to-light")}</button></header>`;
+function panel({ heading, range, hero, graph, notice: words }: Panel, sites: number): Html {
+  const { back, actions, scope, lead } = heading;
+  // The mark stands on a phone where there is nothing else to stand there.
+  const mark = scope === undefined && back === undefined && lead === undefined ? MARK : "";
+  const today =
+    range === undefined || range.range.endsToday
+      ? ""
+      : html`<a class="today" href="${range.href({ length: range.range.length, back: 0 })}">Today${icon("right")}</a>`;
+  const head = html`<header class="head" data-part="head">${back === undefined ? "" : backLink(back)}${mark}${title(heading)}${actions ?? ""}${today}${range === undefined ? "" : rangeControl(range)}</header>`;
+  const main =
+    hero === undefined
+      ? (words ?? "")
+      : html`<div class="stage"><div class="hero" data-part="hero"><p class="label">${hero.label}${hero.note === undefined ? "" : html`<span>${hero.note}</span>`}</p><p class="figure" data-part="figure"${hero.visits === null ? html` aria-label="Not counted"` : html` aria-label="${formatNumber(hero.visits)}"`}>${hero.visits === null ? "–" : headlineFigure(hero.visits)}</p><p class="say">${hero.words}</p></div>${graph === undefined ? "" : html`<div class="graph" data-part="graph">${graph}</div>`}</div>`;
+  const low = hero === undefined && words === undefined ? " low" : "";
+  return html`<section class="panel${low}" data-part="panel" data-rows="${Math.max(1, Math.min(8, sites))}">${head}${main}</section>`;
 }
 
-/** A whole page: the document, the rail, the header, the screen's body and the tab bar. */
+/** The small bar at the top of a phone once the heading has gone (R551): the script shows it. */
+function topBar({ heading, range, hero }: Panel): Html {
+  const days =
+    range === undefined
+      ? ""
+      : html`<span class="when">${rangeLabel(range.range, range.today)}</span>`;
+  const figure =
+    hero === undefined
+      ? ""
+      : html`<b data-part="top-figure">${hero.visits === null ? "–" : headlineFigure(hero.visits)}</b>`;
+  return html`<div class="top-bar">${heading.back === undefined ? "" : backLink(heading.back)}<p aria-hidden="true"><span class="tt">${heading.title}</span>${days}${figure}</p></div>`;
+}
+
+/* ---------- the navigation ---------- */
+
+function placeLink([place, name, picture]: (typeof PLACES)[number], nav: Navigation): Html {
+  const on = place === nav.place ? html` aria-current="page"` : "";
+  return html`<a data-root href="${nav.links[place]}"${on}>${icon(picture)}<span>${name}</span></a>`;
+}
+
+function sideSites({ side, host, place }: Navigation): Html {
+  if (side === null) return html``;
+  const current = html` aria-current="true"`;
+  const all =
+    side.all === null
+      ? ""
+      : html`<a data-root href="${side.all}"${host === null && place !== "settings" && place !== null ? current : ""}><span class="tt">All sites</span></a>`;
+  const rows = side.sites.map(
+    (site) =>
+      html`<a data-root href="${site.href}" title="${site.host}"${site.host === host ? current : ""}><span class="tt">${site.host}</span>${site.waiting ? html`<em>new</em>` : ""}</a>`,
+  );
+  return html`<div class="side-head"><p id="side-sites">Sites</p><a href="${ADD_HREF}" aria-label="Add a site">${icon("plus")}</a></div><div class="side-sites" role="group" aria-labelledby="side-sites" data-part="side-sites">${all}${rows}</div>`;
+}
+
+function sideList(nav: Navigation, preview: boolean): Html {
+  const [overview, sources, pages, settings] = PLACES.map((place) => placeLink(place, nav));
+  return html`<nav class="side" aria-label="Main"><p class="brand">${MARK}Vigia</p>${overview}${sources}${pages}${sideSites(nav)}<div class="side-foot">${preview ? html`<p class="sample">Sample data</p>` : ""}</div>${settings}</nav>`;
+}
+
+/* ---------- the page ---------- */
+
+/** The colour of the browser's and the installed app's bars: that of the screen's top (R552). */
+const barColours = () =>
+  BAR_COLOURS.map(
+    ({ media, content }) => html`<meta name="theme-color" media="${media}" content="${content}">\n`,
+  );
+
+/** A whole page: the document, the side list, the panel, the sheet and the floating bar. */
 export function renderShell(options: ShellOptions): string {
-  const items = navItems(options);
+  const { nav, cards = [] } = options;
+  const sheet =
+    cards.length === 0 ? "" : html`<div class="sheet ${options.layout ?? "one"}">${cards}</div>`;
   return html`<!DOCTYPE html>
 <html lang="en"${options.preview ? html` data-sample` : ""}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>${options.title} · Vigia</title>
+${barColours()}<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>${options.title}, Vigia</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
@@ -85,12 +377,10 @@ export function renderShell(options: ShellOptions): string {
 <script src="${assetHref("/assets/app.js")}"></script>
 </head>
 <body data-screen="${options.screen}">
-<aside class="rail"><a class="brand" href="${options.links.home}">${MARK}<span>Vigia</span></a><nav aria-label="Main">${items}</nav>${options.preview ? html`<p class="sample">Sample data</p>` : ""}</aside>
-<div class="page">
-<div class="wrap">${header(options)}</div>
-<main id="main" class="wrap" tabindex="-1">${options.body}</main>
-</div>
-<nav class="tabbar" aria-label="Main">${items}</nav>
+${sideList(nav, options.preview)}
+${topBar(options.panel)}
+<main id="main" tabindex="-1">${panel(options.panel, nav.sites)}${sheet}</main>
+<nav class="tabs" aria-label="Main">${PLACES.map((place) => placeLink(place, nav))}</nav>
 </body>
 </html>
 `.text;

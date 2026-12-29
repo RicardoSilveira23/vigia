@@ -1,30 +1,14 @@
-// Pieces every screen shares: the section heading and the card row. Text in, escaped HTML out.
-import type { Range, RangeLength } from "../dates";
+// Pieces every screen shares: the card row and the snippet. Text in, escaped HTML out.
+import type { RangeLength } from "../dates";
 import type { Series } from "../queries/series";
-import { chartShapes, dayName } from "./chart";
+import { chartShapes } from "./chart";
 import { formatChange, formatNumber } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
 
-/** The heading above a list or panel ("Pages", "Referrers"), with a quiet note beside it if any. */
-export function sectionHeading(text: string, id?: string, note?: string): Html {
-  const beside = note === undefined ? "" : html` <span class="since">${note}</span>`;
-  return html`<h2 class="sec-h"${id === undefined ? "" : html` id="${id}"`}>${text}${beside}</h2>`;
-}
-
-/** The class a list and its heading carry when no row has a change: no room is kept for one (R484). */
+/** The class a list carries when no row has a change: no room is kept for one (R484). */
 export function flush(rows: readonly { readonly change: number | null }[]): string {
   return rows.some((row) => row.change !== null) ? "" : " flush";
-}
-
-/** The heading above a list of sites or pages, with the name of its column of figures (R483). */
-export function listHeading(
-  text: string,
-  rows: readonly { readonly change: number | null }[],
-  id?: string,
-  note?: string,
-): Html {
-  return html`<div class="list-h${flush(rows)}">${sectionHeading(text, id, note)}<span>Visits</span></div>`;
 }
 
 export interface CardRow {
@@ -53,7 +37,7 @@ function changeClass(change: number | null): string {
 
 /** One row card: name (and note), plot, figure, change. A link to the row's screen. */
 export function cardRow(row: CardRow): Html {
-  const cls = row.hot === true ? "card row hot" : "card row";
+  const cls = row.hot === true ? "row hot" : "row";
   const note =
     row.note === undefined
       ? ""
@@ -73,33 +57,7 @@ export function snippetLine(ingestOrigin: string): string {
  * text and swaps the label; without script the line can still be selected and copied.
  */
 export function snippetBox(ingestOrigin: string): Html {
-  return html`<div class="snip"><code>${snippetLine(ingestOrigin)}</code><button type="button" data-copy><span class="cp-idle">${icon("copy", "i-xs")}Copy</span><span class="cp-done">${icon("check", "i-xs")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p>`;
-}
-
-/**
- * The line under a total: "+5% · 1,620 more visits", both from the compared spans (R403b); the
- * colour and arrow follow the whole percent, the words the visits themselves. With no change to
- * show it says what the total counts, and since when if counting began after the first day drawn
- * (R481).
- */
-export function changeLine(series: Series, range: Range, today: string): Html {
-  const { visits, comparedVisits, previousVisits, visitsChange, since } = series;
-  if (comparedVisits === null || previousVisits === null || visitsChange === null) {
-    const inside = since !== null && since > range.from && since <= range.to;
-    return html`<p class="chg">${visits === 1 ? "visit" : "visits"}${inside ? ` since ${dayName(since, today)}` : ""}</p>`;
-  }
-  const diff = comparedVisits - previousVisits;
-  const [cls, name] =
-    visitsChange > 0
-      ? (["up", "rise"] as const)
-      : visitsChange < 0
-        ? (["down", "fall"] as const)
-        : (["flat", "flat"] as const);
-  const words =
-    diff === 0
-      ? "as many visits as before"
-      : `${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} visit${Math.abs(diff) === 1 ? "" : "s"}`;
-  return html`<p class="chg"><b class="${cls}">${icon(name)}${formatChange(visitsChange)}</b> · ${words}</p>`;
+  return html`<div class="snip"><code>${snippetLine(ingestOrigin)}</code><button type="button" data-copy data-scripted><span class="cp-idle">${icon("copy", "i-xs")}Copy</span><span class="cp-done">${icon("check", "i-xs")}Copied</span></button></div><p class="sr" role="status" data-copy-status></p>`;
 }
 
 /**

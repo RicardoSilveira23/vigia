@@ -21,7 +21,8 @@ export {
   type Totals,
   totals,
 } from "./series";
-export { type SourceView, sourceView } from "./source";
+export { sitesByVisits } from "./sites";
+export { type SourceOverAll, type SourceView, sourceOverAll, sourceView } from "./source";
 export {
   type HomeView,
   hasPage,

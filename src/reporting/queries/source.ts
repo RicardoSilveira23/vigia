@@ -4,7 +4,7 @@
 import type { Mark, PairKind, Site } from "../../store";
 import { addedDay, type Range } from "../dates";
 import { DIRECT, isSource, NO_NAME } from "./lists";
-import type { Series } from "./series";
+import { type Series, series, sumCompared, sumDays } from "./series";
 import {
   findSite,
   hostsOf,
@@ -76,4 +76,49 @@ export function sourceView(
   }).map((row) => ({ ...row, mostNewVisits: false }));
   const marks = store.marks(siteId);
   return { today, range, site, kind, name, series, marks, pages, pagesSince: said };
+}
+
+export interface SourceOverAll {
+  readonly today: string;
+  readonly range: Range;
+  readonly kind: PairKind;
+  readonly name: string;
+  /** The visits of every site that began with the source, added up. */
+  readonly series: Series;
+  /** The sites it was ever counted at, by visits, then host. */
+  readonly sites: readonly { readonly site: Site; readonly series: Series }[];
+}
+
+/** One source over all sites; null when no site ever counted it. */
+export function sourceOverAll(
+  context: QueryContext,
+  kind: PairKind,
+  name: string,
+  choice: RangeChoice,
+): SourceOverAll | null {
+  const known = context.store
+    .sites()
+    .filter((site) => sourceView(context, site.id, kind, name, choice) !== null)
+    .map((site) => ({ site, first: addedDay(site.addedAt, context.timeZone) }));
+  const earliest = known.map(({ first }) => first).sort()[0];
+  if (earliest === undefined) return null;
+  const window = windowOf(context, choice, earliest);
+  const only = {
+    dimension: kind,
+    name: kind === "referrer" && name === DIRECT ? NO_NAME : name,
+  } as const;
+  const read = known.map(({ site, first }) => ({
+    site,
+    ...readSeries(context, site, window, first, only),
+  }));
+  const { today, range } = window;
+  const days = sumDays(read.map((one) => one.days));
+  const compared = sumCompared(read.map((one) => one.compared));
+  const sites = read
+    .map(({ site, series: own }) => ({ site, series: own }))
+    .sort(
+      (a, b) =>
+        (b.series.visits ?? 0) - (a.series.visits ?? 0) || a.site.host.localeCompare(b.site.host),
+    );
+  return { today, range, kind, name, series: series(range, days, earliest, compared), sites };
 }

@@ -271,7 +271,7 @@ describe("the routes of the Notifications row", () => {
 describe("the row", () => {
   const rowIn = async (deps: Partial<DashboardDeps>) =>
     /<section[^>]*id="notifications".*?<\/section>/s.exec(
-      await (await make(deps)("/")).text(),
+      await (await make(deps)("/settings")).text(),
     )?.[0] ?? "";
 
   test("R451, R452: it comes hidden with its switches off, for the script to show", async () => {
@@ -285,8 +285,9 @@ describe("the row", () => {
     expect(await rowIn({ preview: true })).toContain("data-off");
   });
 
-  test("R451: it is on Home only, and not before the first site", async () => {
-    expect(await (await ask("/sites/example.com")).text()).not.toContain('id="notifications"');
+  test("R451: it is in Settings only, and not before the first site", async () => {
+    for (const path of ["/", "/sites/example.com/settings"])
+      expect(await (await ask(path)).text()).not.toContain('id="notifications"');
     store.removeSite(store.sites()[0]?.id ?? 0);
     expect(await rowIn({})).toBe("");
   });

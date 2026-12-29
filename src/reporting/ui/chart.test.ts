@@ -8,8 +8,6 @@ import {
   chart,
   chartShapes,
   defaultReading,
-  type HeroOptions,
-  hero,
   MIN_RUN,
   OVERHANG,
   rangeLabel,
@@ -33,19 +31,10 @@ function make(length: RangeLength, back = 0, firstCounted: string | null = "2025
   return series(range, all, firstCounted, null);
 }
 
-const href = ({ length, back }: { length: RangeLength; back: number }) =>
-  `/?r=${length}${back > 0 ? `&back=${back}` : ""}`;
-
-function heroOf(length: RangeLength, back = 0, firstCounted?: string | null): string {
+function drawn(length: RangeLength, back = 0, firstCounted?: string | null): string {
   const s = make(length, back, firstCounted);
-  const options: HeroOptions = {
-    id: "t",
-    range: drawnRange(rangeAt(length, TODAY, back), s.since),
-    today: TODAY,
-    series: s,
-    href,
-  };
-  return hero(options).text;
+  const range = drawnRange(rangeAt(length, TODAY, back), s.since);
+  return chart({ id: "t", range, today: TODAY, series: s }).text;
 }
 
 /** Each bar's group in the markup: its classes, its reading and what is drawn in it. */
@@ -205,14 +194,11 @@ describe("chart drawing", () => {
   });
 
   test("R480, R481: the chart carries no text, and its label names the days drawn", () => {
-    const markup = heroOf("30d", 0, addDays(TODAY, -2));
+    const markup = drawn("30d", 0, addDays(TODAY, -2));
     expect(groups(markup)).toHaveLength(7);
     expect(markup).not.toContain("<text");
-    expect(markup).toContain('<div class="lab">12 Dec – 18 Dec</div>');
-    expect(markup).toContain(
-      'aria-label="Visits per day, 12 Dec – 18 Dec. Arrow keys read each day."',
-    );
-    expect(heroOf("12m", 0, "2026-12-01")).toContain('<div class="lab">Oct – Dec 2026</div>');
+    expect(markup).toContain('aria-label="Visits per day, 12 – 18 Dec. Arrow keys read each day."');
+    expect(drawn("12m", 0, "2026-12-01")).toContain("Oct – Dec 2026.");
   });
 
   test("R58: a range without a busiest day reads nothing by default; the readout keeps its place", () => {
@@ -258,83 +244,12 @@ describe("chart drawing", () => {
   });
 });
 
-describe("hero", () => {
-  test("R40: today's range: later is disabled, earlier steps one whole range back", () => {
-    const markup = heroOf("30d");
-    expect(markup).toContain(
-      '<a class="step" href="/?r=30d&amp;back=1" aria-label="Earlier range">',
-    );
-    expect(markup).toContain(
-      '<button type="button" class="step" disabled aria-label="Later range">',
-    );
-    expect(markup).not.toContain("Back to today");
-  });
-
-  test.each([
-    ["7d", 2969],
-    ["30d", 690],
-    ["12m", 54],
-  ] as const)(
-    "R40: %s: earlier is disabled at the furthest range, back %p + 1",
-    (length, before) => {
-      expect(heroOf(length, before, "1970-01-01")).toContain(
-        `href="/?r=${length}&amp;back=${before + 1}" aria-label="Earlier range"`,
-      );
-      const last = heroOf(length, before + 1, "1970-01-01");
-      expect(last).toContain(
-        '<button type="button" class="step" disabled aria-label="Earlier range">',
-      );
-      expect(last).toContain(`href="/?r=${length}&amp;back=${before}" aria-label="Later range"`);
-    },
-  );
-
-  test("R40, R40a: a range stepped back steps both ways and offers Back to today after the tabs", () => {
-    const markup = heroOf("7d", 2);
-    expect(markup).toContain('href="/?r=7d&amp;back=3" aria-label="Earlier range"');
-    expect(markup).toContain('href="/?r=7d&amp;back=1" aria-label="Later range"');
-    expect(markup).toContain(
-      '<a href="/?r=12m">12 months</a><a class="now" href="/?r=7d">Back to today</a></nav>',
-    );
-  });
-
-  test("R40: the length tabs mark the current length and lead to ranges ending today", () => {
-    const markup = heroOf("12m", 1);
-    expect(markup).toContain(
-      '<nav class="tabs" aria-label="Range length"><a href="/?r=7d">7 days</a><a href="/?r=30d">30 days</a><a href="/?r=12m" aria-current="true">12 months</a>',
-    );
-  });
-
-  test.each([
-    ["30d", 0, "2026-11-18", true],
-    ["30d", 0, "2026-11-19", false],
-    ["30d", 0, "2026-12-16", false],
-    ["30d", 1, "2026-11-10", false],
-    ["30d", 1, "2026-10-19", true],
-    ["7d", 0, "2026-12-11", true],
-    ["7d", 0, "2026-12-12", false],
-    ["12m", 0, "2025-12-31", true],
-    ["12m", 0, "2026-01-01", false],
-    ["30d", 3, "2026-12-16", false],
-    ["30d", 0, null, false],
-  ] as const)(
-    "R482: %s, %p back, counting since %s: an earlier step is offered: %p",
-    (length, back, since, offered) => {
-      const off = '<button type="button" class="step" disabled aria-label="Earlier range">';
-      expect(heroOf(length, back, since).includes(off)).toBe(!offered);
-    },
-  );
-
-  test("I5: the total is in full; a range with no counted day shows no figure", () => {
-    expect(heroOf("30d")).toMatch(/<div class="big">\d{2},\d{3}<\/div>/);
-    expect(heroOf("30d", 0, null)).toContain('<div class="big" aria-label="Not counted">–</div>');
-  });
-});
-
 describe("labels", () => {
   test("R40: the range reads from its first to its last day, months on 12 months", () => {
     expect(rangeLabel(rangeAt("30d", TODAY), TODAY)).toBe("19 Nov – 18 Dec");
-    expect(rangeLabel(rangeAt("7d", TODAY, 51), TODAY)).toBe("20 Dec 2025 – 26 Dec 2025");
+    expect(rangeLabel(rangeAt("7d", TODAY, 51), TODAY)).toBe("20 – 26 Dec 2025");
     expect(rangeLabel(rangeAt("7d", TODAY, 50), TODAY)).toBe("27 Dec 2025 – 2 Jan");
+    expect(rangeLabel(rangeAt("7d", TODAY), TODAY)).toBe("12 – 18 Dec");
     expect(rangeLabel(rangeAt("12m", TODAY), TODAY)).toBe("Jan – Dec 2026");
     expect(rangeLabel(rangeAt("12m", "2026-06-03"), TODAY)).toBe("Jul 2025 – Jun 2026");
   });

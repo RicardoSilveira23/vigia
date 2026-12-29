@@ -7,7 +7,7 @@ import { createHealth } from "../../health/health";
 import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { siteAction } from "../routes";
 import { createDashboard } from "../server";
-import { countryName, panel } from "../ui/panels";
+import { countryName, list } from "../ui/lists";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
@@ -102,7 +102,7 @@ function texts(body: string, pattern: RegExp): string[] {
 }
 
 describe("a site's screen", () => {
-  test("R64: pages, then Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems, then Snippet and Remove (R66)", async () => {
+  test("R64: pages, then Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems, then the notes", async () => {
     const body = await page("/sites/example.com");
     const order = [
       ">Pages</h2>",
@@ -112,14 +112,14 @@ describe("a site's screen", () => {
       ">Screen sizes</h2>",
       ">Browsers</h2>",
       ">Systems</h2>",
-      '<strong class="sbt-n">Snippet</strong>',
-      '<strong class="sbt-n">Remove site</strong>',
+      ">Notes</h2>",
     ].map((part) => body.indexOf(part));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    // Every section heading is the one shared heading.
-    expect(body.match(/<h2 /g)?.length).toBe(7);
-    expect(body.match(/<h2 class="sec-h"/g)?.length).toBe(7);
+    expect(body.match(/<h2 /g)?.length).toBe(8);
+    // The code and the removal are in the site's settings (R502).
+    expect(body).not.toContain("count.js");
+    expect(body).not.toContain("/remove");
   });
 
   test("R44: lists sort by visits, then name, with Other last; no referrer is Direct", async () => {
@@ -165,33 +165,29 @@ describe("a site's screen", () => {
   test("R64: a list one row longer than six shows them all: the control would take that row's room", () => {
     const rows = (n: number) =>
       Array.from({ length: n }, (_, i) => ({ name: `Browser ${i}`, visits: 10, pageViews: 10 }));
-    expect(panel("browser", rows(7)).text).not.toContain("Show more");
-    expect(panel("browser", rows(8)).text).toContain("Show more (2)");
+    expect(list("browser", rows(7)).text).not.toContain("Show more");
+    expect(list("browser", rows(8)).text).toContain("Show more (2)");
   });
 
   test("R64: Other names no one page: drawn as a row, it links nowhere", async () => {
     const body = await page("/sites/example.com");
-    expect(body).toMatch(/<div class="card row"><span class="nm"><strong>Other<\/strong>/);
+    expect(body).toMatch(/<div class="row"><span class="nm"><strong>Other<\/strong>/);
     expect(body).not.toContain('href="/sites/example.com/pages/"');
     expect(body).not.toMatch(/<a [^>]*><span class="nm"><strong>Other</);
     // Every other page row is a link to its page.
-    expect(
-      body.match(/<a class="card row[^"]*" href="\/sites\/example.com\/pages\//g)?.length,
-    ).toBe(7);
+    expect(body.match(/<a class="row[^"]*" href="\/sites\/example.com\/pages\//g)?.length).toBe(7);
   });
 
-  test("R483, R484: the pages carry their heading and column; with no change they keep no room for one", async () => {
-    const head = (flush: string) =>
-      `<div class="list-h${flush}"><h2 class="sec-h" id="sec-pages">Pages</h2><span>Visits</span></div><div class="cards${flush}">`;
-    expect(await page("/sites/example.com")).toContain(head(" flush"));
+  test("R480, R484: with no change the pages keep no room for one; the range starts where counting did", async () => {
+    const list = (flush: string) => new RegExp(`Pages</h2>.*?</div><div class="cards${flush}">`);
+    expect(await page("/sites/example.com")).toMatch(list(" flush"));
     const fresh = store.addSite("fresh.example.com", NOW - 20 * DAY);
     store.applyBatch({ hits: [hit(fresh.id, NOW - 9 * DAY), hit(fresh.id, NOW - DAY)] });
-    expect(await page("/sites/fresh.example.com?r=7d")).toContain(head(""));
+    expect(await page("/sites/fresh.example.com?r=7d")).toMatch(list(""));
     const month = await page("/sites/fresh.example.com");
-    expect(month).toContain(head(" flush"));
-    // R480: counting began on 28 Nov, the first of the 21 days drawn.
-    expect(month).toContain('<div class="lab">28 Nov – 18 Dec</div>');
-    expect(month).toContain('<p class="chg">visits</p>');
+    expect(month).toMatch(list(" flush"));
+    // Counting began on 28 Nov, the first of the 21 days drawn.
+    expect(month).toContain("<b>28 Nov – 18 Dec</b>");
     store.removeSite(fresh.id);
   });
 
@@ -199,31 +195,30 @@ describe("a site's screen", () => {
     const body = await page("/sites/example.com");
     // /a has 5 visits too, but the last came in the running hour: /b rose more.
     expect(body).toMatch(
-      /<a class="card row hot" href="\/sites\/example.com\/pages\/b"><span class="nm"><strong>\/b<\/strong><small>Blog · Most new visits<\/small>/,
+      /<a class="row hot" href="\/sites\/example.com\/pages\/b"><span class="nm"><strong>\/b<\/strong><small>Blog · Most new visits<\/small>/,
     );
     expect(body).toContain("<strong>/a</strong><small>About &lt;us&gt;</small>");
-    expect(body.match(/card row hot/g)?.length).toBe(1);
+    expect(body.match(/row hot/g)?.length).toBe(1);
   });
 
-  test("R65: the picker lists every site and keeps the range", async () => {
+  test("R502, R503: the side list and the page of sites hold every site; both keep the range", async () => {
     const body = await page("/sites/example.com?r=7d&back=2");
-    const picker = body.slice(
-      body.indexOf("pick-list"),
-      body.indexOf("</nav>", body.indexOf("pick-list")),
-    );
-    expect(texts(picker, /<a [^>]*>([^<]*)<\/a>/g)).toEqual([
+    const side = /data-part="side-sites".*?<\/div>/s.exec(body)?.[0] ?? "";
+    expect(texts(side, /<span class="tt"[^>]*>([^<]*)<\/span>/g)).toEqual([
+      "All sites",
       "example.com",
-      "new.example.com",
       "stopped.example.com",
+      "new.example.com",
     ]);
-    expect(picker).toContain('href="/sites/stopped.example.com?r=7d&amp;back=2"');
-    expect(picker).toContain('href="/sites/example.com?r=7d&amp;back=2" aria-current="page"');
-  });
-
-  test("R56: the phone shows the last hit under the change; the header has it on wide screens", async () => {
-    const body = await page("/sites/example.com");
-    expect(body).toContain('<p class="live wide-only">Last hit 14:04</p>');
-    expect(body).toContain('<p class="live ph-only">Last hit 14:04</p>');
+    expect(side).toContain('href="/sites/stopped.example.com?r=7d&amp;back=2"');
+    expect(side).toContain(
+      'href="/sites/example.com?r=7d&amp;back=2" title="example.com" aria-current="true"',
+    );
+    // On a phone the site's name leads to them.
+    expect(body).toContain('<a class="choose" href="/sites?r=7d&amp;back=2"');
+    const sites = await page("/sites?r=7d&back=2");
+    expect(sites).toContain('href="/sites/stopped.example.com?r=7d&amp;back=2"');
+    expect(sites).toContain('href="/?r=7d&amp;back=2"');
   });
 
   test("R46, R52: complete without inline script or style, every stored name escaped", async () => {
@@ -233,38 +228,38 @@ describe("a site's screen", () => {
     expect(body).not.toContain("<us>");
   });
 
-  test("S3: a stopped site with nothing in the range says so once and lists nothing", async () => {
+  test("R541d: a range without a visit says so and lists nothing but the notes", async () => {
     const body = await page("/sites/stopped.example.com");
-    expect(body).toContain('<p class="chg warn" data-last>No hits since 19 Oct</p>');
-    expect(body).not.toContain('class="live ph-only');
-    expect(body).toContain(
-      "No visits in this period, so there are no pages, sources or visitors to list.",
-    );
+    expect(body).toContain('<p class="empty-list">No visits in these days</p>');
     expect(body).not.toContain(">Referrers</h2>");
-    expect(body).toContain('<strong class="sbt-n">Snippet</strong>');
+    expect(body).toContain(">Notes</h2>");
   });
 
-  test("S5: a site never hit shows how to start, its snippet and Remove, and no chart", async () => {
+  test("S5: a site never hit shows how to start with its code, no figure and no range", async () => {
     const body = await page("/sites/new.example.com");
-    expect(body).toContain("<strong>Waiting for the first hit.</strong> Added 16 Dec, 14:05.");
+    expect(body).toContain('<p class="notice-words">Waiting for the first visit</p>');
+    expect(body).toContain("Added 16 Dec, 14:05.");
     expect(body).toContain(
       `&lt;script defer src=&quot;${INGEST}/count.js&quot;&gt;&lt;/script&gt;`,
     );
-    expect(body).not.toContain('class="hero"');
-    expect(body).not.toContain('<strong class="sbt-n">Snippet</strong>');
-    expect(body).toContain('<strong class="sbt-n">Remove site</strong>');
+    for (const part of ["hero", "range", "graph"])
+      expect(body).not.toContain(`data-part="${part}"`);
   });
 });
 
 describe("removing a site", () => {
-  test("R50: Remove asks once, saying what is lost, and posts to its own address", async () => {
-    const body = await page("/sites/example.com?r=12m");
-    expect(body).toContain(
-      '<strong class="sbt-n">Remove example.com?</strong><small class="sbt-d">Its counts are deleted and its hits are dropped from then on.</small>',
+  test("R50: the site's settings lead to the question, which says what is lost and posts to its own address", async () => {
+    expect(await page("/sites/example.com/settings")).toContain(
+      'href="/sites/example.com/remove">Remove this site</a>',
     );
+    const body = await page("/sites/example.com/remove");
+    expect(body).toContain("Remove example.com?");
+    expect(body).toContain("Its counts are deleted and its hits are dropped from then on.");
     expect(body).toContain(
-      '<form class="sbbody btns" method="post" action="/sites/example.com/remove?r=12m">',
+      '<form class="btns" method="post" action="/sites/example.com/remove"><button class="btn danger"',
     );
+    // Asking removes nothing.
+    expect(store.sites().map((s) => s.host)).toContain("example.com");
   });
 
   test("R51: a cross-origin remove gets 403 and removes nothing", async () => {
@@ -281,17 +276,17 @@ describe("removing a site", () => {
       headers: { origin: ORIGIN },
     });
     expect(answer.status).toBe(404);
-    expect((await ask("/sites/example.com/remove")).status).toBe(404);
+    expect((await ask("/sites/nowhere.example.com/remove")).status).toBe(404);
   });
 
-  test("R50: a same-origin remove deletes the site and its counts, then Home follows at the range", async () => {
+  test("R547: a same-origin remove deletes the site and its counts, then Overview follows", async () => {
     const id = store.sites().find((s) => s.host === "stopped.example.com")?.id ?? -1;
-    const answer = await ask("/sites/stopped.example.com/remove?r=7d", {
+    const answer = await ask("/sites/stopped.example.com/remove", {
       method: "POST",
       headers: { origin: "null", "sec-fetch-site": "same-origin" },
     });
     expect(answer.status).toBe(303);
-    expect(answer.headers.get("location")).toBe("/?r=7d");
+    expect(answer.headers.get("location")).toBe("/");
     expect(store.sites().map((s) => s.host)).not.toContain("stopped.example.com");
     expect(store.days({ siteId: id, from: "2026-01-01", to: "2026-12-31" })).toEqual([]);
     expect((await ask("/sites/stopped.example.com")).status).toBe(404);
