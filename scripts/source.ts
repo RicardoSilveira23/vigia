@@ -178,7 +178,7 @@ const CHECKS: Check<Urls>[] = [
     what: "R553: 390 touch: with no connection a tap that can open nothing says so, nothing moves and the screen stays",
     run: async (page, { normal }) => {
       await start(page, `${normal}${GOOGLE}`);
-      const place = `[...document.querySelectorAll("h1, [data-graph], .cards")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, e.matches("h1") ? 0 : r.width].map(Math.round); }).join(" ")`;
+      const place = `[...document.querySelectorAll("h1, [data-graph], .sheet .sec")].map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, e.matches("h1") ? 0 : r.width].map(Math.round); }).join(" ")`;
       const before = await page.evaluate<string>(place);
       await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 400_000;
         window.fetch = async () => { throw new TypeError("no way there"); };

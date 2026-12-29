@@ -74,7 +74,7 @@ export const VIEWS: readonly View[] = [
     },
   },
   { name: "page", frame: "V7", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
-  // Just after an upgrade: the lists say since when they count.
+  // Just after an upgrade: the lists hold the visits counted since, and do not say so.
   { name: "upgraded", frame: "V7", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
   // The range before the upgrade: a figure without lists.
   {

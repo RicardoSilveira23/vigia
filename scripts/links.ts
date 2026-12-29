@@ -11,6 +11,9 @@ import { type Check, runScreen, type Screen } from "./screen";
 import { sizeTo } from "./views";
 
 const SITE = "/sites/example.com";
+/** The screen with a list to open, and the button that opens it at this width. */
+const LIST = "/pages?site=example.com";
+const REST = "#rest-pages-narrow summary";
 const HERE = "location.pathname + location.search";
 
 /** Opens an address with a mark on the window: a page load loses it, a link in place keeps it. */
@@ -66,9 +69,10 @@ const CHECKS: Check<string>[] = [
   {
     what: "390 touch: back puts a screen back as it was left: scrolled, its list still open; forward returns",
     run: async (page, url) => {
-      await start(page, url, SITE);
-      await page.evaluate(`document.querySelector("#more-pages").click()`);
-      const row = `[data-part=pages] .row:nth-child(8)`;
+      await start(page, url, LIST);
+      await page.tapOn(REST);
+      // The last row is Other, which leads nowhere.
+      const row = "[data-part=pages] li:nth-last-child(2) a.page-row";
       const box = await page.box(row);
       const left = await page.evaluate<number>("scrollY");
       if (left === 0) return "the row is not below the fold, so nothing is proved";
@@ -76,14 +80,14 @@ const CHECKS: Check<string>[] = [
       await page.waitFor(`document.body.dataset.screen === "page"`, "the page");
       const there = await page.evaluate<string>(HERE);
       await back(page);
-      await at(page, SITE, "the site again");
+      await at(page, LIST, "the pages again");
       await until<number>(
         page,
         "scrollY",
         (y) => Math.abs(y - left) < 2,
         "the scroll it was left at",
       );
-      if (!(await page.evaluate<boolean>(`document.querySelector("#more-pages").checked`)))
+      if (await page.evaluate<boolean>(`document.querySelector("${REST}").checkVisibility()`))
         return "the opened list is shut";
       await page.evaluate("setTimeout(() => history.forward()), true");
       await until<string>(page, HERE, (now) => now === there, "the page again");
@@ -295,27 +299,35 @@ const REFRESH_CHECKS: Check<string>[] = [
   {
     what: "390 touch: an old screen is brought up to date in place: scroll, open list, held day, and the days before stay",
     run: async (page, url) => {
-      await start(page, url, SITE);
-      await page.evaluate(`document.querySelector("#more-pages").click()`);
-      await page.tapOn("[data-compare]");
-      const day = await columnPoint(page, 15);
-      await page.tap(day.x, day.y);
-      await page.box("[data-part=pages] .row:nth-child(8)");
-      const state = `JSON.stringify({ y: scrollY, more: document.querySelector("#more-pages").checked,
-        day: document.querySelector("[data-graph]").dataset.held, on: document.querySelectorAll(".col.on").length,
-        read: ${LABEL}, said: ${SPOKEN}, before: document.querySelector("[data-compare]").getAttribute("aria-pressed"),
-        lines: [...document.querySelectorAll(".was")].filter((line) => line.checkVisibility()).length,
-        heights: [...document.querySelectorAll(".bar")].map((bar) => bar.getAttribute("height")).join() })`;
-      const before = await page.evaluate<string>(state);
-      await page.evaluate("window.card = document.querySelector('[data-part=pages] .row'), true");
-      await page.evaluate(LATER());
-      await page.evaluate(LOOK_AGAIN);
-      await page.waitFor(NEW, "the newer figures");
-      const after = await page.evaluate<string>(state);
-      if (after !== before) return `was ${before}, is ${after}`;
-      if (!(await page.evaluate<boolean>("window.card.isConnected")))
-        return "a row that did not change was replaced";
-      return (await stayed(page)) ? null : "a page was loaded";
+      for (const [path, opens] of [
+        [SITE, "[data-compare]"],
+        [LIST, REST],
+      ] as const) {
+        await start(page, url, path);
+        await page.tapOn(opens);
+        const day = await columnPoint(page, 15);
+        await page.tap(day.x, day.y);
+        await page.box("[data-part=pages] li:last-child .page-row");
+        const state = `JSON.stringify({ y: scrollY, rows: [...document.querySelectorAll(".page-row")].filter((row) => row.checkVisibility()).length,
+          day: document.querySelector("[data-graph]").dataset.held, on: document.querySelectorAll(".col.on").length,
+          read: ${LABEL}, said: ${SPOKEN}, before: document.querySelector("[data-compare]")?.getAttribute("aria-pressed"),
+          lines: [...document.querySelectorAll(".was")].filter((line) => line.checkVisibility()).length,
+          heights: [...document.querySelectorAll(".bar")].map((bar) => bar.getAttribute("height")).join() })`;
+        const before = await page.evaluate<string>(state);
+        await page.evaluate("window.card = document.querySelector('.page-row'), true");
+        await page.evaluate(LATER());
+        await page.evaluate(LOOK_AGAIN);
+        await page.waitFor(
+          `document.querySelector("[data-graph] .plot").dataset.total.endsWith("altogether")`,
+          "the newer figures",
+        );
+        const after = await page.evaluate<string>(state);
+        if (after !== before) return `${path}: was ${before}, is ${after}`;
+        if (!(await page.evaluate<boolean>("window.card.isConnected")))
+          return `${path}: a row that did not change was replaced`;
+        if (!(await stayed(page))) return `${path}: a page was loaded`;
+      }
+      return null;
     },
   },
   {
@@ -649,7 +661,7 @@ const REFRESH_CHECKS: Check<string>[] = [
   {
     what: "390 touch: on a slow network a tap is not given up for what comes after it: scrolling, a refresh, more taps",
     run: async (page, url) => {
-      const press = `(() => { const rows = document.querySelectorAll("[data-part=pages] a.row");
+      const press = `(() => { const rows = document.querySelectorAll("[data-part=pages] .page-row");
         rows[window.row = (window.row ?? -1) + 1]?.dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
         dispatchEvent(new PointerEvent("pointercancel")); })()`;
@@ -698,7 +710,7 @@ const REFRESH_CHECKS: Check<string>[] = [
       })()`);
       for (let row = 0; row < 3; row++) {
         await Bun.sleep(200);
-        await page.evaluate(`document.querySelectorAll("[data-part=pages] a.row")[${row}].dispatchEvent(
+        await page.evaluate(`document.querySelectorAll("[data-part=pages] .page-row")[${row}].dispatchEvent(
           new PointerEvent("pointerdown", { bubbles: true, button: 0 })),
           dispatchEvent(new PointerEvent("pointercancel"))`);
       }
