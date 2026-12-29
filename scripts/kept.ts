@@ -1247,13 +1247,34 @@ const CHECKS: readonly Check<Context>[] = [
         } finally {
           proxy.start();
         }
+        // Something in front leads elsewhere, to sign in again for one.
+        proxy.answer = async (_req, url, pass) =>
+          url.pathname === path ? Response.redirect("http://sign-in.example.com/", 302) : pass();
         await page.tapOn(button);
+        await page.waitFor(
+          `document.querySelector('${form} .err')?.textContent.startsWith("That did not work") || ${SAID}.startsWith("That did not work")`,
+          `${path}: the message when led elsewhere`,
+        );
+        if (proxy.seen.some((seen) => seen.method === "POST")) return `${path}: it was sent`;
+        // The answer to the form is slow, and the button is pressed again meanwhile.
+        proxy.answer = async (req, _url, pass) => {
+          if (req.method === "POST") await pause(500);
+          return pass();
+        };
+        await page.tapOn(button);
+        await page.waitFor(
+          `document.querySelector('${form}').hasAttribute("aria-busy")`,
+          `${path}: the form to be on its way`,
+        );
+        await pause(150);
+        await page.evaluate(`document.querySelector('${button}')?.click()`);
         await page.waitFor(
           'window.stayed === undefined && document.readyState === "complete"',
           `${path}: the page after it`,
         );
         const posts = proxy.seen.filter((seen) => seen.method === "POST").length;
         if (posts !== 1) return `${path}: ${posts} posts`;
+        proxy.answer = null;
       }
       const site = store.sites().find((one) => one.host === "example.com");
       const note = store.marks(site?.id ?? 0).find((mark) => mark.text === "Sent late");

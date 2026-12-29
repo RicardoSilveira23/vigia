@@ -1977,23 +1977,28 @@
   let sending = null;
   const goOn = async (form, submitter) => {
     form.setAttribute("aria-busy", "true");
-    const there = await fetch(form.action, {
+    const answer = await fetch(form.action, {
       cache: "no-store",
+      redirect: "manual",
       signal: AbortSignal.timeout(WAIT_MS),
-    }).then(
-      () => true,
-      () => false,
-    );
-    form.removeAttribute("aria-busy");
-    if (!form.isConnected) return;
-    if (!there) {
-      fail(form, LOST);
+    }).catch(() => null);
+    // Led elsewhere, to sign in again for one: the browser would send nothing, and say nothing.
+    const refused = answer === null ? LOST : answer.type === "opaqueredirect" ? FAILED : null;
+    if (refused !== null || !form.isConnected) {
+      form.removeAttribute("aria-busy");
+      if (form.isConnected) fail(form, refused);
       return;
     }
+    // Busy until its page comes: pressed again meanwhile, it is not sent twice.
     sending = form;
     form.requestSubmit(submitter);
     sending = null;
   };
+  addEventListener("pageshow", ({ persisted }) => {
+    if (persisted)
+      for (const form of document.querySelectorAll("form[aria-busy]"))
+        form.removeAttribute("aria-busy");
+  });
 
   document.addEventListener("submit", async (event) => {
     const form = event.target;
