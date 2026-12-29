@@ -421,6 +421,8 @@
   --stage-most: 380px;
   --stage-rest: 580px;
   --say-height: 44px;
+  /* a page's screen has its part of the visits under the sentence; a sentence without a button is lower */
+  --say-part-height: 47px;
   --caption: 34px;
   --graph-least: 60px;
   --graph-axis: 18px;

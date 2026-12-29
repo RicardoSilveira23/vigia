@@ -6,7 +6,7 @@ import { graph } from "../ui/chart";
 import { snippetBox } from "../ui/components";
 import { formatDay, formatTime } from "../ui/format";
 import { type Html, html } from "../ui/html";
-import { pageList } from "../ui/page-list";
+import { firstPages } from "../ui/page-list";
 import {
   heroWords,
   letter,
@@ -77,12 +77,7 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
       view.pages.length === 0
         ? [noVisits(series), notes]
         : [
-            pageList({
-              head: { title: "Pages", all: { href: pagesHref(host, range), label: "All pages" } },
-              host,
-              pages: view.pages,
-              range,
-            }),
+            firstPages(view.pages, view.range, pagesHref(host, range)),
             ...firstSourcesCard("referrer", view.lists.referrer, scope),
             ...firstSourcesCard("country", view.lists.country, scope),
             notes,

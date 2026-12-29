@@ -329,43 +329,23 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: Show more opens the pages in place, without scrolling",
-    run: async (page, url) => {
-      await page.navigate(`${url}${SITE}${RANGE}`);
-      const before = await count(page, "[data-part=pages] .cards > a");
-      const box = await page.box("[data-part=pages] .more");
-      const y = await page.evaluate<number>("scrollY");
-      await page.tap(box.x + box.width / 2, box.y + box.height / 2);
-      await pause(100);
-      const after = await count(page, "[data-part=pages] .cards > a");
-      const moved = (await page.evaluate<number>("scrollY")) - y;
-      if (before !== 6) return `${before} pages before Show more`;
-      if (after <= before) return `still ${after} pages after Show more`;
-      return moved === 0 ? null : `the page scrolled by ${moved} px`;
-    },
-  },
-  {
-    what: "both widths: the lists of where visits come from show six rows; the opened list of pages stays open on a refresh",
+    what: "both widths: a site shows the first 6 pages, sources and countries, and a link leads to all the pages",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
         await page.navigate(`${url}${SITE}`);
-        for (const part of ["referrer", "country"]) {
-          const shown = await count(page, `[data-part=${part}] .src`);
-          if (shown !== 6) return `${shown} rows of ${part}`;
+        for (const row of ["pages] .page-row", "referrer] .src", "country] .src"]) {
+          const rows = await count(page, `[data-part=${row}`);
+          if (rows !== 6) return `[data-part=${row}: ${rows} rows`;
         }
       }
       await size(page, false);
-      const rows = "[data-part=pages] .cards > *";
-      const before = await count(page, rows);
-      await page.tapOn("[data-part=pages] .more");
-      await pause(100);
-      const open = await count(page, rows);
-      if (before !== 6 || open <= before) return `${before} pages became ${open}`;
-      await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 10_000;
-        document.dispatchEvent(new Event("visibilitychange")); })()`);
-      await pause(500);
-      return (await count(page, rows)) === open ? null : "a refresh closed the list";
+      await page.tapOn("[data-part=pages] .all");
+      await page.waitFor(
+        `location.pathname + location.search === "/pages?site=example.com" && document.body.dataset.screen === "pages"`,
+        "all the pages",
+      );
+      return null;
     },
   },
   {

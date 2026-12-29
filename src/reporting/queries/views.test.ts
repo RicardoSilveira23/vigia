@@ -60,7 +60,7 @@ function sum(values: readonly (number | null)[]): number {
 }
 
 describe("a site's figures on a small store", () => {
-  test("R40 to R45, R57 to R59: exact figures of one site", () => {
+  test("R40 to R45, R58, R59: exact figures of one site", () => {
     const store = storeAt("small.db");
     const site = store.addSite("example.com", NOW - 14 * DAY);
     store.applyBatch({
@@ -91,12 +91,10 @@ describe("a site's figures on a small store", () => {
     expect(view.series).toMatchObject({ visits: 10, pageViews: 11, previousVisits: 2 });
     // R403: the visit of the running hour is in the total, not in the change.
     expect(view.series).toMatchObject({ comparedVisits: 9, visitsChange: 350 });
-    expect(
-      view.pages.map((p) => [p.name, p.visits, p.pageViews, p.title, p.mostNewVisits]),
-    ).toEqual([
-      ["/b", 3, 4, "Page B", true],
-      ["/a", 2, 2, null, false],
-      [OTHER, 5, 5, null, false],
+    expect(view.pages.map((p) => [p.name, p.visits, p.pageViews, p.title])).toEqual([
+      ["/b", 3, 4, "Page B"],
+      ["/a", 2, 2, null],
+      [OTHER, 5, 5, null],
     ]);
     // R64: each page row carries its own bars and change, equal to the page's own series.
     const [b, a] = view.pages;
@@ -104,6 +102,9 @@ describe("a site's figures on a small store", () => {
     expect(b?.series).toMatchObject({ visits: 3, previousVisits: 0, visitsChange: null });
     expect(a?.series).toMatchObject({ visits: 2, previousVisits: 2, visitsChange: 0 });
     expect(b?.series).toEqual(pageView(context, site.id, "/b", { length: "7d" })?.series);
+    // R510: and the change its line says; Other is a page of no site.
+    expect(b).toMatchObject({ site: { id: site.id }, comparedVisits: 2, previousVisits: 0 });
+    expect(view.pages.at(-1)).toMatchObject({ site: null, since: "2026-12-06" });
     expect(view.lists.referrer.map((r) => [r.name, r.visits])).toEqual([
       [DIRECT, 9],
       ["news.example.com", 1],
@@ -126,10 +127,10 @@ describe("a site's figures on a small store", () => {
     expect(back?.range).toMatchObject({ from: "2026-12-07", to: "2026-12-13", endsToday: false });
     expect(back?.series.bars.map((b) => b.visits)).toEqual([0, 0, 0, 0, 1, 1, 0]);
     expect(back?.series.bars.some((b) => b.soFar)).toBe(false);
-    expect(back?.pages.some((p) => p.mostNewVisits)).toBe(false);
 
-    // R45: one page's visits and page views.
+    // R45, R515: one page's visits and page views, and those of its site.
     const page = pageView(context, site.id, "/b", { length: "7d" });
+    expect(page?.total).toEqual(view.series);
     expect(page?.title).toBe("Page B");
     expect(page?.series.bars.map((b) => b.pageViews)).toEqual([0, 0, 0, 0, 2, 1, 1]);
     expect(page?.series).toMatchObject({ visits: 3, pageViews: 4, visitsChange: null });
@@ -248,7 +249,6 @@ describe("a seeded store", () => {
           expect(sum(rows.map((r) => r.pageViews))).toBe(view.series.pageViews as number);
           expect(rows.at(-1)?.name === OTHER || !rows.some((r) => r.name === OTHER)).toBe(true);
         }
-        expect(view.pages.filter((p) => p.mostNewVisits).length).toBeLessThanOrEqual(1);
         // R45: the pages' series add up to the site's page views, bar by bar.
         if (length === "7d") {
           const perPage = view.pages.map(
@@ -425,7 +425,7 @@ describe("a page's sources", () => {
     }
   });
 
-  test("R416: a new store counts sources from its first site's first day", () => {
+  test("R413: a new store counts sources from its first site's first day", () => {
     const store = storeAt("new.db", "UTC", NOW - 20 * DAY);
     const site = store.addSite("example.com", NOW - 20 * DAY + 60_000);
     store.applyBatch({ hits: [hit(site.id, NOW - 20 * DAY + 120_000), hit(site.id, NOW)] });

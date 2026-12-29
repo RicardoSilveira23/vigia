@@ -211,7 +211,6 @@ describe("what a change is made from", () => {
         expect(series?.comparedVisits).toBe(shown ? 13 : null);
         expect(series?.visitsChange).toBe(shown ? 160 : null);
       }
-      expect(view?.pages[0]?.mostNewVisits).toBe(shown);
       expect(home.sites[0]?.mostNewVisits).toBe(shown);
       store.close();
     }
@@ -246,7 +245,7 @@ describe("what a change is made from", () => {
     store.close();
   });
 
-  test("R406: among pages, Most new visits leaves the running hour out", () => {
+  test("R403: the change of a page in a list leaves the running hour out", () => {
     for (const length of RANGE_LENGTHS) {
       const store = openStore(":memory:");
       const site = store.addSite("example.com", Date.UTC(2024, 0, 1));
@@ -258,9 +257,9 @@ describe("what a change is made from", () => {
         ],
       });
       const view = siteView(context(store), site.id, { length });
-      expect(view?.pages.map((p) => [p.name, p.visits, p.mostNewVisits])).toEqual([
-        ["/b", 10, false],
-        ["/a", 3, true],
+      expect(view?.pages.map((p) => [p.name, p.visits, p.series?.comparedVisits])).toEqual([
+        ["/b", 10, 1],
+        ["/a", 3, 3],
       ]);
       store.close();
     }

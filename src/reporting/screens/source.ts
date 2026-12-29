@@ -6,7 +6,7 @@ import { pageHref, siteHref, sourceHref, sourcesHref } from "../routes";
 import { graph } from "../ui/chart";
 import { flag } from "../ui/flag";
 import { barRow, openList } from "../ui/lists";
-import { pageList, rankedPages } from "../ui/page-list";
+import { pageList } from "../ui/page-list";
 import {
   type Heading,
   type Hero,
@@ -20,6 +20,8 @@ import { changeOfRow, sourceName } from "../ui/source-lists";
 import { partOf } from "./places";
 
 type Source = Pick<SourceView, "kind" | "name">;
+/** What the list of pages a source led to is called. */
+const PAGES = { title: "Pages visited" };
 
 /** What the figure of a source counts. */
 function visitsFrom(kind: PairKind, name: string): string {
@@ -71,7 +73,7 @@ export function sourceScreen(
         ? [noVisits(series)]
         : pages.length === 0
           ? []
-          : [pageList({ head: { title: "Pages visited" }, host, pages, range })],
+          : [pageList({ rows: pages, head: PAGES, width: "full", range: view.range })],
   };
 }
 
@@ -100,7 +102,6 @@ export function sourceOverAllScreen(
     head: { title: "Sites visited" },
     body: openList(rows, { id: "sites" }),
   });
-  const led = { part: "pages", head: { title: "Pages visited" }, rows: pages, range };
   return {
     title: sourceName(kind, name),
     panel: {
@@ -118,6 +119,11 @@ export function sourceOverAllScreen(
     cards:
       sites.length === 0
         ? [noVisits(series)]
-        : [list, ...(pages.length === 0 ? [] : [rankedPages(led)])],
+        : [
+            list,
+            ...(pages.length === 0
+              ? []
+              : [pageList({ rows: pages, head: PAGES, range: view.range, overAll: true })]),
+          ],
   };
 }

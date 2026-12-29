@@ -5,9 +5,6 @@ import { type Html, html } from "./html";
 import { icon } from "./icons";
 import { share } from "./words";
 
-/** Rows a list shows before "Show more"; app.css hides the rest with :nth-child(n + 7). */
-export const SHOWN_ROWS = 6;
-
 const REGIONS = new Intl.DisplayNames(["en"], { type: "region", fallback: "code" });
 
 /** A country's name from its two-letter code; anything else as it is. */
@@ -18,16 +15,6 @@ export function countryName(code: string): string {
   } catch {
     return code;
   }
-}
-
-/**
- * The control that opens a list in place: a checkbox inside its label, so focusing it never
- * scrolls; app.css hides the rows past the sixth while it is unchecked. Nothing when all show, or
- * when only one would be hidden: the control takes the room of that row.
- */
-export function moreToggle(id: string, total: number): Html {
-  if (total <= SHOWN_ROWS + 1) return html``;
-  return html`<label class="more"><input class="more-t sr" type="checkbox" id="${id}"><span class="m-shut">Show more (${formatNumber(total - SHOWN_ROWS)})${icon("down", "i-xs")}</span><span class="m-open">Show fewer${icon("up", "i-xs")}</span></label>`;
 }
 
 /** Rows a list shows before its button, unless its screen says otherwise (R541c). */
