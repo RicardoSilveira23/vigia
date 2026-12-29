@@ -1684,7 +1684,7 @@ a.src:active {
 }
 
 .flag.unknown {
-  font-size: var(--type-name);
+  font-size: var(--type-figure);
 }
 
 .head .flag {
@@ -1792,10 +1792,12 @@ a.src:active {
   --part: var(--band-5);
 }
 
-/* on a phone the campaigns stand under the list they are also counted in */
+/* on a phone the campaigns stand under the list they are also counted in; the cards moved below them
+   are no place to hold the page by, or opening the campaigns would scroll it */
 @media not all and (min-width: 1000px) {
   [data-screen="sources"] :is([data-part="country"], [data-part="devices"]) {
     order: 1;
+    overflow-anchor: none;
   }
 }
 
