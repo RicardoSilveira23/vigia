@@ -452,12 +452,6 @@ export function titler({ store }: QueryContext) {
     });
 }
 
-/** The leading pages as rows of a list. */
-const pagesOf = (context: QueryContext, leading: readonly MostRead[]): SitePage[] =>
-  titler(context)(
-    leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })),
-  );
-
 /** Home: every site's series, the all-sites total and the most read pages over one range. */
 export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
   const scope = scopeOf(context, null, choice);
@@ -501,7 +495,9 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
     sites,
     mostRead: leading.slice(0, MOST_READ_ROWS),
     topSources: plainRows(context, scope, "referrer").slice(0, TOP_SOURCES),
-    topPages: pagesOf(context, leading),
+    topPages: titler(context)(
+      leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })),
+    ),
   };
 }
 
@@ -549,8 +545,8 @@ function comparePages(
 
 /**
  * The rows of a list of one site's pages over the range, from the figures of every page by day (by month on 12
- * months): at most MAX_PAGE_ROWS, the rest folded into Other, and only those are compared with the
- * range before. `first` is the first day they were counted.
+ * months): at most `limit`, the rest folded into Other, and only those are compared with the range
+ * before. `first` is the first day they were counted.
  */
 export function pageRows(
   context: QueryContext,
@@ -559,8 +555,9 @@ export function pageRows(
   first: string,
   figures: readonly NameDayFigures[],
   reads: PageReads,
+  limit = MAX_PAGE_ROWS,
 ): SitePage[] {
-  const capped = capRows(listRows("page", figures, window.range, first), MAX_PAGE_ROWS);
+  const capped = capRows(listRows("page", figures, window.range, first), limit);
   const titles = context.store.titles(site.id);
   const isFolded = (row: ListRow) => capped.folded && row.name === OTHER;
   const names = capped.rows.filter((row) => !isFolded(row)).map((row) => row.name);
@@ -590,6 +587,29 @@ export function pageRows(
   });
 }
 
+/** The first pages of a site; Other names none. The changes of them all are read at once (R47). */
+function firstPages(
+  context: QueryContext,
+  site: Site,
+  window: Window,
+  first: string,
+  limit: number,
+): SitePage[] {
+  const { store } = context;
+  const { range } = window;
+  const span = { siteId: site.id, from: laterOf(range.from, first), to: range.to };
+  const figures =
+    span.from > span.to ? [] : readsOf(context, site).valueSeries(span, "page", stepOf(range));
+  const reads: PageReads = {
+    days: (over, names, by) => store.dayNameSeries(over, "page", names, by),
+    hours: (over) => store.hourBreakdown(over, "page"),
+  };
+  // Other takes a row of its own.
+  return pageRows(context, site, window, first, figures, reads, limit + 1)
+    .filter(({ name }) => name !== OTHER)
+    .slice(0, limit);
+}
+
 /** A site's screen: its series, the first of its pages, where its visits come from and its usual week. */
 export function siteView(
   context: QueryContext,
@@ -611,7 +631,7 @@ export function siteView(
     usual: readUsual(context, site, window, first, days),
     week: readWeek(context, site, first),
     marks: context.store.marks(siteId),
-    pages: pagesOf(context, mostRead(context, window, [{ site, first, days }], SITE_PAGES)),
+    pages: firstPages(context, site, window, first, SITE_PAGES),
     lists: {
       referrer: plainRows(context, scope, "referrer"),
       country: plainRows(context, scope, "country"),
