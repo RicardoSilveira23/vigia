@@ -143,10 +143,15 @@ async function look(page: Page, width: number): Promise<string | null> {
   // The theme is chosen on Settings and nowhere else.
   if (!(await page.evaluate<boolean>(`location.pathname === "/settings/"`))) return null;
   const before = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
-  await page.evaluate(`document.querySelector("[data-theme-flip]").click(), true`);
+  const pick = (theme: "auto" | "light" | "dark") =>
+    page.evaluate(`document.querySelector(".seg [value=${theme}]").click(), true`);
+  await pick("light");
+  const light = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
+  await pick("dark");
+  const dark = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
+  await pick("auto");
   const after = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
-  await page.evaluate(`document.querySelector("[data-theme-flip]").click(), true`);
-  if (before === after) return "the theme button changed nothing";
+  if (light === dark || before !== after) return "the choice of a theme changed nothing";
   return null;
 }
 

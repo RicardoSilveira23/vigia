@@ -16,6 +16,7 @@
     "day": "bun scripts/day.ts",
     "page": "bun scripts/page.ts",
     "site": "bun scripts/site.ts",
+    "settings": "bun scripts/settings.ts",
     "notify": "bun scripts/notify.ts",
     "source": "bun scripts/source.ts",
     "kept": "bun scripts/kept.ts",

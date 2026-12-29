@@ -7,6 +7,9 @@ import { formatDay } from "./format";
 
 export { type Change, changeTone, changeWords, share } from "./figures";
 
+/** Of a site in a list, until it was visited once. */
+export const WAITS = "Waiting for its first visit";
+
 type Compared = Pick<Series, "comparedVisits" | "previousVisits">;
 type Counted = Compared & Pick<Series, "since">;
 

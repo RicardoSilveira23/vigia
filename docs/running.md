@@ -96,14 +96,15 @@ With the setting, no notification goes around the proxy, also when it is down: t
 tried again. `NO_PROXY`, `HTTPS_PROXY` and the like are not read, with or without it.
 
 A proxy may allow only some push services. A browser that uses another one can still turn a switch on:
-the row says that the push service did not answer once a notification has failed, and the log has `V503`.
+the line under the switches says that the push service did not answer once a notification has failed,
+and the log has `V503`.
 
 ### Turning notifications on
 
 With `VIGIA_PUSH_CONTACT` set, open the dashboard on the device over https (or on the server itself at
-`localhost`) and turn a switch on under Notifications at the foot of Home. On an iPhone or iPad, add
-Vigia to the Home Screen first and open it from there. The row says why when a device cannot have them.
-Each device has switches of its own, at most 10 devices are kept, and turning both off removes the
+`localhost`) and turn a switch on under Notifications in Settings. On an iPhone or iPad, add Vigia to the
+Home Screen first and open it from there. The line under the switches says why when a device cannot have
+them. Each device has switches of its own, at most 10 devices are kept, and turning both off removes the
 device.
 
 ### What is sent

@@ -131,7 +131,7 @@ describe("#331: pages rewritten for the demo", () => {
   );
 
   test("R420: the demo's notes are shown, their Remove is off, and only a form that asks has the words", () => {
-    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" class="lnk warn" name="day" value="2026-12-07">Remove</button></li></ul></form>`;
+    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" name="day" value="2026-12-07" aria-label="Remove Newsletter sent, 7 December"></button></li></ul></form>`;
     const out = inertForms(form);
     expect(out).not.toContain("/marks");
     expect(out).not.toContain('method="post"');

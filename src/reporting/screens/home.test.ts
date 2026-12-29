@@ -428,11 +428,15 @@ describe("before the first visit", () => {
     for (const path of PLACES) {
       const page = screen(store, path);
       expect(page).toContain('<p class="notice-words">Waiting for the first visit</p>');
-      const code = /<pre><code>(.*?)<\/code><\/pre>/s.exec(page)?.[1] ?? "";
+      const code = /<code class="code">(.*?)<\/code>/s.exec(page)?.[1] ?? "";
       expect(strip(code)).toBe(
         "&lt;script defer src=&quot;https://count.example.com/count.js&quot;&gt;&lt;/script&gt;",
       );
+      expect(page).toContain("Paste this code into every page, before &lt;/head&gt;.");
       expect(page.match(/<small>Waiting for its first visit<\/small>/g)).toHaveLength(2);
+      // Each row leads to its site, and there is a way to add one more.
+      expect(page).toMatch(/<a class="item" href="\/sites\/b\.example\.com">/);
+      expect(page).toMatch(/<a class="quiet-btn" href="\/add" aria-label="Add a site">/);
       // Copying needs the script: without it the code is there to select (R506).
       expect(page).toMatch(/<button type="button" class="main-btn" data-copy data-scripted>/);
       expect(page).not.toMatch(/data-part="(hero|range|total)"|popovertarget="dialog-order"/);

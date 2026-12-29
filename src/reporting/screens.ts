@@ -22,7 +22,7 @@ import {
   siteHref,
   sourcesHref,
 } from "./routes";
-import { beforeFirstVisit, homeScreen } from "./screens/home";
+import { firstRun, homeScreen } from "./screens/home";
 import { type MarkForm, noteScreen } from "./screens/marks";
 import { pageScreen } from "./screens/page";
 import { pagesScreen, sourcesScreen } from "./screens/places";
@@ -30,6 +30,7 @@ import { removeScreen, settingsScreen, siteSettingsScreen } from "./screens/sett
 import { siteScreen } from "./screens/site";
 import { sitesDialog, sitesScreen } from "./screens/sites";
 import { sourceOverAllScreen, sourceScreen } from "./screens/source";
+import { allWaitingScreen, waitingScreen } from "./screens/waiting";
 import type { Html } from "./ui/html";
 import {
   mainLink,
@@ -128,6 +129,24 @@ function navigation(context: ScreenContext, screen: Screen, site: Site | null): 
   };
 }
 
+/** The screens that show the first visit of what they are about when it comes (R546). */
+const WATCHING: readonly string[] = ["home", "site", "sources", "pages", "site-settings"];
+
+/** Whether a screen waits for a first visit: that of its site, or of any site there is. */
+function waits(screen: string, site: Site | null, sites: readonly Site[]): boolean {
+  const shown = site === null ? sites : [site];
+  if (!WATCHING.includes(screen) || shown.length === 0) return false;
+  return shown.every(({ lastHitAt }) => lastHitAt === null);
+}
+
+/** The same of an address, for the short answer to a screen that asks whether the visit came. */
+export function waitsAt(asked: Route, store: Store): boolean {
+  const sites = store.sites();
+  const host = "host" in asked ? asked.host : null;
+  const site = host === null ? null : sites.find((one) => one.host === host);
+  return site !== undefined && waits(asked.screen, site, sites);
+}
+
 function page(
   context: ScreenContext,
   screen: Screen,
@@ -139,6 +158,7 @@ function page(
   const nav = navigation(context, screen, site);
   return renderShell({
     ...{ screen, preview, nav, ...parts },
+    waits: waits(screen, site, context.store.sites()),
     dialogs: dialogsOf(context, screen, site, parts),
   });
 }
@@ -184,8 +204,28 @@ export function renderMissing(context: ScreenContext): string {
   });
 }
 
+/**
+ * What stands in the place of figures until there is a first visit (R524, R546): of a site, or of any
+ * over all of them. Null from then on.
+ */
+function beforeFirst(
+  context: ScreenContext,
+  site: Site | null,
+  view: "Overview" | "Sources" | "Pages",
+): ScreenParts | null {
+  const named = view === "Overview" ? undefined : view;
+  if (site !== null) return site.lastHitAt === null ? waitingScreen(site, context, named) : null;
+  const sites = context.store.sites();
+  if (sites.length === 0) return firstRun(view);
+  return sites.every(({ lastHitAt }) => lastHitAt === null)
+    ? allWaitingScreen(sites, context, named)
+    : null;
+}
+
 /** A site's screen; `solo` when it is the only one and stands at `/`. */
 function ofSite(context: ScreenContext, site: Site, solo = false): string | null {
+  const before = beforeFirst(context, site, "Overview");
+  if (before !== null) return page(context, "site", site, before);
   const view = siteView(context, site.id, context.range);
   return page(context, "site", site, view && siteScreen(view, { ...context, solo }));
 }
@@ -200,7 +240,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
       return null;
     case "home":
       return solo === null
-        ? page(context, "home", null, homeScreen(context))
+        ? page(context, "home", null, beforeFirst(context, null, "Overview") ?? homeScreen(context))
         : ofSite(context, solo, true);
     case "settings":
       return page(context, "settings", null, settingsScreen(context));
@@ -217,13 +257,11 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
     case "pages": {
       const site = route.host === null ? solo : sites.find(({ host }) => host === route.host);
       if (site === undefined) return null;
-      const before =
-        site === null
-          ? beforeFirstVisit(route.screen === "sources" ? "Sources" : "Pages", context)
-          : null;
-      if (before !== null) return page(context, route.screen, null, before);
-      const parts = route.screen === "sources" ? sourcesScreen : pagesScreen;
-      return page(context, route.screen, site, parts(site, context));
+      const sources = route.screen === "sources";
+      const parts =
+        beforeFirst(context, site, sources ? "Sources" : "Pages") ??
+        (sources ? sourcesScreen : pagesScreen)(site, context);
+      return page(context, route.screen, site, parts);
     }
     default:
   }

@@ -1,36 +1,41 @@
-// The Notifications row of Settings (R451, R452): a switch per kind for this device.
-// Written hidden with its switches off: the script shows it and sets them, as only the browser knows
-// whether this device has notifications. Text in, escaped HTML out; no I/O.
+// The notifications of Settings (R451, R452, R544a): a switch per kind for this device, and one sentence
+// under them. Written with its switches off: only the browser knows whether this device has
+// notifications, so the script sets them and shows the section. Text in, escaped HTML out; no I/O.
 import type { AlertKind } from "../../store";
 import { type Html, html } from "../ui/html";
-import { icon } from "../ui/icons";
+import { section } from "../ui/shell";
 
-const KINDS: readonly (readonly [AlertKind, string])[] = [
-  ["weekly", "Weekly summary"],
-  ["busy", "Busy day"],
+const KINDS: readonly (readonly [AlertKind, string, string])[] = [
+  ["weekly", "Weekly summary", "Your week in visits, Sunday at 19:00"],
+  ["busy", "Busy day", "When a site has 3 times its usual visits"],
 ];
 
-const WHEN =
-  "Weekly summary comes on Sunday at 19:00. Busy day comes when a site passes 3 times its usual. Nothing comes between 22:00 and 08:00.";
+const WHEN = "Sent to this device, never between 22:00 and 08:00.";
 
-export interface NotificationsRow {
+export interface NotificationsOptions {
   /** Sample data: there is nothing to tell anyone. */
   readonly preview: boolean;
   readonly pushContact: boolean;
 }
 
 /** Why no notification can come, as far as the server knows; the script knows the rest (R452). */
-function offReason({ preview, pushContact }: NotificationsRow): string | null {
+function offReason({ preview, pushContact }: NotificationsOptions): string | null {
   if (preview) return "This is sample data, so no notifications come.";
   if (!pushContact) return "No contact is set. Set VIGIA_PUSH_CONTACT, then restart Vigia.";
   return null;
 }
 
-export function notificationsRow(options: NotificationsRow): Html {
+/** The sentence says when they come, or in its place why they cannot and what failed (R544a). */
+export function notificationsSection(options: NotificationsOptions): Html {
   const reason = offReason(options);
-  const switches = KINDS.map(
-    ([kind, name]) =>
-      html`<li><span>${name}</span><button type="button" role="switch" class="sw" data-kind="${kind}" aria-checked="false" aria-label="${name}" disabled></button></li>`,
+  const rows = KINDS.map(
+    ([kind, name, when]) =>
+      html`<div class="item"><span class="nm"><strong id="notify-${kind}">${name}</strong><small id="notify-${kind}-when">${when}</small></span><button type="button" role="switch" class="toggle" data-kind="${kind}" aria-checked="false" aria-labelledby="notify-${kind}" aria-describedby="notify-${kind}-when" disabled></button></div>`,
   );
-  return html`<section class="sec" data-part="notifications" id="notifications" aria-label="Notifications"${reason === null ? "" : html` data-off`} hidden><details class="tool"><summary class="sbrow"><span class="sbt"><strong class="sbt-n">Notifications</strong><small class="sbt-d">On this device</small></span><span class="lnk"><span class="t-shut">Show</span><span class="t-open">Hide</span></span></summary><div class="sbbody"><ul class="sws">${switches}</ul><div role="status"><p class="err" hidden>${icon("alert", "i-xs")}<span></span></p></div><p class="pnote">${reason ?? WHEN}</p></div></details></section>`;
+  return section({
+    part: "notifications",
+    scripted: true,
+    head: { title: "Notifications" },
+    body: html`<div id="notifications"${reason === null ? "" : html` data-off`}>${rows}<p class="empty-list" role="status">${reason ?? WHEN}</p></div>`,
+  });
 }
