@@ -4,49 +4,13 @@
 // width. The script adds the reading of a day (R528). Plain functions, no I/O.
 
 import type { Mark } from "../../store";
-import { type Range, type RangeLength, rangeBefore } from "../dates";
+import { type Range, rangeBefore } from "../dates";
 import type { Usual } from "../queries/read-usual";
 import type { Bar, BarVisits, Series } from "../queries/series";
 import { chartScale, formatDay, formatNumber, MONTHS, rowFigure } from "./format";
 import { type Html, html } from "./html";
 
-/** One bar's place in a row's small plot, in percent of its width and height. */
-export interface BarShape {
-  readonly key: string;
-  readonly x: number;
-  readonly width: number;
-  /** Percent of the box's height; null when the bar holds no counted day (drawn as nothing). */
-  readonly height: number | null;
-  /** The busiest bar, drawn darker. */
-  readonly busiest: boolean;
-  /** The running day or month, drawn fainter. */
-  readonly soFar: boolean;
-}
-
-/** The space between bars in percent of the box: a little wider between months. */
-const GAP: Readonly<Record<RangeLength, number>> = { "7d": 0.7, "30d": 0.7, "12m": 1.6 };
-
 const round = (n: number) => Math.round(n * 1000) / 1000;
-
-/** Where each bar of a row's small plot sits: the busiest one fills the box (`chartScale`). */
-export function chartShapes(
-  bars: readonly Bar[],
-  busiest: string | null,
-  length: RangeLength,
-): BarShape[] {
-  const n = bars.length;
-  const gap = n > 1 ? GAP[length] : 0;
-  const width = n === 0 ? 0 : (100 - gap * (n - 1)) / n;
-  const heights = chartScale(bars.map((b) => b.visits));
-  return bars.map((bar, i) => ({
-    key: bar.key,
-    x: round(i * (width + gap)),
-    width: round(width),
-    height: heights[i] ?? null,
-    busiest: bar.key === busiest,
-    soFar: bar.soFar,
-  }));
-}
 
 const WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
 

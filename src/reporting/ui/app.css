@@ -2414,120 +2414,10 @@ a.src:active {
   }
 }
 
-/* ---------- the rows of 2.3, until the lists of 2.4 take their place ---------- */
-/* the rows reach past the section's edge, so that their names stand under its heading */
-.cards {
-  display: grid;
-  gap: calc(var(--space-1) + var(--space-0));
-  margin-inline: calc(-1 * var(--space-3));
-}
-
-.row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(var(--row), auto);
-  gap: var(--nudge);
-  align-items: center;
-  min-height: var(--row);
-  padding: var(--nudge) var(--space-3);
-  border-radius: var(--corner-row);
-}
-
-/* no row has a change: the figures sit at the row's edge (R484) */
-.flush .row {
-  grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.flush .row .c {
-  display: none;
-}
-
-.row.hot {
-  box-shadow: inset 0 0 0 var(--border) var(--brass);
-}
-
-.row .nm {
-  min-width: 0;
-}
-
-.row .nm strong {
-  display: block;
-  font-weight: var(--weight-regular);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.row .nm small {
-  display: block;
-  overflow-wrap: anywhere;
-  font-size: var(--text-xs);
-  color: var(--ink-2);
-}
-
-.row .plot {
-  display: none;
-}
-
-.row .v {
-  text-align: right;
-  font-weight: var(--weight-strong);
-}
-
-.row .c {
-  text-align: right;
-  font-size: var(--text-change);
-  font-weight: var(--weight-strong);
-  color: var(--ink-2);
-}
-
-.row .c.up {
-  color: var(--up);
-}
-
-.row .c.down {
-  color: var(--down);
-}
-
-.row .mini {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.row .plot svg.mini path {
-  fill: color-mix(in srgb, var(--ink) 28%, transparent);
-}
-
-.row .plot svg.mini path.pk {
-  fill: color-mix(in srgb, var(--ink) 50%, transparent);
-}
-
-.row .plot svg.mini path.run {
-  fill: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-
 .empty-list {
   padding: var(--space-2) 0;
   font-size: var(--text-sm);
   color: var(--ink-2);
-}
-
-@media (min-width: 1000px) {
-  .row {
-    grid-template-columns: minmax(0, 1fr) var(--plot) var(--figure) var(--change);
-    gap: var(--space-3);
-    min-height: var(--row-wide);
-  }
-
-  .flush .row {
-    grid-template-columns: minmax(0, 1fr) var(--plot) var(--figure);
-  }
-
-  .row .plot {
-    display: flex;
-    align-items: flex-end;
-    height: var(--mark);
-  }
 }
 
 /* ---------- Overview: the sites and all visits (R520 to R523) ---------- */
@@ -3231,15 +3121,6 @@ a.src:active {
   .sheet.pair > .full:not([data-part="none"]) {
     grid-column: auto;
   }
-
-  .sheet.pair .row,
-  .sheet.pair .flush .row {
-    grid-template-columns: minmax(0, 1fr) auto minmax(var(--change), auto);
-  }
-
-  .sheet.pair .row .plot {
-    display: none;
-  }
 }
 
 /* a browser that cannot show a closed one keeps its button when wide too */
@@ -3694,7 +3575,6 @@ svg.i-xs {
 }
 
 @media (hover: hover) {
-  a.row:hover,
   .site-row:hover {
     background: var(--press);
   }
