@@ -248,8 +248,7 @@ describe("dashboard listener", () => {
     const types: Record<string, string> = {
       "/assets/app.css": "text/css; charset=utf-8",
       "/assets/app.js": "text/javascript; charset=utf-8",
-      "/assets/fonts/inter-latin-400-normal.woff2": "font/woff2",
-      "/assets/fonts/inter-latin-600-normal.woff2": "font/woff2",
+      "/assets/fonts/hanken-grotesk-latin.woff2": "font/woff2",
       "/favicon.svg": "image/svg+xml",
     };
     for (const [path, type] of Object.entries(types)) {
@@ -267,7 +266,7 @@ describe("dashboard listener", () => {
   test("R53: a page names its files by version, and only that version is kept without asking", async () => {
     const page = await (await get("/")).text();
     const named = [...page.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1] ?? "");
-    expect(named).toHaveLength(4);
+    expect(named).toHaveLength(3);
     for (const href of named) {
       expect(href).toMatch(/\?v=[a-z0-9]+$/);
       const answer = await get(href);
@@ -324,7 +323,7 @@ describe("dashboard listener", () => {
       }
     }
     // A font is compressed already: sent as it is. HEAD has no body; a 304 has none either.
-    const font = await raw("/assets/fonts/inter-latin-400-normal.woff2", "br");
+    const font = await raw("/assets/fonts/hanken-grotesk-latin.woff2", "br");
     expect(font.headers.get("content-encoding")).toBeNull();
     expect(font.headers.get("vary")).toBeNull();
     expect((await (await raw("/", "br", "HEAD")).arrayBuffer()).byteLength).toBe(0);

@@ -171,7 +171,7 @@ Copyright 2026 Ricardo Silveira. Vigia is free software under the
 [GNU General Public License v3.0 or later](LICENSE): you may use it, change it and share it,
 and any copy you hand out, changed or not, stays under the same licence, with its source.
 
-The dashboard carries subsets of Inter, under the SIL Open Font License; its licence file is in
+The dashboard carries Hanken Grotesk, under the SIL Open Font License; its licence file is in
 `src/reporting/assets/fonts/`.
 
 Vigia is Portuguese for a lookout, the one who keeps watch, and for a ship's porthole; hence the
