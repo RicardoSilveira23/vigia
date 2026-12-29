@@ -12,6 +12,7 @@ import type { Series } from "../queries";
 import { ADD_HREF, MAX_BACK } from "../routes";
 import { assetHref, BAR_COLOURS, FONT_PRELOAD } from "./assets";
 import { rangeLabel } from "./chart";
+import { opener } from "./dialog";
 import { formatNumber, headlineFigure } from "./format";
 import { type Html, html } from "./html";
 import { type IconName, icon, MARK } from "./icons";
@@ -91,7 +92,7 @@ export interface Heading {
    * A screen over all sites or one of them. On a phone its name opens the list of sites; when wide
    * the side list does that, and Sources and Pages say which they are, with the scope beside it.
    */
-  readonly scope?: { readonly choose: string; readonly view?: string };
+  readonly scope?: { readonly view?: string };
   readonly back?: Back;
   /** Round buttons beside the title (`roundLink`). */
   readonly actions?: Html;
@@ -141,6 +142,8 @@ export interface ScreenParts {
   readonly layout?: SheetLayout;
   /** The cards (`section`); none leaves the sheet out. */
   readonly cards?: readonly Html[];
+  /** The sheets that open over this screen (`dialog`). */
+  readonly dialogs?: readonly Html[];
 }
 
 export interface ShellOptions extends ScreenParts {
@@ -289,7 +292,7 @@ function title({ title: name, under, scope, lead }: Heading): Html {
     scope.view === undefined
       ? html`<span class="tt" title="${name}">${name}</span>`
       : html`${scope.view}<span class="under">${name}</span>`;
-  return html`<h1 class="title"><a class="choose" href="${scope.choose}" aria-label="${name}, choose a site">${lead ?? MARK}<span class="tt">${name}</span>${icon("down")}</a><span class="whole">${wide}</span></h1>`;
+  return html`<h1 class="title">${opener("sites", `${name}, choose a site`, "choose", html`${lead ?? MARK}<span class="tt">${name}</span>${icon("down")}`)}<span class="whole">${wide}</span></h1>`;
 }
 
 function panel({ heading, range, hero, graph, notice: words }: Panel, sites: number): Html {
@@ -356,9 +359,9 @@ const barColours = () =>
     ({ media, content }) => html`<meta name="theme-color" media="${media}" content="${content}">\n`,
   );
 
-/** A whole page: the document, the side list, the panel, the sheet and the floating bar. */
+/** A whole page: the document, the side list, the panel, the sheet, the floating bar and what opens over them. */
 export function renderShell(options: ShellOptions): string {
-  const { nav, cards = [] } = options;
+  const { nav, cards = [], dialogs = [] } = options;
   const sheet =
     cards.length === 0 ? "" : html`<div class="sheet ${options.layout ?? "one"}">${cards}</div>`;
   return html`<!DOCTYPE html>
@@ -381,6 +384,7 @@ ${sideList(nav, options.preview)}
 ${topBar(options.panel)}
 <main id="main" tabindex="-1">${panel(options.panel, nav.sites)}${sheet}</main>
 <nav class="tabs" aria-label="Main">${PLACES.map((place) => placeLink(place, nav))}</nav>
+${dialogs}
 </body>
 </html>
 `.text;

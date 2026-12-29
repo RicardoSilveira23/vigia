@@ -167,7 +167,7 @@ export function windowOf(context: QueryContext, choice: RangeChoice, since: stri
   };
 }
 
-function laterOf(a: string, b: string): string {
+export function laterOf(a: string, b: string): string {
   return a > b ? a : b;
 }
 

@@ -103,7 +103,8 @@ function texts(body: string, pattern: RegExp): string[] {
 
 describe("a site's screen", () => {
   test("R64: pages, then Referrers, Campaigns, Countries, Screen sizes, Browsers, Systems, then the notes", async () => {
-    const body = await page("/sites/example.com");
+    // What opens over the screen stands after it.
+    const body = (await page("/sites/example.com")).split("<dialog")[0] ?? "";
     const order = [
       ">Pages</h2>",
       ">Referrers</h2>",
@@ -201,7 +202,7 @@ describe("a site's screen", () => {
     expect(body.match(/row hot/g)?.length).toBe(1);
   });
 
-  test("R502, R503: the side list and the page of sites hold every site; both keep the range", async () => {
+  test("R502, R503: the side list, the sheet and the page of sites hold every site and keep the range", async () => {
     const body = await page("/sites/example.com?r=7d&back=2");
     const side = /data-part="side-sites".*?<\/div>/s.exec(body)?.[0] ?? "";
     expect(texts(side, /<span class="tt"[^>]*>([^<]*)<\/span>/g)).toEqual([
@@ -214,11 +215,13 @@ describe("a site's screen", () => {
     expect(side).toContain(
       'href="/sites/example.com?r=7d&amp;back=2" title="example.com" aria-current="true"',
     );
-    // On a phone the site's name leads to them.
-    expect(body).toContain('<a class="choose" href="/sites?r=7d&amp;back=2"');
-    const sites = await page("/sites?r=7d&back=2");
-    expect(sites).toContain('href="/sites/stopped.example.com?r=7d&amp;back=2"');
-    expect(sites).toContain('href="/?r=7d&amp;back=2"');
+    // On a phone the site's name opens them.
+    expect(body).toContain('class="choose" popovertarget="dialog-sites"');
+    const sheet = /<dialog class="dialog" id="dialog-sites".*?<\/dialog>/s.exec(body)?.[0] ?? "";
+    for (const list of [sheet, await page("/sites?r=7d&back=2")]) {
+      expect(list).toContain('href="/sites/stopped.example.com?r=7d&amp;back=2"');
+      expect(list).toContain('href="/?r=7d&amp;back=2"');
+    }
   });
 
   test("R46, R52: complete without inline script or style, every stored name escaped", async () => {
@@ -254,10 +257,9 @@ describe("removing a site", () => {
     );
     const body = await page("/sites/example.com/remove");
     expect(body).toContain("Remove example.com?");
-    expect(body).toContain("Its counts are deleted and its hits are dropped from then on.");
-    expect(body).toContain(
-      '<form class="btns" method="post" action="/sites/example.com/remove"><button class="btn danger"',
-    );
+    expect(body).toContain("Vigia deletes every visit it counted here. It cannot be undone.");
+    expect(body).toContain('method="post" action="/sites/example.com/remove"');
+    expect(body).toContain('data-back href="/sites/example.com/settings">Keep it</a>');
     // Asking removes nothing.
     expect(store.sites().map((s) => s.host)).toContain("example.com");
   });

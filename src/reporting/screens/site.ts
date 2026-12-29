@@ -8,7 +8,7 @@ import {
   type RangeChoice,
   type SiteView,
 } from "../queries";
-import { homeHref, pagesHref, siteHref, siteSettingsHref, sitesHref, sourceHref } from "../routes";
+import { homeHref, pagesHref, siteHref, siteSettingsHref, sourceHref } from "../routes";
 import { chart } from "../ui/chart";
 import { snippetBox } from "../ui/components";
 import { formatDay, formatTime } from "../ui/format";
@@ -25,7 +25,7 @@ import {
   roundLink,
   type ScreenParts,
 } from "../ui/shell";
-import { notesSection } from "./marks";
+import { noteDialog, notesSection } from "./marks";
 
 export interface SiteContext extends QueryContext {
   readonly range: Required<RangeChoice>;
@@ -58,13 +58,13 @@ function waitingCard({ site }: SiteView, context: SiteContext): Html {
 }
 
 export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
-  const { range, solo } = context;
+  const { range, solo, timeZone } = context;
   const { site, series, today, marks } = view;
   const { host } = site;
   const heading = {
     title: host,
     lead: letter(site),
-    scope: { choose: sitesHref(range) },
+    scope: {},
     ...(solo ? {} : { back: { href: homeHref(range), waits: true } }),
     actions: roundLink("set", `Settings of ${host}`, siteSettingsHref(host)),
   };
@@ -91,6 +91,7 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
       },
       graph: chart({ id: "site", range: view.range, today, series, marks }),
     },
+    dialogs: [noteDialog({ site, today, timeZone, range })],
     cards:
       view.pages.length === 0
         ? [noVisits(series), notes]

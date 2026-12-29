@@ -529,12 +529,12 @@ describe("Add site", () => {
       body: new URLSearchParams({ host }).toString(),
     });
 
-  test("R49: the form posts the hostname to /add and shows the hint", async () => {
+  test("R49: the form posts the address to /add", async () => {
     const page = await (await get("/add")).text();
-    expect(page).toContain('<form class="form" method="post" action="/add" novalidate>');
-    expect(page).toContain('<label for="host">Hostname</label>');
-    expect(page).toContain('placeholder="blog.example.com"');
-    expect(page).toContain("The site’s address without https:// or a path.");
+    expect(page).toContain(
+      '<form class="ask" id="add-form" method="post" action="/add" novalidate>',
+    );
+    expect(page).toMatch(/<input id="host" name="host"[^>]* aria-label="Address of the site"/);
   });
 
   test("R49: a valid host is added and leads to its snippet step", async () => {
@@ -545,28 +545,28 @@ describe("Add site", () => {
     const step = await get("/add/snippet/cork-oak.example");
     expect(step.status).toBe(200);
     const page = await step.text();
-    expect(page).toContain('<strong class="host">cork-oak.example</strong> is added.');
+    expect(page).toContain("<title>cork-oak.example is added, Vigia</title>");
     expect(page).toContain(
-      "<code>&lt;script defer src=&quot;https://count.example.com/count.js&quot;&gt;&lt;/script&gt;</code>",
+      '<code class="code">&lt;script defer src=&quot;https://count.example.com/count.js&quot;&gt;&lt;/script&gt;</code>',
     );
-    expect(page).toContain('<a class="btn" href="/sites/cork-oak.example">Open site</a>');
-    expect(page).toContain('<a class="btn alt" href="/add">Add another</a>');
     expect(page).toContain("data-copy");
+    expect(page).toContain("Waiting for the first visit");
   });
 
   test("R49: the snippet step of a site not listed is 404", async () => {
     expect((await get("/add/snippet/never-added.example")).status).toBe(404);
   });
 
-  test("R49: an invalid host comes back in the form with the error in place of the hint", async () => {
+  test("R49: an invalid host comes back in the form with the reason", async () => {
     const before = store.sites().length;
     const answer = await post(`x.example.com"><script>alert(1)</script>`);
     expect(answer.status).toBe(422);
     expect(answer.headers.get("content-security-policy")).toBe(CONTENT_SECURITY_POLICY);
     const page = await answer.text();
     expect(page).toContain("That is not an address. Try blog.example.com.");
-    expect(page).toContain('aria-describedby="host-err" aria-invalid="true" autofocus');
-    expect(page).not.toContain("The site’s address without https:// or a path.");
+    expect(page).toMatch(
+      /<input [^>]*aria-describedby="host-err"[^>]* aria-invalid="true" autofocus>/,
+    );
     expect(page).toContain('value="x.example.com&quot;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"');
     expect(page).not.toContain("<script>alert");
     expect(store.sites()).toHaveLength(before);

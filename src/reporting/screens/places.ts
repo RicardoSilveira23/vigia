@@ -2,7 +2,7 @@
 // Text in, escaped HTML out.
 import type { Site } from "../../store";
 import { homeView, type QueryContext, type RangeChoice, type SiteView, siteView } from "../queries";
-import { pagesHref, sitesHref, sourcesHref } from "../routes";
+import { pagesHref, sourcesHref } from "../routes";
 import { chart } from "../ui/chart";
 import { pageList } from "../ui/page-list";
 import {
@@ -27,7 +27,6 @@ const HREFS = { Sources: sourcesHref, Pages: pagesHref } as const;
 function placePanel(
   view: View,
   site: Site | null,
-  context: PlaceContext,
   read: Pick<SiteView, "range" | "today" | "series"> & Partial<Pick<SiteView, "marks">>,
   words = heroWords(read.series, read.range, read.today),
 ): Panel {
@@ -36,7 +35,7 @@ function placePanel(
     heading: {
       title: site?.host ?? "All sites",
       ...(site === null ? {} : { lead: letter(site) }),
-      scope: { choose: sitesHref(context.range), view },
+      scope: { view },
     },
     range: {
       range,
@@ -69,7 +68,7 @@ export function placeScreen(
   const title = `${view}, ${site?.host ?? "All sites"}`;
   if (site === null) {
     const all = homeView(context, range);
-    const panel = placePanel(view, null, context, { ...all, series: all.total }, totalWords(all));
+    const panel = placePanel(view, null, { ...all, series: all.total }, totalWords(all));
     // The lists of where visits come from are read for one site at a time as yet.
     if (view === "Sources") return { title, panel };
     const read = mostRead(all, range, { title: "Most read" });
@@ -77,7 +76,7 @@ export function placeScreen(
   }
   const own = siteView(context, site.id, range);
   if (own === null) return null;
-  const panel = placePanel(view, site, context, own);
+  const panel = placePanel(view, site, own);
   if (own.pages.length === 0) return { title, panel, cards: [noVisits(own.series)] };
   const cards =
     view === "Sources"
