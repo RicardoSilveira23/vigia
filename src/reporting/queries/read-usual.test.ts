@@ -14,11 +14,12 @@ import {
   withPairs,
 } from "../../store";
 import { addDays, addedDay, RANGE_LENGTHS, type RangeLength } from "../dates";
-import { homeView, type QueryContext, siteView } from "./views";
+import { sourceView } from "./source";
+import { homeView, pageView, type QueryContext, siteView } from "./views";
 
 const DAY = 24 * HOUR_MS;
 
-function hit(siteId: number, at: number): CountedHit {
+function hit(siteId: number, at: number, of: Partial<CountedHit> = {}): CountedHit {
   return withPairs({
     siteId,
     at,
@@ -31,6 +32,7 @@ function hit(siteId: number, at: number): CountedHit {
     country: "PT",
     siteVisit: true,
     pageVisit: true,
+    ...of,
   });
 }
 
@@ -181,6 +183,28 @@ describe("a young site and several sites", () => {
     const year = siteView(context, site.id, { length: "12m" })?.usual;
     expect(year?.bars.every((visits) => visits === null)).toBe(true);
     expect(year?.soFar).toBe(67);
+    store.close();
+  });
+
+  test("R528, R533: a page and a source have a usual of their own visits, cut today at the same hour", () => {
+    const store = openStore(":memory:");
+    const site = store.addSite("example.com", at(4));
+    const docs = { page: "/docs", referrer: "Google" };
+    store.applyBatch({
+      hits: [
+        ...many(site.id, at(3), 40),
+        ...Array.from({ length: 6 }, () => hit(site.id, at(3), docs)),
+        ...Array.from({ length: 3 }, () => hit(site.id, at(2, 20), docs)),
+        ...Array.from({ length: 2 }, () => hit(site.id, at(0), docs)),
+      ],
+    });
+    const context = { store, timeZone: "UTC", now: NOW };
+    const range = { length: "7d", back: 0 } as const;
+    // Finished whole days: 6, 3 and 0 visits; by 14:00 they had 6, 0 and 0.
+    const own = { bars: [null, null, 3, 3, 3, 3, 2], soFar: 2 };
+    expect(pageView(context, site.id, "/docs", range)?.usual).toEqual(own);
+    expect(sourceView(context, site.id, "referrer", "Google", range)?.usual).toEqual(own);
+    expect(siteView(context, site.id, range)?.usual.bars.at(-1)).not.toBe(2);
     store.close();
   });
 

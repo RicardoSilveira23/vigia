@@ -150,6 +150,7 @@ export interface PageView {
   readonly title: string | null;
   /** The page's visits and page views over the range (R45). */
   readonly series: Series;
+  readonly usual: Usual;
   /** The marked days of its site, newest first (R423). */
   readonly marks: readonly Mark[];
   /** What its visits came with, sorted and capped like a site's lists (R413). */
@@ -553,6 +554,7 @@ export function pageView(
     page,
     title,
     series: pageSeries,
+    usual: readUsual(context, site, window, first, days, only),
     marks: context.store.marks(siteId),
     lists,
     listsSince: said,
