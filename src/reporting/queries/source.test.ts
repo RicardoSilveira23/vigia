@@ -72,10 +72,9 @@ describe("one source over time", () => {
     ]);
     // All visits of the site, of which the source's are a part: 11 of its 15.
     expect(view?.total.visits).toBe(15);
-    // A row's plot is of the visits its figure counts.
+    // A row's days are of the visits its figure counts.
     for (const page of view?.pages ?? []) {
-      const bars = page.series?.bars.reduce((sum, bar) => sum + (bar.visits ?? 0), 0);
-      expect(bars).toBe(page.visits);
+      expect(page.days.reduce<number>((sum, visits) => sum + (visits ?? 0), 0)).toBe(page.visits);
     }
   });
 
@@ -171,7 +170,7 @@ describe("one source over time", () => {
     expect(leads("country", "Other")).toBe(false);
   });
 
-  test("R414, R64: at most 100 pages are listed; the rest fold into Other, which has no plot", () => {
+  test("R414, R64: at most 100 pages are listed; the rest fold into Other, which has no change", () => {
     const store = storeAt();
     const site = store.addSite("example.com", NOW - 90 * DAY);
     const hits = Array.from({ length: 130 }, (_, i) =>
@@ -181,7 +180,7 @@ describe("one source over time", () => {
     const pages =
       sourceView(at(store), site.id, "referrer", "Google", { length: "7d" })?.pages ?? [];
     expect(pages.length).toBe(MAX_PAGE_ROWS);
-    expect(pages.at(-1)).toMatchObject({ name: OTHER, series: null });
+    expect(pages.at(-1)).toMatchObject({ name: OTHER, comparedVisits: null });
     expect(pages.reduce((sum, p) => sum + p.visits, 0)).toBe(hits.length);
   });
 
@@ -203,9 +202,9 @@ describe("one source over time", () => {
       ],
     });
     const view = sourceView(at(store), site.id, "referrer", "Google", { length: "7d" });
-    const figures = { visits: 11, comparedVisits: 6, previousVisits: 4, visitsChange: 50 };
-    expect(view?.pages[0]?.series).toMatchObject(figures);
-    expect(view?.series).toMatchObject(figures);
+    const figures = { visits: 11, comparedVisits: 6, previousVisits: 4 };
+    expect(view?.pages[0]).toMatchObject(figures);
+    expect(view?.series).toMatchObject({ ...figures, visitsChange: 50 });
   });
 
   test("I9: with one page only, its row has the figures of the source at every range", () => {
@@ -223,7 +222,11 @@ describe("one source over time", () => {
             back,
           });
           expect(view?.series.visitsChange).not.toBeNull();
-          expect(view?.pages[0]?.series).toEqual(view?.series as never);
+          const { bars, visits, pageViews, comparedVisits, previousVisits } = view?.series ?? {};
+          expect(view?.pages[0]).toMatchObject({
+            ...{ visits, pageViews, comparedVisits, previousVisits },
+            days: bars?.map((bar) => bar.visits),
+          });
         }
   });
 
@@ -237,7 +240,7 @@ describe("one source over time", () => {
       });
       const view = sourceView(at(store, now), site.id, "referrer", "Google", { length: "7d" });
       expect(view?.series.visitsChange).not.toBeNull();
-      return view?.pages[0]?.series?.visitsChange ?? null;
+      return view?.pages[0]?.previousVisits ?? null;
     };
     const began = Date.UTC(2026, 11, 4, 10, 20);
     expect(shown(began, NOW)).toBeNull();
@@ -276,7 +279,6 @@ describe("one source over time", () => {
         const view = sourceView(at(store), id, "country", country, { length });
         for (const p of view?.pages ?? []) {
           visits.set(p.name, (visits.get(p.name) ?? 0) + p.visits);
-          expect(p.series?.visits).toBe(p.visits);
         }
       }
       const range = {

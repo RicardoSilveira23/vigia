@@ -2414,10 +2414,217 @@ a.src:active {
   }
 }
 
-.empty-list {
-  padding: var(--space-2) 0;
-  font-size: var(--text-sm);
+/* ---------- a site: its usual week and its notes (R540, R540a) ---------- */
+/* a bar a day, its height an attribute in percent of what the figure over it leaves */
+.week {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--gap-8);
+  height: var(--week-height);
+  margin: var(--gap-8) 0 var(--gap-6);
+  font-size: var(--type-tag);
+  text-align: center;
+  white-space: nowrap;
+  list-style: none;
+}
+
+.week li,
+.week-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-7);
+  min-height: 0;
+}
+
+.week-day {
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: var(--week-figure);
+}
+
+.week b {
+  font-weight: var(--weight-day);
+}
+
+.week small {
+  font-size: inherit;
+  font-weight: var(--weight-medium);
   color: var(--ink-2);
+}
+
+.week svg {
+  flex: none;
+  width: 100%;
+  background: var(--brass);
+  border-radius: var(--corner-week) var(--corner-week) var(--corner-week-foot)
+    var(--corner-week-foot);
+  forced-color-adjust: none;
+}
+
+.note-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-list);
+  padding: var(--gap-10) 0;
+}
+
+.note-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile);
+  height: var(--tile);
+  color: var(--ink-2);
+  background: var(--soft);
+  border-radius: var(--corner-tile);
+}
+
+.note-tile svg.i {
+  width: var(--icon-round);
+  height: var(--icon-round);
+}
+
+.note-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note-text > * {
+  display: block;
+}
+
+.note-text b {
+  font-size: var(--type-name);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-name);
+}
+
+.note-text small {
+  margin-top: var(--border);
+  font-size: var(--type-note);
+  color: var(--ink-2);
+}
+
+.note-row button {
+  --reach-y: calc((var(--round) - var(--control)) / 2);
+  --reach-x: var(--reach-y);
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--round);
+  height: var(--round);
+  margin-right: calc(-1 * var(--gap-8));
+  color: var(--ink-3);
+  border-radius: 50%;
+}
+
+.note-row button::after {
+  position: absolute;
+  inset: var(--reach-y) var(--reach-x);
+  content: "";
+}
+
+.note-row button[disabled] {
+  cursor: default;
+  opacity: var(--off);
+}
+
+.note-row svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+.empty-list {
+  padding: var(--gap-4) 0 var(--gap-10);
+  font-size: var(--type-body);
+  color: var(--ink-2);
+}
+
+@media (min-width: 1000px) {
+  /* the week is as high as the card beside it, up to the height of a full list of six */
+  [data-part="week"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .week {
+    flex: 1 0 var(--week-height);
+    min-height: 0;
+    max-height: var(--week-most);
+  }
+
+  .note-row {
+    padding-block: var(--gap-6);
+  }
+}
+
+@media (hover: hover) {
+  .note-row button:not([disabled]):hover {
+    color: var(--ink);
+    background: var(--soft);
+  }
+}
+
+/* ---------- the code to paste, until the first visit (R524, R546) ---------- */
+.step-left {
+  line-height: var(--leading-body);
+  color: var(--ink-2);
+}
+
+.step-left b {
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+
+.step-left code {
+  font: inherit;
+  white-space: nowrap;
+}
+
+.to-paste {
+  display: grid;
+  gap: var(--gap-14);
+  margin: var(--gap-14) 0 var(--gap-6);
+}
+
+.to-paste pre {
+  padding: var(--gap-16) var(--gap-18);
+  font: var(--type-code) / var(--leading-body) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: var(--soft);
+  border-radius: var(--corner-code);
+}
+
+.to-paste pre code {
+  font: inherit;
+}
+
+.to-paste span {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-6);
+}
+
+.to-paste .cp-done,
+.to-paste [data-copied] .cp-idle {
+  display: none;
+}
+
+.to-paste [data-copied] .cp-done {
+  display: flex;
+}
+
+@media (min-width: 1000px) {
+  .to-paste .main-btn {
+    width: var(--button-least);
+  }
 }
 
 /* ---------- Overview: the sites and all visits (R520 to R523) ---------- */
@@ -3173,62 +3380,6 @@ a.src:active {
   border-radius: var(--corner-tile);
 }
 
-.step-left {
-  line-height: var(--leading-body);
-  color: var(--ink-2);
-}
-
-.step-left b {
-  font-weight: var(--weight-strong);
-  color: var(--ink);
-}
-
-.step-left code {
-  font: inherit;
-  white-space: nowrap;
-}
-
-.to-paste {
-  display: grid;
-  gap: var(--gap-14);
-  margin: var(--gap-14) 0 var(--gap-6);
-}
-
-.to-paste pre {
-  padding: var(--gap-16) var(--gap-18);
-  font: var(--type-code) / var(--leading-body) var(--font-mono);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  user-select: all;
-  background: var(--soft);
-  border-radius: var(--corner-code);
-}
-
-.to-paste pre code {
-  font: inherit;
-}
-
-.to-paste span {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-6);
-}
-
-.to-paste .cp-done,
-.to-paste [data-copied] .cp-idle {
-  display: none;
-}
-
-.to-paste [data-copied] .cp-done {
-  display: flex;
-}
-
-@media (min-width: 1000px) {
-  .to-paste .main-btn {
-    width: var(--button-least);
-  }
-}
-
 /* ---------- a day that is read (R531, R532), and the part of a row pointed at (R538) ---------- */
 /* The day over a list, with the cross that lets it go; it takes the place of what stands there. */
 .day-read {
@@ -3424,26 +3575,7 @@ a.src:active {
   }
 }
 
-/* ---------- a site that waits for its first visit ---------- */
-.plain {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-}
-
-.plain > * {
-  max-width: var(--form);
-}
-
-.plain .lead {
-  font-size: var(--text-lead);
-  line-height: var(--leading-lead);
-}
-
-.host {
-  overflow-wrap: anywhere;
-}
-
+/* ---------- the code of a site, in its settings ---------- */
 /* the small icons of Copy */
 svg.i-xs {
   width: var(--icon-xs);
