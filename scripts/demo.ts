@@ -103,7 +103,7 @@ async function look(page: Page, width: number): Promise<string | null> {
     await document.fonts.ready;
     return {
       styled: getComputedStyle(document.documentElement).getPropertyValue("--ground").trim() !== "",
-      fonts: document.fonts.check("16px Inter"),
+      fonts: document.fonts.check('16px "Hanken Grotesk"'),
       blocked: window.__vigiaBlocked,
     };
   })()`);

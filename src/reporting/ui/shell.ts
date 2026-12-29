@@ -80,7 +80,8 @@ export function renderShell(options: ShellOptions): string {
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-${FONT_PRELOAD.map((href) => html`<link rel="preload" href="${assetHref(href)}" as="font" type="font/woff2" crossorigin>\n`)}<link rel="stylesheet" href="${assetHref("/assets/app.css")}">
+<link rel="preload" href="${assetHref(FONT_PRELOAD)}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="${assetHref("/assets/app.css")}">
 <script src="${assetHref("/assets/app.js")}"></script>
 </head>
 <body data-screen="${options.screen}">

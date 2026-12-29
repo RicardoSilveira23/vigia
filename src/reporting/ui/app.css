@@ -257,6 +257,8 @@ svg.i {
   flex: none;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  min-width: var(--control);
   min-height: var(--control);
   font-size: var(--text-body);
   color: var(--ink-2);

@@ -1089,7 +1089,7 @@ const CHECKS: readonly Check<Context>[] = [
         const said = await page.evaluate<string>(SLOT);
         if (said !== `No connection · ${time}`) return `it says "${said}"`;
         const whole = await page.evaluate<boolean>(
-          `document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === "loaded").length === 2 &&
+          `document.fonts.ready.then(() => [...document.fonts].filter((f) => f.status === "loaded").length === 1 &&
             getComputedStyle(document.querySelector(".tabbar")).position === "fixed")`,
         );
         if (!whole) return "a style or a font is missing";

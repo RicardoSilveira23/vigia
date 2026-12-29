@@ -1,53 +1,609 @@
 /* The only file that holds raw values of the look. Everything else uses var(--...). */
 
+/* One variable file for every weight; the system's font stands until it is there (R572). */
 @font-face {
-  font-family: "Inter";
+  font-family: "Hanken Grotesk";
   font-style: normal;
-  font-weight: 300 500;
+  font-weight: 100 900;
   font-display: swap;
-  src: url("../assets/fonts/inter-latin-400-normal.woff2") format("woff2");
-}
-
-@font-face {
-  font-family: "Inter";
-  font-style: normal;
-  font-weight: 600 800;
-  font-display: swap;
-  src: url("../assets/fonts/inter-latin-600-normal.woff2") format("woff2");
+  src: url("../assets/fonts/hanken-grotesk-latin.woff2") format("woff2");
 }
 
 /*
  * Each colour is light-dark(light, dark): the theme follows the device's colour scheme, and
- * data-theme on the root forces one (the theme button, R54). One place per value.
+ * data-theme on the root forces one. One place per value. A value that differs by width is set
+ * again under the widths at the end of the file; a style sheet asks for the same name everywhere.
+ * The layout changes at 1000px; the other widths only change sizes.
  */
 :root {
   color-scheme: light dark;
 
-  /* colour */
+  /* ---------- the dark panel, dark in both themes ---------- */
+  --panel: light-dark(#161412, #100f0e);
+  --panel-glow: light-dark(#2f2821, #28221c);
+  --panel-light: radial-gradient(120% 90% at 82% -10%, var(--panel-glow) 0, transparent 62%);
+  /* text: first, second, the words of the graph's axis and scale, and what stepped back while a day is read */
+  --panel-ink: #f6f4ef;
+  --panel-ink-2: #a9a69f;
+  --panel-ink-3: #928e87;
+  --panel-ink-dim: #94918a;
+  /* a read day's name */
+  --panel-brass: #e6ac5a;
+  --panel-up: #74d3a0;
+  --panel-down: #ff9c8f;
+  /* controls: round buttons and the range, the comparison and "Show all", and what is on or pointed at */
+  --panel-fill: rgba(255, 255, 255, 0.08);
+  --panel-fill-quiet: rgba(255, 255, 255, 0.07);
+  --panel-fill-on: rgba(255, 255, 255, 0.14);
+  --panel-row-hover: rgba(255, 255, 255, 0.05);
+  --panel-row-press: rgba(255, 255, 255, 0.06);
+
+  /* ---------- the light ground: the phone's sheet, the cards of a wide screen, dialogs ---------- */
+  /* page: behind the cards, on a wide screen only */
+  --page: light-dark(#f0f0ee, #0b0b0c);
+  --sheet: light-dark(#ffffff, #1c1c1e);
+  /* fields, quiet buttons, the code box, a chosen row, the track of a bar */
+  --soft: light-dark(#f3f3f4, #29292b);
+  --press: light-dark(#f3f3f4, #252527);
+  --line: light-dark(#ececee, #2b2b2d);
+  /* text: first, second, icons only, and what stepped back while a day is read */
+  --ink: light-dark(#17171a, #f1f0ec);
+  --ink-2: light-dark(#5f5f66, #a6a5a2);
+  --ink-3: light-dark(#8a8a91, #7c7b79);
+  --ink-dim: light-dark(#6c6c72, #969592);
+  --up: light-dark(#1e7a4c, #74d3a0);
+  --down: light-dark(#b23a30, #ff9c8f);
+  --down-soft: color-mix(in srgb, var(--down) 12%, transparent);
+
+  /* ---------- brass ---------- */
+  /* the bars of lists, the usual week, a switch that is on, the main button, the mark's ring */
+  --brass: #d49a4a;
+  --on-brass: #1a1206;
+  /* icons and small words on the light ground, a read day's name among them */
+  --brass-ink: light-dark(#94661c, #e6ac5a);
+  --brass-soft: light-dark(#f6ecdb, #33291b);
+  /* the word "new" on brass-soft */
+  --badge-ink: color-mix(in srgb, var(--brass-ink) 82%, var(--ink));
+  /* the usual week while a day is read */
+  --brass-dim: color-mix(in srgb, var(--brass) 40%, var(--sheet));
+  /* the parts of a band, the largest first */
+  --band-1: var(--brass);
+  --band-2: color-mix(in srgb, var(--brass) 68%, var(--sheet));
+  --band-3: color-mix(in srgb, var(--brass) 45%, var(--sheet));
+  --band-4: color-mix(in srgb, var(--brass) 28%, var(--sheet));
+  --band-5: color-mix(in srgb, var(--brass) 16%, var(--sheet));
+  --band-edge: color-mix(in srgb, var(--ink) 10%, transparent);
+
+  /* ---------- the graph ---------- */
+  /* a column fades from top to foot; today, or the read day, is "now" */
+  --column-top: rgba(224, 166, 84, 0.66);
+  --column-foot: rgba(212, 154, 74, 0.2);
+  --column-now: #e6ac5a;
+  /* on the phone's sheet */
+  --column-sheet-top: light-dark(rgba(200, 138, 56, 0.62), rgba(224, 166, 84, 0.66));
+  --column-sheet-foot: light-dark(rgba(200, 138, 56, 0.3), rgba(212, 154, 74, 0.2));
+  --column-sheet-now: light-dark(#c98a38, #e6ac5a);
+  /* beside the list of sites: up to 6 rows, and 7 or more */
+  --column-beside-top: rgba(224, 166, 84, 0.46);
+  --column-beside-foot: rgba(212, 154, 74, 0.12);
+  --column-many-top: rgba(224, 166, 84, 0.36);
+  --column-many-foot: rgba(212, 154, 74, 0.1);
+  /* the part of a column that the row pointed at has */
+  --column-part-top: rgba(224, 166, 84, 0.8);
+  --column-part-foot: rgba(212, 154, 74, 0.3);
+  /* today so far is full up to here and fades to this much of itself */
+  --column-now-full: 25%;
+  --column-now-fade: 35%;
+  /* a day counted without a visit, and one that was not counted */
+  --column-zero: #d49a4a;
+  --column-none: rgba(255, 255, 255, 0.12);
+  --column-sheet-none: light-dark(var(--line), rgba(255, 255, 255, 0.12));
+  /* the other columns while a day is read, and while a row is pointed at */
+  --column-rest: 0.6;
+  --column-behind: 0.38;
+  /* the lines: the earlier days, a note, the scale */
+  --line-earlier: rgba(255, 255, 255, 0.62);
+  --line-note: rgba(255, 255, 255, 0.16);
+  --line-scale: rgba(255, 255, 255, 0.07);
+  /* the label of a read day */
+  --tag: var(--panel-ink);
+  --tag-ink: var(--panel);
+  --tag-sheet: var(--ink);
+  --tag-sheet-ink: var(--sheet);
+
+  /* ---------- the sites: a colour each, in the order they were added, then again from the first ---------- */
+  --site-1: #3b82f6;
+  --site-2: #7c5cff;
+  --site-3: #0f9d8a;
+  --site-4: #e8641b;
+  --site-5: #e5484d;
+  --site-6: #2e9e55;
+  --site-7: #d6409f;
+  --site-8: #0891b2;
+  --site-9: #b7791f;
+  --site-10: #a855f7;
+  --site-11: #6b8e23;
+  --site-12: #64748b;
+  --on-site: #ffffff;
+  /* the bar of a site, as parts of its colour: up to the visits before and below them on the
+     panel, what it gained with white, what it lost on the panel; and the line at the visits before */
+  --site-kept: 62%;
+  --site-gained: 92%;
+  --site-lost: 24%;
+  --site-before: #ffffff;
+  /* its graph beside the list: top and foot see-through, today with white */
+  --site-column-top: 68%;
+  --site-column-foot: 18%;
+  --site-column-now: 86%;
+
+  /* ---------- the floating bar and the side list ---------- */
+  /* see-through over the page; solid when the device asks for less transparency */
+  --tabs: light-dark(rgba(255, 255, 255, 0.84), rgba(41, 41, 43, 0.88));
+  --tabs-solid: light-dark(#ffffff, #29292b);
+  --tabs-edge: light-dark(rgba(23, 23, 26, 0.08), rgba(255, 255, 255, 0.1));
+  /* the chosen item of the bar, and one pointed at in the side list */
+  --tabs-on: light-dark(rgba(23, 23, 26, 0.07), rgba(255, 255, 255, 0.11));
+  --tabs-glass: blur(10px) saturate(1.5);
+
+  /* ---------- switches, sheets, messages, focus ---------- */
+  --toggle-off: color-mix(in srgb, var(--ink-3) 38%, var(--sheet));
+  --knob: #ffffff;
+  /* the chosen part of a choice on the light ground */
+  --thumb: light-dark(#ffffff, #48484b);
+  --backdrop: rgba(8, 8, 8, 0.6);
+  --grip: light-dark(#ececee, #4a4a4d);
+  --grip-total: color-mix(in srgb, var(--ink-2) 45%, transparent);
+  --message: var(--ink);
+  --message-ink: var(--sheet);
+  /* a message over the panel */
+  --message-panel: var(--panel-ink);
+  --message-panel-ink: #17171a;
+  /* the ring of the keyboard, also round a field in use */
+  --focus: light-dark(#a8741f, #d49a4a);
+  --panel-focus: #d49a4a;
+  /* what cannot be pressed: a button, an arrow of the range, a switch */
+  --off: 0.4;
+  --off-step: 0.28;
+  --off-toggle: 0.5;
+
+  /* ---------- shadows ---------- */
+  --shadow-tabs:
+    0 1px 1px light-dark(rgba(20, 18, 14, 0.06), transparent),
+    0 12px 32px -8px light-dark(rgba(20, 18, 14, 0.28), transparent),
+    0 14px 36px -8px light-dark(transparent, rgba(0, 0, 0, 0.7)),
+    inset 0 1px 0 light-dark(transparent, rgba(255, 255, 255, 0.04));
+  /* the edge of the phone's sheet in the dark, and the line of the total above the sites */
+  --shadow-sheet: inset 0 1px 0 light-dark(transparent, rgba(255, 255, 255, 0.07));
+  --shadow-total: 0 -14px 30px -10px rgba(0, 0, 0, 0.35);
+  --shadow-dialog: 0 -10px 50px rgba(0, 0, 0, 0.35);
+  --shadow-message: 0 14px 40px -6px rgba(0, 0, 0, 0.45);
+  --shadow-item: 0 1px 2px rgba(20, 18, 14, 0.07);
+  --shadow-thumb: 0 1px 3px rgba(20, 18, 14, 0.16);
+  --shadow-panel-thumb: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  --shadow-knob: 0 1px 4px rgba(0, 0, 0, 0.3);
+
+  /* ---------- type ---------- */
+  --font: "Hanken Grotesk", system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, "Cascadia Mono", Consolas, monospace;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  /* names in rows; a read day and a change in a list about changes; titles and figures; a site's letter */
+  --weight-name: 550;
+  --weight-strong: 600;
+  --weight-day: 650;
+  --weight-bold: 680;
+  --weight-letter: 700;
+  /* the names in the bar; the word "new" in the side list */
+  --type-tab: 0.6875rem;
+  --type-badge: 0.75rem;
+  /* the dates under a graph; its scale and the names of its notes */
+  --type-axis: 0.78125rem;
+  --type-scale: 0.78125rem;
+  /* the label of a read day, the days of a usual week, the heading of the side list */
+  --type-tag: 0.8125rem;
+  --type-code: 0.84375rem;
+  /* the line under a name, a share, the words beside a heading, the label of a field */
+  --type-note: 0.875rem;
+  /* the change under a figure, and an address where two columns share a card */
+  --type-change: 0.84375rem;
+  /* the legend of a band, what is wrong with a field, a read day beside a heading */
+  --type-key: 0.90625rem;
+  /* 7 days, 30 days, 12 months; and the three themes */
+  --type-range-part: 0.90625rem;
+  /* the side list, and the sites in it */
+  --type-side: 0.9375rem;
+  --type-side-site: 0.9375rem;
+  /* the words under the main figure; help, buttons, messages */
+  --type-say: 0.9375rem;
+  --type-body: 0.9375rem;
+  /* a name in a row; the days of the range; the small top bar; the figure of the total */
+  --type-name: 1rem;
+  --type-range: 1rem;
+  --type-total: 1.03125rem;
+  /* a figure in a row; the choices of a sheet, a field, the main button */
+  --type-figure: 1.0625rem;
+  --type-choice: 1.0625rem;
+  /* a site's row: name and figure with 7 sites or more, with 4 to 6, and with fewer; its change */
+  --type-site: 1rem;
+  --type-site-figure: 1.03125rem;
+  --type-site-some: 1.0625rem;
+  --type-site-figure-some: 1.09375rem;
+  --type-site-few: 1.125rem;
+  --type-site-figure-few: 1.1875rem;
+  --type-site-change: 0.9375rem;
+  --type-site-change-few: 0.9375rem;
+  /* the name of a screen (also the figure in the small top bar), the words beside it; Vigia; the address of a new site */
+  --type-screen: 1.1875rem;
+  --type-screen-note: 0.875rem;
+  --type-brand: 1.25rem;
+  --type-address: 1.25rem;
+  --type-section: 1.3125rem;
+  --type-dialog: 1.5rem;
+  --type-main: 2.75rem;
+  /* "Waiting for the first visit" */
+  --type-wait: 2.5rem;
+  --tracking-name: -0.008em;
+  --tracking-figure: -0.01em;
+  --tracking-range: -0.012em;
+  --tracking-section: -0.018em;
+  --tracking-brand: -0.02em;
+  --tracking-screen: -0.015em;
+  --tracking-main: -0.028em;
+  --tracking-wait: -0.03em;
+  --leading-main: 1.02;
+  --leading-wait: 1.05;
+  --leading-screen: 1.15;
+  --leading-tight: 1.2;
+  --leading-tag: 1.3;
+  --leading-ui: 1.35;
+  --leading-body: 1.5;
+
+  /* ---------- space: named by its pixels ---------- */
+  --gap-2: 2px;
+  --gap-3: 3px;
+  --gap-4: 4px;
+  --gap-5: 5px;
+  --gap-6: 6px;
+  --gap-7: 7px;
+  --gap-8: 8px;
+  --gap-9: 9px;
+  --gap-10: 10px;
+  --gap-12: 12px;
+  --gap-14: 14px;
+  --gap-16: 16px;
+  --gap-18: 18px;
+  --gap-20: 20px;
+  --gap-22: 22px;
+  --gap-24: 24px;
+  --gap-26: 26px;
+  --gap-28: 28px;
+  --gap-30: 30px;
+  --gap-32: 32px;
+  --gap-36: 36px;
+  --gap-42: 42px;
+  --gap-46: 46px;
+  --gap-52: 52px;
+  /* from the edge of the screen, or of a card, to what is in it; between two sections or cards */
+  --side: 20px;
+  --between: 30px;
+
+  /* ---------- corners ---------- */
+  --corner-panel: 0px;
+  --corner-sheet: 28px;
+  --corner-total: 26px;
+  --corner-dialog: 32px;
+  --corner-row: 16px;
+  --corner-item: 13px;
+  --corner-tile: 12px;
+  --corner-focus: 12px;
+  --corner-field: 18px;
+  --corner-address: 20px;
+  --corner-code: 20px;
+  --corner-message: 25px;
+  --corner-tag: 10px;
+  /* round at both ends: buttons, the range, the bar and its items, a switch, the comparison */
+  --corner-pill: 999px;
+  /* a site's letter, as a part of its size */
+  --corner-letter: 25%;
+  /* the bars of lists and sites; the parts of a band, its two ends and its legend; a line that marks */
+  --corner-bar: 4px;
+  --corner-band: 4px;
+  --corner-band-end: 9px;
+  --corner-legend: 3px;
+  --corner-mark: 1px;
+  /* a column, top and foot, by the range it draws, then beside the list of sites; a day of the usual week */
+  --corner-column-30d: 4px;
+  --corner-column-foot-30d: 2px;
+  --corner-column-12m: 7px;
+  --corner-column-foot-12m: 3px;
+  --corner-column-7d: 9px;
+  --corner-column-foot-7d: 3px;
+  --corner-beside-30d: 5px;
+  --corner-beside-foot-30d: 2px;
+  --corner-beside-12m: 9px;
+  --corner-beside-foot-12m: 3px;
+  --corner-beside-7d: 11px;
+  --corner-beside-foot-7d: 3px;
+  --corner-week: 9px;
+  --corner-week-foot: 4px;
+
+  /* ---------- sizes ---------- */
+  /* the least a press takes, both ways, also where less is drawn */
+  --control: 44px;
+  --border: 1px;
+  --outline: 2px;
+  --outline-gap: 3px;
+  --outline-gap-graph: 8px;
+  /* icons, all on a 24-unit grid: the bar, the side list, round buttons, buttons, links, small crosses */
+  --icon: 24px;
+  --icon-side: 21px;
+  --icon-round: 20px;
+  --icon-button: 19px;
+  --icon-link: 18px;
+  --icon-cross: 13px;
+  --icon-stroke: 1.8;
+  --icon-stroke-cross: 2.6;
+  /* the mark in a heading and in the side list; a letter or flag in a heading, in lists, in a site's row */
+  --mark-head: 30px;
+  --mark-side: 32px;
+  --letter-head: 30px;
+  --letter: 38px;
+  --letter-site: 32px;
+  --letter-site-some: 36px;
+  --letter-site-few: 42px;
+  --flag: 26px;
+  --flag-head: 28px;
+  /* what stands in place of a letter in a row */
+  --tile: 38px;
+  /* the frame */
+  --head-height: 44px;
+  --top-bar: 46px;
+  --side-list: 236px;
+  --tabs-height: 64px;
+  --tabs-width: 420px;
+  --tabs-foot: 14px;
+  /* what a sheet leaves free under its last section for the bar */
+  --tabs-room: 112px;
+  /* the list of sites, or the main figure, beside the graph */
+  --list: 420px;
+  --dialog-width: 480px;
+  /* controls as they are drawn */
+  --round: 40px;
+  --step: 34px;
+  --range: 40px;
+  --range-part: 46px;
+  --button: 36px;
+  --button-all: 46px;
+  --button-main: 54px;
+  --choice: 46px;
+  --field-height: 54px;
+  --address: 68px;
+  --message-height: 50px;
+  --undo: 40px;
+  --toggle: 52px;
+  --toggle-height: 32px;
+  --toggle-knob: 26px;
+  --toggle-gap: 3px;
+  --grip-width: 40px;
+  --grip-height: 5px;
+  --grip-total-width: 36px;
+  --grip-total-height: 4px;
+  /* rows: of a list with bars, of pages, of a list in Settings, of a sheet; a site's, least and most; the total */
+  --row-bar: 58px;
+  --row-page: 60px;
+  --row-list: 66px;
+  --row-choice: 56px;
+  --row-site: 62px;
+  --row-site-most: 88px;
+  --row-total: 62px;
+  /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
+     its least height, its height under the line of the total; between columns by range */
+  --stage: 316px;
+  --say-height: 44px;
+  --caption: 34px;
+  --graph-total: clamp(150px, 26dvh, 250px);
+  --graph-least: 60px;
+  --graph-axis: 18px;
+  --column-gap-30d: 3.2px;
+  --column-gap-12m: 9px;
+  --column-gap-7d: 12px;
+  --column-gap-beside-30d: 6px;
+  --column-gap-beside-12m: 16px;
+  --column-gap-beside-7d: 26px;
+  --column-zero-height: 3px;
+  --column-none-height: 2px;
+  --earlier-height: 1.5px;
+  /* bars, bands, the usual week; the line at the visits before; the dot that waits, and its ring */
+  --bar-height: 7px;
+  --band-height: 22px;
+  --legend: 10px;
+  --week-height: 152px;
+  --before-width: 2px;
+  --before-over: 4px;
+  --wait-dot: 10px;
+  --wait-ring: 5px;
+
+  /* ---------- movement (R560); no time at all when reduced motion is asked for ---------- */
+  /* old words go; new words come after a wait; numbers count */
+  --time-out: 90ms;
+  --time-wait: 70ms;
+  --time-in: 220ms;
+  --time-count: 320ms;
+  /* rows, the range, passing columns, the selected mark; columns, bars, the phone's sheet; the graph beside the list */
+  --time-place: 380ms;
+  --time-bar: 420ms;
+  --time-beside: 280ms;
+  --time-dialog-open: 380ms;
+  --time-dialog-close: 230ms;
+  /* a press or a pointer answered, a message rising, the bar shrinking, the small top bar */
+  --time-press: 200ms;
+  --time-hover: 150ms;
+  --time-message: 350ms;
+  --time-tabs: 300ms;
+  --time-top-bar: 320ms;
+  --ease-in: cubic-bezier(0.2, 0, 0, 1);
+  --ease-place: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-beside: cubic-bezier(0.25, 0.8, 0.25, 1);
+  --ease-press: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --ease-dialog-open: var(--ease-place);
+  --ease-dialog-close: cubic-bezier(0.4, 0, 0.8, 0.4);
+  /* how small a round button and another button go under a press, and the bar when the page moves down */
+  --press-round: 0.92;
+  --press-button: 0.95;
+  --tabs-small: 0.8;
+  --tabs-small-icon: 1.12;
+}
+
+/* ---------- the smallest phones ---------- */
+@media (max-width: 370px) {
+  :root {
+    --type-main: 2.5rem;
+    --type-range: 0.9375rem;
+    --range-part: 38px;
+    --step: 30px;
+  }
+}
+
+/* ---------- wide: the side list, the panel and the cards ---------- */
+@media (min-width: 1000px) {
+  :root {
+    --panel: light-dark(#161412, #191613);
+    --panel-glow: light-dark(#2f2821, #332b22);
+
+    --shadow-dialog: 0 30px 90px rgba(0, 0, 0, 0.5);
+
+    --type-axis: 0.8125rem;
+    --type-range-part: 0.9375rem;
+    --type-say: 1rem;
+    --type-range: 1.125rem;
+    --type-total: 0.9375rem;
+    --type-site-figure: 1.0625rem;
+    --type-site-some: 1rem;
+    --type-site-figure-some: 1.0625rem;
+    --type-site-few: 1.0625rem;
+    --type-site-figure-few: 1.15625rem;
+    --type-site-change: 0.90625rem;
+    --type-screen: 1.625rem;
+    --type-screen-note: 1.0625rem;
+    --type-main: 3.625rem;
+    --tracking-screen: -0.025em;
+
+    --side: 36px;
+    --between: 14px;
+
+    --corner-panel: 32px;
+    --corner-column-30d: 6px;
+    --corner-column-foot-30d: 3px;
+    --corner-column-12m: 9px;
+    --corner-column-foot-12m: 4px;
+    --corner-column-7d: 12px;
+    --corner-column-foot-7d: 4px;
+
+    --stage: 262px;
+    --say-height: 48px;
+    --caption: 38px;
+    --letter: 36px;
+    --letter-site: 36px;
+    --tile: 36px;
+    --range-part: 96px;
+    --row-page: 58px;
+    --row-list: 58px;
+    --row-site: 56px;
+    --row-site-most: 120px;
+    --column-gap-30d: 6px;
+    --column-gap-12m: 18px;
+    --column-gap-7d: 26px;
+
+    --time-dialog-open: 240ms;
+    --time-dialog-close: 140ms;
+    --ease-dialog-open: var(--ease-in);
+    --ease-dialog-close: var(--ease-in);
+  }
+}
+
+@media (min-width: 1000px) and (max-width: 1299px) {
+  :root {
+    --type-badge: 0.6875rem;
+    --type-side-site: 0.875rem;
+    --type-main: 3.125rem;
+    --side: 28px;
+    --side-list: 200px;
+    --list: 360px;
+    --range-part: 92px;
+    --column-gap-30d: 4px;
+    --column-gap-12m: 10px;
+    --column-gap-7d: 18px;
+    --column-gap-beside-30d: 4px;
+    --column-gap-beside-12m: 10px;
+    --column-gap-beside-7d: 18px;
+    --corner-beside-30d: 4px;
+  }
+}
+
+/* up to 1239px the range says 7d, 30d and 12m, so that a site's name fits beside it */
+@media (min-width: 1000px) and (max-width: 1239px) {
+  :root {
+    --range-part: 50px;
+  }
+}
+
+@media (min-width: 1000px) and (max-width: 1099px) {
+  :root {
+    --type-screen: 1.4375rem;
+    --type-range: 1.03125rem;
+  }
+}
+
+@media (min-width: 1700px) {
+  :root {
+    --type-main: 4.125rem;
+    --type-site-few: 1.125rem;
+    --type-site-figure-few: 1.25rem;
+    --letter-site-few: 48px;
+    --list: 520px;
+    --type-site-change-few: 1rem;
+    --row-site-most: 140px;
+    --column-gap-beside-30d: 10px;
+    --column-gap-beside-12m: 34px;
+    --column-gap-beside-7d: 64px;
+    --corner-beside-30d: 7px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --time-out: 0ms;
+    --time-wait: 0ms;
+    --time-in: 0ms;
+    --time-count: 0ms;
+    --time-place: 0ms;
+    --time-bar: 0ms;
+    --time-beside: 0ms;
+    --time-dialog-open: 0ms;
+    --time-dialog-close: 0ms;
+    --time-press: 0ms;
+    --time-hover: 0ms;
+    --time-message: 0ms;
+    --time-tabs: 0ms;
+    --time-top-bar: 0ms;
+  }
+}
+
+/*
+ * ---------- 2.3 ---------- What the screens of 2.3 still use until they are replaced. A new screen
+ * takes nothing from here; a value goes with the last style that uses it, the block with the last value.
+ */
+:root {
   --ground: light-dark(#f4f4f5, #111214);
   --card: light-dark(#ffffff, #1b1c1f);
-  --line: light-dark(#e0e0e3, #2a2b30);
-  --ink: light-dark(#17171a, #ececee);
-  --ink-2: light-dark(#5c5c63, #a2a3aa);
   --hover: light-dark(#eaeaed, #202125);
   --bar: light-dark(#888b93, #6a6c73);
-  --brass: light-dark(#a8741f, #e2a955);
   --nav-on: light-dark(#8a5a10, #e2a955);
   --warn: light-dark(#a85400, #e0a458);
-  --up: light-dark(#1e7a4c, #6fd39b);
-  --down: light-dark(#b23a30, #ff9c8f);
   --share-track: light-dark(#e4e4e7, #26272c);
   --share-fill: light-dark(#85858c, #6e6e75);
   --selection: light-dark(#d4d4d8, #3a3b40);
   --mark-ring: #d49a4a;
-  --knob: #ffffff;
-
-  /* type */
-  --font: "Inter", system-ui, sans-serif;
-  --font-mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  --weight-regular: 400;
-  --weight-medium: 500;
-  --weight-strong: 600;
   --text-2xs: 0.6875rem;
   --text-xs: 0.75rem;
   --text-meta: 0.78125rem;
@@ -63,20 +619,13 @@
   --text-lg: 1.125rem;
   --text-brand: 1.25rem;
   --text-xl: 1.5rem;
-  --text-2xl: 2rem;
-  --text-3xl: 2.5rem;
   --text-title: 1.375rem;
   --text-hero: 3.25rem;
   --text-hero-wide: 4rem;
   --tracking-hero: -0.04em;
   --tracking-title: -0.01em;
   --leading-hero: 1.02;
-  --leading-tight: 1.2;
-  --leading-ui: 1.35;
-  --leading-body: 1.5;
   --leading-lead: 1.45;
-
-  /* space */
   --space-0: 2px;
   --space-1: 4px;
   --space-2: 8px;
@@ -84,27 +633,17 @@
   --space-4: 16px;
   --space-5: 24px;
   --space-6: 32px;
-  --space-7: 48px;
   --nudge: 10px;
   --gutter-wide: 40px;
-
-  /* shape */
   --radius: 6px;
   --radius-nav: 8px;
-  --border: 1px;
-  --outline: 2px;
   --border-field: 1.5px;
   --field: 48px;
   --copy: 88px;
-  --control: 44px;
-  --icon: 24px;
   --icon-theme: 22px;
   --icon-sm: 20px;
   --icon-xs: 16px;
-  --icon-stroke: 1.5;
   --mark: 28px;
-
-  /* layout */
   --wrap: 1120px;
   --head: 64px;
   --head-wide: 76px;
@@ -112,7 +651,6 @@
   --rail-pad: 18px;
   --rail-gap: 22px;
   --tab-item: 48px;
-  /* a day before counting began: a dotted baseline, quieter than a counted day of 0 */
   --dash-not-counted: 2 4;
   --row: 52px;
   --row-wide: 60px;
@@ -122,8 +660,6 @@
   --form: 620px;
   --plain-top: 34px;
   --plain-top-wide: 44px;
-
-  /* the hero: length tabs, total, steps, chart */
   --tab-gap: 18px;
   --tab-line: 3px;
   --pill: 32px;
@@ -135,8 +671,6 @@
   --chart-gap-wide: 22px;
   --readout: 18px;
   --dim: 0.55;
-
-  /* Site */
   --text-row: 0.90625rem;
   --brow: 48px;
   --list-min: 260px;
@@ -147,8 +681,6 @@
   --underline-gap: 3px;
   --mark-day: 60px;
   --mark-date: 180px;
-
-  /* Notifications */
   --switch: 26px;
   --switch-knob: 20px;
   --switch-pad: 3px;
@@ -169,7 +701,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Names are words, not figures: Inter's tabular set also widens the hyphen ("first - post"). */
+/* Names are words, not figures: the system font's tabular set may widen the hyphen ("first - post"). */
 .nm,
 h1,
 .host,

@@ -6,7 +6,7 @@
 //   VIGIA_BROWSER=<path of the browser> bun run home [--shots <dir>]
 //
 // `--shots <dir>` also writes Home in each state at both widths in both themes, for comparing
-// with F1, S1, S3b and S4 in tests/visual/frames/.
+// with V1, V2, V11 and V12 in tests/visual/frames/.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
