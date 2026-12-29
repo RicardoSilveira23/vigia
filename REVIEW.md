@@ -20,7 +20,10 @@ here.
 | A pointer or mouse handler in the client script  | It also works with a finger: it reads the position on `pointerdown` and `pointermove`, not `pointerenter`, and its area has `touch-action`. |
 | A script that moves focus                        | It moves focus to a control only after keyboard use; a target with `tabindex="-1"` draws no ring.                                           |
 | A dropdown or menu                               | It closes on a tap outside it and on Escape.                                                                                                |
-| A chart's value axis                             | With seeded data the top grid line sits near the largest value, not far above it.                                                           |
+| A chart's value axis                             | Its lines are 1, 2 or 5 times a power of ten, on Overview only, and the top one sits near the largest value.                                |
+| What shows while a day is read                   | What steps back does so by colour, never by opacity, and still reaches the contrast of text.                                                |
+| A screen or a state, added or removed            | `scripts/views.ts`, the demo's `VIEWS` and the test of the snapshot name it, or no longer do.                                               |
+| A browser check in `scripts/`                    | It waits for a state, never a fixed time, and passes with the processor slowed 6 times.                                                     |
 | Dashboard markup, styles or the client script    | `bun run touch` passes.                                                                                                                     |
 | `page.evaluate` or `waitFor` in `scripts/`       | The code string builds in no text read from the page; the page returns it and the runner compares.                                          |
 | `Dockerfile` or the compose example              | Settings come from the environment at run time. Nothing secret is built into the image.                                                     |

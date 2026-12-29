@@ -282,6 +282,30 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "R518: from 1000 to 1440 px a page's name stays whole as long as its address can be shorter",
+    run: async (page, { normal: url }) => {
+      for (const width of [1000, 1240, 1280, 1300, 1380, 1440]) {
+        await page.send("Emulation.setDeviceMetricsOverride", {
+          width,
+          height: 900,
+          deviceScaleFactor: 1,
+          mobile: false,
+        });
+        for (const path of ["docs", "blog/first-post"])
+          for (const back of [0, 1]) {
+            await page.navigate(`${url}/sites/example.com/pages/${path}?back=${back}`);
+            const cut = await page.evaluate<string | null>(`(() => {
+              const name = [...document.querySelectorAll(".head .tt")].find((el) => el.checkVisibility());
+              const under = document.querySelector(".head .under");
+              if (name.scrollWidth <= name.clientWidth || under.clientWidth < 1) return null;
+              return name.clientWidth + " of " + name.scrollWidth + " px, beside " + under.clientWidth; })()`);
+            if (cut !== null) return `${width} px, ${path}, ${back} back: ${cut}`;
+          }
+      }
+      return null;
+    },
+  },
+  {
     what: "no blocked script or style on Pages and on the page's screen",
     run: async (page, { normal: url }) => {
       for (const path of [PAGES, PAGE]) {

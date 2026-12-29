@@ -564,6 +564,36 @@ const CHECKS: Check[] = [
         : "a part is lit beside the day read";
     },
   },
+  {
+    what: "R530, R532: 390 touch: the label of a day covers no words that show, beside sites that are new too",
+    run: async (page, urls) => {
+      await phone(page);
+      for (const { path } of SCREENS) {
+        if (path === "/") continue;
+        await page.navigate(`${urls.normal}${path}`);
+        await settled(page);
+        for (const back of [0, 11, 29]) {
+          await press(page, back, true);
+          const covered = await page.evaluate<string | null>(`(() => {
+            const tag = document.querySelector("[data-graph] .tag").getBoundingClientRect();
+            if (tag.width === 0) return "no label";
+            const words = document.createTreeWalker(document.querySelector(".hero"), NodeFilter.SHOW_TEXT);
+            while (words.nextNode()) {
+              const { textContent, parentElement } = words.currentNode;
+              if (textContent.trim() === "" || !parentElement.checkVisibility({ visibilityProperty: true })) continue;
+              const range = document.createRange();
+              range.selectNodeContents(words.currentNode);
+              for (const r of range.getClientRects())
+                if (r.width > 1 && r.left < tag.right && r.right > tag.left && r.top + 2 < tag.bottom && r.bottom - 2 > tag.top) return textContent;
+            }
+            return null; })()`);
+          if (covered !== null) return `${path}, ${back} back: it covers "${covered}"`;
+          await press(page, back, true);
+        }
+      }
+      return null;
+    },
+  },
 ];
 
 export const dayScreen: Screen<Urls> = {

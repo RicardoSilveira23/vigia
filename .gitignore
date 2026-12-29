@@ -8,6 +8,8 @@ node_modules/
 /cf-token.txt
 /compose.yaml
 /reports/
+/tests/visual/win32/
+/tests/visual/darwin/
 /.stryker-tmp/
 *.db
 *.db-wal

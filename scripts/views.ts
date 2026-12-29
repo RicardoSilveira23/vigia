@@ -29,8 +29,15 @@ const answered = (page: Page, path: string) =>
 const ADD = '.head a[href="/add"]';
 const ADD_NOTE = "[data-part=notes] .quiet-btn";
 
+/** Opens the graph under the line of the total; it stands open on a wide screen, and with few sites. */
+async function openTotal(page: Page): Promise<void> {
+  await page.evaluate(`(() => { const line = document.querySelector(".total summary");
+    if (line?.checkVisibility() && !line.parentElement.open) line.click(); })()`);
+}
+
 /** Holds the day so many columns before the last one. */
 const holdDay = (back: number) => async (page: Page) => {
+  await openTotal(page);
   await focusGraph(page);
   for (let i = 0; i <= back; i += 1) await page.press("ArrowLeft", 37);
   await page.press("Enter", 13, "\r");
@@ -121,16 +128,11 @@ const OVER: readonly View[] = [
 
 export const VIEWS: readonly View[] = [
   { name: "home", frame: "V1", url: (u) => `${u.normal}/` },
-  // The graph under the line of the total; a wide screen has it beside the sites already.
   {
     name: "home-open",
     frame: "V1",
     url: (u) => `${u.normal}/`,
-    prepare: async (page) => {
-      await page.evaluate(
-        `document.querySelector(".total summary").getClientRects().length > 0 && document.querySelector(".total summary").click()`,
-      );
-    },
+    prepare: openTotal,
   },
   // A range before one of the sites was added: it has no row.
   { name: "home-before", frame: "V1", url: (u) => `${u.normal}/?back=1` },
@@ -182,6 +184,8 @@ export const VIEWS: readonly View[] = [
       );
     },
   },
+  // Twelve months, a column each.
+  { name: "site-months", frame: "V3", url: (u) => `${u.normal}/sites/example.com?r=12m` },
   // A day with a note held.
   {
     name: "marked",
@@ -193,6 +197,18 @@ export const VIEWS: readonly View[] = [
   { name: "home-day", frame: "V2", url: (u) => `${u.normal}/`, prepare: holdDay(11) },
   { name: "sources-day", frame: "V2", url: (u) => `${u.normal}/sources`, prepare: holdDay(0) },
   { name: "pages-day", frame: "V2", url: (u) => `${u.normal}/pages`, prepare: holdDay(11) },
+  {
+    name: "page-day",
+    frame: "V2",
+    url: (u) => `${u.normal}/sites/example.com/pages/docs/start`,
+    prepare: holdDay(11),
+  },
+  {
+    name: "source-day",
+    frame: "V2",
+    url: (u) => `${u.normal}/sources/referrer?name=Google`,
+    prepare: holdDay(11),
+  },
   { name: "mixed-day", frame: "V2", url: (u) => `${u.mixed}/`, prepare: holdDay(11) },
   {
     name: "marks",
@@ -272,9 +288,11 @@ export const VIEWS: readonly View[] = [
   // Without a visit Sources and Pages say the same.
   { name: "waiting-sources", frame: "V11", url: (u) => `${u.waiting}/sources` },
   { name: "many", frame: "V12", url: (u) => `${u.many}/` },
+  // Figures that are shortened.
+  { name: "busy", frame: "V12", url: (u) => `${u.busy}/` },
+  { name: "busy-site", frame: "V12", url: (u) => `${u.busy}/sites/example.com` },
   { name: "stopped", frame: "V3", url: (u) => `${u.stopped}/sites/${STOPPED_SITE}` },
   { name: "stopped-home", frame: "V1", url: (u) => `${u.stopped}/` },
-  { name: "quiet", frame: "V1", url: (u) => `${u.quiet}/` },
   { name: "new-site", frame: "V11", url: (u) => `${u.stopped}/sites/${NEW_SITE}` },
   // The first weeks of counting.
   { name: "day1", frame: "V12", url: (u) => `${u.day1}/` },
