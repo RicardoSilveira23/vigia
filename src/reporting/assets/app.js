@@ -1,6 +1,6 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
 // It only adds the theme switch (R54), the graph (R526 to R528), the snippet's Copy button (R49), the
-// focus after a list is opened by keys (R541c), links that open in place, the way back to the screen
+// lists for a day that is read (R531), the focus after a list is opened by keys (R541c), links that open in place, the way back to the screen
 // seen before (R505), the small bar at the top of a phone (R551), the notification switches (R451) and
 // the copies of screens the worker answers page loads with (R470); every page is complete without it,
 // and what needs it shows only with it (R506). The theme follows the device; the button switches to the other theme until the device's
@@ -214,7 +214,9 @@
       // The notes last, apart: their direction of writing is their own.
       const own = document.createElement("bdi");
       own.textContent = notes ?? "";
-      graph.querySelector(".tag span").replaceChildren(notes ? `${read}, ` : read, own);
+      // Beside the rows, which say the figures, the label is the day alone.
+      const label = graph.closest(".total") ? name : read;
+      graph.querySelector(".tag span").replaceChildren(notes ? `${label}, ` : label, own);
       text = notes ? `${read}, ${notes}` : read;
       placeTag(graph);
     }
@@ -317,6 +319,14 @@
     if (target?.closest("[data-compare]")) {
       compared = !compared;
       compare(document);
+      return;
+    }
+    // The cross beside the day over a list (R530); it goes with the day, so after keys the focus is
+    // the graph's again.
+    if (target?.closest("[data-let-go]")) {
+      const [graph] = graphsIn(document);
+      letGo();
+      if (event.detail === 0) plotIn(graph).focus({ preventScroll: true });
       return;
     }
     // A press beside the graph, on the ground it stands on, lets the day go (R530).
@@ -453,6 +463,8 @@
   /** The row whose site has the graph, and what gives the graph back to all sites. */
   let pointed = null;
   let unpoint = () => {};
+  /** Writes the line over the graph again from the row it is of, which may show a day meanwhile. */
+  let retell = () => {};
   let aiming = 0;
   /** The lines of a scale: "50:73.3 100:46.5", their visits and how far from the top they are. */
   const linesOf = (scale) =>
@@ -508,8 +520,11 @@
     // The row says it already.
     own.setAttribute("aria-hidden", "true");
     name.textContent = row.querySelector(".nm").textContent;
-    figure.textContent = row.querySelector(".v").textContent;
-    words.replaceChildren(...row.querySelector(".c").cloneNode(true).childNodes);
+    retell = () => {
+      figure.textContent = row.querySelector(".v").textContent;
+      words.replaceChildren(...row.querySelector(".c").cloneNode(true).childNodes);
+    };
+    retell();
     line.hidden = true;
     line.after(own);
 
@@ -517,6 +532,7 @@
     unpoint = () => {
       pointed = null;
       unpoint = () => {};
+      retell = () => {};
       for (const { column, bar, name: was, height } of columns) {
         const read = column.classList.contains("on");
         column.className = was;
@@ -551,6 +567,297 @@
     if (rowAt(event.target)) aim(null);
   });
   WIDE.addEventListener("change", () => point(null));
+
+  // A day that is read (R530 to R538): every row, band and figure that has a value for it shows it, from
+  // the days that came with the page. What the server wrote is laid aside as it is and put back once the
+  // day is let go, before the screen is left and before new figures come in: nothing is worked out twice.
+  // The words and figures are the server's own (`figures`, made of ui/figures.ts).
+  const { barPieces, changeTone, counted, dayChangeWords, formatNumber } = figures;
+  const { newWords, percentOf, rowFigure, share, siteDayWords } = figures;
+  /** Rows out of sight that are written in one frame. */
+  const ROWS_A_FRAME = 40;
+  /** Visits by day; null for a day that was not counted. */
+  const daysIn = (text) => text.split(" ").map((one) => (one === "-" ? null : Number(one)));
+  const later = (make) => {
+    let made;
+    return () => {
+      made ??= make();
+      return made;
+    };
+  };
+
+  /** What the server sent of each element that shows a day: its nodes, and the attributes changed. */
+  const sentNodes = new Map();
+  const sentMarks = new Map();
+  const rewrite = (el, ...nodes) => {
+    if (!sentNodes.has(el)) sentNodes.set(el, [...el.childNodes]);
+    el.replaceChildren(...nodes);
+  };
+  const setMark = (el, name, value) => {
+    if (value === null) el.removeAttribute(name);
+    else el.setAttribute(name, value);
+  };
+  const remark = (el, name, value) => {
+    const had = sentMarks.get(el) ?? new Map();
+    if (!had.has(name)) had.set(name, el.getAttribute(name));
+    sentMarks.set(el, had);
+    setMark(el, name, value);
+  };
+
+  const piece = (tag, className, text) => {
+    const el = document.createElement(tag);
+    if (className) el.className = className;
+    el.textContent = text;
+    return el;
+  };
+  /** A figure as a row shows it and as it is spoken, the same nodes as `spoken` of ui/lists.ts. */
+  const writeFigure = (el, visits) => {
+    const shown = visits === null ? "–" : rowFigure(visits);
+    const full = visits === null ? "not counted" : formatNumber(visits);
+    if (shown === full) return rewrite(el, shown);
+    const seen = piece("span", "", shown);
+    seen.setAttribute("aria-hidden", "true");
+    rewrite(el, seen, piece("span", "sr", full));
+  };
+
+  /** A row with a bar: its figure, its share and the length of the bar (R515). */
+  const sourceRow = (el) => {
+    const parts = later(() => ({
+      days: daysIn(el.dataset.days),
+      whole: daysIn(el.closest("[data-whole]").dataset.whole),
+      figure: el.querySelector(".count"),
+      part: el.querySelector(".part"),
+      bar: el.querySelector(".track svg"),
+    }));
+    const draw = (at) => {
+      const { days, whole, figure, part, bar } = parts();
+      const visits = days[at];
+      writeFigure(figure, visits);
+      rewrite(part, visits === null ? "" : share(visits, whole[at] ?? 0));
+      remark(bar, "width", `${percentOf(visits ?? 0, whole[at] ?? 0)}%`);
+    };
+    return { el, draw };
+  };
+  /** A row of a page: its figure. */
+  const pageRow = (el) => {
+    const days = later(() => daysIn(el.dataset.days));
+    return { el, draw: (at) => writeFigure(el.querySelector(".count b"), days()[at]) };
+  };
+  /** A band: the length of each part and its share of the day (R541). */
+  const bandRow = (el) => {
+    const parts = later(() =>
+      [...el.querySelectorAll("[data-days]")].map((name, i) => ({
+        days: daysIn(name.dataset.days),
+        figure: name.querySelector("b"),
+        bar: el.querySelectorAll(".band svg")[i],
+      })),
+    );
+    const draw = (at) => {
+      const whole = parts().reduce((sum, { days }) => sum + (days[at] ?? 0), 0);
+      for (const { days, figure, bar } of parts()) {
+        const visits = days[at];
+        rewrite(figure, visits === null ? "–" : share(visits, whole));
+        remark(bar, "width", `${percentOf(visits ?? 0, whole)}%`);
+      }
+    };
+    return { el, draw };
+  };
+
+  /** The days of a site, or of all of them, and what is usual on each (R533). */
+  const usualsIn = ({ dataset }, days) => ({
+    days: daysIn(days),
+    usual: daysIn(dataset.usual),
+    fresh: dataset.new ? daysIn(dataset.new) : [],
+    soFar: Number(dataset.soFar),
+  });
+  /** What a day changed, today on both sides up to the hours that have ended (R534); null without a usual. */
+  const changeOn = ({ days, usual, fresh, soFar }, at, running) => {
+    if (days[at] === null || usual[at] === null) return null;
+    const now = running ? soFar : days[at] - (fresh[at] ?? 0);
+    return { diff: now - usual[at], before: usual[at] };
+  };
+  /** A site: its figure, what changed against its usual and its bar, whose mark is that usual (R514). */
+  const siteRow = (el, all) => {
+    const own = all.find((site) => site.el === el);
+    const [name, figure, words, bar] = [".nm", ".v", ".c", ".bar"].map((q) => el.querySelector(q));
+    const draw = (at, { running, usual }) => {
+      const visits = own.days[at];
+      const change = changeOn(own, at, running);
+      const tone = change && changeTone(change);
+      const said = visits === null ? "not counted" : change ? dayChangeWords(change.diff) : "";
+      const most = Math.max(
+        ...all.map(({ days, usual: before }) => Math.max(days[at], before[at])),
+      );
+      const pieces = visits === null ? [] : barPieces(visits, change?.before ?? null, most);
+      rewrite(figure, visits === null ? "–" : rowFigure(visits));
+      rewrite(words, tone ? piece("b", tone, said) : said);
+      remark(words, "class", change ? "c" : "c none");
+      rewrite(
+        bar,
+        ...pieces.map(([kind, width]) => {
+          const drawn = document.createElementNS(SVG, "svg");
+          drawn.setAttribute("class", kind);
+          drawn.setAttribute("width", `${width}%`);
+          return drawn;
+        }),
+      );
+      const told = siteDayWords(name.textContent, visits, change?.diff ?? null, usual);
+      remark(el, "aria-label", told);
+    };
+    return { el, draw };
+  };
+
+  /** The rows of the screen shown, each with how it draws a day. */
+  const rowsOf = () => {
+    const all = (what) => [...document.querySelectorAll(what)];
+    const sites = all(".site[data-days]").map((el) => ({ el, ...usualsIn(el, el.dataset.days) }));
+    return [
+      ...sites.map(({ el }) => siteRow(el, sites)),
+      ...all(".src[data-days]").map(sourceRow),
+      ...all(".page-row[data-days]").map(pageRow),
+      ...all(".band-of").map(bandRow),
+    ];
+  };
+
+  /** What stands once on a screen: the day over each list, the total and the small bar at the top. */
+  const drawAround = (graph, column, at) => {
+    const { day, name, short } = column.dataset;
+    const running = column.classList.contains("now");
+    for (const button of document.querySelectorAll("[data-let-go]")) {
+      const all = document.querySelector(".lengths [aria-current]").getAttribute("aria-label");
+      const whole = button.closest(".caption") && !running;
+      rewrite(button.querySelector("span"), whole ? name : short);
+      remark(button, "aria-label", `${short}, back to all ${all}`);
+    }
+
+    const visits = daysIn(graph.dataset.days)[at];
+    const shown = visits === null ? "–" : rowFigure(visits);
+    const bar = document.querySelector(".top-bar .when");
+    if (bar) {
+      rewrite(bar, short);
+      rewrite(bar.nextElementSibling, shown);
+    }
+
+    // The usual week keeps its figures: the weekday that is read stands out (R531).
+    const weekday = day.length === 10 ? new Date(day).getUTCDay() : null;
+    for (const one of document.querySelectorAll("[data-weekday]"))
+      remark(one, "data-read", Number(one.dataset.weekday) === weekday ? "" : null);
+
+    const total = graph.closest(".total");
+    if (!total) return { running, usual: "" };
+    const legend = document.querySelector(".stands-for");
+    const usual = legend.dataset.usual.split("|")[at];
+    const own = usualsIn(total, graph.dataset.days);
+    const change = changeOn(own, at, running);
+    const added = change && newWords(own.fresh[at] ?? 0);
+    rewrite(legend.querySelector("span"), usual);
+    remark(legend, "hidden", own.usual[at] === null ? "" : null);
+    for (const line of total.querySelectorAll(".total-line:not([aria-hidden]), summary")) {
+      const figure = line.querySelector(":scope > b");
+      rewrite(figure, shown);
+      remark(figure, "aria-label", visits === null ? "not counted" : formatNumber(visits));
+      rewrite(
+        line.querySelector(".words"),
+        change ? dayChangeWords(change.diff) : "",
+        ...(added ? [" ", piece("span", "added", added)] : []),
+      );
+    }
+    return { running, usual };
+  };
+
+  /** The day the screen shows: which column it is, its rows, and those that do not show it yet. */
+  let reading = null;
+  let frame = 0;
+  /** Everything as the server sent it. */
+  const asSent = () => {
+    cancelAnimationFrame(frame);
+    if (reading === null) return;
+    reading = null;
+    for (const [el, nodes] of sentNodes) el.replaceChildren(...nodes);
+    for (const [el, marks] of sentMarks)
+      for (const [name, value] of marks) setMark(el, name, value);
+    sentNodes.clear();
+    sentMarks.clear();
+    document.body.removeAttribute("data-day");
+    retell();
+  };
+  const inSight = ({ el }) => {
+    const { top, bottom } = el.getBoundingClientRect();
+    return bottom > top && bottom > 0 && top < innerHeight;
+  };
+  /**
+   * Brings the screen to the day its graph has. While a finger moves along it only what is in sight has
+   * to keep up: the rows out of sight follow, some in each frame, or `whole` all at once.
+   */
+  const follow = (whole = false) => {
+    cancelAnimationFrame(frame);
+    const graph = document.querySelector("[data-graph][data-at]");
+    const columns = graph ? columnsOf(graph) : [];
+    const at = columns.findIndex((column) => column.dataset.day === graph.dataset.at);
+    if (at < 0) return asSent();
+    let now = ROWS_A_FRAME;
+    if (reading?.at !== at) {
+      light(null);
+      const rows = reading?.rows ?? rowsOf();
+      const seen = whole ? rows : rows.filter(inSight);
+      const rest = whole ? [] : rows.filter((row) => !seen.includes(row));
+      document.body.setAttribute("data-day", "");
+      reading = { at, rows, due: [...seen, ...rest], words: drawAround(graph, columns[at], at) };
+      now = seen.length;
+    }
+    for (const row of reading.due.splice(0, now)) row.draw(at, reading.words);
+    retell();
+    if (reading.due.length > 0) frame = requestAnimationFrame(() => follow());
+  };
+  document.addEventListener("vigia:day", () => {
+    cancelAnimationFrame(frame);
+    frame = requestAnimationFrame(() => follow());
+  });
+
+  /** The row whose part of every column is lit (R538). */
+  let lit = null;
+  /** Lights a row's part of the columns, where the rows are parts of them; null puts it out. */
+  const light = (row) => {
+    if (row === lit) return;
+    lit = row;
+    const graph = document.querySelector("[data-graph][data-parts]");
+    if (!graph) return;
+    for (const part of graph.querySelectorAll(".lit")) part.remove();
+    graph.toggleAttribute("data-lit", row !== null);
+    if (row === null) return;
+    // The graph may still be that of a site.
+    point(null);
+    const all = daysIn(graph.dataset.days);
+    const own = daysIn(row.dataset.days);
+    columnsOf(graph).forEach((column, i) => {
+      if (!own[i] || !all[i]) return;
+      const bar = column.querySelector(".bar");
+      const part = document.createElementNS(SVG, "svg");
+      part.setAttribute("class", "lit");
+      const height = Number.parseFloat(bar.getAttribute("height")) * Math.min(1, own[i] / all[i]);
+      part.setAttribute("height", `${height}%`);
+      bar.after(part);
+    });
+  };
+  /** The row an event is on that can light its part: when wide, and not while a day is read. */
+  const partAt = (target) =>
+    WIDE.matches && target instanceof Element && !document.querySelector("[data-graph][data-at]")
+      ? target.closest(".src[data-days], .page-row[data-days]")
+      : null;
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "mouse") light(partAt(event.target));
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.relatedTarget === null) light(null);
+  });
+  document.addEventListener("focusin", (event) => {
+    const row = partAt(event.target);
+    light(row?.matches(":focus-visible") ? row : null);
+  });
+  document.addEventListener("focusout", (event) => {
+    if (event.target === lit) light(null);
+  });
+  WIDE.addEventListener("change", () => light(null));
 
   /** The small bar at the top of a phone stands once the heading and its figure have gone (R551). */
   const track = () => {
@@ -974,6 +1281,8 @@
     // A day that is only pointed at is not found again on the way back; one that is held is (R536).
     graphsIn(document).forEach(rest);
     point(null);
+    light(null);
+    asSent();
     const left = [...document.body.childNodes];
     kept.delete(shown);
     kept.set(shown, {
@@ -990,6 +1299,7 @@
     document.title = title;
     showGraphs();
     showOverview();
+    follow(true);
     shown = entry;
     owed = null;
     shownAt = at;
@@ -1180,10 +1490,16 @@
     keepOrder(doc, shownHref);
     const focus = document.activeElement;
     // The new figures are those of all sites: the site pointed at has the graph again after them.
+    // A day that is read is read again in them, and a row whose part is lit lights it again.
     const row = pointed;
+    const part = lit;
     point(null);
+    light(null);
+    asSent();
     patch(document.body, doc.body);
+    follow(true);
     point(row?.isConnected && row.dataset.days ? row : null);
+    light(part?.isConnected ? partAt(part) : null);
     graphsIn(document).forEach(placeWords);
     // A row that moved lost the focus it had.
     if (focus?.isConnected && document.activeElement !== focus)
