@@ -255,7 +255,7 @@ function siteList(
     return html`${rest}${row.site.lastHitAt === null ? waitingRow(row, link) : siteRow(row, most, view, link)}`;
   });
   const legend = compared
-    ? html`<p class="legend"><i></i>${spanBefore(view.range.length)}</p>`
+    ? html`<p class="stands-for"><i></i>${spanBefore(view.range.length)}</p>`
     : "";
   const shown = Math.max(1, Math.min(SHOWN_SITES, rows.length));
   return html`<div class="sites" role="group" aria-labelledby="sec-sites" data-part="sites" data-rows="${shown}"><div class="caption"><h2 id="sec-sites">Visits</h2>${legend}</div><ul>${items}</ul></div>`;

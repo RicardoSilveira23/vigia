@@ -208,12 +208,12 @@ describe("the bar of a row", () => {
   });
 
   test("R514: the legend names the span before, and is there only when a bar has the mark", () => {
-    expect(words(home(store), "legend")).toBe("the 30 days before");
-    expect(words(home(store, "r=12m"), "legend")).toBe("");
+    expect(words(home(store), "stands-for")).toBe("the 30 days before");
+    expect(words(home(store, "r=12m"), "stands-for")).toBe("");
     const early = openStore(":memory:");
     add(early, "a.example.com", 3, 0, 20);
     add(early, "b.example.com", 2, 0, 20);
-    expect(home(early)).not.toContain('class="legend"');
+    expect(home(early)).not.toContain('class="stands-for"');
   });
 
   test("R573: a width is an attribute: the page has no style attribute", () => {

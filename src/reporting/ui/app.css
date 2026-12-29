@@ -2459,13 +2459,13 @@ a.src:active {
 }
 
 /* the mark in the bars, and what it stands for */
-.legend {
+.stands-for {
   display: flex;
   align-items: center;
   gap: var(--gap-7);
 }
 
-.legend i {
+.stands-for i {
   width: var(--before-width);
   height: var(--gap-14);
   background: var(--site-before);
@@ -3165,11 +3165,7 @@ a.src:active {
   letter-spacing: var(--tracking-name);
 }
 
-.tile {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: var(--tile);
+.how .tile {
   height: var(--tile);
   color: var(--ink-2);
   background: var(--soft);
