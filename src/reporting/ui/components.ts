@@ -17,11 +17,9 @@ export interface CardRow {
   readonly href: string | null;
   /** The row's name: a host or a path. */
   readonly name: string;
-  /** A second line under the name ("Most new visits", a page title). */
+  /** A second line under the name (a page title). */
   readonly note?: string;
-  /** The note in the warning colour (a stopped site). */
-  readonly warn?: boolean;
-  /** The visits; null leaves the figure out (a site waiting for its first hit). */
+  /** The visits; null leaves the figure out. */
   readonly value: number | null;
   /** The change in whole percent; null shows none (R42). */
   readonly change: number | null;
@@ -39,10 +37,7 @@ function changeClass(change: number | null): string {
 /** One row card: name (and note), plot, figure, change. A link to the row's screen. */
 export function cardRow(row: CardRow): Html {
   const cls = row.hot === true ? "row hot" : "row";
-  const note =
-    row.note === undefined
-      ? ""
-      : html`<small${row.warn === true ? html` class="warn"` : ""}>${row.note}</small>`;
+  const note = row.note === undefined ? "" : html`<small>${row.note}</small>`;
   const open =
     row.href === null ? html`<div class="${cls}">` : html`<a class="${cls}" href="${row.href}">`;
   return html`${open}<span class="nm"><strong>${row.name}</strong>${note}</span><span class="plot">${row.plot ?? ""}</span><span class="v">${row.value === null ? "" : formatNumber(row.value)}</span><span class="${changeClass(row.change)}">${formatChange(row.change)}</span>${row.href === null ? html`</div>` : html`</a>`}`;

@@ -96,6 +96,11 @@
   /* the other columns while a day is read, and while a row is pointed at */
   --column-rest: 0.6;
   --column-behind: 0.38;
+  /* on the light sheet of a phone, under the line of the total */
+  --column-sheet-top: light-dark(rgba(200, 138, 56, 0.62), rgba(224, 166, 84, 0.66));
+  --column-sheet-foot: light-dark(rgba(200, 138, 56, 0.3), rgba(212, 154, 74, 0.2));
+  --column-sheet-now: light-dark(#c98a38, #e6ac5a);
+  --column-sheet-none: light-dark(#ececee, rgba(255, 255, 255, 0.12));
   /* the lines: the earlier days, a note, the scale */
   --line-earlier: rgba(255, 255, 255, 0.62);
   --line-note: rgba(255, 255, 255, 0.16);
@@ -252,6 +257,7 @@
   --leading-body: 1.5;
 
   /* ---------- space: named by its pixels ---------- */
+  --gap-0: 0px;
   --gap-2: 2px;
   --gap-3: 3px;
   --gap-4: 4px;
@@ -397,6 +403,13 @@
   --row-site: 62px;
   --row-site-most: 88px;
   --row-total: 62px;
+  /* a site's change on a phone: the least width, so that the bars end on one line */
+  --site-change: 82px;
+  /* what stands round the rows of a phone, over and under them, and the graph under its total */
+  --sites-around: 220px;
+  --total-graph: clamp(150px, 26dvh, 250px);
+  /* beside the list, once all of a long list is open and the graph stays in sight */
+  --total-stays: min(460px, 100dvh - 60px);
   /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
      its least height, its height under the line of the total; between columns by range */
   --stage: 316px;
@@ -422,6 +435,8 @@
   --note-width: 1.5px;
   /* bars, bands, the usual week; the line at the visits before; the dot that waits, and its ring */
   --bar-height: 7px;
+  --bar-height-some: 8px;
+  --bar-height-few: 9px;
   --band-height: 22px;
   --legend: 10px;
   --week-height: 152px;
@@ -498,6 +513,7 @@
     --type-site-few: 1.0625rem;
     --type-site-figure-few: 1.15625rem;
     --type-site-change: 0.90625rem;
+    --bar-height-few: 8px;
     --type-screen: 1.625rem;
     --type-screen-note: 1.0625rem;
     --type-main: 3.625rem;
@@ -544,7 +560,8 @@
     --type-main: 3.125rem;
     --side: 28px;
     --side-list: 200px;
-    --list: 360px;
+    /* narrower towards 1000px, so that the graph beside it keeps its share */
+    --list: clamp(312px, 312px + (100vw - 1000px) * 0.24, 360px);
     --range-part: 92px;
     --column-gap-30d: 4px;
     --column-gap-12m: 10px;
@@ -577,6 +594,7 @@
     --type-site-few: 1.125rem;
     --type-site-figure-few: 1.25rem;
     --letter-site-few: 48px;
+    --bar-height-few: 9px;
     --list: 520px;
     --type-site-change-few: 1rem;
     --row-site-most: 140px;
@@ -613,7 +631,6 @@
 :root {
   --hover: light-dark(#eaeaed, #202125);
   --bar: light-dark(#888b93, #6a6c73);
-  --warn: light-dark(#a85400, #e0a458);
   --share-track: light-dark(#e4e4e7, #26272c);
   --share-fill: light-dark(#85858c, #6e6e75);
   --selection: light-dark(#d4d4d8, #3a3b40);

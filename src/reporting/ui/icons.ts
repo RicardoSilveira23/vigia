@@ -12,6 +12,7 @@ const PATHS = {
   right: '<path d="M9.5 5.5L16 12l-6.5 6.5"/>',
   down: '<path d="M7 10l5 5 5-5"/>',
   plus: '<path d="M12 5.5v13M5.5 12h13"/>',
+  sort: '<path d="M5 7.5h14M7.5 12h9M10 16.5h4"/>',
   check: '<path d="M5.5 12.5l4.2 4.2 8.8-9.2"/>',
   close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
   copy: '<rect x="8.5" y="8.5" width="11" height="11" rx="2.5"/><path d="M15.5 8.5V7A2.5 2.5 0 0 0 13 4.5H7A2.5 2.5 0 0 0 4.5 7v6A2.5 2.5 0 0 0 7 15.5h1.5"/>',

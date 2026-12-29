@@ -274,6 +274,10 @@ svg.i {
   display: none;
 }
 
+.title .narrow {
+  flex: none;
+}
+
 .round {
   --reach-y: calc((var(--round) - var(--control)) / 2);
   --reach-x: var(--reach-y);
@@ -790,7 +794,7 @@ svg.i {
 
 /* words in place of a figure: no sites, nothing at this address, a site that waits */
 .notice {
-  margin-top: var(--gap-14);
+  margin-top: var(--gap-4);
 }
 
 .notice-words {
@@ -800,6 +804,10 @@ svg.i {
   line-height: var(--leading-wait);
   letter-spacing: var(--tracking-wait);
   text-wrap: balance;
+}
+
+.notice-words:first-child {
+  margin-top: var(--gap-10);
 }
 
 .notice .main-btn {
@@ -1229,6 +1237,7 @@ svg.i {
   }
 
   .head > .mark,
+  .title .narrow,
   .choose {
     display: none;
   }
@@ -1289,7 +1298,7 @@ svg.i {
     flex-direction: row;
     gap: var(--apart);
     /* as high as the list of sites beside the total, so that no screen jumps to the next */
-    height: clamp(
+    --height: clamp(
       var(--stage),
       calc(
         var(--caption) +
@@ -1302,6 +1311,7 @@ svg.i {
       ),
       max(var(--stage-most), calc(100dvh - var(--stage-rest)))
     );
+    height: var(--height);
   }
 
   .hero {
@@ -1562,10 +1572,6 @@ svg.i {
   color: var(--ink-2);
 }
 
-.row .nm small.warn {
-  color: var(--warn);
-}
-
 .row .plot {
   display: none;
 }
@@ -1588,20 +1594,6 @@ svg.i {
 
 .row .c.down {
   color: var(--down);
-}
-
-.row.wait .nm small {
-  display: flex;
-  align-items: center;
-  gap: calc(var(--space-1) + var(--space-0));
-}
-
-.wait-dot {
-  flex: none;
-  width: var(--space-2);
-  height: var(--space-2);
-  border-radius: 50%;
-  background: var(--ink-2);
 }
 
 .row .mini {
@@ -1748,6 +1740,882 @@ svg.i {
     display: flex;
     align-items: flex-end;
     height: var(--mark);
+  }
+}
+
+/* ---------- Overview: the sites and all visits (R520 to R523) ---------- */
+/* On a phone the rows share the height that is left over the line of the total, which stands at the
+   foot and opens its graph; when wide the graph stands beside the list. */
+.stage.beside {
+  --letter: var(--letter-site);
+  --name-type: var(--type-site);
+  --figure-type: var(--type-site-figure);
+  --change-type: var(--type-site-change);
+  --bar: var(--bar-height);
+  --nearer: var(--gap-2);
+  height: auto;
+}
+
+.beside.few {
+  --letter: var(--letter-site-few);
+  --name-type: var(--type-site-few);
+  --figure-type: var(--type-site-figure-few);
+  --change-type: var(--type-site-change-few);
+  --bar: var(--bar-height-few);
+  --nearer: var(--gap-0);
+}
+
+.caption {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-20);
+  min-height: var(--caption);
+  margin-top: var(--gap-10);
+  font-size: var(--type-note);
+  font-weight: var(--weight-medium);
+  color: var(--panel-ink-2);
+}
+
+.caption h2 {
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* the mark in the bars, and what it stands for */
+.legend {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-7);
+}
+
+.legend i {
+  width: var(--before-width);
+  height: var(--gap-14);
+  background: var(--site-before);
+  border-radius: var(--corner-mark);
+  forced-color-adjust: none;
+}
+
+.sites ul {
+  list-style: none;
+}
+
+.site {
+  border-radius: var(--corner-row);
+  transition: background var(--time-hover);
+}
+
+.site:active {
+  background: var(--panel-row-press);
+}
+
+.site .nm {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--name-type);
+  font-weight: var(--weight-name);
+  text-overflow: ellipsis;
+  letter-spacing: var(--tracking-name);
+  white-space: nowrap;
+}
+
+.site .v {
+  font-size: var(--figure-type);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-figure);
+}
+
+.site .c {
+  font-size: var(--change-type);
+  font-weight: var(--weight-strong);
+  color: var(--panel-ink-2);
+  white-space: nowrap;
+}
+
+.site .c.none {
+  font-weight: var(--weight-medium);
+}
+
+.site .c b,
+.total .words b {
+  font-weight: inherit;
+}
+
+.site .up,
+.total-line .up {
+  color: var(--panel-up);
+}
+
+.site .down,
+.total-line .down {
+  color: var(--panel-down);
+}
+
+.site .wait {
+  font-size: var(--type-key);
+  color: var(--panel-ink-2);
+}
+
+/* the bar of a site: up to its visits before, what it gained, what it lost, and the mark (R514) */
+.site .bar {
+  position: relative;
+  height: var(--bar);
+}
+
+.bar svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: block;
+  height: 100%;
+  border-radius: var(--corner-bar);
+  forced-color-adjust: none;
+  transition: width var(--time-bar) var(--ease-place);
+}
+
+.bar .kept {
+  min-width: var(--corner-bar);
+  background: color-mix(in srgb, var(--site) var(--site-kept), var(--panel));
+}
+
+.bar .gained {
+  background: color-mix(in srgb, var(--site) var(--site-gained), var(--site-before));
+}
+
+.bar .gained + .kept {
+  border-radius: var(--corner-bar) 0 0 var(--corner-bar);
+}
+
+.bar .lost {
+  background: color-mix(in srgb, var(--site) var(--site-lost), var(--panel));
+}
+
+.bar .was {
+  top: calc(-1 * var(--before-over));
+  box-sizing: border-box;
+  height: calc(100% + 2 * var(--before-over));
+  min-width: var(--before-width);
+  border-right: var(--before-width) solid var(--site-before);
+  border-radius: var(--corner-mark);
+  translate: calc(var(--before-width) / 2);
+}
+
+/* past 8 sites one button opens the rest, and is gone then (R520) */
+.more-sites:has([open]),
+.more-sites:has(details:not([open])) ~ li {
+  display: none;
+}
+
+.more-sites summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-4);
+  height: var(--control);
+  margin-top: var(--gap-8);
+  font-size: var(--type-body);
+  font-weight: var(--weight-strong);
+  color: var(--panel-ink-2);
+  list-style: none;
+  cursor: pointer;
+  background: var(--panel-fill-quiet);
+  border-radius: var(--corner-pill);
+}
+
+.more-sites summary::-webkit-details-marker,
+.total summary::-webkit-details-marker {
+  display: none;
+}
+
+.more-sites svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+.total .name,
+.total .words,
+.total b {
+  white-space: nowrap;
+}
+
+/* the lines behind the columns: over the graph beside the list, to the right of it their visits */
+.scale {
+  display: none;
+}
+
+@media not all and (min-width: 1000px) {
+  .panel:has(.total) {
+    /* what the floating bar takes, and the graph under the line with the words round it */
+    --zone: calc(
+      max(env(safe-area-inset-bottom), var(--tabs-foot)) +
+      var(--tabs-height) +
+      var(--gap-2)
+    );
+    --fold: calc(var(--total-graph) + var(--gap-52) + var(--gap-6));
+    min-height: 100dvh;
+    padding-bottom: calc(
+      var(--zone) +
+      var(--row-total) +
+      var(--gap-22) +
+      var(--lift, var(--gap-0))
+    );
+  }
+
+  .panel:has(.total [open]) {
+    --lift: var(--fold);
+  }
+
+  /* one grid for all the rows, so that every bar ends on the line of the widest change */
+  .sites ul {
+    display: grid;
+    /* a letter stands a little nearer to its name than the other columns to each other */
+    grid-template-columns:
+      calc(var(--letter) - var(--nearer))
+      minmax(0, 1fr)
+      minmax(var(--site-change), max-content);
+    column-gap: var(--gap-14);
+  }
+
+  .sites li,
+  .site {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1 / -1;
+  }
+
+  .sites .more-sites {
+    display: block;
+  }
+
+  .sites .more-sites:has([open]) {
+    display: none;
+  }
+
+  .site {
+    row-gap: var(--gap-3);
+    align-content: center;
+    align-items: center;
+    min-height: clamp(
+      var(--row-site),
+      calc(
+        (
+          100dvh -
+          env(safe-area-inset-top) -
+          var(--zone) -
+          var(--sites-around) -
+          var(--lift, var(--gap-0))
+        ) /
+        var(--rows)
+      ),
+      var(--row-site-most)
+    );
+    margin: 0 calc(-1 * var(--gap-12));
+    padding: var(--gap-9) var(--gap-12);
+    transition:
+      background var(--time-hover),
+      min-height var(--time-place) var(--ease-place);
+  }
+
+  .few .site {
+    row-gap: var(--gap-6);
+    min-height: var(--row-site-most);
+  }
+
+  .site .letter {
+    grid-row: 1 / 3;
+  }
+
+  .site .line {
+    display: flex;
+    grid-column: 2 / -1;
+    gap: var(--gap-14);
+    align-items: baseline;
+  }
+
+  .site .nm {
+    flex: 1;
+  }
+
+  /* without a change the line keeps its height, and the bar its place */
+  .site .c {
+    min-height: 1lh;
+    text-align: right;
+  }
+
+  .site .wait {
+    grid-column: 2 / -1;
+  }
+
+  /* the line of the total at the foot, over the sites that go on behind it */
+  .total {
+    --ring: var(--focus);
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 3;
+    padding-bottom: var(--zone);
+    color: var(--ink);
+    background: var(--sheet);
+    border-radius: var(--corner-total) var(--corner-total) 0 0;
+    box-shadow: var(--shadow-sheet), var(--shadow-total);
+  }
+
+  .total-line {
+    display: none;
+  }
+
+  .total summary {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--gap-12);
+    height: var(--row-total);
+    padding: var(--gap-12) var(--gap-16) 0 var(--side);
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+    -webkit-user-select: none;
+  }
+
+  .total summary::before {
+    position: absolute;
+    top: var(--gap-8);
+    left: 50%;
+    width: var(--grip-total-width);
+    height: var(--grip-total-height);
+    content: "";
+    background: var(--grip-total);
+    border-radius: var(--corner-pill);
+    translate: -50%;
+  }
+
+  .total summary:focus-visible {
+    outline-offset: calc(-1 * var(--outline-gap));
+    border-radius: var(--corner-total) var(--corner-total) 0 0;
+  }
+
+  .total .name {
+    font-size: var(--type-name);
+    font-weight: var(--weight-strong);
+    letter-spacing: var(--tracking-name);
+  }
+
+  .total .words {
+    min-width: 0;
+    margin-left: auto;
+    overflow: hidden;
+    font-size: var(--type-key);
+    font-weight: var(--weight-medium);
+    color: var(--ink-2);
+    text-overflow: ellipsis;
+  }
+
+  .total b {
+    font-size: var(--type-total);
+    font-weight: var(--weight-strong);
+    letter-spacing: var(--tracking-figure);
+  }
+
+  .total summary svg.i {
+    margin-left: calc(-1 * var(--gap-2));
+    color: var(--ink-2);
+    rotate: 180deg;
+    transition: rotate var(--time-tabs) var(--ease-place);
+  }
+
+  .total [open] summary svg.i {
+    rotate: 0deg;
+  }
+
+  .total details::details-content {
+    height: 0;
+    overflow-y: clip;
+    opacity: 0;
+    transition:
+      height var(--time-place) var(--ease-place),
+      opacity var(--time-in),
+      content-visibility var(--time-place) allow-discrete;
+  }
+
+  .total details[open]::details-content {
+    height: var(--fold);
+    opacity: 1;
+  }
+
+  .total .graph {
+    --column-first: var(--column-sheet-top);
+    --column-last: var(--column-sheet-foot);
+    --column-lit: var(--column-sheet-now);
+    --column-off: var(--column-sheet-none);
+    --word: var(--ink-2);
+    --word-end: var(--ink);
+    --tag-ground: var(--ink);
+    --tag-words: var(--sheet);
+    height: var(--fold);
+    padding: var(--gap-26) var(--side) calc(var(--gap-22) + var(--graph-axis));
+  }
+
+  .total .plot:focus-visible {
+    outline-color: var(--focus);
+  }
+
+  /* the lists under it are those of Sources and Pages */
+  .panel:has(.total) + .sheet {
+    display: none;
+  }
+
+  :root:has(.total) .message {
+    bottom: calc(
+      max(env(safe-area-inset-bottom), var(--tabs-foot)) +
+      var(--tabs-height) +
+      var(--row-total) +
+      var(--gap-16)
+    );
+  }
+}
+
+/* room for larger rows with 4 to 6 sites */
+@media (max-width: 999px) and (min-height: 760px) {
+  .beside.some {
+    --letter: var(--letter-site-some);
+    --name-type: var(--type-site-some);
+    --figure-type: var(--type-site-figure-some);
+    --bar: var(--bar-height-some);
+    --nearer: var(--border);
+  }
+}
+
+/* the smallest phones: the figure keeps clear of the arrow */
+@media (max-width: 350px) {
+  .total .added {
+    display: none;
+  }
+}
+
+/* a phone on its side: the line stands under the sites (R522a) */
+@media (max-width: 999px) and (max-height: 499px) {
+  .panel:has(.total) {
+    --lift: var(--gap-0);
+    padding-bottom: 0;
+  }
+
+  .total {
+    position: static;
+    margin: var(--gap-14) calc(-1 * var(--side)) 0;
+  }
+}
+
+@media (min-width: 1000px) {
+  .stage.beside {
+    min-height: var(--height);
+  }
+
+  .sites {
+    flex: 0 0 var(--list);
+    min-width: 0;
+  }
+
+  .caption {
+    gap: var(--gap-18);
+    margin: 0;
+    padding-bottom: var(--gap-8);
+  }
+
+  /* name, change and visits on one line, the bar under all three */
+  .site {
+    display: grid;
+    grid-template-columns:
+      calc(var(--letter) + var(--gap-5)) minmax(0, max-content) minmax(max-content, 1fr)
+      auto;
+    gap: var(--gap-7) var(--gap-9);
+    align-content: center;
+    align-items: baseline;
+    min-height: clamp(
+      max(var(--row-site), min(var(--row-site-most), calc(var(--stage-rows) / var(--rows)))),
+      calc((100dvh - var(--stage-around)) / var(--rows)),
+      var(--row-site-most)
+    );
+    margin: 0 calc(-1 * var(--gap-12));
+    padding: 0 var(--gap-12);
+  }
+
+  .few .site {
+    grid-template-columns:
+      calc(var(--letter) + var(--gap-7)) minmax(0, max-content) minmax(max-content, 1fr)
+      auto;
+    row-gap: var(--gap-9);
+  }
+
+  .site .letter {
+    grid-row: 1 / 3;
+    align-self: center;
+  }
+
+  .site .line {
+    display: contents;
+  }
+
+  .site .nm {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .site .c {
+    grid-row: 1;
+    grid-column: 3;
+    font-weight: var(--weight-medium);
+  }
+
+  .site .v {
+    grid-row: 1;
+    grid-column: 4;
+    padding-left: var(--gap-7);
+  }
+
+  .site :is(.bar, .wait) {
+    grid-row: 2;
+    grid-column: 2 / -1;
+  }
+
+  .site .wait {
+    margin-top: calc(-1 * var(--gap-3));
+  }
+
+  .waits .nm {
+    grid-column: 2 / -1;
+  }
+
+  .total {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+  }
+
+  .total-line {
+    display: flex;
+    align-items: center;
+    gap: var(--gap-9);
+    min-height: var(--caption);
+    padding-bottom: var(--gap-8);
+    font-size: var(--type-note);
+    font-weight: var(--weight-medium);
+    color: var(--panel-ink-2);
+  }
+
+  .total-line[hidden] {
+    display: none;
+  }
+
+  .total-line .name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .total-line b {
+    font-size: var(--type-total);
+    font-weight: var(--weight-strong);
+    letter-spacing: var(--tracking-figure);
+    color: var(--panel-ink);
+  }
+
+  .total-line .words b {
+    font-size: inherit;
+    letter-spacing: inherit;
+  }
+
+  /* the graph is always there: the line over it is no button */
+  .total details {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .total summary {
+    display: none;
+  }
+
+  .total details::details-content {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    content-visibility: visible;
+  }
+
+  .total .graph {
+    --between-columns: var(--column-gap-beside-30d);
+    --corner: var(--corner-beside-30d);
+    --corner-foot: var(--corner-beside-foot-30d);
+    --over: var(--gap-12);
+    flex: 1;
+    padding-right: var(--gap-46);
+  }
+
+  .total .graph.in-7d {
+    --between-columns: var(--column-gap-beside-7d);
+    --corner: var(--corner-beside-7d);
+    --corner-foot: var(--corner-beside-foot-7d);
+  }
+
+  .total .graph.in-12m {
+    --between-columns: var(--column-gap-beside-12m);
+    --corner: var(--corner-beside-12m);
+    --corner-foot: var(--corner-beside-foot-12m);
+  }
+
+  .total .graph:not(.own) {
+    --column-first: var(--column-beside-top);
+    --column-last: var(--column-beside-foot);
+  }
+
+  .many .total .graph:not(.own) {
+    --column-first: var(--column-many-top);
+    --column-last: var(--column-many-foot);
+  }
+
+  /* one site takes the place of all of them, and gives it back (R523) */
+  .total .bar {
+    transition:
+      height var(--time-beside) var(--ease-beside),
+      opacity var(--time-hover);
+  }
+
+  .scale {
+    position: absolute;
+    top: 0;
+    left: 0;
+    display: block;
+    width: calc(100% + var(--gap-46));
+    height: 100%;
+    overflow: visible;
+    pointer-events: none;
+  }
+
+  .scale line {
+    stroke: var(--line-scale);
+    stroke-width: var(--border);
+    shape-rendering: crispEdges;
+  }
+
+  .scale text {
+    font-size: var(--type-scale);
+    font-weight: var(--weight-medium);
+    text-anchor: end;
+    fill: var(--panel-ink-3);
+    translate: 0 calc(-1 * var(--gap-6));
+  }
+
+  /* the day that is read is named in the row of the dates */
+  .total .tag {
+    top: calc(100% + var(--gap-4));
+    bottom: auto;
+  }
+
+  .total .own .tag {
+    display: none;
+  }
+
+  .total .col small {
+    transition: opacity var(--time-hover);
+  }
+
+  .total .graph[data-at]:not(.own) .col small {
+    opacity: 0;
+    visibility: hidden;
+  }
+
+  /* the whole list is open: the graph stays in sight */
+  .beside:has(.more-sites [open]) .total {
+    position: sticky;
+    top: var(--gap-20);
+    align-self: flex-start;
+    height: var(--total-stays);
+  }
+
+  /* the two cards stand under the list and under the graph */
+  .sheet.pair {
+    grid-template-columns: calc(var(--list) + var(--side) * 2) minmax(0, 1fr);
+  }
+
+  .sheet.pair > .full:not([data-part="none"]) {
+    grid-column: auto;
+  }
+
+  .sheet.pair .row,
+  .sheet.pair .flush .row {
+    grid-template-columns: minmax(0, 1fr) auto minmax(var(--change), auto);
+  }
+
+  .sheet.pair .row .plot {
+    display: none;
+  }
+}
+
+/* a browser that cannot show a closed one keeps its button when wide too */
+@supports not selector(::details-content) {
+  @media (min-width: 1000px) {
+    .total-line {
+      display: none;
+    }
+
+    .total summary {
+      display: flex;
+      align-items: center;
+      gap: var(--gap-9);
+      min-height: var(--control);
+      cursor: pointer;
+    }
+  }
+}
+
+@media (hover: hover) {
+  .site:hover {
+    background: var(--panel-row-hover);
+  }
+
+  .more-sites summary:hover {
+    background: var(--panel-fill-on);
+  }
+
+  .order a:hover {
+    background: var(--soft);
+  }
+}
+
+/* the order of the sites (R521): opened by the browser, until the sheets take its place */
+.order {
+  --ring: var(--focus);
+  position: fixed;
+  inset: 0;
+  width: min(var(--dialog-width), 100%);
+  height: fit-content;
+  margin: auto auto 0;
+  padding: var(--gap-24) var(--side) calc(env(safe-area-inset-bottom) + var(--gap-24));
+  color: var(--ink);
+  background: var(--sheet);
+  border: 0;
+  border-radius: var(--corner-dialog) var(--corner-dialog) 0 0;
+  box-shadow: var(--shadow-dialog);
+}
+
+.order::backdrop {
+  background: var(--backdrop);
+}
+
+.order h2 {
+  margin-bottom: var(--gap-14);
+  font-size: var(--type-dialog);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-section);
+}
+
+.order a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--row-choice);
+  margin: 0 calc(-1 * var(--gap-12));
+  padding: 0 var(--gap-12);
+  font-size: var(--type-choice);
+  font-weight: var(--weight-medium);
+  border-radius: var(--corner-row);
+}
+
+.order a[aria-current] {
+  font-weight: var(--weight-strong);
+  background: var(--soft);
+}
+
+@media (min-width: 1000px) {
+  .order {
+    margin: auto;
+    border-radius: var(--corner-dialog);
+  }
+}
+
+/* before the first visit (R524) */
+.how {
+  list-style: none;
+}
+
+.how li {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-list);
+  font-size: var(--type-name);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-name);
+}
+
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile);
+  height: var(--tile);
+  color: var(--ink-2);
+  background: var(--soft);
+  border-radius: var(--corner-tile);
+}
+
+.step-left {
+  line-height: var(--leading-body);
+  color: var(--ink-2);
+}
+
+.step-left b {
+  font-weight: var(--weight-strong);
+  color: var(--ink);
+}
+
+.step-left code {
+  font: inherit;
+  white-space: nowrap;
+}
+
+.to-paste {
+  display: grid;
+  gap: var(--gap-14);
+  margin: var(--gap-14) 0 var(--gap-6);
+}
+
+.to-paste pre {
+  padding: var(--gap-16) var(--gap-18);
+  font: var(--type-code) / var(--leading-body) var(--font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+  background: var(--soft);
+  border-radius: var(--corner-code);
+}
+
+.to-paste pre code {
+  font: inherit;
+}
+
+.to-paste span {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-6);
+}
+
+.to-paste .cp-done,
+.to-paste [data-copied] .cp-idle {
+  display: none;
+}
+
+.to-paste [data-copied] .cp-done {
+  display: flex;
+}
+
+@media (min-width: 1000px) {
+  .to-paste .main-btn {
+    width: var(--button-least);
   }
 }
 

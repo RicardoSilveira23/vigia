@@ -21,7 +21,7 @@ import {
   siteHref,
   sourcesHref,
 } from "./routes";
-import { homeScreen } from "./screens/home";
+import { beforeFirstVisit, homeScreen } from "./screens/home";
 import { type MarkForm, noteScreen } from "./screens/marks";
 import { pageScreen } from "./screens/page";
 import { pagesScreen, sourcesScreen } from "./screens/places";
@@ -176,6 +176,11 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
     case "pages": {
       const site = route.host === null ? solo : sites.find(({ host }) => host === route.host);
       if (site === undefined) return null;
+      const before =
+        site === null
+          ? beforeFirstVisit(route.screen === "sources" ? "Sources" : "Pages", context)
+          : null;
+      if (before !== null) return page(context, route.screen, null, before);
       const parts = route.screen === "sources" ? sourcesScreen : pagesScreen;
       return page(context, route.screen, site, parts(site, context));
     }
