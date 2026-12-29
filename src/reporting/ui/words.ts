@@ -62,6 +62,12 @@ export function screenChangeWords(
   return `Counted since ${formatDay(Date.parse(series.since), "UTC", Date.parse(today))}`;
 }
 
+/** What is said of a change: its first part, and the visits that have none, over several sites. */
+export interface TwoParts {
+  readonly moved: string;
+  readonly added: string | null;
+}
+
 /**
  * A change over several sites in two parts, "99 more" and "and 817 new" (R513). `change` is that of
  * the sites that have one; `newVisits` the sum of the visits of those that have none. Without such
@@ -70,11 +76,56 @@ export function screenChangeWords(
 export function sitesChangeWords(
   change: Change,
   newVisits: number,
-): { readonly moved: string; readonly added: string | null } {
+  figure: (value: number) => string = rowFigure,
+): TwoParts {
   return {
-    moved: changeWords(change.diff),
-    added: newVisits > 0 ? `and ${rowFigure(newVisits)} new` : null,
+    moved: changeWords(change.diff, figure),
+    added: newVisits > 0 ? `and ${figure(newVisits)} new` : null,
   };
+}
+
+/**
+ * What a row says of its change, of one site or of several (R510, R512); no words when it has nothing
+ * to say. Of several sites it is the change of those that have one: the others stand under the main
+ * figure (R513). A row that had no visits before, nor has any now on the sites that were counted then,
+ * is new. `figure` as in changeWords.
+ */
+export function rowWords(
+  row: Counted & Pick<Series, "newVisits">,
+  range: { from: string; to: string },
+  figure: (value: number) => string = rowFigure,
+): string {
+  const change = changeOf(row);
+  if (change === null) return rowChangeWords(row, range);
+  if (change.diff === 0 && change.before === 0 && row.newVisits > 0) return "new";
+  return changeWords(change.diff, figure);
+}
+
+/** A site whose visits have no change, and its first counted day. */
+export interface NewSite {
+  readonly host: string;
+  readonly since: string;
+}
+
+/** The longest line that fits under the main figure of a phone. */
+const LINE = 46;
+
+/**
+ * The second part of a change over several sites, with the sites it is of (R513): "and 473 from
+ * app.example.com, new on 28 Nov". A long name is left out, and more than one site are only counted.
+ */
+export function newSitesWords(
+  newVisits: number,
+  sites: readonly NewSite[],
+  today: string,
+): string | null {
+  const [site] = sites;
+  if (newVisits === 0 || site === undefined) return null;
+  const visits = `and ${rowFigure(newVisits)} from`;
+  if (sites.length > 1) return `${visits} ${sites.length} new sites`;
+  const day = formatDay(Date.parse(site.since), "UTC", Date.parse(today));
+  const named = `${visits} ${site.host}, new on ${day}`;
+  return named.length > LINE ? `${visits} a site new on ${day}` : named;
 }
 
 /** A part of a whole in whole percent; above nothing and under 1 % is "under 1%" (R515). */

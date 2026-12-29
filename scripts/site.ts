@@ -345,13 +345,15 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "both widths: every list of a site shows whole or with Show more, and an opened one stays open on a refresh",
+    what: "both widths: the lists of where visits come from show six rows; the opened list of pages stays open on a refresh",
     run: async (page, url) => {
       for (const wide of [false, true]) {
         await size(page, wide);
         await page.navigate(`${url}${SITE}`);
-        const all = await page.evaluate<number>(`document.querySelectorAll(".sheet .rows").length`);
-        if (all !== 6 || (await count(page, ".sheet .rows")) !== all) return `${all} lists`;
+        for (const part of ["referrer", "country"]) {
+          const shown = await count(page, `[data-part=${part}] .src`);
+          if (shown !== 6) return `${shown} rows of ${part}`;
+        }
       }
       await size(page, false);
       const rows = "[data-part=pages] .cards > *";
@@ -364,6 +366,18 @@ const CHECKS: Check[] = [
         document.dispatchEvent(new Event("visibilitychange")); })()`);
       await pause(500);
       return (await count(page, rows)) === open ? null : "a refresh closed the list";
+    },
+  },
+  {
+    what: "R540: 390 touch: the link beside a list opens the whole of it on Sources, at the same range",
+    run: async (page, url) => {
+      await size(page, false);
+      for (const part of ["referrer", "country"]) {
+        await page.navigate(`${url}${SITE}${RANGE}`);
+        await page.tapOn(`[data-part=${part}] .sec-head a`);
+        await at(page, `/sources?site=example.com&${RANGE.slice(1)}`, `Sources from ${part}`);
+      }
+      return null;
     },
   },
   {

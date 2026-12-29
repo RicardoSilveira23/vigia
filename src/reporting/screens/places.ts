@@ -2,6 +2,7 @@
 // in, escaped HTML out.
 import type { Site } from "../../store";
 import {
+  type ChangedRow,
   type PagesView,
   pagesView,
   type QueryContext,
@@ -21,8 +22,8 @@ import {
   type RangeControl,
   type ScreenParts,
 } from "../ui/shell";
+import { changeOfRow, devicesCard, type SourceScope, sourceCard } from "../ui/source-lists";
 import { pageName, share } from "../ui/words";
-import { sourceLists } from "./site";
 
 export interface PlaceContext extends QueryContext {
   readonly range: Required<RangeChoice>;
@@ -49,14 +50,21 @@ const rangeOf = (
 });
 
 /** "55% of all"; nothing without a visit. */
-const partOf = (visits: number | null, all: number | null) =>
+export const partOf = (visits: number | null, all: number | null) =>
   visits === null || all === null || all === 0 ? {} : { note: `${share(visits, all)} of all` };
 
 /** Sources: the visits that came from somewhere, then where all of them came from. */
 export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenParts | null {
   const view = sourcesView(context, site?.id ?? null, context.range);
   if (view === null) return null;
-  const { total, referred, range, today, usual, marks } = view;
+  const { total, referred, fresh, range, today, usual, marks, hosts, lists } = view;
+  const scope: SourceScope = {
+    host: site?.host ?? null,
+    hosts,
+    visits: total.visits ?? 0,
+    range: context.range,
+  };
+  const change = (row: ChangedRow) => changeOfRow(row, range);
   return {
     title: titleOf("Sources", site),
     panel: {
@@ -66,11 +74,22 @@ export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenP
         label: "Visits from links and searches",
         ...partOf(referred.visits, total.visits),
         visits: referred.visits,
-        words: heroWords(referred, range, today, true),
+        words: heroWords(referred, range, today, true, fresh),
       },
       graph: graph({ range, today, series: referred, usual, marks, before: true }),
     },
-    cards: (total.visits ?? 0) === 0 ? [noVisits(total)] : sourceLists(view, context.range),
+    cards:
+      scope.visits === 0
+        ? [noVisits(total)]
+        : [
+            ...sourceCard("referrer", lists.referrer, scope, {
+              title: "Where all visits come from",
+              change,
+            }),
+            ...sourceCard("country", lists.country, scope, { change }),
+            ...devicesCard(lists),
+            ...sourceCard("campaign", lists.campaign, scope, { change }),
+          ],
   };
 }
 

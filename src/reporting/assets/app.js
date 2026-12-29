@@ -1,9 +1,9 @@
 // The dashboard's one script, loaded in the head so the theme is set before the first paint.
-// It only adds the theme switch (R54), the graph (R526 to R528), the snippet's Copy button (R49),
-// links that open in place, the way back to the screen seen before (R505), the small bar at the top
-// of a phone (R551), the notification switches (R451) and the copies of screens the worker answers
-// page loads with (R470); every page is complete without it, and what needs it shows only with it
-// (R506). The theme follows the device; the button switches to the other theme until the device's
+// It only adds the theme switch (R54), the graph (R526 to R528), the snippet's Copy button (R49), the
+// focus after a list is opened by keys (R541c), links that open in place, the way back to the screen
+// seen before (R505), the small bar at the top of a phone (R551), the notification switches (R451) and
+// the copies of screens the worker answers page loads with (R470); every page is complete without it,
+// and what needs it shows only with it (R506). The theme follows the device; the button switches to the other theme until the device's
 // own scheme changes.
 (() => {
   const KEY = "vigia-theme";
@@ -121,6 +121,20 @@
     const text = code.textContent || "";
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(copied, refused);
     else refused();
+  });
+
+  // The rest of a list, opened in place (R541c): its button goes, so after keys the focus goes on to
+  // the first link among the rows it opened.
+  document.addEventListener("click", (event) => {
+    const target = event.target;
+    const button = target instanceof Element ? target.closest(".rest summary") : null;
+    // Keys and screen readers press without a count of clicks.
+    if (!button || event.detail > 0) return;
+    event.preventDefault();
+    button.parentElement.open = true;
+    let row = button.closest("li").nextElementSibling;
+    while (row && !row.querySelector("a")) row = row.nextElementSibling;
+    row?.querySelector("a").focus();
   });
 
   // The graph (R526 to R528): what is read of a day, by finger, mouse or keys, and the days before.

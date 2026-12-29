@@ -94,7 +94,7 @@ export const VIEWS: readonly View[] = [
     },
   },
   { name: "page", frame: "V7", url: (u) => `${u.normal}/sites/example.com/pages/docs/start` },
-  // Just after an upgrade: the lists say since when they count.
+  // Just after an upgrade: the lists count fewer days than the figure.
   { name: "upgraded", frame: "V7", url: (u) => `${u.upgraded}/sites/example.com/pages/docs` },
   // The range before the upgrade: a figure without lists.
   {
@@ -103,7 +103,7 @@ export const VIEWS: readonly View[] = [
     url: (u) => `${u.upgraded}/sites/example.com/pages/docs?back=1`,
   },
   { name: "source", frame: "V8", url: (u) => `${u.normal}/sites/example.com/referrer?name=Google` },
-  // A country, just after an upgrade: its pages say since when they count.
+  // A country, just after an upgrade: its pages count fewer days than its figure.
   {
     name: "upgraded-source",
     frame: "V8",
@@ -117,6 +117,12 @@ export const VIEWS: readonly View[] = [
   },
   { name: "sources", frame: "V5", url: (u) => `${u.normal}/sources?site=example.com` },
   { name: "sources-all", frame: "V5", url: (u) => `${u.normal}/sources` },
+  // More of each kind than a list first shows.
+  {
+    name: "sources-long",
+    frame: "V5",
+    url: (u) => `${u.stopped}/sources?site=${STOPPED_SITE}&r=12m`,
+  },
   { name: "source-all", frame: "V8", url: (u) => `${u.normal}/sources/referrer?name=Google` },
   { name: "pages", frame: "V6", url: (u) => `${u.normal}/pages?site=example.com` },
   { name: "pages-all", frame: "V6", url: (u) => `${u.normal}/pages` },

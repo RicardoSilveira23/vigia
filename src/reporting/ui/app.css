@@ -427,7 +427,7 @@ svg.i {
 }
 
 .panel .label span {
-  margin-left: var(--gap-8);
+  margin-left: var(--gap-4);
   font-size: var(--type-note);
   color: var(--panel-ink-3);
 }
@@ -754,6 +754,14 @@ svg.i {
 
 .before[hidden] {
   display: none;
+}
+
+/* the visits of sites that were not counted before, on a line of their own (R513) */
+.new-sites {
+  display: block;
+  margin-top: var(--gap-7);
+  font-size: var(--type-note);
+  line-height: var(--leading-tight);
 }
 
 /* 44 px for a finger; what is drawn stays as it is */
@@ -1513,16 +1521,321 @@ svg.i {
   }
 }
 
-/* ---------- the rows of 2.3, until the lists of 2.4 take their place ---------- */
-.since {
-  margin-left: var(--space-1);
-  font-size: var(--text-meta);
-  font-weight: var(--weight-regular);
-  letter-spacing: 0;
+/* ---------- a list, and the button that opens the rest of it in place (R541c) ---------- */
+.list {
+  list-style: none;
+}
+
+.rest summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-4);
+  height: var(--button-all);
+  margin-top: var(--gap-10);
+  font-size: var(--type-body);
+  font-weight: var(--weight-strong);
+  list-style: none;
+  cursor: pointer;
+  background: var(--soft);
+  border-radius: var(--corner-pill);
+}
+
+.rest summary::-webkit-details-marker {
+  display: none;
+}
+
+.rest summary:focus-visible {
+  border-radius: var(--corner-pill);
+}
+
+.rest svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+/* once pressed it is gone; until then the rows after it are */
+.rest:has(> [open]) {
+  display: none;
+}
+
+@media not all and (min-width: 1000px) {
+  .rest.wide,
+  .rest:not(.wide):has(> :not([open])) ~ li {
+    display: none;
+  }
+}
+
+@media (min-width: 1000px) {
+  .rest.narrow,
+  .rest:not(.narrow):has(> :not([open])) ~ li {
+    display: none;
+  }
+}
+
+@media (hover: hover) {
+  .rest summary:hover {
+    background: var(--line);
+  }
+}
+
+/* ---------- where visits come from (R515, R519a, R541) ---------- */
+/* a row: what it is, its change, visits and share over a bar; also the sites a source led to */
+.src {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-bar);
+  margin: 0 calc(-1 * var(--gap-12));
+  padding: var(--gap-6) var(--gap-12);
+  border-radius: var(--corner-row);
+}
+
+a.src:active {
+  background: var(--press);
+}
+
+.src-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.src-line,
+.src-name {
+  display: flex;
+  flex: 1;
+  align-items: baseline;
+  gap: var(--gap-8);
+  min-width: 0;
+}
+
+.src .nm {
+  overflow: hidden;
+  font-size: var(--type-source);
+  font-weight: var(--weight-name);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.src .change {
+  flex: none;
+  font-size: var(--type-note);
+  font-weight: var(--weight-name);
   color: var(--ink-2);
   white-space: nowrap;
 }
 
+.src .count {
+  font-size: var(--type-figure);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-figure);
+}
+
+.src .part {
+  min-width: var(--share-room);
+  font-size: var(--type-note);
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.track {
+  display: block;
+  height: var(--bar-height);
+  margin-top: var(--gap-8);
+  overflow: hidden;
+  background: var(--soft);
+  border-radius: var(--corner-bar);
+}
+
+.track svg {
+  display: block;
+  height: 100%;
+  background: var(--brass);
+  border-radius: var(--corner-bar);
+  forced-color-adjust: none;
+}
+
+/* a country's flag, or what stands for one that has none */
+.flag {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--flag);
+  height: var(--flag);
+  overflow: hidden;
+  font-size: var(--type-tab);
+  font-weight: var(--weight-day);
+  color: var(--ink-2);
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--border) var(--line);
+}
+
+.flag svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.flag.no {
+  background: var(--soft);
+}
+
+.flag.unknown {
+  font-size: var(--type-figure);
+}
+
+.head .flag {
+  width: var(--flag-head);
+  height: var(--flag-head);
+  color: var(--panel-ink-2);
+  box-shadow: 0 0 0 var(--border) var(--panel-fill-on);
+}
+
+.head .flag.no {
+  background: var(--panel-fill);
+}
+
+/* words at the end of a heading's line */
+.aside {
+  flex: none;
+  font-size: var(--type-note);
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+}
+
+/* a band: its parts side by side, each named under it */
+.band-of {
+  margin: var(--gap-10) 0 var(--gap-20);
+}
+
+.band-of h3 {
+  margin-bottom: var(--gap-9);
+  font-size: var(--type-body);
+  font-weight: var(--weight-strong);
+}
+
+.band {
+  display: flex;
+  gap: var(--gap-3);
+  height: var(--band-height);
+}
+
+.band svg {
+  min-width: var(--gap-4);
+  height: 100%;
+  background: var(--part);
+  border-radius: var(--corner-band);
+  forced-color-adjust: none;
+}
+
+.band svg:first-child {
+  border-top-left-radius: var(--corner-band-end);
+  border-bottom-left-radius: var(--corner-band-end);
+}
+
+.band svg:last-child {
+  border-top-right-radius: var(--corner-band-end);
+  border-bottom-right-radius: var(--corner-band-end);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--gap-5) var(--gap-18);
+  margin-top: var(--gap-10);
+  font-size: var(--type-key);
+  color: var(--ink-2);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  gap: var(--gap-7);
+  align-items: center;
+}
+
+.legend li::before {
+  width: var(--legend);
+  height: var(--legend);
+  content: "";
+  background: var(--part);
+  border-radius: var(--corner-legend);
+  box-shadow: 0 0 0 var(--border) var(--band-edge);
+  forced-color-adjust: none;
+}
+
+.legend b {
+  font-weight: var(--weight-day);
+  color: var(--ink);
+}
+
+:is(.band, .legend) > :nth-child(1) {
+  --part: var(--band-1);
+}
+
+:is(.band, .legend) > :nth-child(2) {
+  --part: var(--band-2);
+}
+
+:is(.band, .legend) > :nth-child(3) {
+  --part: var(--band-3);
+}
+
+:is(.band, .legend) > :nth-child(4) {
+  --part: var(--band-4);
+}
+
+:is(.band, .legend) > :nth-child(5) {
+  --part: var(--band-5);
+}
+
+/* on a phone the campaigns stand under the list they are also counted in; the cards moved below them
+   are no place to hold the page by, or opening the campaigns would scroll it */
+@media not all and (min-width: 1000px) {
+  [data-screen="sources"] :is([data-part="country"], [data-part="devices"]) {
+    order: 1;
+    overflow-anchor: none;
+  }
+}
+
+@media (min-width: 1000px) {
+  /* a card over the whole width has its rows side by side */
+  .full > .list:has(.src) {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(var(--column-least), 1fr));
+    column-gap: var(--gap-52);
+  }
+
+  .full > .list > li {
+    min-width: 0;
+  }
+
+  .full > .list > .rest {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1000px) and (max-width: 1299px) {
+  [data-part="devices"] {
+    grid-column: 1 / -1;
+  }
+
+  .bands {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    column-gap: var(--gap-32);
+  }
+}
+
+@media (hover: hover) {
+  a.src:hover {
+    background: var(--press);
+  }
+}
+
+/* ---------- the rows of 2.3, until the lists of 2.4 take their place ---------- */
 /* the rows reach past the section's edge, so that their names stand under its heading */
 .cards {
   display: grid;
@@ -1612,70 +1925,6 @@ svg.i {
 
 .row .plot svg.mini path.run {
   fill: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-
-.rows {
-  list-style: none;
-  margin-bottom: var(--space-1);
-}
-
-.brow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1) var(--space-3);
-  align-items: center;
-  min-height: var(--brow);
-  padding: var(--space-2) var(--space-0);
-  border-bottom: var(--border) solid var(--line);
-  font-size: var(--text-row);
-}
-
-.rows > li:last-child {
-  border-bottom: 0;
-}
-
-.brow .nm {
-  min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* a row that opens its source's screen: the whole row is the link, its name underlined (P1, P2) */
-.brow:has(> .go) {
-  position: relative;
-}
-
-.brow .go {
-  text-decoration: underline;
-  text-underline-offset: var(--underline-gap);
-  text-decoration-color: var(--line);
-}
-
-.brow .go::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-}
-
-.brow .v {
-  text-align: right;
-  font-weight: var(--weight-strong);
-}
-
-/* the neutral share bar under a row: its width against the largest row that is not Other */
-.brow .sh {
-  grid-column: 1 / -1;
-  display: block;
-  width: 100%;
-  height: var(--share);
-  border-radius: var(--share);
-  background: var(--share-track);
-}
-
-.brow .sh-fill {
-  fill: var(--share-fill);
-  rx: calc(var(--share) / 2);
 }
 
 .empty-list {
@@ -3085,9 +3334,5 @@ svg.i-xs {
 
   .btn.danger:hover {
     background: color-mix(in srgb, var(--down) 86%, var(--ink));
-  }
-
-  .brow .go:hover {
-    text-decoration-color: currentColor;
   }
 }

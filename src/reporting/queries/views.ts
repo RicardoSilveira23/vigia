@@ -179,11 +179,6 @@ export interface PageView {
   readonly marks: readonly Mark[];
   /** What its visits came with, sorted and capped like a site's lists (R413). */
   readonly lists: { readonly [K in PairKind]: readonly ListRow[] };
-  /**
-   * The first day the lists count, when they cover fewer of the days drawn than the visits do; null
-   * otherwise, as for a site added after sources were first counted (R416).
-   */
-  readonly listsSince: string | null;
 }
 
 export interface Window {
@@ -652,19 +647,17 @@ export function hasPage(context: QueryContext, siteId: number, page: string): bo
   return wasCounted(context, site, first, today, { dimension: "page", name: page });
 }
 
-/** The days of a window that the pairs of a site cover, and what a list of them says (R416). */
+/** The days of a window that the pairs of a site cover. */
 export interface PairSpan {
   /** The first full day of pairs. */
   readonly since: string;
   /** Null when the range ended before that day. */
   readonly span: DayRange | null;
-  /** The day to say, when the list covers fewer of the days drawn than the visits do; else null. */
-  readonly said: string | null;
 }
 
 /**
- * Read from the day the lists name: sources of the hours counted on the day before it are left out,
- * so that the rows add up to the visits since that day.
+ * Read from the first full day of pairs: sources of the hours counted on the day before it are left
+ * out, so that the rows add up to the visits since that day.
  */
 export function pairSpan(context: QueryContext, site: Site, window: Window): PairSpan {
   const since = context.store.pairsSince(site);
@@ -672,7 +665,6 @@ export function pairSpan(context: QueryContext, site: Site, window: Window): Pai
   return {
     since,
     span: since > to ? null : { siteId: site.id, from: laterOf(from, since), to },
-    said: from < since && addedDay(site.addedAt, context.timeZone) < since ? since : null,
   };
 }
 
@@ -695,7 +687,7 @@ export function pageView(
   if (title === null && days.length === 0 && !wasCounted(context, site, first, window.today, only))
     return null;
   const { range } = window;
-  const { since, span, said } = pairSpan(context, site, window);
+  const { since, span } = pairSpan(context, site, window);
   const reads = readsOf(context, site);
   const lists = Object.fromEntries(
     PAIR_KINDS.map((kind) => [
@@ -719,6 +711,5 @@ export function pageView(
     usual: readUsual(context, site, window, first, days, own),
     marks: context.store.marks(siteId),
     lists,
-    listsSince: said,
   };
 }

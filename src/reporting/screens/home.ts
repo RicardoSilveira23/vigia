@@ -24,7 +24,6 @@ import { snippetLine, spanBefore } from "../ui/components";
 import { formatNumber, rowFigure } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
-import { list } from "../ui/lists";
 import { rankedPages } from "../ui/page-list";
 import {
   letter,
@@ -37,6 +36,7 @@ import {
   section,
 } from "../ui/shell";
 import { siteColour } from "../ui/site-mark";
+import { firstSourcesCard } from "../ui/source-lists";
 import { changeOf, changeTone, changeWords, rowChangeWords, sitesChangeWords } from "../ui/words";
 
 export interface HomeContext extends QueryContext {
@@ -303,7 +303,7 @@ function below(view: HomeView, range: Required<RangeChoice>): Html[] {
   const { total, topSources, topPages } = view;
   if ((total.visits ?? 0) === 0) return [noVisits(total)];
   return [
-    list("referrer", topSources),
+    ...firstSourcesCard("referrer", topSources, { host: null, range, visits: total.visits }),
     rankedPages({
       part: "pages",
       head: {

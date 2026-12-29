@@ -214,8 +214,9 @@
   /* the words under the main figure; help, buttons, messages */
   --type-say: 0.9375rem;
   --type-body: 0.9375rem;
-  /* a name in a row; the days of the range; the small top bar; the figure of the total */
+  /* a name in a row, and in one with a bar; the days of the range; the small top bar; the figure of the total */
   --type-name: 1rem;
+  --type-source: 1rem;
   --type-range: 1rem;
   --type-total: 1.03125rem;
   /* a figure in a row; the choices of a sheet, a field, the main button */
@@ -433,6 +434,9 @@
   --column-none-height: 2px;
   --earlier-height: 1.5px;
   --note-width: 1.5px;
+  /* the room of a share at the end of a row; the least of rows side by side in one card */
+  --share-room: 38px;
+  --column-least: 300px;
   /* bars, bands, the usual week; the line at the visits before; the dot that waits, and its ring */
   --bar-height: 7px;
   --bar-height-some: 8px;
@@ -556,12 +560,14 @@
 @media (min-width: 1000px) and (max-width: 1299px) {
   :root {
     --type-badge: 0.6875rem;
+    --type-source: 0.9375rem;
     --type-side-site: 0.875rem;
     --type-main: 3.125rem;
     --side: 28px;
     --side-list: 200px;
     /* narrower towards 1000px, so that the graph beside it keeps its share */
     --list: clamp(312px, 312px + (100vw - 1000px) * 0.24, 360px);
+    --share-room: 34px;
     --range-part: 92px;
     --column-gap-30d: 4px;
     --column-gap-12m: 10px;
@@ -631,8 +637,6 @@
 :root {
   --hover: light-dark(#eaeaed, #202125);
   --bar: light-dark(#888b93, #6a6c73);
-  --share-track: light-dark(#e4e4e7, #26272c);
-  --share-fill: light-dark(#85858c, #6e6e75);
   --selection: light-dark(#d4d4d8, #3a3b40);
   --text-xs: 0.75rem;
   --text-meta: 0.78125rem;
@@ -668,7 +672,6 @@
   --dim: 0.55;
   --text-row: 0.90625rem;
   --brow: 48px;
-  --share: 3px;
   --tool-row: 60px;
   --underline-gap: 3px;
   --mark-day: 60px;
