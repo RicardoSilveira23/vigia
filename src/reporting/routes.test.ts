@@ -8,7 +8,6 @@ import {
   route,
   siteHref,
   siteSettingsHref,
-  sitesHref,
   snippetHref,
   sourceHref,
   sourcesHref,
@@ -56,7 +55,6 @@ describe("routes", () => {
     expect(sourcesHref(null)).toBe("/sources");
     expect(sourcesHref(host, range)).toBe("/sources?site=example.com&r=7d&back=1");
     expect(pagesHref(host)).toBe("/pages?site=example.com");
-    expect(sitesHref(range)).toBe("/sites?r=7d&back=1");
     expect(siteSettingsHref(host)).toBe("/sites/example.com/settings");
     expect(sourceHref(null, "country", "PT", range)).toBe("/sources/country?name=PT&r=7d&back=1");
   });

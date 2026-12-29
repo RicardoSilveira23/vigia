@@ -9,7 +9,7 @@ import {
   type RangeChoice,
   sourcesView,
 } from "../queries";
-import { pagesHref, type Scope, sitesHref, sourcesHref } from "../routes";
+import { pagesHref, type Scope, sourcesHref } from "../routes";
 import { graph } from "../ui/chart";
 import { html } from "../ui/html";
 import { movedPages, pageList } from "../ui/page-list";
@@ -31,10 +31,10 @@ export interface PlaceContext extends QueryContext {
 
 const titleOf = (view: string, site: Site | null) => `${view}, ${site?.host ?? "All sites"}`;
 
-const headingOf = (view: string, site: Site | null, { range }: PlaceContext): Heading => ({
+const headingOf = (view: string, site: Site | null): Heading => ({
   title: site?.host ?? "All sites",
   ...(site === null ? {} : { lead: letter(site) }),
-  scope: { choose: sitesHref(range), view },
+  scope: { view },
 });
 
 /** The range of a place: its steps keep the site. */
@@ -68,7 +68,7 @@ export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenP
   return {
     title: titleOf("Sources", site),
     panel: {
-      heading: headingOf("Sources", site, context),
+      heading: headingOf("Sources", site),
       range: rangeOf(view, site, sourcesHref),
       hero: {
         label: "Visits from links and searches",
@@ -121,7 +121,7 @@ export function pagesScreen(site: Site | null, context: PlaceContext): ScreenPar
   return {
     title: titleOf("Pages", site),
     panel: {
-      heading: headingOf("Pages", site, context),
+      heading: headingOf("Pages", site),
       range: rangeOf(view, site, pagesHref),
       hero: pagesHero(view),
       graph: graph({ range, today, series: top?.series ?? total, marks }),

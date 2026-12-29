@@ -148,7 +148,7 @@ describe("marking a day", () => {
     expect(answer.headers.get("content-security-policy")).not.toBeNull();
     const html = await answer.text();
     expect(html).toContain("<title>Add a note, Vigia</title>");
-    expect(html).toContain("<span>Counting began on 1 Oct. Pick that day or a later one.</span>");
+    expect(html).toContain(">Counting began on 1 Oct. Pick that day or a later one.</p>");
     expect(html).toContain('type="date" value="2026-09-30" min="2026-10-01" max="2026-12-18"');
     expect(html).toContain('value="Too soon"');
     expect(html).toContain(`action="${SITE}/marks?r=7d"`);
@@ -157,19 +157,22 @@ describe("marking a day", () => {
   });
 
   test("R421: each reason is said at its own field", async () => {
-    const say = async (day: string, text: string) =>
-      (await (await post(`${SITE}/marks`, { day, text })).text()).match(
-        /(?<=<p class="err" id=")[^"]+|(?<=<span>)[^<]+(?=<\/span><\/p>)/g,
+    const say = async (day: string, text: string) => {
+      const html = await (await post(`${SITE}/marks`, { day, text })).text();
+      const page = html.slice(html.indexOf('id="mark-form"'), html.indexOf("Add note</button>"));
+      return [...page.matchAll(/<p class="err" id="([^"]+)" role="alert">([^<]+)</g)].flatMap((m) =>
+        m.slice(1),
       );
+    };
     expect(await say("2026-12-19", "x")).toEqual([
       "mark-day-err",
       "Today is 18 Dec. Pick today or an earlier day.",
     ]);
     expect(await say("", "   ")).toEqual([
-      "mark-day-err",
-      "Pick a day.",
       "mark-text-err",
       "Say what happened.",
+      "mark-day-err",
+      "Pick a day.",
     ]);
     expect(await say("2026-12-07", "x".repeat(61))).toEqual([
       "mark-text-err",
@@ -192,7 +195,7 @@ describe("marking a day", () => {
     expect(answer.status).toBe(200);
     const html = await answer.text();
     expect(html).toContain(
-      `<form class="nform" id="mark-form" method="post" action="${SITE}/marks?r=7d"`,
+      `<form class="ask" id="mark-form" method="post" action="${SITE}/marks?r=7d"`,
     );
     expect(html).toContain(`data-back href="${SITE}?r=7d"`);
     expect((await ask(`${SITE}/marks/remove`)).status).toBe(404);
@@ -214,7 +217,7 @@ describe("marking a day", () => {
     const answer = await post(`${SITE}/marks`, { day: "2026-12-07", text: "Second" });
     expect(answer.status).toBe(422);
     const html = await answer.text();
-    expect(html).toContain("<span>That day already has a note.</span>");
+    expect(html).toContain(">That day already has a note.</p>");
     expect(html).toContain('value="Second"');
     expect(marks()).toEqual([{ day: "2026-12-07", text: "First" }]);
   });
@@ -280,22 +283,34 @@ describe("showing the marks", () => {
     store.setMark(site.id, { day: "2026-12-07", text: "Newest" });
     store.setMark(site.id, { day: "2026-11-24", text: "Middle" });
     const html = await page(SITE);
-    const rows = [
-      ...html.matchAll(/<span class="nd">([^<]*)<\/span><span class="nt"><bdi>([^<]*)/g),
-    ];
+    const rows = [...html.matchAll(/<b><bdi>([^<]*)<\/bdi><\/b><small>([^<]*)/g)];
     expect(rows.map((m) => [m[1], m[2]])).toEqual([
-      ["7 Dec", "Newest"],
-      ["24 Nov", "Middle"],
-      ["7 Dec 2025", "Last year"],
+      ["Newest", "7 December"],
+      ["Middle", "24 November"],
+      ["Last year", "7 December 2025"],
     ]);
-    expect(html).toContain('name="day" value="2026-11-24" aria-label="Remove Middle, 24 Nov"');
+    expect(html).toContain('name="day" value="2026-11-24" aria-label="Remove Middle, 24 November"');
     // The site's settings list the same.
     expect(await page(`${SITE}/settings`)).toContain("<bdi>Newest</bdi>");
   });
 
-  test("R424: without a note there is no list and no line, and the way to add one is there", async () => {
+  test("R541c: of more than 9 notes the first 8 stand there, and a button opens the rest in place", async () => {
+    for (let day = 1; day <= 9; day += 1)
+      store.setMark(site.id, { day: `2026-12-0${day}`, text: `Note ${day}` });
+    const rest = /<summary>([^<]*)/;
+    expect(await page(SITE)).not.toMatch(rest);
+    store.setMark(site.id, { day: "2026-11-24", text: "The first" });
     const html = await page(SITE);
-    expect(html).not.toContain('class="notes"');
+    expect(rest.exec(html)?.[1]).toBe("Show 2 more");
+    expect(html.match(/class="note-row"/g)).toHaveLength(10);
+    // The button stands after the eighth.
+    expect(html.split("<summary>")[0]?.match(/class="note-row"/g)).toHaveLength(8);
+  });
+
+  test("R424: without a note there is no list and no line, but what a note is for and the way to add one", async () => {
+    const html = await page(SITE);
+    expect(html).not.toContain('id="marks-list"');
+    expect(html).toContain("Mark a launch or a post, and it shows on the graph above that day.");
     expect(html).not.toContain('class="note"');
     expect(html).toContain(`href="${SITE}/marks"`);
   });
@@ -318,7 +333,7 @@ describe("showing the marks", () => {
     expect(html).toContain(`data-notes="${escaped}"`);
     expect(written(html)).toContain(escaped);
     expect(html).toContain(`<bdi>${escaped}</bdi>`);
-    expect(html).toContain(`aria-label="Remove ${escaped}, 7 Dec"`);
+    expect(html).toContain(`aria-label="Remove ${escaped}, 7 December"`);
     expect(html).toContain('data-notes="פוסט חדש! 🎉"');
     // In the form too, both fields.
     const refused = await (

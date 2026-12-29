@@ -1,5 +1,5 @@
 // Drives the seeded preview's shell in a headless Chromium: with touch at 390 px and with mouse
-// and keys at 1280 px (R501 to R506, R551, R552, R571, R52, Add site R49). One PASS or FAIL
+// and keys at 1280 px (R501 to R507, R543, R551, R552, R571, R52, Add site R49). One PASS or FAIL
 // line per behaviour; exits 1 on a FAIL, 2 without a browser.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run shell [--shots <dir>]
@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Preview, startPreview } from "../src/preview";
-import type { Page } from "./browser";
+import { type Page, pause } from "./browser";
 import { runScreen, type Screen, type Check as ScreenCheck } from "./screen";
 
 const PHONE = { width: 390, height: 844 };
@@ -78,13 +78,18 @@ type Check = ScreenCheck<string>;
 
 /**
  * Every press area of the frame takes 44 by 44 px (R571): what is hit 21 px from the
- * middle, as an area may reach past what is drawn.
+ * middle, as an area may reach past what is drawn. `part` looks at one part of the screen only.
  */
-async function targets(page: Page): Promise<string | null> {
-  const small = await page.evaluate<string[]>(`(() => {
-    scrollTo(0, 0);
-    return [...document.querySelectorAll(
-      ".tabs a, .side a, .head a, .head button:not([disabled]), .sec-head :is(a, button), .main-btn")]
+async function targets(page: Page, part = "dialog:modal"): Promise<string | null> {
+  const small = await page.evaluate<string[]>(`(async () => {
+    const sheet = document.querySelector("${part}");
+    if (!sheet) scrollTo(0, 0);
+    // The small bar over the heading goes with the scroll.
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    // Behind an open sheet nothing can be pressed.
+    return [...(sheet ?? document).querySelectorAll(
+      ".tabs a, .side a, .head a, .head button:not([disabled]), .sec-head :is(a, button), .main-btn, " +
+      ".dialog button, .choice, .ask input, .message button")]
     .filter((el) => el.checkVisibility() && el.getClientRects().length > 0)
     .filter((el) => {
       const r = el.getBoundingClientRect();
@@ -478,17 +483,16 @@ const CHECKS: Check[] = [
   },
 ];
 
-/** The Add site field's state: the note under it, the focus and the value. */
+/** The state of the address field: the reason under it, the focus and the value. */
 const fieldState = (page: Page) =>
-  page.evaluate<{ err: string; hint: boolean; focus: string; value: string; invalid: string }>(`({
-    err: document.querySelector(".field .err")?.textContent ?? "",
-    hint: document.querySelector(".field .hint") !== null,
+  page.evaluate<{ err: string; focus: string; value: string; invalid: string }>(`({
+    err: document.querySelector("#host-err")?.textContent ?? "",
     focus: document.activeElement?.id ?? "",
     value: document.querySelector("#host")?.value ?? "",
     invalid: document.querySelector("#host")?.getAttribute("aria-invalid") ?? "" })`);
 
 /** A refused name is back: the browser focuses its field (autofocus) a moment after the error shows. */
-const REFUSED = `document.querySelector(".field .err") && document.activeElement.id === "host"`;
+const REFUSED = `document.querySelector(".err:not(:empty)") && document.activeElement.id === "host"`;
 
 /** Waits for the page at a path to finish loading after a submit. */
 async function landed(page: Page, path: string): Promise<void> {
@@ -511,98 +515,505 @@ async function grantClipboard(page: Page, url: string): Promise<void> {
   });
 }
 
+/** Presses the middle of an element, with a finger or the mouse. */
+async function pressOn(page: Page, wide: boolean, selector: string): Promise<void> {
+  if (!wide) return page.tapOn(selector);
+  const box = await page.box(selector);
+  await page.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
 const ADD_CHECKS: Check[] = [
   {
-    what: "390 touch: a bad name shows the error in place of the hint; a good one leads to the snippet; Copy works",
+    what: "390 touch and 1280 keys: on its own page a bad name comes back with the reason, a good one leads to its code, and Copy works",
     run: async (page, url) => {
-      await size(page, false);
-      await scheme(page, "light");
       await grantClipboard(page, url);
-      await page.navigate(`${url}/add`);
-      await page.tapOn("#host");
-      if ((await fieldState(page)).focus !== "host") return "a tap on the field does not focus it";
-      await page.type("cork-oak.example:8080");
-      await page.tapOn(".form .btn");
-      await page.waitFor(REFUSED, "the error, its field in focus");
-      const bad = await fieldState(page);
-      if (bad.err !== "That is not an address. Try blog.example.com.")
-        return `error says "${bad.err}"`;
-      if (bad.hint) return "the hint still shows beside the error";
-      if (bad.invalid !== "true") return "the field is not marked invalid";
-      if (bad.focus !== "host") return "the field does not have the focus after the error";
-      if (bad.value !== "cork-oak.example:8080") return "the typed text was lost";
-      await page.evaluate(`document.querySelector("#host").select()`);
-      await page.type("https://cork-oak.example/posts");
-      await page.tapOn(".form .btn");
-      await landed(page, "/add/snippet/cork-oak.example");
-      const shown = await page.evaluate<{
-        code: string;
-        scrolls: boolean;
-        overflow: boolean;
-      }>(`(() => {
-        const code = document.querySelector(".snip code");
-        return { code: code.textContent, scrolls: code.scrollWidth > code.clientWidth,
-          overflow: document.documentElement.scrollWidth > innerWidth };
-      })()`);
-      if (shown.code !== SNIPPET) return `the snippet is "${shown.code}"`;
-      if (!shown.scrolls) return "the code box does not scroll sideways at 390 px";
-      if (shown.overflow) return "the page scrolls sideways at 390 px";
-      const small = await targets(page);
-      if (small !== null) return small;
-      // A tap leaves no hover background behind on Copy or Add another.
-      const backgrounds = () =>
-        page.evaluate<string[]>(`[".snip button", ".btns .btn.alt"].map((sel) =>
-          getComputedStyle(document.querySelector(sel)).backgroundColor)`);
-      const rest = await backgrounds();
-      await page.evaluate(`document.querySelector(".btns .btn.alt")
-        .addEventListener("click", (e) => e.preventDefault(), { once: true })`);
-      await page.tapOn(".btns .btn.alt");
-      await page.tapOn(".snip button");
-      const tapped = await backgrounds();
-      if (tapped.join() !== rest.join())
-        return `after a tap Copy and Add another are ${tapped.join(" / ")}, at rest ${rest.join(" / ")}`;
-      await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
-      const said = await page.evaluate<string>(
-        `document.querySelector("[data-copy-status]").textContent`,
-      );
-      if (said !== "Snippet copied") return `the status says "${said}"`;
-      const held = await clipboard(page);
-      if (held !== SNIPPET) return `the clipboard holds "${held}"`;
+      for (const wide of [false, true]) {
+        await size(page, wide);
+        await scheme(page, wide ? "dark" : "light");
+        await page.navigate(`${url}/add`);
+        if (wide) {
+          for (let i = 0; i < 24 && (await fieldState(page)).focus !== "host"; i++)
+            await page.press("Tab", 9);
+        } else await page.tapOn("#host");
+        if ((await fieldState(page)).focus !== "host") return "the field cannot be reached";
+        const ring = await page.evaluate<string>(
+          `getComputedStyle(document.querySelector(".address")).outlineStyle`,
+        );
+        if (ring === "none") return "the field in use shows no ring";
+        const send = () =>
+          wide ? page.press("Enter", 13, "\r") : page.tapOn("#add-form .main-btn");
+        const typed = wide ? "SHOP.example.com" : "cork-oak.example:8080";
+        await page.type(typed);
+        await send();
+        await page.waitFor(REFUSED, "the reason, its field in focus");
+        const bad = await fieldState(page);
+        const reason = wide
+          ? "This site is already counted."
+          : "That is not an address. Try blog.example.com.";
+        if (bad.err !== reason) return `the reason is "${bad.err}"`;
+        if (bad.invalid !== "true") return "the field is not marked invalid";
+        if (bad.value !== typed) return "the typed text was lost";
+        await page.evaluate(`document.querySelector("#host").select()`);
+        const host = wide ? "pine.example" : "cork-oak.example";
+        await page.type(wide ? host : `https://${host}/posts`);
+        await send();
+        await landed(page, `/add/snippet/${host}`);
+        const shown = await page.evaluate<{ code: string; overflow: boolean }>(
+          `({ code: document.querySelector(".code").textContent,
+            overflow: document.documentElement.scrollWidth > innerWidth })`,
+        );
+        if (shown.code !== SNIPPET) return `the code is "${shown.code}"`;
+        if (shown.overflow) return "the page scrolls sideways";
+        const small = await targets(page);
+        if (small !== null) return small;
+        await page.evaluate(`navigator.clipboard.writeText("")`);
+        if (wide) {
+          await page.evaluate(`document.querySelector("[data-copy]").focus()`);
+          await page.press("Enter", 13, "\r");
+        } else await page.tapOn("[data-copy]");
+        await page.waitFor(`${SAID} === "Code copied"`, "the message");
+        const held = await clipboard(page);
+        if (held !== SNIPPET) return `the clipboard holds "${held}"`;
+      }
+      return null;
+    },
+  },
+];
+
+/** What the message at the foot says; empty without one. */
+const SAID = `(document.querySelector(".message span")?.textContent ?? "")`;
+/** The sheet that is open, by name; empty without one, two names when two are. */
+const OPEN = `[...document.querySelectorAll("dialog:is(:modal, :popover-open)")].map((d) => d.id.slice(7)).join()`;
+const FOCUS = `(document.activeElement.getAttribute("aria-label") ?? document.activeElement.id)`;
+
+const opened = (page: Page, name: string) =>
+  page.waitFor(`${OPEN} === ${JSON.stringify(name)}`, name === "" ? "it to close" : `${name} open`);
+/** The history has settled after a sheet closed: its entry is left. */
+const settled = (page: Page) =>
+  page.waitFor(`${OPEN} === "" && !history.state?.sheet`, "the sheet's entry to be left");
+
+/** Loads a screen, marked so that a load after it shows. */
+async function begin(page: Page, wide: boolean, url: string): Promise<void> {
+  await size(page, wide);
+  await scheme(page, "light");
+  await page.navigate(url);
+  await page.evaluate("window.stayed = true");
+}
+
+const NOTE = "[data-part=notes] .quiet-btn";
+/** Each sheet: the screen it is on, what opens it, on which width it is there. */
+const SHEETS: readonly { name: string; path: string; opener: string; wide?: false }[] = [
+  { name: "sites", path: "/pages?site=example.com&r=7d", opener: ".choose", wide: false },
+  { name: "order", path: "/", opener: "[popovertarget=dialog-order]" },
+  { name: "note", path: SITE, opener: NOTE },
+  { name: "remove", path: `${SITE}/settings`, opener: "[data-part=remove] a" },
+];
+
+/** The ways to close a sheet, but for the device's Back. */
+const CLOSES = ["Close", "outside", "Escape"] as const;
+async function close(page: Page, wide: boolean, way: (typeof CLOSES)[number]): Promise<void> {
+  if (way === "Escape") return page.press("Escape", 27);
+  if (way === "Close") return pressOn(page, wide, "dialog:modal [data-close]");
+  return wide ? page.click(20, 450) : page.tap(195, 40);
+}
+
+const SHEET_CHECKS: Check[] = [
+  {
+    what: "R506: both widths: every sheet closes by Close, a press outside, Escape and Back; the screen and its scroll stay, the focus returns, and Forward does no harm",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        for (const sheet of SHEETS) {
+          if (wide && sheet.wide === false) continue;
+          const where = `${wide ? 1280 : 390} ${sheet.name}`;
+          await begin(page, wide, `${url}${sheet.path}`);
+          await page.evaluate(
+            `document.querySelector(${JSON.stringify(sheet.opener)}).scrollIntoView({ block: "center" })`,
+          );
+          const y = await page.evaluate<number>("scrollY");
+          const length = await page.evaluate<number>("history.length");
+          for (const way of [...CLOSES, "Back"] as const) {
+            await pressOn(page, wide, sheet.opener);
+            await opened(page, sheet.name);
+            if (
+              !(await page.evaluate<boolean>(`document.activeElement.closest("dialog") !== null`))
+            )
+              return `${where}: the focus is not in the sheet`;
+            if (way === "Back") await page.evaluate("history.back()");
+            else await close(page, wide, way);
+            await settled(page);
+            const seen = await page.evaluate<string>(
+              `[scrollY, location.pathname + location.search, window.stayed,
+                document.activeElement === document.querySelector(${JSON.stringify(sheet.opener)}),
+                document.activeElement.matches(":focus-visible") && ${way !== "Escape"}].join()`,
+            );
+            const want = [y, sheet.path, true, true, false].join();
+            if (seen !== want) return `${where}, ${way}: ${seen}, not ${want}`;
+            if ((await page.evaluate<number>("history.length")) > length + 1)
+              return `${where}, ${way}: each sheet adds to the history`;
+          }
+          await page.evaluate("history.forward()");
+          await pause(200);
+          await settled(page);
+          if (!(await page.evaluate<boolean>("window.stayed === true")))
+            return `${where}: Forward left the page`;
+          // The screen still answers: the sheet opens again.
+          await pressOn(page, wide, sheet.opener);
+          await opened(page, sheet.name);
+        }
+      }
       return null;
     },
   },
   {
-    what: "1280 mouse and keys: Tab reaches the field with a focus ring, Enter submits, a listed name is refused, Copy by key",
+    what: "R506: 1280 keys: Enter opens a sheet, Tab stays in it, and Escape returns to its control with a ring",
     run: async (page, url) => {
-      await size(page, true);
-      await scheme(page, "dark");
-      await grantClipboard(page, url);
-      await page.navigate(`${url}/add`);
-      for (let i = 0; i < 24 && (await fieldState(page)).focus !== "host"; i++) {
+      for (const sheet of SHEETS.filter(({ wide }) => wide !== false)) {
+        await begin(page, true, `${url}${sheet.path}`);
         await page.press("Tab", 9);
+        await page.evaluate(`document.querySelector(${JSON.stringify(sheet.opener)}).focus()`);
+        await page.press("Enter", 13, "\r");
+        await opened(page, sheet.name);
+        const met = new Set<string>();
+        for (let i = 0; i < 14; i++) {
+          const on = await page.evaluate<string>(
+            `document.activeElement === document.body ? "" : document.activeElement.closest("dialog") ? ${FOCUS} || document.activeElement.textContent : "outside"`,
+          );
+          if (on === "outside") return `${sheet.name}: the focus left the sheet`;
+          met.add(on);
+          await page.press("Tab", 9);
+        }
+        if (!met.has("Close")) return `${sheet.name}: Tab met ${[...met].join(", ")}`;
+        await page.press("Escape", 27);
+        await settled(page);
+        const back = await page.evaluate<string>(
+          `[document.activeElement === document.querySelector(${JSON.stringify(sheet.opener)}), document.activeElement.matches(":focus-visible")].join()`,
+        );
+        if (back !== "true,true") return `${sheet.name}: after Escape ${back}`;
       }
-      if ((await fieldState(page)).focus !== "host") return "Tab does not reach the field";
-      const ring = await page.evaluate<string>(
-        `getComputedStyle(document.querySelector("#host")).outlineStyle`,
+      return null;
+    },
+  },
+  {
+    what: "R503, R506: 390 touch: a site chosen keeps the place and the range and takes the sheet's place in the history",
+    run: async (page, url) => {
+      await begin(page, false, `${url}/pages?site=example.com&r=7d`);
+      await page.tapOn(".choose");
+      await opened(page, "sites");
+      const small = await targets(page);
+      if (small !== null) return small;
+      await page.tapOn('#dialog-sites a[href*="blog.example.com"]');
+      await landed(page, "/pages");
+      await page.waitFor(
+        `document.querySelector("h1").textContent.includes("blog.example.com")`,
+        "the site chosen",
       );
-      if (ring === "none") return "the focused field shows no focus ring";
-      await page.type("SHOP.example.com");
-      await page.press("Enter", 13, "\r");
-      await page.waitFor(REFUSED, "the error, its field in focus");
-      const listed = await fieldState(page);
-      if (listed.err !== "This site is already counted.") return `error says "${listed.err}"`;
-      if (listed.focus !== "host") return "the field does not have the focus after the error";
-      await page.evaluate(`document.querySelector("#host").select()`);
-      await page.type("pine.example");
-      await page.press("Enter", 13, "\r");
-      await landed(page, "/add/snippet/pine.example");
-      await page.evaluate(`document.querySelector(".snip button").focus()`);
-      await page.press("Enter", 13, "\r");
-      await page.waitFor(`document.querySelector(".snip button[data-copied]")`, "Copied");
-      if ((await clipboard(page)) !== SNIPPET) return "Enter on Copy did not copy the snippet";
-      const box = await page.box(".btns .btn");
-      await page.click(box.x + box.width / 2, box.y + box.height / 2);
-      await landed(page, "/sites/pine.example");
+      const seen = () =>
+        page.evaluate<string>(
+          `[location.search, ${OPEN}, window.stayed, scrollY, document.querySelector(".tabs [aria-current]").textContent].join()`,
+        );
+      if ((await seen()) !== "?site=blog.example.com&r=7d,,true,0,Pages")
+        return `chosen: ${await seen()}`;
+      await page.evaluate("history.back()");
+      await page.waitFor(`location.search === "?site=example.com&r=7d"`, "the site before");
+      await pause(100);
+      if ((await seen()) !== "?site=example.com&r=7d,,true,0,Pages") return `Back: ${await seen()}`;
+      // The one shown is chosen again: the sheet closes and nothing else.
+      await page.tapOn(".choose");
+      await opened(page, "sites");
+      await page.tapOn("#dialog-sites [aria-current]");
+      await settled(page);
+      // Opened before the script was there.
+      await page.evaluate(`document.querySelector("#dialog-sites").showPopover()`);
+      await page.tapOn("#dialog-sites [data-close]");
+      await opened(page, "");
+      return (await seen()) === "?site=example.com&r=7d,,true,0,Pages" ? null : await seen();
+    },
+  },
+  {
+    what: "R521: both widths: the order chosen sorts the sites at once and its control names it",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}/?r=7d`);
+        await pressOn(page, wide, "[popovertarget=dialog-order]");
+        await opened(page, "order");
+        const small = await targets(page);
+        if (small !== null) return small;
+        await pressOn(page, wide, "#dialog-order .choice:last-child");
+        await page.waitFor(
+          `document.querySelector("[popovertarget=dialog-order]").getAttribute("aria-label") === "Order: Name"`,
+          "the order by name",
+        );
+        const seen = await page.evaluate<string>(
+          `[location.search, ${OPEN}, window.stayed].join()`,
+        );
+        if (seen !== "?order=name&r=7d,,true") return seen;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R506, R51: both widths: a site is added in the sheet: one sheet at a time, a refused name keeps its text, then the code, which is copied; the site is on the screen",
+    run: async (page, url) => {
+      await grantClipboard(page, url);
+      for (const wide of [false, true]) {
+        const where = wide ? 1280 : 390;
+        await begin(page, wide, `${url}/`);
+        if (!wide) {
+          await page.tapOn(".choose");
+          await opened(page, "sites");
+        }
+        await pressOn(page, wide, wide ? '.head a[href="/add"]' : '#dialog-sites a[href="/add"]');
+        await opened(page, "add");
+        if ((await fieldState(page)).focus !== "host") return `${where}: the field has no focus`;
+        await page.type("cork oak");
+        await pressOn(page, wide, "#add-form .main-btn");
+        await page.waitFor(REFUSED, "the reason, its field in focus");
+        const bad = await fieldState(page);
+        if (bad.value !== "cork oak" || bad.invalid !== "true")
+          return `${where}: refused: ${JSON.stringify(bad)}`;
+        const small = await targets(page);
+        if (small !== null) return small;
+        await page.evaluate(`document.querySelector("#host").select()`);
+        const host = wide ? "elm.example" : "oak.example";
+        await page.type(host);
+        await page.press("Enter", 13, "\r");
+        await page.waitFor(`document.querySelector("#dialog-add .live") !== null`, "the code");
+        const added = await page.evaluate<string>(
+          `[document.querySelector("#dialog-add h2").textContent, document.querySelector("#dialog-add .code").textContent, location.pathname].join("|")`,
+        );
+        if (added !== `${host} is added|${SNIPPET}|/`) return `${where}: ${added}`;
+        await page.evaluate(`navigator.clipboard.writeText("")`);
+        await pressOn(page, wide, "#dialog-add [data-copy]");
+        await page.waitFor(`${SAID} === "Code copied"`, "the message");
+        if ((await clipboard(page)) !== SNIPPET) return `${where}: the code was not copied`;
+        await close(page, wide, "Close");
+        await settled(page);
+        await page.waitFor(
+          `document.querySelector("main").textContent.includes("${host}")`,
+          "the site on the screen",
+        );
+        if (!(await page.evaluate<boolean>("window.stayed === true")))
+          return `${where}: a page was loaded`;
+        // Opened again it asks anew.
+        await page.evaluate(`document.querySelector('.head a[href="/add"]').click()`);
+        await opened(page, "add");
+        const again = await fieldState(page);
+        if (again.value !== "" || again.err !== "" || again.invalid !== "")
+          return `${where}: opened again: ${JSON.stringify(again)}`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R506: 390 touch: over a phone's keyboard the field and the button of each form stay in sight, no field makes the page zoom, and the page behind stands still",
+    run: async (page, url) => {
+      const KEYS = 336;
+      for (const { name, path, opener } of [
+        { name: "add", path: "/", opener: '.head a[href="/add"]' },
+        { name: "note", path: SITE, opener: NOTE },
+      ]) {
+        await begin(page, false, `${url}${path}`);
+        await page.evaluate(`document.querySelector(${JSON.stringify(opener)}).click()`);
+        await opened(page, name);
+        const y = await page.evaluate<number>("scrollY");
+        // The keyboard lies over the page: only what is seen of it gets smaller.
+        await page.evaluate(`(() => {
+          Object.defineProperty(visualViewport, "height", { configurable: true, value: innerHeight - ${KEYS} });
+          visualViewport.dispatchEvent(new Event("resize")); })()`);
+        const seen = await page.evaluate<{ top: number; bottom: number; text: number }>(`(() => {
+          const dialog = document.querySelector("dialog:modal");
+          const boxes = [...dialog.querySelectorAll("h2, input, .main-btn")].map((el) => el.getBoundingClientRect());
+          return { top: Math.min(...boxes.map((b) => b.top)), bottom: Math.max(...boxes.map((b) => b.bottom)),
+            text: Math.min(...[...dialog.querySelectorAll("input")].map((el) => parseFloat(getComputedStyle(el).fontSize))) };
+        })()`);
+        if (seen.top < 0 || seen.bottom > PHONE.height - KEYS)
+          return `${name}: from ${seen.top} to ${seen.bottom}, with ${PHONE.height - KEYS} px in sight`;
+        if (seen.text < 16) return `${name}: a field has text of ${seen.text} px`;
+        await page.drag(
+          [160, 120, 80, 40].map((at) => ({ x: 195, y: at })),
+          async () => {},
+        );
+        if ((await page.evaluate<number>("scrollY")) !== y) return `${name}: the page behind moved`;
+        await page.evaluate(`delete visualViewport.height,
+          visualViewport.dispatchEvent(new Event("resize")), true`);
+        const foot = await page.evaluate<number>(
+          `Math.round(document.querySelector("dialog:modal").getBoundingClientRect().bottom)`,
+        );
+        if (foot !== PHONE.height) return `${name}: afterwards it ends at ${foot}`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R543: both widths: a note added and one removed are said, and Undo takes each back",
+    run: async (page, url) => {
+      const list = `[...document.querySelectorAll(".notes li")].map((li) => li.querySelector("bdi").textContent).join("|")`;
+      const before = "Newsletter sent|New docs published";
+      for (const wide of [false, true]) {
+        const where = wide ? 1280 : 390;
+        await begin(page, wide, `${url}${SITE}`);
+        await pressOn(page, wide, NOTE);
+        await opened(page, "note");
+        const focus = await page.evaluate<string>(FOCUS);
+        if ((focus === "mark-text") !== wide) return `${where}: the focus is on ${focus}`;
+        // Refused first: the reason is said at its field and the text stays.
+        await pressOn(page, wide, "#mark-form .main-btn");
+        await page.waitFor(
+          `document.querySelector("#mark-text-err")?.textContent === "Say what happened." && document.activeElement.id === "mark-text"`,
+          "the reason",
+        );
+        const small = await targets(page);
+        if (small !== null) return small;
+        await page.type('A "new" <post> & 🎉');
+        await page.evaluate(`document.querySelector("#mark-day").value = "2026-12-05", true`);
+        await pressOn(page, wide, "#mark-form .main-btn");
+        await page.waitFor(`${SAID} === "Note added on 5 Dec"`, "the message");
+        const added = await page.evaluate<string>(`[${list}, ${OPEN}].join()`);
+        if (added !== 'Newsletter sent|A "new" <post> & 🎉|New docs published,')
+          return `${where}: added: ${added}`;
+        await pressOn(page, wide, ".message button");
+        await page.waitFor(`${list} === ${JSON.stringify(before)}`, "Undo to take it away");
+        await pressOn(page, wide, "#mark-2026-12-07 button");
+        await page.waitFor(`${SAID} === "Note removed"`, "the message");
+        if ((await page.evaluate<string>(list)) !== "New docs published")
+          return `${where}: the note is still listed`;
+        const tight = await targets(page, ".message");
+        if (tight !== null) return `${where}: ${tight}`;
+        await pressOn(page, wide, ".message button");
+        await page.waitFor(`${list} === ${JSON.stringify(before)}`, "Undo to put it back");
+        const after = await page.evaluate<string>(`[${SAID}, window.stayed].join()`);
+        if (after !== ",true") return `${where}: after Undo ${after}`;
+      }
+      return null;
+    },
+  },
+  {
+    what: "R543: a message stands 7 s, longer while pointed at or in focus, over the bar on a phone; light over the dark panel; by keys Undo has the focus and Enter meant for the button before does nothing",
+    run: async (page, url) => {
+      // The 7 s are asked for as such and pass in half a second.
+      const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: `(() => { const real = setTimeout;
+          window.setTimeout = (run, ms, ...rest) => real(run, ms === 7000 ? 500 : ms, ...rest); })()`,
+      })) as { identifier: string };
+      const said = (page: Page) => page.waitFor(`${SAID} === "Note removed"`, "the message");
+      try {
+        await begin(page, false, `${url}${SITE}`);
+        await page.tapOn("#mark-2026-12-07 button");
+        await said(page);
+        const place = await page.evaluate<{ gap: number; panel: boolean }>(
+          `({ gap: document.querySelector(".tabs").getBoundingClientRect().top - document.querySelector(".message").getBoundingClientRect().bottom,
+            panel: document.querySelector(".message").hasAttribute("data-on-panel") })`,
+        );
+        if (place.gap < 0) return `it covers the bar by ${-place.gap} px`;
+        if (place.panel) return "over the light sheet it is drawn as over the panel";
+        await page.tapOn(".message button");
+        await page.waitFor(`document.querySelector("#mark-2026-12-07") !== null`, "Undo");
+        await begin(page, true, `${url}${SITE}`);
+        await pressOn(page, true, "#mark-2026-12-07 button");
+        await said(page);
+        const box = await page.box(".message");
+        await page.hover(box.x + 30, box.y + 10);
+        await pause(900);
+        if ((await page.evaluate<string>(SAID)) === "") return "it went while pointed at";
+        await page.hover(20, 20);
+        await page.waitFor(`${SAID} === ""`, "it to go once left");
+        await page.evaluate(`document.querySelector("#mark-2026-11-24 button").focus()`);
+        await page.press("Enter", 13, "\r");
+        await said(page);
+        await page.press("Enter", 13, "\r");
+        if ((await page.evaluate<string>("document.activeElement.textContent")) !== "Undo")
+          return "by keys Undo has no focus, or an Enter too soon pressed it";
+        await pause(900);
+        if ((await page.evaluate<string>(SAID)) === "") return "it went while it had the focus";
+        await page.press("Enter", 13, "\r");
+        await page.waitFor(`document.querySelector("#mark-2026-11-24") !== null`, "Undo by Enter");
+        await page.evaluate(`fetch("${SITE}/marks", { method: "POST",
+          body: new URLSearchParams({ day: "2026-12-07", text: "Newsletter sent" }) }).then(() => true)`);
+        // In a window this low the message lies over the panel.
+        await begin(page, true, `${url}${SITE}`);
+        await page.send("Emulation.setDeviceMetricsOverride", {
+          ...{ width: 1280, height: 360, deviceScaleFactor: 1, mobile: false },
+        });
+        await page.evaluate(`document.querySelector("#mark-2026-12-07 button").click(), true`);
+        await said(page);
+        const look = await page.evaluate<string[]>(
+          `[".message", "body"].map((sel) => getComputedStyle(document.querySelector(sel)).backgroundColor)`,
+        );
+        const light = await token(page, "--message-panel");
+        if (look[0] !== light) return `over the panel it is ${look[0]}, not ${light}`;
+        await pressOn(page, true, ".message button");
+        await page.waitFor(`document.querySelector("#mark-2026-12-07") !== null`, "Undo");
+        return null;
+      } finally {
+        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      }
+    },
+  },
+  {
+    what: "R507, R547: 390 touch: Keep it removes nothing; Remove leads to Overview, which says so without Undo; Back does not return to the site's question",
+    run: async (page, url) => {
+      const gone = "news.example.com";
+      await begin(page, false, `${url}/settings`);
+      await page.tapOn(`.site-row[href*="${gone}"]`);
+      await landed(page, `/sites/${gone}/settings`);
+      await page.tapOn("[data-part=remove] a");
+      await opened(page, "remove");
+      await page.tapOn("#dialog-remove [data-back]");
+      await settled(page);
+      await page.tapOn("[data-part=remove] a");
+      await opened(page, "remove");
+      const small = await targets(page);
+      if (small !== null) return small;
+      await page.tapOn("#dialog-remove [type=submit]");
+      await page.waitFor(`${SAID} === "${gone} removed"`, "the message");
+      const seen = await page.evaluate<string>(
+        `[location.pathname, ${OPEN}, window.stayed, document.querySelector(".message button") === null, document.querySelector("main").textContent.includes("${gone}")].join()`,
+      );
+      return seen === "/,,true,true,false" ? null : seen;
+    },
+  },
+  {
+    what: "R506: 390, without the script: the lists open, close and lead on; a form is its page",
+    run: async (page, url) => {
+      await size(page, false);
+      await page.send("Emulation.setScriptExecutionDisabled", { value: true });
+      try {
+        await page.navigate(`${url}/sources?r=7d`);
+        await page.tapOn(".choose");
+        await opened(page, "sites");
+        await page.tapOn("#dialog-sites [data-close]");
+        await opened(page, "");
+        await page.tapOn(".choose");
+        await opened(page, "sites");
+        await page.tap(195, 40);
+        await opened(page, "");
+        await page.tapOn(".choose");
+        await opened(page, "sites");
+        await page.tapOn('#dialog-sites a[href*="blog.example.com"]');
+        await page.waitFor(
+          `location.search === "?site=blog.example.com&r=7d" && document.readyState === "complete"`,
+          "the site chosen",
+        );
+        await page.navigate(`${url}/`);
+        await page.tapOn("[popovertarget=dialog-order]");
+        await opened(page, "order");
+        await page.tapOn("#dialog-order .choice:last-child");
+        await page.waitFor(
+          `location.search === "?order=name" && document.readyState === "complete"`,
+          "the order",
+        );
+        await page.tapOn(".choose");
+        await opened(page, "sites");
+        await page.tapOn('#dialog-sites a[href="/add"]');
+        await landed(page, "/add");
+        await page.navigate(`${url}${SITE}/settings`);
+        await page.tapOn("[data-part=remove] a");
+        await landed(page, `${SITE}/remove`);
+        await page.tapOn("[data-part=remove] [data-back]");
+        await landed(page, `${SITE}/settings`);
+      } finally {
+        await page.send("Emulation.setScriptExecutionDisabled", { value: false });
+      }
       return null;
     },
   },
@@ -652,7 +1063,7 @@ export const shellScreen: Screen<string> = {
     const preview: Preview = await startPreview({ port: 0, root, quiet: true });
     return { context: preview.url, stop: () => preview.stop() };
   },
-  checks: [...CHECKS, ...ADD_CHECKS],
+  checks: [...CHECKS, ...ADD_CHECKS, ...SHEET_CHECKS],
   shots,
 };
 

@@ -23,12 +23,15 @@ function noteRow({ day, text }: Mark, today: string): Html {
   return html`<div class="note-row"><span class="note-tile">${icon("note")}</span><span class="note-text"><b><bdi>${text}</bdi></b><small>${name}</small></span><button type="submit" name="day" value="${day}" aria-label="Remove ${text}, ${name}">${icon("trash")}</button></div>`;
 }
 
-/** One form for the whole list: the button pressed names its day. */
+/**
+ * One form for the whole list: the button pressed names its day. The script takes the text that Undo
+ * puts back from the `bdi` of the button's row.
+ */
 function noteList({ site, marks, today, range }: Notes): Html {
   if (marks.length === 0)
     return html`<p class="empty-list">Mark a launch or a post, and it shows on the graph above that day.</p>`;
   const rows = marks.map((mark) => noteRow(mark, today));
-  return html`<form id="marks-list" method="post" action="${unmarkHref(site.host, range)}">${openList(rows, { id: "notes" })}</form>`;
+  return html`<form id="marks-list" method="post" action="${unmarkHref(site.host, range)}" data-said="Note removed" data-undo="${marksHref(site.host, range)}">${openList(rows, { id: "notes" })}</form>`;
 }
 
 export const notesCard = (notes: Notes): Html =>

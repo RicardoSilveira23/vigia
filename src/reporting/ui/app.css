@@ -185,7 +185,8 @@ svg.i {
 .lengths a::after,
 .sec-head .all::after,
 .side-head a::after,
-.quiet-btn::after {
+.quiet-btn::after,
+.message button::after {
   position: absolute;
   inset: var(--reach-y, 0) var(--reach-x, 0);
   content: "";
@@ -257,6 +258,7 @@ svg.i {
   width: fit-content;
   max-width: 100%;
   min-height: var(--head-height);
+  letter-spacing: inherit;
 }
 
 .choose > :first-child {
@@ -1049,7 +1051,7 @@ svg.i {
   white-space: nowrap;
 }
 
-/* ---------- a message ---------- */
+/* ---------- a message (R543) ---------- */
 .message {
   position: fixed;
   bottom: calc(
@@ -1061,14 +1063,427 @@ svg.i {
   z-index: 6;
   display: flex;
   align-items: center;
+  gap: var(--gap-6);
+  width: max-content;
+  max-width: calc(100vw - var(--gap-32));
   min-height: var(--message-height);
-  padding: 0 var(--gap-20);
-  font-weight: var(--weight-strong);
+  padding: var(--gap-5) var(--gap-22);
+  font-weight: var(--weight-name);
   color: var(--message-ink);
   background: var(--message);
   border-radius: var(--corner-message);
   box-shadow: var(--shadow-message);
   translate: -50%;
+}
+
+/* over the dark panel it is light */
+.message[data-on-panel] {
+  --ring: var(--panel);
+  color: var(--message-panel-ink);
+  background: var(--message-panel);
+}
+
+.message button {
+  --reach-y: calc((var(--undo) - var(--control)) / 2);
+  position: relative;
+  height: var(--undo);
+  padding: 0 var(--gap-14);
+  margin-right: calc(-1 * var(--gap-14));
+  font-weight: var(--weight-letter);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: var(--gap-3);
+}
+
+.message button:focus-visible {
+  outline-color: currentColor;
+  outline-offset: calc(-1 * var(--outline-gap));
+}
+
+/* ---------- sheets (R506, R507): from below on a phone, in the middle when wide ---------- */
+/* the page behind stands still */
+:root:has(.dialog:is(:modal, :popover-open)) {
+  overflow: hidden;
+}
+
+.dialog {
+  position: fixed;
+  inset: auto 0 var(--covered);
+  width: 100%;
+  max-width: none;
+  height: fit-content;
+  max-height: calc(var(--seen) - env(safe-area-inset-top) - var(--gap-12));
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 0;
+  border-radius: var(--corner-dialog) var(--corner-dialog) 0 0;
+  box-shadow: var(--shadow-dialog);
+}
+
+.dialog:is([open], :popover-open) {
+  display: flex;
+  flex-direction: column;
+}
+
+.dialog::backdrop {
+  background: var(--backdrop);
+}
+
+/* the grip */
+.dialog::before {
+  flex: none;
+  align-self: center;
+  width: var(--grip-width);
+  height: var(--grip-height);
+  margin: var(--gap-12) 0 var(--gap-16);
+  content: "";
+  background: var(--grip);
+  border-radius: var(--corner-pill);
+}
+
+.dialog-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-12);
+  padding: 0 var(--side);
+}
+
+.dialog-head h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--type-dialog);
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-section);
+  text-wrap: balance;
+}
+
+/* it takes the focus of an opened sheet, so reading starts there; not a control */
+.dialog-head h2:focus {
+  outline: none;
+}
+
+.dialog .round {
+  color: var(--ink-2);
+  background: var(--soft);
+}
+
+.dialog .round svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+/* a long list scrolls under the name; the room at the top is that of a field's ring */
+.dialog-body {
+  min-height: 0;
+  padding: var(--gap-6) var(--side) calc(env(safe-area-inset-bottom) + var(--gap-18));
+  margin-top: var(--gap-14);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.dialog .message {
+  bottom: calc(env(safe-area-inset-bottom) + var(--gap-18));
+}
+
+/* a list to choose from */
+.choices {
+  display: flex;
+  flex-direction: column;
+  margin: calc(-1 * var(--gap-6)) calc(-1 * var(--gap-12)) 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-choice);
+  padding: 0 var(--gap-12);
+  font-size: var(--type-choice);
+  font-weight: var(--weight-name);
+  border-radius: var(--corner-row);
+}
+
+.choice:active,
+.choice[aria-current] {
+  background: var(--soft);
+}
+
+.choice[aria-current] {
+  font-weight: var(--weight-bold);
+}
+
+.choice .tt {
+  flex: 1;
+}
+
+.choice em {
+  font-size: var(--type-name);
+  font-style: normal;
+  font-weight: var(--weight-strong);
+  color: var(--ink-2);
+}
+
+.choice > svg.i {
+  width: var(--icon);
+  height: var(--icon);
+  color: var(--brass-ink);
+}
+
+.tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile);
+}
+
+.tile .mark {
+  width: var(--mark-side);
+  height: var(--mark-side);
+}
+
+.tile .mark .rivet {
+  fill: var(--sheet);
+}
+
+.tile svg.i {
+  width: var(--icon);
+  height: var(--icon);
+}
+
+/* a form in a sheet, and as a page of its own */
+.sec .ask,
+.sec .code,
+.sec .code + .main-btn {
+  max-width: var(--dialog-width);
+}
+
+.ask label {
+  display: block;
+  margin: 0 var(--gap-4) var(--gap-6);
+  font-size: var(--type-note);
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+}
+
+.ask > input {
+  width: 100%;
+  min-width: 0;
+  height: var(--field-height);
+  padding: 0 var(--gap-16);
+  font-size: var(--type-choice);
+  font-weight: var(--weight-strong);
+  appearance: none;
+  background: var(--soft);
+  border: 0;
+  border-radius: var(--corner-field);
+}
+
+.ask > input + label {
+  margin-top: var(--gap-12);
+}
+
+/* iOS centres the value of a date field */
+.ask input::-webkit-date-and-time-value {
+  text-align: start;
+}
+
+.ask input::placeholder {
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.address {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  height: var(--address);
+  padding: 0 var(--gap-14);
+  background: var(--soft);
+  border-radius: var(--corner-address);
+}
+
+.address svg.i {
+  width: var(--icon);
+  height: var(--icon);
+  margin-left: var(--gap-4);
+  color: var(--ink-2);
+}
+
+.address input {
+  flex: 1;
+  align-self: stretch;
+  min-width: 0;
+  font-size: var(--type-address);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-screen);
+  background: none;
+  border: 0;
+}
+
+/* a field in use has the ring, a refused one keeps it in the colour of its reason */
+.ask > input:focus,
+.address:focus-within {
+  outline: var(--outline) solid var(--ring);
+  outline-offset: 0;
+  border-radius: var(--corner-field);
+}
+
+.address:focus-within {
+  border-radius: var(--corner-address);
+}
+
+.address input:focus {
+  outline: none;
+}
+
+.ask > input[aria-invalid],
+.address:has([aria-invalid]) {
+  outline: var(--outline) solid var(--down);
+}
+
+.err {
+  min-height: var(--gap-20);
+  margin: var(--gap-4) var(--gap-4) var(--gap-12);
+  font-size: var(--type-key);
+  font-weight: var(--weight-medium);
+  color: var(--down);
+}
+
+.ask .main-btn,
+.code + .main-btn {
+  width: 100%;
+}
+
+.main-btn.quiet {
+  color: var(--ink);
+  background: var(--soft);
+}
+
+.main-btn.bad {
+  color: var(--down);
+  background: var(--down-soft);
+}
+
+/* pressed until the answer is there (R567) */
+.main-btn {
+  transition: scale var(--time-press) var(--ease-press);
+}
+
+.main-btn:active,
+[aria-busy] [type="submit"].main-btn {
+  scale: var(--press-button);
+}
+
+.main-btn[disabled] {
+  opacity: var(--off);
+  cursor: default;
+  pointer-events: none;
+}
+
+/* the question before a removal, which says what is wrong only when something is */
+.two-btns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--gap-10);
+}
+
+.two-btns .main-btn {
+  padding: 0 var(--gap-12);
+}
+
+.ask > .err:first-child:empty {
+  min-height: 0;
+  margin: var(--gap-22) 0 0;
+}
+
+.told {
+  color: var(--ink-2);
+  text-wrap: balance;
+}
+
+/* what the demo says under a form */
+.ask > .told {
+  margin-top: var(--gap-14);
+}
+
+.told b {
+  font-weight: var(--weight-day);
+  color: var(--ink);
+}
+
+.code {
+  display: block;
+  padding: var(--gap-16) var(--gap-18);
+  margin: var(--gap-14) 0;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: var(--type-code);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-body);
+  background: var(--soft);
+  border-radius: var(--corner-code);
+}
+
+/* it waits: a dot and its words */
+.live {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-12);
+  padding: var(--gap-8) var(--gap-2) var(--gap-18);
+  color: var(--ink-2);
+}
+
+.live::before {
+  flex: none;
+  width: var(--wait-dot);
+  height: var(--wait-dot);
+  margin-left: var(--wait-ring);
+  content: "";
+  background: var(--brass);
+  border-radius: 50%;
+  box-shadow: 0 0 0 var(--wait-ring) var(--brass-soft);
+}
+
+@media (min-width: 1000px) {
+  :root:has(.dialog:is(:modal, :popover-open)) {
+    background: var(--page-behind);
+  }
+
+  .dialog {
+    inset: 0 0 var(--covered);
+    width: var(--dialog-width);
+    margin: auto;
+    border-radius: var(--corner-dialog);
+  }
+
+  .dialog::before {
+    display: none;
+  }
+
+  .dialog-head {
+    padding: var(--gap-26) var(--gap-28) 0;
+  }
+
+  .dialog-body {
+    padding: var(--gap-6) var(--gap-28) var(--gap-28);
+  }
+}
+
+@media (hover: hover) {
+  .dialog .round:hover {
+    background: var(--soft);
+  }
+
+  .choice:hover {
+    background: var(--soft);
+  }
 }
 
 /* ---------- the side list ---------- */
@@ -2359,93 +2774,11 @@ a.src:active {
   }
 }
 
-/* ---------- screens without a chart: Add site and its snippet step ---------- */
-.plain {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-4);
-}
-
-.plain > * {
-  max-width: var(--form);
-}
-
-.plain .lead {
-  font-size: var(--text-lead);
-  line-height: var(--leading-lead);
-}
-
-.host {
-  overflow-wrap: anywhere;
-}
-
-.form {
-  display: grid;
-  gap: calc(var(--space-4) + var(--space-0));
-}
-
-.field {
-  display: grid;
-  gap: calc(var(--space-1) + var(--space-0));
-}
-
-.field label {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-strong);
-}
-
-.field input {
-  height: var(--field);
-  min-width: 0;
-  padding: 0 var(--space-3);
-  font-size: var(--text-md);
-  background: var(--sheet);
-  border: var(--border-field) solid var(--line);
-  border-radius: var(--radius);
-  caret-color: var(--ink);
-}
-
-/* iOS centres the value of a date field */
-.field input::-webkit-date-and-time-value {
-  text-align: start;
-}
-
-.field input::placeholder {
-  color: var(--ink-2);
-}
-
-.field input:focus-visible {
-  outline-offset: calc(var(--outline) / 2);
-  border-radius: var(--radius);
-}
-
-.field input[aria-invalid="true"] {
-  border-color: var(--down);
-}
-
-.field .hint,
-.nform .hint {
-  font-size: var(--text-hint);
-  color: var(--ink-2);
-}
-
-.err {
-  display: flex;
-  align-items: flex-start;
-  gap: calc(var(--space-1) + var(--space-0));
-  font-size: var(--text-meta-wide);
-  font-weight: var(--weight-medium);
-  color: var(--down);
-}
-
-/* the small icons of a field error and of Copy */
+/* ---------- the code of a site, in its settings ---------- */
+/* the small icons of Copy */
 svg.i-xs {
   width: var(--icon-xs);
   height: var(--icon-xs);
-}
-
-.err > svg.i-xs {
-  margin-top: calc(var(--border) / 2);
 }
 
 .btn {
@@ -2461,18 +2794,6 @@ svg.i-xs {
   color: var(--sheet);
   background: var(--ink);
   border-radius: var(--corner-pill);
-}
-
-.btn.alt {
-  color: var(--ink);
-  background: transparent;
-  box-shadow: inset 0 0 0 var(--border-field) var(--line);
-}
-
-.btns {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 /* the snippet keeps its one line and scrolls sideways; Copy sits at its end */
@@ -2589,7 +2910,7 @@ svg.i-xs {
   display: inline;
 }
 
-/* ---------- notes (R424), and the form that adds one ---------- */
+/* ---------- notes (R424) ---------- */
 .notes {
   margin-bottom: var(--space-3);
   list-style: none;
@@ -2610,20 +2931,6 @@ svg.i-xs {
 
 .notes .nt {
   overflow-wrap: anywhere;
-}
-
-.nform {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.nform .field input {
-  width: 100%;
-}
-
-/* a reason sits as close to its field as Add site's does */
-.nform .err {
-  margin-top: calc(-1 * (var(--space-1) + var(--space-0)));
 }
 
 .sws {
@@ -2703,20 +3010,6 @@ svg.i-xs {
   pointer-events: none;
 }
 
-@media (min-width: 1000px) {
-  .nform {
-    grid-template-columns: var(--mark-date) minmax(0, 1fr) auto;
-    align-items: end;
-  }
-
-  /* under the row of fields, so that a reason moves none of them */
-  .nform .err,
-  .nform .hint {
-    grid-column: 1 / -1;
-    order: 1;
-  }
-}
-
 @media (hover: hover) {
   a.row:hover,
   .site-row:hover {
@@ -2725,13 +3018,12 @@ svg.i-xs {
 
   .quiet-btn:hover,
   .tbtn:hover,
-  .btn.alt:hover,
   .snip button:hover,
   .sbrow:hover .lnk {
     background: var(--line);
   }
 
-  .btn:not(.alt, .danger):hover {
+  .btn:not(.danger):hover {
     background: color-mix(in srgb, var(--ink) 86%, var(--sheet));
   }
 

@@ -183,7 +183,8 @@ describe("Home's states", () => {
     expect(names("order=name")).toEqual(["a", "b", "c", "0"]);
     expect(names("order=size")).toEqual(["b", "c", "a", "0"]);
     expect(home(store, "order=name")).toContain('href="/?order=name&amp;r=7d"');
-    expect(home(store, "order=size")).not.toContain("order=");
+    expect(home(store, "order=size")).toContain('href="/?r=7d"');
+    expect(home(store, "order=size")).not.toContain("order=size");
   });
 
   test("R56, S3, S5: a stopped site names when it stopped; a site never hit waits, last", () => {

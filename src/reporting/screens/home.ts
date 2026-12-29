@@ -9,18 +9,12 @@ import {
   type RangeChoice,
   type SiteSummary,
 } from "../queries";
-import {
-  ADD_HREF,
-  homeHref,
-  type Order,
-  pageHref,
-  pagesHref,
-  siteHref,
-  sitesHref,
-} from "../routes";
+import { ADD_HREF, homeHref, type Order, pageHref, pagesHref, siteHref } from "../routes";
 import { dayName, graph } from "../ui/chart";
 import { cardRow, flush, rowPlot } from "../ui/components";
+import { choices, dialog, opener } from "../ui/dialog";
 import { type Html, html } from "../ui/html";
+import { icon } from "../ui/icons";
 import {
   heroWords,
   mainLink,
@@ -144,6 +138,30 @@ function ordered({ sites }: HomeView, order: Order): SiteSummary[] {
   return [...sites].sort((a, b) => waits(a) - waits(b) || by[order](a, b));
 }
 
+const ORDERS: Readonly<Record<Order, string>> = {
+  most: "Most visits",
+  change: "Biggest change",
+  name: "Name",
+};
+
+const orderButton = (order: Order): Html =>
+  opener("order", `Order: ${ORDERS[order]}`, "round", icon("sort"));
+
+/** The orders to choose from, each the same screen in that order (R521). */
+const orderDialog = (order: Order, range: Required<RangeChoice>): Html =>
+  dialog({
+    name: "order",
+    title: "Order of the sites",
+    body: choices(
+      (Object.keys(ORDERS) as Order[]).map((one) => ({
+        href: homeHref(range, one),
+        name: ORDERS[one],
+        chosen: one === order,
+        ...(one === order ? { end: icon("check") } : {}),
+      })),
+    ),
+  });
+
 /** Overview over all sites: first run without sites, else the figure, the sites and what is read. */
 export function homeScreen(context: HomeContext): ScreenParts {
   const { range, order } = context;
@@ -152,13 +170,15 @@ export function homeScreen(context: HomeContext): ScreenParts {
   const { total, today } = view;
   const rows = ordered(view, order).map((summary) => listed(summary, context));
   const changes = rows.some((row) => row.change !== null);
+  const sorts = rows.length > 1;
   return {
     title: "All sites",
+    ...(sorts ? { dialogs: [orderDialog(order, range)] } : {}),
     panel: {
       heading: {
         title: "All sites",
-        scope: { choose: sitesHref(range) },
-        actions: roundLink("plus", "Add a site", ADD_HREF, "wide-only"),
+        scope: {},
+        actions: html`${roundLink("plus", "Add a site", ADD_HREF, "wide-only")}${sorts ? orderButton(order) : ""}`,
       },
       range: {
         range: view.range,

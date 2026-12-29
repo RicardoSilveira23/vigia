@@ -102,17 +102,19 @@ function texts(body: string, pattern: RegExp): string[] {
 }
 
 describe("a site's screen", () => {
-  test("R540: pages, then where visits come from and countries, then the notes", async () => {
-    const body = await page("/sites/example.com");
+  test("R540: where visits come from, pages and countries, then the usual week and the notes", async () => {
+    // What opens over the screen stands after it.
+    const body = (await page("/sites/example.com")).split("<dialog")[0] ?? "";
     const order = [
-      ">Most visited pages</h2>",
       ">Where visits come from</h2>",
+      ">Most visited pages</h2>",
       ">Countries</h2>",
-      ">Notes</h2>",
+      ">A usual week</h2>",
+      ">Notes on the graph</h2>",
     ].map((part) => body.indexOf(part));
     expect(order.every((at) => at > 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    expect(body.match(/<h2 /g)?.length).toBe(4);
+    expect(body.match(/<h2 /g)?.length).toBe(5);
     // The code and the removal are in the site's settings (R502).
     expect(body).not.toContain("count.js");
     expect(body).not.toContain("/remove");
@@ -180,7 +182,7 @@ describe("a site's screen", () => {
     expect(week).toContain('<span class="count"><b>1</b><small>the same</small></span>');
   });
 
-  test("R502, R503: the side list and the page of sites hold every site; both keep the range", async () => {
+  test("R502, R503: the side list, the sheet and the page of sites hold every site and keep the range", async () => {
     const body = await page("/sites/example.com?r=7d&back=2");
     const side = /data-part="side-sites".*?<\/div>/s.exec(body)?.[0] ?? "";
     expect(texts(side, /<span class="tt"[^>]*>([^<]*)<\/span>/g)).toEqual([
@@ -193,11 +195,13 @@ describe("a site's screen", () => {
     expect(side).toContain(
       'href="/sites/example.com?r=7d&amp;back=2" title="example.com" aria-current="true"',
     );
-    // On a phone the site's name leads to them.
-    expect(body).toContain('<a class="choose" href="/sites?r=7d&amp;back=2"');
-    const sites = await page("/sites?r=7d&back=2");
-    expect(sites).toContain('href="/sites/stopped.example.com?r=7d&amp;back=2"');
-    expect(sites).toContain('href="/?r=7d&amp;back=2"');
+    // On a phone the site's name opens them.
+    expect(body).toContain('class="choose" popovertarget="dialog-sites"');
+    const sheet = /<dialog class="dialog" id="dialog-sites".*?<\/dialog>/s.exec(body)?.[0] ?? "";
+    for (const list of [sheet, await page("/sites?r=7d&back=2")]) {
+      expect(list).toContain('href="/sites/stopped.example.com?r=7d&amp;back=2"');
+      expect(list).toContain('href="/?r=7d&amp;back=2"');
+    }
   });
 
   test("R46, R52: complete without inline script or style, every stored name escaped", async () => {
@@ -207,17 +211,39 @@ describe("a site's screen", () => {
     expect(body).not.toContain("<us>");
   });
 
-  test("R541d: a range without a visit says so and lists nothing but the notes", async () => {
-    const body = await page("/sites/stopped.example.com");
-    expect(body).toContain('<p class="empty-list">No visits in these days</p>');
-    expect(body).not.toContain(">Where visits come from</h2>");
-    expect(body).toContain(">Notes</h2>");
+  test("R541d, R540a: a range without a visit says so, over the usual week and the notes", async () => {
+    const parts = (body: string) => texts(body, /<section class="sec[^>]*data-part="([^"]*)"/g);
+    const none = await page("/sites/stopped.example.com");
+    expect(none).toContain('<p class="empty-list">No visits in these days</p>');
+    expect(parts(none)).toEqual(["none", "week", "notes"]);
+    // Before the first counted day the graph has nothing either, and the week is that of now.
+    const before = await page("/sites/example.com?back=4");
+    expect(before).toContain('<p class="empty-list">Nothing was counted in these days</p>');
+    expect(parts(before)).toEqual(["none", "week", "notes"]);
   });
 
-  test("S5: a site never hit shows how to start with its code, no figure and no range", async () => {
+  test("R540a: a site too new to have a usual week has no card of one", async () => {
+    const fresh = store.addSite("fresh.example.com", NOW - 10 * DAY);
+    store.applyBatch({ hits: [hit(fresh.id, NOW - DAY)] });
+    const body = await page("/sites/fresh.example.com");
+    store.removeSite(fresh.id);
+    expect(body).toContain('data-part="country"');
+    expect(body).not.toContain("A usual week");
+  });
+
+  test("R512: a site with days before the range that are not whole says there is nothing to compare with", async () => {
+    const young = store.addSite("young.example.com", NOW - 40 * DAY);
+    store.applyBatch({ hits: [hit(young.id, NOW - DAY)] });
+    const body = await page("/sites/young.example.com");
+    store.removeSite(young.id);
+    expect(body).toContain('<p class="say">Nothing earlier to compare with</p>');
+    expect(body).not.toContain("data-compare");
+  });
+
+  test("R546: a site never hit shows how to start with its code, no figure and no range", async () => {
     const body = await page("/sites/new.example.com");
     expect(body).toContain('<p class="notice-words">Waiting for the first visit</p>');
-    expect(body).toContain("Added 16 Dec, 14:05.");
+    expect(body).toContain("Paste this code into every page of new.example.com, before");
     expect(body).toContain(
       `&lt;script defer src=&quot;${INGEST}/count.js&quot;&gt;&lt;/script&gt;`,
     );
@@ -233,10 +259,9 @@ describe("removing a site", () => {
     );
     const body = await page("/sites/example.com/remove");
     expect(body).toContain("Remove example.com?");
-    expect(body).toContain("Its counts are deleted and its hits are dropped from then on.");
-    expect(body).toContain(
-      '<form class="btns" method="post" action="/sites/example.com/remove"><button class="btn danger"',
-    );
+    expect(body).toContain("Vigia deletes every visit it counted here. It cannot be undone.");
+    expect(body).toContain('method="post" action="/sites/example.com/remove"');
+    expect(body).toContain('data-back href="/sites/example.com/settings">Keep it</a>');
     // Asking removes nothing.
     expect(store.sites().map((s) => s.host)).toContain("example.com");
   });

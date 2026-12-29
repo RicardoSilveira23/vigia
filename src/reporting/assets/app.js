@@ -91,7 +91,7 @@
     const code = button?.parentElement?.querySelector("code");
     if (!button || !code) return;
     const status = button.parentElement.parentElement.querySelector("[data-copy-status]");
-    const say = (text) => {
+    const note = (text) => {
       if (status) status.textContent = text;
     };
     const select = () => {
@@ -102,8 +102,9 @@
       selection?.addRange(range);
     };
     const copied = () => {
+      if (!status) return say("Code copied");
       button.setAttribute("data-copied", "");
-      say("Snippet copied");
+      note("Snippet copied");
       clearTimeout(button.vigiaTimer);
       button.vigiaTimer = setTimeout(() => button.removeAttribute("data-copied"), COPIED_MS);
     };
@@ -116,7 +117,8 @@
         // No copy command here: the line stays selected.
       }
       if (done) copied();
-      else say("Copy failed: select the line and copy it");
+      else if (status) note("Copy failed: select the line and copy it");
+      else say("Copying is blocked here. Select the text and copy it.");
     };
     const text = code.textContent || "";
     if (navigator.clipboard?.writeText) navigator.clipboard.writeText(text).then(copied, refused);
@@ -405,29 +407,87 @@
     const back = document.querySelector(".head [data-back]");
     root.toggleAttribute("data-scrolled", scrollY > 6);
     root.toggleAttribute("data-past", scrollY > 24 && (back !== null || end < 150));
+    tone();
   };
   addEventListener("scroll", track, { passive: true });
 
-  /** How long a message stands. */
+  /** The last thing used was a key: only then does the focus go where it draws a ring. */
+  let byKeys = false;
+  addEventListener("keydown", ({ key, target }) => {
+    // Typing on a phone's own keyboard is touch.
+    byKeys = key === "Tab" || !target.matches?.("input") || matchMedia("(hover: hover)").matches;
+  });
+  addEventListener("pointerdown", () => {
+    byKeys = false;
+  });
+
+  // A message at the foot of the screen, for a moment (R543): over an open sheet it is part of it, for
+  // nothing beside the sheet can be reached.
+  /** How long a message stands; from the start again once nothing points at it. */
   const MESSAGE_MS = 7_000;
+  /** This soon after a message came, Enter was meant for what it answers. */
+  const MEANT_MS = 600;
   let message = null;
   const hush = () => {
     clearTimeout(message?.timer);
     message?.line.remove();
     message = null;
   };
-  /** Says something over the screen for a moment. */
-  const say = (text) => {
+  /** Over the dark panel a message is light. */
+  const tone = () => {
+    if (!message) return;
+    const { top, height } = message.line.getBoundingClientRect();
+    const end = document.querySelector(".panel")?.getBoundingClientRect().bottom ?? 0;
+    const inSheet = message.line.parentElement !== document.body;
+    message.line.toggleAttribute("data-on-panel", !inSheet && end > top + height / 2);
+  };
+  /** Says something; `undo` takes back what it says. By keys Undo has the focus at once. */
+  const say = (text, undo) => {
     hush();
-    const line = document.createElement("p");
-    line.className = "message";
+    const from = document.activeElement;
+    const line = document.createElement("div");
+    line.className = line.id = "message";
     line.setAttribute("role", "status");
-    document.body.append(line);
-    message = { line, timer: setTimeout(hush, MESSAGE_MS) };
+    const words = line.appendChild(document.createElement("span"));
+    const end = () => {
+      const had = line.contains(document.activeElement);
+      hush();
+      // What was pressed may be gone with what it did.
+      const back = from?.isConnected && from !== document.body ? from : null;
+      if (had) (back ?? document.querySelector("#main"))?.focus({ preventScroll: true });
+    };
+    const stay = () => clearTimeout(message?.timer);
+    const wait = () => {
+      stay();
+      if (message?.line === line) message.timer = setTimeout(end, MESSAGE_MS);
+    };
+    for (const come of ["pointerenter", "focusin"]) line.addEventListener(come, stay);
+    for (const go of ["pointerleave", "focusout"]) line.addEventListener(go, wait);
+    line.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      end();
+    });
+    if (undo) {
+      const button = line.appendChild(document.createElement("button"));
+      const born = performance.now();
+      button.type = "button";
+      button.textContent = "Undo";
+      button.addEventListener("click", (event) => {
+        if (event.detail === 0 && performance.now() - born < MEANT_MS) return;
+        end();
+        undo();
+      });
+    }
+    (sheet?.dialog ?? document.body).append(line);
+    message = { line, timer: 0 };
+    wait();
+    tone();
     // Put in once the line is there: only a change of it is spoken.
     requestAnimationFrame(() => {
-      line.textContent = text;
+      words.textContent = text;
     });
+    if (undo && byKeys) line.lastChild.focus({ preventScroll: true });
   };
 
   // Links open in place: the next screen is fetched, its body put in this document and its address
@@ -758,7 +818,7 @@
   /** Puts a screen in the document, keeping the one that was there. */
   const put = (nodes, title, screen, entry, at) => {
     hush();
-    const focus = document.activeElement?.closest("a, summary");
+    const focus = document.activeElement?.closest("a, button, summary");
     const side = document.querySelector(".side-sites")?.scrollTop ?? 0;
     // A day that is only pointed at is not found again on the way back; one that is held is (R536).
     graphsIn(document).forEach(rest);
@@ -822,10 +882,11 @@
   /**
    * Makes a node like another by changing only what differs, so the scroll, the focus, the opened
    * lists and the ticked boxes of everything else stay. A named child is matched by its name, so a
-   * row that moves is still the same row.
+   * row that moves is still the same row. An open sheet and a form in use are left alone; `whole`
+   * changes a form all the same.
    */
-  const patch = (from, to) => {
-    if (from.isEqualNode(to)) return;
+  const patch = (from, to, whole = false) => {
+    if (from.isEqualNode(to) || from === sheet?.dialog) return;
     // The notification switches are this device's, not the new screen's (R459g).
     if (from.id === ROW && to.id === ROW) return;
     if (from.nodeType !== to.nodeType || from.nodeName !== to.nodeName || from.id !== to.id) {
@@ -836,7 +897,7 @@
       from.nodeValue = to.nodeValue;
       return;
     }
-    if (from.localName === "form" && held(from)) return;
+    if (!whole && from.localName === "form" && held(from)) return;
     for (const { name } of [...from.attributes])
       if (!to.hasAttribute(name) && !own(from, name)) from.removeAttribute(name);
     for (const { name, value } of [...to.attributes])
@@ -855,7 +916,7 @@
       else {
         if (old === next) next = next.nextSibling;
         else from.insertBefore(old, next);
-        patch(old, node);
+        patch(old, node, whole);
       }
     }
     while (next) {
@@ -873,7 +934,7 @@
   /** The screen shown came with a page load: it is asked for once more, whatever its age (R470). */
   let once = false;
 
-  const inUse = () => [...document.forms].some(held);
+  const inUse = () => sheet !== null || [...document.forms].some(held);
   /** The entry whose screen a refresh found to be loaded by the browser, until that is done. */
   let owed = null;
   /** The load on its way: its address, and whether a refresh made it, not the reader. */
@@ -885,7 +946,8 @@
   const load = (href, how = "assign", due = false) => {
     leaving = true;
     going = { href, due };
-    location[how](plain(href));
+    // From an open sheet the page takes the place of the sheet's entry.
+    location[atSheet ? "replace" : how](plain(href));
   };
 
   /** Gives up the load on its way, if there is one; one that a refresh made is owed again. */
@@ -918,9 +980,10 @@
 
   /**
    * Brings the screen shown up to date in place when it comes from an older copy. Nothing says so:
-   * the figures change where they stand. Without an answer the screen stays as it is (R553).
+   * the figures change where they stand. Without an answer the screen stays as it is (R553). `given` is
+   * an answer there already is, as to a form.
    */
-  const refresh = async () => {
+  const refresh = async (given) => {
     if (refreshing || document.visibilityState !== "visible") return;
     // Not before the whole page is there to compare with.
     if (document.readyState === "loading") return;
@@ -929,9 +992,9 @@
     refreshing = true;
     once = false;
     const entry = shown;
-    const at = Date.now();
+    const at = given?.at ?? Date.now();
     askedAt = at;
-    const asked = page(shownHref, true);
+    const asked = given ?? page(shownHref, true);
     const text = await asked.text;
     while (pressed && entry === shown) await new Promise((done) => setTimeout(done, MARK_MS));
     refreshing = false;
@@ -953,8 +1016,11 @@
     owed = null;
     const doc = new DOMParser().parseFromString(text, "text/html");
     if (!doc.body.dataset.screen || files(doc) !== files(document)) return;
-    // A form in use has no place on the new screen (its site was removed): the old one stays.
-    if ([...document.forms].some((form) => held(form) && !doc.getElementById(form.id))) return;
+    // A form in use or an open sheet has no place on the new screen (its site was removed): the old
+    // one stays.
+    const mine = [...[...document.forms].filter(held), ...(sheet ? [sheet.dialog] : [])];
+    if (mine.some(({ id }) => !doc.getElementById(id))) return;
+    if (message) doc.body.append(message.line.cloneNode(true));
     // The day read is read on the new screen before it goes in, so a reading that did not change is
     // not written again (a screen reader would say it again).
     equip(doc, graphsIn(document));
@@ -970,6 +1036,289 @@
     keep(asked, text, doc);
     if (!alerts.known) readDevice();
   };
+
+  // Sheets (R506, R507): a list of links or a form over the screen it is part of. Open, it is a modal
+  // dialog: the page behind it rests and the focus stays in it. An entry of the history stands for it,
+  // so that the device's Back closes it; closed in another way, it takes that entry back.
+  /** The open sheet: its dialog, what opened it, and what it held before. */
+  let sheet = null;
+  /** The entry shown is one of a sheet. */
+  let atSheet = Boolean(history.state?.sheet);
+  /** Over once the entry of a closed sheet is left. */
+  let stepped = Promise.resolve();
+  let arrive = null;
+
+  /** The sheet a control opens: the list it names, or the form of the page it leads to. */
+  const dialogOf = (control) => {
+    const name = control.getAttribute("popovertarget");
+    if (name !== null) return document.getElementById(name);
+    if (!(control instanceof HTMLAnchorElement) || control.origin !== location.origin) return null;
+    const leads = ({ dataset }) => new URL(dataset.opens, location.href).pathname;
+    const forms = [...document.querySelectorAll("dialog[data-opens]")];
+    return forms.find((dialog) => leads(dialog) === control.pathname) ?? null;
+  };
+
+  /** Closes the open sheet as it was before; `back` also leaves its entry. */
+  const shut = (back = true) => {
+    if (!sheet) return;
+    const { dialog, opener, held } = sheet;
+    sheet = null;
+    if (message && dialog.contains(message.line)) document.body.append(message.line);
+    dialog.close();
+    dialog.replaceChildren(...held);
+    dialog.removeAttribute("style");
+    // The browser gave the focus back already; it is given again, with a ring only after keys.
+    document.activeElement?.blur();
+    opener.focus({ preventScroll: true, focusVisible: byKeys });
+    if (!back || arrive) return;
+    stepped = new Promise((done) => {
+      arrive = done;
+    });
+    history.back();
+  };
+
+  /** A press beside the sheet, from its start to its end. */
+  let aside = false;
+  const beside = ({ target, clientX, clientY }) => {
+    if (target !== sheet?.dialog) return false;
+    const { top, right, bottom, left } = target.getBoundingClientRect();
+    return clientY < top || clientY > bottom || clientX < left || clientX > right;
+  };
+
+  /** A phone's keyboard lies over the foot of the page: the sheet stands on it, all of it in sight. */
+  const overKeys = () => {
+    if (!sheet || !window.visualViewport) return;
+    const { height, offsetTop, scale } = visualViewport;
+    const covered = scale > 1.01 ? 0 : Math.round(innerHeight - height - offsetTop);
+    if (covered <= 0) {
+      sheet.dialog.removeAttribute("style");
+      return;
+    }
+    sheet.dialog.style.setProperty("--covered", `${covered}px`);
+    sheet.dialog.style.setProperty("--seen", `${Math.round(height)}px`);
+    const { activeElement } = document;
+    if (sheet.dialog.contains(activeElement)) activeElement.scrollIntoView({ block: "nearest" });
+  };
+  for (const change of ["resize", "scroll"])
+    window.visualViewport?.addEventListener(change, overKeys);
+
+  /** Opens a sheet, in place of the one that is open. */
+  const unfold = (dialog, control) => {
+    // A screen on its way would take the sheet with it, and what is typed in it: the later tap counts.
+    halt();
+    unmark();
+    turn++;
+    wanted = null;
+    const opener = sheet?.opener ?? control;
+    if (sheet) shut(false);
+    else if (!arrive) {
+      history.replaceState({ ...history.state, y: scrollY }, "");
+      history.pushState({ ...history.state, sheet: true }, "");
+      atSheet = true;
+    }
+    hush();
+    sheet = { dialog, opener, held: [...dialog.childNodes].map((node) => node.cloneNode(true)) };
+    dialog.showModal();
+    // On the dialog itself: a phone sends no click from beside its controls to the document.
+    dialog.onclick = (event) => {
+      if (aside && beside(event)) shut();
+    };
+    overKeys();
+    // A field that brings up a phone's keyboard has the focus only where it is all there is to do.
+    const field = dialog.querySelector(
+      matchMedia("(hover: hover)").matches ? "[data-focus]" : "[data-focus=always]",
+    );
+    const first = byKeys ? dialog.querySelector(".dialog-body :is(a, button, input)") : null;
+    (field ?? first ?? dialog.querySelector("h2")).focus({ preventScroll: true });
+  };
+
+  document.addEventListener("pointerdown", (event) => {
+    aside = beside(event);
+  });
+  document.addEventListener("click", (event) => {
+    if (event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const control =
+      event.target instanceof Element ? event.target.closest("a[href], button") : null;
+    if (!control) return;
+    if (sheet && (control.matches("[data-close], [data-back]") || control.href === location.href)) {
+      event.preventDefault();
+      shut();
+      return;
+    }
+    // Opened before the script was there, a list is a popover, which its own Close closes.
+    if (control.matches("[data-close]")) return;
+    const dialog = dialogOf(control);
+    if (dialog) {
+      event.preventDefault();
+      unfold(dialog, control);
+    } else if (sheet && control.href && root.hasAttribute("data-plain-links")) {
+      event.preventDefault();
+      location.replace(control.href);
+    }
+  });
+  // Escape, or a phone's own way to close: the browser has closed it.
+  document.addEventListener(
+    "close",
+    (event) => {
+      if (event.target === sheet?.dialog) shut();
+    },
+    true,
+  );
+  addEventListener("popstate", (event) => {
+    const was = atSheet;
+    atSheet = Boolean(event.state?.sheet);
+    const left = arrive;
+    arrive = null;
+    left?.();
+    if (!was && !atSheet) return;
+    if ((event.state?.vigia ?? "") !== shown) {
+      // On to another screen, which the handler of links puts there.
+      shut(false);
+      return;
+    }
+    event.stopImmediatePropagation();
+    if (atSheet) history.back();
+    else if (!left) shut(false);
+    else if (sheet) {
+      // Opened before the entry of the last one was left.
+      history.pushState({ ...history.state, sheet: true }, "");
+      atSheet = true;
+    }
+    // A load that waited for the sheet waits no more.
+    settle();
+  });
+  // Loaded again on the entry of a sheet: the sheet is not open.
+  addEventListener("load", () => {
+    if (atSheet && !sheet) history.back();
+  });
+
+  // The forms of the sheets and the list of notes are sent in place (R507, R543): what a form refuses
+  // comes back in it, and what was done shows on the screen under it. A form that is a page of its own
+  // is the browser's to send.
+  /** Sends a form; null when no answer came. */
+  const post = async (href, fields) => {
+    // The worker sees the posts of the pages it controls; one loaded past it has to say (R473).
+    if (keeping && !navigator.serviceWorker.controller)
+      (await navigator.serviceWorker.getRegistration("/"))?.active?.postMessage({ forget: true });
+    try {
+      const answer = await fetch(href, {
+        method: "POST",
+        body: new URLSearchParams(fields),
+        cache: "no-store",
+        signal: AbortSignal.timeout(WAIT_MS),
+      });
+      const text = await answer.text();
+      const asked = { at: Date.now(), text, headers: [...answer.headers], cleared: null };
+      return { ...asked, answer, own: answer.headers.has(PAGE_HEADER) };
+    } catch {
+      return null;
+    }
+  };
+  /** Every other screen there is a copy of is older than what was sent. */
+  const outdate = () => {
+    for (const asked of [...waiting]) if (asked.href !== wanted) asked.drop();
+    fetched.clear();
+    for (const was of kept.values()) was.at = Math.min(was.at, Date.now() - STALE_MS);
+  };
+  /** Brings the screen shown up to date after a form: with its answer, when that is this screen. */
+  const renew = async (sent) => {
+    outdate();
+    refreshing = false;
+    once = true;
+    const same = sent.answer.ok && plain(sent.answer.url) === plain(shownHref);
+    await refresh(same ? sent : undefined);
+    ahead();
+  };
+  /** The day of a note in short, with its year when it is not this one. */
+  const shortDay = (day) => {
+    const date = new Date(`${day}T00:00:00Z`);
+    const month = date.toLocaleString("en-GB", { month: "short", timeZone: "UTC" }).slice(0, 3);
+    const year = day.slice(0, 4) === String(new Date().getFullYear()) ? "" : ` ${day.slice(0, 4)}`;
+    return `${date.getUTCDate()} ${month}${year}`;
+  };
+  /** Says why a form was not taken: over its button, or where a message stands. */
+  const fail = (form, words) => {
+    const line = [...form.querySelectorAll(".err")].at(-1);
+    if (line) line.textContent = words;
+    else say(words);
+  };
+
+  /** Puts a note back, or takes it away again. */
+  const undo = async (href, fields) => {
+    const sent = await post(href, fields);
+    if (sent?.own && sent.answer.ok) await renew(sent);
+    else if (!sent) say("No connection");
+    else {
+      const doc = new DOMParser().parseFromString(sent.text, "text/html");
+      const why = [...doc.querySelectorAll(".err")].find((line) => line.textContent !== "");
+      say(why?.textContent ?? FAILED);
+    }
+  };
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (!form.matches(".dialog form, #marks-list") || event.defaultPrevented) return;
+    event.preventDefault();
+    if (form.hasAttribute("aria-busy")) return;
+    const { submitter } = event;
+    const fields = Object.fromEntries(new FormData(form));
+    if (submitter?.name) fields[submitter.name] = submitter.value;
+    const removed = submitter?.closest("li")?.querySelector("bdi")?.textContent;
+    form.setAttribute("aria-busy", "true");
+    const sent = await post(form.action, fields);
+    form.removeAttribute("aria-busy");
+    if (!sent) {
+      fail(form, "No connection");
+      return;
+    }
+    const { answer, text, own: ours } = sent;
+    if (!ours) {
+      // Taken, but something in front answered for the page it leads to: the browser goes there.
+      if (answer.redirected) load(answer.url);
+      else fail(form, FAILED);
+      return;
+    }
+    const doc = new DOMParser().parseFromString(text, "text/html");
+    const open = sheet?.dialog.contains(form) ? sheet.dialog : null;
+    if (!answer.ok) {
+      const again = doc.getElementById(form.id);
+      if (again) patch(form, again, true);
+      if (open) form.querySelector("[aria-invalid]")?.focus();
+      return;
+    }
+    if (form.id === "add-form") {
+      if (open) {
+        // The next step is the page the answer holds: its name and its card.
+        open.querySelector("h2").textContent = doc.querySelector("h1 .tt").textContent;
+        open
+          .querySelector(".dialog-body")
+          .replaceChildren(...doc.querySelector("[data-part=add]").childNodes);
+        open.querySelector(byKeys ? ".dialog-body button" : "h2").focus({ preventScroll: true });
+      }
+      await renew(sent);
+      return;
+    }
+    const said = form.dataset.said.replace("{day}", () => shortDay(fields.day));
+    if (form.dataset.undo) {
+      if (open) shut();
+      const note = { day: fields.day, text: fields.text ?? removed };
+      const back = new URL(form.dataset.undo, location.href).href;
+      await renew(sent);
+      say(said, () => undo(back, note));
+      return;
+    }
+    // The site is gone, and its screens with it: on to where the answer led.
+    outdate();
+    await stepped;
+    const entry = newEntry(place + 1);
+    const asked = { ...sent, text: null };
+    if (!draw(asked, text, entry.vigia, () => enter(entry, answer.url))) return load(answer.url);
+    scrollTo(0, 0);
+    track();
+    document.querySelector("#main")?.focus({ preventScroll: true });
+    say(said);
+  });
 
   // Notifications (R451, R452): the row in Settings shows what this device gets. The device
   // is known by a random id kept here; the server tells its switches by it, and they are believed only
@@ -1218,7 +1567,7 @@
   /** Shows a tapped tab as selected while its screen is on the way. */
   const mark = (link) => {
     const nav = link.parentElement;
-    if (!nav?.matches(".tabs, .lengths, .side, .side-sites")) return;
+    if (!nav?.matches(".tabs, .lengths, .side, .side-sites, .choices")) return;
     const on = [...nav.children].find((one) => one.hasAttribute("aria-current"));
     const value = on?.getAttribute("aria-current") || "page";
     on?.removeAttribute("aria-current");
@@ -1250,12 +1599,24 @@
 
   /**
    * Where Back returns to from the screen a link opens (R505): the screen it is on, or where that one
-   * returns to for another range of it. The navigation, the list of sites and "All" start anew, and so
-   * does Back itself where nothing was seen before.
+   * returns to for another range or order of it. The navigation, the list of sites and "All" start
+   * anew, and so does Back itself where nothing was seen before.
    */
   const cameFrom = (link) => {
     if (link.closest("[data-root], [data-back]")) return undefined;
-    return link.closest(".range, .today") ? history.state?.from : place;
+    return link.closest(".range, .today, #dialog-order") ? history.state?.from : place;
+  };
+
+  /** A new screen gets its entry in the history: after the one shown, or in place of a sheet's. */
+  const enter = (entry, href) => {
+    if (sheet) {
+      shut(false);
+      atSheet = false;
+      history.replaceState(entry, "", href);
+      return;
+    }
+    history.replaceState({ ...history.state, y: scrollY }, "");
+    history.pushState(entry, "", href);
   };
 
   const open = async (link, byKey) => {
@@ -1283,11 +1644,11 @@
       say("No connection");
       return;
     }
+    await stepped;
+    if (mine !== turn) return;
     const entry = same ? history.state : newEntry(place + 1, cameFrom(link));
     const drawn = draw(asked, text, entry.vigia, () => {
-      if (same) return;
-      history.replaceState({ ...history.state, y: scrollY }, "");
-      history.pushState(entry, "", href);
+      if (!same) enter(entry, href);
     });
     if (!drawn) {
       await loadFor(asked, href, mine);
@@ -1329,7 +1690,10 @@
       ...document.querySelectorAll("#main a:is(.row, .page-row)"),
       ...document.querySelectorAll("#main a.go"),
       ...document.querySelectorAll(".side-sites a"),
-    ].filter((a) => inPlace(a) && a.href !== location.href && a.getClientRects().length > 0);
+    ].filter(
+      (a) =>
+        inPlace(a) && a.href !== location.href && a.getClientRects().length > 0 && !dialogOf(a),
+    );
     const queue = [...new Set(links.map((a) => a.href))].slice(0, AHEAD);
     const lane = async () => {
       while (queue.length > 0 && mine === turn) {
@@ -1387,14 +1751,9 @@
         pressed = false;
       }, MARK_MS);
     };
-    let byKeys = false;
-    addEventListener("keydown", () => {
-      byKeys = true;
-    });
     addEventListener("pointerdown", () => {
       clearTimeout(lifted);
       pressed = true;
-      byKeys = false;
     });
     addEventListener("pointerup", lift);
     addEventListener("pointercancel", lift);
@@ -1439,7 +1798,8 @@
     // The finger is down for about 100 ms before the click: a page not at hand starts then.
     document.addEventListener("pointerdown", (event) => {
       const link = linkOf(event);
-      if (link && event.button === 0 && link.href !== location.href) page(link.href);
+      if (link && event.button === 0 && link.href !== location.href && !dialogOf(link))
+        page(link.href);
     });
     document.addEventListener("click", (event) => {
       const link = linkOf(event);
@@ -1498,6 +1858,8 @@
       }
       scrollTo(0, was?.y ?? event.state.y ?? 0);
       track();
+      // The entry is that of a sheet, which is not open any more.
+      if (atSheet) history.back();
     });
   }
 })();

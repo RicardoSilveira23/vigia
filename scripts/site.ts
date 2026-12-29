@@ -46,15 +46,17 @@ type Check = ScreenCheck<string>;
 const NOTES = "[data-part=notes]";
 const LIST = `[...document.querySelectorAll(".notes li")].map((li) => li.innerText.replace(/\\s+/g, " ")).join("|")`;
 
-/** Goes from the notes to the form that adds one, with a tap or a click. */
-async function openForm(page: Page, touch: boolean): Promise<void> {
+/** Goes from the notes to the form that adds one, in its sheet or, without the script, its page. */
+async function openForm(page: Page, touch: boolean, script = true): Promise<void> {
   if (touch) await page.tapOn(`${NOTES} .quiet-btn`);
   else {
     const box = await page.box(`${NOTES} .quiet-btn`);
     await page.click(box.x + box.width / 2, box.y + box.height / 2);
   }
   await page.waitFor(
-    `location.pathname === "${SITE}/marks" && document.querySelector("#mark-form") !== null`,
+    script
+      ? `document.querySelector("#dialog-note:modal") !== null`
+      : `location.pathname === "${SITE}/marks" && document.querySelector("#mark-form") !== null`,
     "the form",
   );
 }
@@ -165,14 +167,14 @@ const MARK_CHECKS: Check[] = [
     },
   },
   {
-    what: "390 touch: a day is marked on the form's own screen and shows on the graph and in the list; Remove takes it away; Back marks nothing twice",
+    what: "390 touch: a note is added and shows on the graph and in the list; Remove takes it away; loading the screen again adds nothing twice",
     run: async (page, url) => {
       await size(page, false);
       await page.navigate(`${url}${SITE}?r=7d`);
       await openForm(page, true);
       await page.tapOn("#mark-text");
       await page.type("פוסט <b>חדש</b> 🎉");
-      await page.tapOn("#mark-form .btn");
+      await page.tapOn("#mark-form .main-btn");
       await page.waitFor(
         `document.readyState === "complete" && document.querySelector("[data-notes*=חדש]")`,
         "the note",
@@ -184,10 +186,8 @@ const MARK_CHECKS: Check[] = [
         "18 Dec פוסט <b>חדש</b> 🎉 Remove|7 Dec Newsletter sent Remove|24 Nov New docs published Remove";
       if ((await page.evaluate<string>(LIST)) !== marked)
         return `listed: ${await page.evaluate<string>(LIST)}`;
-      await page.evaluate("setTimeout(() => history.back()), true");
-      await pause(500);
       await page.navigate(`${url}${SITE}?r=7d`);
-      if ((await page.evaluate<string>(LIST)) !== marked) return "Back changed the list";
+      if ((await page.evaluate<string>(LIST)) !== marked) return "loading again changed the list";
       await page.tapOn(".notes li:first-child button");
       await page.waitFor(
         `document.readyState === "complete" && !document.querySelector("[data-notes*=חדש]")`,
@@ -217,13 +217,13 @@ const MARK_CHECKS: Check[] = [
         return `Tab went through ${order.join("|")}`;
       await page.evaluate(`document.querySelector("${NOTES} .quiet-btn").focus()`);
       await page.press("Enter", 13, "\r");
-      await page.waitFor(`document.querySelector("#mark-day") !== null`, "Enter to open the form");
+      await page.waitFor(`document.activeElement.id === "mark-text"`, "Enter to open the form");
       for (let i = 0; i < 30 && (await on()) !== "mark-day"; i++) await page.press("Tab", 9);
       if ((await on()) !== "mark-day") return "Tab does not reach the day";
       await page.press("ArrowDown", 40);
       const day = await page.evaluate<string>(`document.querySelector("#mark-day").value`);
       if (day === "2026-12-18" || day === "") return `the arrow left the day at "${day}"`;
-      for (let i = 0; i < 6 && (await on()) !== "mark-text"; i++) await page.press("Tab", 9);
+      await page.evaluate(`document.querySelector("#mark-text").focus()`);
       await page.type("By keys");
       await page.press("Enter", 13, "\r");
       await page.waitFor(
@@ -252,18 +252,18 @@ const MARK_CHECKS: Check[] = [
           await size(page, wide);
           await page.send("Emulation.setScriptExecutionDisabled", { value: !script });
           await page.navigate(`${url}${SITE}?r=7d`);
-          await openForm(page, !wide);
+          await openForm(page, !wide, script);
           await page.evaluate(`document.querySelector("#mark-day").value = "2020-01-01", true`);
           await (wide
             ? page.box("#mark-text").then((b) => page.click(b.x + 9, b.y + 9))
             : page.tapOn("#mark-text"));
           await page.type('Kept "as" <typed>');
-          const button = await page.box("#mark-form .btn");
+          const button = await page.box("#mark-form .main-btn");
           const [x, y] = [button.x + button.width / 2, button.y + button.height / 2];
           await (wide ? page.click(x, y) : page.tap(x, y));
-          await at(page, `${SITE}/marks?r=7d`, "the refusal");
+          await at(page, `${SITE}${script ? "" : "/marks"}?r=7d`, "the refusal");
           await page.waitFor(
-            `document.querySelector("#mark-day-err") && document.activeElement.id === "mark-day"`,
+            `document.querySelector("#mark-day-err").textContent !== "" && document.activeElement.id === "mark-day"`,
             "the reason, its field in focus",
           );
           await pause(100);
@@ -293,13 +293,12 @@ const MARK_CHECKS: Check[] = [
 const CHECKS: Check[] = [
   ...MARK_CHECKS,
   {
-    what: "390 touch: the site's name leads to the list of sites, and one of them opens at the same range",
+    what: "390 touch: the site's name opens the list of sites, and one of them opens at the same range",
     run: async (page, url) => {
       await size(page, false);
       await page.navigate(`${url}${SITE}${RANGE}`);
       await page.tapOn(".choose");
-      await at(page, `/sites${RANGE}`, "the list of sites");
-      await page.tapOn('.site-row[href^="/sites/blog.example.com"]');
+      await page.tapOn('#dialog-sites [href^="/sites/blog.example.com"]');
       await at(page, `/sites/blog.example.com${RANGE}`, "blog.example.com at the same range");
       return null;
     },
@@ -373,18 +372,20 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "1280 keys: Remove asks on a screen of its own, and Keep it leads back removing nothing",
+    what: "1280 keys: Remove asks in a sheet, and Keep it closes it removing nothing",
     run: async (page, url) => {
       await size(page, true);
       await page.navigate(`${url}${SITE}/settings`);
       await page.evaluate(`document.querySelector("[data-part=remove] a").focus()`);
       await page.press("Enter", 13, "\r");
-      await at(page, `${SITE}/remove`, "the question");
-      const asks = await page.evaluate<string>(`document.querySelector("main").innerText`);
-      if (!asks.includes("Remove example.com?") || !asks.includes("Its counts are deleted"))
+      const sheet = `document.querySelector("#dialog-remove:modal")`;
+      await page.waitFor(`${sheet} !== null`, "the question");
+      const asks = await page.evaluate<string>(`${sheet}.innerText`);
+      if (!asks.includes("Remove example.com?") || !asks.includes("deletes every visit"))
         return `it says "${asks}"`;
-      await page.evaluate(`document.querySelector(".btns [data-back]").focus()`);
+      await page.evaluate(`document.querySelector("#dialog-remove [data-back]").focus()`);
       await page.press("Enter", 13, "\r");
+      await page.waitFor(`${sheet} === null`, "the question to go");
       await at(page, `${SITE}/settings`, "the site's settings");
       return null;
     },
@@ -397,15 +398,23 @@ const CHECKS: Check[] = [
       const look = `((el) => { const s = getComputedStyle(el);
         return s.opacity + " " + s.cursor + " " + s.backgroundColor; })`;
       await page.navigate(`${url}${SITE}/remove`);
-      const live = await page.evaluate<string>(`${look}(document.querySelector(".btn.danger"))`);
+      const live = await page.evaluate<string>(
+        `${look}(document.querySelector("#remove-form [type=submit]"))`,
+      );
       // The demo snapshot turns every submit button off this way.
-      await page.evaluate(`document.querySelector(".btn.danger").disabled = true, true`);
-      const off = await page.evaluate<string>(`${look}(document.querySelector(".btn.danger"))`);
+      await page.evaluate(
+        `document.querySelector("#remove-form [type=submit]").disabled = true, true`,
+      );
+      const off = await page.evaluate<string>(
+        `${look}(document.querySelector("#remove-form [type=submit]"))`,
+      );
       if (off === live) return `a disabled Remove looks enabled (${off})`;
       if (!/^0\.\d+ default /.test(off)) return `a disabled Remove (${off}) is not dimmed`;
-      const box = await page.box(".btn.danger");
+      const box = await page.box("#remove-form [type=submit]");
       await page.hover(box.x + box.width / 2, box.y + box.height / 2);
-      const hovered = await page.evaluate<string>(`${look}(document.querySelector(".btn.danger"))`);
+      const hovered = await page.evaluate<string>(
+        `${look}(document.querySelector("#remove-form [type=submit]"))`,
+      );
       return hovered === off ? null : `hover changes a disabled Remove (${off} to ${hovered})`;
     },
   },
@@ -423,11 +432,10 @@ const CHECKS: Check[] = [
       await size(page, false);
       await page.navigate(`${url}/sites/${GONE}/settings`);
       await page.tapOn("[data-part=remove] a");
-      await at(page, `/sites/${GONE}/remove`, "the question");
-      await page.tapOn("button.danger");
+      await page.tapOn("#dialog-remove [type=submit]");
       await at(page, "/", "Overview");
       const listed = await page.evaluate<boolean>(
-        `document.body.innerHTML.includes(${JSON.stringify(GONE)})`,
+        `document.querySelector("main").innerHTML.includes(${JSON.stringify(GONE)})`,
       );
       return listed ? `${GONE} is still listed` : null;
     },
