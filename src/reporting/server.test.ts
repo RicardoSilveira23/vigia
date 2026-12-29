@@ -14,6 +14,7 @@ import {
   CONTENT_SECURITY_POLICY,
   createDashboard,
   hostName,
+  MAX_FORM_BYTES,
   proxyOrigins,
   startDashboard,
 } from "./server";
@@ -604,7 +605,7 @@ describe("Add site", () => {
   });
 
   test("R49: a body larger than a form is refused without adding", async () => {
-    const answer = await post(`${"a".repeat(5000)}.example.com`);
+    const answer = await post(`${"a".repeat(MAX_FORM_BYTES)}.example.com`);
     expect(answer.status).toBe(413);
   });
 
@@ -643,12 +644,12 @@ describe("Add site", () => {
       log,
       ingestOrigin: INGEST,
     });
-    // 3,000 characters of two bytes each: under the limit in characters, over it in bytes.
+    // Characters of two bytes each: under the limit in characters, over it in bytes.
     const answer = await handle(
       new Request(`${base}/add`, {
         method: "POST",
         headers: { host: new URL(base).host, origin: base },
-        body: chunked(`host=${"é".repeat(3000)}`, 1),
+        body: chunked(`host=${"é".repeat(MAX_FORM_BYTES / 2)}`, 1),
       }),
     );
     expect(answer.status).toBe(413);
