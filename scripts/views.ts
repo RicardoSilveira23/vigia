@@ -29,6 +29,14 @@ const answered = (page: Page, path: string) =>
 const ADD = '.head a[href="/add"]';
 const ADD_NOTE = "[data-part=notes] .quiet-btn";
 
+/** Holds the day so many columns before the last one. */
+const holdDay = (back: number) => async (page: Page) => {
+  await focusGraph(page);
+  for (let i = 0; i <= back; i += 1) await page.press("ArrowLeft", 37);
+  await page.press("Enter", 13, "\r");
+  await leaveGraph(page);
+};
+
 /** What opens over a screen: the sheets and the message. */
 const OVER: readonly View[] = [
   {
@@ -155,13 +163,13 @@ export const VIEWS: readonly View[] = [
     name: "marked",
     frame: "V4",
     url: (u) => `${u.normal}/sites/example.com`,
-    prepare: async (page) => {
-      await focusGraph(page);
-      for (let i = 0; i < 12; i += 1) await page.press("ArrowLeft", 37);
-      await page.press("Enter", 13, "\r");
-      await leaveGraph(page);
-    },
+    prepare: holdDay(11),
   },
+  // A day held on the other screens, today, and a day on which a site was not counted.
+  { name: "home-day", frame: "V2", url: (u) => `${u.normal}/`, prepare: holdDay(11) },
+  { name: "sources-day", frame: "V2", url: (u) => `${u.normal}/sources`, prepare: holdDay(0) },
+  { name: "pages-day", frame: "V2", url: (u) => `${u.normal}/pages`, prepare: holdDay(11) },
+  { name: "mixed-day", frame: "V2", url: (u) => `${u.mixed}/`, prepare: holdDay(11) },
   {
     name: "marks",
     frame: "V9",

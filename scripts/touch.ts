@@ -18,6 +18,7 @@ import {
 } from "./a11y";
 import { launch, type Page } from "./browser";
 import { chartScreen } from "./chart";
+import { dayScreen } from "./day";
 import { homeScreen } from "./home";
 import { keptScreen } from "./kept";
 import { linksScreen } from "./links";
@@ -35,6 +36,7 @@ const SCREENS: readonly Screen<any>[] = [
   shellScreen,
   chartScreen,
   homeScreen,
+  dayScreen,
   pageScreen,
   siteScreen,
   sourceScreen,
