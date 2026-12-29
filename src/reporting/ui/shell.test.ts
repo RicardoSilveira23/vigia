@@ -136,6 +136,13 @@ describe("the main figure", () => {
     expect(bar).toContain('<p aria-hidden="true">');
   });
 
+  test("R551: the small top bar has the name the heading has on a phone", () => {
+    const heading: Heading = { title: "Overview", narrow: "Vigia" };
+    expect(page({ panel: { heading } })).toContain(
+      '<div class="top-bar"><p aria-hidden="true"><span class="tt">Vigia</span></p></div>',
+    );
+  });
+
   test("I5: the figure is spoken in full; a range with no counted day shows none", () => {
     expect(hero({})).toContain('data-part="figure" aria-label="13,370"');
     expect(hero({ visits: null })).toContain('data-part="figure" aria-label="Not counted">–</p>');

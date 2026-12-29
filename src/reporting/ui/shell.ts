@@ -344,7 +344,7 @@ function topBar({ heading, range, overview, hero }: Panel): Html {
     main === undefined
       ? ""
       : html`<b data-part="top-figure">${main.visits === null ? "–" : headlineFigure(main.visits)}</b>`;
-  return html`<div class="top-bar">${heading.back === undefined ? "" : backLink(heading.back)}<p aria-hidden="true"><span class="tt">${heading.title}</span>${days}${figure}</p></div>`;
+  return html`<div class="top-bar">${heading.back === undefined ? "" : backLink(heading.back)}<p aria-hidden="true"><span class="tt">${heading.narrow ?? heading.title}</span>${days}${figure}</p></div>`;
 }
 
 /* ---------- the navigation ---------- */

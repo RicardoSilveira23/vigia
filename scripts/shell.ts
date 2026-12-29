@@ -1749,6 +1749,104 @@ const BAR_CHECKS: Check[] = [
       return (await shows(page, ".tabs")) ? "it shows at 1280 px" : null;
     },
   },
+  {
+    what: "R551: 390 touch: on every address the small top bar holds the name and the figure of its own screen, opened in place and brought up to date too",
+    run: async (page, url) => {
+      await size(page, false);
+      const NAME = `[...document.querySelectorAll("h1 .tt, h1 .choose .tt")].find((el) => el.checkVisibility())?.textContent`;
+      const FIGURE = `document.querySelector("[data-part=figure], .total summary b")?.textContent ?? "none"`;
+      const BAR = `[document.querySelector(".top-bar .tt").textContent,
+        document.querySelector("[data-part=top-figure]")?.textContent ?? "none"].join()`;
+      const own = async (where: string) => {
+        const [want, seen] = await page.evaluate<[string, string]>(
+          `[[${NAME}, ${FIGURE}].join(), ${BAR}]`,
+        );
+        return want === seen ? null : `${where}: it says ${seen}, the screen ${want}`;
+      };
+      const figures = new Set<string>();
+      for (const path of ADDRESSES) {
+        await page.navigate(`${url}${path}`);
+        const fault = await own(path);
+        if (fault !== null) return fault;
+        figures.add(await page.evaluate<string>(BAR));
+      }
+      if (figures.size < 8) return `only ${figures.size} different bars`;
+      await page.navigate(`${url}/sources`);
+      await page.evaluate("window.stayed = true");
+      for (const [tap, screen] of [
+        ['.lengths a[href*="r=7d"]', "sources"],
+        ['.tabs a[href^="/pages"]', "pages"],
+        ['.tabs a[href^="/settings"]', "settings"],
+      ] as const) {
+        const before = await page.evaluate<string>(`${BAR} + location.href`);
+        await page.tapOn(tap);
+        await page.waitFor(
+          `document.body.dataset.screen === "${screen}" && ${BAR} + location.href !== ${JSON.stringify(before)}`,
+          `${screen} in place`,
+        );
+        const fault = await own(`${screen} in place`);
+        if (fault !== null) return fault;
+      }
+      // The server has newer figures: both places say them, though the page has been scrolled.
+      await page.navigate(`${url}${SITE}`);
+      await movedTo(page, 500);
+      await page.evaluate(`(() => { const real = window.fetch, old = ${FIGURE};
+        window.fetch = async (...asked) => { const answer = await real(...asked);
+          return new Response((await answer.text()).replaceAll(">" + old + "<", ">98,765<"), answer); }; })()`);
+      await broughtUp(page);
+      if ((await page.evaluate(BAR)) !== "example.com,98,765")
+        return `brought up to date it says ${await page.evaluate<string>(BAR)}`;
+      const fault = await own("brought up to date");
+      if (fault !== null) return fault;
+      if (!(await page.evaluate<boolean>("window.stayed !== false && scrollY === 500")))
+        return "the refresh moved the page";
+      return (await isSmall(page)) ? null : "the refresh made the bar at the foot whole";
+    },
+  },
+  {
+    what: "R552: both widths and themes: the browser's bar has the colour at the top of every screen, scrolled and opened in place too",
+    run: async (page, url) => {
+      const FAULT = `(() => {
+        const bar = [...document.querySelectorAll("meta[name=theme-color]")].find((one) => matchMedia(one.media || "all").matches);
+        const probe = document.body.appendChild(document.createElement("i"));
+        probe.style.color = bar?.content;
+        const want = getComputedStyle(probe).color;
+        probe.remove();
+        const at = (x) => [...document.elementsFromPoint(x, 1), document.documentElement]
+          .map((el) => getComputedStyle(el).backgroundColor).find((colour) => /^rgb\\(/.test(colour));
+        const seen = [2, innerWidth / 2, innerWidth - 20].map(at).find((colour) => colour !== want);
+        return seen === undefined ? null : "the bar is " + want + ", the top " + seen;
+      })()`;
+      const seen = new Set<string>();
+      for (const wide of [false, true])
+        for (const value of ["light", "dark"] as const) {
+          await size(page, wide, 500);
+          await scheme(page, value);
+          const where = `${wide ? 1280 : 390} ${value}`;
+          for (const path of ADDRESSES) {
+            await page.navigate(`${url}${path}`);
+            for (const y of wide ? [0] : [0, 30, 120, 400]) {
+              await page.evaluate(`scrollTo(0, ${y}), true`);
+              await page.evaluate(DRAWN);
+              const fault = await page.evaluate<string | null>(FAULT);
+              if (fault !== null) return `${where}, ${path} at ${y} px: ${fault}`;
+            }
+          }
+          await page.navigate(`${url}/`);
+          await page.evaluate(
+            `document.querySelector("${wide ? ".side" : ".tabs"} a[href='/settings']").click(), true`,
+          );
+          await landed(page, "/settings");
+          const fault = await page.evaluate<string | null>(FAULT);
+          if (fault !== null) return `${where}, Settings in place: ${fault}`;
+          seen.add(
+            await page.evaluate<string>(`[...document.querySelectorAll("meta[name=theme-color]")]
+              .find((one) => matchMedia(one.media || "all").matches).content`),
+          );
+        }
+      return seen.size === 4 ? null : `only ${seen.size} colours`;
+    },
+  },
 ];
 
 const SCREENS: readonly (readonly [string, string])[] = [
