@@ -70,7 +70,8 @@ async function capture(page: Page, options = {}): Promise<Buffer> {
 /**
  * The whole page in one shot. On a phone the window is made as tall as the page first, so that what
  * is fixed to it (the bar) is drawn once at the bottom, as scrolled to the end. When wide the graph
- * grows with the window, so the window stays as it is and the shot goes on below it.
+ * grows with the window, so the window stays as it is and the shot goes on below it, unless something
+ * stands over the page: a sheet and a message belong to the window alone.
  */
 async function fullPage(page: Page, width: Width): Promise<Buffer> {
   const metrics = (await page.send("Page.getLayoutMetrics")) as {
@@ -78,13 +79,16 @@ async function fullPage(page: Page, width: Width): Promise<Buffer> {
   };
   const size = metrics.cssContentSize;
   if (size === undefined) throw new Error("the page has no size");
-  const height = Math.max(WIDTHS[width].height, Math.ceil(size.height));
+  const own = WIDTHS[width];
+  const height = Math.max(own.height, Math.ceil(size.height));
   if (width !== 390) {
-    const clip = { x: 0, y: 0, width: WIDTHS[width].width, height, scale: 1 };
+    const over = `document.querySelector("dialog[open], .message") !== null`;
+    const shown = (await page.evaluate<boolean>(over)) ? own.height : height;
+    const clip = { x: 0, y: 0, width: own.width, height: shown, scale: 1 };
     return capture(page, { captureBeyondViewport: true, clip });
   }
   await page.send("Emulation.setDeviceMetricsOverride", {
-    width: WIDTHS[width].width,
+    width: own.width,
     height,
     deviceScaleFactor: 1,
     mobile: true,
@@ -183,6 +187,8 @@ try {
   await page.send("DOM.enable");
   await page.send("CSS.enable");
   await page.send("Emulation.setTimezoneOverride", { timezoneId: "UTC" });
+  // a scroll bar fades out in its own time
+  await page.send("Emulation.setScrollbarsHidden", { hidden: true });
   for (const width of Object.keys(WIDTHS).map(Number) as Width[]) {
     await sizeTo(page, width);
     for (const theme of THEMES) {
