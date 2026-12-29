@@ -45,6 +45,15 @@ describe("format", () => {
     expect(formatDay(at, "UTC", Date.UTC(2027, 0, 2))).toBe("8 Dec 2026");
   });
 
+  test("R573: every month is written in three letters, the day without a zero before it", () => {
+    const written = Array.from({ length: 12 }, (_, i) =>
+      formatDay(Date.UTC(2026, i, i + 1, 12), "UTC", Date.UTC(2026, 11, 20)),
+    );
+    expect(written.join(", ")).toBe(
+      "1 Jan, 2 Feb, 3 Mar, 4 Apr, 5 May, 6 Jun, 7 Jul, 8 Aug, 9 Sep, 10 Oct, 11 Nov, 12 Dec",
+    );
+  });
+
   test("R41: the chart scale gives heights in percent of the tallest, keeping days not counted", () => {
     expect(chartScale([5, 10, null, 0])).toEqual([50, 100, null, 0]);
     expect(chartScale([0, 0])).toEqual([0, 0]);
