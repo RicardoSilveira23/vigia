@@ -1503,6 +1503,64 @@ svg.i {
   }
 }
 
+/* ---------- a list, and the button that opens the rest of it in place (R541c) ---------- */
+.list {
+  list-style: none;
+}
+
+.rest summary {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--gap-4);
+  height: var(--button-all);
+  margin-top: var(--gap-10);
+  font-size: var(--type-body);
+  font-weight: var(--weight-strong);
+  list-style: none;
+  cursor: pointer;
+  background: var(--soft);
+  border-radius: var(--corner-pill);
+}
+
+.rest summary::-webkit-details-marker {
+  display: none;
+}
+
+.rest summary:focus-visible {
+  border-radius: var(--corner-pill);
+}
+
+.rest svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+/* once pressed it is gone; until then the rows after it are */
+.rest:has(> [open]) {
+  display: none;
+}
+
+@media not all and (min-width: 1000px) {
+  .rest.wide,
+  .rest:not(.wide):has(> :not([open])) ~ li {
+    display: none;
+  }
+}
+
+@media (min-width: 1000px) {
+  .rest.narrow,
+  .rest:not(.narrow):has(> :not([open])) ~ li {
+    display: none;
+  }
+}
+
+@media (hover: hover) {
+  .rest summary:hover {
+    background: var(--line);
+  }
+}
+
 /* ---------- the rows of 2.3, until the lists of 2.4 take their place ---------- */
 .since {
   margin-left: var(--space-1);

@@ -40,6 +40,44 @@ export function moreToggle(id: string, total: number): Html {
   return html`<label class="more"><input class="more-t sr" type="checkbox" id="${id}"><span class="m-shut">Show more (${formatNumber(total - SHOWN_ROWS)})${icon("down", "i-xs")}</span><span class="m-open">Show fewer${icon("up", "i-xs")}</span></label>`;
 }
 
+/** Rows a list shows before its button, unless its screen says otherwise (R541c). */
+export const FIRST_ROWS = 8;
+
+export interface OpenList {
+  /** The list's stable name on its screen. */
+  readonly id: string;
+  /** How many rows show at first: one number, or one under 1,000 px of width and one from there on. */
+  readonly first?: number | { readonly narrow: number; readonly wide: number };
+  /** What the button says, from how many rows are left and how many there are. */
+  readonly words?: (left: number, all: number) => string;
+}
+
+/**
+ * A list that shows its first rows, then one button that opens the rest in place (R541c). Where one
+ * row is left it stands there, without a button. The button is a `details` between the rows, so it
+ * works without script, a refresh leaves it open and the rows it opens come next for the keys; once
+ * open it is gone. With two numbers there is one for each width, and app.css shows the right one.
+ */
+export function openList(
+  rows: readonly Html[],
+  { id, first = FIRST_ROWS, words = (left) => `Show ${left} more` }: OpenList,
+): Html {
+  const { narrow, wide } = typeof first === "number" ? { narrow: first, wide: first } : first;
+  const button = (at: number, width: "" | " narrow" | " wide") => {
+    const left = rows.length - at;
+    if (left < 2) return "";
+    return html`<li class="rest${width}" id="rest-${id}${width.replace(" ", "-")}"><details><summary>${words(left, rows.length)}${icon("down")}</summary></details></li>`;
+  };
+  const items = rows.map((row, i) => {
+    const before =
+      narrow === wide
+        ? i === narrow && button(narrow, "")
+        : [i === narrow && button(narrow, " narrow"), i === wide && button(wide, " wide")];
+    return html`${before}<li>${row}</li>`;
+  });
+  return html`<ul class="list">${items}</ul>`;
+}
+
 /** Share bars measure each row against the largest one that is not Other. */
 function shares(rows: readonly Row[]): number[] {
   const top = Math.max(1, ...rows.filter((r) => r.name !== OTHER).map((r) => r.visits));
