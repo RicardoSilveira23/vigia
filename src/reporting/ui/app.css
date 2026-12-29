@@ -668,12 +668,15 @@ svg.i {
 
 .col .note,
 .col bdi {
-  transition: opacity var(--time-hover);
+  transition:
+    opacity var(--time-hover),
+    visibility var(--time-hover);
 }
 
 .graph[data-at] .note,
 .graph[data-at] .col bdi {
   opacity: 0;
+  visibility: hidden;
 }
 
 /* the words under the columns */
