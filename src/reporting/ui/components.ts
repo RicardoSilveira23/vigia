@@ -80,14 +80,14 @@ export function comparedLine(
   series: Series,
   range: Range,
   today: string,
-  added: string | null = null,
+  added: string | Html | null = null,
 ): Html {
   const change = changeOf(series);
   if (change === null) return html`<p class="say">${screenChangeWords(series, range, today)}</p>`;
   const before = spanBefore(range.length);
   const dates = rangeLabel(rangeBefore(range, today), today);
   const tone = changeTone(change);
-  return html`<p class="say"><b${tone === null ? "" : html` class="${tone}"`}>${changeWords(change.diff)}</b> ${change.diff === 0 ? "as" : "than"} <span>${before}</span><button type="button" class="before" data-compare hidden aria-pressed="false" aria-label="Show ${before} on the graph, ${dates}"><span class="words">${before}</span><span class="dates">${dates}${icon("close")}</span></button>${added === null ? "" : ` ${added}`}</p>`;
+  return html`<p class="say"><b${tone === null ? "" : html` class="${tone}"`}>${changeWords(change.diff)}</b> ${change.diff === 0 ? "as" : "than"} <span>${before}</span><button type="button" class="before" data-compare hidden aria-pressed="false" aria-label="Show ${before} on the graph, ${dates}"><span class="words">${before}</span><span class="dates">${dates}${icon("close")}</span></button>${added === null ? "" : html` ${added}`}</p>`;
 }
 
 /**

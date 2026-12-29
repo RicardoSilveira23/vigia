@@ -116,11 +116,11 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "390: the lists stand under one another; from 1000 px two stand side by side, from 1300 three",
+    what: "390: the lists stand under one another; from 1000 px two stand side by side over the campaigns",
     run: async (page, { normal: url }) => {
       const lists = () =>
         page.evaluate<{ top: number; left: number; right: number }[]>(
-          `[...document.querySelectorAll(".sheet .rows")].filter((l) => l.getClientRects().length > 0).map((l) => {
+          `[...document.querySelectorAll(".sheet .list")].filter((l) => l.getClientRects().length > 0).map((l) => {
             const b = l.closest("section").getBoundingClientRect(); return { top: Math.round(b.top), left: b.left, right: b.right }; })`,
         );
       await size(page, false);
@@ -129,7 +129,7 @@ const CHECKS: Check[] = [
         [390, 1],
         [1000, 2],
         [1280, 2],
-        [1300, 3],
+        [1440, 2],
       ] as const) {
         await page.send("Emulation.setDeviceMetricsOverride", {
           ...{ width, height: 900, deviceScaleFactor: 1, mobile: width < 1000 },

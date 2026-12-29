@@ -13,7 +13,7 @@ describe("flags", () => {
   });
 
   test("R519a: Unknown has a question mark, a code without a drawing its two letters", () => {
-    expect(text("Unknown")).toBe('<span class="flag no" aria-hidden="true">?</span>');
+    expect(text("Unknown")).toBe('<span class="flag no unknown" aria-hidden="true">?</span>');
     expect(text("ZZ")).toBe('<span class="flag no" aria-hidden="true">ZZ</span>');
     expect(text("XX")).toBe('<span class="flag no" aria-hidden="true">XX</span>');
   });

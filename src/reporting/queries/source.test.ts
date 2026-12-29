@@ -70,7 +70,8 @@ describe("one source over time", () => {
       ["/b", 3, null],
       ["Other", 5, null],
     ]);
-    expect(view?.pagesSince).toBeNull();
+    // All visits of the site, of which the source's are a part: 11 of its 15.
+    expect(view?.total.visits).toBe(15);
     expect(view?.pages.some((p) => p.mostNewVisits)).toBe(false);
     // A row's plot is of the visits its figure counts.
     for (const page of view?.pages ?? []) {
@@ -244,7 +245,7 @@ describe("one source over time", () => {
     expect(shown(began, NOW + DAY)).not.toBeNull();
   });
 
-  test("R416: a site older than its pairs says the first full day, and lists only from it", () => {
+  test("R416: the pages of a site older than its pairs count from the first full day", () => {
     const store = storeAt(Date.UTC(2026, 11, 13, 10, 20));
     const site = store.addSite("example.com", NOW - 300 * DAY);
     store.applyBatch({
@@ -253,19 +254,16 @@ describe("one source over time", () => {
         ...many(3, site.id, Date.UTC(2026, 11, 14, 15)),
       ],
     });
-    const of = (length: "7d" | "30d", back = 0, now = NOW) =>
-      sourceView(at(store, now), site.id, "referrer", "Google", { length, back });
-    expect(of("30d")?.pagesSince).toBe("2026-12-14");
+    const of = (length: "7d" | "30d", back = 0) =>
+      sourceView(at(store), site.id, "referrer", "Google", { length, back });
     expect(of("30d")?.series.visits).toBe(7);
     expect(of("30d")?.pages.map((p) => p.visits)).toEqual([3]);
-    // A range that starts on that day or later needs no note; one that ended before it lists nothing.
-    expect(of("7d", 0, NOW + 2 * DAY)?.pagesSince).toBeNull();
-    expect(of("7d", 1)).toMatchObject({ pagesSince: "2026-12-14", pages: [] });
+    // A range that ended before that day lists nothing.
+    expect(of("7d", 1)?.pages).toEqual([]);
     // A site added later counts both from its first day.
     const late = store.addSite("late.example.com", NOW - 2 * DAY);
     store.applyBatch({ hits: [hit(late.id, NOW - DAY)] });
     const view = sourceView(at(store), late.id, "referrer", "Google", { length: "30d" });
-    expect(view?.pagesSince).toBeNull();
     expect(view?.pages.map((p) => p.visits)).toEqual([1]);
   });
 
