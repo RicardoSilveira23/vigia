@@ -66,3 +66,26 @@ export function chartScale(values: readonly (number | null)[]): (number | null)[
   const max = Math.max(0, ...values.map((v) => v ?? 0));
   return values.map((v) => (v === null ? null : max === 0 ? 0 : Math.round((v / max) * 1000) / 10));
 }
+
+/** A whole figure in thousands or millions: "142K", "1.42M", "14.2M". For 100,000 and up. */
+function shortened(value: number): string {
+  // Each unit is left when the rounded figure reaches the next one: 999,500 is "1.00M".
+  const thousands = Math.round(value / 1_000);
+  if (thousands < 1_000) return `${thousands}K`;
+  const hundredths = Math.round(value / 10_000);
+  if (hundredths < 1_000) return `${(hundredths / 100).toFixed(2)}M`;
+  return `${(Math.round(value / 100_000) / 10).toFixed(1)}M`;
+}
+
+/**
+ * A figure in a row, the total line or the small top bar: in full under 100,000, shortened from
+ * there (R517). Its spoken name is formatNumber.
+ */
+export function rowFigure(value: number): string {
+  return value < 100_000 ? formatNumber(value) : shortened(value);
+}
+
+/** A headline figure: in full under 10,000,000, shortened from there (R517). */
+export function headlineFigure(value: number): string {
+  return value < 10_000_000 ? formatNumber(value) : shortened(value);
+}
