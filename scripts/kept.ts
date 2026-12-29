@@ -1224,65 +1224,81 @@ const CHECKS: readonly Check<Context>[] = [
         [`${SITE}/marks`, "#mark-form", "text", "Sent late"],
         ["/sites/late.example.com/remove", REMOVE_FORM, "", ""],
       ];
-      for (const [path, form, name, typed] of forms) {
-        await page.navigate(`${proxy.url}${path}`);
-        await page.evaluate("window.stayed = true");
-        if (name !== "")
-          await page.evaluate(
-            `document.querySelector('${form}').elements.${name}.value = "${typed}"`,
-          );
-        const button = `${form} button.main-btn`;
-        proxy.seen = [];
-        await proxy.stop();
-        try {
+      const noteOf = () => {
+        const site = store.sites().find((one) => one.host === "example.com")?.id ?? 0;
+        const day = store.marks(site).find((mark) => mark.text === "Sent late")?.day;
+        return day === undefined ? undefined : { site, day };
+      };
+      try {
+        for (const [path, form, name, typed] of forms) {
+          await page.navigate(`${proxy.url}${path}`);
+          await page.evaluate("window.stayed = true");
+          if (name !== "")
+            await page.evaluate(
+              `document.querySelector('${form}').elements.${name}.value = "${typed}"`,
+            );
+          const button = `${form} button.main-btn`;
+          proxy.seen = [];
+          await proxy.stop();
+          try {
+            await page.tapOn(button);
+            await page.waitFor(
+              `document.querySelector('${form} .err')?.textContent === "No connection" || ${SAID} === "No connection"`,
+              `${path}: the message`,
+            );
+            const now = await page.evaluate<string>(
+              `JSON.stringify([window.stayed, location.pathname, document.querySelector('${form}').elements["${name}"]?.value ?? ""])`,
+            );
+            if (now !== JSON.stringify([true, path, typed])) return `${path}: after it, ${now}`;
+          } finally {
+            proxy.start();
+          }
+          // Something in front leads elsewhere, to sign in again for one.
+          proxy.answer = async (_req, url, pass) =>
+            url.pathname === path ? Response.redirect("http://sign-in.example.com/", 302) : pass();
           await page.tapOn(button);
           await page.waitFor(
-            `document.querySelector('${form} .err')?.textContent === "No connection" || ${SAID} === "No connection"`,
-            `${path}: the message`,
+            `document.querySelector('${form} .err')?.textContent.startsWith("That did not work") || ${SAID}.startsWith("That did not work")`,
+            `${path}: the message when led elsewhere`,
           );
-          const now = await page.evaluate<string>(
-            `JSON.stringify([window.stayed, location.pathname, document.querySelector('${form}').elements["${name}"]?.value ?? ""])`,
+          if (proxy.seen.some((seen) => seen.method === "POST")) return `${path}: it was sent`;
+          // The page presses the button again once the form is on its way, and says so: only then is
+          // the form answered. The browser itself takes no command in between.
+          await page.evaluate(`addEventListener("submit", (event) => {
+            if (event.defaultPrevented || window.again) return;
+            window.again = true;
+            setTimeout(() => { document.querySelector('${button}').click(); fetch("/pressed"); }, 50);
+          }), true`);
+          let again = false;
+          const pressed = Promise.withResolvers<void>();
+          proxy.answer = async (req, url, pass) => {
+            if (url.pathname === "/pressed") {
+              again = true;
+              pressed.resolve();
+              return new Response(null, { status: 204 });
+            }
+            if (req.method === "POST") await Promise.race([pressed.promise, pause(5_000)]);
+            return pass();
+          };
+          await page.tapOn(button);
+          await page.waitFor(
+            'window.stayed === undefined && document.readyState === "complete"',
+            `${path}: the page after it`,
           );
-          if (now !== JSON.stringify([true, path, typed])) return `${path}: after it, ${now}`;
-        } finally {
-          proxy.start();
+          const posts = proxy.seen.filter((seen) => seen.method === "POST").length;
+          if (!again || posts !== 1) return `${path}: ${posts} posts, pressed again: ${again}`;
+          proxy.answer = null;
         }
-        // Something in front leads elsewhere, to sign in again for one.
-        proxy.answer = async (_req, url, pass) =>
-          url.pathname === path ? Response.redirect("http://sign-in.example.com/", 302) : pass();
-        await page.tapOn(button);
-        await page.waitFor(
-          `document.querySelector('${form} .err')?.textContent.startsWith("That did not work") || ${SAID}.startsWith("That did not work")`,
-          `${path}: the message when led elsewhere`,
-        );
-        if (proxy.seen.some((seen) => seen.method === "POST")) return `${path}: it was sent`;
-        // The answer to the form is slow, and the button is pressed again meanwhile.
-        proxy.answer = async (req, _url, pass) => {
-          if (req.method === "POST") await pause(500);
-          return pass();
-        };
-        await page.tapOn(button);
-        await page.waitFor(
-          `document.querySelector('${form}').hasAttribute("aria-busy")`,
-          `${path}: the form to be on its way`,
-        );
-        await pause(150);
-        await page.evaluate(`document.querySelector('${button}')?.click()`);
-        await page.waitFor(
-          'window.stayed === undefined && document.readyState === "complete"',
-          `${path}: the page after it`,
-        );
-        const posts = proxy.seen.filter((seen) => seen.method === "POST").length;
-        if (posts !== 1) return `${path}: ${posts} posts`;
-        proxy.answer = null;
+        const kept = noteOf();
+        if (kept === undefined) return "the note was not added";
+        return store.sites().some((one) => one.host === "late.example.com")
+          ? "the site is still there"
+          : null;
+      } finally {
+        // What failed half-way must not fail the checks after it.
+        const left = noteOf();
+        if (left !== undefined) store.removeMark(left.site, left.day);
       }
-      const site = store.sites().find((one) => one.host === "example.com");
-      const note = store.marks(site?.id ?? 0).find((mark) => mark.text === "Sent late");
-      if (site === undefined || note === undefined) return "the note was not added";
-      store.removeMark(site.id, note.day);
-      return store.sites().some((one) => one.host === "late.example.com")
-        ? "the site is still there"
-        : null;
     },
   ),
   check(
