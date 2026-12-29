@@ -1,7 +1,7 @@
-// A site's own screen: its visits and graph, its pages, where its visits come from and its notes; and
-// a site that waits for its first visit. Text in, escaped HTML out.
+// A site's own screen (R540): its visits and graph, where they come from, its pages and countries, its
+// usual week and its notes; and a site that waits for its first visit. Text in, escaped HTML out.
 import type { QueryContext, RangeChoice, SiteView } from "../queries";
-import { homeHref, pagesHref, siteHref, siteSettingsHref, sitesHref } from "../routes";
+import { ADD_HREF, homeHref, pagesHref, siteHref, siteSettingsHref, sitesHref } from "../routes";
 import { graph } from "../ui/chart";
 import { snippetBox } from "../ui/components";
 import { formatDay, formatTime } from "../ui/format";
@@ -18,13 +18,14 @@ import {
   type ScreenParts,
 } from "../ui/shell";
 import { firstSourcesCard, type SourceScope } from "../ui/source-lists";
-import { notesSection } from "./marks";
+import { weekCard } from "../ui/week";
+import { notesCard } from "./notes";
 
 export interface SiteContext extends QueryContext {
   readonly range: Required<RangeChoice>;
   /** Origin the snippet loads count.js from (VIGIA_INGEST_ORIGIN). */
   readonly ingestOrigin: string;
-  /** It is the one site there is and stands at `/` (R504), where nothing lies before it. */
+  /** It is the one site there is (R504): its screen stands at `/`, nothing lies before it. */
   readonly solo: boolean;
 }
 
@@ -47,7 +48,8 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
     lead: letter(site),
     scope: { choose: sitesHref(range) },
     ...(solo ? {} : { back: { href: homeHref(range) } }),
-    actions: roundLink("set", `Settings of ${host}`, siteSettingsHref(host)),
+    // On a phone the list of sites, which the name opens, ends with the way to add one.
+    actions: html`${roundLink("set", `Settings of ${host}`, siteSettingsHref(host))}${solo ? roundLink("plus", "Add a site", ADD_HREF, "wide-only") : ""}`,
   };
   if (site.lastHitAt === null)
     return {
@@ -59,7 +61,6 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
       cards: [waitingCard(view, context)],
     };
   const href = (link: RangeLink) => (solo ? homeHref(link) : siteHref(host, link));
-  const notes = notesSection({ site, marks, today, range });
   const scope: SourceScope = { host, hosts: view.hosts, visits: series.visits ?? 0, range };
   return {
     title: host,
@@ -73,14 +74,17 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
       },
       graph: graph({ range: view.range, today, series, usual: view.usual, marks, before: true }),
     },
-    cards:
-      view.pages.length === 0
-        ? [noVisits(series), notes]
+    cards: [
+      ...(scope.visits === 0
+        ? [noVisits(series)]
         : [
-            firstPages(view.pages, view.range, pagesHref(host, range)),
             ...firstSourcesCard("referrer", view.lists.referrer, scope),
+            firstPages(view.pages, view.range, pagesHref(host, range)),
             ...firstSourcesCard("country", view.lists.country, scope),
-            notes,
-          ],
+          ]),
+      // Both say the same at every range (R540a), so they stand there also without a visit in it.
+      ...weekCard(view.week),
+      notesCard({ site, marks, today, range }),
+    ],
   };
 }

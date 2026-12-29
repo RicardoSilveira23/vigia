@@ -54,6 +54,12 @@ export function formatDay(at: number, timeZone: string, now: number): string {
   return p.year === year ? day : `${day} ${p.year}`;
 }
 
+/** A `YYYY-MM-DD` day with its month in full: "7 December", with the year when it is not today's. */
+export function longDay(day: string, today: string): string {
+  const year = day.slice(0, 4) === today.slice(0, 4) ? {} : ({ year: "numeric" } as const);
+  return formatter("UTC", { day: "numeric", month: "long", ...year }).format(Date.parse(day));
+}
+
 /** Whether two instants fall on the same calendar day in the time zone. */
 export function sameDay(a: number, b: number, timeZone: string): boolean {
   const o: Intl.DateTimeFormatOptions = { year: "numeric", month: "2-digit", day: "2-digit" };

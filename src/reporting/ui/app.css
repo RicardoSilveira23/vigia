@@ -1989,6 +1989,161 @@ a.src:active {
   }
 }
 
+/* ---------- a site: its usual week and its notes (R540, R540a) ---------- */
+/* a bar a day, its height an attribute in percent of what the figure over it leaves */
+.week {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--gap-8);
+  height: var(--week-height);
+  margin: var(--gap-8) 0 var(--gap-6);
+  font-size: var(--type-tag);
+  text-align: center;
+  white-space: nowrap;
+  list-style: none;
+}
+
+.week li,
+.week-day {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-7);
+  min-height: 0;
+}
+
+.week-day {
+  flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  padding-top: var(--week-figure);
+}
+
+.week b {
+  font-weight: var(--weight-day);
+}
+
+.week small {
+  font-size: inherit;
+  font-weight: var(--weight-medium);
+  color: var(--ink-2);
+}
+
+.week svg {
+  flex: none;
+  width: 100%;
+  background: var(--brass);
+  border-radius: var(--corner-week) var(--corner-week) var(--corner-week-foot)
+    var(--corner-week-foot);
+  forced-color-adjust: none;
+}
+
+.note-row {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-14);
+  min-height: var(--row-list);
+  padding: var(--gap-10) 0;
+}
+
+.note-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--tile);
+  height: var(--tile);
+  color: var(--ink-2);
+  background: var(--soft);
+  border-radius: var(--corner-tile);
+}
+
+.note-tile svg.i {
+  width: var(--icon-round);
+  height: var(--icon-round);
+}
+
+.note-text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.note-text > * {
+  display: block;
+}
+
+.note-text b {
+  font-size: var(--type-name);
+  font-weight: var(--weight-strong);
+  letter-spacing: var(--tracking-name);
+}
+
+.note-text small {
+  margin-top: var(--border);
+  font-size: var(--type-note);
+  color: var(--ink-2);
+}
+
+.note-row button {
+  --reach-y: calc((var(--round) - var(--control)) / 2);
+  --reach-x: var(--reach-y);
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--round);
+  height: var(--round);
+  margin-right: calc(-1 * var(--gap-8));
+  color: var(--ink-3);
+  border-radius: 50%;
+}
+
+.note-row button::after {
+  position: absolute;
+  inset: var(--reach-y) var(--reach-x);
+  content: "";
+}
+
+.note-row button[disabled] {
+  cursor: default;
+  opacity: var(--off);
+}
+
+.note-row svg.i {
+  width: var(--icon-link);
+  height: var(--icon-link);
+}
+
+.empty-list {
+  padding: var(--gap-4) 0 var(--gap-10);
+  font-size: var(--type-body);
+  color: var(--ink-2);
+}
+
+@media (min-width: 1000px) {
+  /* the week is as high as the card beside it */
+  [data-part="week"] {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .week {
+    flex: 1 0 var(--week-height);
+    min-height: 0;
+  }
+
+  .note-row {
+    padding-block: var(--gap-6);
+  }
+}
+
+@media (hover: hover) {
+  .note-row button:not([disabled]):hover {
+    color: var(--ink);
+    background: var(--soft);
+  }
+}
+
 /* ---------- the rows of 2.3, until the lists of 2.4 take their place ---------- */
 /* the rows reach past the section's edge, so that their names stand under its heading */
 .cards {
@@ -2097,12 +2252,6 @@ a.src:active {
 
 .row .plot svg.mini path.run {
   fill: color-mix(in srgb, var(--ink) 12%, transparent);
-}
-
-.empty-list {
-  padding: var(--space-2) 0;
-  font-size: var(--text-sm);
-  color: var(--ink-2);
 }
 
 @media (min-width: 1000px) {

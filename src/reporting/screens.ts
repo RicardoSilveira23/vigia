@@ -148,8 +148,8 @@ export function renderMissing(context: ScreenContext): string {
   });
 }
 
-/** A site's screen; `solo` when it is the only one and stands at `/`. */
-function ofSite(context: ScreenContext, site: Site, solo = false): string | null {
+/** A site's screen; `solo` when it is the only one: at its own address too it is the one of `/`. */
+function ofSite(context: ScreenContext, site: Site, solo: boolean): string | null {
   const view = siteView(context, site.id, context.range);
   return page(context, "site", site, view && siteScreen(view, { ...context, solo }));
 }
@@ -191,7 +191,7 @@ export function renderScreen(route: Route, context: ScreenContext): string | nul
   const today = todayIn(now, timeZone);
   switch (route.screen) {
     case "site":
-      return ofSite(context, site);
+      return ofSite(context, site, site === solo);
     case "page": {
       const view = pageView(context, site.id, route.path, range);
       return page(context, "page", site, view && pageScreen(view, range));

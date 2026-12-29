@@ -769,7 +769,8 @@ describe("the pages on a site's screen", () => {
           const all = pagesView(at(store), id, choice)?.pages.filter(({ site }) => site !== null);
           const { pages } = siteView(at(store), id, choice) ?? {};
           expect(pages).toEqual(all?.slice(0, 6) ?? []);
-          if (pages?.length === 6 && pages.every((page) => page.comparedVisits !== null)) whole += 1;
+          if (pages?.length === 6 && pages.every((page) => page.comparedVisits !== null))
+            whole += 1;
         }
     expect(whole).toBeGreaterThan(6);
   });

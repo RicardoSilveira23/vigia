@@ -454,7 +454,9 @@ export function titler({ store }: QueryContext) {
 
 /** The leading pages as rows of a list. */
 const pagesOf = (context: QueryContext, leading: readonly MostRead[]): SitePage[] =>
-  titler(context)(leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })));
+  titler(context)(
+    leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })),
+  );
 
 /** Home: every site's series, the all-sites total and the most read pages over one range. */
 export function homeView(context: QueryContext, choice: RangeChoice): HomeView {

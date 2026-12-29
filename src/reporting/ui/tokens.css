@@ -431,6 +431,8 @@
   --band-height: 22px;
   --legend: 10px;
   --week-height: 152px;
+  /* what its highest bar leaves for the figure over it */
+  --week-figure: 34px;
   --before-width: 2px;
   --before-over: 4px;
   --wait-dot: 10px;
