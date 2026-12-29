@@ -284,6 +284,34 @@ const CHECKS: Check[] = [
     },
   },
   {
+    what: "R531, R540a: both widths: the usual week keeps its figures and the weekday read stands out in it; a month has none",
+    run: async (page, urls) => {
+      const week = `[...document.querySelectorAll("[data-weekday]")].map((li) => ({ text: li.textContent,
+        look: getComputedStyle(li.querySelector("svg")).backgroundColor + getComputedStyle(li.querySelector("b")).color }))`;
+      const looks = (page: Page) => page.evaluate<{ text: string; look: string }[]>(week);
+      for (const set of [phone, wide]) {
+        await set(page);
+        for (const [range, back, want] of [
+          ["30d", 11, "Mon"],
+          ["7d", 5, "Sun"],
+          ["12m", 2, null],
+        ] as const) {
+          await page.navigate(`${urls.normal}/sites/example.com?r=${range}`);
+          const before = await looks(page);
+          if (before.length !== 7) return `${before.length} weekdays`;
+          await press(page, back, set === phone);
+          await Bun.sleep(300);
+          const after = await looks(page);
+          if (after.some(({ text }, i) => text !== before[i]?.text)) return "a figure changed";
+          const kept = after.filter(({ look }, i) => look === before[i]?.look).map((d) => d.text);
+          if (kept.length !== (want === null ? 0 : 1) || !(kept[0]?.endsWith(want ?? "") ?? true))
+            return `${range}: "${kept.join()}" stands out, not ${want}`;
+        }
+      }
+      return null;
+    },
+  },
+  {
     what: "R535: 390 touch: on a day a site was not counted its row and its lists read a dash, and it is said in words",
     run: async (page, urls) => {
       await phone(page);

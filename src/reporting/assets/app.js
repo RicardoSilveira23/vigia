@@ -572,10 +572,10 @@
   // the days that came with the page. What the server wrote is laid aside as it is and put back once the
   // day is let go, before the screen is left and before new figures come in: nothing is worked out twice.
   // The words and figures are the server's own (`figures`, made of ui/figures.ts).
-  const { barPieces, changeTone, counted, dayChangeWords, formatNumber } = figures;
+  const { barPieces, changeTone, dayChangeWords, formatNumber } = figures;
   const { newWords, percentOf, rowFigure, share, siteDayWords } = figures;
-  /** Rows out of sight that are written in one frame. */
-  const ROWS_A_FRAME = 40;
+  /** Rows out of sight that are written in one frame: a slow phone has time for the graph beside them. */
+  const ROWS_A_FRAME = 10;
   /** Visits by day; null for a day that was not counted. */
   const daysIn = (text) => text.split(" ").map((one) => (one === "-" ? null : Number(one)));
   const later = (make) => {
@@ -591,6 +591,14 @@
   const sentMarks = new Map();
   const rewrite = (el, ...nodes) => {
     if (!sentNodes.has(el)) sentNodes.set(el, [...el.childNodes]);
+    // From day to day most stay a word or a figure, and many stay the same one.
+    else if (nodes.length === 1 && typeof nodes[0] === "string" && el.childNodes.length === 1) {
+      const [text] = el.childNodes;
+      if (text.nodeType === Node.TEXT_NODE) {
+        if (text.data !== nodes[0]) text.data = nodes[0];
+        return;
+      }
+    }
     el.replaceChildren(...nodes);
   };
   const setMark = (el, name, value) => {
@@ -601,7 +609,7 @@
     const had = sentMarks.get(el) ?? new Map();
     if (!had.has(name)) had.set(name, el.getAttribute(name));
     sentMarks.set(el, had);
-    setMark(el, name, value);
+    if (el.getAttribute(name) !== value) setMark(el, name, value);
   };
 
   const piece = (tag, className, text) => {
@@ -680,6 +688,8 @@
   const siteRow = (el, all) => {
     const own = all.find((site) => site.el === el);
     const [name, figure, words, bar] = [".nm", ".v", ".c", ".bar"].map((q) => el.querySelector(q));
+    /** The pieces of its bar, the same ones from day to day. */
+    const drawn = Array.from({ length: 3 }, () => document.createElementNS(SVG, "svg"));
     const draw = (at, { running, usual }) => {
       const visits = own.days[at];
       const change = changeOn(own, at, running);
@@ -692,15 +702,12 @@
       rewrite(figure, visits === null ? "–" : rowFigure(visits));
       rewrite(words, tone ? piece("b", tone, said) : said);
       remark(words, "class", change ? "c" : "c none");
-      rewrite(
-        bar,
-        ...pieces.map(([kind, width]) => {
-          const drawn = document.createElementNS(SVG, "svg");
-          drawn.setAttribute("class", kind);
-          drawn.setAttribute("width", `${width}%`);
-          return drawn;
-        }),
-      );
+      pieces.forEach(([kind, width], i) => {
+        drawn[i].setAttribute("class", kind);
+        drawn[i].setAttribute("width", `${width}%`);
+      });
+      const count = sentNodes.has(bar) ? bar.childElementCount : -1;
+      if (count !== pieces.length) rewrite(bar, ...drawn.slice(0, pieces.length));
       const told = siteDayWords(name.textContent, visits, change?.diff ?? null, usual);
       remark(el, "aria-label", told);
     };
