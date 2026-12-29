@@ -2181,7 +2181,8 @@
   /** How often the page looks whether one of these is due. */
   const TICK_MS = 1_000;
   const KEPT = 10;
-  const AHEAD = 14;
+  /** On the screen of a site: the ranges, the places of the bar, every page and the first sources. */
+  const AHEAD = 20;
   const LANES = 3;
   const WAIT_MS = 10_000;
   /** After this long without an answer the tapped tab shows as selected. */
@@ -3566,8 +3567,9 @@
     const mine = turn;
     const links = [
       ...document.querySelectorAll(".range a, .today, .tabs a, .side > a"),
-      ...document.querySelectorAll("#main a:not(.row, .page-row, .go)"),
+      ...document.querySelectorAll("#main a:not(.row, .page-row, .src, .go)"),
       ...document.querySelectorAll("#main a:is(.row, .page-row)"),
+      ...document.querySelectorAll("#main a.src"),
       ...document.querySelectorAll("#main a.go"),
       ...document.querySelectorAll(".side-sites a"),
     ].filter(
