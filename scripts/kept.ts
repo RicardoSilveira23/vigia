@@ -1,4 +1,4 @@
-// Drives the screens kept on the device (R470 to R476) in a headless Chromium: the
+// Drives the screens kept on the device (R470 to R476, R552, R553) in a headless Chromium: the
 // seeded sites, not marked as sample data, behind a stand-in for a reverse proxy that can be stopped,
 // slowed, or made to answer in the dashboard's place. One PASS or FAIL line per behaviour; exits 1 on
 // a FAIL, 2 without a browser.
@@ -16,7 +16,7 @@ import { type Page, pause } from "./browser";
 import { openRow, PUSH_STAND_IN } from "./push-stand-in";
 import { type Check, runScreen, type Screen } from "./screen";
 import { seeded, serve } from "./states";
-import { sizeTo } from "./views";
+import { sizeTo, themeTo } from "./views";
 
 const DAY = 24 * 3_600_000;
 const SITE = "/sites/example.com";
@@ -1158,6 +1158,96 @@ const CHECKS: readonly Check<Context>[] = [
       await page.navigate(`${proxy.url}/`);
       await untilKept(page, holds("/", since), "the newer figures, back online");
       return null;
+    },
+  ),
+  check(
+    "R553: 390 touch: with no connection a tap in the bar that can open nothing says so and leaves no mark; back online the screen is brought up to date without a word",
+    async (page, context) => {
+      const { proxy, store } = context;
+      const site = store.sites().find((s) => s.host === "example.com");
+      if (site === undefined) return "no site";
+      const day = "2026-12-14";
+      store.removeMark(site.id, day);
+      await themeTo(page, "light");
+      await visit(page, context, SITE);
+      // All that was fetched ahead is too old by now, and every message is noted.
+      await page.evaluate(`(() => { const now = Date.now; Date.now = () => now() + 400_000;
+        window.stayed = true; window.said = 0;
+        new MutationObserver((all) => { for (const { addedNodes } of all) for (const node of addedNodes)
+          if (node.className === "message") window.said++; }).observe(document.body, { childList: true });
+        scrollTo(0, 200); })()`);
+      await pause(100);
+      const state = () =>
+        page.evaluate<string>(`JSON.stringify([location.pathname, document.body.dataset.screen, scrollY, window.stayed,
+          [...document.querySelectorAll("nav.tabs [aria-current]")].map((one) => one.textContent).join(),
+          document.querySelector(".tabs").getBoundingClientRect().height < 60])`);
+      const before = await state();
+      if (!before.endsWith(',200,true,"Overview",true]')) return `it started as ${before}`;
+      const [x, y] = await page.evaluate<[number, number]>(`(() => {
+        const r = document.querySelector('.tabs a[href^="/sources"]').getBoundingClientRect();
+        return [r.x + r.width / 2, r.y + r.height / 2];
+      })()`);
+      await proxy.stop();
+      try {
+        await page.tap(x, y);
+        await page.waitFor(`${SAID} === "No connection"`, "the message");
+        const after = await state();
+        if (after !== before) return `the screen was ${before}, it is ${after}`;
+        store.setMark(site.id, { day, text: "Back online" });
+      } finally {
+        proxy.start();
+      }
+      try {
+        await page.waitFor(
+          `document.querySelector("main").textContent.includes("Back online")`,
+          "the newer figures",
+          8_000,
+        );
+        const now = await state();
+        if (now !== before) return `brought up to date it is ${now}, not ${before}`;
+        const said = await page.evaluate<number>("window.said");
+        if (said !== 1) return `${said} messages, not one`;
+        await page.tap(x, y);
+        await page.waitFor(`document.body.dataset.screen === "sources"`, "Sources, once online");
+        return (await page.evaluate<string>(SAID)) === "" ? null : "the message went on with it";
+      } finally {
+        store.removeMark(site.id, day);
+      }
+    },
+  ),
+  check(
+    "R552: a kept screen has the browser's bar in the colour of its top at once, in the theme that was chosen too",
+    async (page, context) => {
+      await visit(page, context, SITE);
+      const seen: string[] = [];
+      for (const theme of ["light", "dark"]) {
+        await themeTo(page, theme === "light" ? "dark" : "light");
+        for (const chosen of [false, true]) {
+          await page.evaluate(
+            chosen
+              ? `localStorage.setItem("vigia-theme", '{"theme":"${theme}","device":"${theme === "light" ? "dark" : "light"}"}')`
+              : `localStorage.removeItem("vigia-theme")`,
+          );
+          // Read before the page is drawn for the first time.
+          const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
+            source: `document.addEventListener("DOMContentLoaded", () => {
+              const bar = [...document.querySelectorAll("meta[name=theme-color]")].find((one) => matchMedia(one.media || "all").matches);
+              const probe = document.body.appendChild(document.createElement("i"));
+              probe.style.color = bar?.content;
+              window.bar = [getComputedStyle(probe).color, getComputedStyle(document.querySelector(".panel")).backgroundColor];
+              probe.remove();
+            });`,
+          })) as { identifier: string };
+          await page.navigate(`${context.proxy.url}${SITE}`);
+          await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+          if (!(await fromKept(page))) return "it did not come from its copy";
+          const [bar, top] = await page.evaluate<[string, string]>("window.bar");
+          if (bar !== top) return `${theme}, chosen ${chosen}: the bar is ${bar}, the top ${top}`;
+          seen.push(bar);
+        }
+      }
+      const [dark, light, bright, night] = seen;
+      return dark === night && light === bright && dark !== light ? null : seen.join("; ");
     },
   ),
   check(
