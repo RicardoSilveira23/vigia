@@ -1,61 +1,85 @@
-// Serves a written snapshot as a plain static server would and opens it in a headless Chromium:
-// Overview, also by name, a site, a page, the sources, Settings, Add site and an earlier range, at 390 px with touch and 1280 px with a
-// mouse. Each must load with its style sheet and fonts, ask for no address the folder lacks, break
-// no content policy and switch its theme. One PASS or FAIL line per view; exits 1 on a FAIL, 2
-// without a browser or a folder.
+// Serves a written snapshot as a plain static server would and opens every kind of screen it holds in
+// a headless Chromium, at 390 px with touch and 1280 px with a mouse. Each must load with its style
+// sheet and fonts, ask for no address the folder lacks, link to none, break no content policy, open
+// its sheets and leave nothing on that needs a server; Settings must switch the theme. One PASS or
+// FAIL line per view; exits 1 on a FAIL, 2 without a browser or a folder.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run demo <dir> [--shots <dir>]
 //
-// `--shots <dir>` also writes Home at both widths in both themes, the README's pictures.
+// `--shots <dir>` also writes Overview at both widths in both themes, the README's pictures.
 
 import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { SECURITY_HEADERS } from "../src/reporting/server";
 import { launch, type Page } from "./browser";
+import { DEMO_NOTE, NOT_FOUND_FILE, sourceFolder } from "./snapshot";
 
 const PHONE = { width: 390, height: 844 };
 const WIDE = { width: 1280, height: 900 };
 
+const SITE = "/sites/example.com/";
+const GOOGLE = `referrer/${sourceFolder("Google")}/`;
 const VIEWS: Readonly<Record<string, string>> = {
-  home: "/",
-  order: "/7d/order-name/",
-  site: "/sites/example.com/",
-  page: "/sites/example.com/pages/blog/",
+  overview: "/",
+  "overview by name": "/7d/order-name/",
+  "overview over 12 months": "/12m/",
+  "the list of sites": "/sites/",
+  "a site": SITE,
+  "a site a week earlier": `/7d/back-1${SITE}`,
   sources: "/sources/",
+  "sources of a site": "/7d/sources/example.com/",
+  "a source": `/sources/${GOOGLE}`,
+  "a source of a site": `${SITE}${GOOGLE}`,
+  "a country": `${SITE}country/${sourceFolder("PT")}/`,
+  pages: "/pages/",
+  "pages of a site": "/12m/pages/example.com/",
+  "a page": `${SITE}pages/blog/`,
   settings: "/settings/",
-  add: "/add/",
-  earlier: "/7d/back-1/sites/example.com/",
+  "settings of a site": `${SITE}settings/`,
+  "remove a site": `${SITE}remove/`,
+  "add a note": `/7d${SITE}marks/`,
+  "add a site": "/add/",
+  "the code of a site": "/add/snippet/example.com/",
+  "not found": `/${NOT_FOUND_FILE}`,
 };
 
-/** A static server over the folder: a path ending in a slash is its `index.html`, anything missing a 404. */
-function serveFolder(dir: string, missing: string[]) {
+/** The file a static server answers a path with, one ending in a slash with its `index.html`; null without one. */
+function fileAt(dir: string, pathname: string): string | null {
   const root = resolve(dir);
+  let path: string;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  const file = resolve(root, `.${path}${path.endsWith("/") ? "index.html" : ""}`);
+  return file.startsWith(root + sep) && existsSync(file) && statSync(file).isFile() ? file : null;
+}
+
+/** A static server over the folder; what it lacks is answered with the page for that and noted. */
+function serveFolder(dir: string, missing: string[]) {
   return Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     fetch(req) {
-      const url = new URL(req.url);
-      let path: string;
-      try {
-        path = decodeURIComponent(url.pathname);
-      } catch {
-        return new Response(null, { status: 400 });
-      }
-      const file = resolve(root, `.${path}${path.endsWith("/") ? "index.html" : ""}`);
-      if (!file.startsWith(root + sep) || !existsSync(file) || !statSync(file).isFile()) {
-        missing.push(url.pathname);
-        return new Response("Not found", { status: 404 });
-      }
-      return new Response(Bun.file(file), { headers: SECURITY_HEADERS });
+      const { pathname } = new URL(req.url);
+      const file = fileAt(dir, pathname);
+      if (file !== null) return new Response(Bun.file(file), { headers: SECURITY_HEADERS });
+      missing.push(pathname);
+      return new Response(Bun.file(join(dir, NOT_FOUND_FILE)), {
+        status: 404,
+        headers: SECURITY_HEADERS,
+      });
     },
   });
 }
 
-async function size(page: Page, wide: boolean): Promise<void> {
+async function size(page: Page, wide: boolean, height?: number): Promise<void> {
   const s = wide ? WIDE : PHONE;
   await page.send("Emulation.setDeviceMetricsOverride", {
     ...s,
+    height: height ?? s.height,
     deviceScaleFactor: wide ? 1 : 2,
     mobile: !wide,
   });
@@ -71,7 +95,6 @@ async function scheme(page: Page, value: "light" | "dark"): Promise<void> {
   });
 }
 
-/** What is wrong with the loaded view, or null. */
 /** The look of a step arrow that goes nowhere, per width, from the first view that has one. */
 const offLooks = new Map<number, string>();
 
@@ -97,6 +120,32 @@ async function stepsLook(page: Page, width: number): Promise<string | null> {
   return null;
 }
 
+/** Every link leads to a file of the folder. */
+async function linksLead(page: Page): Promise<string | null> {
+  const links = await page.evaluate<string[]>(
+    `[...document.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"))`,
+  );
+  const lost = links.filter((href) => {
+    if (href.startsWith("#")) return false;
+    return !href.startsWith("/") || fileAt(dir ?? "", href.split("?")[0] ?? "") === null;
+  });
+  return lost.length === 0 ? null : `links to ${[...new Set(lost)].join(", ")}`;
+}
+
+/** Nothing is on that a server would have to answer: forms, switches, and the wait for a first visit. */
+async function inert(page: Page): Promise<string | null> {
+  const seen = await page.evaluate<{ on: string[]; bare: number; waits: number }>(`(() => ({
+    on: [...document.querySelectorAll("form [type=submit], [role=switch]")]
+      .filter((el) => !el.disabled).map((el) => el.getAttribute("aria-label") ?? el.textContent),
+    bare: [...document.querySelectorAll("form.ask")]
+      .filter((form) => form.querySelector("[data-demo]")?.textContent !== ${JSON.stringify(DEMO_NOTE)}).length,
+    waits: document.querySelectorAll("[data-waits]").length,
+  }))()`);
+  if (seen.on.length > 0) return `these are on: ${seen.on.join(", ")}`;
+  if (seen.bare > 0) return "a form does not say that this is a demo";
+  return seen.waits > 0 ? "it waits for a first visit" : null;
+}
+
 /** Every control of a sheet that shows opens it over the page, and Escape closes it. */
 async function sheetsOpen(page: Page): Promise<string | null> {
   const controls = await page.evaluate<number>(`(() => {
@@ -120,6 +169,7 @@ async function sheetsOpen(page: Page): Promise<string | null> {
   return null;
 }
 
+/** What is wrong with the loaded view, or null. */
 async function look(page: Page, width: number): Promise<string | null> {
   const seen = await page.evaluate<{
     styled: boolean;
@@ -138,8 +188,10 @@ async function look(page: Page, width: number): Promise<string | null> {
   if (seen.blocked > 0) return `${seen.blocked} content policy violation(s)`;
   const steps = await stepsLook(page, width);
   if (steps !== null) return steps;
-  const sheets = await sheetsOpen(page);
-  if (sheets !== null) return sheets;
+  for (const check of [linksLead, inert, sheetsOpen]) {
+    const fault = await check(page);
+    if (fault !== null) return fault;
+  }
   // The theme is chosen on Settings and nowhere else.
   if (!(await page.evaluate<boolean>(`location.pathname === "/settings/"`))) return null;
   const before = await page.evaluate<string>("getComputedStyle(document.body).backgroundColor");
@@ -212,6 +264,11 @@ try {
         await scheme(page, theme);
         await page.navigate(`${origin}/`);
         await page.evaluate("document.fonts.ready.then(() => true)");
+        // A wide screen whole, a phone as it opens.
+        if (wide) {
+          const height = await page.evaluate<number>("document.documentElement.scrollHeight");
+          await size(page, wide, height);
+        }
         const shot = (await page.send("Page.captureScreenshot", { format: "png" }, 20_000)) as {
           data: string;
         };

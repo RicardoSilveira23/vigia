@@ -62,7 +62,7 @@ look is a change to that file, and to a rule here when it breaks one.
 - Green and red are for changes that matter (R511), and always stand with the words "more" or "fewer".
   The two lists of pages whose visits rose and fell are about the change: there every one has its colour.
 - Cards, sheets and fields have no border. What floats over the page has a shadow; nothing else has,
-  except the chosen item of the side list and of a choice.
+  except the chosen item of the side list and of a choice, and the knob of a switch.
 
 ## Type
 
