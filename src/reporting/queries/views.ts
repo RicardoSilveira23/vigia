@@ -6,6 +6,7 @@ import {
   type Dimension,
   type Figures,
   HOUR_MS,
+  type HourFigures,
   type HourRange,
   hourIndex,
   type Mark,
@@ -31,7 +32,16 @@ import {
   todayIn,
 } from "../dates";
 import { type DayReads, dayReads } from "./first-hour";
-import { capRows, type ListRow, listRows, mostNewVisits, OTHER, sortRows } from "./lists";
+import {
+  type ChangedRow,
+  capRows,
+  type ListRow,
+  listRows,
+  mostNewVisits,
+  OTHER,
+  type SiteFigures,
+  sortRows,
+} from "./lists";
 import { readUsual, readWeek, sumUsual, type Usual } from "./read-usual";
 
 /** The most rows a site's pages list holds (R64); past it, pages fold into Other. */
@@ -40,6 +50,9 @@ export const MAX_PAGE_ROWS = 100;
 export const MAX_LIST_ROWS = 100;
 /** The pages Home lists as most read (R487). */
 const MOST_READ_ROWS = 3;
+/** The rows of the lists beside the sites when Overview is wide: pages stand in two columns. */
+const TOP_SOURCES = 6;
+const TOP_PAGES = 12;
 
 import {
   type Compared,
@@ -75,6 +88,14 @@ export interface SiteSummary {
   readonly mostNewVisits: boolean;
 }
 
+/** A page of a site in a list, with its own days and change; or Other, which is no page of any. */
+export interface SitePage extends ChangedRow {
+  /** Null for Other. */
+  readonly site: Site | null;
+  /** The page's stored title; null when it has none. */
+  readonly title: string | null;
+}
+
 /** One of the most read pages of all sites (R487). */
 export interface MostRead {
   readonly site: Site;
@@ -94,6 +115,13 @@ export interface HomeView {
   readonly sites: readonly SiteSummary[];
   /** The most visited pages of all sites, by visits, then host, then path; none without visits. */
   readonly mostRead: readonly MostRead[];
+  /**
+   * The first TOP_SOURCES referrers over all sites. The rows of the whole list add up to the visits of
+   * `total`, which their shares are parts of (R515).
+   */
+  readonly topSources: readonly ListRow[];
+  /** The first TOP_PAGES pages over all sites, in the order of `mostRead`. */
+  readonly topPages: readonly SitePage[];
 }
 
 export interface PageRow extends ListRow {
@@ -199,24 +227,44 @@ export function readsOf(context: QueryContext, site: Site): DayReads {
   return dayReads(context.store, site, context.timeZone);
 }
 
-/** One site's series, or one page's or source's: its days over the range and what its change compares. */
+/** Where the figures of one series come from: a site's visits, or a part of them. */
+export interface SeriesReads {
+  days(range: DayRange): DayFigures[];
+  hours(range: HourRange): HourFigures[];
+}
+
+/** The figures of a site, or of one page or source of it. */
+export function siteReads(context: QueryContext, site: Site, only?: Only): SeriesReads {
+  const reads = readsOf(context, site);
+  return {
+    days: (range) => reads.days(range, only),
+    hours: (range) => context.store.hours(range, only),
+  };
+}
+
+/** One site's series, or that of a part of its visits: its days over the range and what its change compares. */
+export interface SeriesRead {
+  readonly days: DayFigures[];
+  readonly compared: Compared | null;
+  readonly series: Series;
+}
+
 export function readSeries(
   context: QueryContext,
   site: Site,
   window: Window,
   first: string,
-  only?: Only,
-): { days: DayFigures[]; compared: Compared | null; series: Series } {
+  reads: SeriesReads = siteReads(context, site),
+): SeriesRead {
   const siteId = site.id;
-  const reads = readsOf(context, site);
   const { range, comparison: spans } = window;
   const from = laterOf(range.from, first);
-  const days = from > range.to ? [] : reads.days({ siteId, from, to: range.to }, only);
+  const days = from > range.to ? [] : reads.days({ siteId, from, to: range.to });
   let compared: Compared | null = null;
   if (hasChange(window, first)) {
     const hours = (span: Comparison["hours"]) =>
-      span === null ? [] : context.store.hours({ siteId, ...span }, only);
-    const before = reads.days({ siteId, from: spans.from, to: spans.to }, only);
+      span === null ? [] : reads.hours({ siteId, ...span });
+    const before = reads.days({ siteId, from: spans.from, to: spans.to });
     const day = addDays(spans.to, 1);
     compared = compareWith(
       less(sumFigures(days), sumFigures(hours(spans.leftOut))),
@@ -225,6 +273,110 @@ export function readSeries(
     );
   }
   return { days, compared, series: series(range, days, first, compared) };
+}
+
+/** The sites a screen is about, all of them or one, and its range. */
+export interface Scope {
+  /** Null over all sites. */
+  readonly site: Site | null;
+  /** Every site of the instance: as referrers they lead nowhere (R415). */
+  readonly hosts: readonly string[];
+  /** By host, each with the first day it was counted. */
+  readonly sites: readonly { readonly site: Site; readonly first: string }[];
+  /** The first day any of them was counted; null without a site. */
+  readonly first: string | null;
+  /** Drawn from that day on, for every row alike (R480). */
+  readonly window: Window;
+}
+
+/** The scope of one site, or of all with `siteId` null; null when no such site is listed. */
+export function scopeOf(context: QueryContext, siteId: null, choice: RangeChoice): Scope;
+export function scopeOf(
+  context: QueryContext,
+  siteId: number | null,
+  choice: RangeChoice,
+): Scope | null;
+export function scopeOf(
+  context: QueryContext,
+  siteId: number | null,
+  choice: RangeChoice,
+): Scope | null {
+  const listed = context.store.sites();
+  const site = listed.find(({ id }) => id === siteId) ?? null;
+  if (siteId !== null && site === null) return null;
+  const sites = (site === null ? listed : [site]).map((entry) => ({
+    site: entry,
+    first: addedDay(entry.addedAt, context.timeZone),
+  }));
+  const first = sites.map((entry) => entry.first).sort()[0] ?? null;
+  const window = windowOf(context, choice, first);
+  return { site, hosts: listed.map(({ host }) => host), sites, first, window };
+}
+
+/** The series of a scope's sites added up: the change of those that have one, the visits of the others (R513). */
+export function sumSeries({ window, first }: Scope, read: readonly SeriesRead[]): Series {
+  return series(
+    window.range,
+    sumDays(read.map((entry) => entry.days)),
+    first,
+    sumCompared(read.map((entry) => entry.compared)),
+    read.reduce((sum, entry) => sum + entry.series.newVisits, 0),
+  );
+}
+
+/** A series as a row of a list. */
+export function seriesRow(name: string, of: Series): ChangedRow {
+  const { visits, pageViews, comparedVisits, previousVisits, newVisits, since } = of;
+  return {
+    name,
+    visits: visits ?? 0,
+    pageViews: pageViews ?? 0,
+    days: of.bars.map((bar) => bar.visits),
+    comparedVisits,
+    previousVisits,
+    newVisits,
+    since,
+  };
+}
+
+/** Where a list's figures come from: a dimension of a site, or what is paired with one source. */
+export interface NameReads {
+  series(range: DayRange, by: "day" | "month"): NameDayFigures[];
+  days(range: DayRange): NameFigures[];
+  hours(range: HourRange): NameFigures[];
+}
+
+export function dimensionReads(context: QueryContext, site: Site, dimension: Dimension): NameReads {
+  const reads = readsOf(context, site);
+  return {
+    series: (range, by) => reads.valueSeries(range, dimension, by),
+    days: (range) => reads.dayBreakdown(range, dimension),
+    hours: (range) => context.store.hourBreakdown(range, dimension),
+  };
+}
+
+/** Every name of a list of one site, with what its change compares. `first` is the first day they were counted. */
+export function readNames(
+  siteId: number,
+  window: Window,
+  first: string,
+  reads: NameReads,
+): SiteFigures {
+  const { range, comparison: spans } = window;
+  const from = laterOf(range.from, first);
+  const figures =
+    from > range.to ? [] : reads.series({ siteId, from, to: range.to }, stepOf(range));
+  if (!hasChange(window, first)) return { first, figures, compared: null };
+  const hours = (span: Comparison["hours"]) =>
+    span === null ? [] : reads.hours({ siteId, ...span });
+  return {
+    first,
+    figures,
+    compared: {
+      before: [...reads.days({ siteId, from: spans.from, to: spans.to }), ...hours(spans.hours)],
+      leftOut: hours(spans.leftOut),
+    },
+  };
 }
 
 export function findSite(context: QueryContext, siteId: number): Site | null {
@@ -258,8 +410,13 @@ interface Counted {
   readonly days: readonly DayFigures[];
 }
 
-/** The most visited pages of all sites over the range (R487). Other names no page. */
-function mostRead(context: QueryContext, window: Window, counted: readonly Counted[]): MostRead[] {
+/** The `limit` most visited pages of all sites over the range (R487). Other names no page. */
+function mostRead(
+  context: QueryContext,
+  window: Window,
+  counted: readonly Counted[],
+  limit: number,
+): MostRead[] {
   const { to } = window.range;
   // By host, and the sort is stable: pages with the same visits stay by site, then path.
   const leading = [...counted]
@@ -271,35 +428,51 @@ function mostRead(context: QueryContext, window: Window, counted: readonly Count
         .dayBreakdown(span, "page")
         .filter((row) => row.name !== OTHER && row.visits > 0);
       return sortRows(pages)
-        .slice(0, MOST_READ_ROWS)
+        .slice(0, limit)
         .map(({ name, visits }) => ({ site, first, page: name, visits }));
     })
     .sort((a, b) => b.visits - a.visits)
-    .slice(0, MOST_READ_ROWS);
-  return leading.map(({ site, first, page }) => ({
-    site,
-    page,
-    series: readSeries(context, site, window, first, { dimension: "page", name: page }).series,
-  }));
+    .slice(0, limit);
+  return leading.map(({ site, first, page }) => {
+    const reads = siteReads(context, site, { dimension: "page", name: page });
+    return { site, page, series: readSeries(context, site, window, first, reads).series };
+  });
+}
+
+/** The first referrers over all sites, without their change. */
+function topSources(context: QueryContext, { sites, first, window }: Scope): ListRow[] {
+  const { range } = window;
+  const figures = sites.flatMap(({ site, first: since }) => {
+    const span = { siteId: site.id, from: laterOf(range.from, since), to: range.to };
+    if (span.from > span.to) return [];
+    return readsOf(context, site).valueSeries(span, "referrer", stepOf(range));
+  });
+  return listRows("referrer", figures, range, first).slice(0, TOP_SOURCES);
+}
+
+/** Gives rows of pages their stored titles; the titles of a site are read once, when first needed. */
+export function titler({ store }: QueryContext) {
+  const titles = new Map<number, Map<string, string>>();
+  return (rows: readonly Omit<SitePage, "title">[]): SitePage[] =>
+    rows.map((row) => {
+      if (row.site === null) return { ...row, title: null };
+      const { id } = row.site;
+      const found = titles.get(id) ?? store.titles(id);
+      titles.set(id, found);
+      return { ...row, title: found.get(row.name) ?? null };
+    });
 }
 
 /** Home: every site's series, the all-sites total and the most read pages over one range. */
 export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
-  const added = context.store
-    .sites()
-    .map((site) => ({ site, first: addedDay(site.addedAt, context.timeZone) }));
-  const earliest = added.map((entry) => entry.first).sort()[0] ?? null;
+  const scope = scopeOf(context, null, choice);
   // Every row's small plot draws the days of the total's chart.
-  const window = windowOf(context, choice, earliest);
-  const read = added.map((entry) => {
+  const { window } = scope;
+  const read = scope.sites.map((entry) => {
     const figures = readSeries(context, entry.site, window, entry.first);
     const usual = readUsual(context, entry.site, window, entry.first, figures.days);
     return { ...entry, ...figures, usual };
   });
-
-  const all = sumDays(read.map((entry) => entry.days));
-  const compared = sumCompared(read.map((entry) => entry.compared));
-  const total = series(window.range, all, earliest, compared);
 
   const now = new Map<string, number>();
   const before = new Map<string, number>();
@@ -324,13 +497,18 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
     })),
   ).map((row) => row.summary);
 
+  const leading = mostRead(context, window, read, TOP_PAGES);
   return {
     today: window.today,
     range: window.range,
-    total,
+    total: sumSeries(scope, read),
     usual: sumUsual(read.map((entry) => entry.usual)),
     sites,
-    mostRead: mostRead(context, window, read),
+    mostRead: leading.slice(0, MOST_READ_ROWS),
+    topSources: topSources(context, scope),
+    topPages: titler(context)(
+      leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })),
+    ),
   };
 }
 
@@ -527,7 +705,8 @@ export function pageView(
   const window = windowOf(context, choice, first);
   const title = context.store.titles(siteId).get(page) ?? null;
   const only = { dimension: "page", name: page } as const;
-  const { days, series: pageSeries } = readSeries(context, site, window, first, only);
+  const own = siteReads(context, site, only);
+  const { days, series: pageSeries } = readSeries(context, site, window, first, own);
   // A page with no title that the site never counted is unknown: its screen is a 404.
   if (title === null && days.length === 0 && !wasCounted(context, site, first, window.today, only))
     return null;

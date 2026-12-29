@@ -351,6 +351,7 @@ describe("the change line and the row plot", () => {
     pageViewsChange: null,
     earlier: null,
     busiest: null,
+    newVisits: 0,
     since: "2020-01-01",
   };
   const RANGE = rangeAt("30d", "2026-12-18");
