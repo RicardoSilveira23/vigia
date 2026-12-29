@@ -439,15 +439,19 @@ function mostRead(
   });
 }
 
-/** The first referrers over all sites, without their change. */
-function topSources(context: QueryContext, { sites, first, window }: Scope): ListRow[] {
+/** A whole list of a scope's sites added up, sorted, with its days but without a change. */
+export function plainRows(
+  context: QueryContext,
+  { sites, first, window }: Scope,
+  dimension: ListDimension,
+): ListRow[] {
   const { range } = window;
   const figures = sites.flatMap(({ site, first: since }) => {
     const span = { siteId: site.id, from: laterOf(range.from, since), to: range.to };
     if (span.from > span.to) return [];
-    return readsOf(context, site).valueSeries(span, "referrer", stepOf(range));
+    return readsOf(context, site).valueSeries(span, dimension, stepOf(range));
   });
-  return listRows("referrer", figures, range, first).slice(0, TOP_SOURCES);
+  return listRows(dimension, figures, range, first);
 }
 
 /** Gives rows of pages their stored titles; the titles of a site are read once, when first needed. */
@@ -505,7 +509,7 @@ export function homeView(context: QueryContext, choice: RangeChoice): HomeView {
     usual: sumUsual(read.map((entry) => entry.usual)),
     sites,
     mostRead: leading.slice(0, MOST_READ_ROWS),
-    topSources: topSources(context, scope),
+    topSources: plainRows(context, scope, "referrer").slice(0, TOP_SOURCES),
     topPages: titler(context)(
       leading.map(({ site, page, series: own }) => ({ ...seriesRow(page, own), site })),
     ),

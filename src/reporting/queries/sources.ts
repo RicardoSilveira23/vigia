@@ -1,15 +1,15 @@
 // The figures of Sources (R541, R541a): the visits that had a referrer, and where all visits came from,
 // over all sites or of one. Reads only.
-import type { Figures, Mark, Only, Site } from "../../store";
+import type { Figures, Mark, Only, PairKind, Site } from "../../store";
 import type { Range } from "../dates";
-import { type ChangedRow, changedRows, cutRows, NO_NAME } from "./lists";
+import { type ChangedRow, capRows, changedRows, cutRows, type ListRow, NO_NAME } from "./lists";
 import { readUsual, sumUsual, type Usual } from "./read-usual";
 import type { Series } from "./series";
 import {
   dimensionReads,
-  LIST_DIMENSIONS,
   type ListDimension,
   MAX_LIST_ROWS,
+  plainRows,
   type QueryContext,
   type RangeChoice,
   readNames,
@@ -23,15 +23,8 @@ import {
 /** The parts of a band: with more kinds the first 4 stay and the rest is Other (R541). */
 const MAX_BAND_PARTS = 5;
 
-/** The most rows of each list; what is left folds into Other. */
-const MOST_ROWS: Readonly<Record<ListDimension, number>> = {
-  referrer: MAX_LIST_ROWS,
-  campaign: MAX_LIST_ROWS,
-  country: MAX_LIST_ROWS,
-  size: MAX_BAND_PARTS,
-  browser: MAX_BAND_PARTS,
-  system: MAX_BAND_PARTS,
-};
+/** What is drawn as a band, not as a list: its parts have no change (R541). */
+type BandDimension = Exclude<ListDimension, PairKind>;
 
 export interface SourcesView {
   readonly today: string;
@@ -50,10 +43,12 @@ export interface SourcesView {
   /** The marked days of the site, newest first (R423); none over all sites. */
   readonly marks: readonly Mark[];
   /**
-   * Each list with the days and the change of its rows, sorted by visits with Other last; the bands
-   * of sizes, browsers and systems at MAX_BAND_PARTS. Named as in SiteView.
+   * Each with the days of its rows, sorted by visits with Other last: the lists with their change, at
+   * most MAX_LIST_ROWS, and the bands at most MAX_BAND_PARTS. Named as in SiteView.
    */
-  readonly lists: { readonly [D in ListDimension]: readonly ChangedRow[] };
+  readonly lists: { readonly [D in PairKind]: readonly ChangedRow[] } & {
+    readonly [D in BandDimension]: readonly ListRow[];
+  };
 }
 
 /** The visits with no referrer. Every visit counts under one or under none. */
@@ -95,12 +90,14 @@ export function sourcesView(
       usual: readUsual(context, one, window, first, referred.days, some),
     };
   });
-  const listOf = (dimension: ListDimension) => {
+  const listOf = (dimension: PairKind) => {
     const names = sites.map((entry) =>
       readNames(entry.site.id, window, entry.first, dimensionReads(context, entry.site, dimension)),
     );
-    return cutRows(changedRows(dimension, names, window.range), MOST_ROWS[dimension], (row) => row);
+    return cutRows(changedRows(dimension, names, window.range), MAX_LIST_ROWS, (row) => row);
   };
+  const bandOf = (dimension: BandDimension) =>
+    capRows(plainRows(context, scope, dimension), MAX_BAND_PARTS).rows;
   return {
     today: window.today,
     range: window.range,
@@ -116,8 +113,13 @@ export function sourcesView(
     ),
     usual: sumUsual(read.map((entry) => entry.usual)),
     marks: site === null ? [] : context.store.marks(site.id),
-    lists: Object.fromEntries(
-      LIST_DIMENSIONS.map((dimension) => [dimension, listOf(dimension)]),
-    ) as { [D in ListDimension]: ChangedRow[] },
+    lists: {
+      referrer: listOf("referrer"),
+      campaign: listOf("campaign"),
+      country: listOf("country"),
+      size: bandOf("size"),
+      browser: bandOf("browser"),
+      system: bandOf("system"),
+    },
   };
 }

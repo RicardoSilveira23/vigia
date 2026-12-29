@@ -14,6 +14,7 @@ import {
 } from "../../store";
 import { comparison, laterOf, RANGE_LENGTHS, type Range, rangeAt, todayIn } from "../dates";
 import { seedStore } from "../seed";
+import { changeOf, rowChangeWords, screenChangeWords, sitesChangeWords } from "../ui/words";
 import { type ChangedRow, listedName, NO_NAME, OTHER } from "./lists";
 import { pagesView } from "./pages";
 import { allSourceView, sourceView } from "./source";
@@ -183,7 +184,8 @@ describe("the lists over all sites", () => {
       const what = `${timeZone}, now ${now}, ${choice.length} back ${choice.back}`;
       for (const dimension of LIST_DIMENSIONS) {
         const rows = view.lists[dimension];
-        const limit = ["size", "browser", "system"].includes(dimension) ? 5 : 100;
+        const band = ["size", "browser", "system"].includes(dimension);
+        const limit = band ? 5 : 100;
         expect(rows.length, what).toBeLessThanOrEqual(limit);
         if (rows.length === limit) folded += 1;
         const listed = new Set(names(rows));
@@ -229,6 +231,9 @@ describe("the lists over all sites", () => {
             row.name,
             ...expected.map((visits) => (visits === null ? null : (visits.get(row.name) ?? 0))),
           ]);
+          // The parts of a band have no change.
+          expect("comparedVisits" in row, `${what}, ${dimension}`).toBe(!band);
+          if (!("comparedVisits" in row)) continue;
           const none = compared.length === 0;
           expect(
             [row.name, row.comparedVisits, row.previousVisits, row.newVisits],
@@ -361,6 +366,35 @@ describe("the visits that had a referrer", () => {
       newVisits: 7,
       since: "2026-12-08",
     });
+  });
+
+  test("R512, R513: a series and a row are said by the words of a change", () => {
+    const store = storeAt();
+    const old = store.addSite("old.example.com", NOW - 90 * DAY);
+    const young = store.addSite("young.example.com", NOW - 10 * DAY);
+    store.applyBatch({
+      hits: [
+        ...many(5, old.id, NOW - 2 * DAY),
+        ...many(3, old.id, NOW - 32 * DAY),
+        ...many(7, young.id, NOW - 3 * DAY),
+      ],
+    });
+    const all = sourcesView(at(store), null, { length: "30d" });
+    const own = sourcesView(at(store), young.id, { length: "30d" });
+    const [row] = all?.lists.referrer ?? [];
+    const [fresh] = own?.lists.referrer ?? [];
+    if (!all || !own || !row || !fresh) throw new Error("nothing read");
+    for (const changed of [row, all.referred]) {
+      const change = changeOf(changed);
+      if (change === null) throw new Error("no change");
+      const words = sitesChangeWords(change, changed.newVisits);
+      expect(words).toEqual({ moved: "2 more", added: "and 7 new" });
+      expect(rowChangeWords(changed, all.range)).toBe("2 more");
+    }
+    for (const changed of [fresh, own.referred]) {
+      expect(rowChangeWords(changed, own.range)).toBe("new");
+      expect(screenChangeWords(changed, own.range, own.today)).toBe("Counted since 8 Dec");
+    }
   });
 
   test("R541: are the sum of every referrer but Direct (property)", () => {
