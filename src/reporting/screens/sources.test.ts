@@ -77,7 +77,7 @@ const bands = (card = "") =>
   [...card.matchAll(/<div class="band-of"><h3>(.*?)<\/h3>(.*?)<\/ul><\/div>/gs)].map((m) => [
     m[1],
     [...(m[2] ?? "").matchAll(/<svg width="([^"]*)"/g)].map((w) => w[1]),
-    [...(m[2] ?? "").matchAll(/<li>(.*?)<\/li>/g)].map((li) => li[1]?.replace(/<[^>]*>/g, "")),
+    [...(m[2] ?? "").matchAll(/<li[^>]*>(.*?)<\/li>/g)].map((li) => li[1]?.replace(/<[^>]*>/g, "")),
   ]);
 
 describe("Sources", () => {
@@ -166,7 +166,7 @@ describe("Sources", () => {
         sourceHref(scope, "campaign", "launch", range),
       ]);
       for (const link of links) await page(link ?? "");
-      expect(parts.get("referrer")).toMatch(/<div class="src">.*Other/s);
+      expect(parts.get("referrer")).toMatch(/<div class="src"[^>]*>.*Other/s);
       expect(parts.get("country")?.match(/<span class="flag"/g)).toHaveLength(1);
       expect(parts.get("referrer")).not.toContain('class="flag');
     }

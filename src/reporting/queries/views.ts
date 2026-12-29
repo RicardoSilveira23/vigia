@@ -52,6 +52,7 @@ const TOP_SOURCES = 6;
 const TOP_PAGES = 12;
 
 import {
+  barVisits,
   type Compared,
   compareWith,
   isCounted,
@@ -322,7 +323,7 @@ export function seriesRow(name: string, of: Series): ChangedRow {
     name,
     visits: visits ?? 0,
     pageViews: pageViews ?? 0,
-    days: of.bars.map((bar) => bar.visits),
+    days: barVisits(of),
     comparedVisits,
     previousVisits,
     newVisits,

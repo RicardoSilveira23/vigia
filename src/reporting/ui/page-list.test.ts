@@ -22,14 +22,14 @@ function row(name: string, now: number, before: number | null, extra: Partial<Si
 const text = (markup: string) => markup.replace(/<span class="sr">.*?<\/span>/g, "");
 /** Each row as its address, name, second line, and what stands at its end. */
 const drawn = ({ text: markup }: { text: string }) =>
-  [...markup.matchAll(/<(?:a|div) class="page-row"(?: href="([^"]*)")?>(.*?)<\/(?:a|div)>/g)].map(
-    ([, href, inside = ""]) => [
-      href ?? null,
-      ...[...text(inside).matchAll(/<(?:strong|small|b)[^>]*>(.*?)<\/(?:strong|small|b)>/g)].map(
-        ([, words = ""]) => words.replace(/<[^>]*>/g, ""),
-      ),
-    ],
-  );
+  [
+    ...markup.matchAll(/<(?:a|div) class="page-row"(?: href="([^"]*)")?[^>]*>(.*?)<\/(?:a|div)>/g),
+  ].map(([, href, inside = ""]) => [
+    href ?? null,
+    ...[...text(inside).matchAll(/<(?:strong|small|b)[^>]*>(.*?)<\/(?:strong|small|b)>/g)].map(
+      ([, words = ""]) => words.replace(/<[^>]*>/g, ""),
+    ),
+  ]);
 const list = (rows: readonly SitePage[], overAll = false) =>
   pageList({ rows, range, overAll, head: { title: "Most visited pages" } });
 const pages = (count: number) => Array.from({ length: count }, (_, i) => row(`/p${i}`, 9, 9));

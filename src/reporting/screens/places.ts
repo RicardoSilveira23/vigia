@@ -2,6 +2,7 @@
 // in, escaped HTML out.
 import type { Site } from "../../store";
 import {
+  barVisits,
   type ChangedRow,
   type PagesView,
   pagesView,
@@ -62,6 +63,7 @@ export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenP
     host: site?.host ?? null,
     hosts,
     visits: total.visits ?? 0,
+    days: barVisits(total),
     range: context.range,
   };
   const change = (row: ChangedRow) => changeOfRow(row, range);

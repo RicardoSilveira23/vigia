@@ -1,6 +1,6 @@
 // A site's own screen: its visits and graph, its pages, where its visits come from and its notes; and
 // a site that waits for its first visit. Text in, escaped HTML out.
-import type { QueryContext, RangeChoice, SiteView } from "../queries";
+import { barVisits, type QueryContext, type RangeChoice, type SiteView } from "../queries";
 import { homeHref, pagesHref, siteHref, siteSettingsHref } from "../routes";
 import { graph } from "../ui/chart";
 import { snippetBox } from "../ui/components";
@@ -60,7 +60,13 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
     };
   const href = (link: RangeLink) => (solo ? homeHref(link) : siteHref(host, link));
   const notes = notesSection({ site, marks, today, range });
-  const scope: SourceScope = { host, hosts: view.hosts, visits: series.visits ?? 0, range };
+  const scope: SourceScope = {
+    host,
+    hosts: view.hosts,
+    visits: series.visits ?? 0,
+    days: barVisits(series),
+    range,
+  };
   return {
     title: host,
     panel: {
@@ -71,7 +77,15 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
         visits: series.visits,
         words: heroWords(series, view.range, today, true),
       },
-      graph: graph({ range: view.range, today, series, usual: view.usual, marks, before: true }),
+      graph: graph({
+        range: view.range,
+        today,
+        series,
+        usual: view.usual,
+        marks,
+        before: true,
+        parts: true,
+      }),
     },
     dialogs: [noteDialog({ site, today, timeZone, range })],
     cards:

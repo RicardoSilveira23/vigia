@@ -6,7 +6,8 @@
 import type { Mark } from "../../store";
 import { type Range, rangeBefore } from "../dates";
 import type { Usual } from "../queries/read-usual";
-import type { Bar, BarVisits, Series } from "../queries/series";
+import { type Bar, type BarVisits, packBars, type Series } from "../queries/series";
+import { counted } from "./figures";
 import { chartScale, formatDay, formatNumber, MONTHS, rowFigure } from "./format";
 import { type Html, html } from "./html";
 
@@ -47,10 +48,11 @@ export function rangeLabel(range: Range, today: string): string {
 /** A day or month by its full name: "Mon 7 Dec", "Nov" (with the year when it is not today's). */
 function fullName(key: string, today: string): string {
   if (key.length === 7) return monthName(key, today);
-  return `${WEEKDAY.format(at(key))} ${dayName(key, today)}`;
+  return `${weekdayName(key)} ${dayName(key, today)}`;
 }
 
-const plural = (n: number, word: string) => `${formatNumber(n)} ${word}${n === 1 ? "" : "s"}`;
+/** The weekday of a day: "Mon". */
+export const weekdayName = (day: string) => WEEKDAY.format(at(day));
 
 /** How high a column stands and where the line of the earlier day is, in percent of the plot. */
 export interface ColumnHeights {
@@ -111,6 +113,8 @@ function usualWords(usual: number, soFar: boolean): string {
 export interface BarReading {
   /** "Mon 7 Dec", "Nov", "Today so far". */
   readonly name: string;
+  /** What the lists call it: "7 Dec", "Nov", "Today" (R531). */
+  readonly short: string;
   /** "42 visits, usual 50", "not counted" (R525). */
   readonly says: string;
   /** "Sat 7 Nov: 26", said while the earlier days are shown. */
@@ -138,11 +142,11 @@ export function barReadings({
   const earlier = before === true ? series.earlier : null;
   const buckets = earlier === null ? [] : rangeBefore(range, today).buckets;
   return series.bars.map((bar, i) => {
-    const name = bar.soFar
-      ? `${range.length === "12m" ? "This month" : "Today"} so far`
-      : fullName(bar.key, today);
+    const running = range.length === "12m" ? "This month" : "Today";
+    const name = bar.soFar ? `${running} so far` : fullName(bar.key, today);
+    const day = bar.key.length === 7 ? name : dayName(bar.key, today);
     const said = usual?.bars[i] ?? null;
-    const says = bar.visits === null ? ["not counted"] : [plural(bar.visits, "visit")];
+    const says = bar.visits === null ? ["not counted"] : [counted(bar.visits, "visit")];
     // Every day a site is counted on is one, but its first month may lack days (I5).
     const { since } = series;
     if (range.length === "12m" && since !== null && since > bar.from && since <= bar.to)
@@ -151,6 +155,7 @@ export function barReadings({
     const then = buckets[i];
     return {
       name,
+      short: bar.soFar ? running : day,
       says: says.join(", "),
       earlier:
         earlier === null || then === undefined
@@ -167,7 +172,7 @@ function axisWords({ length, endsToday }: Range, bars: readonly Bar[]): (string 
   return bars.map(({ key }, i) => {
     if (length === "12m") return i % 3 === 0 || i === last ? month(key) : null;
     if (i === last && endsToday) return length === "7d" ? "Today" : "Today so far";
-    if (length === "7d") return WEEKDAY.format(at(key));
+    if (length === "7d") return weekdayName(key);
     // The range over the graph names the year.
     return i === last || (i % 9 === 0 && i < 20) ? formatDay(at(key), "UTC", at(key)) : null;
   });
@@ -185,6 +190,8 @@ export interface GraphOptions {
   readonly before?: boolean;
   /** The colour of a site instead of brass (R519): which of the site colours, from 0. */
   readonly colour?: number;
+  /** Every row of the lists under it is a part of its columns, which a row pointed at lights (R538). */
+  readonly parts?: boolean;
   /** Lines behind the columns that say how many visits their heights are; shown when wide. */
   readonly scale?: boolean;
 }
@@ -221,7 +228,7 @@ function column(bar: Bar, heights: ColumnHeights, reading: BarReading, word: str
     text === undefined
       ? ""
       : html`<svg class="note"${height(100 - own, shown === undefined ? undefined : 100 - shown)}/><bdi>${text}</bdi>`;
-  const said = html` data-name="${reading.name}" data-says="${reading.says}"${reading.earlier === null ? "" : html` data-earlier="${reading.earlier}"`}${text === undefined ? "" : html` data-notes="${reading.notes.join(", ")}"`}`;
+  const said = html` data-short="${reading.short}" data-name="${reading.name}" data-says="${reading.says}"${reading.earlier === null ? "" : html` data-earlier="${reading.earlier}"`}${text === undefined ? "" : html` data-notes="${reading.notes.join(", ")}"`}`;
   return html`<div class="${cls.join(" ")}" data-day="${bar.key}"${said}><svg class="bar"${height(own, shown)}/>${line}${note}${word === null ? "" : html`<small>${word}</small>`}</div>`;
 }
 
@@ -234,10 +241,8 @@ export function graph(options: GraphOptions): Html {
   const { bars } = series;
   const earlier = options.before === true ? series.earlier : null;
   const readings = barReadings(options);
-  const heights = columnHeights(
-    bars.map((bar) => bar.visits),
-    earlier,
-  );
+  const visits = bars.map((bar) => bar.visits);
+  const heights = columnHeights(visits, earlier);
   const words = axisWords(range, bars);
   const columns = bars.map((bar, i) =>
     column(bar, heights[i] as ColumnHeights, readings[i] as BarReading, words[i] ?? null),
@@ -249,6 +254,7 @@ export function graph(options: GraphOptions): Html {
     options.colour === undefined ? "" : `own site-${options.colour + 1}`,
   ].filter((c) => c !== "");
   const unit = range.length === "12m" ? "month" : "day";
-  const total = series.visits === null ? "not counted" : `${plural(series.visits, "visit")} in all`;
-  return html`<div class="${cls.join(" ")}" data-graph><div class="plot" role="img" aria-label="Visits by ${unit}, ${total}" data-keys="Visits by ${unit}. Arrow keys read one." data-total="${total}">${options.scale === true ? scale(bars) : ""}<div class="cols" aria-hidden="true">${columns}</div><div class="tag" aria-hidden="true"><svg width="0"/><span></span></div></div></div>`;
+  const total =
+    series.visits === null ? "not counted" : `${counted(series.visits, "visit")} in all`;
+  return html`<div class="${cls.join(" ")}" data-graph data-days="${packBars(visits)}"${options.parts === true ? html` data-parts` : ""}><div class="plot" role="img" aria-label="Visits by ${unit}, ${total}" data-keys="Visits by ${unit}. Arrow keys read one." data-total="${total}">${options.scale === true ? scale(bars) : ""}<div class="cols" aria-hidden="true">${columns}</div><div class="tag" aria-hidden="true"><svg width="0"/><span></span></div></div></div>`;
 }

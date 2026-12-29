@@ -1,7 +1,13 @@
 // One source over time: the visits a referrer, a campaign or a country brought to a site and the pages
 // it led to (R414), or to all sites and the sites it led to (R502). Text in, escaped HTML out.
 import type { PairKind } from "../../store";
-import { type AllSourceView, DIRECT, type RangeChoice, type SourceView } from "../queries";
+import {
+  type AllSourceView,
+  barVisits,
+  DIRECT,
+  type RangeChoice,
+  type SourceView,
+} from "../queries";
 import { pageHref, siteHref, sourceHref, sourcesHref } from "../routes";
 import { graph } from "../ui/chart";
 import { flag } from "../ui/flag";
@@ -66,7 +72,7 @@ export function sourceScreen(
         href: (link) => sourceHref(host, kind, name, link, from),
       },
       hero: { ...figureOf(view), words: heroWords(series, view.range, today, true) },
-      graph: graph({ range: view.range, today, series, usual, marks, before: true }),
+      graph: graph({ range: view.range, today, series, usual, marks, before: true, parts: true }),
     },
     cards:
       (series.visits ?? 0) === 0
@@ -95,12 +101,13 @@ export function sourceOverAllScreen(
       change: changeOfRow(row, view.range),
       visits: row.visits,
       whole,
+      days: row.days,
     }),
   );
   const list = section({
     part: "sites",
-    head: { title: "Sites visited" },
-    body: openList(rows, { id: "sites" }),
+    head: { title: "Sites visited", daily: true },
+    body: openList(rows, { id: "sites", whole: barVisits(series) }),
   });
   return {
     title: sourceName(kind, name),
@@ -113,7 +120,7 @@ export function sourceOverAllScreen(
         href: (link) => sourceHref(null, kind, name, link),
       },
       hero: { ...figureOf(view), words: heroWords(series, view.range, today, true, fresh) },
-      graph: graph({ range: view.range, today, series, before: true }),
+      graph: graph({ range: view.range, today, series, before: true, parts: true }),
     },
     layout: "half",
     cards:

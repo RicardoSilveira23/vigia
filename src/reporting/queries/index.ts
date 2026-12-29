@@ -19,6 +19,7 @@ export {
   type Bar,
   type BarVisits,
   bars,
+  barVisits,
   busiest,
   type Changed,
   type Compared,

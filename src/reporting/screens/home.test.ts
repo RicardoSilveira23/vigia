@@ -54,7 +54,7 @@ function add(store: Store, host: string, now: number, before: number, added = 90
 
 const strip = (s: string) => s.replace(/<[^>]*>/g, "");
 const words = (page: string, cls: string) =>
-  strip(new RegExp(`class="${cls}">(.*?)</p>`, "s").exec(page)?.[1] ?? "");
+  strip(new RegExp(`class="${cls}"[^>]*>(.*?)</p>`, "s").exec(page)?.[1] ?? "");
 
 interface Row {
   readonly name: string;
@@ -207,17 +207,78 @@ describe("the bar of a row", () => {
     expect(row(store, "new.example.com").bar).toEqual({ kept: 40 });
   });
 
-  test("R514: the legend names the span before, and is there only when a bar has the mark", () => {
+  test("R514: the legend names the span before, and is seen only when a bar has the mark", () => {
+    const hidden = (page: string) => /<p class="stands-for"[^>]* hidden>/.test(page);
     expect(words(home(store), "stands-for")).toBe("the 30 days before");
-    expect(words(home(store, "r=12m"), "stands-for")).toBe("");
+    expect(hidden(home(store))).toBe(false);
+    expect(hidden(home(store, "r=12m"))).toBe(true);
     const early = openStore(":memory:");
     add(early, "a.example.com", 3, 0, 20);
     add(early, "b.example.com", 2, 0, 20);
-    expect(home(early)).not.toContain('class="stands-for"');
+    expect(hidden(home(early))).toBe(true);
   });
 
   test("R573: a width is an attribute: the page has no style attribute", () => {
     expect(home(store)).not.toMatch(/ style=/);
+  });
+});
+
+describe("what the lists carry for a day that is read", () => {
+  const marks = (tag: string) =>
+    Object.fromEntries([...tag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  /** The attributes of the row of a site and of the total. */
+  const carried = (page: string, host: string) =>
+    marks(new RegExp(`<a class="site[^>]*aria-label="${host},[^>]*>`).exec(page)?.[0] ?? "");
+  const total = (page: string) => marks(/<div class="total"[^>]*>/.exec(page)?.[0] ?? "");
+  const nth = (packed: string | undefined, bar: number) => packed?.split(" ").at(bar);
+
+  // A visit an hour for ten weeks, and a site without a whole day yet, so without a usual.
+  const store = openStore(":memory:");
+  const old = store.addSite("old.example.com", NOW - 70 * DAY).id;
+  const young = store.addSite("young.example.com", NOW - DAY / 2).id;
+  const hourly = (id: number, days: number) =>
+    Array.from({ length: days * 24 }, (_, i) => hit(id, NOW - i * (DAY / 24)));
+  store.applyBatch({ hits: [...hourly(old, 60), ...hourly(young, 0.5)] });
+
+  test("R533, R534: a site carries its usual of every day, and for today its visits up to the last full hour", () => {
+    const row = carried(home(store), "old.example.com");
+    // 14:05: 15 visits so far, 14 of them in hours that have ended, as on every day before.
+    expect([nth(row.days, -1), nth(row.usual, -1), row["so-far"]]).toEqual(["15", "14", "14"]);
+    expect([nth(row.days, -2), nth(row.usual, -2)]).toEqual(["24", "24"]);
+    expect(carried(home(store, "back=1"), "old.example.com")["so-far"]).toBeUndefined();
+  });
+
+  test("R513, R533: the total carries the usual of the sites that have one, and what the others had apart", () => {
+    const young = carried(home(store), "young.example.com");
+    expect(young.usual).toBe(Array(30).fill("-").join(" "));
+    expect(young["so-far"]).toBeUndefined();
+    const all = total(home(store));
+    expect([nth(all.usual, -2), nth(all.new, -2)]).toEqual(["24", "-"]);
+    expect([nth(all.usual, -1), all["so-far"], nth(all.new, -1)]).toEqual(["14", "14", "12"]);
+  });
+
+  test("R533: the legend names what is usual on each day", () => {
+    const names = (page: string) =>
+      /class="stands-for" data-usual="([^"]*)"/.exec(page)?.[1]?.split("|");
+    expect(names(home(store, "r=7d"))).toEqual([
+      ...["a usual Sat", "a usual Sun", "a usual Mon", "a usual Tue", "a usual Wed", "a usual Thu"],
+      "usual by now",
+    ]);
+    expect(names(home(store, "r=12m&back=1"))).toEqual(Array(12).fill("a usual month"));
+  });
+
+  test("R515: a source's share is its part of all visits, not of the rows shown", () => {
+    const many = openStore(":memory:");
+    const { id } = many.addSite("example.com", NOW - 90 * DAY);
+    const from = Array.from({ length: 20 }, (_, i) => ({
+      ...hit(id, NOW - DAY),
+      ...withPairs({ ...hit(id, NOW - DAY), referrer: `r${i}.example` }),
+    }));
+    many.applyBatch({ hits: from });
+    add(many, "app.example.com", 0, 0);
+    const list = /data-part="referrer".*?<\/section>/s.exec(home(many))?.[0] ?? "";
+    const shares = [...list.matchAll(/<span class="part">([^<]*)</g)].map((m) => m[1]);
+    expect(shares).toEqual(Array(6).fill("5%"));
   });
 });
 

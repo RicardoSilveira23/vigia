@@ -1,5 +1,7 @@
 // What lists are made of: a row with its bar, a band of parts with its legend, and the button that opens
 // the rest of a list in place without script (R506). Text in, escaped HTML out.
+import { type BarVisits, packBars } from "../queries/series";
+import { percentOf } from "./figures";
 import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
 import { icon } from "./icons";
@@ -25,6 +27,8 @@ export interface OpenList {
   readonly id: string;
   /** How many rows show at first: one number, or one under 1,000 px of width and one from there on. */
   readonly first?: number | { readonly narrow: number; readonly wide: number };
+  /** The visits the shares of its rows are parts of, day by day (R537). */
+  readonly whole?: BarVisits;
   /** What the button says, from how many rows are left and how many there are. */
   readonly words?: (left: number, all: number) => string;
 }
@@ -37,7 +41,7 @@ export interface OpenList {
  */
 export function openList(
   rows: readonly Html[],
-  { id, first = FIRST_ROWS, words = (left) => `Show ${left} more` }: OpenList,
+  { id, first = FIRST_ROWS, whole, words = (left) => `Show ${left} more` }: OpenList,
 ): Html {
   const { narrow, wide } = typeof first === "number" ? { narrow: first, wide: first } : first;
   const button = (at: number, width: "" | " narrow" | " wide") => {
@@ -52,18 +56,18 @@ export function openList(
         : [i === narrow && button(narrow, " narrow"), i === wide && button(wide, " wide")];
     return html`${before}<li>${row}</li>`;
   });
-  return html`<ul class="list">${items}</ul>`;
+  return html`<ul class="list"${wholeOf(whole)}>${items}</ul>`;
 }
+
+/** What the shares of a list are parts of on each day, for the script (R531). */
+export const wholeOf = (whole?: BarVisits): Html | "" =>
+  whole === undefined ? "" : html` data-whole="${packBars(whole)}"`;
 
 /** Words that show a figure shortened, and are spoken with it in full (R517). */
 export const spoken = (shown: string, full: string): Html =>
   shown === full
     ? html`${shown}`
     : html`<span aria-hidden="true">${shown}</span><span class="sr">${full}</span>`;
-
-/** How much of a whole a part is, in percent with two decimals: the width of a bar. */
-const percent = (part: number, whole: number) =>
-  whole > 0 ? Math.min(100, Math.round((part / whole) * 10_000) / 100) : 0;
 
 export interface BarRow {
   /** Where the row leads; null for one that names no screen (Other). */
@@ -76,26 +80,30 @@ export interface BarRow {
   readonly visits: number;
   /** The visits its share and its bar are measured against (R515). */
   readonly whole: number;
+  /** Its visits on each day, which the script writes in it (R531). */
+  readonly days: BarVisits;
 }
 
 /** A row with its name, change, visits and share over a bar as long as the share. */
-export function barRow({ href, lead, name, change, visits, whole }: BarRow): Html {
+export function barRow({ href, lead, name, change, visits, whole, days }: BarRow): Html {
+  const own = html` data-days="${packBars(days)}"`;
   const words = change?.shown
     ? html` <span class="change">${spoken(change.shown, change.full)}</span>`
     : "";
-  const inside = html`${lead}<span class="src-text"><span class="src-line"><span class="src-name"><b class="nm">${name}</b>${words}</span> <span class="count">${spoken(rowFigure(visits), formatNumber(visits))}</span> <span class="part">${share(visits, whole)}</span></span><span class="track"><svg width="${percent(visits, whole)}%" aria-hidden="true"/></span></span>`;
+  const inside = html`${lead}<span class="src-text"><span class="src-line"><span class="src-name"><b class="nm">${name}</b>${words}</span> <span class="count">${spoken(rowFigure(visits), formatNumber(visits))}</span> <span class="part">${share(visits, whole)}</span></span><span class="track"><svg width="${percentOf(visits, whole)}%" aria-hidden="true"/></span></span>`;
   return href === null
-    ? html`<div class="src">${inside}</div>`
-    : html`<a class="src" href="${href}">${inside}</a>`;
+    ? html`<div class="src"${own}>${inside}</div>`
+    : html`<a class="src" href="${href}"${own}>${inside}</a>`;
 }
 
 export interface BandPart {
   readonly name: string;
   readonly visits: number;
+  readonly days: BarVisits;
 }
 
 /** Parts of a whole side by side, in the order given, each named under them with its share (R541). */
 export function band(title: string, parts: readonly BandPart[]): Html {
   const whole = parts.reduce((sum, { visits }) => sum + visits, 0);
-  return html`<div class="band-of"><h3>${title}</h3><div class="band" aria-hidden="true">${parts.map(({ visits }) => html`<svg width="${percent(visits, whole)}%"/>`)}</div><ul class="legend">${parts.map(({ name, visits }) => html`<li>${name} <b>${share(visits, whole)}</b></li>`)}</ul></div>`;
+  return html`<div class="band-of"><h3>${title}</h3><div class="band" aria-hidden="true">${parts.map(({ visits }) => html`<svg width="${percentOf(visits, whole)}%"/>`)}</div><ul class="legend">${parts.map(({ name, visits, days }) => html`<li data-days="${packBars(days)}">${name} <b>${share(visits, whole)}</b></li>`)}</ul></div>`;
 }

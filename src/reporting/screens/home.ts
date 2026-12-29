@@ -1,7 +1,12 @@
 // Overview over all sites: a row for each beside the graph of all visits, which a phone keeps under one
 // line at its foot (R520 to R523). Before the first visit of any site it says what to do (R524). Reads
 // only.
+
+import type { Range } from "../dates";
+import type { Usual } from "../queries";
 import {
+  addUp,
+  barVisits,
   type HomeView,
   homeView,
   packBars,
@@ -11,9 +16,10 @@ import {
 } from "../queries";
 import type { Series } from "../queries/series";
 import { ADD_HREF, homeHref, type Order, pagesHref, siteHref } from "../routes";
-import { graph, scaleLines } from "../ui/chart";
-import { snippetLine, spanBefore } from "../ui/components";
+import { graph, scaleLines, weekdayName } from "../ui/chart";
+import { dayButton, snippetLine, spanBefore } from "../ui/components";
 import { choices, dialog, opener } from "../ui/dialog";
+import { barPieces, counted } from "../ui/figures";
 import { formatNumber, rowFigure } from "../ui/format";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
@@ -178,24 +184,13 @@ const orderDialog = (order: Order, range: Required<RangeChoice>): Html =>
     ),
   });
 
-/** Percent of the largest figure of the list, one decimal. */
-const part = (visits: number, most: number) =>
-  most === 0 ? 0 : Math.round((visits / most) * 1000) / 10;
-
 /**
- * The bar of a site (R514): its visits measured against the largest figure of any site, now or before,
- * with a mark at its visits before. What it gained since stands out, what it lost is faint. Without a
- * change it is plain. Each piece is an SVG as wide as its attribute says (R573).
+ * The bar of a site, its pieces as wide as their attributes say (R514, R573). Without a change nothing is
+ * marked in it.
  */
 function siteBar(series: Series, most: number): Html {
-  const piece = (name: string, width: number) => html`<svg class="${name}" width="${width}%"/>`;
-  const now = part(series.visits ?? 0, most);
-  const change = changeOf(series);
-  if (change === null)
-    return html`<span class="bar" aria-hidden="true">${piece("kept", now)}</span>`;
-  const before = part(change.before, most);
-  const beyond = now > before ? piece("gained", now) : before > now ? piece("lost", before) : "";
-  return html`<span class="bar" aria-hidden="true">${beyond}${piece("kept", Math.min(now, before))}${piece("was", before)}</span>`;
+  const pieces = barPieces(series.visits ?? 0, changeOf(series)?.before ?? null, most);
+  return html`<span class="bar" aria-hidden="true">${pieces.map(([name, width]) => html`<svg class="${name}" width="${width}%"/>`)}</span>`;
 }
 
 /** The words of a change with its colour (R510, R511). */
@@ -203,6 +198,16 @@ function toned(words: string, series: Series): Html {
   const change = changeOf(series);
   const tone = change === null ? null : changeTone(change);
   return tone === null ? html`${words}` : html`<b class="${tone}">${words}</b>`;
+}
+
+/**
+ * What is usual on each day, in whole visits as the graph says it, and the visits of the running day it
+ * is compared with (R534): the script says from them what a day that is read changed.
+ */
+function usualOf({ bars, soFar }: Usual): Html {
+  const whole = bars.map((usual) => (usual === null ? null : Math.round(usual)));
+  const running = soFar === null || whole.at(-1) == null ? "" : html` data-so-far="${soFar}"`;
+  return html` data-usual="${packBars(whole)}"${running}`;
 }
 
 /** The scale of a site's graph for the script: "50:73.3 100:46.5", visits and how far from the top. */
@@ -215,24 +220,36 @@ const packScale = (series: Series) =>
  * One site: letter, name, visits, bar and change, a link to its screen. It carries the days of its own
  * graph, which the script shows beside the list while the row is pointed at (R523).
  */
-function siteRow({ site, series }: SiteSummary, most: number, view: HomeView, link: string): Html {
+function siteRow(
+  { site, series, usual }: SiteSummary,
+  most: number,
+  view: HomeView,
+  link: string,
+): Html {
   const visits = series.visits ?? 0;
   const change = changeOf(series);
   const words = rowChangeWords(series, view.range);
   const spoken = [
     site.host,
-    `${formatNumber(visits)} ${visits === 1 ? "visit" : "visits"}`,
+    counted(visits, "visit"),
     change === null
       ? words
       : `${changeWords(change.diff, formatNumber)} ${change.diff === 0 ? "as" : "than"} ${spanBefore(view.range.length)}`,
   ].filter((said) => said !== "");
-  const days = packBars(series.bars.map((bar) => bar.visits));
-  return html`<li id="site-of-${site.id}"><a class="site site-${siteColour(site.id) + 1}" href="${link}" aria-label="${spoken.join(", ")}" data-days="${days}" data-scale="${packScale(series)}">${letter(site)}<span class="line"><span class="nm">${site.host}</span><span class="v">${rowFigure(visits)}</span></span>${siteBar(series, most)}<span class="c${change === null ? " none" : ""}">${toned(words, series)}</span></a></li>`;
+  const days = packBars(barVisits(series));
+  return html`<li id="site-of-${site.id}"><a class="site site-${siteColour(site.id) + 1}" href="${link}" aria-label="${spoken.join(", ")}" data-days="${days}"${usualOf(usual)} data-scale="${packScale(series)}">${letter(site)}<span class="line"><span class="nm">${site.host}</span><span class="v">${rowFigure(visits)}</span></span>${siteBar(series, most)}<span class="c${change === null ? " none" : ""}">${toned(words, series)}</span></a></li>`;
 }
 
 /** A site never visited: its name and that it waits, no bar and no figure. */
 const waitingRow = ({ site }: SiteSummary, link: string): Html =>
   html`<li id="site-of-${site.id}"><a class="site waits site-${siteColour(site.id) + 1}" href="${link}">${letter(site)}<span class="line"><span class="nm">${site.host}</span></span><span class="wait">${WAITS}</span></a></li>`;
+
+/** What the mark in the bars stands for on each day that is read. */
+const usualNames = ({ length, buckets, endsToday }: Range) =>
+  buckets.map(({ key }, i) => {
+    if (endsToday && i === buckets.length - 1) return "usual by now";
+    return `a usual ${length === "12m" ? "month" : weekdayName(key)}`;
+  });
 
 /** The list of sites under its legend: the mark in the bars is the span before. */
 function siteList(
@@ -254,11 +271,9 @@ function siteList(
         : "";
     return html`${rest}${row.site.lastHitAt === null ? waitingRow(row, link) : siteRow(row, most, view, link)}`;
   });
-  const legend = compared
-    ? html`<p class="stands-for"><i></i>${spanBefore(view.range.length)}</p>`
-    : "";
+  const legend = html`<p class="stands-for" data-usual="${usualNames(view.range).join("|")}"${compared ? "" : html` hidden`}><i></i><span>${spanBefore(view.range.length)}</span></p>`;
   const shown = Math.max(1, Math.min(SHOWN_SITES, rows.length));
-  return html`<div class="sites" role="group" aria-labelledby="sec-sites" data-part="sites" data-rows="${shown}"><div class="caption"><h2 id="sec-sites">Visits</h2>${legend}</div><ul>${items}</ul></div>`;
+  return html`<div class="sites" role="group" aria-labelledby="sec-sites" data-part="sites" data-rows="${shown}"><div class="caption"><h2 id="sec-sites">Visits</h2>${dayButton()}${legend}</div><ul>${items}</ul></div>`;
 }
 
 /* ---------- all of them together ---------- */
@@ -277,10 +292,21 @@ function totalWords({ total }: HomeView): Html {
  * button at the foot that opens it (R522). Few sites leave room for it, so it comes open.
  */
 function totalPart(view: HomeView, few: boolean): Html {
-  const { total, today, range, usual } = view;
+  const { total, today, range, usual, sites } = view;
   const figure = html`<b${total.visits === null ? "" : html` aria-label="${formatNumber(total.visits)}"`}>${total.visits === null ? "–" : rowFigure(total.visits)}</b>`;
   const words = html`<span class="words">${totalWords(view)}</span>`;
-  return html`<div class="total" data-part="total"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details${few ? html` open` : ""}><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary>${graph({ range, today, series: total, usual, scale: true })}</details></div>`;
+  // Its usual is that of the sites that have one: what the others had on a day is said apart (R513).
+  const has = (site: SiteSummary, bar: number) => (site.usual.bars[bar] ?? null) !== null;
+  const fresh = addUp(
+    sites.map((site) =>
+      barVisits(site.series).map((visits, bar) => (has(site, bar) ? null : visits)),
+    ),
+  );
+  const running = sites.filter((site) => has(site, total.bars.length - 1));
+  const soFar = range.endsToday
+    ? running.reduce((sum, site) => sum + (site.usual.soFar ?? 0), 0)
+    : null;
+  return html`<div class="total" data-part="total"${usualOf({ bars: usual.bars, soFar })} data-new="${packBars(fresh)}"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details${few ? html` open` : ""}><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary>${graph({ range, today, series: total, usual, parts: true, scale: true })}</details></div>`;
 }
 
 /** How many sites stand there, for the sizes of their rows. */
@@ -301,15 +327,23 @@ function overview(
 function below(view: HomeView, range: Required<RangeChoice>): Html[] {
   const { total, topSources, topPages, sites } = view;
   const { visits } = total;
+  const days = barVisits(total);
   if (visits === null || visits === 0) return [noVisits(total)];
   const hosts = sites.map(({ site }) => site.host);
   return [
-    ...firstSourcesCard("referrer", topSources, { host: null, hosts, visits, range }),
+    // Every visit has one referrer or none: the whole list adds up to all visits.
+    ...firstSourcesCard(
+      "referrer",
+      topSources,
+      { host: null, hosts, visits, days, range },
+      { visits, days },
+    ),
     section({
       part: "pages",
       head: {
         title: "Most visited pages",
         all: { href: pagesHref(null, range), label: "All pages" },
+        daily: true,
       },
       body: topPageRows(topPages, view.range),
     }),

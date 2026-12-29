@@ -240,6 +240,23 @@ describe("the graph's markup", () => {
     ]);
   });
 
+  test("R531, R535, R538: it carries its visits of every column, and whether the rows are parts of them", () => {
+    const visits = [null, null, 0, 4, 100_250, 2, 1];
+    const markup = graphOf("7d", visits);
+    expect(markup).toContain('<div class="graph in-7d" data-graph data-days="- - 0 4 100250 2 1">');
+    expect(graphOf("7d", visits, { parts: true })).toContain(
+      'data-days="- - 0 4 100250 2 1" data-parts>',
+    );
+  });
+
+  test("R530: each column has the short name of its day or month for the lists", () => {
+    const shorts = (length: RangeLength, back = 0) =>
+      [...drawn(length, back).matchAll(/ data-short="([^"]*)"/g)].map((m) => m[1]);
+    expect(shorts("7d").slice(-3)).toEqual(["16 Dec", "17 Dec", "Today"]);
+    expect(shorts("7d", 1).at(-1)).toBe("11 Dec");
+    expect(shorts("12m").slice(-2)).toEqual(["Nov", "This month"]);
+  });
+
   test("R573: the words under the columns: weekdays, three dates and today, every third month and the last", () => {
     const axis = (length: RangeLength, back = 0) =>
       columns(

@@ -1,6 +1,6 @@
 // One page of a site over time: its visits, how often it was opened and its part of the site's visits,
 // then where its visits came from (R413). Reads only.
-import type { PageView, RangeChoice } from "../queries";
+import { barVisits, type PageView, type RangeChoice } from "../queries";
 import { pageHref, siteHref } from "../routes";
 import { graph } from "../ui/chart";
 import { formatNumber } from "../ui/format";
@@ -18,7 +18,14 @@ export function pageScreen(view: PageView, range: Required<RangeChoice>): Screen
   const { host } = site;
   const { name, under } = pageName({ host, path: page, title: view.title });
   const words = heroWords(series, view.range, today, true);
-  const scope: SourceScope = { host, hosts, visits: series.visits ?? 0, range, page };
+  const scope: SourceScope = {
+    host,
+    hosts,
+    visits: series.visits ?? 0,
+    days: barVisits(series),
+    range,
+    page,
+  };
   return {
     title: name,
     panel: {
@@ -41,7 +48,15 @@ export function pageScreen(view: PageView, range: Required<RangeChoice>): Screen
             ? words
             : html`<div class="say-part">${words}<p>${share(scope.visits, total.visits ?? 0)} of the visits to ${host}</p></div>`,
       },
-      graph: graph({ range: view.range, today, series, usual: view.usual, marks, before: true }),
+      graph: graph({
+        range: view.range,
+        today,
+        series,
+        usual: view.usual,
+        marks,
+        before: true,
+        parts: true,
+      }),
     },
     layout: "half",
     cards:
