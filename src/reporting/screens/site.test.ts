@@ -211,11 +211,12 @@ describe("a site's screen", () => {
     expect(body).not.toContain("<us>");
   });
 
-  test("R541d, R540a: a range without a visit says so, over the usual week and the notes", async () => {
+  test("R541d, R540a: a range without a visit says so, over the usual week, if it had any, and the notes", async () => {
     const parts = (body: string) => texts(body, /<section class="sec[^>]*data-part="([^"]*)"/g);
     const none = await page("/sites/stopped.example.com");
     expect(none).toContain('<p class="empty-list">No visits in these days</p>');
-    expect(parts(none)).toEqual(["none", "week", "notes"]);
+    // Stopped for so long that no day of a week has a visit.
+    expect(parts(none)).toEqual(["none", "notes"]);
     // Before the first counted day the graph has nothing either, and the week is that of now.
     const before = await page("/sites/example.com?back=4");
     expect(before).toContain('<p class="empty-list">Nothing was counted in these days</p>');
