@@ -781,6 +781,8 @@ const SHEET_CHECKS: Check[] = [
         await opened(page, "add");
         if ((await fieldState(page)).focus !== "host") return `${where}: the field has no focus`;
         await page.type("cork oak");
+        // Its button is where the finger was: at once, this would be the second tap of a double one.
+        await pause(600);
         await pressOn(page, wide, "#add-form .main-btn");
         await page.waitFor(REFUSED, "the reason, its field in focus");
         const bad = await fieldState(page);
@@ -1479,6 +1481,69 @@ const LATE_CHECKS: Check[] = [
         await pressOn(page, wide, "[popovertarget=dialog-order]");
         await opened(page, "order");
       }
+      return null;
+    },
+  },
+  {
+    what: "R506, R543: 390 touch: two taps at once on Add a site in the list of sites open its form and send nothing",
+    run: async (page, url) => {
+      await begin(page, false, `${url}/`);
+      await between(page);
+      await page.tapOn(".choose");
+      await opened(page, "sites");
+      await pause(600);
+      await pressTwice(page, false, '#dialog-sites a[href="/add"]');
+      await pause(300);
+      const seen = await page.evaluate<string>(
+        `[${OPEN}, link.posts, document.querySelector("#host-err")?.textContent ?? ""].join()`,
+      );
+      return seen === "add,0," ? null : seen;
+    },
+  },
+  {
+    what: "R507: both widths: what failed does not come back once another text was taken for its day",
+    run: async (page, url) => {
+      for (const wide of [false, true]) {
+        await begin(page, wide, `${url}${SITE}`);
+        await between(page);
+        await pressOn(page, wide, NOTE);
+        await opened(page, "note");
+        await link(page, { post: "lost", wait: 1_200 });
+        await sendNote(page, "Old", "2026-12-05");
+        await close(page, wide, "Close");
+        await settled(page);
+        await pressOn(page, wide, NOTE);
+        await opened(page, "note");
+        await page.evaluate(`document.querySelector("#mark-text").value = "New", true`);
+        await page.waitFor(`${SAID} === "No connection"`, "the failure");
+        await link(page, {});
+        await sendNote(page, "New", "2026-12-05");
+        await page.waitFor(`${NOTES_LISTED}.includes("New|")`, "the note");
+        await settled(page);
+        await pause(600);
+        await pressOn(page, wide, NOTE);
+        await opened(page, "note");
+        const seen = await noteState(page);
+        if (!seen.startsWith("note||")) return `${wide ? 1280 : 390}: opened again: ${seen}`;
+        await close(page, wide, "Close");
+        await settled(page);
+        await pressOn(page, wide, ".message button");
+        await page.waitFor(`${NOTES_LISTED} === ${JSON.stringify(SEEDED)}`, "Undo");
+      }
+      return null;
+    },
+  },
+  {
+    what: "R507: 390 touch: after a site was removed, Back says that it is not there",
+    run: async (page, url) => {
+      await begin(page, false, `${url}/sites/docs.example.com/settings`);
+      await page.tapOn("[data-part=remove] a");
+      await opened(page, "remove");
+      await page.evaluate(`document.querySelector("#remove-form").requestSubmit(), true`);
+      await page.waitFor(`${SAID} === "docs.example.com removed"`, "the message");
+      await page.evaluate("history.back(), true");
+      await page.waitFor(`location.pathname.endsWith("/settings")`, "Back");
+      await page.waitFor(`document.body.dataset.screen === "missing"`, "that it is not there");
       return null;
     },
   },

@@ -1354,8 +1354,9 @@
     const dialog = dialogOf(control);
     if (dialog) {
       event.preventDefault();
-      onlyOnce(event);
       unfold(dialog, control);
+      // Last: a sheet that gives its place to this one forgets the press.
+      onlyOnce(event);
     } else if (sheet && control.href && root.hasAttribute("data-plain-links")) {
       event.preventDefault();
       location.replace(control.href);
@@ -1546,6 +1547,8 @@
       if (open) form.querySelector("[aria-invalid]")?.focus();
       return;
     }
+    // What failed before is not wanted any more once the same was taken.
+    if (unsent.get(addressOf(form))?.day === fields.day) unsent.delete(addressOf(form));
     if (form.id === "add-form") {
       if (open) {
         // The next step is the page the answer holds: its name and its card.
@@ -1578,6 +1581,7 @@
     const next = newEntry(place + 1);
     const asked = { ...sent, text: null };
     if (!draw(asked, text, next.vigia, () => enter(next, answer.url))) return load(answer.url);
+    kept.delete(entry);
     scrollTo(0, 0);
     track();
     document.querySelector("#main")?.focus({ preventScroll: true });
