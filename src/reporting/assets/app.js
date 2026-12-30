@@ -3040,7 +3040,11 @@
     showTheme();
     keep(asked, text, doc);
     // Switches that came with this answer are as the server wrote them, without what this device gets.
-    if (lost || !alerts.known || document.querySelector(`#${ROW} [data-kind]:not([aria-busy])`))
+    if (
+      unsure !== null ||
+      !alerts.known ||
+      document.querySelector(`#${ROW} [data-kind]:not([aria-busy])`)
+    )
       readDevice();
   };
 
@@ -3514,8 +3518,6 @@
   // is known by a random id kept here; the server tells its switches by it, and they are believed only
   // when the push address it holds is this browser's (R459f).
   const DEVICE = "vigia-device";
-  /** The id sent with a device that was added, until its answer comes: the server may know it. */
-  const ASKED = "vigia-device-asked";
   const REFUSED = {
     full: "10 devices get notifications already. Turn them off on one of those first.",
     address: "Vigia does not send to the push service of this browser.",
@@ -3541,8 +3543,11 @@
   /** How often this device was added: what a browser gives an earlier time is not for a later one. */
   let adds = 0;
   let reads = 0;
-  /** A switch's answer was lost, and the server has not said since what it holds. */
-  let lost = false;
+  /**
+   * The push address a switch was about whose answer was lost, until the server says what it holds;
+   * null when nothing is open.
+   */
+  let unsure = null;
   /** How long the server has to say so before the reader is told. */
   const HELD_MS = 3_000;
   /** What the sentence says when nothing is in the way, by the line it stands in. */
@@ -3550,7 +3555,7 @@
 
   const deviceId = () => {
     try {
-      return localStorage.getItem(ASKED) || localStorage.getItem(DEVICE);
+      return localStorage.getItem(DEVICE);
     } catch {
       return null;
     }
@@ -3651,17 +3656,11 @@
     const same = own !== null && (await digestOf(own.endpoint)) === answer.body.digest;
     return same ? stateOf(answer.body) : OFF;
   };
-  /** The server knows the device by this id. */
-  const keepId = (id) => {
-    localStorage.setItem(DEVICE, id);
-    localStorage.removeItem(ASKED);
-  };
-  /** Nothing is to come to this browser any more. An id whose answer was lost stays: it may yet be taken. */
-  const unsubscribe = async () => {
-    localStorage.removeItem(DEVICE);
-    await subscription()
-      .then((own) => own?.unsubscribe())
-      .catch(() => {});
+  /** Ends the subscription of this browser; with an address, only when it is still that one. */
+  const unsubscribe = async (address) => {
+    const own = await subscription().catch(() => null);
+    if (address === undefined || own?.endpoint === address)
+      await own?.unsubscribe().catch(() => {});
   };
 
   /** Reads the switches of this device and shows them. */
@@ -3687,17 +3686,16 @@
     alerts = held ?? { ...OFF, known: false, problem: UNKNOWN };
     drawDevice();
     if (held === null) return;
-    const owed = lost;
-    lost = false;
-    if (held.weekly || held.busy) keepId(id);
-    else if (owed) await unsubscribe();
+    const lost = unsure;
+    unsure = null;
+    // Another tab may have subscribed since: that one is not for this tab to end.
+    if (lost !== null && !held.weekly && !held.busy) await unsubscribe(lost);
   };
 
   /** Subscribes anew and adds this device with one kind on; gives the state to show. */
   const addDevice = async (kind) => {
-    const replaces = deviceId() || null;
     // Throws where nothing is kept: a device without its id could not be switched off again.
-    localStorage.setItem(DEVICE, replaces || "");
+    localStorage.setItem(DEVICE, deviceId() || "");
     // First, while the click still counts as the reader's: Safari asks at no other time.
     if ((await Notification.requestPermission()) !== "granted") return OFF;
     const made = await postDevice("/key", {});
@@ -3717,30 +3715,34 @@
     ]).catch((why) => {
       // One that comes later is given up, unless the device was added since: the browser has only one.
       given
-        .then((late) => mine === adds && (deviceId() || null) === replaces && late.unsubscribe())
+        .then(async (late) => {
+          const held = deviceId() ? await heldOf(deviceId()) : null;
+          if (mine === adds && !held?.weekly && !held?.busy) await late.unsubscribe();
+        })
         .catch(() => {});
       throw why;
     });
     const { endpoint, keys } = own.toJSON();
     const { p256dh, auth } = keys;
     const { origin } = location;
-    // Its own id is kept before it is sent: with the answer lost, the device is found by it (R459f).
-    const id = base64url(crypto.getRandomValues(new Uint8Array(24)));
-    localStorage.setItem(ASKED, id);
-    const added = await postDevice("/add", { id, endpoint, p256dh, auth, origin, kind, replaces });
-    if (added?.status === 201) {
-      keepId(added.body.id);
-      return { ...OFF, [kind]: true };
+    // Its id is kept before it is sent and is the same each time: whatever became of an answer, the
+    // server has one device by it at most, which is found again or takes the place of the last (R459f).
+    const id = deviceId() || base64url(crypto.getRandomValues(new Uint8Array(24)));
+    localStorage.setItem(DEVICE, id);
+    const fields = { id, endpoint, p256dh, auth, origin, kind, replaces: id };
+    const added = await postDevice("/add", fields);
+    const held = added === null ? await heldOf(id, HELD_MS) : null;
+    if (added === null && held === null) {
+      unsure = endpoint;
+      return { ...OFF, problem: SILENT };
     }
-    if (added === null) {
-      const held = await heldOf(id, HELD_MS);
-      lost = held === null;
-      if (lost) return { ...OFF, problem: SILENT };
-      if (held[kind]) {
-        keepId(id);
-        return held;
-      }
-    } else localStorage.removeItem(ASKED);
+    unsure = null;
+    if (added?.status === 201 || held?.[kind]) {
+      // Set anew, so that the other tabs hear of it and read it now that it is there.
+      localStorage.removeItem(DEVICE);
+      localStorage.setItem(DEVICE, added?.body.id ?? id);
+      return held ?? { ...OFF, [kind]: true };
+    }
     await own.unsubscribe();
     return { ...OFF, problem: added ? REFUSED[added.body.error] || FAILED : SILENT };
   };
@@ -3752,14 +3754,17 @@
     const answer = await postDevice("/switch", { id, kind, on });
     if (answer && answer.status !== 200 && answer.status !== 404)
       return { ...alerts, problem: FAILED };
-    let state = answer?.status === 200 ? stateOf(answer.body) : OFF;
-    if (answer === null) {
-      const held = await heldOf(id, HELD_MS);
-      lost = held === null;
-      if (lost) return { ...alerts, problem: SILENT };
-      state = held[kind] === on ? held : { ...held, problem: SILENT };
+    const held = answer === null ? await heldOf(id, HELD_MS) : null;
+    if (answer === null && held === null) {
+      unsure = (await subscription().catch(() => null))?.endpoint ?? "";
+      return { ...alerts, problem: SILENT };
     }
-    if (state.weekly || state.busy) return state;
+    unsure = null;
+    const state = held ?? (answer.status === 200 ? stateOf(answer.body) : OFF);
+    if (state.weekly || state.busy)
+      return held && held[kind] !== on ? { ...held, problem: SILENT } : state;
+    // With the answer lost the id stays: the server may hold the device with another address.
+    if (answer) localStorage.removeItem(DEVICE);
     await unsubscribe();
     // No longer kept, as after the push service gave it up: all is off, and can be turned on anew.
     return last ? OFF : { ...OFF, problem: GONE };
@@ -3777,7 +3782,6 @@
     button.closest(`#${ROW}`).dataset.used = "";
     // A read still on its way knows nothing of this switch.
     reads += 1;
-    lost = false;
     alerts = { ...alerts, problem: "" };
     drawDevice();
     try {
@@ -4015,7 +4019,7 @@
       // It was left on the way to a page the browser loaded: it starts again (R472a).
       unnoteLoad(shownHref);
       leaving = refreshing = false;
-      owed = going = null;
+      unsure = going = null;
       once = true;
     }
     refresh();

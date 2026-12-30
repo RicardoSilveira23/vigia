@@ -313,7 +313,7 @@ const CHECKS: readonly Check<Context>[] = [
       await fresh(page, context);
       await clickOn(page, kindAt("weekly"));
       await until(page, "on", "off");
-      const first = context.store.devices()[0]?.id;
+      const first = context.store.devices()[0]?.endpoint;
       await page.evaluate(`(() => { const { subscription, permission } = window.__push.read();
         window.__push.write({ permission, subscription: { ...subscription, endpoint: subscription.endpoint + "x" } }); })()`);
       await page.navigate(`${context.on}/settings`);
@@ -322,8 +322,8 @@ const CHECKS: readonly Check<Context>[] = [
       await clickOn(page, kindAt("busy"));
       await until(page, "off", "on");
       const devices = context.store.devices();
-      if (devices.length !== 1 || devices[0]?.id === first)
-        return `${devices.length} devices, the first ${devices[0]?.id === first ? "stayed" : "went"}`;
+      if (devices.length !== 1 || devices[0]?.endpoint === first)
+        return `${devices.length} devices, the first ${devices[0]?.endpoint === first ? "stayed" : "went"}`;
       context.store.removeDevice(devices[0]?.id ?? "");
       await page.navigate(`${context.on}/settings`);
       await drawnSwitches(page);
@@ -529,18 +529,20 @@ const CHECKS: readonly Check<Context>[] = [
   withPush(
     "#479: a switch whose answer is lost shows what the server holds, at once or when it answers again, and leaves no device behind",
     async (page, context) => {
-      // The server does what it is asked; then the answer is lost, and with "quiet" every later one too.
+      // The server does what it is asked, unless it is "unsent"; then the answer is lost, and with "quiet"
+      // every later one too.
       const stop = await inject(
         page,
         `{ const real = window.fetch; window.fetch = async (path, init) => {
           if (!String(path).startsWith("/notifications")) return real(path, init);
           if (window.__quiet) throw new TypeError("no connection");
-          const answer = await real(path, init);
-          if (!window.__lose || !/add$|switch$/.test(path)) return answer;
+          if (!window.__lose || !/add$|switch$/.test(path)) return real(path, init);
+          if (window.__lose !== "unsent") await real(path, init);
           window.__quiet = window.__lose === "quiet"; window.__lose = null;
           throw new TypeError("no connection"); }; }`,
       );
-      const lose = (how: "answer" | "quiet") => page.evaluate(`window.__lose = "${how}", true`);
+      const lose = (how: "answer" | "quiet" | "unsent") =>
+        page.evaluate(`window.__lose = "${how}", true`);
       const answersAgain = () =>
         page.evaluate(
           `window.__quiet = false, document.dispatchEvent(new Event("visibilitychange")), true`,
@@ -621,7 +623,53 @@ const CHECKS: readonly Check<Context>[] = [
           if (wrong !== null) return wrong;
           await press("weekly");
         }
-        return off("off at the end", "off off", plain, 0);
+        wrong = await off("off at the end", "off off", plain, 0);
+        if (wrong !== null) return wrong;
+
+        // Its subscription gone, or an answer lost, and then a press that never arrives: still one device.
+        for (const before of ["gone", "quiet"] as const) {
+          if (before === "quiet") await lose("quiet");
+          await press("weekly");
+          if (before === "gone") {
+            await page.evaluate("window.__push.write({ subscription: null }), true");
+            await answersAgain();
+            await until(page, "off", "off");
+          }
+          await page.evaluate("window.__quiet = false, true");
+          await lose("unsent");
+          await press("weekly");
+          const { weekly, says } = await rowOf(page);
+          if (weekly !== "off" || !silent.test(says))
+            return `${before}, unsent: ${weekly}, "${says}"`;
+          await press("weekly");
+          wrong = await off(`${before}, unsent, pressed again`, "on off", plain, 1);
+          if (wrong !== null) return wrong;
+          await press("weekly");
+          wrong = await off(`${before}, unsent, off`, "off off", plain, 0);
+          if (wrong !== null) return wrong;
+        }
+
+        // Pressed again with no connection: a refresh once there is one says what the server holds.
+        await lose("quiet");
+        await press("weekly");
+        await press("weekly");
+        wrong = await off("pressed twice, no answer", "off off", silent, 1);
+        if (wrong !== null) return wrong;
+        await page.evaluate(`(() => { window.__quiet = false; const now = Date.now;
+          Date.now = () => now() + 60000; dispatchEvent(new Event("online")); })()`);
+        await until(page, "on", "off");
+
+        // Another tab subscribes while this one waits for an answer: that subscription stays.
+        await lose("quiet");
+        await press("weekly");
+        await page.evaluate(`(() => { const { subscription } = window.__push.read();
+          window.__push.write({ subscription: { ...subscription, endpoint: subscription.endpoint + "-other" } }); })()`);
+        await answersAgain();
+        await until(page, "off", "off");
+        await Bun.sleep(200);
+        return (await page.evaluate<boolean>("Boolean(window.__push.read().subscription)"))
+          ? null
+          : "the subscription of another tab was ended";
       } finally {
         await stop();
       }
