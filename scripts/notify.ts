@@ -88,7 +88,7 @@ async function clickOn(page: Page, selector: string): Promise<void> {
 async function inject(page: Page, source: string): Promise<() => Promise<void>> {
   const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source });
   return async () => {
-    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await page.dropScript(identifier);
   };
 }
 
