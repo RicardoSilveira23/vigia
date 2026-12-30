@@ -17,7 +17,8 @@ type Check = ScreenCheck<Urls>;
 
 // The table of R560, as the browser says it: the wait, the time, the easing.
 const OUT = "0+90 linear";
-const IN = "70+220 cubic-bezier(0.2, 0, 0, 1)";
+const SOFT = "cubic-bezier(0.2, 0, 0, 1)";
+const IN = `70+220 ${SOFT}`;
 const PLACE = "0+380 cubic-bezier(0.32, 0.72, 0, 1)";
 const BAR = "0+420 cubic-bezier(0.32, 0.72, 0, 1)";
 const COUNT_MS = 320;
@@ -284,6 +285,8 @@ const STEPS: Record<string, Step> = {
       [".days b", from(-14)],
       ["#main .cols", `${PLACE}: transform translateX(-`],
       [".leaving .cols", `${PLACE}: transform translateX(0px) > transform translateX(`],
+      [".leaving .col small", `0+180 ${SOFT}: opacity 0`],
+      [".leaving .col :is(.note, bdi)", `0+90 ${SOFT}: opacity 0`],
     ]),
   },
   "a later range comes from the right": {
@@ -495,6 +498,64 @@ CHECKS.push(
         if (!(await page.evaluate("document.querySelector('.src [data-count]') !== null")))
           return `${what}: no number counts`;
         await finish(page);
+      }
+      return null;
+    }),
+  },
+  {
+    what: "R530, R560: 390 touch: a day read on Overview counts in the rows of the sites; the total is there at once",
+    run: moving(390, async (page, urls) => {
+      await open(page, `${urls.normal}/`);
+      await page.evaluate("document.querySelector('.total summary').click(), true");
+      await finish(page);
+      const { x, y } = await columnPoint(page, -4);
+      await page.tap(x, y);
+      await page.waitFor("document.querySelector('.sites [data-count]')", "a site that counts");
+      return page.evaluate<string | null>(
+        "document.querySelector('.total [data-count]') ? 'the total counts' : null",
+      );
+    }),
+  },
+  ...["closed", "open"].map((total) => ({
+    what: `R561: 390 touch: the sites leave Overview from where they stand, the total ${total}`,
+    run: moving(390, async (page: Page, urls: Urls) => {
+      await open(page, `${urls.normal}/`);
+      if (total === "open") {
+        await page.evaluate("document.querySelector('.total summary').click(), true");
+        await finish(page);
+        // The rows make room for the graph.
+        await page.waitFor("document.getAnimations().length === 0", "the rows in their places");
+      }
+      const where = (parent: string) =>
+        page.evaluate<number[]>(
+          `[...document.querySelectorAll("${parent} .sites li")].slice(0, 5).map((row) => Math.round(row.getBoundingClientRect().top))`,
+        );
+      const stood = await where("#main");
+      await press(page, ".tabs a[href^='/sources']", "/sources");
+      await at(page, 0);
+      const now = await where(".leaving");
+      if (now.length < 5) return `only ${now.length} rows leave`;
+      if (now.some((top, i) => Math.abs(top - (stood[i] ?? 0)) > 1))
+        return `the rows go from ${stood} to ${now}`;
+      return page.evaluate<string | null>(
+        `getComputedStyle(document.querySelector(".leaving summary"), "::before").content === "none" ? null : "the grip of the total stays"`,
+      );
+    }),
+  })),
+  {
+    what: "R561: 390 touch: the graph that goes stays behind the sheet that comes over it",
+    run: moving(390, async (page, urls) => {
+      await open(page, `${urls.normal}/pages`);
+      await press(page, ".tabs a[href^='/settings']", "/settings");
+      for (const ms of [0, 40, 80]) {
+        await at(page, ms);
+        const off = await page.evaluate<string | null>(`(() => {
+          const layer = document.querySelector(".leaving:has(.cols)");
+          if (!layer) return "no graph goes";
+          const cut = innerHeight - Number(/([\\d.]+)px\\)/.exec(getComputedStyle(layer).clipPath)?.[1] ?? 0);
+          const { top } = document.querySelector("#main .sheet").getBoundingClientRect();
+          return Math.abs(cut - top) > 1 ? "it is drawn down to " + cut + ", the sheet begins at " + top : null; })()`);
+        if (off !== null) return `after ${ms} ms ${off}`;
       }
       return null;
     }),
