@@ -29,7 +29,7 @@ const answered = (page: Page, path: string) =>
 const ADD = '.head a[href="/add"]';
 const ADD_NOTE = "[data-part=notes] .quiet-btn";
 
-/** Opens the graph under the line of the total; it stands open on a wide screen, and with few sites. */
+/** Opens the graph under the line of the total; it stands open on a wide screen. */
 async function openTotal(page: Page): Promise<void> {
   await page.evaluate(`(() => { const line = document.querySelector(".total summary");
     if (line?.checkVisibility() && !line.parentElement.open) line.click(); })()`);

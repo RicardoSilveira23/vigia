@@ -367,9 +367,8 @@ describe("all visits", () => {
     return store;
   };
 
-  test("R522: the graph of a phone comes open with fewer than 4 sites, closed from 4 on", () => {
-    expect(home(sites(3))).toContain("<details open><summary>");
-    expect(home(sites(4))).toContain("<details><summary>");
+  test("R522: the graph of a phone comes closed, however few sites there are", () => {
+    for (const count of [1, 3, 4]) expect(home(sites(count))).toContain("<details><summary>");
   });
 
   test("R541d, I5: a range without a visit says so, one that was not counted says that", () => {

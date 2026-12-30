@@ -233,10 +233,10 @@ function totalWords({ total }: HomeView): Html {
 
 /**
  * All visits: one line and its graph. When wide the line stands over the graph; on a phone it is the
- * button at the foot that opens it (R522). Few sites leave room for it, so it comes open. The empty
- * element is what a finger takes over the open graph to pull it down.
+ * button at the foot that opens it (R522). The empty element is what a finger takes over the open graph
+ * to pull it down.
  */
-function totalPart(view: HomeView, few: boolean): Html {
+function totalPart(view: HomeView): Html {
   const { total, today, range, usual, sites } = view;
   const figure = html`<b${total.visits === null ? "" : html` aria-label="${formatNumber(total.visits)}"`}>${total.visits === null ? "–" : rowFigure(total.visits)}</b>`;
   const words = html`<span class="words">${totalWords(view)}</span>`;
@@ -251,7 +251,7 @@ function totalPart(view: HomeView, few: boolean): Html {
   const soFar = range.endsToday
     ? running.reduce((sum, site) => sum + (site.usual.soFar ?? 0), 0)
     : null;
-  return html`<div class="total" data-part="total"${usualOf({ bars: usual.bars, soFar })} data-new="${packBars(fresh)}"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details${few ? html` open` : ""}><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary><span class="total-head"></span>${graph({ range, today, series: total, usual, parts: true, scale: true })}</details></div>`;
+  return html`<div class="total" data-part="total"${usualOf({ bars: usual.bars, soFar })} data-new="${packBars(fresh)}"><p class="total-line"><span class="name">All visits</span>${figure}${words}</p><details><summary><span class="name">All visits</span>${words}${figure}${icon("down")}</summary><span class="total-head"></span>${graph({ range, today, series: total, usual, parts: true, scale: true })}</details></div>`;
 }
 
 /** How many sites stand there, for the sizes of their rows. */
@@ -264,7 +264,7 @@ function overview(
 ): Overview {
   return {
     visits: view.total.visits,
-    body: html`<div class="stage beside${crowd(rows.length)}">${siteList(rows, view, range)}${totalPart(view, rows.length < 4)}</div>`,
+    body: html`<div class="stage beside${crowd(rows.length)}">${siteList(rows, view, range)}${totalPart(view)}</div>`,
   };
 }
 
