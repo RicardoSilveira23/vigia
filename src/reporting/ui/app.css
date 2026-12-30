@@ -10,7 +10,6 @@
 
 /* under a phone's screen its two grounds go on: the panel's above, the sheet's below */
 html {
-  min-height: var(--window);
   background: var(--panel);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
