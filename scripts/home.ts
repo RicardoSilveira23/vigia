@@ -788,7 +788,7 @@ const CHECKS: Check[] = [
       if ((await order(page)) !== named) return `after Sources: ${await order(page)}`;
       await page.tapOn(row(2));
       await page.waitFor(`document.body.dataset.screen === "site"`, "the site");
-      await page.tapOn(".head [data-back]");
+      await page.tapOn(".tabs a:first-child");
       await at(page, "/?order=name&r=7d");
       // The most visits again: the address is plain, and so are the links to it.
       await page.tapOn("[popovertarget=dialog-order]");

@@ -92,9 +92,9 @@ function toSite({ range, order }: ScreenContext, screen: Screen): (host: string 
 }
 
 /**
- * Where the navigation leads: the range and the site chosen are kept (R503), and a site chosen on
- * Sources or Pages keeps the place. The side list leaves the sites out where the screen lists them
- * itself, or where one site stands for all.
+ * Where the navigation leads: the range and the site chosen are kept (R503), but from a site's own
+ * screen Overview leads to all sites. A site chosen on Sources or Pages keeps the place. The side list
+ * leaves the sites out where the screen lists them itself, or where one site stands for all.
  */
 function navigation(context: ScreenContext, screen: Screen, site: Site | null): Navigation {
   const { range, store } = context;
@@ -109,7 +109,7 @@ function navigation(context: ScreenContext, screen: Screen, site: Site | null): 
   return {
     place,
     links: {
-      overview: toSite(context, "home")(chosen),
+      overview: toSite(context, "home")(screen === "site" ? null : chosen),
       sources: sourcesHref(chosen, range),
       pages: pagesHref(chosen, range),
       settings: SETTINGS_HREF,

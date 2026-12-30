@@ -235,8 +235,7 @@ const CHECKS: Check[] = [
       })()`);
       await page.tap(x, y);
       await reach(`${SITE}?r=7d`);
-      if (!(await shows(page, ".head [data-back]")))
-        return "no Back on a site opened from Overview";
+      if (await shows(page, "[data-back]")) return "a Back on a site";
       // Another range is the same screen: Back passes it by.
       await page.tapOn('.lengths a[href$="r=12m"]');
       await reach(`${SITE}?r=12m`);
@@ -248,14 +247,13 @@ const CHECKS: Check[] = [
       if ((await at()) !== `${SITE}?r=12m ${second}`)
         return `Back from the page led to ${await at()}`;
       await page.evaluate("scrollTo(0, 0)");
-      await page.tapOn(".head [data-back]");
+      await page.evaluate("history.go(-2)");
       await reach("/?r=7d");
       if ((await at()) !== `/?r=7d ${first}`) return `Back from the site led to ${await at()}`;
       for (const [typed, home] of [
         [`${SITE}/pages/docs`, SITE],
         ["/sources/campaign?name=launch", "/sources"],
         [`${SITE}/settings`, "/settings"],
-        [`${SITE}?r=7d`, "/?r=7d"],
       ] as const) {
         await page.navigate(`${url}${typed}`);
         await page.tapOn(".head [data-back]");

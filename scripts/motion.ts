@@ -236,12 +236,12 @@ const STEPS: Record<string, Step> = {
     press: `a.site[href='${SITE}']`,
     to: SITE,
     phone: [
-      [`${PIECES}, #main [data-back], .choose .tt`, from(22)],
+      [`${PIECES}, .choose .tt`, from(22)],
       ["#main .sheet", SHEET],
       [".choose > .letter", `${PLACE}: transform translate(`],
     ],
     wide: [
-      [`${PIECES}, #main [data-back]`, from(22)],
+      [PIECES, from(22)],
       [".sheet > .sec > *", from(22)],
       [".leaving", gone(-11)],
     ],
@@ -743,6 +743,28 @@ CHECKS.push(
       return now === before ? null : `${before} became ${now}`;
     }),
   },
+  ...([390, 1280] as const).map((width) => ({
+    what: `R507, R560: ${width}: a note that is saved comes into the list and on the graph once its sheet has closed`,
+    run: moving(width, async (page, urls) => {
+      await open(page, `${urls.normal}${SITE}`);
+      const button = await page.box("[data-part=notes] .quiet-btn");
+      await page.click(button.x + button.width / 2, button.y + button.height / 2);
+      await page.waitFor("document.querySelector('#dialog-note').matches('[open]')", "the sheet");
+      await finish(page);
+      // The answer comes while the sheet still closes, as it does for a reader.
+      await page.evaluate("motion.held = false, true");
+      const day = width === 390 ? "2026-12-15" : "2026-12-16";
+      await page.evaluate(`(() => { const form = document.querySelector("#mark-form");
+        form.elements.day.value = "${day}"; form.elements.text.value = "Saved at ${width}"; form.requestSubmit(); return true; })()`);
+      const has = (where: string) =>
+        `document.querySelector("${where}").textContent.includes("Saved at ${width}")`;
+      await page.waitFor(
+        `${has("[data-part=notes]")} && ${has(".panel")}`,
+        "the note in the list and on the graph",
+      );
+      return null;
+    }),
+  })),
   {
     what: "R505, R561: 390 touch: Back comes from the left, to the place that was left",
     run: moving(390, async (page, urls) => {

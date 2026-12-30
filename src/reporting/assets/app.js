@@ -2272,7 +2272,8 @@
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) settleAll();
     });
-    return { open, close, turn, drop, rise, busy: () => gliding !== null };
+    const busy = () => gliding !== null || closing !== null;
+    return { open, close, turn, drop, rise, busy };
   })();
 
   /** The reader did something since the page was loaded. */

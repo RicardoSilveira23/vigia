@@ -118,7 +118,7 @@ describe("the addresses", () => {
 });
 
 describe("going between the places", () => {
-  test("R503: they keep the site and the range; Settings has neither", () => {
+  test("R503: they keep the site and the range; Settings has neither, and Overview leads from a site's own screen to all sites", () => {
     add(two, 1);
     const q = "r=7d&back=1";
     const all = [`/?${q}`, `/sources?${q}`, `/pages?${q}`, "/settings"];
@@ -129,22 +129,21 @@ describe("going between the places", () => {
       `/pages?site=${one}&${q}`,
       "/settings",
     ];
-    for (const path of [...ofSite.slice(0, 3), `/sites/${one}/pages/docs?${q}`])
+    for (const path of [...ofSite.slice(1, 3), `/sites/${one}/pages/docs?${q}`])
       expect(places(path)).toEqual(ofSite);
+    expect(places(`/sites/${one}?${q}`)).toEqual([`/?${q}`, ...ofSite.slice(1)]);
+    expect(on(`/sites/${one}?${q}`)).toBe("Overview");
   });
 
   test("R504: one site in all is its own Overview, at / and without its name in any place", () => {
     for (const path of ["/", `/sites/${one}`]) expect(titleOf(path)).toBe(`${one}, Vigia`);
     expect(places("/?r=7d")).toEqual(["/?r=7d", "/sources?r=7d", "/pages?r=7d", "/settings"]);
     expect(titleOf("/sources")).toBe(`Sources, ${one}, Vigia`);
-    // Another range stays at /, and no Back leads from it.
+    // Another range stays at /.
     expect(page("/")).toContain('href="/?r=7d"');
-    expect(backOf("/")).toBeUndefined();
     // A second one is added from the heading, on a phone from the list of sites its name opens.
     const plus = 'class="round wide-only" href="/add" aria-label="Add a site"';
     expect(page("/")).toContain(plus);
-    // Opened by its own address it has Back like any site (R505).
-    expect(backOf(`/sites/${one}?r=7d`)).toBe("/?r=7d");
     // A second site brings the sites back.
     add(two, 1);
     expect(titleOf("/")).toBe("All sites, Vigia");
@@ -159,10 +158,9 @@ describe("going between the places", () => {
     expect(backOf("/sources/referrer?name=Google&r=7d")).toBe(`/sources${q}`);
     expect(backOf(`/sites/${one}/settings`)).toBe("/settings");
     expect(backOf(`/sites/${one}/remove`)).toBe(`/sites/${one}/settings`);
-    for (const path of ["/", "/sources", "/pages", "/settings"])
+    // A site has none, as the places: the navigation leads from it to all sites (R503).
+    for (const path of ["/", "/sources", "/pages", "/settings", `/sites/${one}${q}`])
       expect(backOf(path)).toBeUndefined();
-    // A site belongs to Overview, also where it is opened by its address and without script.
-    expect(backOf(`/sites/${one}${q}`)).toBe(`/${q}`);
   });
 
   test("R505: a page of a list over all sites, and one opened under a site, name the same screen", () => {
