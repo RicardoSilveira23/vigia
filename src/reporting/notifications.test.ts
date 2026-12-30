@@ -161,6 +161,7 @@ describe("the routes of the Notifications row", () => {
       { auth: [] },
       { origin: undefined },
       { replaces: 4 },
+      { id: 4 },
     ]) {
       expect((await post("/notifications/add", browser(wrong))).status).toBe(400);
     }
@@ -169,6 +170,16 @@ describe("the routes of the Notifications row", () => {
       expect((await post("/notifications/switch", fields)).status).toBe(400);
     }
     expect(store.devices()).toEqual(before);
+  });
+
+  test("R459f: a device that names its own id is read by it; one that names none gets one", async () => {
+    const id = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6";
+    expect(await added(browser({ id }))).toBe(id);
+    expect(await (await read(id)).json()).toMatchObject({ weekly: true, busy: false });
+    expect(await added(browser())).toMatch(/^[\w-]{32}$/);
+    const wrong = await post("/notifications/add", browser({ id: "short" }));
+    expect(wrong.status).toBe(422);
+    expect(await wrong.json()).toEqual({ error: "id" });
   });
 
   test("R458, R459: an address not allowed and an 11th device are refused with a reason", async () => {
@@ -268,27 +279,43 @@ describe("the routes of the Notifications row", () => {
   });
 });
 
-describe("the row", () => {
-  const rowIn = async (deps: Partial<DashboardDeps>) =>
-    /<section[^>]*id="notifications".*?<\/section>/s.exec(
-      await (await make(deps)("/")).text(),
+describe("the switches in Settings", () => {
+  const card = async (deps: Partial<DashboardDeps>) =>
+    /<section[^>]*data-part="notifications".*?<\/section>/s.exec(
+      await (await make(deps)("/settings")).text(),
     )?.[0] ?? "";
 
-  test("R451, R452: it comes hidden with its switches off, for the script to show", async () => {
-    const row = await rowIn({});
-    expect(row).toMatch(/^<section[^>]* hidden>/);
-    expect(row).not.toContain("data-off");
-    expect(row.match(/role="switch"[^>]*aria-checked="false"[^>]* disabled>/g)).toHaveLength(2);
-    expect(await rowIn({ pushContact: false })).toContain("VIGIA_PUSH_CONTACT");
-    expect(await rowIn({ pushContact: false })).toContain("data-off");
-    expect(await rowIn({ preview: true })).toContain("sample data");
-    expect(await rowIn({ preview: true })).toContain("data-off");
+  const sentence = (markup: string) => /<p[^>]* role="status">([^<]*)<\/p>/.exec(markup)?.[1];
+
+  test("R451, R452: they stand there with the script only, and off until it knows this device", async () => {
+    const shown = await card({});
+    expect(shown).toMatch(/^<section[^>]* data-scripted[ >]/);
+    expect(shown).not.toContain("data-off");
+    expect(shown.match(/role="switch"[^>]*aria-checked="false"[^>]* disabled>/g)).toHaveLength(2);
+    expect(shown).toContain('<small id="notify-weekly-when">Your week in visits, Sunday at 19:00<');
+    expect(shown).toContain(
+      '<small id="notify-busy-when">When a site has 3 times its usual visits<',
+    );
   });
 
-  test("R451: it is on Home only, and not before the first site", async () => {
-    expect(await (await ask("/sites/example.com")).text()).not.toContain('id="notifications"');
+  test("R544a: the one sentence says when they come, or in its place why they cannot", async () => {
+    expect(sentence(await card({}))).toBe("Sent to this device, never between 22:00 and 08:00.");
+    const unset = await card({ pushContact: false });
+    expect(sentence(unset)).toBe("No contact is set. Set VIGIA_PUSH_CONTACT, then restart Vigia.");
+    const sample = await card({ preview: true });
+    expect(sentence(sample)).toBe("This is sample data, so no notifications come.");
+    for (const markup of [unset, sample]) {
+      expect(markup).toContain('id="notifications" data-off>');
+      expect(markup.match(/role="status"/g)).toHaveLength(1);
+      expect(markup).not.toContain("22:00");
+    }
+  });
+
+  test("R451: they are in Settings only, and not before the first site", async () => {
+    for (const path of ["/", "/sites/example.com/settings"])
+      expect(await (await ask(path)).text()).not.toContain('id="notifications"');
     store.removeSite(store.sites()[0]?.id ?? 0);
-    expect(await rowIn({})).toBe("");
+    expect(await card({})).toBe("");
   });
 });
 

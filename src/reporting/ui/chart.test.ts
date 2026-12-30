@@ -1,19 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import type { DayFigures, Mark } from "../../store";
-import { addDays, drawnRange, type RangeLength, rangeAt } from "../dates";
-import { type Series, series } from "../queries/series";
+import { addDays, type RangeLength, rangeAt } from "../dates";
+import { type BarVisits, type Series, series } from "../queries/series";
 import {
-  barMark,
-  barName,
-  chart,
-  chartShapes,
-  defaultReading,
-  type HeroOptions,
-  hero,
-  MIN_RUN,
-  OVERHANG,
+  barReadings,
+  columnHeights,
+  type GraphOptions,
+  graph,
   rangeLabel,
+  scaleLines,
 } from "./chart";
+import { formatNumber } from "./format";
 
 const TODAY = "2026-12-18";
 
@@ -28,319 +25,355 @@ function days(from: string, to: string, busiest?: string): DayFigures[] {
 }
 
 function make(length: RangeLength, back = 0, firstCounted: string | null = "2025-01-01"): Series {
-  const range = drawnRange(rangeAt(length, TODAY, back), firstCounted);
+  const range = rangeAt(length, TODAY, back);
   const all = days("2025-01-01", TODAY, "2026-12-08");
   return series(range, all, firstCounted, null);
 }
 
-const href = ({ length, back }: { length: RangeLength; back: number }) =>
-  `/?r=${length}${back > 0 ? `&back=${back}` : ""}`;
-
-function heroOf(length: RangeLength, back = 0, firstCounted?: string | null): string {
+function drawn(length: RangeLength, back = 0, firstCounted?: string | null): string {
   const s = make(length, back, firstCounted);
-  const options: HeroOptions = {
-    id: "t",
-    range: drawnRange(rangeAt(length, TODAY, back), s.since),
-    today: TODAY,
-    series: s,
-    href,
-  };
-  return hero(options).text;
+  return graph({ range: rangeAt(length, TODAY, back), today: TODAY, series: s }).text;
 }
 
-/** Each bar's group in the markup: its classes, its reading and what is drawn in it. */
-function groups(markup: string) {
+/** A graph of the figures given, a day or month each; today is the last one. */
+function graphOf(length: RangeLength, visits: BarVisits, more: Partial<GraphOptions> = {}) {
+  const range = rangeAt(length, TODAY, 0);
+  const s: Series = {
+    ...make(length),
+    bars: make(length).bars.map((bar, i) => ({ ...bar, visits: visits[i] ?? null })),
+  };
+  return graph({ range, today: TODAY, series: s, ...more }).text;
+}
+
+/** Each column in the markup: its classes, what is read of it and the heights of its parts. */
+function columns(markup: string) {
   return [
-    ...markup.matchAll(/<g class="([^"]*)" data-b="([^"]*)" data-t="([^"]*)">(.*?)<\/g>/g),
-  ].map((m) => ({ cls: m[1] ?? "", bold: m[2] ?? "", rest: m[3] ?? "", inner: m[4] ?? "" }));
+    ...markup.matchAll(/<div class="(col[^"]*)" data-day="([^"]*)"([^>]*)>(.*?)<\/div>/g),
+  ].map(([, cls = "", day = "", said = "", inner = ""]) => {
+    const data = (name: string) => new RegExp(` data-${name}="([^"]*)"`).exec(said)?.[1] ?? null;
+    const part = (name: string) => {
+      const [, height, beside] =
+        new RegExp(`<svg class="${name}" height="([\\d.]+)%"(?: data-beside="([\\d.]+)%")?/>`).exec(
+          inner,
+        ) ?? [];
+      return height === undefined
+        ? null
+        : [Number(height), ...(beside === undefined ? [] : [Number(beside)])];
+    };
+    return {
+      cls: cls.split(" ").slice(1),
+      day,
+      read: [data("name"), data("says"), data("earlier"), data("notes")],
+      bar: part("bar"),
+      was: part("was"),
+      note: part("note"),
+      words: /<bdi>([^<]*)</.exec(inner)?.[1] ?? null,
+      axis: /<small>([^<]*)</.exec(inner)?.[1] ?? null,
+    };
+  });
 }
 
-describe("marked days", () => {
-  const chartOf = (length: RangeLength, marks: Mark[], firstCounted?: string) => {
-    const s = make(length, 0, firstCounted);
-    const range = drawnRange(rangeAt(length, TODAY, 0), s.since);
-    return chart({ id: "t", range, today: TODAY, series: s, marks }).text;
-  };
+const LENGTHS = [
+  ["7d", 7],
+  ["30d", 30],
+  ["12m", 12],
+] as const;
 
-  test("R423: a dot sits under the middle of its bar and changes nothing else of the chart", () => {
-    const plain = chartOf("30d", []);
-    const marked = chartOf("30d", [{ day: "2026-12-07", text: "Newsletter sent" }]);
-    const bar = chartShapes(make("30d").bars, null, "30d").find((b) => b.key === "2026-12-07");
-    const x = (bar?.x ?? 0) + (bar?.width ?? 0) / 2;
-    expect(Number(/<circle cx="([\d.]+)%"/.exec(marked)?.[1])).toBeCloseTo(x, 2);
-    expect(marked.replace(/<svg class="dots".*?<\/svg>/, "").replace(/ data-m="[^"]*"/, "")).toBe(
-      plain,
-    );
-  });
-
-  test("R423: a month counts its own marked days, its first and last included", () => {
-    const [bar] = make("12m").bars.filter((b) => b.key === "2026-11");
-    if (bar === undefined) throw new Error("no November");
-    const on = (...days: string[]) =>
-      barMark(
-        bar,
-        days.map((day) => ({ day, text: day })),
-      );
-    expect(on("2026-10-31", "2026-12-01")).toBeNull();
-    expect(on("2026-11-01")).toBe("2026-11-01");
-    expect(on("2026-11-30", "2026-11-01", "2026-12-01")).toBe("2 marked days");
-  });
-
-  test("R423: a bar that is not counted takes no dot, as it reads nothing", () => {
-    const html = chartOf("7d", [{ day: "2026-12-13", text: "Before" }], "2026-12-16");
-    expect(html).not.toContain("data-m");
-    expect(html).not.toContain("<circle");
-  });
-});
-
-describe("chart geometry", () => {
-  test("R41: one bar per day on 7 and 30 days, one per month on 12 months", () => {
-    expect(chartShapes(make("7d").bars, null, "7d")).toHaveLength(7);
-    expect(chartShapes(make("30d").bars, null, "30d")).toHaveLength(30);
-    const months = make("12m").bars;
-    expect(months).toHaveLength(12);
-    expect(months.map((b) => b.key).at(-1)).toBe("2026-12");
-  });
-
-  test("R41: bars stay inside the box at every range, in order, without overlapping", () => {
-    for (const length of ["7d", "30d", "12m"] as const) {
-      const s = make(length);
-      const shapes = chartShapes(s.bars, s.busiest, length);
-      let right = 0;
-      for (const shape of shapes) {
-        expect(shape.x).toBeGreaterThanOrEqual(right);
-        expect(shape.width).toBeGreaterThan(0);
-        right = shape.x + shape.width;
-        expect(shape.height ?? 0).toBeGreaterThanOrEqual(0);
-        expect(shape.height ?? 0).toBeLessThanOrEqual(100);
+describe("the graph's geometry", () => {
+  test.each(LENGTHS)(
+    "R525: %s: %p columns whose highest reaches the top, the rest in proportion",
+    (length, n) => {
+      for (const top of [1, 3, 47, 1711, 250_000]) {
+        const visits = Array.from({ length: n }, (_, i) => Math.round((top * (i + 1)) / n));
+        const drawn = columns(graphOf(length, visits));
+        expect(drawn).toHaveLength(n);
+        expect(drawn.at(-1)?.bar).toEqual([100]);
+        drawn.forEach(({ bar }, i) => {
+          expect(bar?.[0]).toBeCloseTo(((visits[i] ?? 0) / top) * 100, 0);
+        });
       }
-      expect(right).toBeLessThanOrEqual(100.01);
-      expect(right).toBeGreaterThan(99.9);
-    }
-  });
-
-  test("R58: the top of the box is the busiest figure (at most 1.25 times it), the busiest bar fills it", () => {
-    const s = make("30d");
-    const shapes = chartShapes(s.bars, s.busiest, "30d");
-    const max = Math.max(...s.bars.map((b) => b.visits ?? 0));
-    const tallest = shapes.find((sh) => sh.height === 100);
-    expect(tallest?.key).toBe(s.busiest ?? "");
-    expect(tallest?.busiest).toBe(true);
-    // The box spans 100 % for `max` visits: its top stands for max * 100 / 100, within 1.25 * max.
-    for (const [i, shape] of shapes.entries()) {
-      const visits = s.bars[i]?.visits ?? 0;
-      expect(shape.height ?? 0).toBeCloseTo((visits / max) * 100, 0);
-    }
-    expect(shapes.filter((sh) => sh.busiest)).toHaveLength(1);
-  });
-
-  test("R43, I5: a bar with no counted day has no height, never 0", () => {
-    // Counted for three days: 7 are drawn, the first 4 of them not counted.
-    const s = make("30d", 0, addDays(TODAY, -2));
-    const shapes = chartShapes(s.bars, s.busiest, "30d");
-    expect(shapes.slice(0, 4).every((sh) => sh.height === null)).toBe(true);
-    expect(shapes.slice(4).map((sh) => sh.height !== null)).toEqual([true, true, true]);
-  });
-
-  test("R59: only the running bar is marked so far, and none when stepped back", () => {
-    const now = chartShapes(make("30d").bars, null, "30d");
-    expect(now.filter((sh) => sh.soFar).map((sh) => sh.key)).toEqual([TODAY]);
-    expect(chartShapes(make("30d", 1).bars, null, "30d").some((sh) => sh.soFar)).toBe(false);
-  });
-});
-
-describe("chart drawing", () => {
-  const range = rangeAt("30d", TODAY);
-
-  test("R58: the busiest bar is lit and named under the chart by default", () => {
-    const markup = chart({ id: "t", range, today: TODAY, series: make("30d") }).text;
-    const lit = groups(markup).filter((g) => g.cls.includes("lit"));
-    expect(lit).toHaveLength(1);
-    expect(lit[0]?.bold).toBe("Tue 8 Dec · 1,711 visits");
-    expect(markup).toContain(
-      '<p class="readout" id="t-read" aria-live="polite">Busiest day <b>8 Dec · 1,711 visits</b> <span class="hint">· today so far is hatched</span></p>',
-    );
-  });
-
-  test("R59: the running day is hatched and its reading says so far", () => {
-    const markup = chart({ id: "t", range, today: TODAY, series: make("30d") }).text;
-    const run = groups(markup).filter((g) => g.cls.includes("run"));
-    expect(run).toHaveLength(1);
-    expect(run[0]?.inner).toContain('fill="url(#t-hatch)"');
-    expect(run[0]?.bold).toStartWith("Fri 18 Dec · ");
-    expect(run[0]?.rest).toBe(" so far");
-    expect(markup).toContain('<pattern id="t-hatch"');
-  });
-
-  test("R59: a running day with no hits yet is still drawn hatched, at a visible height", () => {
-    const s = make("30d");
-    const empty = {
-      ...s,
-      bars: s.bars.map((b) => (b.soFar ? { ...b, visits: 0, pageViews: 0 } : b)),
-    };
-    const markup = chart({ id: "t", range, today: TODAY, series: empty }).text;
-    const run = groups(markup).find((g) => g.cls.includes("run"));
-    expect(run?.inner).toContain('fill="url(#t-hatch)"');
-    expect(run?.inner).toContain(`y="${100 - MIN_RUN}%"`);
-    expect(run?.inner).toContain(`height="${MIN_RUN + OVERHANG}%"`);
-    expect(run?.bold).toBe("Fri 18 Dec · 0 visits");
-  });
-
-  test("R43, I5: a day not counted draws only a dotted baseline and reads not counted; a day of 0 draws a solid line", () => {
-    const s = make("30d", 0, addDays(TODAY, -2));
-    const zero = {
-      ...s,
-      bars: s.bars.map((b, i) => (i === 5 ? { ...b, visits: 0, pageViews: 0 } : b)),
-    };
-    const g = groups(
-      chart({ id: "t", range: rangeAt("7d", TODAY), today: TODAY, series: zero }).text,
-    );
-    expect(g[0]?.cls).toContain("none");
-    expect(g[0]?.inner).toMatch(/^<line class="nc" [^>]*\/>$/);
-    expect(g[5]?.inner).not.toContain('class="nc"');
-    expect(g[0]?.bold).toBe("Sat 12 Dec · not counted");
-    expect(g[5]?.inner).not.toContain("<rect");
-    expect(g[5]?.inner).toContain("<line");
-    expect(g[5]?.bold).toBe("Thu 17 Dec · 0 visits");
-  });
-
-  test("R480, R481: the chart carries no text, and its label names the days drawn", () => {
-    const markup = heroOf("30d", 0, addDays(TODAY, -2));
-    expect(groups(markup)).toHaveLength(7);
-    expect(markup).not.toContain("<text");
-    expect(markup).toContain('<div class="lab">12 Dec – 18 Dec</div>');
-    expect(markup).toContain(
-      'aria-label="Visits per day, 12 Dec – 18 Dec. Arrow keys read each day."',
-    );
-    expect(heroOf("12m", 0, "2026-12-01")).toContain('<div class="lab">Oct – Dec 2026</div>');
-  });
-
-  test("R58: a range without a busiest day reads nothing by default; the readout keeps its place", () => {
-    const s = make("30d", 0, null);
-    expect(defaultReading(s, "30d", TODAY).text).toBe("");
-    expect(chart({ id: "t", range, today: TODAY, series: s }).text).toContain(
-      '<p class="readout" id="t-read" aria-live="polite"></p>',
-    );
-    // Nothing to read: no touch, focus or keys, and the label does not promise them.
-    const text = chart({ id: "t", range, today: TODAY, series: s }).text;
-    expect(text).not.toContain("tabindex");
-    expect(text).not.toContain("data-chart");
-    expect(text).toContain('aria-label="Visits per day, 19 Nov – 18 Dec. Not counted."');
-  });
-
-  test("R41, R59: on 12 months the busiest month is named and the running month is hatched", () => {
-    const year = rangeAt("12m", TODAY);
-    const s = make("12m");
-    const markup = chart({ id: "t", range: year, today: TODAY, series: s }).text;
-    expect(markup).toContain("Busiest month <b>");
-    expect(markup).toContain(">· Dec so far is hatched<");
-    expect(groups(markup)[11]?.bold).toStartWith("Dec 2026 · ");
-    expect(markup).toContain('class="chart months"');
-  });
-
-  test("R58: the page's chart names page views in each bar's reading", () => {
-    const markup = chart({
-      id: "t",
-      range,
-      today: TODAY,
-      series: make("30d"),
-      pageViews: true,
-    }).text;
-    expect(groups(markup)[19]?.rest).toBe(" · 3,422 page views");
-  });
-
-  test("bars are drawn in percent of the box, reaching under it so only their tops are round", () => {
-    const markup = chart({ id: "t", range, today: TODAY, series: make("30d") }).text;
-    const lit = groups(markup).find((g) => g.cls.includes("lit"));
-    expect(lit?.inner).toContain(`y="0%"`);
-    expect(lit?.inner).toContain(`height="${100 + OVERHANG}%"`);
-    expect(markup).not.toContain("style=");
-  });
-});
-
-describe("hero", () => {
-  test("R40: today's range: later is disabled, earlier steps one whole range back", () => {
-    const markup = heroOf("30d");
-    expect(markup).toContain(
-      '<a class="step" href="/?r=30d&amp;back=1" aria-label="Earlier range">',
-    );
-    expect(markup).toContain(
-      '<button type="button" class="step" disabled aria-label="Later range">',
-    );
-    expect(markup).not.toContain("Back to today");
-  });
-
-  test.each([
-    ["7d", 2969],
-    ["30d", 690],
-    ["12m", 54],
-  ] as const)(
-    "R40: %s: earlier is disabled at the furthest range, back %p + 1",
-    (length, before) => {
-      expect(heroOf(length, before, "1970-01-01")).toContain(
-        `href="/?r=${length}&amp;back=${before + 1}" aria-label="Earlier range"`,
-      );
-      const last = heroOf(length, before + 1, "1970-01-01");
-      expect(last).toContain(
-        '<button type="button" class="step" disabled aria-label="Earlier range">',
-      );
-      expect(last).toContain(`href="/?r=${length}&amp;back=${before}" aria-label="Later range"`);
     },
   );
 
-  test("R40, R40a: a range stepped back steps both ways and offers Back to today after the tabs", () => {
-    const markup = heroOf("7d", 2);
-    expect(markup).toContain('href="/?r=7d&amp;back=3" aria-label="Earlier range"');
-    expect(markup).toContain('href="/?r=7d&amp;back=1" aria-label="Later range"');
-    expect(markup).toContain(
-      '<a href="/?r=12m">12 months</a><a class="now" href="/?r=7d">Back to today</a></nav>',
-    );
-  });
-
-  test("R40: the length tabs mark the current length and lead to ranges ending today", () => {
-    const markup = heroOf("12m", 1);
-    expect(markup).toContain(
-      '<nav class="tabs" aria-label="Range length"><a href="/?r=7d">7 days</a><a href="/?r=30d">30 days</a><a href="/?r=12m" aria-current="true">12 months</a>',
-    );
-  });
-
-  test.each([
-    ["30d", 0, "2026-11-18", true],
-    ["30d", 0, "2026-11-19", false],
-    ["30d", 0, "2026-12-16", false],
-    ["30d", 1, "2026-11-10", false],
-    ["30d", 1, "2026-10-19", true],
-    ["7d", 0, "2026-12-11", true],
-    ["7d", 0, "2026-12-12", false],
-    ["12m", 0, "2025-12-31", true],
-    ["12m", 0, "2026-01-01", false],
-    ["30d", 3, "2026-12-16", false],
-    ["30d", 0, null, false],
-  ] as const)(
-    "R482: %s, %p back, counting since %s: an earlier step is offered: %p",
-    (length, back, since, offered) => {
-      const off = '<button type="button" class="step" disabled aria-label="Earlier range">';
-      expect(heroOf(length, back, since).includes(off)).toBe(!offered);
+  test.each(LENGTHS)(
+    "R526: %s: shown beside the days before, both keep one scale and nothing passes the top",
+    (length, n) => {
+      for (const times of [0, 0.5, 1, 3]) {
+        const visits = Array.from({ length: n }, (_, i) => 10 + ((i * 7) % 13));
+        const earlier = visits.map((v) => Math.round(v * times)).reverse();
+        const top = Math.max(...visits, ...earlier);
+        const heights = columnHeights(visits, earlier);
+        expect(heights).toHaveLength(n);
+        heights.forEach(({ column, beside }, i) => {
+          expect(column).toBeCloseTo(((visits[i] ?? 0) / Math.max(...visits)) * 100, 0);
+          expect(beside?.column).toBeCloseTo(((visits[i] ?? 0) / top) * 100, 0);
+          expect(beside?.line).toBeCloseTo(((earlier[i] ?? 0) / top) * 100, 0);
+        });
+        expect(
+          Math.max(
+            ...heights.map(({ beside }) => Math.max(beside?.column ?? 0, beside?.line ?? 0)),
+          ),
+        ).toBe(100);
+      }
     },
   );
 
-  test("I5: the total is in full; a range with no counted day shows no figure", () => {
-    expect(heroOf("30d")).toMatch(/<div class="big">\d{2},\d{3}<\/div>/);
-    expect(heroOf("30d", 0, null)).toContain('<div class="big" aria-label="Not counted">–</div>');
+  test("R525, I5: a day not counted has no height, one of 0 has 0; only visits scale the graph", () => {
+    expect(columnHeights([null, 0, 5], null)).toEqual([
+      { column: null, beside: null },
+      { column: 0, beside: null },
+      { column: 100, beside: null },
+    ]);
+    expect(columnHeights([0, 0], [0, 0]).map(({ column, beside }) => [column, beside])).toEqual([
+      [0, { column: 0, line: 0 }],
+      [0, { column: 0, line: 0 }],
+    ]);
+  });
+});
+
+describe("the graph's markup", () => {
+  test("R525, I5: not counted, a counted 0 and today are told apart and read apart", () => {
+    const drawn = columns(graphOf("7d", [null, null, 0, 4, 1, 1, 0]));
+    expect(drawn.map(({ cls }) => cls.join(" "))).toEqual([
+      "none",
+      "none",
+      "zero",
+      "",
+      "",
+      "",
+      "zero now",
+    ]);
+    expect(drawn.map(({ read }) => read[0])).toEqual([
+      "Sat 12 Dec",
+      "Sun 13 Dec",
+      "Mon 14 Dec",
+      "Tue 15 Dec",
+      "Wed 16 Dec",
+      "Thu 17 Dec",
+      "Today so far",
+    ]);
+    expect(drawn.map(({ read }) => read[1])).toEqual([
+      "not counted",
+      "not counted",
+      "0 visits",
+      "4 visits",
+      "1 visit",
+      "1 visit",
+      "0 visits",
+    ]);
+  });
+
+  test("R528, R533, R534: a reading ends with the usual, today's with the usual by now; none without one", () => {
+    const usual = { bars: [null, null, 0.4, 49.6, 0, 1204, 27.2], soFar: 3 };
+    const drawn = columns(graphOf("7d", [null, 3, 0, 4, 1, 1, 9], { usual }));
+    expect(drawn.map(({ read }) => read[1])).toEqual([
+      "not counted",
+      "3 visits",
+      "0 visits, usual under 1",
+      "4 visits, usual 50",
+      "1 visit, usual 0",
+      "1 visit, usual 1,204",
+      "9 visits, usual by now 27",
+    ]);
+  });
+
+  test("R515, R528: a graph of a part says its share of all visits of the day, not what is usual", () => {
+    const usual = { bars: [9, 9, 9, 9, 9, 9, 9], soFar: 9 };
+    const whole: Series = {
+      ...make("7d"),
+      bars: make("7d").bars.map((bar, i) => ({
+        ...bar,
+        visits: [80, null, 0, 123, 1204, 900, 55][i] ?? null,
+      })),
+    };
+    const drawn = columns(graphOf("7d", [null, 0, 0, 71, 1204, 1, 23], { usual, whole }));
+    expect(drawn.map(({ read }) => read[1])).toEqual([
+      "not counted",
+      "0 visits",
+      "0 visits",
+      "71 visits, 58% of 123",
+      "1,204 visits, 100% of 1,204",
+      "1 visit, under 1% of 900",
+      "23 visits, 42% of 55",
+    ]);
+  });
+
+  test("R525: the first month of a site says it was counted in part; the running month is so far", () => {
+    const range = rangeAt("12m", TODAY);
+    const s = make("12m", 0, "2026-10-09");
+    const said = barReadings({ range, today: TODAY, series: s }).map(({ name, says }) => [
+      name,
+      says,
+    ]);
+    expect(said[8]).toEqual(["Sep", "not counted"]);
+    expect(said[9]?.[0]).toBe("Oct");
+    expect(said[9]?.[1]).toMatch(/^[\d,]+ visits, counted in part$/);
+    expect(said[10]?.[1]).toMatch(/^[\d,]+ visits$/);
+    expect(said[11]?.[0]).toBe("This month so far");
+  });
+
+  test("R526: the days before are always in the markup, each with its date and figure; not without the option", () => {
+    const earlier = [2, 4, 0, 8, 1, 1, 1];
+    const visits = [1, 2, 3, 4, 4, 4, 4];
+    const range = rangeAt("7d", TODAY);
+    const s: Series = {
+      ...make("7d"),
+      bars: make("7d").bars.map((bar, i) => ({ ...bar, visits: visits[i] ?? 0 })),
+      earlier,
+    };
+    const drawn = columns(graph({ range, today: TODAY, series: s, before: true }).text);
+    expect(drawn.map(({ was }) => was)).toEqual(earlier.map((v) => [(v / 8) * 100]));
+    expect(drawn.map(({ bar }) => bar)).toEqual(visits.map((v) => [v * 25, v * 12.5]));
+    expect(drawn[0]?.read[2]).toBe("Sat 5 Dec: 2");
+    const without = graph({ range, today: TODAY, series: s }).text;
+    expect(without).not.toMatch(/class="was"|data-beside|data-earlier/);
+  });
+
+  test("R527: a note stands over its column and carries its text; a month writes the newest and reads all", () => {
+    const marks: Mark[] = [
+      { day: "2026-12-17", text: "Late" },
+      { day: "2026-12-14", text: "Newsletter sent" },
+      { day: "2026-12-11", text: "Before the week" },
+    ];
+    const week = columns(graphOf("7d", [1, 2, 3, 4, 4, 2, 4], { marks }));
+    expect(week.map(({ note, words }) => [note, words]).filter(([note]) => note !== null)).toEqual([
+      [[25], "Newsletter sent"],
+      [[50], "Late"],
+    ]);
+    const year = columns(graphOf("12m", Array(12).fill(5), { marks }));
+    expect(year[11]?.words).toBe("Late");
+    expect(year[11]?.read[3]).toBe("Before the week, Newsletter sent, Late");
+    expect(graphOf("7d", [1, 1, 1, 1, 1, 1, 1], { marks })).toContain('class="graph in-7d noted"');
+    expect(graphOf("7d", [1, 1, 1, 1, 1, 1, 1])).toContain('class="graph in-7d"');
+  });
+
+  test("R527, I5: a month's first and last day belong to it, and a note on a day not counted stands", () => {
+    const on = (...days: string[]) =>
+      columns(
+        graphOf("12m", [...Array(10).fill(null), 5, 5], {
+          marks: days.map((day) => ({ day, text: day })),
+        }),
+      ).map(({ read }) => read[3]);
+    expect(on("2026-10-31", "2026-11-01", "2026-11-30", "2026-12-01").slice(9)).toEqual([
+      "2026-10-31",
+      "2026-11-01, 2026-11-30",
+      "2026-12-01",
+    ]);
+  });
+
+  test("R531, R535, R538: it carries its visits of every column, and whether the rows are parts of them", () => {
+    const visits = [null, null, 0, 4, 100_250, 2, 1];
+    const markup = graphOf("7d", visits);
+    expect(markup).toContain('<div class="graph in-7d" data-graph data-days="- - 0 4 100250 2 1">');
+    expect(graphOf("7d", visits, { parts: true })).toContain(
+      'data-days="- - 0 4 100250 2 1" data-parts>',
+    );
+  });
+
+  test("R530: each column has the short name of its day or month for the lists", () => {
+    const shorts = (length: RangeLength, back = 0) =>
+      [...drawn(length, back).matchAll(/ data-short="([^"]*)"/g)].map((m) => m[1]);
+    expect(shorts("7d").slice(-3)).toEqual(["16 Dec", "17 Dec", "Today"]);
+    expect(shorts("7d", 1).at(-1)).toBe("11 Dec");
+    expect(shorts("12m").slice(-2)).toEqual(["Nov", "This month"]);
+  });
+
+  test("R573: the words under the columns: weekdays, three dates and today, every third month and the last", () => {
+    const axis = (length: RangeLength, back = 0) =>
+      columns(
+        graph({ range: rangeAt(length, TODAY, back), today: TODAY, series: make(length, back) })
+          .text,
+      )
+        .map((c) => c.axis)
+        .flatMap((word, i) => (word === null ? [] : [`${i} ${word}`]))
+        .join(", ");
+    expect(axis("7d")).toBe("0 Sat, 1 Sun, 2 Mon, 3 Tue, 4 Wed, 5 Thu, 6 Today");
+    expect(axis("7d", 1)).toBe("0 Sat, 1 Sun, 2 Mon, 3 Tue, 4 Wed, 5 Thu, 6 Fri");
+    expect(axis("30d")).toBe("0 19 Nov, 9 28 Nov, 18 7 Dec, 29 Today so far");
+    expect(axis("30d", 1)).toBe("0 20 Oct, 9 29 Oct, 18 7 Nov, 29 18 Nov");
+    expect(axis("12m")).toBe("0 Jan, 3 Apr, 6 Jul, 9 Oct, 11 Dec");
+  });
+
+  test("R528: without script it is a picture with the range's total for a name; nothing in it is reached by keys", () => {
+    const markup = drawn("30d");
+    const total = formatNumber(make("30d").visits ?? 0);
+    expect(markup).toContain(`role="img" aria-label="Visits by day, ${total} visits in all"`);
+    expect(markup).toContain(`data-total="${total} visits in all"`);
+    expect(markup).not.toContain("tabindex");
+    expect(drawn("12m")).toContain('data-keys="Visits by month. Arrow keys read one."');
+    expect(drawn("7d", 0, null)).toContain('aria-label="Visits by day, not counted"');
+  });
+
+  test("R519, R573: a site's colour is a class; there is no style attribute and no colour in the markup", () => {
+    const own = graphOf("7d", [1, 1, 1, 1, 1, 1, 1], { colour: 11 });
+    expect(own).toContain('class="graph in-7d own site-12"');
+    for (const markup of [own, drawn("30d"), drawn("12m", 1)])
+      expect(markup).not.toMatch(/style=|fill=|#[0-9a-f]{3}/);
   });
 });
 
 describe("labels", () => {
   test("R40: the range reads from its first to its last day, months on 12 months", () => {
     expect(rangeLabel(rangeAt("30d", TODAY), TODAY)).toBe("19 Nov – 18 Dec");
-    expect(rangeLabel(rangeAt("7d", TODAY, 51), TODAY)).toBe("20 Dec 2025 – 26 Dec 2025");
+    expect(rangeLabel(rangeAt("7d", TODAY), TODAY)).toBe("12 – 18 Dec");
+    expect(rangeLabel(rangeAt("7d", TODAY, 51), TODAY)).toBe("20 – 26 Dec 2025");
     expect(rangeLabel(rangeAt("7d", TODAY, 50), TODAY)).toBe("27 Dec 2025 – 2 Jan");
     expect(rangeLabel(rangeAt("12m", TODAY), TODAY)).toBe("Jan – Dec 2026");
     expect(rangeLabel(rangeAt("12m", "2026-06-03"), TODAY)).toBe("Jul 2025 – Jun 2026");
   });
+});
 
-  test("R58: a bar is named by weekday and day, or by month and year", () => {
-    const [bar] = make("7d").bars;
-    expect(bar && barName(bar, "7d")).toBe("Sat 12 Dec");
+describe("the scale behind the columns", () => {
+  const said = (most: number) => scaleLines(most).map(({ words }) => words);
+
+  test.each([
+    [0, []],
+    [1, ["1"]],
+    [2, ["1", "2"]],
+    [3, ["1", "2", "3"]],
+    [4, ["2", "4"]],
+    [9, ["2", "4", "6", "8"]],
+    [10, ["5", "10"]],
+    [19, ["5", "10", "15"]],
+    [20, ["10", "20"]],
+    [99, ["20", "40", "60", "80"]],
+    [100, ["50", "100"]],
+    [160, ["50", "100", "150"]],
+    [199_999, ["50,000", "100K", "150K"]],
+    [1_000_000, ["500K", "1M"]],
+    [3_100_000, ["1M", "2M", "3M"]],
+    [25_000_000, ["10M", "20M"]],
+    [16_000_000, ["5M", "10M", "15M"]],
+  ])("R523: with %p visits in the highest column the lines are %p", (most, lines) => {
+    expect(said(most)).toEqual(lines);
+  });
+
+  test("R523: from one visit on there are one to four lines, evenly apart and none over the top", () => {
+    for (let most = 1; most <= 12_345; most += most < 200 ? 1 : 97) {
+      const heights = scaleLines(most).map(({ height }) => height);
+      expect(heights.length).toBeGreaterThanOrEqual(most === 1 ? 1 : 2);
+      expect(heights.length).toBeLessThanOrEqual(4);
+      expect(heights.at(-1)).toBeLessThanOrEqual(100);
+      heights.forEach((height, i) => {
+        expect(height).toBeCloseTo((heights[0] ?? 0) * (i + 1), 1);
+      });
+    }
+  });
+
+  test("R523, R573: the lines are at their visits' height, their words said to no one twice; only where asked for", () => {
+    const visits = Array.from({ length: 30 }, (_, i) => (i === 3 ? 160 : 10));
+    const drawn = /<svg class="scale"([^>]*)>(.*?)<\/svg>/.exec(
+      graphOf("30d", visits, { scale: true }),
+    );
+    expect(drawn?.[1]).toContain('aria-hidden="true"');
+    const lines = drawn?.[2]?.matchAll(
+      /<line x2="100%" y1="([^"]*)" y2="\1"\/><text x="100%" y="\1">([^<]*)/g,
+    );
+    expect([...(lines ?? [])].map(([, y, words]) => [y, words])).toEqual([
+      ["68.75%", "50"],
+      ["37.5%", "100"],
+      ["6.25%", "150"],
+    ]);
+    expect(graphOf("30d", visits)).not.toContain('class="scale"');
   });
 });

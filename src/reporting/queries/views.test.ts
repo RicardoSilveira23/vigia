@@ -6,10 +6,11 @@ import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { RANGE_LENGTHS } from "../dates";
 import { seedStore } from "../seed";
 import { DIRECT, OTHER } from "./lists";
+import { pagesView } from "./pages";
+import { sourcesView } from "./sources";
 import {
   homeView,
   LIST_DIMENSIONS,
-  lastWeek,
   MAX_LIST_ROWS,
   MAX_PAGE_ROWS,
   pageView,
@@ -61,7 +62,7 @@ function sum(values: readonly (number | null)[]): number {
 }
 
 describe("a site's figures on a small store", () => {
-  test("R40 to R45, R57 to R59: exact figures of one site", () => {
+  test("R40 to R45, R58, R59: exact figures of one site", () => {
     const store = storeAt("small.db");
     const site = store.addSite("example.com", NOW - 14 * DAY);
     store.applyBatch({
@@ -92,30 +93,32 @@ describe("a site's figures on a small store", () => {
     expect(view.series).toMatchObject({ visits: 10, pageViews: 11, previousVisits: 2 });
     // R403: the visit of the running hour is in the total, not in the change.
     expect(view.series).toMatchObject({ comparedVisits: 9, visitsChange: 350 });
-    expect(
-      view.pages.map((p) => [p.name, p.visits, p.pageViews, p.title, p.mostNewVisits]),
-    ).toEqual([
-      ["/b", 3, 4, "Page B", true],
-      ["/a", 2, 2, null, false],
-      [OTHER, 5, 5, null, false],
+    expect(view.pages.map((p) => [p.name, p.visits, p.pageViews, p.title])).toEqual([
+      ["/b", 3, 4, "Page B"],
+      ["/a", 2, 2, null],
     ]);
-    // R64: each page row carries its own bars and change, equal to the page's own series.
+    // Each page row carries its own days and what its change compares (R510).
     const [b, a] = view.pages;
-    expect(b?.series?.bars.map((bar) => bar.visits)).toEqual([0, 0, 0, 0, 1, 1, 1]);
-    expect(b?.series).toMatchObject({ visits: 3, previousVisits: 0, visitsChange: null });
-    expect(a?.series).toMatchObject({ visits: 2, previousVisits: 2, visitsChange: 0 });
-    expect(b?.series).toEqual(pageView(context, site.id, "/b", { length: "7d" })?.series);
+    expect(b?.days).toEqual([0, 0, 0, 0, 1, 1, 1]);
+    expect(b).toMatchObject({ site: { id: site.id }, comparedVisits: 2, previousVisits: 0 });
+    expect(a).toMatchObject({ comparedVisits: 2, previousVisits: 2, since: "2026-12-06" });
+    // Other is a page of no site: it stands in the whole list only.
+    const whole = pagesView(context, site.id, { length: "7d" })?.pages;
+    expect(whole?.slice(0, 2)).toEqual([...view.pages]);
+    expect(whole?.[2]).toMatchObject({ name: OTHER, visits: 5, site: null, since: "2026-12-06" });
     expect(view.lists.referrer.map((r) => [r.name, r.visits])).toEqual([
       [DIRECT, 9],
       ["news.example.com", 1],
     ]);
-    expect(view.lists.campaign.map((r) => [r.name, r.visits])).toEqual([["launch", 1]]);
 
-    // R480: the site was added 14 days ago, so 30 days draw 15, from the day it was added.
+    // R525: the site was added 14 days ago, and all 30 days are there, those before it not counted.
     const month = siteView(context, site.id, { length: "30d" });
-    expect(month?.range).toMatchObject({ from: "2026-12-06", to: "2026-12-20" });
-    expect(month?.series.bars).toHaveLength(15);
-    expect(month?.series.bars[0]?.visits).toBe(0);
+    expect(month?.range).toMatchObject({ from: "2026-11-21", to: "2026-12-20" });
+    expect(month?.series.bars.map((bar) => bar.visits).slice(0, 16)).toEqual([
+      ...Array(15).fill(null),
+      0,
+    ]);
+    expect(month?.series.bars).toHaveLength(30);
     expect(month?.series.visitsChange).toBeNull();
     expect(month?.series.visits).toBe(12);
 
@@ -124,10 +127,10 @@ describe("a site's figures on a small store", () => {
     expect(back?.range).toMatchObject({ from: "2026-12-07", to: "2026-12-13", endsToday: false });
     expect(back?.series.bars.map((b) => b.visits)).toEqual([0, 0, 0, 0, 1, 1, 0]);
     expect(back?.series.bars.some((b) => b.soFar)).toBe(false);
-    expect(back?.pages.some((p) => p.mostNewVisits)).toBe(false);
 
-    // R45: one page's visits and page views.
+    // R45, R515: one page's visits and page views, and those of its site.
     const page = pageView(context, site.id, "/b", { length: "7d" });
+    expect(page?.total).toEqual(view.series);
     expect(page?.title).toBe("Page B");
     expect(page?.series.bars.map((b) => b.pageViews)).toEqual([0, 0, 0, 0, 2, 1, 1]);
     expect(page?.series).toMatchObject({ visits: 3, pageViews: 4, visitsChange: null });
@@ -156,7 +159,7 @@ describe("a site's figures on a small store", () => {
 });
 
 describe("a site with many pages", () => {
-  test("R64: at most 100 pages are listed; the rest fold into Other, which has no plot", () => {
+  test("R541c: at most 100 pages are listed, the rest in Other, and the first 6 on the site's screen", () => {
     const store = storeAt("many.db");
     const site = store.addSite("example.com", NOW - 40 * DAY);
     const hits = Array.from({ length: 120 }, (_, i) =>
@@ -165,29 +168,27 @@ describe("a site with many pages", () => {
       ),
     ).flat();
     store.applyBatch({ hits: [...hits, hit(site.id, NOW - 9 * DAY, { page: "/p000" })] });
-    const view = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
-    const pages = view?.pages ?? [];
+    const context: QueryContext = { store, timeZone: "UTC", now: NOW };
+    const pages = pagesView(context, site.id, { length: "7d" })?.pages ?? [];
     expect(pages).toHaveLength(MAX_PAGE_ROWS);
     expect(pages.at(-1)?.name).toBe(OTHER);
-    expect(pages.at(-1)?.series).toBeNull();
     expect(sum(pages.map((p) => p.visits))).toBe(hits.length);
-    expect(pages.slice(0, -1).every((p) => p.series !== null)).toBe(true);
-    // The pages listed each have their own series, on 12 months month by month.
-    const year = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "12m" });
-    const first = year?.pages[0];
-    expect(first?.series?.bars.at(-1)?.visits).toBe(first?.visits as number);
+    expect(siteView(context, site.id, { length: "7d" })?.pages).toEqual(pages.slice(0, 6));
+    // The pages listed each have their own days, on 12 months month by month.
+    const first = siteView(context, site.id, { length: "12m" })?.pages[0];
+    expect(first?.days.at(-1)).toBe(first?.visits as number);
   });
 });
 
 describe("a site with many referrers and campaigns", () => {
-  test("R64, I4: at most 100 rows are listed; the rest fold into Other and the totals hold", () => {
+  test("R541c, I4: at most 100 rows are listed; the rest fold into Other and the totals hold", () => {
     const store = storeAt("names.db");
     const site = store.addSite("example.com", NOW - 40 * DAY);
     const hits = Array.from({ length: 150 }, (_, i) =>
       hit(site.id, NOW - 2 * DAY, { referrer: `r${i}.example.com`, campaign: `c${i}` }),
     );
     store.applyBatch({ hits });
-    const view = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
+    const view = sourcesView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
     for (const dimension of ["referrer", "campaign"] as const) {
       const rows = view?.lists[dimension] ?? [];
       expect(rows).toHaveLength(MAX_LIST_ROWS);
@@ -217,7 +218,7 @@ describe("a value first seen on a later hit of a visit", () => {
         }),
       ],
     });
-    const view = siteView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
+    const view = sourcesView({ store, timeZone: "UTC", now: NOW }, site.id, { length: "7d" });
     if (view === null) throw new Error("no view");
     expect(view.lists.campaign.map((r) => [r.name, r.visits])).toEqual([["spring", 1]]);
     expect(view.lists.referrer.map((r) => [r.name, r.visits])).toEqual([[DIRECT, 1]]);
@@ -235,24 +236,24 @@ describe("a seeded store", () => {
     const context: QueryContext = { store, timeZone: "UTC", now: NOW };
     for (const site of sites) {
       for (const length of RANGE_LENGTHS) {
-        const view = siteView(context, site.id, { length });
-        if (view === null || view.series.visits === null) continue;
-        expect(sum(view.series.bars.map((b) => b.visits))).toBe(view.series.visits);
-        expect(sum(view.pages.map((p) => p.pageViews))).toBe(view.series.pageViews as number);
+        const view = sourcesView(context, site.id, { length });
+        const pages = pagesView(context, site.id, { length })?.pages ?? [];
+        if (view === null || view.total.visits === null) continue;
+        expect(sum(view.total.bars.map((b) => b.visits))).toBe(view.total.visits);
+        expect(sum(pages.map((p) => p.pageViews))).toBe(view.total.pageViews as number);
         for (const dimension of LIST_DIMENSIONS) {
           if (dimension === "campaign") continue;
           const rows = view.lists[dimension];
-          expect(sum(rows.map((r) => r.visits))).toBe(view.series.visits);
-          expect(sum(rows.map((r) => r.pageViews))).toBe(view.series.pageViews as number);
+          expect(sum(rows.map((r) => r.visits))).toBe(view.total.visits);
+          expect(sum(rows.map((r) => r.pageViews))).toBe(view.total.pageViews as number);
           expect(rows.at(-1)?.name === OTHER || !rows.some((r) => r.name === OTHER)).toBe(true);
         }
-        expect(view.pages.filter((p) => p.mostNewVisits).length).toBeLessThanOrEqual(1);
         // R45: the pages' series add up to the site's page views, bar by bar.
         if (length === "7d") {
-          const perPage = view.pages.map(
+          const perPage = pages.map(
             (p) => pageView(context, site.id, p.name, { length })?.series.bars ?? [],
           );
-          view.series.bars.forEach((bar, i) => {
+          view.total.bars.forEach((bar, i) => {
             const views = perPage.map((bars) => bars[i]?.pageViews ?? null);
             if (bar.pageViews === null) expect(views.every((v) => v === null)).toBe(true);
             else expect(sum(views)).toBe(bar.pageViews);
@@ -260,41 +261,6 @@ describe("a seeded store", () => {
         }
       }
     }
-  });
-
-  test.each([
-    // The last hit's local time, in UTC: in a zone off by half an hour the hour it is counted in
-    // starts the day before.
-    ["Asia/Kolkata", Date.UTC(2026, 11, 10, 18, 40)], // 00:10 on 11 Dec
-    ["Asia/Kolkata", Date.UTC(2026, 11, 10, 19, 10)], // 00:40
-    ["Asia/Kathmandu", Date.UTC(2026, 11, 10, 18, 50)], // 00:35
-    ["America/New_York", Date.UTC(2026, 11, 11, 2, 0)], // 21:00 on 10 Dec
-    ["Pacific/Auckland", Date.UTC(2026, 11, 10, 11, 5)], // 00:05
-  ])(
-    "R486: in %s the 7 days before the day of a last hit at %p each hold their visit",
-    (zone, last) => {
-      const store = storeAt(`week-${last}.db`, zone);
-      const site = store.addSite("example.com", last - 30 * DAY);
-      const days = Array.from({ length: 9 }, (_, i) => hit(site.id, last - i * DAY));
-      store.applyBatch({ hits: [...days, hit(site.id, last - 7 * DAY), hit(site.id, last)] });
-      const context: QueryContext = { store, timeZone: zone, now: NOW };
-      expect(lastWeek(context, store.sites())).toEqual([2, 1, 1, 1, 1, 1, 1]);
-    },
-  );
-
-  test("R486: the 7 days before add the sites' visits, not page views, and hold 0 for a day without", () => {
-    const store = storeAt("week.db");
-    const a = store.addSite("a.example.com", NOW - 30 * DAY);
-    const b = store.addSite("b.example.com", NOW - 30 * DAY);
-    const context: QueryContext = { store, timeZone: "UTC", now: NOW };
-    expect(lastWeek(context, store.sites())).toEqual([]);
-    const again = { siteVisit: false, pageVisit: false };
-    store.applyBatch({
-      hits: [hit(a.id, NOW - 3 * DAY), hit(a.id, NOW - 2 * DAY, again), hit(b.id, NOW - 3 * DAY)],
-    });
-    store.applyBatch({ hits: [hit(b.id, NOW - 5 * DAY)] });
-    expect(lastWeek(context, store.sites())).toEqual([0, 0, 0, 0, 1, 0, 2]);
-    expect(lastWeek(context, store.sites().slice(1))).toEqual([0, 0, 0, 0, 0, 1, 0]);
   });
 
   test("R43, R57: Home adds the sites up and marks the largest rise", () => {
@@ -391,7 +357,6 @@ describe("a page's sources", () => {
       ["PT", 6],
       ["DE", 1],
     ]);
-    expect(view?.listsSince).toBeNull();
   });
 
   test("R413: a page's list holds at most 100 rows; the rest fold into Other", () => {
@@ -423,7 +388,7 @@ describe("a page's sources", () => {
     }
   });
 
-  test("R416: a site older than the upgrade says the first full day, and counts only from it", () => {
+  test("R416: the lists of a site older than the upgrade count from the first full day", () => {
     // The upgrade is 3 days before now, in the middle of 17 Dec.
     const store = storeAt("upgraded.db", "UTC", NOW - 3 * DAY);
     const site = store.addSite("example.com", NOW - 60 * DAY);
@@ -438,43 +403,33 @@ describe("a page's sources", () => {
     store.applyBatch({ hits: [hit(site.id, NOW - 2 * DAY, { referrer: "Google" })] });
     const view = pageView(context, site.id, "/", WEEK);
     expect(view?.series.visits).toBe(2);
-    expect(view?.listsSince).toBe("2026-12-18");
     expect(names(view?.lists.referrer)).toEqual([["Google", 1]]);
-    // A range that starts on that day is counted whole; one that ends before it has no lists.
+    // A range that ends before that day has no lists.
     const later = { ...context, now: NOW + 4 * DAY };
-    expect(pageView(later, site.id, "/", WEEK)?.listsSince).toBeNull();
-    expect(pageView({ ...later, now: later.now - DAY }, site.id, "/", WEEK)?.listsSince).toBe(
-      "2026-12-18",
-    );
     expect(pageView(later, site.id, "/", { length: "7d", back: 1 })?.lists.referrer).toEqual([]);
   });
 
-  test("R416: a site added after the upgrade counts from its own day and says nothing, its total counting the same days", () => {
+  test("R416: the lists of a site added after the upgrade count the same days as its total", () => {
     const store = storeAt("added.db", "UTC", NOW - 40 * DAY);
     const site = store.addSite("example.com", NOW - 9 * DAY);
     const added = "2026-12-11";
     store.applyBatch({ hits: [hit(site.id, NOW - 9 * DAY), hit(site.id, NOW - DAY)] });
     const at = (now: number, length: "7d" | "30d" | "12m") =>
       pageView({ store, timeZone: "UTC", now }, site.id, "/", { length, back: 0 });
-    expect(at(NOW, "30d")?.range.from).toBe(added);
-    expect(at(NOW, "30d")?.listsSince).toBeNull();
     expect(names(at(NOW, "30d")?.lists.referrer)).toEqual([[DIRECT, 2]]);
-    expect(at(NOW, "7d")?.listsSince).toBeNull();
-    // A week drawn on its third day, and months, which are drawn whole, start before it was added.
-    for (const view of [at(NOW - 7 * DAY, "7d"), at(NOW, "12m")]) {
+    // Every one of these ranges starts before the site was added.
+    for (const view of [at(NOW - 7 * DAY, "7d"), at(NOW, "30d"), at(NOW, "12m")]) {
       expect((view?.range.from ?? "") < added).toBe(true);
-      expect(view?.listsSince).toBeNull();
       expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
     }
   });
 
-  test("R416: a new store counts sources from its first site's first day", () => {
+  test("R413: a new store counts sources from its first site's first day", () => {
     const store = storeAt("new.db", "UTC", NOW - 20 * DAY);
     const site = store.addSite("example.com", NOW - 20 * DAY + 60_000);
     store.applyBatch({ hits: [hit(site.id, NOW - 20 * DAY + 120_000), hit(site.id, NOW)] });
     for (const length of RANGE_LENGTHS) {
       const view = pageView({ store, timeZone: "UTC", now: NOW }, site.id, "/", { length });
-      expect(view?.listsSince).toBeNull();
       expect(sum(view?.lists.referrer.map((r) => r.visits) ?? [])).toBe(view?.series.visits ?? -1);
     }
   });
@@ -554,7 +509,7 @@ describe("the most read pages of all sites", () => {
       const all = store
         .sites()
         .flatMap((site) =>
-          (siteView(context(store), site.id, { length })?.pages ?? [])
+          (pagesView(context(store), site.id, { length })?.pages ?? [])
             .filter((page) => page.name !== OTHER)
             .map((page) => ({ host: site.host, page: page.name, visits: page.visits })),
         )

@@ -2,110 +2,116 @@
 
 The rules of how the dashboard looks. Read this before styling anything. The approved frames set
 each screen; where this file and a frame differ, the frame wins and this file is amended. Nothing
-is shown that a frame lacks. Every value below lives in one file,
-[`src/reporting/ui/tokens.css`](../src/reporting/ui/tokens.css), and `bun run lint` rejects a hex
-colour, a `px` or `rem` value or a numeric font weight anywhere else under `src/reporting`
-(`scripts/lint-tokens.ts`, R63). A change of look is a change to that file and to the table here.
+is shown that a frame lacks.
 
 ## What it is for
 
 Vigia counts visits to a few personal sites and shows them on a private dashboard. One reader, the
-owner, asks in this order: is anyone reading, is that more or less than before, what are they
-reading, where do they come from. The first screen of each page answers its question in one figure
-with its comparison. It is read on a phone first and on a desktop second, so every screen is
-checked at 390 px and at 1280 px, in light and in dark.
+owner, asks in this order: what changed at each site, where do the visits come from, what is read,
+and what happened on one day. It is read on a phone first and on a desktop second.
 
-## What the look must not do
+It must not:
 
-- Decorate: colour, shape or motion that carries no figure.
-- Shift: layout that moves between ranges, or a figure that wraps or overlaps at 9,999,999.
-- Hide: a state told apart by colour alone, or missing data that reads as zero.
-- Add colour: only the colours in the table exist; there is one accent, brass.
+- Decorate: colour, shape or movement that says nothing.
+- Shift: a heading, range, headline figure or graph that changes place between ranges or screens.
+- Hide: a state told apart by colour alone, a day not counted that reads as zero, or a shortened
+  figure that cannot be read in full.
 
-## Colour
+## Frames
 
-Light is on `:root`, dark under `[data-theme="dark"]`.
+`tests/visual/frames/` holds V1 to V12 at 390 and 1440 px, light and dark:
+`<frame>[-<state>]-<width>-<theme>.png`, one window at scale 1. `<frame>[-<state>]-below-...` is what
+the same screen holds under its first window, without the bar and the side list.
 
-| Token           | Light   | Dark    | Use                                              |
-| --------------- | ------- | ------- | ------------------------------------------------ |
-| `--ground`      | #F4F4F5 | #111214 | page background                                  |
-| `--card`        | #FFFFFF | #1B1C1F | cards, buttons, fields, code box                 |
-| `--line`        | #E0E0E3 | #2A2B30 | card and field borders, dividers                 |
-| `--ink`         | #17171A | #ECECEE | text                                             |
-| `--ink-2`       | #5C5C63 | #A2A3AA | secondary text                                   |
-| `--hover`       | #EAEAED | #202125 | hovered row or control                           |
-| `--bar`         | #888B93 | #6A6C73 | day bars                                         |
-| `--brass`       | #A8741F | #E2A955 | busiest day, length-tab underline, most-new edge |
-| `--nav-on`      | #8A5A10 | #E2A955 | selected tab and rail item                       |
-| `--warn`        | #A85400 | #E0A458 | warnings                                         |
-| `--up`          | #1E7A4C | #6FD39B | rise                                             |
-| `--down`        | #B23A30 | #FF9C8F | fall                                             |
-| `--share-track` | #E4E4E7 | #26272C | share bar track                                  |
-| `--share-fill`  | #85858C | #6E6E75 | share bar fill                                   |
-| `--mark-ring`   | #D49A4A | #D49A4A | ring of the mark                                 |
-| `--knob`        | #FFFFFF | #FFFFFF | knob of a switch that is off                     |
+| Frame | View                                              | States                                                                |
+| ----- | ------------------------------------------------- | --------------------------------------------------------------------- |
+| V1    | Overview, the total closed                        | `open` (phone)                                                        |
+| V2    | Overview with a day held                          |                                                                       |
+| V3    | A site                                            |                                                                       |
+| V4    | A site                                            | `earlier` (the days before shown), `day` (a day read)                 |
+| V5    | Sources                                           | `all`, `site`                                                         |
+| V6    | Pages                                             | `all`, `site`                                                         |
+| V7    | A page                                            |                                                                       |
+| V8    | A source                                          | `site`, `all`                                                         |
+| V9    | Settings                                          | `settings`, `site`                                                    |
+| V10   | The sheets, and a message with Undo               | `sites` (phone), `order`, `add`, `added`, `note`, `remove`, `message` |
+| V11   | First run, and waiting for the first visit        | `first`, `waiting`                                                    |
+| V12   | Overview and a site with few and very many visits | `few`, `few-site`, `many`, `many-site`                                |
 
-## Type, space and shape
+A frame does not show touch, focus, a menu closing or a width between the two; the rules below do.
 
-- Inter 400 and 600, latin, bundled as woff2 under `src/reporting/assets/fonts/` with its OFL
-  licence. Figures are tabular. Bold reads as 600.
-- Sizes: `--text-xs` 12, `--text-sm` 14, `--text-md` 16, `--text-lg` 18, `--text-xl` 24,
-  `--text-2xl` 32, `--text-3xl` 40 px. Line heights `--leading-tight` 1.2 and `--leading-body` 1.5.
-- Space: `--space-1` to `--space-7` are 4, 8, 12, 16, 24, 32 and 48 px.
-- Corners `--radius` 6 px on cards, buttons, fields and the code box. Cards have a `--border`
-  of 1 px in `--line` and no shadow.
-- Controls are at least `--control` (44 px) in both directions.
-- Media and container queries name widths in px; that is the one listed exception in the lint.
+## Tokens
 
-## Rules
+Every colour, size, corner, shadow and time lives in one file,
+[`src/reporting/ui/tokens.css`](../src/reporting/ui/tokens.css), named by what it is for.
+`bun run lint` rejects a hex colour, a `px` or `rem` value or a numeric font weight anywhere else
+under `src/reporting` (R63). Widths in media and container queries are the one exception. A change of
+look is a change to that file, and to a rule here when it breaks one.
 
-- One brass: it marks the busiest day, the length-tab underline and the most-new edge, and nothing
-  else.
-- Icons are outline, on a 24-unit grid (`--icon`) at stroke 1.5 (`--icon-stroke`).
-- The selected tab or rail item is coloured whole in `--nav-on`, with no underline. The underline
-  belongs only to the length tabs.
-- The theme is one icon button. It follows the device until pressed, and a press switches to the
-  other theme. There is no light, dark and system picker.
-- Text never takes its dimness from opacity; use `--ink-2`.
-- A figure keeps its place at every range.
-- With no connection the last-hit slot says "No connection · 14:02", the time the figures were read
-  (the day when it is not today), in `--ink-2` and never in `--warn`: it is not about the sites.
-- The chart keeps its place at every range. It starts at the first counted day and grows until it
-  fills the range, with at least 7 days drawn (3 months on 12 months), and its label names the days
-  drawn. The earlier step is off when no day before them was counted. Days before counting began
-  take no touch, hover or keys, and the chart carries no text.
-- A total says what it counts: its change, or "visits", with "since 20 Dec" when counting began
-  inside the days drawn.
-- Home lists the three most read pages of all sites under the sites, each with its site under the path.
-  The list is left out when no page has a visit in the range.
-- The lists of sites and of pages have a heading and the column name "Visits". When no row has a
-  change, the list keeps no room for one. Among sites that show a change, a new one says
-  "Counting since 20 Dec". In a range wholly before a site was added its row has no figure and says the
-  same, whatever the others show.
-- A warning needs a habit to break. A site, and Home, warn after 24 hours without a hit when each of
-  the 7 days before the day of the last hit had a visit; Home after 6 hours when each had 24.
-  Otherwise the last hit is shown plainly, with its day when it is not today.
-- On a phone a site's first list is open and the rest are rows of one card, each with the entry that
-  leads; a tap opens one in place. Wide, every list is a card of its own.
-- A page's lists say where its visits came from: Referrers open, Campaigns and Countries folded on a
-  phone, side by side when wide. A list without rows is left out. When a site is older
-  than its counted sources and the range drawn starts before them, each heading says "Since 14 Dec" in
-  `--ink-2`, and the rows count from that day. When the page's visits in the range all came before it,
-  one line in the same style takes the place of the lists: "Sources are counted since 14 Dec" ("from"
-  while that day is still to come). A page with no visits in the range has neither.
-- A row of Referrers, Campaigns or Countries that opens a screen of its own underlines its name in
-  `--line`, darker under a pointer, and the whole row is the link. Other, This site and another site of
-  the instance are plain text.
-- A source's screen (one referrer, campaign or country) shows its visits, then "Pages it led to"; for a
-  country, "Pages". With none in the range the list says "No pages in this period". It has no last hit;
-  with no connection the header's empty slot says so.
-- A marked day has a dot under its bar, in `--ink`, in the gap above the readout, on the charts of the site,
-  its pages and its sources, never on Home. The bar's reading ends with the text; a month with several
-  says "3 marked days". A text too long for the line wraps into the gap below: nothing moves
-  for it. From the third line on it covers the heading there for as long as the bar is read.
-- Marked days is the first row at a site's foot, before Snippet and Remove. It lists the marks, newest
-  first, over the form. A refusal says why under its field, or on a wide screen under the row of fields.
-- Notifications is the last row of Home, once there is a site: a switch per kind for this device, then
-  when each comes. When none can come the switches are off and dimmed and the reason takes the place of
-  that sentence. A failed switch, or a last message that did not arrive, is said above it in `--down`
-  and the switches stay usable. A switch turns once the change is made, not before.
+## Grounds and colour
+
+- Each screen has two grounds: a dark panel with the heading, the range and the figures, dark in both
+  themes, and the light ground with the lists, which follows the theme. On a phone the light ground is
+  one sheet over the foot of the panel; from 1,000 px it is cards on a page. Settings has no panel there.
+- Text has levels on each ground: `--panel-ink`, `-2` and `-3` on the panel, `--ink` and `-2` on the
+  light one. `--ink-3` is for icons, never for words. A colour of one ground is not used on the other.
+- Brass is the one accent: columns, bars of lists, bands, the main button, a switch that is on, the
+  icon of the chosen place. Small words in brass take `--brass-ink` or `--panel-brass`.
+- A site has its first letter on a colour of its own, the same everywhere; its bar and its graph on
+  Overview use that colour. The name always stands beside it.
+- Green and red are for changes that matter (R511), and always stand with the words "more" or "fewer".
+  The two lists of pages whose visits rose and fell are about the change: there every one has its colour.
+- Cards, sheets and fields have no border. What floats over the page has a shadow; nothing else has,
+  except the chosen item of the side list and of a choice, and the knob of a switch.
+
+## Type
+
+- Hanken Grotesk, one variable latin file under `src/reporting/assets/fonts/` with its licence. The
+  system's font stands until it is there, so no width may depend on the typeface.
+- One size and weight per role. Weight and size set the order of a screen, not more colours.
+- Code is in the device's monospace font.
+
+## Shape
+
+- What can be pressed is round at both ends or a full row; what holds content has a large corner.
+- Icons are outline, on a 24-unit grid with one stroke. Flags are round and drawn into the page.
+- Space comes from the `--gap-*` steps, `--side` and `--between`.
+
+## The graph
+
+- It always holds the whole range. Columns fade towards the foot; today, or the day read, is the one
+  bright column.
+- A counted day without a visit has a foot; a day not counted has a faint line and reads "not counted".
+- The earlier days are a line over each column, a note a thin line above it with its words where they fit.
+
+## While a day is read
+
+- Every figure that has a value for that day shows it, and rows keep their places.
+- What has none steps back by colour, `--ink-dim` or `--panel-ink-dim`. Text never takes its dimness
+  from opacity.
+- With no day read, a row pointed at when wide lights its part of every column, where the rows are parts
+  of the graph.
+
+## Movement
+
+- The frame stands still and only what changed moves: what is the same is left alone, what changed goes
+  on from its old value, what is new fades in, what is gone fades out.
+- Deeper comes from the right and Back from the left; earlier comes from the left and later from the
+  right; a tab comes up from below.
+- Times and easings are the `--time-*` and `--ease-*` tokens. With reduced motion asked for they are
+  zero, and every change shows its end at once. What follows a finger still follows it.
+- What a finger lets go of goes on from where it is drawn, and so does what is pressed on its way.
+- A press is answered at once, also while something moves. The first drawing does not move.
+
+## Contrast and press areas
+
+- Text reaches 4.5:1, or 3:1 from 24 px, at rest and while a day is read, in both themes and with the
+  page passing under the bar. The focus ring and icons without words reach 3:1.
+  `scripts/contrast.test.ts` checks the tokens and `bun run touch` what is drawn. A new text colour or
+  ground is added to that test.
+- Graphs, bars, bands and switches keep the colours of the frames; the figure or word beside them says
+  the same.
+- Every control takes a press on at least `--control` (44 px) both ways, also where it is drawn smaller:
+  the area grows, the drawing does not.
+- The focus ring is `--focus` on the light ground and `--panel-focus` on the panel, and a field in use
+  has it too. A `:hover` rule sits inside `@media (hover: hover)`.

@@ -8,7 +8,8 @@ import { afterAll, beforeAll, describe, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LARGE_PAGES, seedLargeSite } from "../../../scripts/seed-large";
+import { brotliCompressSync, constants } from "node:zlib";
+import { LARGE_PAGES, LARGE_SITE, seedLargeSite } from "../../../scripts/seed-large";
 import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { openStore, type Store } from "../../store";
@@ -37,6 +38,18 @@ afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+function dashboard() {
+  const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
+  const health = createHealth(
+    { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
+    log,
+  );
+  return createDashboard({
+    ...{ store, timeZone: "UTC", now: () => NOW, health, log },
+    ingestOrigin: "https://count.example.com",
+  });
+}
+
 describe("site screen timing", () => {
   test("R47: one page's days are found in the key, not among every page of the site", () => {
     const range = { siteId: 1, from: "2024-12-20", to: "2026-12-18" };
@@ -62,19 +75,7 @@ describe("site screen timing", () => {
   });
 
   test("R47: the 12-month site screen of a site with 2,000 pages a day renders whole, its p95 reported against 300 ms", async () => {
-    const log = createLogger({ write: () => {}, now: () => new Date(NOW) });
-    const health = createHealth(
-      { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
-      log,
-    );
-    const handle = createDashboard({
-      store,
-      timeZone: "UTC",
-      now: () => NOW,
-      health,
-      log,
-      ingestOrigin: "https://count.example.com",
-    });
+    const handle = dashboard();
     let body = "";
     const read = async () => {
       const start = performance.now();
@@ -92,8 +93,30 @@ describe("site screen timing", () => {
     console.log(
       `R47 site screen, 12 months, ${LARGE_PAGES} pages a day: cold ${cold.toFixed(0)} ms, warm p95 ${p95.toFixed(0)} ms (limit 300 ms, reported)`,
     );
-    expect(body).toContain("Show more (94)");
-    // A row's plot is at most three paths, however many bars it has.
-    expect(body.match(/<path/g)?.length ?? 0).toBeLessThan(500);
+    // Of all the pages read, the first 6 are drawn (R540).
+    expect(body.match(/class="page-row"/g)).toHaveLength(6);
+    // Up to the notes, which have icons in each row, paths are the icons and flags: no row has a graph.
+    const [above = ""] = body.split('data-part="notes"');
+    expect(above).toContain('data-part="country"');
+    expect(above.match(/<path/g)?.length ?? 0).toBeLessThan(100);
+  }, 120_000);
+
+  test("R537: the figures of every day add at most 40 KB, compressed, to a page of any length of range", async () => {
+    const handle = dashboard();
+    const size = (page: string) =>
+      brotliCompressSync(page, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } }).length;
+    const daily = / data-(?:days|whole|usual|so-far|new|short)="[^"]*"/g;
+    let most = { path: "", added: 0 };
+    for (const path of ["/", "/sources", "/pages", `/sites/${LARGE_SITE}/pages/docs/page-1`])
+      for (const range of ["7d", "30d", "12m"]) {
+        const headers = { host: "127.0.0.1" };
+        const url = `http://127.0.0.1${path}?r=${range}`;
+        const page = await (await handle(new Request(url, { headers }))).text();
+        expect(page.match(daily)?.length ?? 0, url).toBeGreaterThan(10);
+        const added = size(page) - size(page.replace(daily, ""));
+        if (added > most.added) most = { path: `${path}?r=${range}`, added };
+      }
+    console.log(`R537: at most ${most.added} bytes, on ${most.path}`);
+    expect(most.added).toBeLessThan(40 * 1024);
   }, 120_000);
 });

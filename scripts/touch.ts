@@ -18,12 +18,15 @@ import {
 } from "./a11y";
 import { launch, type Page } from "./browser";
 import { chartScreen } from "./chart";
+import { dayScreen } from "./day";
 import { homeScreen } from "./home";
 import { keptScreen } from "./kept";
 import { linksScreen } from "./links";
+import { motionScreen } from "./motion";
 import { notifyScreen } from "./notify";
 import { pageScreen } from "./page";
 import { browserPath, removeProfile, runChecks, type Screen, WATCH_BLOCKED } from "./screen";
+import { settingsScreen } from "./settings";
 import { shellScreen } from "./shell";
 import { siteScreen } from "./site";
 import { sourceScreen } from "./source";
@@ -35,10 +38,13 @@ const SCREENS: readonly Screen<any>[] = [
   shellScreen,
   chartScreen,
   homeScreen,
+  dayScreen,
   pageScreen,
   siteScreen,
   sourceScreen,
   linksScreen,
+  motionScreen,
+  settingsScreen,
   notifyScreen,
   keptScreen,
 ];

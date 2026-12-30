@@ -1,13 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
   homeHref,
+  orderOf,
   pageHref,
+  pagesHref,
   rangeOf,
-  rangeQuery,
   route,
   siteHref,
+  siteSettingsHref,
   snippetHref,
   sourceHref,
+  sourcesHref,
 } from "./routes";
 
 describe("routes", () => {
@@ -28,8 +31,58 @@ describe("routes", () => {
     expect(route("/sites/example.com/pages/caf%C3%A9")).toMatchObject({ path: "/café" });
   });
 
-  test("R421: the address the marks are posted to is the site's screen; nothing under it is", () => {
-    expect(route("/sites/example.com/marks")).toEqual({ screen: "site", host: "example.com" });
+  test("R502: the places, Settings and the screens of a site have their addresses", () => {
+    const of = (path: string) => {
+      const url = new URL(path, "http://127.0.0.1");
+      return route(url.pathname, url.searchParams);
+    };
+    const host = "example.com";
+    expect(of("/sources")).toEqual({ screen: "sources", host: null });
+    expect(of("/sources?site=example.com")).toEqual({ screen: "sources", host });
+    expect(of("/pages")).toEqual({ screen: "pages", host: null });
+    expect(of("/pages?site=example.com")).toEqual({ screen: "pages", host });
+    expect(of("/settings")).toEqual({ screen: "settings" });
+    expect(of("/sites")).toEqual({ screen: "sites" });
+    expect(of("/sites/example.com/settings")).toEqual({ screen: "site-settings", host });
+    expect(of("/sites/example.com/marks")).toEqual({ screen: "marks", host });
+    expect(of("/sites/example.com/remove")).toEqual({ screen: "remove", host });
+    for (const kind of ["referrer", "campaign", "country"] as const)
+      expect(of(`/sources/${kind}?name=a%20b`)).toEqual({
+        ...{ screen: "source", host: null, kind, name: "a b", from: null },
+      });
+    // Links and addresses are the same thing.
+    const range = { length: "7d", back: 1 } as const;
+    expect(sourcesHref(null)).toBe("/sources");
+    expect(sourcesHref(host, range)).toBe("/sources?site=example.com&r=7d&back=1");
+    expect(pagesHref(host)).toBe("/pages?site=example.com");
+    expect(siteSettingsHref(host)).toBe("/sites/example.com/settings");
+    expect(sourceHref(null, "country", "PT", range)).toBe("/sources/country?name=PT&r=7d&back=1");
+  });
+
+  test("R502b: a site that is no host name names no screen; nothing lies under the new addresses", () => {
+    for (const [path, query] of [
+      ["/sources", "site=Example.com"],
+      ["/sources", "site="],
+      ["/pages", "site=a&site=b"],
+      ["/sources/", ""],
+      ["/sources/browser", "name=Firefox"],
+      ["/sources/referrer", ""],
+      ["/sources/referrer/x", "name=a"],
+      ["/pages/x", ""],
+      ["/settings/", ""],
+      ["/sites/example.com/settings/x", ""],
+    ] as const)
+      expect(route(path, new URLSearchParams(query))).toEqual({ screen: "none" });
+  });
+
+  test("R521, R502b: an order that is not known is the usual one", () => {
+    const of = (query: string) => orderOf(new URLSearchParams(query));
+    expect([of("order=change"), of("order=name")]).toEqual(["change", "name"]);
+    expect([of(""), of("order="), of("order=size")]).toEqual(["most", "most", "most"]);
+    expect(homeHref({ length: "7d" }, "name")).toBe("/?order=name&r=7d");
+  });
+
+  test("R421: nothing lies under the address the notes are posted to", () => {
     expect(route("/sites/example.com/marks/remove")).toEqual({ screen: "none" });
     expect(route("/sites/example.com/marks/")).toEqual({ screen: "none" });
   });
@@ -79,7 +132,6 @@ describe("routes", () => {
   test("R52: anything else, a host that is not a host or a bad escape names no screen", () => {
     for (const path of [
       "/nope",
-      "/sites",
       "/sites/",
       "/sites/Example.com",
       "/sites/a%20b",
@@ -121,7 +173,7 @@ describe("routes", () => {
   });
 
   test("R40: links keep a range that is not the default and round-trip through route", () => {
-    expect(rangeQuery({ length: "30d", back: 0 })).toBe("");
+    expect(homeHref({ length: "30d", back: 0 })).toBe("/");
     expect(homeHref({ length: "7d", back: 1 })).toBe("/?r=7d&back=1");
     expect(siteHref("example.com")).toBe("/sites/example.com");
     const href = pageHref("example.com", "/a b/c", { length: "12m" });

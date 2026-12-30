@@ -1,8 +1,34 @@
 import { describe, expect, test } from "bun:test";
-import { cardRow, sectionHeading } from "./components";
-import { chartScale, formatChange, formatDay, formatNumber, formatTime } from "./format";
+import { join } from "node:path";
+import { type RangeLength, rangeAt } from "../dates";
+import { series } from "../queries/series";
+import { comparedLine } from "./components";
+import { chartScale, formatDay, formatNumber, formatTime, longDay } from "./format";
 import { escapeHtml, html, trusted } from "./html";
 import { ICON_NAMES, icon, MARK } from "./icons";
+
+describe("styles", () => {
+  test("R567: no style for a pointer over something reaches a touch screen, where it would stay after a tap", async () => {
+    const css = (await Bun.file(join(import.meta.dir, "app.css")).text()).replace(
+      /\/\*[\s\S]*?\*\//g,
+      "",
+    );
+    const open: string[] = [];
+    const loose: string[] = [];
+    let hovers = 0;
+    for (const [, before = "", brace] of css.matchAll(/([^{};]*)([{};])/g)) {
+      if (brace === "{") open.push(before.trim());
+      if (brace === "{" && before.includes(":hover")) {
+        hovers += 1;
+        if (!open.some((rule) => /^@media.*\(hover: hover\)/.test(rule))) loose.push(before.trim());
+      }
+      if (brace === "}") open.pop();
+    }
+    expect(open).toEqual([]);
+    expect(hovers).toBeGreaterThan(0);
+    expect(loose).toEqual([]);
+  });
+});
 
 describe("html", () => {
   test("R52: every value put into a template is escaped", () => {
@@ -28,13 +54,6 @@ describe("format", () => {
     expect(formatNumber(0)).toBe("0");
   });
 
-  test("R42: a change reads as a signed whole percent, none for null", () => {
-    expect(formatChange(8)).toBe("+8%");
-    expect(formatChange(-3)).toBe("\u22123%");
-    expect(formatChange(0)).toBe("0%");
-    expect(formatChange(null)).toBe("");
-  });
-
   test("R56: times and days are read in the instance's time zone", () => {
     const at = Date.UTC(2026, 11, 8, 23, 30);
     expect(formatTime(at, "UTC")).toBe("23:30");
@@ -45,6 +64,21 @@ describe("format", () => {
     expect(formatDay(at, "UTC", Date.UTC(2027, 0, 2))).toBe("8 Dec 2026");
   });
 
+  test("R573: every month is written in three letters, the day without a zero before it", () => {
+    const written = Array.from({ length: 12 }, (_, i) =>
+      formatDay(Date.UTC(2026, i, i + 1, 12), "UTC", Date.UTC(2026, 11, 20)),
+    );
+    expect(written.join(", ")).toBe(
+      "1 Jan, 2 Feb, 3 Mar, 4 Apr, 5 May, 6 Jun, 7 Jul, 8 Aug, 9 Sep, 10 Oct, 11 Nov, 12 Dec",
+    );
+  });
+
+  test("R424: the day of a note has its month in full, and its year when it is not today's", () => {
+    expect(longDay("2026-12-07", "2026-12-18")).toBe("7 December");
+    expect(longDay("2025-12-07", "2026-12-18")).toBe("7 December 2025");
+    expect(longDay("2026-01-01", "2026-01-01")).toBe("1 January");
+  });
+
   test("R41: the chart scale gives heights in percent of the tallest, keeping days not counted", () => {
     expect(chartScale([5, 10, null, 0])).toEqual([50, 100, null, 0]);
     expect(chartScale([0, 0])).toEqual([0, 0]);
@@ -52,31 +86,37 @@ describe("format", () => {
   });
 });
 
-describe("components", () => {
-  test("R52: the section heading escapes its text", () => {
-    expect(sectionHeading("Pages & more").text).toBe('<h2 class="sec-h">Pages &amp; more</h2>');
+describe("the sentence over the graph", () => {
+  const TODAY = "2026-12-18";
+  /** The sentence for so many visits now and before; `since` is the first counted day. */
+  const line = (length: RangeLength, now: number, before: number, since = "2024-01-01") => {
+    const range = rangeAt(length, TODAY);
+    const figures = (visits: number) => ({ visits, pageViews: visits });
+    const compared =
+      since > "2025-12-01" ? null : { now: figures(now), before: figures(before), earlier: [] };
+    return comparedLine(series(range, [], since, compared), range, TODAY).text;
+  };
+
+  test("R510, R511: it says more, fewer or the same than the days before, coloured when it counts", () => {
+    expect(line("30d", 110, 100)).toContain(
+      '<b class="up">10 more</b> than <span>the 30 days before',
+    );
+    expect(line("7d", 80, 100)).toContain(
+      '<b class="down">20 fewer</b> than <span>the 7 days before',
+    );
+    expect(line("12m", 101, 100)).toContain("<b>1 more</b> than <span>the year before");
+    expect(line("30d", 100, 100)).toContain("<b>the same</b> as <span>the 30 days before");
   });
 
-  test("R57, R44: a card row shows name, note, figure and change, escaped, edged when it rose most", () => {
-    const row = cardRow({
-      href: "/sites/example.com",
-      name: "<b>example.com",
-      note: "Most new visits",
-      value: 12480,
-      change: -3,
-      hot: true,
-    }).text;
-    expect(row).toContain('class="card row hot"');
-    expect(row).toContain("&lt;b&gt;example.com");
-    expect(row).toContain("<small>Most new visits</small>");
-    expect(row).toContain('<span class="v">12,480</span>');
-    expect(row).toContain('<span class="c down">\u22123%</span>');
+  test("R526, R506: its button names the days it shows, and is not there without script", () => {
+    expect(line("30d", 110, 100)).toContain(
+      'data-compare hidden aria-pressed="false" aria-label="Show the 30 days before on the graph, 20 Oct – 18 Nov"',
+    );
+    expect(line("12m", 110, 100)).toContain('<span class="dates">Jan – Dec 2025<svg');
   });
 
-  test("R43: a row without a figure or change leaves both empty", () => {
-    const row = cardRow({ href: "/", name: "new.example.com", value: null, change: null }).text;
-    expect(row).toContain('<span class="v"></span><span class="c"></span>');
-    expect(row).toContain('class="card row"');
+  test("R512, R526: without a change it says why, and has nothing to press", () => {
+    expect(line("30d", 5, 0, "2026-11-28")).toBe('<p class="say">Counted since 28 Nov</p>');
   });
 });
 

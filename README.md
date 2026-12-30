@@ -26,7 +26,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-1280-dark.png">
-    <img src="docs/images/demo-1280-light.png" width="800" alt="Home of the dashboard on sample data: visits over 30 days as a bar chart, then each site with its visits and change, and the most read pages">
+    <img src="docs/images/demo-1280-light.png" width="800" alt="Overview of the dashboard on sample data: six sites, each with its visits over 30 days, how many more or fewer than before and a bar in its own colour, beside a graph of all visits by day; below, where visits come from and the most visited pages">
   </picture>
 </p>
 
@@ -60,28 +60,32 @@ To look around without any data, `bun run preview` serves the dashboard on sampl
 
 ## What it shows
 
-Visits and page views over 7 days, 30 days or 12 months, each against the range before it, and
-stepped back as far as the counters go. In light and in dark, read on a phone first.
+Visits over 7 days, 30 days or 12 months, each compared with the days before, and stepped back as far
+as the counters go. A change is a number of visits, not a percentage. In light and in dark, made for a
+phone first.
 
-- **Home:** every site at a glance: the total over all of them with its change and chart, then
-  one card per site and the three most read pages. At its foot, notifications for the device in hand: a
+- **Overview:** your sites, each with its visits, what changed and a bar in its own colour, and a graph
+  of all of them, which on a phone opens from the line at the foot. A wide screen adds where visits come
+  from and the most visited pages.
+- **Sources:** where visits come from, for all sites or one: referrers, countries and campaigns, each
+  with its change, and screen sizes, browsers and systems. A source opens on the sites and pages it led to.
+- **Pages:** the most visited ones, for all sites or one, and those that gained and lost most. A page
+  opens on its visits over time and where they came from.
+- **A site:** its graph, its sources, pages and countries, its usual week, and your notes: write down what
+  happened on a day, and it stands over that day on the graph.
+- **Settings:** light or dark, your sites, the code to paste, and notifications for the device in hand: a
   weekly summary and an unusually busy day. They are off until you turn them on.
-- **A site:** its chart, its pages, then where visitors came from and on what: referrers,
-  campaigns, browsers, systems, screen sizes and countries. Its marked days, snippet
-  and Remove sit at the foot: mark a day with what happened, and its bar on the site's charts
-  has a dot and says it.
-- **A page:** its visits over time, their change, its last hit and its page views, then where its
-  visits came from: referrers, campaigns and countries.
-- **A source:** one referrer, campaign or country, its visits and the pages it led to.
 
-Every figure is text in the page and every chart is SVG: no figure needs
-scripting; notifications do. Over https the browser keeps the last screens it showed, so the
-dashboard opens at once, and without a connection too.
+Draw a finger along a graph, or point at it, and every list on the screen shows that one day.
+
+Every screen works without scripting, its figures text and its graphs SVG; reading a day, comparing it
+with the days before, the choice of light or dark and notifications need it. Over https the browser keeps
+the last screens it showed, so the dashboard opens at once, and without a connection too.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/demo-390-dark.png">
-    <img src="docs/images/demo-390-light.png" width="260" alt="The same Home on a phone, with the tab bar at the foot">
+    <img src="docs/images/demo-390-light.png" width="260" alt="The same Overview on a phone: the six sites with their bars, the line with all visits under them, and the bar with Overview, Sources, Pages and Settings at the foot">
   </picture>
 </p>
 
@@ -146,7 +150,7 @@ To build the image yourself, `docker build -t vigia .`, or uncomment `build: .` 
 ```text
 src/main.ts         the entry: one process, the ingest and dashboard listeners
 src/ingest/         every write: the counting endpoints, visits, the rate limit
-src/reporting/      the dashboard, which only reads: queries, screens, charts, assets
+src/reporting/      the dashboard, which only reads: queries, screens, graphs, assets
 src/store/          the SQLite store and its schema
 src/beacon/         count.js, the line each site loads
 src/push/           encrypts and sends notifications
@@ -154,8 +158,9 @@ src/alerts/         what to notify of, and when
 src/health/         the health answer
 src/config/         settings from environment variables
 src/errors/         error codes, the log and bun run explain
-scripts/            preview, snapshot, icons and the slow checks
-docs/               running.md, and images/ with the README's pictures
+src/preview.ts      the dashboard on sample data
+scripts/            the public demo, the icons, the browser checks and the speed checks
+docs/               running.md, the rules of the look, the release notes and the pictures
 ```
 
 ## Issues and security
@@ -171,8 +176,9 @@ Copyright 2026 Ricardo Silveira. Vigia is free software under the
 [GNU General Public License v3.0 or later](LICENSE): you may use it, change it and share it,
 and any copy you hand out, changed or not, stays under the same licence, with its source.
 
-The dashboard carries subsets of Inter, under the SIL Open Font License; its licence file is in
-`src/reporting/assets/fonts/`.
+The dashboard carries Hanken Grotesk, under the SIL Open Font License; its licence file is in
+`src/reporting/assets/fonts/`. The country flags are under the MIT licence; theirs is in
+`src/reporting/assets/flags/`.
 
 Vigia is Portuguese for a lookout, the one who keeps watch, and for a ship's porthole; hence the
 round window.

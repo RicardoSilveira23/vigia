@@ -1,8 +1,10 @@
 // The dashboard in each state the frames draw, for the browser checks and `bun run visual`: the
 // seeded preview, first run with no sites (S1), a stopped site and a new one (S3, S5), and no hits
-// lately (S4), the first weeks of counting (P9) and just after an upgrade (P1). Each is a dashboard
-// of its own, its time fixed.
+// lately (S4), the first weeks of counting (P9), just after an upgrade (P1) and very many visits
+// (V12). Each is a dashboard of its own, its time fixed.
 
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
 import type { Server } from "bun";
 import { createLogger } from "../src/errors/logger";
 import { createHealth } from "../src/health/health";
@@ -13,7 +15,7 @@ import {
   PREVIEW_YEARS,
   startPreview,
 } from "../src/preview";
-import { seedStore } from "../src/reporting/seed";
+import { seedMarks, seedStore } from "../src/reporting/seed";
 import { type DashboardDeps, startDashboard } from "../src/reporting/server";
 import { type CountedHit, openStore, type Store, withPairs } from "../src/store";
 
@@ -37,6 +39,12 @@ export interface Urls {
   readonly normal: string;
   /** No sites (S1). */
   readonly empty: string;
+  /** Two sites, neither visited yet (V11). */
+  readonly waiting: string;
+  /** More sites than the list shows at first (V12). */
+  readonly many: string;
+  /** As many sites, with very many visits: their figures are shortened (V12). */
+  readonly busy: string;
   /** The preview's sites, a stopped one and a new one (S3, S5). */
   readonly stopped: string;
   /** No site hit for 7 hours (S4). */
@@ -106,6 +114,41 @@ export const seeded = (now: number, sites = PREVIEW_SITES, began = 0) => {
   return store;
 };
 
+/** How many sites the state with many of them has. */
+export const MANY_SITES = 24;
+
+function manyStore(): Store {
+  const store = opened();
+  // Half a year holds the range drawn and the one before it.
+  seedStore(store, { years: 0.5, sites: MANY_SITES, seed: 2026, now: PREVIEW_NOW });
+  return store;
+}
+
+/** What each figure of the busy state is multiplied by: its first site has 1.7 million visits. */
+const BUSY = 1_331;
+
+/** So many hits would take minutes: a store of few is multiplied in its tables. */
+function busyStore(file: string): Store {
+  const few = openStore(file, { now: () => 0 });
+  seedStore(few, { years: 0.5, sites: MANY_SITES, seed: 2026, now: PREVIEW_NOW });
+  seedMarks(few, PREVIEW_NOW);
+  few.close();
+  const db = new Database(file);
+  for (const table of ["hour_counters", "day_counters", "hour_pairs", "day_pairs"])
+    db.run(`UPDATE ${table} SET page_views = page_views * ${BUSY}, visits = visits * ${BUSY}`);
+  db.close();
+  return openStore(file, { now: () => 0 });
+}
+
+function waitingStore(): Store {
+  const store = opened();
+  for (const host of [EARLY_SITE, NEW_SITE]) store.addSite(host, PREVIEW_NOW - 2 * DAY);
+  return store;
+}
+
+/** Where the visits of the stopped site came from in July: more of each kind than a list first shows. */
+const MANY_COUNTRIES = ["PT", "ES", "FR", "DE", "IT", "NL", "BE", "SE", "PL", "IE", "AT", "CH"];
+
 /** The preview's sites, a site stopped since 23 Aug and one never hit (S3, S5). */
 function stoppedStore(): Store {
   const store = seeded(PREVIEW_NOW);
@@ -113,6 +156,17 @@ function stoppedStore(): Store {
   // Daily visits in the week before the day it stopped: without them its silence is no warning (R486).
   const last = Date.UTC(2026, 7, 23, 9, 40);
   store.applyBatch({ hits: Array.from({ length: 8 }, (_, i) => hit(old.id, last - i * DAY)) });
+  store.applyBatch({
+    hits: MANY_COUNTRIES.flatMap((country, i) =>
+      Array.from({ length: 3 * (MANY_COUNTRIES.length - i) }, (_, k) =>
+        hit(old.id, last - (40 + k) * DAY, {
+          country,
+          referrer: `site-${i + 1}.example.net`,
+          campaign: i < 9 ? `letter-${i + 1}` : "",
+        }),
+      ),
+    ),
+  });
   store.addSite(NEW_SITE, PREVIEW_NOW - 2 * DAY);
   return store;
 }
@@ -217,6 +271,9 @@ export async function startStates(root: string): Promise<{ urls: Urls; stop(): P
     const urls: Urls = {
       normal: preview.url,
       empty: at(opened()),
+      waiting: at(waitingStore()),
+      many: at(manyStore()),
+      busy: at(busyStore(join(root, "busy.db"))),
       stopped: at(stoppedStore()),
       quiet: at(seeded(PREVIEW_NOW - 7 * HOUR)),
       upgraded: at(seeded(PREVIEW_NOW, PREVIEW_SITES, UPGRADED_AT)),

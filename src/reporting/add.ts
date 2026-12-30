@@ -1,8 +1,12 @@
-// The bodies of Add site (F4) and its snippet step (F5). Text in, escaped HTML out; no I/O.
-import { ADD_HREF, siteHref } from "./routes";
+// Add a site and the step after it: the sheet, and the same as pages (R502a). Text in, escaped HTML
+// out; no I/O.
+import type { Site } from "../store";
+import { ADD_HREF, SETTINGS_HREF, siteHref, snippetHref } from "./routes";
 import { snippetBox } from "./ui/components";
+import { dialog } from "./ui/dialog";
 import { type Html, html } from "./ui/html";
 import { icon } from "./ui/icons";
+import { plainSection, type ScreenParts } from "./ui/shell";
 
 /** What the form shows again after a refused name: the text typed and why it was refused. */
 export interface AddForm {
@@ -12,21 +16,36 @@ export interface AddForm {
 
 /** The longest typed text shown again in the field. */
 const ECHO_LIMIT = 300;
+const TITLE = "Add a site";
 
-/** The hostname field; an error takes the hint's place and the field takes the focus. */
-export function addFormBody(form?: AddForm): Html {
-  const error = form?.error;
-  const described = error === undefined ? "host-hint" : "host-err";
-  const note =
-    error === undefined
-      ? html`<p class="hint" id="host-hint">The site’s address without https:// or a path.</p>`
-      : html`<p class="err" id="host-err">${icon("alert", "i-xs")}<span>${error}</span></p>`;
-  const invalid = error === undefined ? "" : html` aria-invalid="true" autofocus`;
+/** The address field; the reason of a refusal stands under it and the field takes the focus. */
+function addForm(form?: AddForm): Html {
+  const invalid = form === undefined ? "" : html` aria-invalid="true" autofocus`;
   const value = (form?.value ?? "").slice(0, ECHO_LIMIT);
-  return html`<div class="plain"><form class="form" method="post" action="${ADD_HREF}" novalidate><div class="field"><label for="host">Hostname</label><input id="host" name="host" type="text" value="${value}" placeholder="blog.example.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" aria-describedby="${described}"${invalid}>${note}</div><button class="btn" type="submit">Add site</button></form></div>`;
+  return html`<form class="ask" id="add-form" method="post" action="${ADD_HREF}" data-to="${snippetHref("")}" novalidate><div class="address">${icon("globe")}<input id="host" name="host" type="text" value="${value}" placeholder="your-site.com" autocomplete="off" autocapitalize="none" spellcheck="false" inputmode="url" enterkeyhint="go" aria-label="Address of the site" aria-describedby="host-err" data-focus="always"${invalid}></div><p class="err" id="host-err" role="alert">${form?.error ?? ""}</p><button class="main-btn" type="submit">Add site</button></form>`;
 }
 
-/** The step after adding: the line to paste, Open site and Add another. */
-export function snippetStepBody(host: string, ingestOrigin: string): Html {
-  return html`<div class="plain"><p class="lead"><strong class="host">${host}</strong> is added. Paste this line into the &lt;head&gt; of every page on it; visits show up an instant after the first hit.</p>${snippetBox(ingestOrigin)}<div class="btns"><a class="btn" href="${siteHref(host)}">Open site</a><a class="btn alt" href="${ADD_HREF}">Add another</a></div></div>`;
+/**
+ * The step after adding: the code to paste, and that the site waits for its first visit. The script asks
+ * the address named there for it, and says when it came (R546).
+ */
+function codeStep({ host, lastHitAt }: Site, ingestOrigin: string): Html {
+  const waits =
+    lastHitAt === null
+      ? html`<p class="live" role="status" data-waits="${siteHref(host)}">Waiting for the first visit</p>`
+      : "";
+  return html`<p class="told"><b>One step left.</b> Paste this code into every page, before &lt;/head&gt;.</p><div>${snippetBox(ingestOrigin)}</div>${waits}`;
 }
+
+const screen = (title: string, body: Html): ScreenParts => ({
+  title,
+  panel: { heading: { title, back: { href: SETTINGS_HREF } } },
+  cards: [plainSection("add", body)],
+});
+
+export const addDialog = (): Html =>
+  dialog({ name: "add", title: TITLE, body: addForm(), page: ADD_HREF });
+export const addScreen = (form?: AddForm): ScreenParts => screen(TITLE, addForm(form));
+/** The script takes its title and its card into the sheet the site was added in. */
+export const addedScreen = (site: Site, ingestOrigin: string): ScreenParts =>
+  screen(`${site.host} is added`, codeStep(site, ingestOrigin));

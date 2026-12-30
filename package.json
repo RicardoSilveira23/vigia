@@ -13,8 +13,10 @@
     "shell": "bun scripts/shell.ts",
     "chart": "bun scripts/chart.ts",
     "home": "bun scripts/home.ts",
+    "day": "bun scripts/day.ts",
     "page": "bun scripts/page.ts",
     "site": "bun scripts/site.ts",
+    "settings": "bun scripts/settings.ts",
     "notify": "bun scripts/notify.ts",
     "source": "bun scripts/source.ts",
     "kept": "bun scripts/kept.ts",
@@ -27,6 +29,7 @@
     "touch": "bun scripts/touch.ts",
     "perf": "bun scripts/perf.ts",
     "links": "bun scripts/links.ts",
+    "motion": "bun scripts/motion.ts",
     "phone": "bun scripts/phone.ts",
     "mutation": "bun scripts/mutation.ts"
   },
@@ -38,7 +41,7 @@
     "wrangler": "4.176.0"
   },
   "overrides": {
-    "minimatch": "11.0.11",
+    "minimatch": "11.0.25",
     "qs": "6.17.2"
   },
   "engines": {

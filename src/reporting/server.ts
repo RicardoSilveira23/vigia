@@ -22,8 +22,17 @@ import {
   notify,
   type Reply,
 } from "./notifications";
-import { ADD_HREF, homeHref, rangeOf, route, siteAction, siteHref, snippetHref } from "./routes";
-import { renderMissing, renderScreen } from "./screens";
+import {
+  ADD_HREF,
+  homeHref,
+  orderOf,
+  rangeOf,
+  route,
+  siteAction,
+  siteHref,
+  snippetHref,
+} from "./routes";
+import { renderMissing, renderScreen, waitsAt } from "./screens";
 import type { MarkForm } from "./screens/marks";
 import { type Asset, loadAssets } from "./ui/assets";
 
@@ -58,7 +67,7 @@ export interface DashboardDeps {
   readonly now: () => number;
   readonly health: Health;
   readonly log: Logger;
-  /** The seeded preview: "Sample data" shows in the rail. */
+  /** The seeded preview: "Sample data" shows in the side list. */
   readonly preview?: boolean;
   /** The bound address, answered as a Host besides the loopback names. */
   readonly address?: string;
@@ -70,8 +79,8 @@ export interface DashboardDeps {
   readonly pushContact?: boolean;
 }
 
-/** The largest form body read; a hostname, or a day and what happened, needs far less. */
-export const MAX_FORM_BYTES = 4096;
+/** The largest form body read: room for a note of 60 emoji, each up to 41 bytes, three times that sent. */
+export const MAX_FORM_BYTES = 8192;
 
 /** Names the dashboard answers to whatever the settings say. */
 export const LOOPBACK_HOSTS = ["localhost", "127.0.0.1", "[::1]"] as const;
@@ -266,6 +275,12 @@ const json = ({ status, body }: Reply) =>
     "cache-control": "no-store",
   });
 
+/**
+ * On the request of an open screen that waits for a first visit (R546): it is answered with nothing (204)
+ * for as long as the page would still say so, and with the page once it came.
+ */
+export const WAITS_HEADER = "x-vigia-waits";
+
 /** The listener's request handler, without the socket: tests call it directly. */
 export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<Response> {
   const assets = loadAssets();
@@ -280,6 +295,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       timeZone: deps.timeZone,
       now,
       range: rangeIn(url, now),
+      order: orderOf(url.searchParams),
       preview: deps.preview === true,
       pushContact: deps.pushContact === true,
       ingestOrigin: deps.ingestOrigin,
@@ -306,15 +322,15 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     return servePage(req, page ?? "", 422);
   };
 
-  /** POST /sites/<host>/remove: the site goes with its counts (R50) and Home follows (303). */
-  const remove = (host: string, url: URL): Response => {
+  /** POST /sites/<host>/remove: the site goes with its counts (R50) and Overview follows (303). */
+  const remove = (host: string): Response => {
     if (!removeSite(deps.store, host)) return notFound();
     deps.log.info("site removed");
-    return answer(null, 303, { location: homeHref(rangeIn(url, deps.now())) });
+    return answer(null, 303, { location: homeHref() });
   };
 
   /**
-   * POST /sites/<host>/marks: the day is marked (R420) and the site follows (303), or its screen
+   * POST /sites/<host>/marks: the day is marked (R420) and the site follows (303), or the form
    * comes back with the reason and what was typed (R421). POST /sites/<host>/marks/remove takes the
    * mark of a day away; a day without one, as on a second press, leads to the site as well.
    */
@@ -377,7 +393,7 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
       if (switched !== null) return push(req, switched);
       const asked = siteAction(url.pathname);
       if (asked === null) return notFound();
-      if (asked.action === "remove") return remove(asked.host, url);
+      if (asked.action === "remove") return remove(asked.host);
       return mark(req, url, asked.host, asked.action);
     }
     if (url.pathname === "/health") {
@@ -390,6 +406,8 @@ export function createDashboard(deps: DashboardDeps): (req: Request) => Promise<
     }
     const asset = assets.get(url.pathname);
     if (asset !== undefined) return serveAsset(req, asset, url.searchParams.get("v"));
+    if (req.headers.has(WAITS_HEADER) && waitsAt(route(url.pathname, url.searchParams), deps.store))
+      return answer(null, 204, { "cache-control": "no-store" });
     const page = render(url);
     if (page === null) return servePage(req, renderMissing(contextOf(url)), 404);
     return servePage(req, page, 200);

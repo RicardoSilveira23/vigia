@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { lintSource, lintTree, TOKEN_FILE } from "./lint-tokens";
 
@@ -47,11 +47,17 @@ describe("lint-tokens", () => {
 });
 
 describe("bundled font", () => {
-  test("R63: Inter 400, 600 and its licence ship under src/reporting/assets/fonts", () => {
+  test("R572: Hanken Grotesk is one file with its licence beside it, and no other font ships", () => {
     const dir = join(ROOT, "src/reporting/assets/fonts");
-    for (const name of ["inter-latin-400-normal.woff2", "inter-latin-600-normal.woff2"]) {
-      expect(readFileSync(join(dir, name)).subarray(0, 4).toString()).toBe("wOF2");
-    }
-    expect(readFileSync(join(dir, "LICENSE-inter.txt"), "utf8")).toContain("SIL Open Font License");
+    expect(readdirSync(dir).sort()).toEqual([
+      "LICENSE-hanken-grotesk.txt",
+      "hanken-grotesk-latin.woff2",
+    ]);
+    expect(readFileSync(join(dir, "hanken-grotesk-latin.woff2")).subarray(0, 4).toString()).toBe(
+      "wOF2",
+    );
+    const licence = readFileSync(join(dir, "LICENSE-hanken-grotesk.txt"), "utf8");
+    expect(licence).toContain("The Hanken Grotesk Project Authors");
+    expect(licence).toContain("SIL OPEN FONT LICENSE Version 1.1");
   });
 });

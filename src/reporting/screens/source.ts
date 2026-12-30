@@ -1,58 +1,152 @@
-// One source of a site over time (R414, P2): the hero with the visits it brought and their change,
-// then the pages it led to. Nothing else. Text in, escaped HTML out.
+// One source over time: the visits a referrer, a campaign or a country brought to a site and the pages
+// it led to (R414), or to all sites and the sites it led to (R502). Text in, escaped HTML out.
 import type { PairKind } from "../../store";
-import type { RangeChoice, SourceView } from "../queries";
-import { pageHref, siteHref, sourceHref } from "../routes";
-import { dayName, hero } from "../ui/chart";
-import { changeLine, sectionHeading } from "../ui/components";
-import { type Html, html } from "../ui/html";
+import {
+  type AllSourceView,
+  barVisits,
+  DIRECT,
+  type RangeChoice,
+  type SourceView,
+} from "../queries";
+import { pageHref, siteHref, sourceHref, sourcesHref } from "../routes";
+import { graph } from "../ui/chart";
+import { flag } from "../ui/flag";
+import { barRow, openList } from "../ui/lists";
 import { pageList } from "../ui/page-list";
-import { countryName } from "../ui/panels";
+import {
+  type Heading,
+  type Hero,
+  heroWords,
+  letter,
+  noVisits,
+  type ScreenParts,
+  section,
+} from "../ui/shell";
+import { changeOfRow, sourceName } from "../ui/source-lists";
+import { partOf } from "./places";
 
-const KINDS: Readonly<Record<PairKind, string>> = {
-  referrer: "Referrer",
-  campaign: "Campaign",
-  country: "Country",
-};
+type Source = Pick<SourceView, "kind" | "name">;
+/** What the list of pages a source led to is called. */
+const PAGES = { title: "Pages visited" };
 
-/** The source as it is shown: a country by its name. */
-export const sourceName = ({ kind, name }: SourceView) =>
-  kind === "country" ? countryName(name) : name;
-
-/** The source's title block: its name, then what it is and its site under it. */
-export function sourceHeading(view: SourceView): Html {
-  return html`<div class="pt"><h1>${sourceName(view)}</h1><small>${KINDS[view.kind]} · ${view.site.host}</small></div>`;
+/** What the figure of a source counts. */
+function visitsFrom(kind: PairKind, name: string): string {
+  if (kind === "campaign") return "Visits from this campaign";
+  if (kind === "referrer" && name === DIRECT) return "Visits with no known link";
+  if (kind === "country" && name === "Unknown") return "Visits from an unknown country";
+  return `Visits from ${sourceName(kind, name)}`;
 }
 
-/** The back arrow: the page whose lists led here, or the site, at the same range. */
-export function sourceBack(view: SourceView, from: string | null, range: RangeChoice) {
-  const { host } = view.site;
-  return from === null
-    ? { href: siteHref(host, range), label: `Back to ${host}` }
-    : { href: pageHref(host, from, range), label: `Back to ${from}` };
-}
+const headingOf = ({ kind, name }: Source, under: string, back: string): Heading => ({
+  title: sourceName(kind, name),
+  under,
+  ...(kind === "country" ? { lead: flag(name) } : {}),
+  back: { href: back },
+});
 
-export function sourceBody(
+/** The visits of a source and their part of all. */
+const figureOf = ({ kind, name, series, total }: SourceView | AllSourceView) =>
+  ({
+    label: visitsFrom(kind, name),
+    ...partOf(series.visits, total.visits),
+    visits: series.visits,
+  }) satisfies Partial<Hero>;
+
+/** One source of a site; `from` is the page whose lists led here, where Back leads. */
+export function sourceScreen(
   view: SourceView,
   from: string | null,
   range: Required<RangeChoice>,
-): Html {
-  const { site, kind, name, series, today } = view;
-  const top = hero({
-    id: "source",
-    range: view.range,
-    today,
-    series,
-    marks: view.marks,
-    href: (link) => sourceHref(site.host, kind, name, link, from),
-    lines: changeLine(series, view.range, today),
+): ScreenParts {
+  const { site, kind, name, series, total, today, marks, pages } = view;
+  const { host } = site;
+  const back = from === null ? siteHref(host, range) : pageHref(host, from, range);
+  return {
+    title: sourceName(kind, name),
+    panel: {
+      heading: headingOf(view, host, back),
+      range: {
+        range: view.range,
+        today,
+        since: series.since,
+        href: (link) => sourceHref(host, kind, name, link, from),
+      },
+      hero: { ...figureOf(view), words: heroWords(series, view.range, today, true) },
+      graph: graph({
+        range: view.range,
+        today,
+        series,
+        whole: total,
+        marks,
+        before: true,
+        parts: true,
+      }),
+    },
+    cards:
+      (series.visits ?? 0) === 0
+        ? [noVisits(series)]
+        : pages.length === 0
+          ? []
+          : [pageList({ rows: pages, head: PAGES, width: "full", range: view.range })],
+  };
+}
+
+/** One source over all sites: the sites it led to, each opening the source there, and the pages. */
+export function sourceOverAllScreen(
+  view: AllSourceView,
+  range: Required<RangeChoice>,
+): ScreenParts {
+  const { kind, name, series, today, sites, pages } = view;
+  const whole = series.visits ?? 0;
+  const fresh = sites.flatMap(({ site, comparedVisits, since }) =>
+    comparedVisits === null && since !== null ? [{ host: site.host, since }] : [],
+  );
+  const rows = sites.map((row) => ({
+    name: row.site.host,
+    row: barRow({
+      href: sourceHref(row.site.host, kind, name, range),
+      lead: letter(row.site),
+      name: row.site.host,
+      change: changeOfRow(row, view.range),
+      visits: row.visits,
+      whole,
+      days: row.days,
+    }),
+  }));
+  const list = section({
+    part: "sites",
+    head: { title: "Sites visited", daily: true },
+    body: openList(rows, { id: "sites", whole: barVisits(series) }),
   });
-  // A country is where the readers were: it leads nobody anywhere.
-  const heading = kind === "country" ? "Pages" : "Pages it led to";
-  const note = view.pagesSince === null ? undefined : `Since ${dayName(view.pagesSince, today)}`;
-  const pages =
-    view.pages.length === 0
-      ? html`<section class="site-pages" aria-labelledby="sec-pages"><div class="list-h flush">${sectionHeading(heading, "sec-pages", note)}</div><p class="card empty-list solo">No pages in this period</p></section>`
-      : pageList({ heading, note, host: site.host, pages: view.pages, range });
-  return html`${top}<div class="site-body">${pages}</div>`;
+  return {
+    title: sourceName(kind, name),
+    panel: {
+      heading: headingOf(view, "All sites", sourcesHref(null, range)),
+      range: {
+        range: view.range,
+        today,
+        since: series.since,
+        href: (link) => sourceHref(null, kind, name, link),
+      },
+      hero: { ...figureOf(view), words: heroWords(series, view.range, today, true, fresh) },
+      graph: graph({
+        range: view.range,
+        today,
+        series,
+        whole: view.total,
+        before: true,
+        parts: true,
+      }),
+    },
+    layout: "half",
+    cards:
+      sites.length === 0
+        ? [noVisits(series)]
+        : [
+            list,
+            ...(pages.length === 0
+              ? []
+              : [pageList({ rows: pages, head: PAGES, range: view.range, overAll: true })]),
+          ],
+  };
 }

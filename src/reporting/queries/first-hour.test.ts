@@ -4,7 +4,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { type CountedHit, openStore, type Store, withPairs } from "../../store";
 import { RANGE_LENGTHS } from "../dates";
 import { sourceView } from "./source";
-import { hasPage, homeView, LIST_DIMENSIONS, lastWeek, pageView, siteView } from "./views";
+import { sourcesView } from "./sources";
+import { hasPage, homeView, LIST_DIMENSIONS, pageView, siteView } from "./views";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -64,18 +65,18 @@ function shown(store: Store, zone: string, now: number, length: (typeof RANGE_LE
     home.sites[0]?.series,
     home.mostRead[0]?.series,
     site?.series,
-    site?.pages[0]?.series,
     page?.series,
     source?.series,
-    source?.pages[0]?.series,
   ];
+  const sources = sourcesView(context, id, choice);
   const rows = [
-    ...LIST_DIMENSIONS.map((dimension) => site?.lists[dimension]),
+    ...LIST_DIMENSIONS.map((dimension) => sources?.lists[dimension]),
+    ...Object.values(site?.lists ?? {}),
     ...Object.values(page?.lists ?? {}),
     site?.pages,
     source?.pages,
   ];
-  return { series, rows, said: [page?.listsSince, source?.pagesSince] };
+  return { series, rows };
 }
 
 describe("a site added at 00:05", () => {
@@ -84,7 +85,7 @@ describe("a site added at 00:05", () => {
       const { store, time } = added(zone, offset, ["00:10", "00:20", "03:00"]);
       for (const now of [time("04:00"), time("12:00") + 3 * DAY]) {
         for (const length of RANGE_LENGTHS) {
-          const { series, rows, said } = shown(store, zone, now, length);
+          const { series, rows } = shown(store, zone, now, length);
           for (const one of series) {
             expect([zone, length, one?.visits, one?.pageViews]).toEqual([zone, length, 3, 3]);
             expect(one?.since).toBe(FIRST);
@@ -97,7 +98,6 @@ describe("a site added at 00:05", () => {
           for (const list of rows) {
             expect(list?.map((row) => [row.visits, row.pageViews])).toEqual([[3, 3]]);
           }
-          expect(said).toEqual([null, null]);
         }
       }
     }
@@ -140,7 +140,7 @@ describe("a site added at 00:05", () => {
       const view = siteView(context(now), site.id, { length });
       const paired = sourceView(context(now), site.id, "country", "PT", { length });
       for (const pages of [view?.pages, paired?.pages]) {
-        expect(pages?.map((row) => [row.name, row.visits, row.series?.visits])).toEqual([
+        expect(pages?.map((row) => [row.name, row.visits, row.days.at(-1)])).toEqual([
           ["/b", 2, 2],
           ["/a", 1, 1],
           ["/c", 1, 1],
@@ -172,24 +172,27 @@ describe("a site added at 00:05", () => {
     store.applyBatch({ hits: [hit(site.id, noon + DAY), hit(site.id, noon + 8 * DAY)] });
     const changeOn = (days: number) => {
       const view = siteView(context(noon + days * DAY + 2 * HOUR), site.id, { length: "7d" });
-      return [view?.series.previousVisits, view?.pages[0]?.series?.previousVisits];
+      return [view?.series.previousVisits, view?.pages[0]?.previousVisits];
     };
     expect(changeOn(13)).toEqual([null, null]);
     expect(changeOn(14)).toEqual([1, 1]);
   });
 
-  test("R486: the days before the last hit hold them on the day of adding", () => {
-    const { store, site, time, context } = added("Asia/Kolkata", "+05:30", ["00:10", "03:00"]);
-    const last = time("12:00") + 2 * DAY;
-    store.applyBatch({ hits: [hit(site.id, last)] });
-    expect(lastWeek(context(last + 30 * DAY), store.sites())).toEqual([0, 0, 0, 0, 0, 2, 0]);
-  });
-
-  test("R416: added in the hour in which sources were first counted, the lists say the next day", () => {
+  test("R416: added in the hour in which sources were first counted, the lists count from the next day", () => {
     const began = Date.parse(`${FIRST}T00:15:00+05:30`);
-    const { store, time } = added("Asia/Kolkata", "+05:30", ["00:20", "03:00"], began);
-    const { said } = shown(store, "Asia/Kolkata", time("12:00") + DAY, "7d");
-    expect(said).toEqual(["2026-06-02", "2026-06-02"]);
+    const { store, site, time, context } = added(
+      "Asia/Kolkata",
+      "+05:30",
+      ["00:20", "03:00"],
+      began,
+    );
+    store.applyBatch({ hits: [hit(site.id, time("03:00") + DAY)] });
+    const at = context(time("12:00") + DAY);
+    const page = pageView(at, site.id, "/", { length: "7d" });
+    const source = sourceView(at, site.id, "referrer", "Google", { length: "7d" });
+    expect([page?.series.visits, source?.series.visits]).toEqual([3, 3]);
+    expect(page?.lists.referrer.map((row) => row.visits)).toEqual([1]);
+    expect(source?.pages.map((row) => row.visits)).toEqual([1]);
   });
 });
 

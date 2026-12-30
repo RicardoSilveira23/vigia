@@ -95,7 +95,7 @@ describe("the weekly summary", () => {
     );
   });
 
-  test("R453: its figures are those on Home's own screen at that moment", () => {
+  test("R453: its figures are those on Overview's own screen at that moment", () => {
     seedStore(store, { years: 0.2, sites: 4, seed: 11, now: SUNDAY });
     const context = { store, timeZone: "UTC", now: SUNDAY };
     const html = renderScreen(
@@ -103,6 +103,7 @@ describe("the weekly summary", () => {
       {
         ...context,
         range: { length: "7d", back: 0 },
+        order: "most",
         preview: false,
         ingestOrigin: "https://count.example.com",
         pushContact: true,
@@ -110,16 +111,22 @@ describe("the weekly summary", () => {
     );
     const text = (html ?? "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
     const [first = "", second = "", third = ""] = lines();
-    const [, visits, percent, way] = /^([\d,]+) visits, (\d+)% (more|fewer) than/.exec(first) ?? [];
+    const [, visits, way] = /^([\d,]+) visits, \d+% (more|fewer) than/.exec(first) ?? [];
     expect(text).toContain(` ${visits} `);
-    expect(text).toContain(`${way === "more" ? "+" : "\u2212"}${percent}% ·`);
+    expect(text).toMatch(new RegExp(` All visits ${visits} [\\d,]+ ${way} `));
     const [, page, host, read] =
       /^Most read: (\S+) on (\S+), ([\d,]+) visits\.$/.exec(second) ?? [];
-    expect(text.split("Most read")[1]).toMatch(
-      new RegExp(`^ Visits ${page} ${host?.replaceAll(".", "\\.")} ${read} `),
+    // A home page goes by its site's name.
+    expect(page).toBe("/");
+    expect(text.split("Most visited pages")[1]).toMatch(
+      new RegExp(`^ All ${host?.replaceAll(".", "\\.")} Home page ${read} `),
     );
-    const [, rose] = /^Biggest rise: (\S+), [\d,]+ more visits?\.$/.exec(third) ?? [];
-    expect(text).toContain(`${rose} Most new visits`);
+    const [, rose, more] = /^Biggest rise: (\S+), ([\d,]+) more visits?\.$/.exec(third) ?? [];
+    const rises = [
+      ...text.matchAll(/ (\S+\.example\.com|example\.com) [\d,]+ ([\d,]+) more(?= )/g),
+    ];
+    expect(rises.map(([, site, by]) => [site, by])).toContainEqual([rose, more]);
+    expect(Math.max(...rises.map(([, , by]) => Number(by)))).toBe(Number(more));
   });
 });
 

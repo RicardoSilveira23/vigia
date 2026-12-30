@@ -5,8 +5,7 @@ import { createLogger } from "../../errors/logger";
 import { createHealth } from "../../health/health";
 import { classifyCampaign, MAX_CAMPAIGN } from "../../ingest/rules/campaign";
 import { type CountedHit, openStore, type PairNames, type Store, withPairs } from "../../store";
-import type { RangeChoice } from "../queries";
-import { pageHref, siteHref, sourceHref } from "../routes";
+import { pageHref, sourceHref, sourcesHref } from "../routes";
 import { createDashboard } from "../server";
 import { escapeHtml } from "../ui/html";
 
@@ -67,79 +66,132 @@ const rowLinks = (body: string) =>
   new Map(
     [
       ...body.matchAll(
-        /<li class="brow">(?:<a class="nm go" href="([^"]*)">|<span class="nm">)([^<]*)<\/(?:a|span)>/g,
+        /<(?:a class="src" href="([^"]*)"|div class="src")[^>]*>.*?<b class="nm">([^<]*)<\/b>/g,
       ),
     ].map((m) => [m[2] ?? "", m[1]?.replaceAll("&amp;", "&") ?? null]),
   );
+/** The words under the figure and its label: what the panel says of the source. */
+const label = (body: string) =>
+  /<p class="label">(.*?)<\/p>/.exec(body)?.[1]?.replace(/<[^>]*>/g, "");
 const main = (body: string) => body.slice(body.indexOf("<main"), body.indexOf("</main>"));
 
 describe("a source's screen", () => {
-  test("R414: the header names the source, its kind and its site; then its visits and its pages", async () => {
+  test("R414: the header names the source and its site; then its visits, their part of all, and its pages", async () => {
     store.applyBatch({
       hits: [
         ...Array.from({ length: 3 }, () => hit(NOW - DAY)),
         hit(NOW - DAY, { page: "Other" }),
+        ...Array.from({ length: 4 }, () => hit(NOW - DAY, { referrer: "" })),
         hit(NOW - 40 * DAY),
       ],
       titles: [{ siteId, page: "/docs", title: "Documentation" }],
     });
     const { status, body } = await get(sourceHref("example.com", "referrer", "Google"));
     expect(status).toBe(200);
-    expect(body).toContain("<title>Google · Vigia</title>");
+    expect(body).toContain("<title>Google, Vigia</title>");
     expect(body).toContain(
-      `<div class="pt"><h1>Google</h1><small>Referrer · example.com</small></div>`,
+      '<span class="tt">Google</span><span class="under">example.com</span></h1>',
     );
     expect(body).toContain(
-      `<a class="icon-btn" href="/sites/example.com" aria-label="Back to example.com">`,
+      '<a class="round" data-back href="/sites/example.com" aria-label="Back">',
     );
     expect(body).toContain(`<body data-screen="source">`);
-    expect(body).toContain(`href="/sites/example.com" aria-current="page"`);
-    expect(body).toContain('<div class="big">4</div>');
-    expect(body).toContain("</b> · 3 more visits</p>");
-    expect(body).toContain('id="sec-pages">Pages it led to</h2><span>Visits</span>');
+    expect(body).toContain('data-root href="/sources" aria-current="page"');
+    expect(body).toContain('data-part="figure" aria-label="4"');
+    expect(label(body)).toBe("Visits from Google 50% of all");
     expect(body).toContain(
-      `<a class="card row" href="/sites/example.com/pages/docs"><span class="nm"><strong>/docs</strong><small>Documentation</small>`,
+      '<p class="say"><b class="up">3 more</b> than <span>the 30 days before</span>',
     );
-    expect(body).toContain('<div class="card row"><span class="nm"><strong>Other</strong>');
+    expect(body).toContain('id="sec-pages">Pages visited</h2>');
+    expect(body).toContain(
+      `<a class="page-row" href="/sites/example.com/pages/docs" data-days="${"0 ".repeat(28)}3 0"><span class="nm"><strong>Documentation</strong><small>example.com/docs</small>`,
+    );
+    expect(body).toMatch(/<div class="page-row"[^>]*><span class="nm"><strong>Other<\/strong>/);
     // What the frame lacks: the last hit, page views, the lists, the snippet.
     expect(body).not.toContain("Last hit");
     expect(main(body)).not.toMatch(/page view|class="panels"|Snippet|Most new visits|Since/);
   });
 
-  test("R414: a campaign and a country say what they are; a country leads to nothing, so its list is Pages", async () => {
-    store.applyBatch({ hits: [hit(NOW - DAY, { campaign: "launch" })] });
-    const campaign = await get(sourceHref("example.com", "campaign", "launch"));
-    expect(campaign.body).toContain("<h1>launch</h1><small>Campaign · example.com</small>");
-    expect(campaign.body).toContain(">Pages it led to</h2>");
-    const country = await get(sourceHref("example.com", "country", "PT"));
-    expect(country.body).toContain("<h1>Portugal</h1><small>Country · example.com</small>");
-    expect(country.body).toContain(">Pages</h2>");
-    // One visit, one page: said in the singular.
-    expect(country.body).toContain('<p class="chg">visit</p>');
+  test("R414, R516: the figure says what it counts of a campaign, a country and what has no name", async () => {
+    store.applyBatch({
+      hits: [hit(NOW - DAY, { campaign: "launch" }), hit(NOW - DAY, { referrer: "", country: "" })],
+    });
+    const of = async (kind: "referrer" | "campaign" | "country", name: string) =>
+      (await get(sourceHref("example.com", kind, name))).body;
+    const country = await of("country", "PT");
+    expect(label(country)).toBe("Visits from Portugal 50% of all");
+    expect(country).toContain('<p class="say"><b>1 more</b> than <span>the 30 days before</span>');
+    expect(label(await of("campaign", "launch"))).toBe("Visits from this campaign 50% of all");
+    const typed = await of("referrer", "Direct");
+    expect(label(typed)).toBe("Visits with no known link 50% of all");
+    expect(typed).toContain('<span class="tt">Typed or unknown</span>');
   });
 
-  test("R417: no visits in the range show 0 and say there are no pages", async () => {
+  test("R519a: a country has its flag before its name, and no other source has one", async () => {
+    store.applyBatch({ hits: [hit(NOW - DAY), hit(NOW - DAY, { country: "Unknown" })] });
+    const heading = async (kind: "referrer" | "country", name: string) =>
+      /<header.*?<\/h1>/.exec((await get(sourceHref("example.com", kind, name))).body)?.[0] ?? "";
+    expect(await heading("country", "PT")).toMatch(/<span class="flag" .*<svg.*Portugal</);
+    const unknown = await get(sourceHref("example.com", "country", "Unknown"));
+    expect(await heading("country", "Unknown")).toMatch(/<span class="flag no unknown".*Unknown</);
+    expect(label(unknown.body)).toBe("Visits from an unknown country 50% of all");
+    expect(await heading("referrer", "Google")).not.toContain("flag");
+  });
+
+  test("R502: over all sites it lists the sites it led to, each opening it there, then the pages", async () => {
+    const other = store.addSite("docs.example.com", NOW - 90 * DAY);
+    const fresh = store.addSite("app.example.com", NOW - 20 * DAY);
+    store.applyBatch({
+      hits: [
+        hit(NOW - DAY),
+        hit(NOW - 40 * DAY),
+        ...Array.from({ length: 5 }, () => hit(NOW - DAY, { siteId: other.id })),
+        ...Array.from({ length: 4 }, () => hit(NOW - DAY, { siteId: fresh.id })),
+      ],
+    });
+    const range = { length: "30d", back: 0 } as const;
+    const { body } = await get(sourceHref(null, "referrer", "Google", range));
+    expect(body).toContain('<span class="tt">Google</span><span class="under">All sites</span>');
+    expect(body).toContain('data-part="figure" aria-label="10"');
+    // R513: the sites with a change, then the one that was not counted before.
+    expect(body).toMatch(
+      /<b class="up">5 more<\/b> than .*and 4 from app.example.com, new on 28 Nov</,
+    );
+    expect([...rowLinks(body)]).toEqual(
+      ["docs.example.com", "app.example.com", "example.com"].map((host) => [
+        host,
+        sourceHref(host, "referrer", "Google", range),
+      ]),
+    );
+    const sites = body.slice(body.indexOf('data-part="sites"'), body.indexOf('data-part="pages"'));
+    expect(sites).toContain(">Sites visited</h2>");
+    expect([...sites.matchAll(/<span class="(?:change|part)">([^<]*)</g)].map((m) => m[1])).toEqual(
+      ["5 more", "50%", "new", "40%", "the same", "10%"],
+    );
+    expect(body).toContain(">Pages visited</h2>");
+    expect(body).toContain('data-back href="/sources" aria-label="Back"');
+  });
+
+  test("R417, R541d: no visits in the range show 0 and say so in place of the pages", async () => {
     store.applyBatch({ hits: [hit(NOW - 60 * DAY)] });
     const { status, body } = await get(
       sourceHref("example.com", "referrer", "Google", { length: "7d" }),
     );
     expect(status).toBe(200);
-    expect(body).toContain('<div class="big">0</div><');
-    expect(body).toContain(">Pages it led to</h2>");
-    expect(body).toContain('<p class="card empty-list solo">No pages in this period</p>');
-    expect(main(body)).not.toContain('class="cards');
+    expect(body).toContain('data-part="figure" aria-label="0"');
+    expect(body).toContain('<p class="empty-list">No visits in these days</p>');
+    expect(main(body)).not.toMatch(/class="cards|Pages visited/);
   });
 
-  test("R416: just after an upgrade the list says since when it counts, also when it is empty", async () => {
+  test("R414: visits that all came before pages were counted by source are a figure without a list", async () => {
     serve(Date.UTC(2026, 11, 13, 10, 20));
-    store.applyBatch({ hits: [hit(NOW - 20 * DAY), hit(NOW - DAY)] });
-    const of = async (range: RangeChoice) =>
-      (await get(sourceHref("example.com", "referrer", "Google", range))).body;
-    const since = '>Pages it led to <span class="since">Since 14 Dec</span></h2>';
-    expect(await of({ length: "30d" })).toContain(since);
-    const before = await of({ length: "7d", back: 2 });
-    expect(before).toContain(since);
-    expect(before).toContain("No pages in this period");
+    store.applyBatch({ hits: [hit(NOW - 20 * DAY)] });
+    const of = async () => (await get(sourceHref("example.com", "referrer", "Google"))).body;
+    expect(await of()).toContain('data-part="figure" aria-label="1"');
+    expect(main(await of())).not.toMatch(/Pages visited|No visits|Since/);
+    store.applyBatch({ hits: [hit(NOW - DAY)] });
+    expect(await of()).toContain('data-part="figure" aria-label="2"');
+    expect(await of()).toContain(">Pages visited</h2>");
   });
 
   test("R415: rows of a site and of a page lead to their source at the same range; the rest are text", async () => {
@@ -154,22 +206,19 @@ describe("a source's screen", () => {
       ],
     });
     const range = { length: "7d", back: 0 } as const;
-    const site = rowLinks((await get(siteHref("example.com", range))).body);
+    const site = rowLinks((await get(sourcesHref("example.com", range))).body);
     expect(Object.fromEntries(site)).toEqual({
       Google: "/sites/example.com/referrer?name=Google&r=7d",
-      Direct: "/sites/example.com/referrer?name=Direct&r=7d",
+      "Typed or unknown": "/sites/example.com/referrer?name=Direct&r=7d",
       "example.org": null,
       Other: null,
       launch: "/sites/example.com/campaign?name=launch&r=7d",
       Portugal: "/sites/example.com/country?name=PT&r=7d",
-      Laptop: null,
-      Firefox: null,
-      Linux: null,
     });
     const page = rowLinks((await get(pageHref("example.com", "/docs", range))).body);
     expect(Object.fromEntries(page)).toEqual({
       Google: "/sites/example.com/referrer?name=Google&page=%2Fdocs&r=7d",
-      Direct: "/sites/example.com/referrer?name=Direct&page=%2Fdocs&r=7d",
+      "Typed or unknown": "/sites/example.com/referrer?name=Direct&page=%2Fdocs&r=7d",
       "www.example.org": null,
       "This site": null,
       Other: null,
@@ -180,7 +229,7 @@ describe("a source's screen", () => {
       if (href === null) continue;
       const { status, body } = await get(href);
       expect([name, status]).toEqual([name, 200]);
-      expect(body).toContain(`<h1>${name}</h1>`);
+      expect(body).toContain(`<span class="tt">${name}</span>`);
     }
   });
 
@@ -189,7 +238,7 @@ describe("a source's screen", () => {
     const range = { length: "12m", back: 0 } as const;
     const { body } = await get(sourceHref("example.com", "referrer", "Google", range, "/docs"));
     expect(body).toContain(
-      `<a class="icon-btn" href="/sites/example.com/pages/docs?r=12m" aria-label="Back to /docs">`,
+      '<a class="round" data-back href="/sites/example.com/pages/docs?r=12m" aria-label="Back">',
     );
     // Another range keeps the way back.
     expect(body).toContain(
@@ -201,7 +250,7 @@ describe("a source's screen", () => {
         `/sites/example.com/referrer?name=Google&page=${encodeURIComponent(typed)}`,
       );
       expect(answer.status).toBe(200);
-      expect(answer.body).toContain('href="/sites/example.com" aria-label="Back to example.com"');
+      expect(answer.body).toContain('data-back href="/sites/example.com" aria-label="Back"');
       expect(answer.body).not.toContain("page=");
     }
   });
@@ -229,7 +278,7 @@ describe("a source's screen", () => {
       return stored ?? "";
     });
     store.applyBatch({ hits: names.map((campaign) => hit(NOW - DAY, { campaign })) });
-    const links = rowLinks((await get("/sites/example.com")).body);
+    const links = rowLinks((await get(sourcesHref("example.com"))).body);
     for (const name of names) {
       const href = links.get(escapeHtml(name));
       expect(href).toBe(sourceHref("example.com", "campaign", name));
@@ -239,10 +288,10 @@ describe("a source's screen", () => {
       expect([...url.searchParams]).toEqual([["name", name]]);
       const { status, body } = await get(`${url.pathname}${url.search}`);
       expect(status).toBe(200);
-      expect(body).toContain(`<h1>${escapeHtml(name)}</h1>`);
-      expect(body).toContain(`<title>${escapeHtml(name)} · Vigia</title>`);
+      expect(body).toContain(`<h1 class="title"><span class="tt">${escapeHtml(name)}</span>`);
+      expect(body).toContain(`<title>${escapeHtml(name)}, Vigia</title>`);
       expect(body).not.toContain("<img");
-      expect(body).toContain('<div class="big">1</div>');
+      expect(body).toContain('data-part="figure" aria-label="1"');
     }
   });
 
@@ -283,7 +332,7 @@ describe("a source's screen", () => {
     ]) {
       const { status, body } = await get(path);
       expect([path, status]).toEqual([path, 404]);
-      expect(body).toContain("Nothing is at this address.");
+      expect(body).toContain("Nothing is at this address");
     }
     expect((await get(`${base}/campaign?name=launch`)).status).toBe(200);
   });

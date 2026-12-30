@@ -1,4 +1,4 @@
-// Drives the Notifications row at the foot of Home (R451, R452, R459 to R459g, P7) in a headless
+// Drives the notification switches of Settings (R451, R452, R459 to R459g, R544a) in a headless
 // Chromium: the switches by touch, mouse and keys, every reason for them to be off, what is refused,
 // and the service worker with a message signed, encrypted and sent by Vigia's own sender. The
 // browser's push calls and the push service are stand-ins; nothing leaves the machine. One PASS or
@@ -17,7 +17,7 @@ import { createSender } from "../src/push";
 import { receiver, startPushService } from "../src/push/testing/stand-ins";
 import type { Store } from "../src/store";
 import type { Page } from "./browser";
-import { openRow, PUSH_STAND_IN } from "./push-stand-in";
+import { drawnSwitches, PUSH_STAND_IN } from "./push-stand-in";
 import { type Check, runScreen, type Screen } from "./screen";
 import { seeded, serve } from "./states";
 import { sizeTo, THEMES, themeTo } from "./views";
@@ -31,14 +31,15 @@ interface Context {
 }
 
 const PUSH_HOST = "fcm.googleapis.com";
-const NOTE = "#notifications .pnote";
+/** The one line under the switches, and what it says when nothing is in the way (R544a). */
+const LINE = "#notifications [role=status]";
+const WHEN = "Sent to this device, never between 22:00 and 08:00.";
 
-/** What the row shows: its switches as "on", "off" or "disabled", its note and its problem. */
+/** What Settings shows: its switches as "on", "off" or "disabled", and the line under them. */
 interface Row {
   readonly weekly: string;
   readonly busy: string;
-  readonly note: string;
-  readonly problem: string;
+  readonly says: string;
 }
 
 const rowOf = (page: Page) =>
@@ -47,9 +48,7 @@ const rowOf = (page: Page) =>
     const said = (kind) => { const b = row.querySelector("[data-kind=" + kind + "]");
       const on = b.getAttribute("aria-checked") === "true";
       return b.disabled ? (on ? "disabled on" : "disabled") : on ? "on" : "off"; };
-    const err = row.querySelector(".err");
-    return { weekly: said("weekly"), busy: said("busy"), note: row.querySelector(".pnote").innerText,
-      problem: err.getClientRects().length > 0 ? err.innerText : "" };
+    return { weekly: said("weekly"), busy: said("busy"), says: row.querySelector("[role=status]").innerText };
   })()`);
 
 const settled = (page: Page) =>
@@ -58,22 +57,23 @@ const settled = (page: Page) =>
     "the switch to settle",
   );
 
-/** Waits until the switches read so. */
+/** Waits until the switches read so and none is on its way: a pressed one shows its new state at once. */
 const until = (page: Page, weekly: string, busy: string) =>
   page.waitFor(
     `(() => { const said = (k) => { const b = document.querySelector("#notifications [data-kind=" + k + "]");
-      return b.disabled ? "disabled" : b.getAttribute("aria-checked") === "true" ? "on" : "off"; };
+      return b.getAttribute("aria-busy") !== "false" ? "busy" : b.disabled ? "disabled" :
+        b.getAttribute("aria-checked") === "true" ? "on" : "off"; };
       return said("weekly") === "${weekly}" && said("busy") === "${busy}"; })()`,
     `weekly ${weekly}, busy ${busy}`,
   );
 
-/** Every device gone from the server; Home loaded anew as a browser never seen, its row open. */
+/** Every device gone from the server; Settings loaded anew as a browser never seen. */
 async function fresh(page: Page, context: Context, url = context.on, before = ""): Promise<void> {
   for (const device of context.store.devices()) context.store.removeDevice(device.id);
-  await page.navigate(`${url}/`);
+  await page.navigate(`${url}/settings`);
   await page.evaluate(`localStorage.clear(); ${before}; true`);
-  await page.navigate(`${url}/`);
-  await openRow(page);
+  await page.navigate(`${url}/settings`);
+  await drawnSwitches(page);
   await settled(page);
 }
 
@@ -88,7 +88,7 @@ async function clickOn(page: Page, selector: string): Promise<void> {
 async function inject(page: Page, source: string): Promise<() => Promise<void>> {
   const { identifier } = await page.send("Page.addScriptToEvaluateOnNewDocument", { source });
   return async () => {
-    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await page.dropScript(identifier);
   };
 }
 
@@ -164,8 +164,8 @@ const CHECKS: readonly Check<Context>[] = [
         return `subscribed ${JSON.stringify(calls.subscribed)}`;
       await page.tapOn(kindAt("busy"));
       await until(page, "on", "on");
-      await page.navigate(`${context.on}/`);
-      await openRow(page);
+      await page.navigate(`${context.on}/settings`);
+      await drawnSwitches(page);
       await until(page, "on", "on");
       await page.tapOn(kindAt("weekly"));
       await until(page, "off", "on");
@@ -183,8 +183,7 @@ const CHECKS: readonly Check<Context>[] = [
     await fresh(page, c);
     await clickOn(page, kindAt("weekly"));
     await until(page, "on", "off");
-    await page.evaluate(`document.querySelector("#notifications summary").focus()`);
-    await page.press("Tab", 9);
+    await page.evaluate(`document.querySelector("#notifications [data-kind=weekly]").focus()`);
     await page.press("Tab", 9);
     const at = await page.evaluate<string>("document.activeElement.dataset.kind");
     if (at !== "busy") return `Tab reached ${at}`;
@@ -203,14 +202,15 @@ const CHECKS: readonly Check<Context>[] = [
         const stop = await inject(page, script ?? "");
         try {
           // Also where a device was added before.
-          await page.navigate(`${at === undefined ? context.on : context[at]}/`);
+          await page.navigate(`${at === undefined ? context.on : context[at]}/settings`);
           await page.evaluate(`localStorage.setItem("vigia-device", "${"A".repeat(32)}")`);
-          await page.navigate(`${at === undefined ? context.on : context[at]}/`);
-          await openRow(page);
+          await page.navigate(`${at === undefined ? context.on : context[at]}/settings`);
+          await drawnSwitches(page);
           const row = await rowOf(page);
-          if (row.weekly !== "disabled" || row.busy !== "disabled" || !says.test(row.note))
+          if (row.weekly !== "disabled" || row.busy !== "disabled" || !says.test(row.says))
             return `${why}: ${JSON.stringify(row)}`;
-          if (row.problem !== "") return `${why}: also says "${row.problem}"`;
+          // The reason stands in the place of the sentence, not beside it.
+          if (row.says.includes("22:00")) return `${why}: also says when they come`;
         } finally {
           await stop();
           await page.evaluate("localStorage.clear()");
@@ -220,15 +220,15 @@ const CHECKS: readonly Check<Context>[] = [
     },
   },
   {
-    what: "without script the row does not show",
+    what: "R506: without script the switches do not show",
     run: async (page, context) => {
       await page.send("Emulation.setScriptExecutionDisabled", { value: true });
       try {
-        await page.navigate(`${context.on}/`);
+        await page.navigate(`${context.on}/settings`);
         const shown = await page.evaluate<number>(
           `document.querySelector("#notifications").getClientRects().length`,
         );
-        return shown === 0 ? null : "the row shows";
+        return shown === 0 ? null : "the switches show";
       } finally {
         await page.send("Emulation.setScriptExecutionDisabled", { value: false });
       }
@@ -241,12 +241,12 @@ const CHECKS: readonly Check<Context>[] = [
       await clickOn(page, kindAt("busy"));
       await settled(page);
       const closed = await rowOf(page);
-      if (closed.busy !== "off" || closed.problem !== "") return JSON.stringify(closed);
+      if (closed.busy !== "off" || closed.says !== WHEN) return JSON.stringify(closed);
       await page.evaluate(`window.__push.write({ answer: "denied" })`);
       await clickOn(page, kindAt("busy"));
       await until(page, "disabled", "disabled");
-      const { note } = await rowOf(page);
-      if (!/blocks notifications/.test(note)) return `it says "${note}"`;
+      const { says } = await rowOf(page);
+      if (!/blocks notifications/.test(says)) return `it says "${says}"`;
       return context.store.devices().length === 0 ? null : "a device was added";
     },
   ),
@@ -271,12 +271,12 @@ const CHECKS: readonly Check<Context>[] = [
         const before = context.store.devices().length;
         await clickOn(page, kindAt("weekly"));
         await page.waitFor(
-          `document.querySelector("#notifications .err").getClientRects().length > 0`,
+          `document.querySelector("${LINE}").innerText !== "${WHEN}"`,
           `the reason (${name})`,
         );
         await settled(page);
         const row = await rowOf(page);
-        if (row.weekly !== "off" || row.busy !== "off" || !says.test(row.problem))
+        if (row.weekly !== "off" || row.busy !== "off" || !says.test(row.says))
           return `${name}: ${JSON.stringify(row)}`;
         if (context.store.devices().length !== before) return `${name}: the devices changed`;
         if (await page.evaluate<boolean>("Boolean(window.__push.read().subscription)"))
@@ -295,15 +295,14 @@ const CHECKS: readonly Check<Context>[] = [
       for (const [result, says] of [
         ["unanswered", /did not answer/],
         ["refused", /refused/],
-        ["taken", /^$/],
+        ["taken", /never between 22:00 and 08:00/],
       ] as const) {
         context.store.recordSend(id, result, null);
-        await page.navigate(`${context.on}/`);
-        await openRow(page);
+        await page.navigate(`${context.on}/settings`);
+        await drawnSwitches(page);
         await until(page, "on", "off");
         const row = await rowOf(page);
-        if (!says.test(row.problem)) return `${result}: it says "${row.problem}"`;
-        if (!/Sunday/.test(row.note)) return `${result}: the note is gone`;
+        if (!says.test(row.says)) return `${result}: it says "${row.says}"`;
       }
       return null;
     },
@@ -314,44 +313,44 @@ const CHECKS: readonly Check<Context>[] = [
       await fresh(page, context);
       await clickOn(page, kindAt("weekly"));
       await until(page, "on", "off");
-      const first = context.store.devices()[0]?.id;
+      const first = context.store.devices()[0]?.endpoint;
       await page.evaluate(`(() => { const { subscription, permission } = window.__push.read();
         window.__push.write({ permission, subscription: { ...subscription, endpoint: subscription.endpoint + "x" } }); })()`);
-      await page.navigate(`${context.on}/`);
-      await openRow(page);
+      await page.navigate(`${context.on}/settings`);
+      await drawnSwitches(page);
       await until(page, "off", "off");
       await clickOn(page, kindAt("busy"));
       await until(page, "off", "on");
       const devices = context.store.devices();
-      if (devices.length !== 1 || devices[0]?.id === first)
-        return `${devices.length} devices, the first ${devices[0]?.id === first ? "stayed" : "went"}`;
+      if (devices.length !== 1 || devices[0]?.endpoint === first)
+        return `${devices.length} devices, the first ${devices[0]?.endpoint === first ? "stayed" : "went"}`;
       context.store.removeDevice(devices[0]?.id ?? "");
-      await page.navigate(`${context.on}/`);
-      await openRow(page);
+      await page.navigate(`${context.on}/settings`);
+      await drawnSwitches(page);
       await until(page, "off", "off");
       return null;
     },
   ),
   withPush(
-    "a refresh of Home changes its figures and leaves the row alone; Home opened in place has it",
+    "a refresh of Settings changes what is new and leaves the switches alone; Settings opened in place has them",
     async (page, context) => {
       await fresh(page, context);
       await clickOn(page, kindAt("weekly"));
       await until(page, "on", "off");
       await page.evaluate(`(() => { window.__row = document.querySelector("#notifications");
-        document.querySelector(".big").textContent = "stale";
+        document.querySelector("h1").textContent = "stale";
         const now = Date.now; Date.now = () => now() + 60000; dispatchEvent(new Event("online")); })()`);
-      await page.waitFor(`document.querySelector(".big").textContent !== "stale"`, "the refresh");
+      await page.waitFor(`document.querySelector("h1").textContent !== "stale"`, "the refresh");
       const same = await page.evaluate<boolean>(
-        `document.querySelector("#notifications") === window.__row && window.__row.querySelector("details").open`,
+        `document.querySelector("#notifications") === window.__row`,
       );
       const { weekly } = await rowOf(page);
-      if (!same || weekly !== "on") return `the row ${same ? `reads ${weekly}` : "was replaced"}`;
-      await clickOn(page, ".cards a");
-      await page.waitFor(`document.body.dataset.screen === "site"`, "the site");
-      await clickOn(page, ".rail nav a");
-      await page.waitFor(`document.body.dataset.screen === "home"`, "Home");
-      await openRow(page);
+      if (!same || weekly !== "on") return same ? `Weekly reads ${weekly}` : "they were replaced";
+      await clickOn(page, '[data-part=sites] a[href$="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "site-settings"`, "the site's settings");
+      await clickOn(page, '.side a[href="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
+      await drawnSwitches(page);
       await until(page, "on", "off");
       return (await page.evaluate<number>("window.__vigiaBlocked")) === 0
         ? null
@@ -370,25 +369,25 @@ const CHECKS: readonly Check<Context>[] = [
           window.__silent && String(path).startsWith("/notifications") ? Promise.reject(new TypeError("no")) : real(path, init); }`,
       );
       try {
-        await page.navigate(`${context.on}/`);
-        await openRow(page);
+        await page.navigate(`${context.on}/settings`);
+        await drawnSwitches(page);
         await until(page, "on", "off");
         await page.evaluate("window.__silent = true");
         await clickOn(page, kindAt("weekly"));
         await settled(page);
         const row = await rowOf(page);
-        if (row.weekly !== "on" || !/did not answer/.test(row.problem)) return JSON.stringify(row);
+        if (row.weekly !== "on" || !/did not answer/.test(row.says)) return JSON.stringify(row);
         await page.evaluate("window.__silent = false");
         await clickOn(page, kindAt("weekly"));
         await until(page, "off", "off");
-        return (await rowOf(page)).problem === "" ? null : "the problem stays";
+        return (await rowOf(page)).says === WHEN ? null : "the problem stays";
       } finally {
         await stop();
       }
     },
   ),
   withPush(
-    "a read answered late does not undo a switch; opening the row and coming back to it read it again",
+    "a read answered late does not undo a switch; opening Settings and coming back to it read the device again",
     async (page, context) => {
       const stop = await inject(
         page,
@@ -400,14 +399,22 @@ const CHECKS: readonly Check<Context>[] = [
           }
           return answer; }; }`,
       );
-      const reopen = `(() => { const d = document.querySelector("#notifications details");
-        d.open = false; requestAnimationFrame(() => { d.open = true; }); })()`;
+      const back = `document.dispatchEvent(new Event("visibilitychange"))`;
+      const reopen = async () => {
+        await clickOn(page, '[data-part=sites] a[href$="/settings"]');
+        await page.waitFor(
+          `document.body.dataset.screen === "site-settings"`,
+          "the site's settings",
+        );
+        await clickOn(page, '.side a[href="/settings"]');
+        await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
+      };
       try {
         await fresh(page, context);
         await clickOn(page, kindAt("weekly"));
         await until(page, "on", "off");
-        await page.evaluate(`window.__hold = true; ${reopen}`);
-        await page.waitFor("window.__held", "the row to be read when it opens");
+        await page.evaluate(`window.__hold = true; ${back}`);
+        await page.waitFor("window.__held", "the device to be read on coming back");
         await clickOn(page, kindAt("busy"));
         await until(page, "on", "on");
         await page.evaluate("window.__hold(); window.__hold = null");
@@ -415,13 +422,13 @@ const CHECKS: readonly Check<Context>[] = [
         const { busy } = await rowOf(page);
         if (busy !== "on") return `the late answer turned Busy day ${busy}`;
         context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused", null);
-        await page.evaluate(reopen);
+        await reopen();
         await page.waitFor(
-          `document.querySelector("#notifications .err").innerText.includes("refused")`,
-          "the last result when the row opens",
+          `document.querySelector("${LINE}").innerText.includes("refused")`,
+          "the last result when Settings opens",
         );
         await page.evaluate(`window.__push.write({ permission: "denied" });
-          document.dispatchEvent(new Event("visibilitychange"))`);
+          ${back}`);
         await until(page, "disabled", "disabled");
         return null;
       } finally {
@@ -430,21 +437,279 @@ const CHECKS: readonly Check<Context>[] = [
     },
   ),
   withPush(
-    "while the browser asks, a second press does nothing and Home opened anew shows the row",
+    "while the browser asks, a second press does nothing and Settings opened anew shows the switches",
     async (page, context) => {
       await fresh(page, context, context.on, `localStorage.standin = '{"waits":true}'`);
       await clickOn(page, kindAt("weekly"));
       await clickOn(page, kindAt("busy"));
-      await clickOn(page, ".cards a");
-      await page.waitFor(`document.body.dataset.screen === "site"`, "the site");
-      await clickOn(page, ".rail nav a");
-      await page.waitFor(`document.body.dataset.screen === "home"`, "Home");
-      await openRow(page);
+      await clickOn(page, '[data-part=sites] a[href$="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "site-settings"`, "the site's settings");
+      await clickOn(page, '.side a[href="/settings"]');
+      await page.waitFor(`document.body.dataset.screen === "settings"`, "Settings");
+      await drawnSwitches(page);
       const asked = await page.evaluate<number>("window.__push.asked");
       if (asked !== 1) return `the browser asked ${asked} times`;
+      const shown = await rowOf(page);
+      if (shown.weekly !== "on" || shown.busy !== "off")
+        return `while it asks: ${JSON.stringify(shown)}`;
       await page.evaluate("window.__push.answer()");
       await until(page, "on", "off");
       return context.store.devices().length === 1 ? null : "not one device";
+    },
+  ),
+  withPush(
+    "R567: 390 touch: a pressed switch shows its new state within 100 ms of a slow answer, a second press does nothing, and it goes back with the reason when that fails",
+    async (page, context) => {
+      await sizeTo(page, 390, 2);
+      // The posts wait until `__go` says how they end; how long the knob took is noted.
+      const stop = await inject(
+        page,
+        `window.__posts = 0;
+        { const real = window.fetch; window.fetch = async (path, init) => {
+          if (!window.__slow || !String(path).startsWith("/notifications/")) return real(path, init);
+          window.__posts += 1;
+          const how = await new Promise((done) => { window.__go = done; });
+          if (how === "lost") throw new TypeError("no connection");
+          if (how === "wrong") return Response.json({}, { status: 500 });
+          return real(path, init); }; }
+        document.addEventListener("click", (event) => {
+          const from = performance.now(), button = event.target.closest?.("[data-kind]");
+          if (!button || window.__was === undefined) return;
+          const look = () => { if (getComputedStyle(button, "::after").translate === window.__was) return requestAnimationFrame(look);
+            window.__took = performance.now() - from; };
+          look(); }, true)`,
+      );
+      /** Presses a switch whose answer waits; null when it showed the new state in time. */
+      const pressed = async (kind: "weekly" | "busy", want: "on" | "off") => {
+        await page.evaluate(`window.__slow = true; window.__posts = 0; delete window.__took; delete window.__go;
+          window.__was = getComputedStyle(document.querySelector("${kindAt(kind)}"), "::after").translate; true`);
+        await page.tapOn(kindAt(kind));
+        await page.waitFor("window.__took !== undefined", "the knob to move", 1_000);
+        const took = await page.evaluate<number>("window.__took");
+        if (took > 100) return `${kind} took ${Math.round(took)} ms to show`;
+        const shown = (await rowOf(page))[kind];
+        if (shown !== want) return `${kind} moved and reads ${shown}`;
+        await page.waitFor("window.__go", "the post");
+        await page.tapOn(kindAt(kind));
+        await page.tapOn(kindAt(kind === "weekly" ? "busy" : "weekly"));
+        const after = (await rowOf(page))[kind];
+        const posts = await page.evaluate<number>("window.__posts");
+        return after === want && posts === 1 ? null : `pressed again: ${after}, ${posts} posts`;
+      };
+      const end = async (how: "lost" | "wrong" | "well") => {
+        await page.evaluate(`window.__slow = false; window.__go("${how}"); true`);
+        await settled(page);
+        return rowOf(page);
+      };
+      const REASON = { lost: /^Vigia did not answer/, wrong: /^That did not work/ } as const;
+      try {
+        await fresh(page, context);
+        for (const from of ["off", "on"] as const) {
+          const to = from === "off" ? "on" : "off";
+          for (const how of ["lost", "wrong"] as const) {
+            const late = await pressed("weekly", to);
+            if (late !== null) return late;
+            const row = await end(how);
+            if (row.weekly !== from || !REASON[how].test(row.says))
+              return `to ${to}, ${how}: ${JSON.stringify(row)}`;
+          }
+          const late = await pressed("weekly", to);
+          if (late !== null) return late;
+          const row = await end("well");
+          if (row.weekly !== to || row.says !== WHEN) return `to ${to}: ${JSON.stringify(row)}`;
+          if (context.store.devices().length !== (to === "on" ? 1 : 0))
+            return `${to}, and ${context.store.devices().length} devices`;
+        }
+        return null;
+      } finally {
+        await stop();
+      }
+    },
+  ),
+  withPush(
+    "#479: a switch whose answer is lost shows what the server holds, at once or when it answers again, and leaves no device behind",
+    async (page, context) => {
+      // The server does what it is asked, unless it is "unsent"; then the answer is lost, and with "quiet"
+      // every later one too.
+      const stop = await inject(
+        page,
+        `{ const real = window.fetch; window.fetch = async (path, init) => {
+          if (!String(path).startsWith("/notifications")) return real(path, init);
+          if (window.__quiet) throw new TypeError("no connection");
+          if (!window.__lose || !/add$|switch$/.test(path)) return real(path, init);
+          if (window.__lose !== "unsent") await real(path, init);
+          window.__quiet = window.__lose === "quiet"; window.__lose = null;
+          throw new TypeError("no connection"); }; }`,
+      );
+      const lose = (how: "answer" | "quiet" | "unsent") =>
+        page.evaluate(`window.__lose = "${how}", true`);
+      const answersAgain = () =>
+        page.evaluate(
+          `window.__quiet = false, document.dispatchEvent(new Event("visibilitychange")), true`,
+        );
+      const press = async (kind: "weekly" | "busy") => {
+        await clickOn(page, kindAt(kind));
+        await settled(page);
+      };
+      /** What is wrong with the row, the devices kept or what the browser holds; null when all is as wanted. */
+      const off = async (what: string, want: string, says: RegExp, devices: number) => {
+        const row = await rowOf(page);
+        if (`${row.weekly} ${row.busy}` !== want || !says.test(row.says))
+          return `${what}: ${JSON.stringify(row)}`;
+        const kept = context.store.devices().length;
+        if (kept !== devices) return `${what}: ${kept} devices`;
+        const held = await page.evaluate<boolean>("Boolean(window.__push.read().subscription)");
+        return held === devices > 0 ? null : `${what}: the browser holds ${held ? "one" : "none"}`;
+      };
+      const plain = /never between 22:00 and 08:00/;
+      const silent = /^Vigia did not answer/;
+      try {
+        await fresh(page, context);
+        await lose("answer");
+        await press("weekly");
+        let wrong = await off("on", "on off", plain, 1);
+        if (wrong !== null) return wrong;
+        await page.navigate(`${context.on}/settings`);
+        await drawnSwitches(page);
+        await until(page, "on", "off");
+        await lose("answer");
+        await press("busy");
+        wrong = await off("the other on", "on on", plain, 1);
+        if (wrong !== null) return wrong;
+        await lose("quiet");
+        await press("busy");
+        wrong = await off("one off, no answer", "on on", silent, 1);
+        if (wrong !== null) return wrong;
+        await answersAgain();
+        await until(page, "on", "off");
+        await lose("answer");
+        await press("weekly");
+        wrong = await off("the last off", "off off", plain, 0);
+        if (wrong !== null) return wrong;
+
+        // On, and no word of it until the server answers again.
+        await lose("quiet");
+        await press("weekly");
+        wrong = await off("on, no answer", "off off", silent, 1);
+        if (wrong !== null) return wrong;
+        await answersAgain();
+        await until(page, "on", "off");
+        wrong = await off("on, answered again", "on off", plain, 1);
+        if (wrong !== null) return wrong;
+        await lose("quiet");
+        await press("weekly");
+        await answersAgain();
+        await until(page, "off", "off");
+        await page.waitFor("!window.__push.read().subscription", "the browser to hold none");
+        wrong = await off("the last off, answered again", "off off", plain, 0);
+        if (wrong !== null) return wrong;
+
+        // Pressed again before that, or after the page was loaded again: one device all the same.
+        for (const again of [false, true]) {
+          await lose("quiet");
+          await press("weekly");
+          const first = context.store.devices()[0]?.endpoint;
+          if (again) {
+            await page.navigate(`${context.on}/settings`);
+            await drawnSwitches(page);
+            await until(page, "on", "off");
+            wrong = await off("loaded again", "on off", plain, 1);
+          } else {
+            await page.evaluate("window.__quiet = false, true");
+            await press("weekly");
+            wrong = await off("pressed again", "on off", plain, 1);
+            if (context.store.devices()[0]?.endpoint === first) return "the first device stayed";
+          }
+          if (wrong !== null) return wrong;
+          await press("weekly");
+        }
+        wrong = await off("off at the end", "off off", plain, 0);
+        if (wrong !== null) return wrong;
+
+        // Its subscription gone, or an answer lost, and then a press that never arrives: still one device.
+        for (const before of ["gone", "quiet"] as const) {
+          if (before === "quiet") await lose("quiet");
+          await press("weekly");
+          if (before === "gone") {
+            await page.evaluate("window.__push.write({ subscription: null }), true");
+            await answersAgain();
+            await until(page, "off", "off");
+          }
+          await page.evaluate("window.__quiet = false, true");
+          await lose("unsent");
+          await press("weekly");
+          const { weekly, says } = await rowOf(page);
+          if (weekly !== "off" || !silent.test(says))
+            return `${before}, unsent: ${weekly}, "${says}"`;
+          await press("weekly");
+          wrong = await off(`${before}, unsent, pressed again`, "on off", plain, 1);
+          if (wrong !== null) return wrong;
+          await press("weekly");
+          wrong = await off(`${before}, unsent, off`, "off off", plain, 0);
+          if (wrong !== null) return wrong;
+        }
+
+        // Pressed again with no connection: a refresh once there is one says what the server holds.
+        await lose("quiet");
+        await press("weekly");
+        await press("weekly");
+        wrong = await off("pressed twice, no answer", "off off", silent, 1);
+        if (wrong !== null) return wrong;
+        await page.evaluate(`(() => { window.__quiet = false; const now = Date.now;
+          Date.now = () => now() + 60000; dispatchEvent(new Event("online")); })()`);
+        await until(page, "on", "off");
+
+        // Another tab subscribes while this one waits for an answer: that subscription stays.
+        await lose("quiet");
+        await press("weekly");
+        await page.evaluate(`(() => { const { subscription } = window.__push.read();
+          window.__push.write({ subscription: { ...subscription, endpoint: subscription.endpoint + "-other" } }); })()`);
+        await answersAgain();
+        await until(page, "off", "off");
+        await Bun.sleep(200);
+        return (await page.evaluate<boolean>("Boolean(window.__push.read().subscription)"))
+          ? null
+          : "the subscription of another tab was ended";
+      } finally {
+        await stop();
+      }
+    },
+  ),
+  withPush(
+    "#479: a subscription that comes after the wait is given up, unless the switch was pressed again",
+    async (page, context) => {
+      // The 30 s the switch waits pass in a third of a second.
+      const stop = await inject(
+        page,
+        `{ const real = setTimeout; window.setTimeout = (run, ms, ...rest) => real(run, ms === 30000 ? 300 : ms, ...rest); }`,
+      );
+      try {
+        for (const again of [false, true]) {
+          await fresh(page, context, context.on, `localStorage.standin = '{"late":true}'`);
+          await clickOn(page, kindAt("weekly"));
+          await settled(page);
+          const row = await rowOf(page);
+          if (row.weekly !== "off" || !/did not work/.test(row.says)) return JSON.stringify(row);
+          if (again) {
+            await page.evaluate(
+              "window.__give = window.__push.give, window.__push.write({ late: false }), true",
+            );
+            await clickOn(page, kindAt("weekly"));
+            await until(page, "on", "off");
+          }
+          await page.evaluate("(window.__give ?? window.__push.give)(), true");
+          await Bun.sleep(300);
+          const held = await page.evaluate<string | undefined>(
+            "window.__push.read().subscription?.endpoint",
+          );
+          const devices = context.store.devices().map((device) => device.endpoint);
+          if (again ? devices.length !== 1 || devices[0] !== held : held || devices.length > 0)
+            return `${again ? "pressed again" : "late"}: ${devices.length} devices, the browser holds ${held ? "one" : "none"}`;
+        }
+        return null;
+      } finally {
+        await stop();
+      }
     },
   ),
   withPush("a device the server let go says so at the next switch", async (page, context) => {
@@ -454,13 +719,13 @@ const CHECKS: readonly Check<Context>[] = [
     context.store.removeDevice(context.store.devices()[0]?.id ?? "");
     await clickOn(page, kindAt("busy"));
     await until(page, "off", "off");
-    const { problem } = await rowOf(page);
-    if (!/no longer/.test(problem)) return `it says "${problem}"`;
+    const { says } = await rowOf(page);
+    if (!/no longer/.test(says)) return `it says "${says}"`;
     await clickOn(page, kindAt("busy"));
     await until(page, "off", "on");
-    return (await rowOf(page)).problem === "" ? null : "the problem stays";
+    return (await rowOf(page)).says === WHEN ? null : "the problem stays";
   }),
-  withPush("320 px: nothing scrolls sideways, whatever the row says", async (page, context) => {
+  withPush("320 px: nothing scrolls sideways, whatever the line says", async (page, context) => {
     await page.send("Emulation.setDeviceMetricsOverride", {
       width: 320,
       height: 640,
@@ -470,8 +735,7 @@ const CHECKS: readonly Check<Context>[] = [
     for (const url of [context.on, context.bare, context.sample]) {
       await fresh(page, context, url);
       const wide = await page.evaluate<number>(`(() => {
-        const err = document.querySelector("#notifications .err");
-        err.hidden = false; err.querySelector("span").textContent = "The push service refused the last notification. Turn both switches off, then on again.";
+        document.querySelector("${LINE}").textContent = "The push service refused the last notification. Turn both switches off, then on again.";
         return document.documentElement.scrollWidth - innerWidth; })()`);
       if (wide > 0) return `${url}: ${wide} px wider than the window`;
     }
@@ -549,6 +813,8 @@ const CHECKS: readonly Check<Context>[] = [
           })
         )
           return `the notification reads ${JSON.stringify(shown)}`;
+        // The window stands on Overview, where a message that names no address of Vigia leads.
+        await page.navigate(`${context.on}/`);
         // A tap, in the real worker: the browser lets only a real one open a window, so that is noted.
         const worker = await page.worker(`${context.on}/worker.js`);
         try {
@@ -608,11 +874,11 @@ async function shots(page: Page, context: Context, dir: string): Promise<void> {
         }
         if (state === "problem") {
           context.store.recordSend(context.store.devices()[0]?.id ?? "", "refused", null);
-          await page.navigate(`${context.on}/`);
-          await openRow(page);
+          await page.navigate(`${context.on}/settings`);
+          await drawnSwitches(page);
           await until(page, "on", "on");
         }
-        await page.box(NOTE);
+        await page.box(LINE);
         await page.evaluate("document.fonts.ready.then(() => scrollTo(0, 99999))");
         const shot = (await page.send("Page.captureScreenshot", { format: "png" }, 20_000)) as {
           data: string;
@@ -625,7 +891,7 @@ async function shots(page: Page, context: Context, dir: string): Promise<void> {
   await stop();
 }
 
-/** The Notifications row on a dashboard with a contact, without one and on sample data. */
+/** The switches on a dashboard with a contact, without one and on sample data. */
 export const notifyScreen: Screen<Context> = {
   name: "notify",
   async start() {

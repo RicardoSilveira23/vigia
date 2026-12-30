@@ -5,6 +5,9 @@ import { join } from "node:path";
 import { openStore, type Store, withPairs } from "../store";
 import { addSite, checkHost, MAX_SITES, removeSite } from "./sites";
 
+// Written apart, so that no sample reads as a person’s address.
+const AT = "@";
+
 const error = (input: string) => {
   const check = checkHost(input);
   return check.ok ? null : check.error;
@@ -19,56 +22,79 @@ describe("the hostname rule", () => {
     expect(checkHost("shop.xn--p1ai")).toEqual({ ok: true, host: "shop.xn--p1ai" });
   });
 
-  test("R49: an empty field asks for the hostname", () => {
-    expect(error("")).toBe("Enter the site’s hostname, like blog.example.com.");
-    expect(error("   ")).toBe("Enter the site’s hostname, like blog.example.com.");
+  test("R545: an empty field asks for the address", () => {
+    expect(error("")).toBe("Type the address of the site first.");
+    expect(error(" \t\n ")).toBe("Type the address of the site first.");
   });
 
-  test("R49: a scheme or a path is refused, naming the bare hostname", () => {
-    const want = "Use the hostname only, without https:// or a path: blog.example.com";
-    expect(error("https://blog.example.com")).toBe(want);
-    expect(error("http://blog.example.com/posts?x=1")).toBe(want);
-    expect(error("blog.example.com/posts")).toBe(want);
-    expect(error("blog.example.com#top")).toBe(want);
-    expect(error("blog.example.com?a")).toBe(want);
-    expect(error("https://")).toBe("Use the hostname only, like blog.example.com.");
-    expect(error("blog example.com")).toBe("Use the hostname only, like blog.example.com.");
+  test("R545: scheme, path, query and fragment of a pasted address are taken off", () => {
+    for (const pasted of [
+      "https://blog.example.com",
+      "http://blog.example.com/",
+      "HTTPS://Blog.Example.COM/Posts?x=1#top",
+      "  https://blog.example.com/a b/c  ",
+      "//blog.example.com/posts",
+      "ftp://blog.example.com/pub",
+      "blog.example.com/posts",
+      `blog.example.com?utm_source=a${AT}b.example:80`,
+      "blog.example.com#top",
+      "https://blog.example.com\\@evil.example.net",
+      "https://blog.example.com/\u0000\u001b[31m\r\nevil.example.net",
+      `https://blog.example.com/${"a".repeat(5_000)}`,
+      "https://blog.example.com/<script>alert(1)</script>",
+    ]) {
+      expect(checkHost(pasted)).toEqual({ ok: true, host: "blog.example.com" });
+    }
+    expect(checkHost("https://xn--bcher-kva.example/s")).toEqual({
+      ok: true,
+      host: "xn--bcher-kva.example",
+    });
+    // Only the hostname is kept, whatever scheme stood before it.
+    expect(checkHost("javascript://example.com/%0Aalert(1)")).toEqual({
+      ok: true,
+      host: "example.com",
+    });
   });
 
-  test("R49: a port is refused, naming the bare hostname", () => {
-    expect(error("blog.example.com:8080")).toBe(
-      "Use the hostname without a port: blog.example.com",
-    );
-    expect(error("blog.example.com:")).toBe("Use the hostname without a port: blog.example.com");
-  });
-
-  test("R49: an address is refused", () => {
-    const want = "Use a hostname, not an IP address, like blog.example.com.";
-    expect(error("192.0.2.1")).toBe(want);
-    expect(error("192.0.2.1:80")).toBe(want);
-    expect(error("[2001:db8::1]")).toBe(want);
-    expect(error("2001:db8::1")).toBe(want);
-  });
-
-  test("R49: anything else that is not a hostname is refused, never echoing the input", () => {
+  test("R545: what holds no hostname is not an address: R49 still takes no port, user or IP", () => {
     for (const bad of [
+      "https://",
+      "/posts",
+      "blog example.com",
+      "https://blog .example.com",
+      "exam\nple.com",
+      "\u0000example.com",
+      "example\u200b.com",
+      "javascript:alert(1)",
+      "data:text/html,x",
+      `mailto:someone${AT}example.com`,
+      "https:/example.com",
+      "blog.example.com:8080",
+      "https://blog.example.com:443/",
+      "blog.example.com:",
+      `user${AT}example.com`,
+      `https://user:secret${AT}example.com/`,
+      "192.0.2.1",
+      "http://192.0.2.1/admin",
+      "[2001:db8::1]",
+      "http://[2001:db8::1]:8080/",
+      "2001:db8::1",
       "localhost",
-      "example",
+      "http://localhost/",
       "-blog.example.com",
       "blog-.example.com",
       "blog..example.com",
       "blog.example.com.",
       "blog.example.123",
-      "@example.com",
       "<script>.example.com",
       "bücher.example",
+      "https://bücher.example/",
+      "example%2ecom",
       `${"a".repeat(64)}.example.com`,
       `${"a.".repeat(127)}com`,
+      "a".repeat(100_000),
     ]) {
-      const message = error(bad);
-      expect(message).toBe(
-        "That is not a hostname. Use letters, digits, dots and hyphens, like blog.example.com.",
-      );
+      expect(error(bad)).toBe("That is not an address. Try blog.example.com.");
     }
   });
 });
@@ -93,13 +119,13 @@ describe("adding a site", () => {
 
   test("R49: a refused or listed name writes nothing and says why", () => {
     addSite(store, "blog.example.com", 1_000);
-    expect(addSite(store, "https://shop.example.com", 2_000)).toEqual({
+    expect(addSite(store, "shop.example.com:8080", 2_000)).toEqual({
       ok: false,
-      error: "Use the hostname only, without https:// or a path: shop.example.com",
+      error: "That is not an address. Try blog.example.com.",
     });
-    expect(addSite(store, "BLOG.example.com", 2_000)).toEqual({
+    expect(addSite(store, "https://BLOG.example.com/feed", 2_000)).toEqual({
       ok: false,
-      error: "blog.example.com is already added.",
+      error: "This site is already counted.",
     });
     expect(store.sites()).toHaveLength(1);
   });

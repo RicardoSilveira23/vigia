@@ -51,7 +51,7 @@ describe("steady traffic, one visit every hour", () => {
     for (const store of stores.values()) store.close();
   });
 
-  /** The change on Home, the site, its row of pages and the page: one figure, four places. */
+  /** The change on Home, the site and the page: one figure, and the site's row of the page has it too. */
   function changes(zone: string, now: number, length: RangeLength) {
     const context: QueryContext = { store: stores.get(zone) as Store, timeZone: zone, now };
     const choice = { length };
@@ -62,11 +62,11 @@ describe("steady traffic, one visit every hour", () => {
       home.total,
       home.sites[0]?.series,
       site?.series,
-      site?.pages[0]?.series,
       pageView(context, id, "/", choice)?.series,
     ].map((s) => [s?.visitsChange, s?.pageViewsChange, s?.comparedVisits, s?.previousVisits]);
     for (const other of all) expect(other).toEqual(all[0] as (typeof all)[number]);
     const [change, viewsChange, now_, before] = all[0] as [number, number, number, number];
+    expect(site?.pages[0]).toMatchObject({ comparedVisits: now_, previousVisits: before });
     expect(viewsChange).toBe(change);
     return { change, now: now_, before };
   }
@@ -205,13 +205,12 @@ describe("what a change is made from", () => {
       const view = siteView(context(store), site.id, { length: "7d" });
       const page = pageView(context(store), site.id, "/", { length: "7d" });
       const home = homeView(context(store), { length: "7d" });
-      for (const series of [view?.series, view?.pages[0]?.series, page?.series, home.total]) {
-        expect(series?.visits).toBe(13);
-        expect(series?.previousVisits).toBe(shown ? 5 : null);
-        expect(series?.comparedVisits).toBe(shown ? 13 : null);
+      const compared = shown ? { previousVisits: 5, comparedVisits: 13 } : { previousVisits: null };
+      expect(view?.pages[0]).toMatchObject({ visits: 13, ...compared });
+      for (const series of [view?.series, page?.series, home.total]) {
+        expect(series).toMatchObject({ visits: 13, ...compared });
         expect(series?.visitsChange).toBe(shown ? 160 : null);
       }
-      expect(view?.pages[0]?.mostNewVisits).toBe(shown);
       expect(home.sites[0]?.mostNewVisits).toBe(shown);
       store.close();
     }
@@ -246,7 +245,7 @@ describe("what a change is made from", () => {
     store.close();
   });
 
-  test("R406: among pages, Most new visits leaves the running hour out", () => {
+  test("R403: the change of a page in a list leaves the running hour out", () => {
     for (const length of RANGE_LENGTHS) {
       const store = openStore(":memory:");
       const site = store.addSite("example.com", Date.UTC(2024, 0, 1));
@@ -258,9 +257,9 @@ describe("what a change is made from", () => {
         ],
       });
       const view = siteView(context(store), site.id, { length });
-      expect(view?.pages.map((p) => [p.name, p.visits, p.mostNewVisits])).toEqual([
-        ["/b", 10, false],
-        ["/a", 3, true],
+      expect(view?.pages.map((p) => [p.name, p.visits, p.comparedVisits])).toEqual([
+        ["/b", 10, 1],
+        ["/a", 3, 3],
       ]);
       store.close();
     }

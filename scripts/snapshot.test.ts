@@ -10,6 +10,7 @@ import {
   headersFile,
   inertForms,
   linksOf,
+  NOT_FOUND_FILE,
   rangePrefix,
   rewritePage,
   snapshot,
@@ -52,6 +53,18 @@ describe("#331: static addresses", () => {
     expect(viewKey(at("r=7d&page=%2Fdocs&name=a+b"))).toBe(viewKey(at("name=a%20b&r=7d")));
     expect(viewKey(at("name=a"))).not.toBe(viewKey(at("name=b")));
     expect(viewKey(at("name="))).toBeNull();
+  });
+
+  test("R521: Overview has a file for each order and range; an order not known is the one it has", () => {
+    const at = (query: string) => new URL(`/?${query}`, BASE);
+    expect(staticPath(at("order=name"))).toBe("/order-name/");
+    expect(staticPath(at("order=change&r=7d&back=1"))).toBe("/7d/back-1/order-change/");
+    expect(staticPath(at("order=size&r=7d"))).toBe("/7d/");
+    expect(viewKey(at("r=7d&order=name"))).toBe(viewKey(at("order=name&r=7d")));
+    expect(new Set(["", "order=name", "order=change"].map((q) => viewKey(at(q)))).size).toBe(3);
+    expect(viewKey(at("order=most"))).toBe(viewKey(at("")));
+    // No other screen has an order.
+    expect(staticPath(new URL("/pages?order=name", BASE))).toBe("/pages/");
   });
 
   test("R415: a source's folder is safe and its own, whatever its name", () => {
@@ -100,34 +113,39 @@ describe("#331: pages rewritten for the demo", () => {
     expect(linksOf(out)).not.toContain("/sites/example.com?r=7d&back=2");
   });
 
-  test("#331: Add site posts nowhere, its button is off and the note is under the hint", () => {
-    const form = `<form class="form" method="post" action="/add" novalidate><div class="field"><input id="host"><p class="hint">Hint</p></div><button class="btn" type="submit">Add site</button></form>`;
-    const out = inertForms(form);
-    expect(out).not.toContain(`method="post"`);
-    expect(out).toContain(`action="#"`);
-    expect(out).toContain(`type="submit" disabled>`);
-    expect(out).toContain(
-      `<p class="hint">Hint</p><p class="hint" data-demo>${DEMO_NOTE}</p></div>`,
-    );
-  });
+  test.each([
+    ["Add site", "/add", '<input id="host">'],
+    ["Remove", "/sites/x/remove", ""],
+    ["Add note", "/sites/x/marks", '<input type="date">'],
+  ])(
+    "#331: the form of %s posts nowhere, its button is off and it ends in the note",
+    (name, action, fields) => {
+      const form = `<form class="ask" method="post" action="${action}" novalidate>${fields}<button class="main-btn" type="submit">${name}</button></form>`;
+      const out = inertForms(form);
+      expect(out).not.toContain(`method="post"`);
+      expect(out).toContain(`action="#"`);
+      expect(out).not.toContain(action);
+      expect(out).toContain(
+        `type="submit" disabled>${name}</button><p class="told" data-demo>${DEMO_NOTE}</p></form>`,
+      );
+    },
+  );
 
-  test("#331: Remove site posts nowhere and its warning says it is a demo", () => {
-    const html = `<details><summary><span class="sbt t-open"><strong>Remove x?</strong><small class="sbt-d">Its counts are deleted.</small></span></summary><form class="btns" method="post" action="/sites/x/remove"><button class="btn danger" type="submit">Remove</button></form></details>`;
-    const out = inertForms(html);
-    expect(out).toContain(`<small class="sbt-d">Its counts are deleted. ${DEMO_NOTE}</small>`);
-    expect(out).not.toContain("/remove");
-    expect(out).toContain("disabled>Remove</button>");
-  });
-
-  test("R420: the demo's marks are shown, their Remove and the form that marks a day are off", () => {
-    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" class="lnk warn" name="day" value="2026-12-07">Remove</button></li></ul></form><form class="nform" method="post" action="/sites/x/marks"><div class="field"><input type="date"></div><div class="field"><input></div><button class="btn" type="submit">Mark the day</button></form>`;
+  test("R420: the demo's notes are shown, their Remove is off, and only a form that asks has the words", () => {
+    const form = `<form id="marks-list" method="post" action="/sites/x/marks/remove"><ul><li><button type="submit" name="day" value="2026-12-07" aria-label="Remove Newsletter sent, 7 December"></button></li></ul></form>`;
     const out = inertForms(form);
     expect(out).not.toContain("/marks");
     expect(out).not.toContain('method="post"');
-    expect(out.match(/ disabled>/g)).toHaveLength(2);
-    // Under the whole row of fields: inside one it would push that field off the line.
-    expect(out).toContain(`Mark the day</button><p class="hint" data-demo>${DEMO_NOTE}</p></form>`);
-    expect(out.split(DEMO_NOTE)).toHaveLength(2);
+    expect(out.match(/ disabled>/g)).toHaveLength(1);
+    expect(out).not.toContain(DEMO_NOTE);
+  });
+
+  test("R507: a sheet knows its page by the address that the links to it get", () => {
+    const html = `<a href="/sites/x/marks?r=7d">Add a note</a><dialog data-opens="/sites/x/marks?r=7d"></dialog>`;
+    const out = rewritePage(html, BASE, ASSETS, () => true);
+    expect(out).toBe(
+      `<a href="/7d/sites/x/marks/">Add a note</a><dialog data-opens="/7d/sites/x/marks/"></dialog>`,
+    );
   });
 
   test("#331: the headers file puts the dashboard's content policy on every path", () => {
@@ -164,10 +182,13 @@ describe("#367: the demo counts its own visits", () => {
     }
   });
 
-  test("#367: the script goes once at the end of the head, deferred", () => {
-    const out = withBeacon("<html><head><title>x</title></head><body></body></html>", COUNTER);
+  test("#367, R561: the script goes once at the end of the head, deferred, and changes nothing else", () => {
+    const out = withBeacon(
+      "<html data-sample><head><title>x</title></head><body></body></html>",
+      COUNTER,
+    );
     expect(out).toBe(
-      `<html data-plain-links><head><title>x</title><script defer src="${COUNTER}/count.js"></script></head><body></body></html>`,
+      `<html data-sample><head><title>x</title><script defer src="${COUNTER}/count.js"></script></head><body></body></html>`,
     );
     expect(() => withBeacon("<p>no head</p>", COUNTER)).toThrow();
   });
@@ -199,40 +220,48 @@ describe("#331: the snapshot of the seeded preview", () => {
       const result = await snapshot(dir, COUNTER);
       expect(result.failures).toEqual([]);
       expect(result.views).toBeGreaterThan(100);
-      for (const path of [
-        "index.html",
-        "7d/index.html",
-        "12m/index.html",
-        "30d/back-1/index.html",
-        "add/index.html",
-        "sites/example.com/index.html",
-        "sites/example.com/pages/index.html",
-        "sites/example.com/pages/blog/first-post/index.html",
-        "assets/app.css",
-        "assets/app.js",
-        "_headers",
-      ]) {
-        expect(existsSync(join(dir, path))).toBe(true);
-      }
+      const google = `referrer/${sourceFolder("Google")}/`;
+      const figures = [
+        ...["", "order-name/", "order-change/", "sources/", "pages/"],
+        ...["sources/example.com/", "pages/example.com/", `sources/${google}`],
+        ...["", "pages/", "pages/blog/first-post/", google, "marks/"].map(
+          (under) => `sites/example.com/${under}`,
+        ),
+      ];
+      const ranges = ["", "7d/", "12m/", "30d/back-1/", "7d/back-1/", "12m/back-1/"];
+      const paths = [
+        ...ranges.flatMap((range) => figures.map((path) => `${range}${path}index.html`)),
+        ...["sites/", "settings/", "add/", "sites/example.com/settings/"].map(
+          (path) => `${path}index.html`,
+        ),
+        ...["sites/example.com/remove/index.html", NOT_FOUND_FILE],
+        ...["assets/app.css", "assets/app.js", "_headers"],
+      ];
+      expect(paths.filter((path) => !existsSync(join(dir, path)))).toEqual([]);
       expect(readFileSync(join(dir, "_headers"), "utf8")).toContain(`script-src 'self' ${COUNTER}`);
       const snippets = readdirSync(join(dir, "add", "snippet"));
       expect(snippets.length).toBe(1);
       expect(existsSync(join(dir, "add", "snippet", snippets[0] ?? "", "index.html"))).toBe(true);
       const pages = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((p) =>
-        p.endsWith("index.html"),
+        p.endsWith(".html"),
       );
       let sources = 0;
       for (const page of pages) {
         const html = readFileSync(join(dir, page), "utf8");
+        // Nothing is left on that a server would have to answer.
         expect(html).not.toContain(`method="post"`);
+        expect(html).not.toContain("data-waits");
+        expect(html.match(/<button\b[^>]*(?:type="submit"|role="switch")[^>]*>/g) ?? []).toEqual(
+          html.match(/<button\b[^>]*(?:type="submit"|role="switch")[^>]* disabled>/g) ?? [],
+        );
         expect(html.split(`<script defer src="${COUNTER}/count.js"></script></head>`).length).toBe(
           2,
         );
         if (/[\\/](?:referrer|campaign|country)[\\/]/.test(page)) {
           sources += 1;
-          // Its way back is its site: one file serves every page that leads to it.
+          // Its way back is its site, or the list of sources: one file serves every page that leads to it.
           expect(html).toMatch(
-            /<a class="icon-btn" href="[^"]*\/sites\/([^/"]+)\/" aria-label="Back to \1">/,
+            /<a class="round" data-back href="[^"]*\/(sites\/[^/"]+|sources)\/" aria-label="Back">/,
           );
         }
         // Every row of a list that leads somewhere still does.

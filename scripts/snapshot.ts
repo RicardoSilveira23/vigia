@@ -1,13 +1,17 @@
 // `bun run snapshot <dir>`: the seeded preview written as static files for the public demo. It
-// crawls every view from Home (each site, every page and source, Add site and one snippet step) in each range
-// and one step back, and writes each as `index.html` under a folder of its own, with the
-// dashboard's assets beside them. A range lives in the path, not the query: `/7d/sites/<host>/` is
-// the site over 7 days, `/12m/back-1/` Home over the 12 months before. A source's name goes in the path
-// as a safe file name of its own, and its way back is always the site: one file per source. Links to anything not
-// written lose their address, so every link of the demo resolves to a file. The forms post nowhere
-// and their buttons are off: a static demo cannot add or remove a site, or mark a day. Exits 1 when any view
-// fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When that setting names an https
-// origin, every page loads its counter and the content policy allows that origin (#367).
+// crawls every view from Overview (each site, every page and source, the lists of all of them,
+// Settings, the screens with a form and one snippet step) in each range and one step back, and writes
+// each as `index.html` under a folder of its own, with the dashboard's assets beside them. A range
+// lives in the path, not the query: `/7d/sites/<host>/` is the site over 7 days, `/12m/back-1/`
+// Overview over the 12 months before. A source's name goes in the path as a safe file name of its
+// own, and its way back is always the site: one file per source. A list of one site has the site as
+// its last folder, `/sources/<host>/`, and Overview in another order that order, `/7d/order-name/`.
+// What an address that names nothing shows is `404.html`, where static servers look for it.
+// Links to anything not written lose their address, so every link of the demo resolves to a file.
+// The forms post nowhere and their buttons are off: a static demo cannot add or remove a site, or
+// add a note. Exits 1 when any view fails, 2 without a folder or with a bad DEMO_BEACON_ORIGIN. When
+// that setting names an https origin, every page loads its counter and the content policy allows
+// that origin (#367).
 
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
@@ -17,6 +21,7 @@ import { todayIn } from "../src/reporting/dates";
 import type { RangeChoice } from "../src/reporting/queries";
 import {
   DEFAULT_RANGE,
+  orderOf,
   rangeOf,
   route,
   siteAction,
@@ -35,6 +40,10 @@ const rangeIn = (url: URL) => rangeOf(url.searchParams, TODAY);
 export const BACK_STEPS = 1;
 /** A guard against a crawl that never ends: far more than the seeded preview has. */
 const MAX_VIEWS = 2_000;
+
+/** An address that names nothing, and the file with what is shown there. */
+const NOWHERE = "/nowhere";
+export const NOT_FOUND_FILE = "404.html";
 
 /** The demo's note on its forms, shown where the form would act. */
 export const DEMO_NOTE = "This is a demo: nothing is added or removed here.";
@@ -73,14 +82,29 @@ export function staticHref(
 const routeOf = (url: URL) => route(url.pathname, url.searchParams);
 
 /**
- * The key of a screen's address: its path, range and, for a source, its name; the same however the
- * query is spelled and whichever page led to a source.
+ * What a query says beside the range, as a folder: the site a list is of, the order of Overview.
+ * Empty for the list of all sites, the order it has by itself and every other screen.
+ */
+function chosen(url: URL, named: ReturnType<typeof route>): string {
+  if (named.screen === "home") {
+    const order = orderOf(url.searchParams);
+    return order === "most" ? "" : `order-${order}/`;
+  }
+  const lists = named.screen === "sources" || named.screen === "pages";
+  return lists && named.host !== null ? `${encodeURIComponent(named.host)}/` : "";
+}
+
+/**
+ * The key of a screen's address: its path, range and, for a source, its name, for a list the site
+ * it is of, for Overview its order; the same however the query is spelled and whichever page led to
+ * a source.
  */
 export function viewKey(url: URL): string | null {
   const named = routeOf(url);
   if (named.screen === "none") return null;
   const range = rangeIn(url);
-  const name = named.screen === "source" ? `${encodeURIComponent(named.name)}|` : "";
+  const name =
+    named.screen === "source" ? `${encodeURIComponent(named.name)}|` : chosen(url, named);
   return `${url.pathname}|${name}${range.length}|${range.back}`;
 }
 
@@ -109,8 +133,8 @@ function viewUrl(url: URL): URL {
 export function staticPath(url: URL): string {
   const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
   const named = routeOf(url);
-  const source = named.screen === "source" ? `${sourceFolder(named.name)}/` : "";
-  return `${rangePrefix(rangeIn(url))}${path}${source}`;
+  const last = named.screen === "source" ? `${sourceFolder(named.name)}/` : chosen(url, named);
+  return `${rangePrefix(rangeIn(url))}${path}${last}`;
 }
 
 /** Where a static path's file goes under the folder: each segment decoded, then `index.html`. */
@@ -125,7 +149,8 @@ export function fileOf(dir: string, path: string): string {
   return join(dir, ...segments.map((s) => decodeURIComponent(s)), "index.html");
 }
 
-const LINK = /\b(href|src|action)="([^"]*)"/g;
+/** `data-opens` is the page whose links a sheet opens for. */
+const LINK = /\b(href|src|action|data-opens)="([^"]*)"/g;
 const fromAttr = (value: string) => value.replaceAll("&amp;", "&");
 const toAttr = (value: string) => value.replaceAll("&", "&amp;");
 
@@ -153,29 +178,18 @@ export function rewritePage(
   return inertForms(linked);
 }
 
-/**
- * Forms post nowhere and their submit buttons are off. The demo's note goes where the page already
- * has small print: under the hostname's hint on Add site, after the warning of Remove site; under
- * the whole row of fields that marks a day.
- */
+/** Forms post nowhere and their submit buttons are off; one that asks for something ends in the note. */
 export function inertForms(html: string): string {
-  const forms = html.replace(
+  return html.replace(
     /<form\b([^>]*)>([\s\S]*?)<\/form>/g,
     (_whole, attrs: string, body: string) => {
       const kept = attrs
         .replace(/\s+method="[^"]*"/, "")
         .replace(/\s+action="[^"]*"/, ' action="#"');
       const off = body.replace(/<button\b([^>]*\btype="submit"[^>]*)>/g, "<button$1 disabled>");
-      const note = `<p class="hint" data-demo>${DEMO_NOTE}</p>`;
-      const noted = /\bclass="nform"/.test(attrs)
-        ? `${off}${note}`
-        : off.replace(/(<div class="field">[\s\S]*?)(<\/div>)/, `$1${note}$2`);
-      return `<form${kept} data-demo>${noted}</form>`;
+      const note = /\bclass="ask"/.test(attrs) ? `<p class="told" data-demo>${DEMO_NOTE}</p>` : "";
+      return `<form${kept} data-demo>${off}${note}</form>`;
     },
-  );
-  return forms.replace(
-    /(<span class="sbt t-open">[\s\S]*?<small class="sbt-d">)([^<]*)(<\/small>)/,
-    `$1$2 ${DEMO_NOTE}$3`,
   );
 }
 
@@ -207,14 +221,12 @@ export function beaconOrigin(value: string | undefined): string | null {
 }
 
 /**
- * The page with the counter's script, deferred, at the end of its head. The counter counts page
- * loads, so the page's links load pages (`data-plain-links`, read by app.js) and each is counted.
+ * The page with the counter's script, deferred, at the end of its head, and nothing else changed: a
+ * screen that opens in place, with its movement, is counted like a page that loads.
  */
 export function withBeacon(html: string, origin: string): string {
   if (html.split("</head>").length !== 2) throw new Error("a page without exactly one </head>");
-  return html
-    .replace(/<html\b/, "<html data-plain-links")
-    .replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
+  return html.replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
 }
 
 /** The directives the counter needs: its script, its hit, and the pixel it falls back to. */
@@ -252,7 +264,8 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
     const origin = new URL(preview.url);
     const assets = loadAssets();
     const assetPaths = new Set(assets.keys());
-    const queue: URL[] = [new URL("/", origin), new URL("/add", origin)];
+    // The list of sites opens as a sheet, so that no link leads to its page.
+    const queue = ["/", "/add", "/sites"].map((path) => new URL(path, origin));
     const seen = new Set<string>();
     let snippetQueued = false;
     const enqueue = (url: URL) => {
@@ -296,11 +309,17 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
     }
 
     const written = (key: string) => pages.has(key);
-    for (const { url, html } of pages.values()) {
-      const file = fileOf(dir, staticPath(url));
+    const write = (file: string, url: URL, html: string) => {
       mkdirSync(dirname(file), { recursive: true });
       const page = rewritePage(html, url, assetPaths, written);
       writeFileSync(file, beacon === null ? page : withBeacon(page, beacon));
+    };
+    const nowhere = new URL(NOWHERE, origin);
+    const missing = await fetch(nowhere);
+    if (missing.status !== 404) failures.push(`${NOWHERE}: ${missing.status}`);
+    write(join(dir, NOT_FOUND_FILE), nowhere, await missing.text());
+    for (const { url, html } of pages.values()) {
+      write(fileOf(dir, staticPath(url)), url, html);
       for (const link of linksOf(html)) {
         const target = new URL(link, url);
         if (target.origin === origin.origin && routeOf(target).screen === "none") {
@@ -318,7 +337,10 @@ export async function snapshot(dir: string, beacon: string | null = null): Promi
     writeFileSync(join(dir, "_headers"), headersFile(beacon));
 
     const kinds = new Set([...pages.values()].map((p) => routeOf(p.url).screen));
-    for (const kind of ["home", "site", "page", "source", "add", "snippet"] as const) {
+    for (const kind of [
+      ...(["home", "sources", "pages", "sites", "settings", "site", "page", "source"] as const),
+      ...(["site-settings", "marks", "remove", "add", "snippet"] as const),
+    ]) {
       if (!kinds.has(kind)) failures.push(`no ${kind} view was written`);
     }
   } catch (error) {

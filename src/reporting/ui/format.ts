@@ -1,20 +1,6 @@
-// How figures, changes and times read on every screen. Plain functions, no I/O.
+// How figures and times read on every screen. Plain functions, no I/O.
 
-const NUMBER = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
-const MINUS = "\u2212";
-
-/** A whole figure in full, with thousands separators: 34,053 (I5: never shortened). */
-export function formatNumber(value: number): string {
-  return NUMBER.format(value);
-}
-
-/** A change in whole percent: "+8%", "\u22123%", "0%"; null (nothing to compare) is "". */
-export function formatChange(percent: number | null): string {
-  if (percent === null) return "";
-  if (percent > 0) return `+${formatNumber(percent)}%`;
-  if (percent < 0) return `${MINUS}${formatNumber(-percent)}%`;
-  return "0%";
-}
+export { formatNumber, headlineFigure, rowFigure } from "./figures";
 
 /** Kept by zone and shape: making one costs far more than using it, and a chart names every bar. */
 const formatters = new Map<string, Intl.DateTimeFormat>();
@@ -43,11 +29,21 @@ export function formatTime(at: number, timeZone: string): string {
   return `${p.hour}:${p.minute}`;
 }
 
+/** The months in three letters each: "Sep", where the locale writes "Sept". */
+export const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
+
 /** The calendar day in the instance's time zone: "8 Dec", with the year when it is not `now`'s. */
 export function formatDay(at: number, timeZone: string, now: number): string {
-  const p = parts(at, timeZone, { day: "numeric", month: "short", year: "numeric" });
+  const p = parts(at, timeZone, { day: "numeric", month: "numeric", year: "numeric" });
+  const day = `${Number(p.day)} ${MONTHS[Number(p.month) - 1]}`;
   const year = parts(now, timeZone, { year: "numeric" }).year;
-  return p.year === year ? `${p.day} ${p.month}` : `${p.day} ${p.month} ${p.year}`;
+  return p.year === year ? day : `${day} ${p.year}`;
+}
+
+/** A `YYYY-MM-DD` day with its month in full: "7 December", with the year when it is not today's. */
+export function longDay(day: string, today: string): string {
+  const year = day.slice(0, 4) === today.slice(0, 4) ? {} : ({ year: "numeric" } as const);
+  return formatter("UTC", { day: "numeric", month: "long", ...year }).format(Date.parse(day));
 }
 
 /** Whether two instants fall on the same calendar day in the time zone. */

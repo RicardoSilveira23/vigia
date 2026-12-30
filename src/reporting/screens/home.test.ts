@@ -1,12 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import { type CountedHit, openStore, type Store, withPairs } from "../../store";
-import { rangeAt } from "../dates";
-import { homeView, type Series } from "../queries";
-import { DEFAULT_RANGE, pageHref, rangeOf, route } from "../routes";
+import { homeView } from "../queries";
+import { DEFAULT_RANGE, orderOf, rangeOf, route } from "../routes";
 import { renderScreen } from "../screens";
 import { seedStore } from "../seed";
-import { changeLine, rowPlot } from "../ui/components";
-import { formatChange, formatNumber } from "../ui/format";
+import { formatNumber } from "../ui/format";
 
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
 const DAY = 86_400_000;
@@ -27,392 +25,424 @@ function hit(siteId: number, at: number): CountedHit {
   });
 }
 
-/** A visit on each of the 7 days before `last`. */
-const week = (siteId: number, last: number) =>
-  Array.from({ length: 7 }, (_, i) => hit(siteId, last - (7 - i) * DAY));
+const context = (store: Store) => ({ store, timeZone: "UTC", now: NOW, range: DEFAULT_RANGE });
 
-const context = (store: Store) => ({
-  store,
-  timeZone: "UTC",
-  now: NOW,
-  range: DEFAULT_RANGE,
-});
-
-function home(store: Store, params = ""): string {
-  const page = renderScreen(route("/"), {
+function screen(store: Store, path: string): string {
+  const { pathname, searchParams } = new URL(path, "http://127.0.0.1");
+  const page = renderScreen(route(pathname, searchParams), {
     ...context(store),
-    range: rangeOf(new URLSearchParams(params), "2026-12-18"),
+    range: rangeOf(searchParams, "2026-12-18"),
+    order: orderOf(searchParams),
     preview: false,
     pushContact: true,
     ingestOrigin: "https://count.example.com",
   });
-  if (page === null) throw new Error("Home rendered nothing");
+  if (page === null) throw new Error(`${path} rendered nothing`);
   return page;
 }
+const home = (store: Store, params = "") => screen(store, `/?${params}`);
 
-interface Card {
-  readonly cls: string;
-  readonly href: string;
-  readonly name: string;
-  readonly note: string | null;
-  readonly value: string;
-  readonly change: string;
+/** Adds a site counted for 90 days, with so many visits 5 days ago and so many 40 days ago. */
+function add(store: Store, host: string, now: number, before: number, added = 90): number {
+  const { id } = store.addSite(host, NOW - added * DAY);
+  const at = (n: number, days: number) =>
+    Array.from({ length: n }, () => hit(id, NOW - days * DAY));
+  const hits = [...at(before, 40), ...at(now, 5)];
+  if (hits.length > 0) store.applyBatch({ hits });
+  return id;
 }
 
 const strip = (s: string) => s.replace(/<[^>]*>/g, "");
+const words = (page: string, cls: string) =>
+  strip(new RegExp(`class="${cls}"[^>]*>(.*?)</p>`, "s").exec(page)?.[1] ?? "");
 
-/** The cards of one of a page's lists, the sites unless named, in order, as their visible parts. */
-function cards(page: string, label = "Sites"): Card[] {
-  const nav = new RegExp(`<nav class="cards(?: flush)?" aria-label="${label}">([\\s\\S]*?)</nav>`);
-  const list = nav.exec(page)?.[1] ?? "";
-  return [...list.matchAll(/<a class="([^"]*)" href="([^"]*)">([\s\S]*?)<\/a>/g)].map((m) => {
-    const body = m[3] ?? "";
-    const part = (re: RegExp) => strip(re.exec(body)?.[1] ?? "");
-    return {
-      cls: m[1] ?? "",
-      href: m[2] ?? "",
-      name: part(/<strong>([\s\S]*?)<\/strong>/),
-      note: /<small/.test(body) ? part(/<small[^>]*>([\s\S]*?)<\/small>/) : null,
-      value: part(/<span class="v">([\s\S]*?)<\/span>/),
-      change: part(/<span class="c[^"]*">([\s\S]*?)<\/span>/),
-    };
-  });
+interface Row {
+  readonly name: string;
+  readonly href: string;
+  readonly spoken: string | null;
+  readonly value: string | null;
+  readonly change: string | null;
+  readonly tone: string | null;
+  /** Each piece of the bar with its width in percent. */
+  readonly bar: Readonly<Record<string, number>>;
+  readonly days: string | null;
+  readonly scale: string | null;
+  readonly waits: boolean;
 }
 
-describe("Home on a seeded store", () => {
+/** The rows of the sites, in order, as what they show and carry. */
+const rows = (page: string): Row[] =>
+  [...page.matchAll(/<a class="site( waits)? site-\d+"([^>]*)>(.*?)<\/a>/gs)].map((m) => {
+    const [, waits, attrs = "", inner = ""] = m;
+    const attr = (name: string) => new RegExp(` ${name}="([^"]*)"`).exec(attrs)?.[1] ?? null;
+    const part = (cls: string) => {
+      const found = new RegExp(`<span class="${cls}">(.*?)</span>`, "s").exec(inner);
+      return found === null ? null : strip(found[1] ?? "");
+    };
+    const pieces = inner.matchAll(/<svg class="(\w+)" width="([\d.]+)%"\/>/g);
+    return {
+      name: part("nm") ?? "",
+      href: (attr("href") ?? "").replaceAll("&amp;", "&"),
+      spoken: attr("aria-label"),
+      value: part("v"),
+      change: part("c(?: none)?"),
+      tone: /<b class="(up|down)">/.exec(inner)?.[1] ?? null,
+      bar: Object.fromEntries([...pieces].map(([, name, width]) => [name, Number(width)])),
+      days: attr("data-days"),
+      scale: attr("data-scale"),
+      waits: waits !== undefined,
+    };
+  });
+
+/** The one row of a store with two sites that has this name. */
+function row(store: Store, host: string, params = ""): Row {
+  const found = rows(home(store, params)).find(({ name }) => name === host);
+  if (found === undefined) throw new Error(`no row of ${host}`);
+  return found;
+}
+
+describe("the rows of a seeded store", () => {
   const store = openStore(":memory:");
   seedStore(store, { years: 2, sites: 6, seed: 2026, now: NOW });
   const view = homeView(context(store), DEFAULT_RANGE);
   const page = home(store);
 
-  test("R42: the total and its change line equal the query", () => {
-    const total = view.total;
-    expect(page).toContain(`<div class="big">${formatNumber(total.visits ?? -1)}</div>`);
-    const line = strip(/<p class="chg">([\s\S]*?)<\/p>/.exec(page)?.[1] ?? "");
-    const diff = (total.comparedVisits ?? 0) - (total.previousVisits ?? 0);
-    const words = diff > 0 ? "more" : "fewer";
-    expect(line).toBe(
-      `${formatChange(total.visitsChange)} · ${formatNumber(Math.abs(diff))} ${words} visits`,
+  test("R520: a row for each site, in the query's order, with its visits and a link at the same range", () => {
+    expect(rows(page).map(({ name, value }) => [name, value])).toEqual(
+      view.sites.map(({ site, series }) => [site.host, formatNumber(series.visits ?? -1)]),
     );
+    for (const { name, href } of rows(home(store, "r=7d")))
+      expect(href).toBe(`/sites/${name}?r=7d`);
   });
 
-  test("R44, R42: one card per site, in the query's order, with its visits and change", () => {
-    const seen = cards(page);
-    expect(seen.map((c) => c.name)).toEqual(view.sites.map((s) => s.site.host));
-    view.sites.forEach((summary, i) => {
-      const card = seen[i];
-      expect(card?.href).toBe(`/sites/${summary.site.host}`);
-      expect(card?.value).toBe(formatNumber(summary.series.visits ?? -1));
-      expect(card?.change).toBe(formatChange(summary.series.visitsChange));
+  test("R513: the total says the change of the sites that have one and the visits of new ones apart, added up", () => {
+    const { total, sites } = view;
+    const diff = (total.comparedVisits ?? 0) - (total.previousVisits ?? 0);
+    const added = sites
+      .filter(({ series }) => series.visitsChange === null)
+      .reduce((sum, { series }) => sum + (series.visits ?? 0), 0);
+    expect(words(page, "total-line")).toBe(
+      `All visits${formatNumber(total.visits ?? -1)}${formatNumber(Math.abs(diff))} ${diff > 0 ? "more" : "fewer"} and ${formatNumber(added)} new`,
+    );
+    expect(added).toBeGreaterThan(0);
+  });
+
+  test("R510: no percent anywhere on the panel", () => {
+    const panel = /<section class="panel.*?<\/section>/s.exec(page)?.[0] ?? "";
+    expect(strip(panel)).not.toContain("%");
+  });
+
+  test("R523: each row carries the days and the scale of its own graph", () => {
+    const seen = rows(page);
+    view.sites.forEach(({ series }, i) => {
+      const days = seen[i]?.days?.split(" ") ?? [];
+      expect(days).toEqual(series.bars.map(({ visits }) => (visits === null ? "-" : `${visits}`)));
+      expect(seen[i]?.scale).toMatch(/^\d+:[\d.]+( \d+:[\d.]+)*$/);
     });
   });
 
-  test("R483, R484, R485: the list has its heading; the site added 20 days ago says so and shows no change", () => {
-    expect(page).toContain(
-      '<div class="list-h"><h2 class="sec-h">Sites</h2><span>Visits</span></div><nav class="cards" aria-label="Sites">',
-    );
-    const fresh = cards(page).filter((c) => c.change === "");
-    expect(fresh.map((c) => c.note)).toEqual(["Counting since 28 Nov"]);
-  });
-
-  test("R485: in a range wholly before a site was added its row has no figure and says since when it counts", () => {
-    const rows = cards(home(store, "back=1"));
-    expect(rows.filter((c) => c.value === "")).toEqual([
-      {
-        cls: "card row",
-        href: expect.stringContaining("back=1"),
-        name: expect.any(String),
-        note: "Counting since 28 Nov",
-        value: "",
-        change: "",
-      },
-    ]);
-    expect(rows.filter((c) => c.note?.startsWith("Counting"))).toHaveLength(1);
-  });
-
-  test("R57: the site that rose most is edged and named, and no other", () => {
-    const marked = view.sites.filter((s) => s.mostNewVisits).map((s) => s.site.host);
-    expect(marked.length).toBe(1);
-    const hot = cards(page).filter((c) => c.cls.split(" ").includes("hot"));
-    expect(hot.map((c) => [c.name, c.note])).toEqual([[marked[0] ?? "", "Most new visits"]]);
-  });
-
-  test("R41, R487: the hero carries one bar a day; each site and each most read page has its plot", () => {
-    expect(page.match(/<g class="b/g)?.length).toBe(30);
-    expect(page.match(/<svg class="mini"/g)?.length).toBe(view.sites.length + 3);
-  });
-
-  test("R487: the most read pages follow the sites, each with its site, visits and change", () => {
-    const at = page.indexOf(
-      '<div class="list-h"><h2 class="sec-h">Most read</h2><span>Visits</span></div><nav class="cards" aria-label="Most read">',
-    );
-    expect(at).toBeGreaterThan(page.indexOf('aria-label="Sites"'));
-    expect(view.mostRead).toHaveLength(3);
-    expect(cards(page, "Most read")).toEqual(
-      view.mostRead.map((row) => ({
-        cls: "card row",
-        href: pageHref(row.site.host, row.page),
-        name: row.page,
-        note: row.site.host,
-        value: formatNumber(row.series.visits ?? -1),
-        change: formatChange(row.series.visitsChange),
-      })),
-    );
+  test("R522: the graph is there once, with the line of the total for each width", () => {
+    expect(page.match(/data-graph/g)).toHaveLength(1);
+    expect(page.match(/<summary><span class="name">All visits/g)).toHaveLength(1);
+    expect(page).toContain('<svg class="scale"');
   });
 });
 
-describe("Home's states", () => {
-  test("R46, S1: with no sites it says what to do and links to Add site; no figures, no last hit", () => {
-    const page = home(openStore(":memory:"));
-    expect(strip(page)).toContain(
-      "Nothing counted yet. Add a site’s hostname, paste one line into its pages, and visits show here an instant after the first hit.",
-    );
-    expect(page).toMatch(/<a class="btn" href="\/add">[\s\S]*?Add site<\/a>/);
-    expect(page).not.toContain('class="hero"');
-    expect(page).not.toContain('class="cards"');
-    expect(page).not.toContain('class="live');
+describe("what a row says", () => {
+  const of = (now: number, before: number) => {
+    const store = openStore(":memory:");
+    add(store, "a.example.com", now, before);
+    add(store, "b.example.com", 1, 1);
+    return row(store, "a.example.com");
+  };
+
+  test.each([
+    [103, 100, "3 more", null],
+    [30, 27, "3 more", "up"],
+    [29, 27, "2 more", null],
+    [110, 100, "10 more", "up"],
+    [109, 100, "9 more", null],
+    [90, 100, "10 fewer", "down"],
+    [91, 100, "9 fewer", null],
+    [5, 5, "the same", null],
+  ] as const)(
+    "R510, R511: %p visits after %p reads %p, in the colour %p",
+    (now, before, change, tone) => {
+      expect(of(now, before)).toMatchObject({ change, tone, value: String(now) });
+    },
+  );
+
+  test("R512: a site counted since a day of the range is new; before it there is nothing to say", () => {
+    const store = openStore(":memory:");
+    add(store, "a.example.com", 4, 0, 29);
+    add(store, "b.example.com", 4, 0, 30);
+    expect(row(store, "a.example.com")).toMatchObject({ change: "new", tone: null });
+    expect(row(store, "b.example.com")).toMatchObject({ change: "", tone: null });
   });
 
-  test("R56, S3, S5: a stopped site names when it stopped; a site never hit waits, last", () => {
+  test("R510, R517: its spoken name has the visits and the change in words", () => {
+    expect(of(6, 5).spoken).toBe("a.example.com, 6 visits, 1 more than the 30 days before");
+    expect(of(1, 1).spoken).toBe("a.example.com, 1 visit, the same as the 30 days before");
     const store = openStore(":memory:");
-    const live = store.addSite("live.example.com", NOW - 90 * DAY);
-    const stopped = store.addSite("old-blog.example.com", NOW - 90 * DAY);
-    store.addSite("aaa-new.example.com", NOW - 2 * DAY);
-    store.applyBatch({
-      hits: [
-        hit(live.id, NOW - 40 * DAY),
-        hit(live.id, NOW - 6 * DAY),
-        hit(live.id, NOW - 5 * DAY),
-        hit(live.id, NOW - 60_000),
-        ...week(stopped.id, NOW - 70 * DAY),
-        hit(stopped.id, NOW - 70 * DAY),
-      ],
-    });
-    const seen = cards(home(store));
-    expect(seen.map((c) => c.name)).toEqual([
-      "live.example.com",
-      "old-blog.example.com",
-      "aaa-new.example.com",
+    add(store, "a.example.com", 4, 0, 20);
+    add(store, "b.example.com", 4, 1);
+    expect(row(store, "a.example.com").spoken).toBe("a.example.com, 4 visits, new");
+  });
+});
+
+describe("the bar of a row", () => {
+  const store = openStore(":memory:");
+  add(store, "rose.example.com", 50, 20);
+  add(store, "fell.example.com", 30, 100);
+  add(store, "new.example.com", 40, 0, 20);
+  add(store, "same.example.com", 10, 10);
+
+  test("R514: bars are measured against the largest figure, now or before; the mark is at the visits before", () => {
+    expect(row(store, "rose.example.com").bar).toEqual({ gained: 50, kept: 20, was: 20 });
+    expect(row(store, "fell.example.com").bar).toEqual({ lost: 100, kept: 30, was: 100 });
+    expect(row(store, "same.example.com").bar).toEqual({ kept: 10, was: 10 });
+  });
+
+  test("R514: a site without a change has a plain bar and no mark", () => {
+    expect(row(store, "new.example.com").bar).toEqual({ kept: 40 });
+  });
+
+  test("R514: the legend names the span before, and is seen only when a bar has the mark", () => {
+    const hidden = (page: string) => /<p class="stands-for"[^>]* hidden>/.test(page);
+    expect(words(home(store), "stands-for")).toBe("the 30 days before");
+    expect(hidden(home(store))).toBe(false);
+    expect(hidden(home(store, "r=12m"))).toBe(true);
+    const early = openStore(":memory:");
+    add(early, "a.example.com", 3, 0, 20);
+    add(early, "b.example.com", 2, 0, 20);
+    expect(hidden(home(early))).toBe(true);
+  });
+
+  test("R573: a width is an attribute: the page has no style attribute", () => {
+    expect(home(store)).not.toMatch(/ style=/);
+  });
+});
+
+describe("what the lists carry for a day that is read", () => {
+  const marks = (tag: string) =>
+    Object.fromEntries([...tag.matchAll(/data-([a-z-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+  /** The attributes of the row of a site and of the total. */
+  const carried = (page: string, host: string) =>
+    marks(new RegExp(`<a class="site[^>]*aria-label="${host},[^>]*>`).exec(page)?.[0] ?? "");
+  const total = (page: string) => marks(/<div class="total"[^>]*>/.exec(page)?.[0] ?? "");
+  const nth = (packed: string | undefined, bar: number) => packed?.split(" ").at(bar);
+
+  // A visit an hour for ten weeks, and a site without a whole day yet, so without a usual.
+  const store = openStore(":memory:");
+  const old = store.addSite("old.example.com", NOW - 70 * DAY).id;
+  const young = store.addSite("young.example.com", NOW - DAY / 2).id;
+  const hourly = (id: number, days: number) =>
+    Array.from({ length: days * 24 }, (_, i) => hit(id, NOW - i * (DAY / 24)));
+  store.applyBatch({ hits: [...hourly(old, 60), ...hourly(young, 0.5)] });
+
+  test("R533, R534: a site carries its usual of every day, and for today its visits up to the last full hour", () => {
+    const row = carried(home(store), "old.example.com");
+    // 14:05: 15 visits so far, 14 of them in hours that have ended, as on every day before.
+    expect([nth(row.days, -1), nth(row.usual, -1), row["so-far"]]).toEqual(["15", "14", "14"]);
+    expect([nth(row.days, -2), nth(row.usual, -2)]).toEqual(["24", "24"]);
+    expect(carried(home(store, "back=1"), "old.example.com")["so-far"]).toBeUndefined();
+  });
+
+  test("R513, R533: the total carries the usual of the sites that have one, and what the others had apart", () => {
+    const young = carried(home(store), "young.example.com");
+    expect(young.usual).toBe(Array(30).fill("-").join(" "));
+    expect(young["so-far"]).toBeUndefined();
+    const all = total(home(store));
+    expect([nth(all.usual, -2), nth(all.new, -2)]).toEqual(["24", "-"]);
+    expect([nth(all.usual, -1), all["so-far"], nth(all.new, -1)]).toEqual(["14", "14", "12"]);
+  });
+
+  test("R533: the legend names what is usual on each day", () => {
+    const names = (page: string) =>
+      /class="stands-for" data-usual="([^"]*)"/.exec(page)?.[1]?.split("|");
+    expect(names(home(store, "r=7d"))).toEqual([
+      ...["a usual Sat", "a usual Sun", "a usual Mon", "a usual Tue", "a usual Wed", "a usual Thu"],
+      "usual by now",
     ]);
-    expect(seen[1]).toMatchObject({ note: "No hits since 9 Oct", value: "0", change: "" });
-    expect(home(store)).toContain('<small class="warn">No hits since 9 Oct</small>');
-    expect(seen[2]).toMatchObject({
-      cls: "card row wait",
-      note: "Waiting for its first hit",
-      value: "",
-      change: "",
-    });
-    // The live site doubled (1 to 2): it rose most, and the stopped site is never marked.
-    expect(seen[0]).toMatchObject({ cls: "card row hot", note: "Most new visits", value: "3" });
+    expect(names(home(store, "r=12m&back=1"))).toEqual(Array(12).fill("a usual month"));
   });
 
-  test("R486, S4: Home warns after 6 hours when the sites together had 24 visits on each of the 7 days before, however few the last day had", () => {
+  test("R515: a source's share is its part of all visits, not of the rows shown", () => {
+    const many = openStore(":memory:");
+    const { id } = many.addSite("example.com", NOW - 90 * DAY);
+    const from = Array.from({ length: 20 }, (_, i) => ({
+      ...hit(id, NOW - DAY),
+      ...withPairs({ ...hit(id, NOW - DAY), referrer: `r${i}.example` }),
+    }));
+    many.applyBatch({ hits: from });
+    add(many, "app.example.com", 0, 0);
+    const list = /data-part="referrer".*?<\/section>/s.exec(home(many))?.[0] ?? "";
+    const shares = [...list.matchAll(/<span class="part">([^<]*)</g)].map((m) => m[1]);
+    expect(shares).toEqual(Array(6).fill("5%"));
+  });
+});
+
+describe("which sites have a row", () => {
+  test("R520: a range that ends before a site was added has no row of it", () => {
     const store = openStore(":memory:");
-    const a = store.addSite("example.com", NOW - 9 * DAY);
-    const b = store.addSite("blog.example.com", NOW - 9 * DAY);
-    const last = NOW - 7 * 3_600_000;
-    const hits = [
-      ...Array.from({ length: 12 }, () => week(a.id, last)).flat(),
-      ...Array.from({ length: 12 }, () => week(b.id, last - 60_000)).flat(),
-      hit(a.id, last),
-    ];
-    store.applyBatch({ hits: hits.slice(1) });
-    // One of the 7 days had 23.
-    expect(home(store)).toContain('<p class="live">Last hit 07:05</p>');
-    store.applyBatch({ hits: hits.slice(0, 1) });
-    expect(home(store)).toContain('<p class="live warn">No hits since 07:05</p>');
+    add(store, "old.example.com", 2, 3);
+    add(store, "late.example.com", 2, 0, 29);
+    const names = (params: string) => rows(home(store, params)).map(({ name }) => name);
+    expect(names("")).toEqual(["late.example.com", "old.example.com"]);
+    expect(names("back=1")).toEqual(["old.example.com"]);
   });
 
-  test("R485: a row before its site was added says so when no other shows a change, and in place of a stop", () => {
+  test("R520: a site that waits for its first visit comes last, without a bar, a figure or days", () => {
     const store = openStore(":memory:");
-    const old = store.addSite("old.example.com", NOW - 50 * DAY);
-    const late = store.addSite("late.example.com", NOW - 20 * DAY);
-    store.applyBatch({
-      hits: [
-        hit(old.id, NOW - 40 * DAY),
-        ...week(late.id, NOW - 5 * DAY),
-        hit(late.id, NOW - 5 * DAY),
-      ],
-    });
-    const row = (params: string) =>
-      cards(home(store, params)).find((c) => c.name === "late.example.com");
-    expect(row("back=1")).toMatchObject({ note: "Counting since 28 Nov", value: "", change: "" });
-    expect(home(store, "back=1")).not.toContain('<small class="warn">');
-    expect(row("")).toMatchObject({ note: "No hits since 13 Dec", value: "8" });
+    store.addSite("a.example.com", NOW - DAY);
+    add(store, "z.example.com", 1, 0);
+    for (const order of ["", "order=name", "order=change"]) {
+      const last = rows(home(store, order)).at(-1);
+      expect(last).toMatchObject({ name: "a.example.com", waits: true, value: null, days: null });
+      expect(last?.bar).toEqual({});
+    }
+    expect(home(store)).toContain("Waiting for its first visit");
   });
 
-  test("R486: a site without daily visits that goes quiet keeps a plain card and a plain last hit", () => {
+  test.each([
+    [8, null],
+    [9, "Show all 9 sites"],
+    [24, "Show all 24 sites"],
+  ] as const)("R520: with %p sites the button after the first 8 reads %p", (count, button) => {
     const store = openStore(":memory:");
-    const site = store.addSite("example.com", NOW - 90 * DAY);
-    store.applyBatch({ hits: [hit(site.id, NOW - 5 * DAY), hit(site.id, NOW - 3 * DAY)] });
+    for (let i = 0; i < count; i += 1) add(store, `s${i}.example.com`, 1, 0);
     const page = home(store);
-    expect(page).toContain('<p class="live">Last hit 15 Dec</p>');
-    expect(cards(page)[0]?.value).toBe("2");
-    expect(page).not.toContain("No hits since");
+    expect(rows(page)).toHaveLength(count);
+    const [first = "", rest] = page.split('id="more-sites"');
+    expect(rows(first)).toHaveLength(8);
+    expect(/<summary>(Show[^<]*)/.exec(rest ?? "")?.[1] ?? null).toBe(button);
+  });
+});
+
+describe("the order of the sites", () => {
+  const store = openStore(":memory:");
+  add(store, "b.example.com", 9, 9);
+  add(store, "c.example.com", 7, 1);
+  add(store, "a.example.com", 2, 3);
+  add(store, "d.example.com", 3, 0, 20);
+  store.addSite("0.example.com", NOW - DAY);
+  const names = (params: string) => rows(home(store, params)).map(({ name }) => name.slice(0, 1));
+
+  test("R521: by visits, by the size of the change with sites without one after, or by name", () => {
+    expect(names("")).toEqual(["b", "c", "d", "a", "0"]);
+    expect(names("order=change")).toEqual(["c", "a", "b", "d", "0"]);
+    expect(names("order=name")).toEqual(["a", "b", "c", "d", "0"]);
+    expect(names("order=size")).toEqual(names(""));
   });
 
-  test("R56, R486: only a site that warns hides its change at 0 and its rise", () => {
+  test("R521: the button says the order, and without script opens the three to choose from", () => {
+    const page = home(store, "order=change&r=7d");
+    expect(page).toContain('popovertarget="dialog-order" aria-label="Order: Biggest change"');
+    const list = /<dialog [^>]*id="dialog-order" popover.*?<\/dialog>/s.exec(page)?.[0] ?? "";
+    const link =
+      /<a class="choice" href="([^"]*)"( aria-current="true")?><span class="tt">([^<]*)/g;
+    expect(
+      [...list.matchAll(link)].map((m) => [
+        m[1]?.replaceAll("&amp;", "&"),
+        m[3],
+        m[2] !== undefined,
+      ]),
+    ).toEqual([
+      ["/?r=7d", "Most visits", false],
+      ["/?order=change&r=7d", "Biggest change", true],
+      ["/?order=name&r=7d", "Name", false],
+    ]);
+  });
+
+  test("R521: another range keeps the order", () => {
+    expect(home(store, "order=name")).toContain('href="/?order=name&amp;r=7d"');
+    expect(home(store, "order=size")).not.toContain("order=size");
+  });
+});
+
+describe("all visits", () => {
+  const sites = (count: number) => {
     const store = openStore(":memory:");
-    const habit = store.addSite("daily.example.com", NOW - 90 * DAY);
-    const rare = store.addSite("rare.example.com", NOW - 90 * DAY);
-    const back = [41, 40, 39, 38, 37, 36, 35, 34].map((d) => NOW - d * DAY);
-    store.applyBatch({
-      hits: [
-        ...back.map((at) => hit(habit.id, at)),
-        hit(rare.id, NOW - 40 * DAY),
-        hit(rare.id, NOW - 38 * DAY),
-      ],
-    });
-    const seen = () => Object.fromEntries(cards(home(store)).map((c) => [c.name, c]));
-    expect(seen()["daily.example.com"]).toMatchObject({
-      value: "0",
-      change: "",
-      note: "No hits since 14 Nov",
-    });
-    expect(seen()["rare.example.com"]).toMatchObject({
-      value: "0",
-      change: "\u2212100%",
-      note: null,
-    });
-    // More visits than before, then quiet for 3 days: the warning takes the place of the rise.
-    const lately = Array.from({ length: 8 }, (_, i) => NOW - (3 + i) * DAY);
-    store.applyBatch({ hits: [...lately, ...lately].map((at) => hit(habit.id, at)) });
-    expect(seen()["daily.example.com"]).toMatchObject({
-      cls: "card row",
-      note: "No hits since 15 Dec",
-      change: "+100%",
-    });
+    for (let i = 0; i < count; i += 1) add(store, `s${i}.example.com`, 1, 0, 20);
+    return store;
+  };
+
+  test("R522: the graph of a phone comes open with fewer than 4 sites, closed from 4 on", () => {
+    expect(home(sites(3))).toContain("<details open><summary>");
+    expect(home(sites(4))).toContain("<details><summary>");
   });
 
-  test("R480 to R485: on the fourth day the chart draws a week, and nothing leaves room for a change", () => {
+  test("R541d, I5: a range without a visit says so, one that was not counted says that", () => {
+    const store = openStore(":memory:");
+    add(store, "a.example.com", 0, 3);
+    add(store, "b.example.com", 0, 0);
+    expect(words(home(store), "total-line")).toBe("All visits03 fewer");
+    expect(words(home(store, "back=4"), "total-line")).toBe(
+      "All visits–Nothing was counted in these days",
+    );
+    const early = openStore(":memory:");
+    const { id } = early.addSite("a.example.com", NOW - 10 * DAY);
+    early.addSite("b.example.com", NOW - 10 * DAY);
+    early.applyBatch({ hits: [hit(id, NOW - 9 * DAY)] });
+    expect(words(home(early, "r=7d"), "total-line")).toEndWith("No visits in these days");
+    expect(home(early, "r=7d")).toContain('data-part="none"');
+  });
+
+  test("R525: on the fourth day the graph has all 30 days, those before it not counted", () => {
     const store = openStore(":memory:");
     const a = store.addSite("example.com", NOW - 3 * DAY);
     const b = store.addSite("blog.example.com", NOW - 2 * DAY);
     store.applyBatch({ hits: [hit(a.id, NOW - 3 * DAY), hit(a.id, NOW - DAY), hit(b.id, NOW)] });
     const page = home(store);
-    expect(page).toContain('<div class="lab">12 Dec – 18 Dec</div>');
-    expect(page.match(/<g class="b/g)?.length).toBe(7);
-    expect(page).toContain('<p class="chg">visits since 15 Dec</p>');
-    expect(page).toContain('disabled aria-label="Earlier range"');
-    expect(page).toContain(
-      '<div class="list-h flush"><h2 class="sec-h">Sites</h2><span>Visits</span></div><nav class="cards flush" aria-label="Sites">',
-    );
-    expect(cards(page).map((c) => c.note)).toEqual([null, null]);
-    // A row's small plot is on the chart's days: a bar of 7, not of 30.
-    expect(/<path class="pk" d="M[\d.]+ 100V0h([\d.]+)V/.exec(page)?.[1]).toBe("13.69");
+    expect(page.match(/<div class="col[ "]/g)).toHaveLength(30);
+    expect(page.match(/<div class="col none/g)).toHaveLength(26);
+    expect(page).toContain('disabled aria-label="Earlier 30 days"');
+    expect(words(page, "total-line")).toBe("All visits3");
   });
 });
 
-describe("Most read on Home", () => {
-  const read = (store: Store, path: string, params = "") =>
-    renderScreen(route(path), {
-      ...context(store),
-      range: rangeOf(new URLSearchParams(params), "2026-12-18"),
-      preview: false,
-      pushContact: true,
-      ingestOrigin: "https://count.example.com",
-    }) ?? "";
+describe("before the first visit", () => {
+  const PLACES = ["/", "/sources", "/pages"] as const;
 
-  test("R487: a row opens that page's screen at the same range", () => {
+  test("R524: without a site each place says so and how it works; no figure, no range, no order", () => {
+    for (const path of PLACES) {
+      const page = screen(openStore(":memory:"), path);
+      expect(page).toContain('<p class="notice-words">No sites yet</p>');
+      expect(page).toMatch(/<a class="main-btn" href="\/add">.*?Add a site<\/a>/);
+      expect(page).toContain("How it works</h2>");
+      expect(page.match(/<ol class="how">.*?<\/ol>/s)?.[0].match(/<li>/g)).toHaveLength(3);
+      expect(page).not.toMatch(/data-part="(hero|range|total)"|popovertarget="dialog-order"/);
+    }
+  });
+
+  test("R524: a phone says Vigia over the first run of Overview, a wide screen the place", () => {
+    const page = screen(openStore(":memory:"), "/");
+    expect(page).toContain('<span class="tt narrow">Vigia</span>');
+    expect(page).toContain('<span class="whole"><span class="tt">Overview</span></span>');
+  });
+
+  test("R524: with sites and no visit each place has the code to paste and the sites that wait", () => {
     const store = openStore(":memory:");
-    const site = store.addSite("example.com", NOW - 90 * DAY);
-    const page = "/blog/a b?c";
-    store.applyBatch({ hits: [{ ...hit(site.id, NOW - 8 * DAY), page }] });
-    const [row] = cards(read(store, "/", "r=7d&back=1"), "Most read");
-    expect(row).toMatchObject({ name: page, note: "example.com", value: "1" });
-    const url = new URL((row?.href ?? "").replaceAll("&amp;", "&"), "http://127.0.0.1");
-    expect(route(url.pathname)).toEqual({ screen: "page", host: "example.com", path: page });
-    expect(rangeOf(url.searchParams, "2026-12-18")).toEqual({ length: "7d", back: 1 });
-  });
-
-  test("R487, R484: with no change the list keeps no room for one", () => {
-    const store = openStore(":memory:");
-    const site = store.addSite("example.com", NOW - 3 * DAY);
-    store.applyBatch({ hits: [hit(site.id, NOW - DAY)] });
-    expect(home(store)).toContain(
-      '<div class="list-h flush"><h2 class="sec-h">Most read</h2><span>Visits</span></div><nav class="cards flush" aria-label="Most read">',
-    );
-  });
-
-  test("R487: with no visit in the range the list is left out, heading and all", () => {
-    const store = openStore(":memory:");
-    const site = store.addSite("example.com", NOW - 90 * DAY);
-    expect(home(store)).not.toContain("Most read");
-    store.applyBatch({ hits: [hit(site.id, NOW - 40 * DAY)] });
-    expect(home(store)).not.toContain("Most read");
-    expect(read(store, "/", "r=12m")).toContain("Most read");
-  });
-});
-
-describe("the change line and the row plot", () => {
-  const base = {
-    bars: [],
-    pageViews: null,
-    pageViewsChange: null,
-    busiest: null,
-    since: "2020-01-01",
-  };
-  const RANGE = rangeAt("30d", "2026-12-18");
-  const read = (series: Series, range = RANGE) =>
-    strip(changeLine(series, range, "2026-12-18").text);
-  // The total holds the running hour too: 500 visits that the change never counts (R403b).
-  const line = (
-    comparedVisits: number | null,
-    previousVisits: number | null,
-    visitsChange: number | null,
-  ) => {
-    const visits = (comparedVisits ?? 0) + 500;
-    const series = { ...base, visits, comparedVisits, previousVisits, visitsChange };
-    return read(series);
-  };
-
-  test("R42: rise, fall, level and nothing to compare", () => {
-    expect(line(105, 100, 5)).toBe("+5% · 5 more visits");
-    expect(line(97, 100, -3)).toBe("\u22123% · 3 fewer visits");
-    expect(line(100, 100, 0)).toBe("0% · as many visits as before");
-    expect(line(1001, 1000, 0)).toBe("0% · 1 more visit");
-  });
-
-  test("R481: with no change the line says what the total counts, and since when inside the range", () => {
-    expect(line(null, null, null)).toBe("visits");
-    expect(line(5, 0, null)).toBe("visits");
-    const none = { comparedVisits: null, previousVisits: null, visitsChange: null };
-    const of = (visits: number | null, since: string | null, range = RANGE) =>
-      read({ ...base, ...none, visits, since }, range);
-    expect(of(1, "2020-01-01")).toBe("visit");
-    expect(of(0, "2020-01-01")).toBe("visits");
-    expect(of(9, "2026-11-19")).toBe("visits");
-    expect(of(9, "2026-11-20")).toBe("visits since 20 Nov");
-    expect(of(9, "2026-12-18")).toBe("visits since 18 Dec");
-    expect(of(9, "2026-02-10", rangeAt("12m", "2026-12-18"))).toBe("visits since 10 Feb");
-    // Counting began after the range, which has nothing to count.
-    expect(of(null, "2026-12-01", rangeAt("30d", "2026-12-18", 1))).toBe("visits");
-    expect(of(null, null)).toBe("visits");
-  });
-
-  test("R43: days not counted draw no bar; the busiest is marked", () => {
-    const bar = (key: string, visits: number | null) => ({
-      key,
-      from: key,
-      to: key,
-      visits,
-      pageViews: visits,
-      soFar: false,
-    });
-    const plot = rowPlot(
-      {
-        ...base,
-        bars: [bar("a", null), bar("b", 2), bar("c", 4)],
-        visits: 6,
-        comparedVisits: null,
-        previousVisits: null,
-        visitsChange: null,
-        busiest: "c",
-      },
-      "7d",
-    ).text;
-    expect(plot.match(/<path/g)?.length).toBe(2);
-    expect(plot).toMatch(/<path d="M[\d.]+ 100V50h[\d.]+V100z"\/>/);
-    expect(plot).toMatch(/<path class="pk" d="M[\d.]+ 100V0h[\d.]+V100z"\/>/);
+    store.addSite("a.example.com", NOW - DAY);
+    store.addSite("b.example.com", NOW - DAY);
+    for (const path of PLACES) {
+      const page = screen(store, path);
+      expect(page).toContain('<p class="notice-words">Waiting for the first visit</p>');
+      const code = /<code class="code">(.*?)<\/code>/s.exec(page)?.[1] ?? "";
+      expect(strip(code)).toBe(
+        "&lt;script defer src=&quot;https://count.example.com/count.js&quot;&gt;&lt;/script&gt;",
+      );
+      expect(page).toContain("Paste this code into every page, before &lt;/head&gt;.");
+      expect(page.match(/<small>Waiting for its first visit<\/small>/g)).toHaveLength(2);
+      // Each row leads to its site, and there is a way to add one more.
+      expect(page).toMatch(/<a class="item" href="\/sites\/b\.example\.com">/);
+      expect(page).toMatch(/<a class="quiet-btn" href="\/add" aria-label="Add a site">/);
+      // Copying needs the script: without it the code is there to select (R506).
+      expect(page).toMatch(/<button type="button" class="main-btn" data-copy data-scripted>/);
+      expect(page).not.toMatch(/data-part="(hero|range|total)"|popovertarget="dialog-order"/);
+    }
+    // One visit of one of them brings the figures.
+    store.applyBatch({ hits: [hit(1, NOW)] });
+    for (const path of PLACES) expect(screen(store, path)).toContain('data-part="range"');
   });
 });

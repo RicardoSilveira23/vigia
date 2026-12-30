@@ -5,15 +5,15 @@ type: software
 authors:
   - given-names: Ricardo
     family-names: Silveira
-abstract: "A private dashboard for Cloudflare's per-site traffic data: it copies the figures to a local SQLite store every hour and serves them from there."
+abstract: "Self-hosted visit counting for websites: a small beacon without cookies, a SQLite store and a private dashboard, in one process."
 repository-code: "https://github.com/RicardoSilveira23/vigia"
 url: "https://demo-vigia.ricardosilveira.dev"
 license: GPL-3.0-or-later
 keywords:
-  - cloudflare
-  - analytics
+  - web analytics
+  - self-hosted
+  - privacy
   - dashboard
-  - traffic
   - sqlite
   - bun
   - typescript

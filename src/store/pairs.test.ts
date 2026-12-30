@@ -11,6 +11,7 @@ import {
   openStore,
   PAIR_KINDS,
   type PairNames,
+  type PairSide,
   type Store,
   withPairs,
 } from "./index";
@@ -221,7 +222,7 @@ describe("reading and removing pairs", () => {
     expect(s.pairsOn(site.id, "2026-06-02", "referrer")).toEqual([{ page: "/a", name: "Google" }]);
   });
 
-  test("R414: a source's visits to the named pages, per day and per month", () => {
+  test("R414, R537: a source's pages and a page's sources, per day and per month", () => {
     const at = open();
     const site = at.addSite("example.com", T0 - 300 * 24 * HOUR);
     const other = at.addSite("example.org", T0 - 300 * 24 * HOUR);
@@ -243,28 +244,45 @@ describe("reading and removing pairs", () => {
       ],
     });
     const range = { siteId: site.id, from: "2026-04-30", to: "2026-05-31" };
-    const names = ["/", "/docs", "/never"];
-    const read = (by: "day" | "month", span = range, pages: string[] = names) =>
+    const read = (by: "day" | "month", span = range, side: PairSide = { name: "Google" }) =>
       at
-        .pairSeries(span, "referrer", "Google", pages, by)
-        .map((r) => [r.name, r.day, r.visits, r.pageViews]);
+        .pairSeries(span, "referrer", side, by)
+        .map((r) => [r.name, r.day, r.visits, r.pageViews])
+        .sort((a, b) => (String(a) < String(b) ? -1 : 1));
     expect(read("day")).toEqual([
       ["/", "2026-04-30", 1, 1],
       ["/", "2026-05-01", 1, 1],
       ["/", "2026-05-31", 2, 3],
       ["/docs", "2026-05-31", 1, 1],
+      ["/other", "2026-05-31", 1, 1],
     ]);
-    // A month is keyed by its last counted day.
+    // A month is keyed by the last day read of it.
     expect(read("month")).toEqual([
       ["/", "2026-04-30", 1, 1],
       ["/", "2026-05-31", 3, 4],
       ["/docs", "2026-05-31", 1, 1],
+      ["/other", "2026-05-31", 1, 1],
+    ]);
+    expect(read("month", { ...range, to: "2026-05-20" })).toEqual([
+      ["/", "2026-04-30", 1, 1],
+      ["/", "2026-05-20", 1, 1],
     ]);
     expect(read("month", { ...range, from: "2026-05-02", to: "2026-05-30" })).toEqual([]);
-    expect(read("day", range, [])).toEqual([]);
-    expect(read("day", range, ["/never"])).toEqual([]);
-    expect(at.pairSeries(range, "referrer", "never", names, "day")).toEqual([]);
-    expect(at.pairSeries(range, "campaign", "Google", names, "day")).toEqual([]);
+    const home = { page: "/" };
+    expect(read("day", { ...range, from: "2026-05-01" }, home)).toEqual([
+      ["DuckDuckGo", "2026-05-31", 1, 1],
+      ["Google", "2026-05-01", 1, 1],
+      ["Google", "2026-05-31", 2, 3],
+    ]);
+    expect(read("month", { ...range, from: "2026-05-01" }, home)).toEqual([
+      ["DuckDuckGo", "2026-05-31", 1, 1],
+      ["Google", "2026-05-31", 3, 4],
+    ]);
+    for (const by of ["day", "month"] as const) {
+      expect(read(by, range, { page: "/never" })).toEqual([]);
+      expect(read(by, range, { name: "never" })).toEqual([]);
+      expect(at.pairSeries(range, "campaign", { name: "Google" }, by)).toEqual([]);
+    }
   });
 
   test("R418: a removed site leaves no pair and no name only it used, and nothing of others goes", () => {
