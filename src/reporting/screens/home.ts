@@ -302,7 +302,7 @@ function below(view: HomeView, range: Required<RangeChoice>): Html[] {
         all: { href: pagesHref(null, range), label: "All pages" },
         daily: true,
       },
-      body: topPageRows(topPages, { range: view.range, since: total.since }),
+      body: topPageRows(topPages, view.range),
     }),
   ];
 }

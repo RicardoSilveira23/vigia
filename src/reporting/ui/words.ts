@@ -27,7 +27,11 @@ export function beganIn(
   return since !== null && since >= range.from && since <= range.to;
 }
 
-/** What the rows of a screen are part of: its range, and the first counted day of all it shows. */
+/** The first counted day of any of the rows. */
+export const firstDay = (rows: readonly Pick<Series, "since">[]): string | null =>
+  rows.flatMap(({ since }) => since ?? []).sort()[0] ?? null;
+
+/** What a row is part of: the range, and the first counted day of all that is shown with it. */
 export interface Whole {
   readonly from: string;
   readonly to: string;

@@ -69,11 +69,7 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
         ? [noVisits(series)]
         : [
             ...firstSourcesCard("referrer", view.lists.referrer, scope),
-            firstPages(
-              view.pages,
-              { range: view.range, since: series.since },
-              pagesHref(host, range),
-            ),
+            firstPages(view.pages, view.range, pagesHref(host, range)),
             ...firstSourcesCard("country", view.lists.country, scope),
           ]),
       // Both say the same at every range (R540a), so they stand there also without a visit in it.

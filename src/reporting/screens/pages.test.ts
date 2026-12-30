@@ -112,4 +112,15 @@ describe("Pages", () => {
     expect(before).toContain('<p class="empty-list">Nothing was counted in these days</p>');
     expect(headings(before)).toEqual([]);
   });
+
+  test("R512: the pages of a new site say so beside older ones, and not where all are new", () => {
+    const young = store.addSite("young.example.com", NOW - 9 * DAY);
+    store.applyBatch({ hits: visits(young, "/young", 3, 2) });
+    expect(page("/pages").match(/<small>new<\/small>/g)).toHaveLength(1);
+    expect(page("/pages?site=young.example.com")).not.toContain("<small>new</small>");
+    store.removeSite(one.id);
+    store.removeSite(two.id);
+    expect(page("/pages")).toContain("/young");
+    expect(page("/pages")).not.toContain("<small>new</small>");
+  });
 });

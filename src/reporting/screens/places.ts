@@ -120,7 +120,7 @@ export function pagesScreen(site: Site | null, context: PlaceContext): ScreenPar
   const view = pagesView(context, site?.id ?? null, context.range);
   if (view === null) return null;
   const { total, top, range, today, marks, pages } = view;
-  const options = { range, since: total.since, overAll: site === null };
+  const options = { range, overAll: site === null };
   return {
     title: titleOf("Pages", site),
     panel: {

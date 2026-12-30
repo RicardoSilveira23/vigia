@@ -8,22 +8,28 @@ import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
 import { type NamedRow, type OpenList, openList, spoken } from "./lists";
 import { type SectionHead, section } from "./shell";
-import { pageName, rowWords } from "./words";
+import { firstDay, pageName, rowWords, type Whole } from "./words";
 
 export interface PageListOptions {
   /** The range drawn: that of the figures and of the screens the rows lead to. */
   readonly range: Range;
-  /** The first counted day of all the screen shows (R512). */
-  readonly since: string | null;
   /** The list is of several sites: a root page is named by its host (R518). */
   readonly overAll?: boolean;
 }
 
 /** The change of a row, or that it is new, as shown and as spoken. */
-function changed(row: SitePage, { range: { from, to }, since }: PageListOptions): Html {
-  const whole = { from, to, since };
-  return spoken(rowWords(row, whole), rowWords(row, whole, formatNumber));
-}
+const changed = (row: SitePage, whole: Whole): Html =>
+  spoken(rowWords(row, whole), rowWords(row, whole, formatNumber));
+
+/**
+ * What the rows of a list are part of. The pages of a source are counted since a later day than the
+ * source itself, so the list goes by its own rows (R512).
+ */
+const wholeOf = (rows: readonly SitePage[], { from, to }: Range): Whole => ({
+  from,
+  to,
+  since: firstDay(rows),
+});
 
 /**
  * One row: whose page it is, then `end`. Other is no one page: it leads nowhere. With `days` the script
@@ -49,9 +55,10 @@ function pageRow(
 
 /** Rows of pages, each with its visits and under them what changed. */
 function visited(rows: readonly SitePage[], options: PageListOptions): NamedRow[] {
+  const whole = wholeOf(rows, options.range);
   return rows.map((row) => {
     const visits = spoken(rowFigure(row.visits), formatNumber(row.visits));
-    const change = changed(row, options);
+    const change = changed(row, whole);
     return pageRow(
       row,
       options,
@@ -65,8 +72,8 @@ function visited(rows: readonly SitePage[], options: PageListOptions): NamedRow[
  * The card of pages of a wide Overview, without its heading: the 12 rows of `HomeView.topPages` in
  * two columns, or the first 6 in one where the card is narrow.
  */
-export const topPageRows = (rows: readonly SitePage[], options: PageListOptions): Html =>
-  html`<div class="page-columns">${openList(visited(rows, { ...options, overAll: true }), { id: "pages", first: rows.length })}</div>`;
+export const topPageRows = (rows: readonly SitePage[], range: Range): Html =>
+  html`<div class="page-columns">${openList(visited(rows, { range, overAll: true }), { id: "pages", first: rows.length })}</div>`;
 
 /** How many pages stand there at first, and what the button for the others says (R541c). */
 const OPENS: OpenList = {
@@ -92,15 +99,11 @@ export function pageList({ rows, head, width, ...options }: PageList): Html {
 }
 
 /** The first pages of a site, whose whole list is on a screen of its own (R540). */
-export const firstPages = (
-  rows: readonly SitePage[],
-  options: PageListOptions,
-  all: string,
-): Html =>
+export const firstPages = (rows: readonly SitePage[], range: Range, all: string): Html =>
   section({
     part: "pages",
     head: { title: "Most visited pages", all: { href: all, label: "All pages" }, daily: true },
-    body: openList(visited(rows.slice(0, 6), options), { id: "pages" }),
+    body: openList(visited(rows.slice(0, 6), { range }), { id: "pages" }),
   });
 
 /**
@@ -120,7 +123,11 @@ export function movedPages(
     .filter(([, , rows]) => rows.length > 0)
     .map(([part, title, rows, tone]) => {
       const items = rows.map((row) =>
-        pageRow(row, options, html`<b class="moved ${tone}">${changed(row, options)}</b>`),
+        pageRow(
+          row,
+          options,
+          html`<b class="moved ${tone}">${changed(row, wholeOf(rows, options.range))}</b>`,
+        ),
       );
       return section({ part, head: { title }, body: openList(items, { id: part }) });
     });

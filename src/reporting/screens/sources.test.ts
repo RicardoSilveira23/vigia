@@ -222,4 +222,17 @@ describe("Sources", () => {
     expect(empty).not.toContain("of all");
     expect(empty).not.toMatch(/class="(?:src|band)"/);
   });
+
+  test("R512: no source of a new site is new, one that only it has is so among older sites", async () => {
+    const young = store.addSite("young.example.com", NOW - 9 * DAY);
+    store.applyBatch({ hits: many(3, young.id, NOW - DAY, { referrer: "Bing" }) });
+    for (const path of [sourcesHref(null), sourcesHref("young.example.com")])
+      expect(rows(cards(await page(path)).get("referrer"))).toEqual(["Bing 3 100%"]);
+    const old = store.addSite("example.com", NOW - 90 * DAY);
+    store.applyBatch({ hits: many(3, old.id, NOW - DAY, { referrer: "Google" }) });
+    expect(rows(cards(await page(sourcesHref(null))).get("referrer"))).toEqual([
+      "Bing new 3 50%",
+      "Google 3 more 3 50%",
+    ]);
+  });
 });
