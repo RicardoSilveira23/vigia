@@ -228,9 +228,8 @@
   /* a site's row: name and figure with 7 sites or more, with 4 to 6, and with fewer; its change */
   --type-site: 1rem;
   --type-site-figure: 1.03125rem;
-  --type-site-some: 1.0625rem;
   --type-site-figure-some: 1.09375rem;
-  --type-site-few: 1.125rem;
+  --type-site-few: 1rem;
   --type-site-figure-few: 1.1875rem;
   --type-site-change: 0.9375rem;
   --type-site-change-few: 0.9375rem;
@@ -485,6 +484,7 @@
   /* a press or a pointer answered, a message rising, a switch, the bar shrinking, the small top bar */
   --time-press: 200ms;
   --time-hover: 150ms;
+  --time-column: 180ms;
   --time-message: 350ms;
   --time-switch: 300ms;
   --time-tabs: 300ms;
@@ -534,7 +534,6 @@
     --type-range: 1.125rem;
     --type-total: 0.9375rem;
     --type-site-figure: 1.0625rem;
-    --type-site-some: 1rem;
     --type-site-figure-some: 1.0625rem;
     --type-site-few: 1.0625rem;
     --type-site-figure-few: 1.15625rem;
@@ -653,6 +652,7 @@
     --time-ungraph: 0ms;
     --time-press: 0ms;
     --time-hover: 0ms;
+    --time-column: 0ms;
     --time-message: 0ms;
     --time-switch: 0ms;
     --time-tabs: 0ms;

@@ -544,7 +544,7 @@ svg.i {
   min-height: var(--column-zero-height);
   border-radius: var(--corner) var(--corner) var(--corner-foot) var(--corner-foot);
   background: linear-gradient(var(--column-first), var(--column-last));
-  transition: opacity var(--time-hover);
+  transition: opacity var(--time-column);
 }
 
 /* today, or this month, so far: full at its foot, fading upwards as it is not over */
@@ -821,6 +821,10 @@ svg.i {
   margin-top: var(--gap-10);
 }
 
+.notice .say {
+  font-size: var(--type-body);
+}
+
 .notice .main-btn {
   margin-top: var(--gap-26);
 }
@@ -914,7 +918,7 @@ svg.i {
   align-items: center;
   gap: var(--gap-6);
   height: var(--button);
-  padding: 0 var(--gap-16) 0 var(--gap-12);
+  padding: 0 var(--gap-16);
   font-size: var(--type-body);
   font-weight: var(--weight-strong);
   background: var(--soft);
@@ -1097,7 +1101,7 @@ svg.i {
   bottom: calc(
     max(env(safe-area-inset-bottom), var(--tabs-foot)) +
     var(--tabs-height) +
-    var(--gap-6)
+    var(--gap-8)
   );
   left: 50%;
   z-index: 6;
@@ -1404,6 +1408,10 @@ svg.i {
   color: var(--down);
 }
 
+.ask > input + .err {
+  margin-top: var(--gap-12);
+}
+
 .ask .main-btn,
 .code + .main-btn {
   width: 100%;
@@ -1474,7 +1482,7 @@ svg.i {
   overflow-wrap: anywhere;
   font-family: var(--font-mono);
   font-size: var(--type-code);
-  font-weight: normal;
+  font-weight: var(--weight-medium);
   line-height: var(--leading-body);
   background: var(--soft);
   border-radius: var(--corner-code);
@@ -2064,7 +2072,10 @@ a.item:active {
     grid-column: 1 / -1;
   }
 
-  .message,
+  .message {
+    bottom: calc(var(--gap-28) + var(--gap-6));
+  }
+
   .dialog .message {
     top: auto;
     bottom: var(--gap-28);
@@ -2272,7 +2283,7 @@ a.page-row:active {
 
 .page-row strong {
   font-size: var(--type-name);
-  font-weight: var(--weight-name);
+  font-weight: var(--weight-strong);
   letter-spacing: var(--tracking-name);
 }
 
@@ -2441,6 +2452,7 @@ a.src:active {
   font-size: var(--type-source);
   font-weight: var(--weight-name);
   text-overflow: ellipsis;
+  letter-spacing: var(--tracking-name);
   white-space: nowrap;
 }
 
@@ -2782,7 +2794,7 @@ a.src:active {
   opacity: var(--off);
 }
 
-.note-row svg.i {
+.note-row button svg.i {
   width: var(--icon-link);
   height: var(--icon-link);
 }
@@ -2791,6 +2803,7 @@ a.src:active {
   padding: var(--gap-4) 0 var(--gap-10);
   font-size: var(--type-body);
   color: var(--ink-2);
+  text-wrap: balance;
 }
 
 @media (min-width: 1000px) {
@@ -2985,8 +2998,8 @@ a.src:active {
   align-items: center;
   justify-content: center;
   gap: var(--gap-4);
-  height: var(--control);
-  margin-top: var(--gap-8);
+  height: var(--button-all);
+  margin-top: var(--gap-10);
   font-size: var(--type-body);
   font-weight: var(--weight-strong);
   color: var(--panel-ink-2);
@@ -3018,7 +3031,8 @@ a.src:active {
 }
 
 @media not all and (min-width: 1000px) {
-  .panel:has(.total) {
+  /* on the root: a copy of the sites that leaves has the same room, without the total beside it */
+  :root {
     /* what the floating bar takes, and the graph under the line with the words round it */
     --zone: calc(
       max(env(safe-area-inset-bottom), var(--tabs-foot)) +
@@ -3026,6 +3040,13 @@ a.src:active {
       var(--gap-2)
     );
     --fold: calc(var(--total-graph) + var(--gap-52) + var(--gap-6));
+  }
+
+  :root:has(.total [open]) {
+    --lift: var(--fold);
+  }
+
+  .panel:has(.total) {
     min-height: 100dvh;
     padding-bottom: calc(
       var(--zone) +
@@ -3033,10 +3054,6 @@ a.src:active {
       var(--gap-22) +
       var(--lift, var(--gap-0))
     );
-  }
-
-  .panel:has(.total [open]) {
-    --lift: var(--fold);
   }
 
   /* one grid for all the rows, so that every bar ends on the line of the widest change */
@@ -3274,7 +3291,6 @@ a.src:active {
 @media (max-width: 999px) and (min-height: 760px) {
   .beside.some {
     --letter: var(--letter-site-some);
-    --name-type: var(--type-site-some);
     --figure-type: var(--type-site-figure-some);
     --bar: var(--bar-height-some);
     --nearer: var(--border);
@@ -3290,8 +3306,11 @@ a.src:active {
 
 /* a phone on its side: the line stands under the sites (R522a) */
 @media (max-width: 999px) and (max-height: 499px) {
-  .panel:has(.total) {
+  :root:has(.total [open]) {
     --lift: var(--gap-0);
+  }
+
+  .panel:has(.total) {
     padding-bottom: 0;
   }
 
@@ -3476,7 +3495,7 @@ a.src:active {
   .total .bar {
     transition:
       height var(--time-beside) var(--ease-beside),
-      opacity var(--time-hover);
+      opacity var(--time-column);
   }
 
   .scale {
@@ -3520,6 +3539,11 @@ a.src:active {
   }
 
   /* the whole list is open: the graph stays in sight */
+  .more-sites summary {
+    height: var(--control);
+    margin-top: var(--gap-8);
+  }
+
   .beside:has(.more-sites [open]) .total {
     position: sticky;
     top: calc(env(safe-area-inset-top) + var(--gap-20));
@@ -3584,6 +3608,11 @@ a.src:active {
   color: var(--ink-2);
   background: var(--soft);
   border-radius: var(--corner-tile);
+}
+
+.how .tile svg.i {
+  width: var(--icon-round);
+  height: var(--icon-round);
 }
 
 /* ---------- a day that is read (R531, R532), and the part of a row pointed at (R538) ---------- */
@@ -3716,6 +3745,11 @@ a.src:active {
 
 .leaving .bare {
   display: none;
+}
+
+/* the grip of the total goes at once */
+.leaving summary::before {
+  content: none;
 }
 
 [data-flown] {

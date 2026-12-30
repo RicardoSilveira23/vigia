@@ -1130,7 +1130,7 @@
         return copy;
       };
       /** Shows it until its last movement ends. */
-      const show = (frames, time) => {
+      const show = (frames, time, easing = "linear") => {
         // Where no line was copied for it, the browser would write one of its own.
         for (const bare of layer.querySelectorAll("details:not(:has(> summary))"))
           bare.prepend(piece("summary", "bare", ""));
@@ -1139,7 +1139,7 @@
         const { times } = pace();
         layer.animate(frames, {
           duration: times[time],
-          easing: "linear",
+          easing,
           fill: "forwards",
         }).onfinish = () => {
           layer.remove();
@@ -1447,12 +1447,12 @@
       return now.columns.at(-1).day < first ? -1 : now.columns[0].day > last ? 1 : 0;
     };
 
-    const leadGraph = (was, now, { same, apart, step, veil, newVeil }) => {
+    const leadGraph = (was, now, { same, apart, step, veil, goneFrom, newVeil }) => {
       const seen = was !== null && visible(was.box);
       const there =
         seen && !apart && (same || Math.abs(was.box.bottom - (now?.box.bottom ?? 0)) <= SAME_PX);
       if (!now || !visible(now.box)) {
-        if (seen) veil.add(was.own, was.whole);
+        if (seen) goneFrom(was.own).add(was.own, was.whole);
         return;
       }
       const notes = (graph) =>
@@ -1490,8 +1490,12 @@
             ],
             how,
           );
-        for (const word of old.querySelectorAll("small"))
-          word.animate({ opacity: 0 }, { duration: 2 * times.out, fill: "forwards" });
+        const fade = (what, duration) => {
+          for (const part of old.querySelectorAll(what))
+            part.animate({ opacity: 0 }, { duration, easing: eases.in, fill: "forwards" });
+        };
+        fade("small", 2 * times.out);
+        fade(".note, bdi", times.out);
         passing.show([], "place");
         play(
           now.cols,
@@ -1537,7 +1541,7 @@
         ...(noted ? [".note", "bdi"] : []),
       ];
       if (!seen || stays.length === 6) return;
-      const old = veil.add(was.own, was.whole);
+      const old = goneFrom(was.own).add(was.own, was.whole);
       for (const part of old.querySelectorAll([".tag", ...stays].join())) part.remove();
     };
 
@@ -1578,11 +1582,12 @@
       const veil = newVeil();
       /** On a phone the old sheet goes along with the new one. */
       const riding = newVeil();
+      /** The layer for a piece that is gone: that of the sheet it was on, or the one that stands still. */
+      const goneFrom = (own) => (rise !== 0 && own.closest(".sheet, .total") ? riding : veil);
 
       /** An old piece goes, along with what comes in its place. */
       const leave = ({ own, box, columns, unseen }, [x, y] = [0, 0]) => {
-        const to = rise !== 0 && own.closest(".sheet, .total") ? riding : veil;
-        const copy = to.add(own, box, unseen);
+        const copy = goneFrom(own).add(own, box, unseen);
         Object.assign(copy.style, columns);
         if (Math.abs(x) + Math.abs(y) < 0.5) return;
         const { times, eases } = pace();
@@ -1744,7 +1749,7 @@
       } finally {
         flown?.removeAttribute("data-flown");
       }
-      leadGraph(was.graph, now.graph, { same, apart, step, veil, newVeil });
+      leadGraph(was.graph, now.graph, { same, apart, step, veil, goneFrom, newVeil });
 
       if (grown !== 0) {
         // What is under the panel goes along with its foot.
@@ -1760,8 +1765,23 @@
         el.setAttribute("data-growing", "");
       }
       if (veil.layer.hasChildNodes()) {
+        const { times, eases } = pace();
         const [x, y] = apart || swept || rise ? [0, 0] : WAYS[way];
-        veil.show([{ opacity: 1 }, { opacity: 0, translate: `${-x / 2}px ${-y / 2}px` }], "out");
+        if (rise !== 0) {
+          // What stood on the panel goes behind the sheet that comes over it.
+          const { top } = now.ground.box;
+          const over = (edge) => ({ clipPath: `inset(0 0 ${Math.max(0, foot - edge)}px)` });
+          veil.layer.animate([over(top + rise), over(top)], {
+            duration: times.bar,
+            easing: eases.place,
+            fill: "forwards",
+          });
+        }
+        veil.show(
+          [{ opacity: 1 }, { opacity: 0, translate: `${-x / 2}px ${-y / 2}px` }],
+          "out",
+          step === 0 ? "linear" : eases.in,
+        );
       }
       if (riding.layer.hasChildNodes()) {
         const { times, eases } = pace();
@@ -1800,11 +1820,11 @@
       safely(() => lead(from, look(way === "figures", from.inPlace, false), way));
       measure();
     };
-    /** Writes other figures in the lines of the screen; those in sight go on from what they showed. */
+    /** Writes other figures in the rows of the screen; those in sight go on from what they showed. */
     const figuresIn = (change) => {
       const lines = safely(() => {
         foot = innerHeight;
-        const seen = asleep() ? [] : [...document.querySelectorAll(`${LINES}, ${ROWS}`)];
+        const seen = asleep() ? [] : [...document.querySelectorAll(ROWS)];
         const all = seen.filter((el) => visible(boxOf(el))).map((el) => [el, lineOf(el)]);
         // The main figure is written anew too, and what it counts with is no part of it.
         for (const figure of [...counts.keys()]) uncount(figure);

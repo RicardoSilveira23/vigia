@@ -1468,6 +1468,8 @@ const LATE_CHECKS: Check[] = [
         await opened(page, "note");
         const seen = await noteState(page);
         if (!seen.startsWith("note||")) return `${wide ? 1280 : 390}: opened again: ${seen}`;
+        // Close can stand where the press that opened the sheet was: at once it would be a double press.
+        await pause(600);
         await close(page, wide, "Close");
         await settled(page);
         await pressOn(page, wide, ".message button");
