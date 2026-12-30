@@ -148,6 +148,12 @@ export class Page {
     }
   }
 
+  /** Takes back what the page noted for its tab, so that the next one comes as in a new tab. */
+  async forgetTab(): Promise<void> {
+    // An empty page has nothing to note in.
+    await this.evaluate("try { sessionStorage.clear(); } catch {} true");
+  }
+
   async navigate(url: string): Promise<void> {
     const loaded = new Promise<void>((done) => {
       this.on("Page.loadEventFired", () => done());

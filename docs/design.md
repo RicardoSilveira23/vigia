@@ -67,6 +67,9 @@ look is a change to that file, and to a rule here when it breaks one.
   of a phone has an edge and no shadow: Safari cuts one off where what is fixed ends.
 - On a phone the panel's colour goes on up to the top of the screen, behind the clock, and its light comes up
   below that without an edge. On a scrolled page what goes up there fades out.
+- Every screen of a phone is at least as high as the whole screen (`--window`). An iPhone may start an installed
+  app with a window too short by the clock and corrects it only when the page is higher: what is fixed at the
+  foot would stand too high, and cannot be moved down, as nothing is drawn there.
 
 ## Type
 

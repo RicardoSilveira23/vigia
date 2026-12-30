@@ -1864,6 +1864,44 @@ const BAR_CHECKS: Check[] = [
     },
   },
   {
+    what: "R552: installed on a phone that starts with a window too short by the clock, every screen is as high as the whole one, so that it gets it; with all of it no screen is higher than in a browser",
+    run: async (page, url) => {
+      await size(page, false);
+      await page.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, topMax: 59 } });
+      try {
+        for (const path of ADDRESSES) {
+          await page.navigate(`${url}${path}`);
+          // A headless browser is never an installed app, nor is its window ever too short: the page's
+          // own rules are put on it once more, for an installed app and with the largest window given.
+          const heights = await page.evaluate<number[][]>(`(async () => {
+            const { href } = document.querySelector("link[rel=stylesheet]");
+            const text = await (await fetch(href)).text();
+            const installed = text.replaceAll("(display-mode: standalone)", "all");
+            const root = document.documentElement;
+            const read = (rules) => {
+              const sheet = new CSSStyleSheet();
+              sheet.replaceSync(rules);
+              document.adoptedStyleSheets = [sheet];
+              return [root.scrollHeight, document.body.offsetHeight, innerHeight];
+            };
+            const seen = [text, installed, installed.replaceAll("100lvh", "903px")].map(read);
+            document.adoptedStyleSheets = [];
+            return installed === text ? [] : seen;
+          })()`);
+          const [plain, whole, short] = heights;
+          if (!plain || !whole || !short) return "no rule for an installed app";
+          if (plain.join() !== whole.join())
+            return `${path}: ${whole.join(", ")} px installed, ${plain.join(", ")} px in a browser`;
+          if (short.slice(0, 2).some((height) => height < 903))
+            return `${path}: only ${short.join(", ")} px high on a screen of 903 px`;
+        }
+      } finally {
+        await page.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, topMax: 0 } });
+      }
+      return null;
+    },
+  },
+  {
     what: "R552: installed on a tablet: the clock stands on the panel's colour in both themes, and nothing of a screen lies under it",
     run: async (page, url) => {
       const insets = (top: number) =>

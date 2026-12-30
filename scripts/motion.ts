@@ -99,6 +99,7 @@ const moving =
     } finally {
       await page.dropScript(identifier);
       await reduce(page, "reduce");
+      await page.forgetTab();
       await page.navigate("about:blank");
     }
   };
@@ -444,6 +445,7 @@ function apart(want: string, got: string): string | null {
 }
 /** Opens a screen and waits until its script is done with it. */
 async function open(page: Page, url: string): Promise<void> {
+  await page.forgetTab();
   await page.navigate(url);
   await page.waitFor("document.querySelector('#main') !== null", url);
 }
