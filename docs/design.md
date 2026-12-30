@@ -61,10 +61,12 @@ look is a change to that file, and to a rule here when it breaks one.
   Overview use that colour. The name always stands beside it.
 - Green and red are for changes that matter (R511), and always stand with the words "more" or "fewer".
   The two lists of pages whose visits rose and fell are about the change: there every one has its colour.
+- "new" tells what was added from what is older. Where all of a screen is new, no row says it (R512).
 - Cards, sheets and fields have no border. What floats over the page has a shadow; nothing else has,
   except the chosen item of the side list and of a choice, and the knob of a switch. The bar at the foot
   of a phone has an edge and no shadow: Safari cuts one off where what is fixed ends.
-- On a phone the panel's colour goes on up to the top of the screen, behind the clock.
+- On a phone the panel's colour goes on up to the top of the screen, behind the clock, and its light comes up
+  below that without an edge. On a scrolled page what goes up there fades out.
 
 ## Type
 
@@ -83,7 +85,7 @@ look is a change to that file, and to a rule here when it breaks one.
 
 - It always holds the whole range. Columns fade towards the foot; today, or the day read, is the one
   bright column.
-- A counted day without a visit has a foot; a day not counted has a faint line and reads "not counted".
+- A counted day without a visit has a foot; a day not counted has a faint line on the same ground and reads "not counted".
 - The earlier days are a line over each column, a note a thin line above it with its words where they fit.
 
 ## While a day is read

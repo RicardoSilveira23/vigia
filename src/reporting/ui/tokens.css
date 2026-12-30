@@ -22,8 +22,13 @@
   --panel: light-dark(#161412, #100f0e);
   --panel-glow: light-dark(#2f2821, #28221c);
   --panel-light: radial-gradient(120% 90% at 82% -10%, var(--panel-glow) 0, transparent 62%);
-  /* under a browser's own bar, which is one colour: the light comes up below it, so no edge shows */
-  --panel-light-below: linear-gradient(var(--panel), transparent 96px), var(--panel-light);
+  /* on a phone: behind the clock and under a browser's own bar there is one colour, and the light comes up
+     below it, so that no edge shows. While the page is scrolled what goes up there fades out as well */
+  --clock: env(safe-area-inset-top);
+  --panel-light-below:
+    linear-gradient(var(--panel) var(--clock), transparent calc(var(--clock) + 96px)),
+    var(--panel-light);
+  --top-fade: 32px;
   /* how high the edge at the top is (R552): Safari takes no colour from less than 10 px */
   --top-edge: 12px;
   /* text: first, second, the words of the graph's axis and scale, and what stepped back while a day is read */

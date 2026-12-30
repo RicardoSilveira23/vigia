@@ -66,7 +66,8 @@ export function sourcesScreen(site: Site | null, context: PlaceContext): ScreenP
     days: barVisits(total),
     range: context.range,
   };
-  const change = (row: ChangedRow) => changeOfRow(row, range);
+  const whole = { from: range.from, to: range.to, since: total.since };
+  const change = (row: ChangedRow) => changeOfRow(row, whole);
   return {
     title: titleOf("Sources", site),
     panel: {

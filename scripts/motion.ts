@@ -665,6 +665,8 @@ CHECKS.push(
   ...WIDTHS.map(([width, , where]) => ({
     what: `R560: ${where}: on every way between two screens the first frame shows the old one as it was, and none after it is empty`,
     run: moving(width, async (page: Page, urls: Urls) => {
+      // The browser draws its own mark of how far a page is scrolled, and takes it away when it likes.
+      await page.send("Emulation.setScrollbarsHidden", { hidden: true });
       for (const way of WAYS) {
         if (way.phone && width >= 1000) continue;
         const { from, press: pressed, back, down = 0 } = way;

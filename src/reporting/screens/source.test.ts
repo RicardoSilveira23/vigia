@@ -336,4 +336,32 @@ describe("a source's screen", () => {
     }
     expect((await get(`${base}/campaign?name=launch`)).status).toBe(200);
   });
+
+  test("R512: its pages are not new only because sources are counted per page since a later day", async () => {
+    serve(NOW - 5 * DAY);
+    store.applyBatch({ hits: [40, 20, 3].map((ago) => hit(NOW - ago * DAY, { page: "/old" })) });
+    for (const path of [
+      "/sites/example.com/referrer?name=Google",
+      "/sources/referrer?name=Google",
+    ]) {
+      const { body } = await get(path);
+      expect(body).toContain('data-part="pages"');
+      expect(body).not.toContain("<small>new</small>");
+    }
+  });
+
+  test("R512: over all sites a new site says so beside an older one, and not alone", async () => {
+    const young = store.addSite("young.example.com", NOW - 9 * DAY);
+    const at = NOW - 3 * DAY;
+    // The older site had its visits from somewhere else.
+    store.applyBatch({
+      hits: [hit(at, { siteId: young.id, page: "/young" }), hit(at, { referrer: "Bing" })],
+    });
+    const path = "/sources/referrer?name=Google";
+    expect((await get(path)).body).not.toMatch(/>new</);
+    store.applyBatch({ hits: [hit(at), hit(NOW - 33 * DAY)] });
+    const { body } = await get(path);
+    expect(body.match(/>new</g)).toHaveLength(2);
+    expect(body).toContain("<small>new</small>");
+  });
 });

@@ -22,6 +22,7 @@ const NAMES = [
   "History",
   "history",
   "addEventListener",
+  "fetch",
 ];
 const script = new Function(...NAMES, readFileSync(join(import.meta.dir, "count.js"), "utf8"));
 
@@ -41,7 +42,7 @@ function sent({ url, canonical, title = "", referrer = "" }: Visit): string {
     title,
     referrer,
   });
-  const sendBeacon = (_url: string, body: string) => bodies.push(body) > 0;
+  const send = async (_url: string, { body }: { body: string }) => void bodies.push(body);
   const page = {};
   class History {
     pushState() {}
@@ -51,7 +52,7 @@ function sent({ url, canonical, title = "", referrer = "" }: Visit): string {
   const at = new URL(url);
   script(
     at,
-    { sendBeacon },
+    {},
     new Document(),
     Document,
     page,
@@ -60,6 +61,7 @@ function sent({ url, canonical, title = "", referrer = "" }: Visit): string {
     History,
     new History(),
     () => {},
+    send,
   );
   expect(bodies).toHaveLength(1);
   return bodies[0] ?? "";

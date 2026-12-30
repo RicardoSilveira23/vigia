@@ -1814,6 +1814,56 @@ const BAR_CHECKS: Check[] = [
     },
   },
   {
+    what: "R552: on a phone, installed and in a browser: the ground of the clock is the panel's colour and goes over into the panel without an edge, scrolled too",
+    run: async (page, url) => {
+      const insets = (top: number) =>
+        page.send("Emulation.setSafeAreaInsetsOverride", { insets: { top, topMax: top } });
+      await size(page, false);
+      try {
+        // An installed app paints that ground over what the page has there, a browser its own bar above it.
+        for (const top of [59, 0]) {
+          await insets(top);
+          for (const value of ["light", "dark"] as const) {
+            await scheme(page, value);
+            for (const path of ["/pages", SITE])
+              for (const y of [0, 20, 48]) {
+                await page.navigate(`${url}${path}`);
+                await page.evaluate(`scrollTo(0, ${y}), true`);
+                await page.evaluate(DRAWN);
+                await page.waitFor("document.getAnimations().length === 0", "the top at rest");
+                const { data } = (await page.send("Page.captureScreenshot", {
+                  format: "png",
+                  clip: { x: 0, y: 0, width: 390, height: top + 120, scale: 1 },
+                })) as { data: string };
+                // In the margin, where nothing but the ground is drawn, on the side of the light.
+                const rows = await page.evaluate<number[]>(`(async () => {
+                  const bytes = Uint8Array.from(atob("${data}"), (one) => one.charCodeAt(0));
+                  const image = await createImageBitmap(new Blob([bytes]));
+                  const ink = new OffscreenCanvas(390, ${top + 120}).getContext("2d");
+                  ink.drawImage(image, 0, 0, 390, ${top + 120});
+                  const { data } = ink.getImageData(383, 0, 1, ${top + 120});
+                  return Array.from({ length: ${top + 120} }, (_, i) => data[4 * i] + data[4 * i + 1] + data[4 * i + 2]);
+                })()`);
+                const [first = 0] = rows;
+                const where = `${value}, ${path} at ${y} px, ${top} px of clock`;
+                const other = rows.slice(0, top).findIndex((one) => Math.abs(one - first) > 3);
+                if (other >= 0) return `${where}: another colour ${other} px down behind the clock`;
+                const edge = rows.findIndex(
+                  (one, i) => i > 0 && Math.abs(one - (rows[i - 1] ?? one)) > 6,
+                );
+                if (edge >= 0) return `${where}: an edge ${edge} px down`;
+                if (Math.max(...rows) - first < 12)
+                  return `${where}: no light, so nothing is proved`;
+              }
+          }
+        }
+      } finally {
+        await insets(0);
+      }
+      return null;
+    },
+  },
+  {
     what: "R552: installed on a tablet: the clock stands on the panel's colour in both themes, and nothing of a screen lies under it",
     run: async (page, url) => {
       const insets = (top: number) =>

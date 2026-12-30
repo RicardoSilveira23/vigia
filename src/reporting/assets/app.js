@@ -393,8 +393,6 @@
   // through the other screens too, and the graph of all visits stays open or closed as the reader left
   // it. Beside the list the graph is that of the site pointed at.
   const WIDE = matchMedia("(min-width: 1000px)");
-  /** A screen no higher than this has no room for the sites and the open graph (R522). */
-  const ROOM = 620;
   /** A pointer that only passes over a row changes nothing; one that leaves is not kept waiting. */
   const POINT_MS = 70;
   const LEAVE_MS = 90;
@@ -426,7 +424,7 @@
     hand.drop();
     keepOrder(document, location.href);
     const graph = document.querySelector(".total details");
-    if (graph) graph.open = opened ?? (graph.open && innerHeight > ROOM);
+    if (graph) graph.open = opened === true;
   };
   document.addEventListener("DOMContentLoaded", showOverview);
   document.addEventListener("click", (event) => {

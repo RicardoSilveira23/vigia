@@ -1,6 +1,9 @@
 // The body of a hit sent by `count.js`: a query string (URLSearchParams, UTF-8), POSTed as text/plain
-// to the script's address with `.js` cut off, or as the query of `GET <that>.gif` when sendBeacon is
-// missing or refuses. The four fields, all present and no other, since a 2.2 server refuses a fifth:
+// to the script's address with `.js` cut off, or as the query of `GET <that>.gif` when fetch is missing
+// or fails, as where a page's policy allows images alone. Should both arrive, the second is a reload
+// (R14b). Either has a referrer policy of its own: under a page's `no-referrer` or `same-origin` Safari
+// and Firefox send no origin, with sendBeacon neither, and the hit would be refused (R11).
+// The four fields, all present and no other, since a 2.2 server refuses a fifth:
 //   p  page address: the canonical link when it is on the same host, else the location; without its
 //      query and fragment (300 characters), then the location's one campaign parameter that
 //      `ingest/rules/campaign.ts` would pick (64)

@@ -8,7 +8,7 @@ import { formatNumber, rowFigure } from "./format";
 import { type Html, html } from "./html";
 import { type NamedRow, type OpenList, openList, spoken } from "./lists";
 import { type SectionHead, section } from "./shell";
-import { pageName, rowWords } from "./words";
+import { firstDay, pageName, rowWords, type Whole } from "./words";
 
 export interface PageListOptions {
   /** The range drawn: that of the figures and of the screens the rows lead to. */
@@ -18,8 +18,18 @@ export interface PageListOptions {
 }
 
 /** The change of a row, or that it is new, as shown and as spoken. */
-const changed = (row: SitePage, range: Range): Html =>
-  spoken(rowWords(row, range), rowWords(row, range, formatNumber));
+const changed = (row: SitePage, whole: Whole): Html =>
+  spoken(rowWords(row, whole), rowWords(row, whole, formatNumber));
+
+/**
+ * What the rows of a list are part of. The pages of a source are counted since a later day than the
+ * source itself, so the list goes by its own rows (R512).
+ */
+const wholeOf = (rows: readonly SitePage[], { from, to }: Range): Whole => ({
+  from,
+  to,
+  since: firstDay(rows),
+});
 
 /**
  * One row: whose page it is, then `end`. Other is no one page: it leads nowhere. With `days` the script
@@ -45,9 +55,10 @@ function pageRow(
 
 /** Rows of pages, each with its visits and under them what changed. */
 function visited(rows: readonly SitePage[], options: PageListOptions): NamedRow[] {
+  const whole = wholeOf(rows, options.range);
   return rows.map((row) => {
     const visits = spoken(rowFigure(row.visits), formatNumber(row.visits));
-    const change = changed(row, options.range);
+    const change = changed(row, whole);
     return pageRow(
       row,
       options,
@@ -112,7 +123,11 @@ export function movedPages(
     .filter(([, , rows]) => rows.length > 0)
     .map(([part, title, rows, tone]) => {
       const items = rows.map((row) =>
-        pageRow(row, options, html`<b class="moved ${tone}">${changed(row, options.range)}</b>`),
+        pageRow(
+          row,
+          options,
+          html`<b class="moved ${tone}">${changed(row, wholeOf(rows, options.range))}</b>`,
+        ),
       );
       return section({ part, head: { title }, body: openList(items, { id: part }) });
     });

@@ -546,11 +546,15 @@ const CHECKS: Check[] = [
     what: "R522: opened or closed by a pull it stays so on the way through the app, until that is loaded again",
     run: async (page, urls) => {
       await phone(page);
-      for (const [url, open] of [
-        [urls.normal, true],
-        [urls.day4, false],
-      ] as const) {
+      for (const open of [true, false]) {
+        const url = urls.normal;
         await page.navigate(`${url}/`);
+        // Closed by a pull: it was opened by a tap before.
+        if (!open) {
+          await page.tapOn(SUMMARY);
+          const opened = await atEnd(page, true, "after a tap");
+          if (opened !== null) return opened;
+        }
         const hand = await onLine(page);
         await hand.by(0, open ? -200 : 200);
         await hand.up();
@@ -565,7 +569,7 @@ const CHECKS: Check[] = [
         const range = await atEnd(page, open, "with another range");
         if (range !== null) return range;
         await page.navigate(`${url}/`);
-        const loaded = await atEnd(page, !open, "after a load");
+        const loaded = await atEnd(page, false, "after a load");
         if (loaded !== null) return loaded;
       }
       return null;
@@ -604,19 +608,23 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "R522: with fewer than 4 sites the graph comes open above 620 px of height and closed up to there; from 4 on closed",
+    what: "R522: the graph comes closed at every height, however few sites there are, and no row is under its line",
     run: async (page, urls) => {
-      for (const [url, height, open] of [
-        [urls.day4, 844, true],
-        [urls.day4, 621, true],
-        [urls.day4, 620, false],
-        [urls.day4, 390, false],
-        [urls.mixed, 844, false],
+      for (const [name, url, height] of [
+        ["few", urls.day4, 844],
+        ["few", urls.day4, 659],
+        ["few", urls.day4, 390],
+        ["mixed", urls.mixed, 844],
       ] as const) {
         await size(page, 390, height);
         await page.navigate(`${url}/`);
-        const { shown } = await total(page);
-        if (shown !== open) return `${height} px high: ${shown ? "open" : "closed"}`;
+        const { shown, top } = await total(page);
+        if (shown) return `${name}, ${height} px high: it is open`;
+        const last = await page.evaluate<number>(
+          'Math.max(...[...document.querySelectorAll("#main .sites li")].map((row) => row.getBoundingClientRect().bottom))',
+        );
+        if (name === "few" && height > 500 && last > top)
+          return `${height} px high: a row is under the line`;
       }
       return null;
     },
