@@ -2,10 +2,11 @@
 // Every dashboard page (Overview, each site, one page and one source of each, Sources and Pages over all
 // sites and of one, at every range, the settings, Add site and the snippet step) is served over HTTP and
 // timed; so are those of one site with 2,000 pages a day on a store of its own, and Overview, Sources and
-// Pages with 50 sites on a third. Then `POST /count` takes 200 hits a second on the 5-year store. Over
-// budget fails the run (exit 1) only in CI or with `--gate`: a busy machine is no measure, so elsewhere
-// it is reported. A fixed piece of work is timed first: a page's limit is R47's 300 ms, widened by how
-// much slower than the reference that work ran.
+// Pages over 5 sites with 1,000 pages a day each on a third and with 50 sites on a fourth. Then
+// `POST /count` takes 200 hits a second on the 5-year store. Over budget fails the run (exit 1) only in
+// CI or with `--gate`: a busy machine is no measure, so elsewhere it is reported. A fixed piece of work
+// is timed first: a page's limit is R47's 300 ms, widened by how much slower than the reference that
+// work ran.
 //
 //   bun run perf [--gate]
 
@@ -34,7 +35,15 @@ import {
   REFERENCE_WORK_MS,
   shouldGate,
 } from "./perf-stats";
-import { LARGE_COUNTRY, LARGE_PAGES, LARGE_SITE, seedLargeSite } from "./seed-large";
+import {
+  LARGE_COUNTRY,
+  LARGE_PAGES,
+  LARGE_SITE,
+  LARGE_SITES,
+  LARGE_SITES_PAGES,
+  seedLargeSite,
+  seedLargeSites,
+} from "./seed-large";
 
 const YEARS = 5;
 const SITES = 10;
@@ -50,7 +59,8 @@ const SUMMED_DAYS = 200;
 const READ_DAYS = 50;
 /** A fixed now, so that every run reads the same days. */
 const NOW = Date.UTC(2026, 11, 18, 14, 5);
-const RANGES = ["", "?r=7d", "?r=12m", "?r=12m&back=1"];
+const RANGES_TO_TODAY = ["", "?r=7d", "?r=12m"];
+const RANGES = [...RANGES_TO_TODAY, "?r=12m&back=1"];
 const PAGE = "/pages/docs/start";
 /** The visits with no referrer: the source most hits have. */
 const SOURCE = "/referrer?name=Direct";
@@ -191,6 +201,8 @@ async function main(args: readonly string[]): Promise<number> {
   let ingest: Awaited<ReturnType<typeof startIngest>> | undefined;
   let large: Store | undefined;
   let largeDashboard: ReturnType<typeof startDashboard> | undefined;
+  let several: Store | undefined;
+  let severalDashboard: ReturnType<typeof startDashboard> | undefined;
   let many: Store | undefined;
   let manyDashboard: ReturnType<typeof startDashboard> | undefined;
   try {
@@ -208,17 +220,19 @@ async function main(args: readonly string[]): Promise<number> {
       { storeReachable: () => true, lastHitAt: () => NOW, dropsToday: () => ({}) },
       log,
     );
-    dashboard = startDashboard(
-      {
-        store,
-        timeZone: "UTC",
-        now: () => NOW,
-        health,
-        log,
-        ingestOrigin: "https://count.example.com",
-      },
-      { hostname: "127.0.0.1", port: 0 },
-    );
+    const serve = (of: Store) =>
+      startDashboard(
+        {
+          store: of,
+          timeZone: "UTC",
+          now: () => NOW,
+          health,
+          log,
+          ingestOrigin: "https://count.example.com",
+        },
+        { hostname: "127.0.0.1", port: 0 },
+      );
+    dashboard = serve(store);
     const paths = plan(sites.map((s) => s.host));
     let over = await timePages(
       dashboard.port,
@@ -229,17 +243,7 @@ async function main(args: readonly string[]): Promise<number> {
 
     // Home (first, so cold) and the site screen at their heaviest.
     large = openStore(largeFile, { timeZone: "UTC" });
-    largeDashboard = startDashboard(
-      {
-        store: large,
-        timeZone: "UTC",
-        now: () => NOW,
-        health,
-        log,
-        ingestOrigin: "https://count.example.com",
-      },
-      { hostname: "127.0.0.1", port: 0 },
-    );
+    largeDashboard = serve(large);
     const site = `/sites/${LARGE_SITE}`;
     const source = sourceHref(LARGE_SITE, "country", LARGE_COUNTRY);
     over += await timePages(
@@ -261,20 +265,22 @@ async function main(args: readonly string[]): Promise<number> {
       limit,
     );
 
+    // The screens over all sites with many names on each of several.
+    const severalFile = join(dir, "several.db");
+    seedLargeSites(severalFile, NOW);
+    several = openStore(severalFile, { timeZone: "UTC" });
+    severalDashboard = serve(several);
+    over += await timePages(
+      severalDashboard.port,
+      ["/", "/sources", "/pages"].flatMap((path) => RANGES_TO_TODAY.map((range) => path + range)),
+      `${LARGE_SITES.length} sites with ${LARGE_SITES_PAGES} pages a day each`,
+      limit,
+    );
+
     // As many sites as an instance lists. Its first requests sum years of 50 sites, once after a start.
     many = openStore(join(dir, "many.db"), { timeZone: "UTC", now: () => 0 });
     seedStore(many, { years: MOST_SITES_YEARS, sites: MOST_SITES, seed: 2026, now: NOW });
-    manyDashboard = startDashboard(
-      {
-        store: many,
-        timeZone: "UTC",
-        now: () => NOW,
-        health,
-        log,
-        ingestOrigin: "https://count.example.com",
-      },
-      { hostname: "127.0.0.1", port: 0 },
-    );
+    manyDashboard = serve(many);
     const overAll = [
       ...RANGES.map((range) => `/${range}`),
       ...places(["referrer", "Google"], null),
@@ -319,8 +325,10 @@ async function main(args: readonly string[]): Promise<number> {
     await ingest?.stop();
     await dashboard?.stop(true);
     await largeDashboard?.stop(true);
+    await severalDashboard?.stop(true);
     await manyDashboard?.stop(true);
     large?.close();
+    several?.close();
     many?.close();
     store.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
