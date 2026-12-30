@@ -208,7 +208,7 @@ svg.i {
   border-radius: var(--corner-panel);
 }
 
-@media (display-mode: browser) and (max-width: 999px) {
+@media (max-width: 999px) {
   .panel {
     background-image: var(--panel-light-below);
   }
@@ -575,14 +575,13 @@ svg.i {
   );
 }
 
-/* counted, without a visit: a foot; not counted: a faint line above it */
+/* counted, without a visit: a foot; not counted: a faint line on the same ground */
 .graph .col.zero .bar {
   border-radius: var(--corner-mark);
   background: var(--column-zero);
 }
 
 .col.none .bar {
-  bottom: var(--gap-10);
   height: var(--column-none-height);
   min-height: 0;
   border-radius: var(--corner-mark);
@@ -1043,7 +1042,7 @@ svg.i {
   right: 0;
   left: 0;
   z-index: 4;
-  height: env(safe-area-inset-top);
+  height: var(--clock);
   pointer-events: none;
   content: "";
   background: var(--panel);
@@ -1053,6 +1052,13 @@ svg.i {
 
 :root[data-scrolled] #main::before {
   opacity: 1;
+}
+
+@media (max-width: 999px) {
+  #main::before {
+    height: calc(var(--clock) + var(--top-fade));
+    background: linear-gradient(var(--panel) var(--clock), transparent);
+  }
 }
 
 /*

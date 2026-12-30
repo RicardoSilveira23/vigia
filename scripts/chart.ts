@@ -403,7 +403,7 @@ const CHECKS: Check[] = [
         const [none, zero] = [columns[20], columns[22]];
         if (!none?.cls.includes("none") || !zero?.cls.includes("zero")) return "not drawn apart";
         const tall = (c: typeof none) => Math.round((c.foot - c.top) * 10) / 10;
-        if (tall(none) !== 2 || Math.round(plot.bottom - none.foot) !== 10)
+        if (tall(none) !== 2 || Math.abs(plot.bottom - none.foot) > 0.5)
           return `a day not counted is ${tall(none)} px, ${plot.bottom - none.foot} px over the foot`;
         if (tall(zero) !== 3) return `a day of 0 has a foot of ${tall(zero)} px`;
         const reach = async (i: number) => {
