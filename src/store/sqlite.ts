@@ -869,10 +869,16 @@ class SqliteStore implements Store {
   addDevice(device: AlertDevice, replaces: string | null, limit: number): boolean {
     return this.db.transaction(() => {
       const { others } = this.db
-        .query("SELECT count(*) AS others FROM devices WHERE id IS NOT ? AND endpoint <> ?")
-        .get(replaces, device.endpoint) as { others: number };
+        .query(
+          "SELECT count(*) AS others FROM devices WHERE id IS NOT ? AND id <> ? AND endpoint <> ?",
+        )
+        .get(replaces, device.id, device.endpoint) as { others: number };
       if (others >= limit) return false;
-      this.db.run("DELETE FROM devices WHERE id IS ? OR endpoint = ?", [replaces, device.endpoint]);
+      this.db.run("DELETE FROM devices WHERE id IS ? OR id = ? OR endpoint = ?", [
+        replaces,
+        device.id,
+        device.endpoint,
+      ]);
       this.dropSends();
       this.db.run(
         `INSERT INTO devices

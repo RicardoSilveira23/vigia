@@ -52,6 +52,21 @@ describe("the signing key", () => {
 });
 
 describe("adding a device", () => {
+  test("#479: it may name its own id, so that it is found when the answer is lost", () => {
+    const id = "own_id-0123456789abcdefghijkLMNO";
+    const device = browser({ id });
+    expect(added(device)).toBe(id);
+    expect(deviceOf(store, id)?.endpoint).toBe(device.endpoint);
+    expect(JSON.stringify(store.devices())).not.toContain(id);
+    // The same id again is the same device, with another address too.
+    const moved = browser({ id });
+    expect(added(moved)).toBe(id);
+    expect(store.devices().map((one) => one.endpoint)).toEqual([moved.endpoint]);
+    for (const wrong of ["", "short", "a".repeat(33), `${"a".repeat(31)}!`])
+      expect(addDevice(store, browser({ id: wrong }), NOW)).toEqual({ ok: false, error: "id" });
+    expect(store.devices()).toHaveLength(1);
+  });
+
   test("R459f: the device alone keeps its id; the store holds a digest of it", () => {
     const device = browser();
     const id = added(device);
