@@ -29,6 +29,12 @@ export async function within<T>(work: Promise<T>, what: string, ms = STEP_MS): P
   }
 }
 
+/** A refused call: its name and the reason the browser gives, when it gives one. */
+const refusal = (method: string, error: unknown): string => {
+  const said = (error as { message?: unknown } | null)?.message;
+  return `${method} failed${typeof said === "string" ? `: ${said}` : ""}`;
+};
+
 export type Box = { x: number; y: number; width: number; height: number };
 
 /** One page of the browser, driven over its DevTools socket. */
@@ -78,7 +84,7 @@ export class Page {
     const answer = new Promise<Record<string, unknown>>((done, fail) => {
       this.waiting.set(id, (message) => {
         this.waiting.delete(id);
-        if (message.error !== undefined) fail(new Error(`${method} failed`));
+        if (message.error !== undefined) fail(new Error(refusal(method, message.error)));
         else done((message.result ?? {}) as Record<string, unknown>);
       });
     });
@@ -127,6 +133,19 @@ export class Page {
   /** Calls `listener` with what the browser says of each event of this name. */
   on(method: string, listener: (params: Record<string, unknown>) => void): void {
     this.events.set(method, [...(this.events.get(method) ?? []), listener]);
+  }
+
+  /**
+   * Takes away a script that ran before every load. While a page is replaced the browser can hand the
+   * same call to the old page and the new one, and the second finds the script gone (#480): that is
+   * what was asked for. Any other refusal fails.
+   */
+  async dropScript(identifier: unknown): Promise<void> {
+    try {
+      await this.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    } catch (error) {
+      if (!(error instanceof Error && error.message.endsWith(": Script not found"))) throw error;
+    }
   }
 
   async navigate(url: string): Promise<void> {

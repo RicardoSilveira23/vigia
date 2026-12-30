@@ -181,7 +181,7 @@ const CHECKS: Check<string>[] = [
         if (seen.late > 0) return "the tap had to read the page first";
         return seen.drawn ? "a page laid out ahead was drawn" : null;
       } finally {
-        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await page.dropScript(identifier);
       }
     },
   },
@@ -620,7 +620,7 @@ const REFRESH_CHECKS: Check<string>[] = [
           document.querySelector(".lengths [aria-current]").click(); return window.asked - was; })()`);
         return more === 1 ? null : "a tap on the tab shown did not ask";
       } finally {
-        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await page.dropScript(identifier);
       }
     },
   },

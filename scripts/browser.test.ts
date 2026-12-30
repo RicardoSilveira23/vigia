@@ -4,14 +4,26 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { Page } from "./browser";
 
 const silent = new Set(["Runtime.evaluate"]);
+/** What the stand-in refuses, by the script it is about: an error as the browser words it. */
+const refused: Readonly<Record<string, { readonly message?: string }>> = {
+  gone: { message: "Script not found" },
+  closed: { message: "Not attached to an active page" },
+  mute: {},
+};
 const server = Bun.serve({
   hostname: "127.0.0.1",
   port: 0,
   fetch: (request, self) => (self.upgrade(request) ? undefined : new Response(null)),
   websocket: {
     message(socket, text) {
-      const { id, method } = JSON.parse(String(text)) as { id: number; method: string };
-      if (!silent.has(method)) socket.send(JSON.stringify({ id, result: {} }));
+      const { id, method, params } = JSON.parse(String(text)) as {
+        id: number;
+        method: string;
+        params: { identifier?: string };
+      };
+      const error = refused[params.identifier ?? ""];
+      if (!silent.has(method))
+        socket.send(JSON.stringify({ id, ...(error ? { error } : { result: {} }) }));
     },
   },
 });
@@ -47,6 +59,18 @@ describe("a step of the browser", () => {
     const page = await open();
     const step = await failure(page.evaluate("1", 100));
     expect(step.message).toBe("timed out: Runtime.evaluate");
+    page.close();
+  }, 60_000);
+
+  test("#480: a script that is gone already is taken away; any other refusal fails and says why", async () => {
+    const page = await open();
+    const call = "Page.removeScriptToEvaluateOnNewDocument failed";
+    expect((await failure(page.dropScript("there"))).message).toBe("no failure");
+    expect((await failure(page.dropScript("gone"))).message).toBe("no failure");
+    expect((await failure(page.dropScript("closed"))).message).toBe(
+      `${call}: Not attached to an active page`,
+    );
+    expect((await failure(page.dropScript("mute"))).message).toBe(call);
     page.close();
   }, 60_000);
 });
