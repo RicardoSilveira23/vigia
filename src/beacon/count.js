@@ -2,7 +2,6 @@
 try {
   const d = document;
   const l = location;
-  const n = navigator;
   const g = (k) => Reflect.get(Document.prototype, k, d);
   const u = g("currentScript").src.slice(0, -3);
   const h = (s, e) => s.slice(0, e).replace(/\p{Cs}$/u, "");
@@ -10,7 +9,7 @@ try {
   const x =
     /^(localhost|(127|10|192\.168|172\.(1[6-9]|2\d|3[01])|169\.254)\.|\[|$)|\.local(host)?$/;
   // d[u]: this script already runs here.
-  if (d[u] === 1 || n.webdriver || top !== self || x.test(l.hostname)) throw 0;
+  if (d[u] === 1 || navigator.webdriver || top !== self || x.test(l.hostname)) throw 0;
   d[u] = 1;
   const m = () => {
     const q = new URLSearchParams(l.search);
@@ -39,10 +38,13 @@ try {
       const o = { p, t: h(g("title"), 200), r: h(r, 300), w: screen.width };
       p = i = "";
       while (e(o).length > 2048 && o.t + o.r) o[o.t ? "t" : "r"] = h(o.t || o.r, -1);
+      const s = { referrerPolicy: "strict-origin" };
       try {
-        if (n.sendBeacon(u, e(o))) return;
-      } catch {}
-      new Image().src = `${u}.gif?${e(o)}`;
+        const b = { ...s, method: "POST", mode: "no-cors", keepalive: true, body: e(o) };
+        Promise.resolve(fetch(u, b)).catch(() => {});
+      } catch {
+        Object.assign(new Image(), s).src = `${u}.gif?${e(o)}`;
+      }
     } catch {}
   };
   const f = () => !k === (g("visibilityState") === "visible") && y();

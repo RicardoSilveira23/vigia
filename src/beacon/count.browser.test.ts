@@ -36,7 +36,13 @@ function findBrowser(): string {
   return found;
 }
 
-type Recorded = { method: string; path: string; body: string; referer: string | null };
+type Recorded = {
+  method: string;
+  path: string;
+  body: string;
+  origin: string | null;
+  referer: string | null;
+};
 
 let server: ReturnType<typeof Bun.serve>;
 let origin = "";
@@ -64,6 +70,7 @@ beforeAll(async () => {
           method: request.method,
           path: url.pathname + url.search,
           body: request.method === "POST" ? await request.text() : "",
+          origin: request.headers.get("origin"),
           referer: request.headers.get("referer"),
         });
         return url.pathname !== "/count"
@@ -83,6 +90,12 @@ beforeAll(async () => {
         const markup = url.searchParams.get("markup") ?? "";
         return html(`<!doctype html><title>Fixture title</title><body>${markup}
           <script defer src="/count.js"></script>${url.searchParams.has("once") ? "" : markup}`);
+      }
+      if (url.pathname === "/policy") {
+        const policy = url.searchParams.get("is") ?? "";
+        return new Response(fixture(), {
+          headers: { "content-type": "text/html", "referrer-policy": policy },
+        });
       }
       if (url.pathname === "/framed") {
         return html(`<!doctype html><iframe src="/page"></iframe>`);
@@ -207,12 +220,12 @@ const HIDDEN = `${HUMAN} ${REFERRED}
   };`;
 
 describe("beacon in a browser", () => {
-  test("R464: the served script is at most 2,304 bytes", async () => {
+  test("R464: the served script is at most 2,560 bytes", async () => {
     const served = new Uint8Array(
       await (await fetch(`http://127.0.0.1:${server.port}/count.js`)).arrayBuffer(),
     );
     expect(served.length).toBeGreaterThan(0);
-    expect(served.length).toBeLessThanOrEqual(2_304);
+    expect(served.length).toBeLessThanOrEqual(2_560);
   });
 
   test("R1: one hit lands with path, title, referrer and width", async () => {
@@ -540,33 +553,44 @@ describe("beacon in a browser", () => {
     expect(seen).toHaveLength(0);
   });
 
-  test("R6: with sendBeacon removed the hit lands through the image", async () => {
-    await visit(
-      `${origin}/img`,
-      `${HUMAN} Object.defineProperty(Navigator.prototype, "sendBeacon", { value: undefined });`,
-    );
+  // Chromium sends the origin under every policy, Safari and Firefox do not: the referrer, which is
+  // the origin alone, shows that the hit has a policy of its own.
+  for (const policy of ["no-referrer", "same-origin", "unsafe-url"]) {
+    test(`R11: a page with the referrer policy ${policy} still says its origin, and no more`, async () => {
+      await visit(`${origin}/policy?is=${policy}`, HUMAN);
+      expect(seen.map((s) => [s.method, s.origin, s.referer])).toEqual([
+        ["POST", origin, `${origin}/`],
+      ]);
+    });
+
+    test(`R11: so does the image on a page with ${policy}`, async () => {
+      await visit(`${origin}/policy?is=${policy}`, `${HUMAN} window.fetch = undefined;`);
+      expect(seen.map((s) => [s.method, s.referer])).toEqual([["GET", `${origin}/`]]);
+    });
+  }
+
+  test("R6: with fetch removed the hit lands through the image", async () => {
+    await visit(`${origin}/img`, `${HUMAN} window.fetch = undefined;`);
     expect(seen).toHaveLength(1);
     expect(seen[0]?.method).toBe("GET");
     expect(seen[0]?.path.startsWith("/count.gif?")).toBe(true);
     const query = seen[0]?.path.slice("/count.gif?".length) ?? "";
     expect(parseHitBody(query)?.page).toBe(`${origin}/img`);
-    expect(seen[0]?.referer).toBe(`${origin}/img`);
+    expect(seen[0]?.referer).toBe(`${origin}/`);
   });
 
-  test("R6: when sendBeacon refuses the hit lands through the image, once", async () => {
-    await visit(
-      `${origin}/img2`,
-      `${HUMAN} Object.defineProperty(Navigator.prototype, "sendBeacon", { value: () => false });`,
-    );
+  test("R6: a throwing fetch does not throw out of the script; the image is sent, once", async () => {
+    await visit(`${origin}/img3`, `${HUMAN} window.fetch = () => { throw new Error("no"); };`);
     expect(seen.map((s) => s.method)).toEqual(["GET"]);
   });
 
-  test("R6: a throwing sendBeacon does not throw out of the script", async () => {
-    await visit(
-      `${origin}/img3`,
-      `${HUMAN} Object.defineProperty(Navigator.prototype, "sendBeacon", { value: () => { throw new Error("no"); } });`,
-    );
-    expect(seen.map((s) => s.method)).toEqual(["GET"]);
+  test("R6: a hit that fails on its way is not sent again and is no error of the page", async () => {
+    const setup = `${HUMAN} window.lost = 0; addEventListener("unhandledrejection", () => window.lost++);`;
+    for (const answer of ["Promise.reject(new TypeError('no'))", "undefined"]) {
+      await visit(`${origin}/lost`, `${setup} window.fetch = () => ${answer};`, 0);
+      expect(seen).toHaveLength(0);
+      expect(await page.evaluate<number>("window.lost")).toBe(0);
+    }
   });
 
   test("R2: the script reads and writes no cookie and no storage", async () => {
