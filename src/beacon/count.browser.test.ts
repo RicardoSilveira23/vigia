@@ -97,6 +97,11 @@ beforeAll(async () => {
           headers: { "content-type": "text/html", "referrer-policy": policy },
         });
       }
+      if (url.pathname === "/images-only") {
+        return new Response(fixture(), {
+          headers: { "content-type": "text/html", "content-security-policy": "connect-src 'none'" },
+        });
+      }
       if (url.pathname === "/framed") {
         return html(`<!doctype html><iframe src="/page"></iframe>`);
       }
@@ -584,13 +589,19 @@ describe("beacon in a browser", () => {
     expect(seen.map((s) => s.method)).toEqual(["GET"]);
   });
 
-  test("R6: a hit that fails on its way is not sent again and is no error of the page", async () => {
+  test("R6: a hit that fails on its way lands through the image, once, and is no error of the page", async () => {
     const setup = `${HUMAN} window.lost = 0; addEventListener("unhandledrejection", () => window.lost++);`;
-    for (const answer of ["Promise.reject(new TypeError('no'))", "undefined"]) {
-      await visit(`${origin}/lost`, `${setup} window.fetch = () => ${answer};`, 0);
-      expect(seen).toHaveLength(0);
-      expect(await page.evaluate<number>("window.lost")).toBe(0);
-    }
+    const failing = "window.fetch = () => Promise.reject(new TypeError('no'));";
+    await visit(`${origin}/lost`, `${setup} ${failing}`);
+    expect(seen.map((s) => s.method)).toEqual(["GET"]);
+    expect(await page.evaluate<number>("window.lost")).toBe(0);
+    await visit(`${origin}/lost`, `${setup} ${failing} window.Image = undefined;`, 0);
+    expect(await page.evaluate<number>("window.lost")).toBe(0);
+  });
+
+  test("R6: on a page that allows images alone the hit lands through the image", async () => {
+    await visit(`${origin}/images-only`, HUMAN);
+    expect(seen.map((s) => [s.method, s.referer])).toEqual([["GET", `${origin}/`]]);
   });
 
   test("R2: the script reads and writes no cookie and no storage", async () => {

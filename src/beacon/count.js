@@ -29,6 +29,14 @@ try {
     const c = g("querySelector").call(d, "link[rel=canonical]").href;
     if (new URL(c).host === l.host) p = c;
   } catch {}
+  const j = async (body) => {
+    const s = { referrerPolicy: "strict-origin" };
+    try {
+      await fetch(u, { ...s, method: "POST", mode: "no-cors", keepalive: true, body });
+    } catch {
+      Object.assign(new Image(), s).src = `${u}.gif?${body}`;
+    }
+  };
   const y = () => {
     if (!p) return;
     clearTimeout(z);
@@ -38,13 +46,7 @@ try {
       const o = { p, t: h(g("title"), 200), r: h(r, 300), w: screen.width };
       p = i = "";
       while (e(o).length > 2048 && o.t + o.r) o[o.t ? "t" : "r"] = h(o.t || o.r, -1);
-      const s = { referrerPolicy: "strict-origin" };
-      try {
-        const b = { ...s, method: "POST", mode: "no-cors", keepalive: true, body: e(o) };
-        Promise.resolve(fetch(u, b)).catch(() => {});
-      } catch {
-        Object.assign(new Image(), s).src = `${u}.gif?${e(o)}`;
-      }
+      j(e(o)).catch(() => {});
     } catch {}
   };
   const f = () => !k === (g("visibilityState") === "visible") && y();
