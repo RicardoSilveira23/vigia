@@ -170,7 +170,7 @@ describe("a site's screen", () => {
     }
   });
 
-  test("R525, R512: the range is whole also where counting began inside it, and the pages of then are new", async () => {
+  test("R525, R512: the range is whole also where counting began inside it, and its pages are not said to be new", async () => {
     const fresh = store.addSite("fresh.example.com", NOW - 20 * DAY);
     store.applyBatch({ hits: [hit(fresh.id, NOW - 9 * DAY), hit(fresh.id, NOW - DAY)] });
     const month = await page("/sites/fresh.example.com");
@@ -178,7 +178,7 @@ describe("a site's screen", () => {
     store.removeSite(fresh.id);
     expect(month).toContain("<b>19 Nov – 18 Dec</b>");
     expect(month).toContain('<p class="say">Counted since 28 Nov</p>');
-    expect(month).toContain('<span class="count"><b>2</b><small>new</small></span>');
+    expect(month).toContain('<span class="count"><b>2</b><small></small></span>');
     expect(week).toContain('<span class="count"><b>1</b><small>the same</small></span>');
   });
 

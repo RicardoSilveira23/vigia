@@ -16,7 +16,8 @@ import {
   sitesChangeWords,
 } from "./words";
 
-const range = { from: "2026-11-19", to: "2026-12-18" };
+/** The range, on a screen that shows older sites too. */
+const range = { from: "2026-11-19", to: "2026-12-18", since: "2026-01-01" };
 const counted = (since: string | null) => ({ comparedVisits: null, previousVisits: null, since });
 
 describe("changes", () => {
@@ -90,6 +91,15 @@ describe("changes", () => {
     expect(sitesChangeWords({ diff: 4, before: 5 }, 100_000).added).toBe("and 100K new");
     const full = sitesChangeWords({ diff: 142_000, before: 5 }, 100_000, formatNumber);
     expect(full).toEqual({ moved: "142,000 more", added: "and 100,000 new" });
+  });
+
+  test("R512: no row is new where the counting of the whole screen began inside the range", () => {
+    const words = (row: string, whole: string | null) =>
+      rowChangeWords(counted(row), { ...range, since: whole });
+    expect(words("2026-11-28", "2026-11-28")).toBe("");
+    expect(words("2026-12-10", "2026-11-28")).toBe("");
+    expect(words("2026-12-10", "2026-11-19")).toBe("");
+    expect(words("2026-12-10", "2026-11-18")).toBe("new");
   });
 
   test("R512, R513: a row says the change of the sites that have one, or that it is new", () => {

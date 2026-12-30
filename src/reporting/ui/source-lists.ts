@@ -59,10 +59,10 @@ export const sourceName = (kind: PairKind, name: string) =>
 /** The words of a change as a row shows and speaks them. */
 export const changeOfRow = (
   row: Parameters<typeof rowWords>[0],
-  range: Parameters<typeof rowWords>[1],
+  whole: Parameters<typeof rowWords>[1],
 ): NonNullable<BarRow["change"]> => ({
-  shown: rowWords(row, range),
-  full: rowWords(row, range, formatNumber),
+  shown: rowWords(row, whole),
+  full: rowWords(row, whole, formatNumber),
 });
 
 type ChangeOf<T> = (row: T) => NonNullable<BarRow["change"]>;

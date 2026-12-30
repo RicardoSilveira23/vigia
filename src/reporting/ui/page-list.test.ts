@@ -5,6 +5,8 @@ import { OTHER, type SitePage } from "../queries";
 import { firstPages, movedPages, pageList, topPageRows } from "./page-list";
 
 const range = rangeAt("30d", "2026-12-18", 0);
+/** The first counted day of a screen that shows older sites too. */
+const since = "2026-01-01";
 const site = (host: string): Site => ({ id: 1, host, addedAt: 0, lastHitAt: 0 }) as Site;
 const EXAMPLE = site("example.com");
 
@@ -31,7 +33,7 @@ const drawn = ({ text: markup }: { text: string }) =>
     ),
   ]);
 const list = (rows: readonly SitePage[], overAll = false) =>
-  pageList({ rows, range, overAll, head: { title: "Most visited pages" } });
+  pageList({ rows, range, since, overAll, head: { title: "Most visited pages" } });
 const pages = (count: number) => Array.from({ length: count }, (_, i) => row(`/p${i}`, 9, 9));
 
 describe("a row of a page", () => {
@@ -91,7 +93,7 @@ describe("a row of a page", () => {
   test("R531: the most visited pages carry their days, the pages that changed most do not", () => {
     const moved = row("/a", 90, 10, { days: [40, null, 50] });
     expect(list([moved]).text).toContain('data-days="40 - 50"');
-    const [rose] = movedPages({ rose: [moved], fell: [] }, { range });
+    const [rose] = movedPages({ rose: [moved], fell: [] }, { range, since });
     expect(rose?.text).toContain("80 more");
     expect(rose?.text).not.toContain("data-days");
   });
@@ -122,6 +124,7 @@ describe("a row of a page", () => {
     const { text: markup } = pageList({
       rows: [row("/a b", 1, 1)],
       range: back,
+      since,
       head: { title: "" },
     });
     expect(markup).toContain('href="/sites/example.com/pages/a%20b?r=7d&amp;back=2"');
@@ -143,14 +146,14 @@ describe("the lists of pages", () => {
   });
 
   test("R540: a site's screen has the first 6 and a link to them all", () => {
-    const first = firstPages(pages(20), range, "/pages?site=example.com");
+    const first = firstPages(pages(20), { range, since }, "/pages?site=example.com");
     expect(drawn(first)).toHaveLength(6);
     expect(buttons(first)).toEqual([]);
     expect(first.text).toContain('href="/pages?site=example.com" aria-label="All pages">All<');
   });
 
   test("V1: Overview has its 12 rows without a button, a root page named by its host", () => {
-    const top = topPageRows([row("/", 9, 9, { title: "Home" }), ...pages(11)], range);
+    const top = topPageRows([row("/", 9, 9, { title: "Home" }), ...pages(11)], { range, since });
     expect(drawn(top)).toHaveLength(12);
     expect(drawn(top)[0]?.slice(1)).toEqual(["example.com", "Home page", "9", "the same"]);
     expect(buttons(top)).toEqual([]);
@@ -159,7 +162,7 @@ describe("the lists of pages", () => {
   test("R541b: what rose and what fell say the change alone, in colour; an empty list is left out", () => {
     const rose = [row("/a", 236, 194)];
     const fell = [row("/b", 0, 15)];
-    const both = movedPages({ rose, fell }, { range });
+    const both = movedPages({ rose, fell }, { range, since });
     expect(both).toHaveLength(1);
     const markup = both[0]?.text ?? "";
     expect([...markup.matchAll(/<h2[^>]*>([^<]*)</g)].map((m) => m[1])).toEqual([
@@ -168,8 +171,8 @@ describe("the lists of pages", () => {
     ]);
     expect(markup).toContain('<b class="moved up">42 more</b>');
     expect(markup).toContain('<b class="moved down">15 fewer</b>');
-    const [one] = movedPages({ rose: [], fell }, { range });
+    const [one] = movedPages({ rose: [], fell }, { range, since });
     expect(one?.text).not.toContain("More visits");
-    expect(movedPages({ rose: [], fell: [] }, { range })).toEqual([]);
+    expect(movedPages({ rose: [], fell: [] }, { range, since })).toEqual([]);
   });
 });

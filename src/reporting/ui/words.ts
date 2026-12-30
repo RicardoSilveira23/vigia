@@ -20,15 +20,29 @@ export function changeOf({ comparedVisits, previousVisits }: Compared): Change |
 }
 
 /** Whether counting began on a day of the range, so that nothing stands before it (R512). */
-function beganIn(since: string | null, range: { from: string; to: string }): since is string {
+export function beganIn(
+  since: string | null,
+  range: { from: string; to: string },
+): since is string {
   return since !== null && since >= range.from && since <= range.to;
 }
 
-/** A row's change: the change, "new" when counting began inside the range, else nothing (R512). */
-export function rowChangeWords(series: Counted, range: { from: string; to: string }): string {
+/** What the rows of a screen are part of: its range, and the first counted day of all it shows. */
+export interface Whole {
+  readonly from: string;
+  readonly to: string;
+  readonly since: string | null;
+}
+
+/**
+ * A row's change: the change, "new" when counting began inside the range, else nothing (R512). Where the
+ * counting of the whole screen began inside it every row would be new, and the screen says since when: so
+ * no row says it.
+ */
+export function rowChangeWords(series: Counted, whole: Whole): string {
   const change = changeOf(series);
   if (change !== null) return changeWords(change.diff);
-  return beganIn(series.since, range) ? "new" : "";
+  return beganIn(series.since, whole) && !beganIn(whole.since, whole) ? "new" : "";
 }
 
 /**
@@ -76,11 +90,11 @@ export function sitesChangeWords(
  */
 export function rowWords(
   row: Counted & Pick<Series, "newVisits">,
-  range: { from: string; to: string },
+  whole: Whole,
   figure: (value: number) => string = rowFigure,
 ): string {
   const change = changeOf(row);
-  if (change === null) return rowChangeWords(row, range);
+  if (change === null) return rowChangeWords(row, whole);
   if (change.diff === 0 && change.before === 0 && row.newVisits > 0) return "new";
   return changeWords(change.diff, figure);
 }

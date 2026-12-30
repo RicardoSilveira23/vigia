@@ -87,7 +87,15 @@ export function sourceScreen(
         ? [noVisits(series)]
         : pages.length === 0
           ? []
-          : [pageList({ rows: pages, head: PAGES, width: "full", range: view.range })],
+          : [
+              pageList({
+                rows: pages,
+                head: PAGES,
+                width: "full",
+                range: view.range,
+                since: series.since,
+              }),
+            ],
   };
 }
 
@@ -107,7 +115,7 @@ export function sourceOverAllScreen(
       href: sourceHref(row.site.host, kind, name, range),
       lead: letter(row.site),
       name: row.site.host,
-      change: changeOfRow(row, view.range),
+      change: changeOfRow(row, { from: view.range.from, to: view.range.to, since: series.since }),
       visits: row.visits,
       whole,
       days: row.days,
@@ -146,7 +154,15 @@ export function sourceOverAllScreen(
             list,
             ...(pages.length === 0
               ? []
-              : [pageList({ rows: pages, head: PAGES, range: view.range, overAll: true })]),
+              : [
+                  pageList({
+                    rows: pages,
+                    head: PAGES,
+                    range: view.range,
+                    since: series.since,
+                    overAll: true,
+                  }),
+                ]),
           ],
   };
 }

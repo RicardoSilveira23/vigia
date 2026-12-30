@@ -404,10 +404,11 @@ describe("the visits that had a referrer", () => {
       if (change === null) throw new Error("no change");
       const words = sitesChangeWords(change, changed.newVisits);
       expect(words).toEqual({ moved: "2 more", added: "and 7 new" });
-      expect(rowChangeWords(changed, all.range)).toBe("2 more");
+      expect(rowChangeWords(changed, { ...all.range, since: all.total.since })).toBe("2 more");
     }
     for (const changed of [fresh, own.referred]) {
-      expect(rowChangeWords(changed, own.range)).toBe("new");
+      expect(rowChangeWords(changed, { ...own.range, since: all.total.since })).toBe("new");
+      expect(rowChangeWords(changed, { ...own.range, since: own.total.since })).toBe("");
       expect(screenChangeWords(changed, own.range, own.today)).toBe("Counted since 8 Dec");
     }
   });

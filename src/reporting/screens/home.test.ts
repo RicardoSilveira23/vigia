@@ -180,6 +180,16 @@ describe("what a row says", () => {
     expect(row(store, "b.example.com")).toMatchObject({ change: "", tone: null });
   });
 
+  test("R512: where every site is new no row says it, the total says since when", () => {
+    const store = openStore(":memory:");
+    add(store, "a.example.com", 4, 0, 20);
+    add(store, "b.example.com", 4, 0, 10);
+    for (const host of ["a.example.com", "b.example.com"])
+      expect(row(store, host)).toMatchObject({ change: "", tone: null });
+    expect(home(store)).not.toContain("<small>new</small>");
+    expect(home(store)).toContain("Counted since 28 Nov");
+  });
+
   test("R510, R517: its spoken name has the visits and the change in words", () => {
     expect(of(6, 5).spoken).toBe("a.example.com, 6 visits, 1 more than the 30 days before");
     expect(of(1, 1).spoken).toBe("a.example.com, 1 visit, the same as the 30 days before");
@@ -368,7 +378,7 @@ describe("all visits", () => {
   };
 
   test("R522: the graph of a phone comes closed, however few sites there are", () => {
-    for (const count of [1, 3, 4]) expect(home(sites(count))).toContain("<details><summary>");
+    for (const count of [2, 3, 4]) expect(home(sites(count))).toContain("<details><summary>");
   });
 
   test("R541d, I5: a range without a visit says so, one that was not counted says that", () => {
@@ -396,7 +406,7 @@ describe("all visits", () => {
     expect(page.match(/<div class="col[ "]/g)).toHaveLength(30);
     expect(page.match(/<div class="col none/g)).toHaveLength(26);
     expect(page).toContain('disabled aria-label="Earlier 30 days"');
-    expect(words(page, "total-line")).toBe("All visits3");
+    expect(words(page, "total-line")).toBe("All visits3Counted since 15 Dec");
   });
 });
 

@@ -36,10 +36,12 @@ import {
 import { siteColour } from "../ui/site-mark";
 import { firstSourcesCard } from "../ui/source-lists";
 import {
+  beganIn,
   changeOf,
   changeTone,
   changeWords,
   rowChangeWords,
+  screenChangeWords,
   sitesChangeWords,
   WAITS,
 } from "../ui/words";
@@ -172,7 +174,11 @@ function siteRow(
 ): Html {
   const visits = series.visits ?? 0;
   const change = changeOf(series);
-  const words = rowChangeWords(series, view.range);
+  const words = rowChangeWords(series, {
+    from: view.range.from,
+    to: view.range.to,
+    since: view.total.since,
+  });
   const spoken = [
     site.host,
     counted(visits, "visit"),
@@ -222,11 +228,17 @@ function siteList(
 
 /* ---------- all of them together ---------- */
 
-/** What changed over all sites, the visits of new ones said apart (R513), or that there are none. */
-function totalWords({ total }: HomeView): Html {
+/**
+ * What changed over all sites, the visits of new ones said apart (R513), or that there are none. Where
+ * every site is new this says since when, as their rows do not (R512).
+ */
+function totalWords({ total, range, today }: HomeView): Html {
   if (total.visits === null) return html`Nothing was counted in these days`;
   const change = changeOf(total);
-  if (change === null) return html`${total.visits === 0 ? "No visits in these days" : ""}`;
+  if (change === null) {
+    if (total.visits === 0) return html`No visits in these days`;
+    return html`${beganIn(total.since, range) ? screenChangeWords(total, range, today) : ""}`;
+  }
   const { moved, added } = sitesChangeWords(change, total.newVisits);
   return html`${moved}${added === null ? "" : html` <span class="added">${added}</span>`}`;
 }
@@ -290,7 +302,7 @@ function below(view: HomeView, range: Required<RangeChoice>): Html[] {
         all: { href: pagesHref(null, range), label: "All pages" },
         daily: true,
       },
-      body: topPageRows(topPages, view.range),
+      body: topPageRows(topPages, { range: view.range, since: total.since }),
     }),
   ];
 }

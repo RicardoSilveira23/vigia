@@ -13,13 +13,17 @@ import { pageName, rowWords } from "./words";
 export interface PageListOptions {
   /** The range drawn: that of the figures and of the screens the rows lead to. */
   readonly range: Range;
+  /** The first counted day of all the screen shows (R512). */
+  readonly since: string | null;
   /** The list is of several sites: a root page is named by its host (R518). */
   readonly overAll?: boolean;
 }
 
 /** The change of a row, or that it is new, as shown and as spoken. */
-const changed = (row: SitePage, range: Range): Html =>
-  spoken(rowWords(row, range), rowWords(row, range, formatNumber));
+function changed(row: SitePage, { range: { from, to }, since }: PageListOptions): Html {
+  const whole = { from, to, since };
+  return spoken(rowWords(row, whole), rowWords(row, whole, formatNumber));
+}
 
 /**
  * One row: whose page it is, then `end`. Other is no one page: it leads nowhere. With `days` the script
@@ -47,7 +51,7 @@ function pageRow(
 function visited(rows: readonly SitePage[], options: PageListOptions): NamedRow[] {
   return rows.map((row) => {
     const visits = spoken(rowFigure(row.visits), formatNumber(row.visits));
-    const change = changed(row, options.range);
+    const change = changed(row, options);
     return pageRow(
       row,
       options,
@@ -61,8 +65,8 @@ function visited(rows: readonly SitePage[], options: PageListOptions): NamedRow[
  * The card of pages of a wide Overview, without its heading: the 12 rows of `HomeView.topPages` in
  * two columns, or the first 6 in one where the card is narrow.
  */
-export const topPageRows = (rows: readonly SitePage[], range: Range): Html =>
-  html`<div class="page-columns">${openList(visited(rows, { range, overAll: true }), { id: "pages", first: rows.length })}</div>`;
+export const topPageRows = (rows: readonly SitePage[], options: PageListOptions): Html =>
+  html`<div class="page-columns">${openList(visited(rows, { ...options, overAll: true }), { id: "pages", first: rows.length })}</div>`;
 
 /** How many pages stand there at first, and what the button for the others says (R541c). */
 const OPENS: OpenList = {
@@ -88,11 +92,15 @@ export function pageList({ rows, head, width, ...options }: PageList): Html {
 }
 
 /** The first pages of a site, whose whole list is on a screen of its own (R540). */
-export const firstPages = (rows: readonly SitePage[], range: Range, all: string): Html =>
+export const firstPages = (
+  rows: readonly SitePage[],
+  options: PageListOptions,
+  all: string,
+): Html =>
   section({
     part: "pages",
     head: { title: "Most visited pages", all: { href: all, label: "All pages" }, daily: true },
-    body: openList(visited(rows.slice(0, 6), { range }), { id: "pages" }),
+    body: openList(visited(rows.slice(0, 6), options), { id: "pages" }),
   });
 
 /**
@@ -112,7 +120,7 @@ export function movedPages(
     .filter(([, , rows]) => rows.length > 0)
     .map(([part, title, rows, tone]) => {
       const items = rows.map((row) =>
-        pageRow(row, options, html`<b class="moved ${tone}">${changed(row, options.range)}</b>`),
+        pageRow(row, options, html`<b class="moved ${tone}">${changed(row, options)}</b>`),
       );
       return section({ part, head: { title }, body: openList(items, { id: part }) });
     });
