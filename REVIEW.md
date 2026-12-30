@@ -17,6 +17,7 @@ here.
 | A test                                           | Its name starts with the requirement it covers.                                                                                             |
 | Dashboard markup or styles                       | Matches the approved frame for that screen; nothing visible that the frame lacks. `docs/design.md` covers what a frame cannot show.         |
 | A `:hover` rule                                  | It sits inside `@media (hover: hover)`, so a tap on a phone leaves nothing highlighted.                                                     |
+| A copy that a movement leaves on the page        | What looks for forms, sheets or rows does not take the copy for the real one, and an update that waits for it still comes.                  |
 | A pointer or mouse handler in the client script  | It also works with a finger: it reads the position on `pointerdown` and `pointermove`, not `pointerenter`, and its area has `touch-action`. |
 | A script that moves focus                        | It moves focus to a control only after keyboard use; a target with `tabindex="-1"` draws no ring.                                           |
 | A dropdown or menu                               | It closes on a tap outside it and on Escape.                                                                                                |
