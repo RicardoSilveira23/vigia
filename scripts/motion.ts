@@ -370,6 +370,14 @@ const LEFT = `[...document.querySelectorAll("body [style], body [data-count], bo
   .map((el) => el.cloneNode(false).outerHTML).join()`;
 /** The body once all has ended. */
 const body = (page: Page) => page.evaluate<string>("document.body.outerHTML");
+/** Where the screen is not the one without movement, or null. */
+function apart(want: string, got: string): string | null {
+  if (got === want) return null;
+  let at = 0;
+  while (got[at] === want[at]) at += 1;
+  const near = (text: string) => JSON.stringify(text.slice(Math.max(0, at - 100), at + 100));
+  return `the screen is not the one without movement: ${near(got)}, not ${near(want)}`;
+}
 /** Opens a screen and waits until its script is done with it. */
 async function open(page: Page, url: string): Promise<void> {
   await page.navigate(url);
@@ -437,7 +445,7 @@ for (const [width, name, where] of WIDTHS)
         await finish(page);
         const left = await page.evaluate<string>(LEFT);
         if (left !== "") return `it leaves ${left}`;
-        return (await body(page)) === want ? null : "the screen is not the one without movement";
+        return apart(want, await body(page));
       }),
     });
   }
