@@ -41,7 +41,7 @@
     "wrangler": "4.176.0"
   },
   "overrides": {
-    "minimatch": "11.0.11",
+    "minimatch": "11.0.25",
     "qs": "6.17.2"
   },
   "engines": {
