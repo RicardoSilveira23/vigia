@@ -84,13 +84,14 @@ export function notify(
   }
   if (!deps.on) return refuse(409, "off");
   if (action === "key") return { status: 200, body: { key: subscribeKey(store) } };
-  const { endpoint, p256dh, auth, origin, replaces = null } = fields;
+  const { id = null, endpoint, p256dh, auth, origin, replaces = null } = fields;
   const kind = kindOf(fields.kind);
   if (
     typeof endpoint !== "string" ||
     typeof p256dh !== "string" ||
     typeof auth !== "string" ||
     typeof origin !== "string" ||
+    (id !== null && typeof id !== "string") ||
     (replaces !== null && typeof replaces !== "string") ||
     kind === undefined
   ) {
@@ -98,7 +99,7 @@ export function notify(
   }
   const from = originOf(origin);
   if (from === null) return refuse(422, "origin");
-  const device = { endpoint, p256dh, auth, origin: from, kind, replaces };
+  const device = { id, endpoint, p256dh, auth, origin: from, kind, replaces };
   const added = addDevice(store, device, deps.now());
   if (!added.ok) return refuse(added.error === "full" ? 409 : 422, added.error);
   log.info("device added");

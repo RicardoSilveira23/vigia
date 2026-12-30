@@ -34,6 +34,11 @@ export const PUSH_STAND_IN = `(() => {
   PushManager.prototype.subscribe = async (options) => {
     if (Notification.permission !== "granted") throw new DOMException("no", "NotAllowedError");
     if (read().subscription) throw new DOMException("already", "InvalidStateError");
+    if (read().late) {
+      await new Promise((done) => { window.__push.give = done; });
+      // A browser has one subscription: one made meanwhile is the same.
+      if (read().subscription) return own();
+    }
     if (read().fails) throw new DOMException("no push service", "AbortError");
     window.__push.subscribed.push({ visible: options.userVisibleOnly, key: text(options.applicationServerKey) });
     const next = read().next;

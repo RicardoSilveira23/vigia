@@ -16,6 +16,8 @@ const ID = /^[A-Za-z0-9_-]{32}$/;
 
 /** What a device sends of itself when its first kind is switched on. */
 export interface NewDevice {
+  /** The id it made for itself; without one it gets one made here. */
+  readonly id?: string | null;
   readonly endpoint: string;
   readonly p256dh: string;
   readonly auth: string;
@@ -29,7 +31,7 @@ export interface NewDevice {
 /** `id` is for the device alone; the store holds its digest. */
 export type AddDeviceResult =
   | { readonly ok: true; readonly id: string }
-  | { readonly ok: false; readonly error: "address" | "keys" | "full" };
+  | { readonly ok: false; readonly error: "id" | "address" | "keys" | "full" };
 
 /** The public key a browser subscribes with; makes the instance's signing key the first time. */
 export function subscribeKey(store: Store): string {
@@ -39,9 +41,10 @@ export function subscribeKey(store: Store): string {
 /** Adds a device with one kind on, or says why not; nothing changes then. */
 export function addDevice(store: Store, device: NewDevice, now: number): AddDeviceResult {
   const { endpoint, p256dh, auth, origin, kind, replaces } = device;
+  const id = device.id ?? randomBytes(24).toString("base64url");
+  if (!ID.test(id)) return { ok: false, error: "id" };
   if (endpointOf(endpoint) === null) return { ok: false, error: "address" };
   if (!validKeys({ p256dh, auth })) return { ok: false, error: "keys" };
-  const id = randomBytes(24).toString("base64url");
   const added = store.addDevice(
     {
       id: digestOf(id),
