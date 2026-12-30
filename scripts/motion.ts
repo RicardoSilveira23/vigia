@@ -93,7 +93,7 @@ const moving =
       const blocked = await page.evaluate<number>("window.__vigiaBlocked ?? 0");
       return blocked === 0 ? null : `the policy blocked ${blocked} styles or scripts`;
     } finally {
-      await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      await page.dropScript(identifier);
       await reduce(page, "reduce");
       await page.navigate("about:blank");
     }
@@ -1234,7 +1234,7 @@ CHECKS.push(
         );
         return again === "" ? null : `loaded again, ${again} moves`;
       } finally {
-        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await page.dropScript(identifier);
       }
     }),
   },
@@ -1266,7 +1266,7 @@ CHECKS.push(
         await click(page, ".seg [value=auto]");
         return thumb;
       } finally {
-        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await page.dropScript(identifier);
       }
     }),
   },

@@ -54,7 +54,7 @@ async function before<T>(page: Page, source: string, run: () => Promise<T>): Pro
   try {
     return await run();
   } finally {
-    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await page.dropScript(identifier);
   }
 }
 

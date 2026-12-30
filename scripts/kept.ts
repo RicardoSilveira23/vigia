@@ -300,7 +300,7 @@ async function quietly<T>(page: Page, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } finally {
-    await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+    await page.dropScript(identifier);
   }
 }
 
@@ -831,7 +831,7 @@ const CHECKS: readonly Check<Context>[] = [
           return null;
         } finally {
           for (const device of store.devices()) store.removeDevice(device.id);
-          await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+          await page.dropScript(identifier);
         }
       }),
   ),
@@ -1060,7 +1060,7 @@ const CHECKS: readonly Check<Context>[] = [
             ? null
             : "a page was loaded";
         } finally {
-          await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+          await page.dropScript(identifier);
         }
       }),
   ),
@@ -1325,7 +1325,7 @@ const CHECKS: readonly Check<Context>[] = [
             });`,
           })) as { identifier: string };
           await page.navigate(`${context.proxy.url}${SITE}`);
-          await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+          await page.dropScript(identifier);
           if (!(await fromKept(page))) return "it did not come from its copy";
           const [bar, top] = await page.evaluate<[string, string]>("window.bar");
           if (bar !== top) return `${theme}, chosen ${chosen}: the bar is ${bar}, the top ${top}`;
@@ -1453,7 +1453,7 @@ const CHECKS: readonly Check<Context>[] = [
         return null;
       } finally {
         for (const device of store.devices()) store.removeDevice(device.id);
-        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await page.dropScript(identifier);
       }
     },
   ),
@@ -1876,7 +1876,7 @@ const CHECKS: readonly Check<Context>[] = [
           if (!(await page.evaluate<boolean>("window.stayed === true")))
             return `${what}: a page was loaded`;
         } finally {
-          await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+          await page.dropScript(identifier);
         }
         // Looked at from a page that has it all, but runs none of the dashboard's script.
         await page.navigate(`${url}/health`);

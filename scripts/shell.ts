@@ -897,7 +897,7 @@ const SHEET_CHECKS: Check[] = [
         );
         return null;
       } finally {
-        await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+        await page.dropScript(identifier);
       }
     },
   },
@@ -1748,7 +1748,7 @@ const BAR_CHECKS: Check[] = [
       const loaded = new Promise<void>((done) => page.on("Page.loadEventFired", () => done()));
       await page.send("Page.reload");
       await loaded;
-      await page.send("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+      await page.dropScript(identifier);
       await pause(200);
       if (await page.evaluate<boolean>("scrollY < 100")) return "a reload does not scroll the page";
       if (await page.evaluate<boolean>("window.early")) return "it is small while the page loads";
