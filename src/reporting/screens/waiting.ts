@@ -3,7 +3,7 @@
 // escaped HTML out; no I/O.
 import type { Site } from "../../store";
 import type { RangeChoice } from "../queries";
-import { homeHref, removeHref, siteHref, siteSettingsHref } from "../routes";
+import { removeHref, siteHref, siteSettingsHref } from "../routes";
 import { snippetBox } from "../ui/components";
 import { type Html, html } from "../ui/html";
 import { icon } from "../ui/icons";
@@ -46,7 +46,7 @@ const waiting = (heading: Heading, where: Html | string, origin: string, card: H
 /** The screen of a waiting site: its Overview, or the same under Sources and Pages, named by `view`. */
 export function waitingScreen(
   site: Site,
-  { range, ingestOrigin }: WaitingContext,
+  { ingestOrigin }: Pick<WaitingContext, "ingestOrigin">,
   view?: string,
 ): ScreenParts {
   const { host } = site;
@@ -56,7 +56,6 @@ export function waitingScreen(
     ...(view === undefined
       ? {
           scope: {},
-          back: { href: homeHref(range) },
           actions: roundLink("set", `Settings of ${host}`, siteSettingsHref(host)),
         }
       : { scope: { view } }),

@@ -236,12 +236,12 @@ const STEPS: Record<string, Step> = {
     press: `a.site[href='${SITE}']`,
     to: SITE,
     phone: [
-      [`${PIECES}, #main [data-back], .choose .tt`, from(22)],
+      [`${PIECES}, .choose .tt`, from(22)],
       ["#main .sheet", SHEET],
       [".choose > .letter", `${PLACE}: transform translate(`],
     ],
     wide: [
-      [`${PIECES}, #main [data-back]`, from(22)],
+      [PIECES, from(22)],
       [".sheet > .sec > *", from(22)],
       [".leaving", gone(-11)],
     ],

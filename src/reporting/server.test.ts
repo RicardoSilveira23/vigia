@@ -237,7 +237,7 @@ describe("dashboard listener", () => {
     expect((await get("/elsewhere")).status).toBe(404);
     const page = await (await get("/sites/example.com?r=7d&back=2")).text();
     expect(page).toContain('href="/?r=7d&amp;back=2"');
-    expect(page).toContain('href="/sites/example.com?r=7d&amp;back=2" aria-current="page"');
+    expect(page).toContain('href="/sources?site=example.com&amp;r=7d&amp;back=2"');
   });
 
   test("R62: /health is mounted on the dashboard listener", async () => {

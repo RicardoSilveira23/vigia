@@ -20,7 +20,7 @@ import { notesCard } from "./notes";
 
 export interface SiteContext extends QueryContext {
   readonly range: Required<RangeChoice>;
-  /** It is the one site there is and stands at `/` (R504), where nothing lies before it. */
+  /** It is the one site there is and stands at `/` (R504). */
   readonly solo: boolean;
 }
 
@@ -32,7 +32,6 @@ export function siteScreen(view: SiteView, context: SiteContext): ScreenParts {
     title: host,
     lead: letter(site),
     scope: {},
-    ...(solo ? {} : { back: { href: homeHref(range) } }),
     // On a phone the list of sites, which the name opens, ends with the way to add one.
     actions: html`${roundLink("set", `Settings of ${host}`, siteSettingsHref(host))}${solo ? roundLink("plus", "Add a site", ADD_HREF, "wide-only") : ""}`,
   };
