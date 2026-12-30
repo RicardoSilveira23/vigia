@@ -22,6 +22,10 @@
   --panel: light-dark(#161412, #100f0e);
   --panel-glow: light-dark(#2f2821, #28221c);
   --panel-light: radial-gradient(120% 90% at 82% -10%, var(--panel-glow) 0, transparent 62%);
+  /* under a browser's own bar, which is one colour: the light comes up below it, so no edge shows */
+  --panel-light-below: linear-gradient(var(--panel), transparent 96px), var(--panel-light);
+  /* how high the edge at the top is (R552): Safari takes no colour from less than 10 px */
+  --top-edge: 12px;
   /* text: first, second, the words of the graph's axis and scale, and what stepped back while a day is read */
   --panel-ink: #f6f4ef;
   --panel-ink-2: #a9a69f;
@@ -168,11 +172,8 @@
   --off-toggle: 0.5;
 
   /* ---------- shadows ---------- */
-  --shadow-tabs:
-    0 1px 1px light-dark(rgba(20, 18, 14, 0.06), transparent),
-    0 12px 32px -8px light-dark(rgba(20, 18, 14, 0.28), transparent),
-    0 14px 36px -8px light-dark(transparent, rgba(0, 0, 0, 0.7)),
-    inset 0 1px 0 light-dark(transparent, rgba(255, 255, 255, 0.04));
+  /* none falls from the bar: Safari on a phone cuts it off 8 px below, where what is fixed ends */
+  --shadow-tabs: inset 0 1px 0 light-dark(transparent, rgba(255, 255, 255, 0.04));
   /* the edge of the phone's sheet in the dark, and the line of the total above the sites */
   --shadow-sheet: inset 0 1px 0 light-dark(transparent, rgba(255, 255, 255, 0.07));
   --shadow-total: 0 -14px 30px -10px rgba(0, 0, 0, 0.35);
@@ -463,11 +464,15 @@
   /* old words go; new words come after a wait; numbers count */
   --time-out: 90ms;
   --time-wait: 70ms;
+  /* where no part of the frame stays, as to and from Settings: the new meets the old half-way */
+  --time-meet: 45ms;
   --time-in: 220ms;
   --time-count: 320ms;
   /* rows, the range, passing columns, the selected mark; columns, bars, the phone's sheet; the graph beside the list */
   --time-place: 380ms;
   --time-bar: 420ms;
+  /* the sheet of a phone to and from Settings, where it goes furthest */
+  --time-far: 520ms;
   --time-beside: 280ms;
   /* what waits for its column: the marks of the days before, then the notes */
   --time-before: 60ms;
@@ -636,10 +641,12 @@
   :root {
     --time-out: 0ms;
     --time-wait: 0ms;
+    --time-meet: 0ms;
     --time-in: 0ms;
     --time-count: 0ms;
     --time-place: 0ms;
     --time-bar: 0ms;
+    --time-far: 0ms;
     --time-beside: 0ms;
     --time-before: 0ms;
     --time-notes: 0ms;

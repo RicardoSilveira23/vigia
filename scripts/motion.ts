@@ -22,6 +22,10 @@ const IN = `70+220 ${SOFT}`;
 const PLACE = "0+380 cubic-bezier(0.32, 0.72, 0, 1)";
 const BAR = "0+420 cubic-bezier(0.32, 0.72, 0, 1)";
 const COUNT_MS = 320;
+// To and from Settings, which has no range, or a page left half-way down: the new meets the old, and a
+// phone's sheet goes further.
+const MEET = `45+220 ${SOFT}`;
+const FAR = "0+520 cubic-bezier(0.32, 0.72, 0, 1)";
 
 /**
  * In the page before its own script: holds each movement at its start (`motion.held`), says what moves,
@@ -196,6 +200,61 @@ const slid = (x: string) => `${PLACE}::before: transform translate(${x}`;
 const PIECES = "#main .label, #main .figure, #main .say";
 const SHEET = `${BAR}: transform translateY(`;
 const LENGTHS = ".lengths a[aria-current]";
+
+/** Every kind of way between two screens; `nav` is the bar of a phone or the list at the side. */
+const WAYS: readonly { from: string; press: string; back?: true; down?: number; phone?: true }[] = [
+  ...["/", "/sources", "/pages", "/settings"].flatMap((from, _, all) =>
+    all.filter((to) => to !== from).map((to) => ({ from, press: `nav > a[href='${to}']` })),
+  ),
+  ...[
+    { from: "/", press: `a.site[href='${SITE}']` },
+    { from: SITE, press: "#main .sheet a[href*='/pages/']" },
+    { from: SITE, press: ".head a[href$='/settings']" },
+    { from: "/settings", press: `#main a[href$='${SITE}/settings']` },
+    { from: "/sources", press: "#main .sheet li a" },
+    { from: "/pages", press: "#main .sheet li a" },
+  ].flatMap((way) => [way, { ...way, back: true as const }]),
+  { from: "/pages", press: "nav > a[href='/sources']", down: 260 },
+  { from: "/pages", press: "nav > a[href='/settings']", down: 260 },
+  { from: SITE, press: "nav > a[href='/']", down: 260 },
+  // With the small bar over it; on a wide screen Settings fits the window.
+  { from: "/settings", press: "nav > a[href='/pages']", down: 200, phone: true },
+];
+/** How much of the window may look different in the first frame, and how much of it is drawn at least. */
+const CHANGED = 0.01;
+const DRAWN_LEAST = 0.25;
+/** The window as it is drawn, in base64. */
+async function picture(page: Page): Promise<string> {
+  const { data } = (await page.send("Page.captureScreenshot", { format: "png" }, 30_000)) as {
+    data: string;
+  };
+  return data;
+}
+/**
+ * In the page, of its pictures in turn: the part that differs between the first two, without the bar at the
+ * foot and the list at the side, whose mark may jump; then how much is drawn in each of the next ones,
+ * by the edges in it, beside the emptier of the first and the last.
+ */
+const READ = `async (shots) => {
+  const phone = innerWidth < 1000;
+  const [left, foot] = phone ? [0, 100] : [200, 0];
+  const greys = await Promise.all(shots.map(async (data) => {
+    // Not as an image of the page, which its policy would refuse.
+    const image = await createImageBitmap(new Blob([Uint8Array.from(atob(data), (one) => one.charCodeAt(0))]));
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [innerWidth, innerHeight];
+    const ink = canvas.getContext("2d", { willReadFrequently: true });
+    ink.drawImage(image, 0, 0, innerWidth, innerHeight);
+    const { data: all, width, height } = ink.getImageData(left, 0, innerWidth - left, innerHeight - foot);
+    return { width, height, grey: Uint8Array.from({ length: width * height }, (_, i) => (all[4 * i] + all[4 * i + 1] + all[4 * i + 2]) / 3) };
+  }));
+  const edges = ({ width, grey }) => grey.reduce((sum, one, i) => sum + (i % width ? Math.min(60, Math.abs(one - grey[i - 1])) : 0), 0);
+  const [before, first, ...rest] = greys;
+  const differs = before.grey.reduce((sum, one, i) => sum + (Math.abs(one - first.grey[i]) > 24 ? 1 : 0), 0);
+  const end = rest.pop();
+  const least = Math.min(edges(before), edges(end));
+  return [differs / before.grey.length, ...rest.map((one) => edges(one) / least)];
+}`;
 
 /** What stands still while a range changes, or the order of a list. */
 const SAME = ".tabs, .tabs *, .side > *, .choose, .title, .label, .range, .sheet, .sec, .sec-head";
@@ -555,6 +614,128 @@ CHECKS.push(
       );
     }),
   })),
+  ...WIDTHS.map(([width, , where]) => ({
+    what: `R560: ${where}: between Settings and the other places the window is never empty, the mark stands still and nothing flies over the heading`,
+    run: moving(width, async (page: Page, urls: Urls) => {
+      const phone = width < 1000;
+      for (const [from, to] of [
+        ["/", "/settings"],
+        ["/settings", "/"],
+        ["/pages", "/settings"],
+        ["/settings", "/pages"],
+      ] as const) {
+        const trip = `${from} to ${to}`;
+        await open(page, urls.normal + from);
+        await press(page, `${phone ? ".tabs" : ".side"} > a[href='${to}']`, to);
+        await at(page, 0);
+        const off = await moves(page, [
+          ["#main .mark, .leaving .sites, .leaving .hero, .leaving .head"],
+          [
+            phone ? "#main .title .tt" : "#main .title > .tt:not(.narrow), #main .title > .whole",
+            `${MEET}: opacity 0`,
+          ],
+          ...(phone
+            ? [["#main .sheet, #main .total", `${FAR}: transform translateY(`] as const]
+            : []),
+        ]);
+        if (off !== null) return `${trip}: ${off}`;
+        if (
+          from !== "/settings" &&
+          !(await page.evaluate(
+            `document.querySelector(".leaving .lengths [aria-current]") !== null`,
+          ))
+        )
+          return `${trip}: the range that goes no longer shows which one was chosen`;
+        // How strong the old screen and the new one are drawn, together.
+        for (const ms of [45, 60, 75, 90]) {
+          await at(page, ms);
+          const drawn =
+            await page.evaluate<number>(`[".leaving", "#main .title .tt, #main .title > .whole"]
+            .map((what) => Math.max(0, ...[...document.querySelectorAll(what)]
+              .filter((el) => el.matches(".leaving") || el.getClientRects().length > 0)
+              .map((el) => Number(getComputedStyle(el).opacity))))
+            .reduce((sum, one) => sum + one)`);
+          if (drawn < 0.3) return `${trip}: after ${ms} ms only ${drawn.toFixed(2)} is drawn`;
+        }
+        await finish(page);
+      }
+      return null;
+    }),
+  })),
+  ...WIDTHS.map(([width, , where]) => ({
+    what: `R560: ${where}: on every way between two screens the first frame shows the old one as it was, and none after it is empty`,
+    run: moving(width, async (page: Page, urls: Urls) => {
+      for (const way of WAYS) {
+        if (way.phone && width >= 1000) continue;
+        const { from, press: pressed, back, down = 0 } = way;
+        const name = `${from}${down > 0 ? " half-way down" : ""}, ${back ? "back from " : ""}${pressed}`;
+        const selector = pressed.replace("nav", width < 1000 ? ".tabs" : ".side");
+        const find = JSON.stringify(selector);
+        await open(page, urls.normal + from);
+        const go = async (run: string) => {
+          const here = await page.evaluate<string>(HERE);
+          await page.evaluate(`${run}, true`);
+          await page.waitFor(`${HERE} !== ${JSON.stringify(here)}`, name);
+        };
+        // As by a finger or a mouse: no focus ring, and the bar grows again.
+        await page.evaluate("dispatchEvent(new PointerEvent('pointerdown')), true");
+        if (back) {
+          await go(`document.querySelector(${find}).click()`);
+          await finish(page);
+          await page.evaluate("motion.held = true");
+        }
+        if (down > 0) {
+          await page.evaluate(`scrollTo(0, ${down}), true`);
+          await page.waitFor(
+            "document.documentElement.hasAttribute('data-scrolled') && document.getAnimations().length === 0",
+            "the bars at rest",
+          );
+        }
+        await page.evaluate("document.activeElement?.blur(), true");
+        const shots = [await picture(page)];
+        await go(back ? "history.back()" : `document.querySelector(${find}).click()`);
+        await page.evaluate("document.activeElement?.blur(), true");
+        for (const ms of [0, 60, 80, 100]) {
+          await at(page, ms);
+          shots.push(await picture(page));
+        }
+        await finish(page);
+        await page.evaluate("motion.held = true");
+        shots.push(await picture(page));
+        const [changed = 1, ...inks] = await page.evaluate<number[]>(
+          `(${READ})(${JSON.stringify(shots)})`,
+        );
+        if (changed > CHANGED)
+          return `${name}: ${(100 * changed).toFixed(1)} % of it changes at once`;
+        const least = Math.min(...inks);
+        if (least < DRAWN_LEAST)
+          return `${name}: only ${least.toFixed(2)} of what is drawn is there half-way`;
+      }
+      return null;
+    }),
+  })),
+  {
+    what: "R560: 390 touch: with fewer sites in an earlier range the rows get higher, and go on from where their names stood",
+    run: moving(390, async (page, urls) => {
+      const names = () =>
+        page.evaluate<Record<string, number>>(
+          `Object.fromEntries([...document.querySelectorAll("#main .sites li .nm")].map((name) => [name.textContent, name.getBoundingClientRect().top]))`,
+        );
+      await open(page, `${urls.normal}/`);
+      const before = await names();
+      await press(page, ".days a", /back=1/);
+      await at(page, 0);
+      const first = await names();
+      await finish(page);
+      const end = await names();
+      if (Object.keys(end).length >= Object.keys(before).length) return "no site is gone";
+      // The rows that keep their order: the others are gone from one place and come in another.
+      const off = Object.keys(end)
+        .slice(0, 3)
+        .find((name) => Math.abs((first[name] ?? 0) - (before[name] ?? 0)) > 1);
+      return off === undefined ? null : `${off} goes from ${before[off]} to ${first[off]} at once`;
+    }),
+  },
   {
     what: "R561: 390 touch: the graph that goes stays behind the sheet that comes over it",
     run: moving(390, async (page, urls) => {
@@ -780,7 +961,10 @@ CHECKS.push(
       await at(page, 0);
       const now = await page.evaluate<number>("scrollY");
       if (Math.abs(now - left) > 1) return `it stands at ${now}, not at ${left}`;
-      const off = await moves(page, [["#main .sheet > .sec", from(-22)]]);
+      // Nothing keeps its place on this way, so the new meets the old.
+      const off = await moves(page, [
+        ["#main .sheet > .sec", `${MEET}: opacity 0, translate -22px > as it is`],
+      ]);
       await finish(page);
       return (
         off ?? ((await page.evaluate<number>("scrollY")) === now ? null : "the page moved after it")

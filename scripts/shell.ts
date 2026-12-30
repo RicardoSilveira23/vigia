@@ -1861,7 +1861,16 @@ const BAR_CHECKS: Check[] = [
         const at = (x) => [...document.elementsFromPoint(x, 1), document.documentElement]
           .map((el) => getComputedStyle(el).backgroundColor).find((colour) => /^rgb\\(/.test(colour));
         const seen = [2, innerWidth / 2, innerWidth - 20].map(at).find((colour) => colour !== want);
-        return seen === undefined ? null : "the bar is " + want + ", the top " + seen;
+        if (seen !== undefined) return "the bar is " + want + ", the top " + seen;
+        // Safari on a phone takes its colour from what is fixed at the top edge, more than 10 px high and
+        // as wide as the window, else from the body.
+        const edge = innerWidth >= 1000 ? null : [...document.querySelectorAll("body, body *")].findLast((el) => {
+          const { position, visibility } = getComputedStyle(el);
+          const { top, bottom, width } = el.getBoundingClientRect();
+          return position === "fixed" && visibility === "visible" && top <= 0 && bottom > 10 && width >= innerWidth * 0.9;
+        });
+        const taken = edge === null ? want : getComputedStyle(edge ?? document.body).backgroundColor;
+        return taken === want ? null : "Safari takes " + taken + " for the top, not " + want;
       })()`;
       const seen = new Set<string>();
       for (const wide of [false, true])
