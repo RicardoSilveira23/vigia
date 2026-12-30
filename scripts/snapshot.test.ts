@@ -182,10 +182,13 @@ describe("#367: the demo counts its own visits", () => {
     }
   });
 
-  test("#367: the script goes once at the end of the head, deferred", () => {
-    const out = withBeacon("<html><head><title>x</title></head><body></body></html>", COUNTER);
+  test("#367, R561: the script goes once at the end of the head, deferred, and changes nothing else", () => {
+    const out = withBeacon(
+      "<html data-sample><head><title>x</title></head><body></body></html>",
+      COUNTER,
+    );
     expect(out).toBe(
-      `<html data-plain-links><head><title>x</title><script defer src="${COUNTER}/count.js"></script></head><body></body></html>`,
+      `<html data-sample><head><title>x</title><script defer src="${COUNTER}/count.js"></script></head><body></body></html>`,
     );
     expect(() => withBeacon("<p>no head</p>", COUNTER)).toThrow();
   });

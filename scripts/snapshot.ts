@@ -221,14 +221,12 @@ export function beaconOrigin(value: string | undefined): string | null {
 }
 
 /**
- * The page with the counter's script, deferred, at the end of its head. The counter counts page
- * loads, so the page's links load pages (`data-plain-links`, read by app.js) and each is counted.
+ * The page with the counter's script, deferred, at the end of its head, and nothing else changed: a
+ * screen that opens in place, with its movement, is counted like a page that loads.
  */
 export function withBeacon(html: string, origin: string): string {
   if (html.split("</head>").length !== 2) throw new Error("a page without exactly one </head>");
-  return html
-    .replace(/<html\b/, "<html data-plain-links")
-    .replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
+  return html.replace("</head>", () => `<script defer src="${origin}/count.js"></script></head>`);
 }
 
 /** The directives the counter needs: its script, its hit, and the pixel it falls back to. */

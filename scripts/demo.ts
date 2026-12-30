@@ -1,8 +1,9 @@
 // Serves a written snapshot as a plain static server would and opens every kind of screen it holds in
 // a headless Chromium, at 390 px with touch and 1280 px with a mouse. Each must load with its style
 // sheet and fonts, ask for no address the folder lacks, link to none, break no content policy, open
-// its sheets and leave nothing on that needs a server; Settings must switch the theme. One PASS or
-// FAIL line per view; exits 1 on a FAIL, 2 without a browser or a folder.
+// its sheets and leave nothing on that needs a server; Settings must switch the theme. Then taps from
+// screen to screen must open them in place, with their movement. One PASS or FAIL line per view and per
+// width of those taps; exits 1 on a FAIL, 2 without a browser or a folder.
 //
 //   VIGIA_BROWSER=<path of the browser> bun run demo <dir> [--shots <dir>]
 //
@@ -86,11 +87,15 @@ async function size(page: Page, wide: boolean, height?: number): Promise<void> {
   await page.send("Emulation.setTouchEmulationEnabled", { enabled: !wide, maxTouchPoints: 5 });
 }
 
-async function scheme(page: Page, value: "light" | "dark"): Promise<void> {
+async function scheme(
+  page: Page,
+  value: "light" | "dark",
+  motion: "reduce" | "no-preference" = "reduce",
+): Promise<void> {
   await page.send("Emulation.setEmulatedMedia", {
     features: [
       { name: "prefers-color-scheme", value },
-      { name: "prefers-reduced-motion", value: "reduce" },
+      { name: "prefers-reduced-motion", value: motion },
     ],
   });
 }
@@ -207,6 +212,48 @@ async function look(page: Page, width: number): Promise<string | null> {
   return null;
 }
 
+/** From screen to screen: what is tapped, and the address it leads to. */
+const TAPS: readonly (readonly [what: string, tap: string, to: string])[] = [
+  ["the tab Sources", `document.querySelector('.tabs a[href="/sources/"]').click()`, "/sources/"],
+  ["the tab Overview", `document.querySelector('.tabs a[href="/"]').click()`, "/"],
+  ["a site", `document.querySelector('main a[href="${SITE}"]').click()`, SITE],
+  [
+    "its last 7 days",
+    `document.querySelector('.lengths a[href="/7d${SITE}"]').click()`,
+    `/7d${SITE}`,
+  ],
+  ["the browser's Back", "history.back()", SITE],
+  ["Back to all sites", "history.back()", "/"],
+];
+
+/** Each tap changes the screen in place, never by loading a page, and something moves (R561). */
+async function tapsMove(page: Page): Promise<string | null> {
+  await page.navigate(`${origin}/`);
+  await page.evaluate("(window.__samePage = true)");
+  for (const [what, tap, to] of TAPS) {
+    // The numbers of the screen before have to be at rest, or their movement is taken for this one.
+    await page.waitFor(
+      "document.getAnimations().length === 0",
+      `the screen before ${what} to rest`,
+    );
+    await page.evaluate(`(() => {
+      window.__moved = false;
+      const look = () => {
+        window.__moved ||= document.getAnimations().some((a) => a.playState === "running");
+        if (!window.__moved) requestAnimationFrame(look);
+      };
+      look();
+      ${tap};
+      return true;
+    })()`);
+    await page.waitFor(`location.pathname === ${JSON.stringify(to)}`, `${what} to open`);
+    if (!(await page.evaluate<boolean>("window.__samePage === true")))
+      return `${what} loads a page`;
+    await page.waitFor("window.__moved", `something to move after ${what}`);
+  }
+  return null;
+}
+
 const args = process.argv.slice(2);
 const shotsAt = args.indexOf("--shots");
 const shotDir = shotsAt >= 0 ? args[shotsAt + 1] : undefined;
@@ -256,6 +303,17 @@ try {
       if (wrong !== null) failed = true;
     }
   }
+  await scheme(page, "light", "no-preference");
+  for (const wide of [false, true]) {
+    await size(page, wide);
+    const wrong = await tapsMove(page).catch((error) =>
+      error instanceof Error ? error.message : "failed",
+    );
+    const label = `taps open in place and move at ${wide ? WIDE.width : PHONE.width} px`;
+    console.log(wrong === null ? `PASS ${label}` : `FAIL ${label}: ${wrong}`);
+    if (wrong !== null) failed = true;
+  }
+  await scheme(page, "light");
   if (shotDir !== undefined) {
     mkdirSync(shotDir, { recursive: true });
     for (const wide of [false, true]) {
