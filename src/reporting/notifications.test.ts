@@ -172,7 +172,7 @@ describe("the routes of the Notifications row", () => {
     expect(store.devices()).toEqual(before);
   });
 
-  test("#479: a device that names its own id is read by it; one that names none gets one", async () => {
+  test("R459f: a device that names its own id is read by it; one that names none gets one", async () => {
     const id = "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6";
     expect(await added(browser({ id }))).toBe(id);
     expect(await (await read(id)).json()).toMatchObject({ weekly: true, busy: false });

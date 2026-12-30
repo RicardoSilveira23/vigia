@@ -52,7 +52,7 @@ describe("the signing key", () => {
 });
 
 describe("adding a device", () => {
-  test("#479: it may name its own id, so that it is found when the answer is lost", () => {
+  test("R459f: it may name its own id, so that it is found when the answer is lost", () => {
     const id = "own_id-0123456789abcdefghijkLMNO";
     const device = browser({ id });
     expect(added(device)).toBe(id);
