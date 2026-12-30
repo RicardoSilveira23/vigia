@@ -208,6 +208,12 @@ svg.i {
   border-radius: var(--corner-panel);
 }
 
+@media (display-mode: browser) and (max-width: 999px) {
+  .panel {
+    background-image: var(--panel-light-below);
+  }
+}
+
 /* without a sheet under it the panel is the whole screen of a phone */
 .panel:last-child {
   min-height: 100dvh;
@@ -453,6 +459,19 @@ svg.i {
 }
 
 /* ---------- the graph (R525 to R528) ---------- */
+/* its columns go over from one colour to another (R560) */
+@property --column-first {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
+@property --column-last {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: transparent;
+}
+
 /* It fills the height it is given: its columns take what the words over and under them leave. A
    height in percent is an attribute of the drawing; everything else about it is here. */
 .graph {
@@ -1034,6 +1053,23 @@ svg.i {
 
 :root[data-scrolled] #main::before {
   opacity: 1;
+}
+
+/*
+ * Safari on a phone colours the ground of the clock like what is fixed at the top edge, or else like
+ * the body, which is the sheet. This has the panel's colour for it and draws nothing: its ground is
+ * that of its content, which has no height.
+ */
+.top-edge {
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 4;
+  height: 0;
+  padding-top: var(--top-edge);
+  pointer-events: none;
+  background: var(--panel) content-box;
 }
 
 .top-bar {
@@ -1757,6 +1793,7 @@ a.item:active {
   }
 
   .tabs,
+  .top-edge,
   .top-bar {
     display: none;
   }
@@ -3736,6 +3773,16 @@ a.src:active {
   line-height: var(--leading-ui);
   color: var(--ink);
   pointer-events: none;
+}
+
+/* the page behind the old cards */
+.leaving main:not(.around) {
+  background: var(--page);
+}
+
+.leaving > .top-bar {
+  visibility: visible;
+  transition: none;
 }
 
 .leaving .around::before,

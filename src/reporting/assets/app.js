@@ -873,7 +873,10 @@
       const style = getComputedStyle(root);
       const read = (kind, names, as) =>
         Object.fromEntries(names.map((name) => [name, as(style, `--${kind}-${name}`)]));
-      const times = ["out", "wait", "in", "count", "place", "bar", "beside", "notes", "before"];
+      const times = [
+        ...["out", "wait", "meet", "in", "count", "place", "bar", "far"],
+        ...["beside", "notes", "before"],
+      ];
       return {
         times: read("time", times, (from, name) => Number.parseFloat(from.getPropertyValue(name))),
         eases: read("ease", ["in", "place", "beside"], (from, name) =>
@@ -921,8 +924,10 @@
       };
       return animation;
     };
-    /** Comes in from a little aside, once the old has gone. */
-    const enter = (el, [x, y] = WAYS.figures, wait = "wait") =>
+    /** How long what is new waits: until the old has gone, or only until it is half gone. */
+    let newWait = "wait";
+    /** Comes in from a little aside. */
+    const enter = (el, [x, y] = WAYS.figures, wait = newWait) =>
       play(el, [{ opacity: 0, ...(x || y ? { translate: `${x}px ${y}px` } : {}) }, {}], { wait });
     /** Goes to its place from another one, and to its size. */
     const glide = (el, x, y, scale = 1) => {
@@ -1072,9 +1077,9 @@
 
     // ----- what is gone
 
-    /** Of a copy only what its look depends on: no name, no focus, nothing for the script or the ear. */
+    /** Of a copy only what its look depends on, as a switch that is on: no name, no focus, nothing for the script. */
     const NAMED =
-      /^(id|href|name|for|role|tabindex|popover.*|aria-(?!pressed).*|data-(?!part$|rows$|note$|at$|compared$|count$|flown$).*)$/;
+      /^(id|href|name|for|role|tabindex|popover.*|aria-(?!(?:pressed|current|checked|disabled|invalid)$).*|data-(?!part$|rows$|note$|at$|compared$|count$|flown$).*)$/;
     const mute = (copy) => {
       for (const el of [copy, ...copy.querySelectorAll("*")])
         for (const name of el.getAttributeNames()) if (NAMED.test(name)) el.removeAttribute(name);
@@ -1168,8 +1173,9 @@
     /** What stands once on a screen. */
     const ONCE = [
       ".head > [data-back]",
-      ".head > :is(.mark, .letter, .flag)",
-      ".choose > :first-child",
+      ":is(.head, .choose) > .mark",
+      ".head > :is(.letter, .flag)",
+      ".choose > :is(.letter, .flag)",
       ".choose > .tt",
       ".choose > .i",
       ".title > .tt:not(.narrow)",
@@ -1259,8 +1265,13 @@
       const box = boxOf(plotIn(el));
       const cols = el.querySelector(".cols");
       const lines = [...el.querySelectorAll(".scale > *")];
+      const style = getComputedStyle(el);
       return {
         ...{ el, box, cols },
+        tint: ["--column-first", "--column-last"].map((name) => [
+          name,
+          style.getPropertyValue(name),
+        ]),
         own: own.querySelector("[data-graph]"),
         whole: boxOf(el),
         aside: boxOf(cols).left - box.left,
@@ -1350,6 +1361,7 @@
       const parts = [main, document.querySelector(".side")];
       if (inPlace && root.hasAttribute("data-past")) parts.push(document.querySelector(".top-bar"));
       const owns = copied ? parts.map(copyOf) : parts;
+      const small = document.querySelector(".top-bar");
       const pieces = piecesOf(parts, same);
       const sites = main.querySelector(".sites ul");
       const { gridTemplateColumns, columnGap } = sites ? getComputedStyle(sites) : {};
@@ -1380,6 +1392,10 @@
         path: new URL(shownHref).pathname,
         day: document.body.hasAttribute("data-day"),
         top: boxOf(main).top,
+        // Between the cards of a wide screen the page itself is seen.
+        page: { own: owns[0], box: boxOf(main) },
+        // The small bar at the top of a phone, once the page is scrolled.
+        small: { el: small, own: copied ? copyOf(small) : small, box: boxOf(small) },
         // On a phone the white sheet: on Overview the total, whatever else is there.
         ground: WIDE.matches ? null : (groundOf(".total") ?? groundOf(".sheet")),
         panel: { ...groundOf(".panel"), low: main.querySelector(".panel.low") !== null },
@@ -1506,9 +1522,12 @@
         return;
       }
 
+      // Beside the list of a wide screen its columns are dimmer.
+      if (there && String(was.tint) !== String(now.tint))
+        play(now.el, [Object.fromEntries(was.tint), {}], { time: "place", ease: "linear" });
       const how = now.beside
         ? { time: "beside", ease: "beside" }
-        : { time: "bar", ease: "place", ...(there ? {} : { wait: "wait" }) };
+        : { time: "bar", ease: "place", ...(there ? {} : { wait: newWait }) };
       const olds = there ? was.columns : [];
       const both = there && was.compared;
       const byDay = new Map(olds.map((column) => [column.day, column]));
@@ -1550,7 +1569,7 @@
       if (WIDE.matches || (way !== "deeper" && way !== "back")) return null;
       const [list, screen] = way === "deeper" ? [was, now] : [now, was];
       const row = list.letters.find(({ path }) => path === screen.path);
-      const head = screen.pieces.get(".choose > :first-child");
+      const head = screen.pieces.get(".choose > :is(.letter, .flag)");
       if (!row || !head || !visible(row.box) || !visible(head.box)) return null;
       return way === "deeper" ? { from: row, to: head } : { from: head, to: row };
     };
@@ -1564,6 +1583,12 @@
       const lag = same && !apart ? slid : 0;
       const step = same ? stepOf(was.graph, now.graph) : 0;
       const wide = WIDE.matches;
+      // Settings has no range, and nothing keeps its place on a page left half-way down: the window
+      // would be empty while the old has gone and the new waits. A phone's sheet has its longest way there.
+      const framed = [was, now].every(({ pieces }) => pieces.has(".range"));
+      const bare = !same && (apart || !framed);
+      newWait = bare ? "meet" : "wait";
+      const glideTime = bare ? "far" : "bar";
       const swept = wide && was.panel.low !== now.panel.low;
       /** How much higher the panel of a wide screen has got with its list. */
       const grown =
@@ -1583,7 +1608,14 @@
       /** On a phone the old sheet goes along with the new one. */
       const riding = newVeil();
       /** The layer for a piece that is gone: that of the sheet it was on, or the one that stands still. */
-      const goneFrom = (own) => (rise !== 0 && own.closest(".sheet, .total") ? riding : veil);
+      const onSheet = (el) => el.closest(".sheet, .total") !== null;
+      const goneFrom = (own) => (rise !== 0 && onSheet(own) ? riding : veil);
+      /** How far a piece that goes is taken along by the one in its place: not from one ground to the other. */
+      const alongWith = (own, next) => {
+        if (!next || onSheet(own) !== onSheet(next)) return undefined;
+        const [x, y] = shiftOf(next);
+        return [x, onSheet(own) ? y - rise : y];
+      };
 
       /** An old piece goes, along with what comes in its place. */
       const leave = ({ own, box, columns, unseen }, [x, y] = [0, 0]) => {
@@ -1601,6 +1633,7 @@
         if (visible(box)) veil.add(own.cloneNode(false), box);
       };
       if (swept && !now.panel.low) enter(now.panel.el);
+      if (apart && wide) ground(was.page);
       if (apart || (swept && now.panel.low)) ground(was.panel);
       if (apart && was.ground) ground(was.ground);
 
@@ -1611,12 +1644,22 @@
       if (rise !== 0) {
         held.push([now.ground.el, 0, rise]);
         play(now.ground.el, [{ transform: `translateY(${rise}px)` }, { transform: "none" }], {
-          time: "bar",
+          time: glideTime,
           ease: "place",
           done: () => root.removeAttribute("data-gliding"),
         });
         root.setAttribute("data-gliding", "");
       }
+
+      /**
+       * How much lower a piece stood than it does now. What is on a row of the sites is in its middle, and
+       * those rows get higher where there are fewer of them.
+       */
+      const higher = (el, box, old) =>
+        old.top - box.top + (el.matches(".sites li") ? (old.height - box.height) / 2 : 0);
+
+      /** With a sheet that comes all that way under it, a tab's new content moves with that alone. */
+      const comes = bare && rise !== 0 && way === "tab" ? WAYS.figures : WAYS[way];
 
       const flight = flightOf(was, now, way);
       const fly = () => {
@@ -1634,7 +1677,7 @@
           const list = el.closest("[data-part]");
           const [x, y] = shiftOf(el);
           const top = old.box.top + lag;
-          const rests = Math.abs(top - box.top - y) < 1 ? 99 : 1;
+          const rests = Math.abs(higher(el, box, old.box) + lag - y) < 1 ? 99 : 1;
           const aside = Math.abs(old.box.left - box.left - x) > 1;
           lists.set(list, [...(lists.get(list) ?? []), { name, was: top, rests, aside }]);
         }
@@ -1654,7 +1697,7 @@
           enter(el, y > 1 ? WAYS.figures : ROW_WAY);
         } else if (kind === "part" && wide && el.matches(".sheet *")) {
           // A card is there at once and what is on it comes after.
-          enter(el, WAYS.figures, same || swept ? "wait" : null);
+          enter(el, WAYS.figures, same || swept ? newWait : null);
           if (!same) for (const child of el.children) enter(child, WAYS[way]);
         } else if (flight && way === "back" && el.matches(".sites")) {
           fly();
@@ -1663,7 +1706,7 @@
           for (const { el: letter, box } of now.letters)
             if (letter !== flight.to.el && visible(box)) enter(letter.closest("li"), WAYS[way]);
           for (const one of own.querySelectorAll(".nm, .v, .bar, .c")) enter(one, WAYS[way]);
-        } else enter(el, step !== 0 && el.matches(".days b") ? [step * STEP_PX, 0] : WAYS[way]);
+        } else enter(el, step !== 0 && el.matches(".days b") ? [step * STEP_PX, 0] : comes);
       };
 
       for (const [name, piece] of now.pieces) {
@@ -1673,7 +1716,8 @@
           fly();
           continue;
         }
-        const old = apart ? undefined : was.pieces.get(name);
+        // The list at the side of a wide screen stands still however far the page was scrolled.
+        const old = apart && !(wide && still(el)) ? undefined : was.pieces.get(name);
         const [sx, sy] = shiftOf(el);
         if (!shown(box)) continue;
         // In sight where it ends or where it starts from.
@@ -1683,7 +1727,7 @@
           continue;
         }
         const x = old.box.left - box.left - sx;
-        const y = old.box.top + (still(el) ? 0 : lag) - box.top - sy;
+        const y = higher(el, box, old.box) + (still(el) ? 0 : lag) - sy;
         const far = Math.hypot(x, y);
         const fixed = kind === "frame" || kind === "holder";
         const lost = far > FAR_PX && !(visible(old.box) && (near || grown !== 0));
@@ -1739,7 +1783,7 @@
           if (own === flown) continue;
           const part = own.closest("[data-part]")?.dataset.part;
           const next = now.pieces.get(name)?.el ?? now.pieces.get(part)?.el;
-          leave(old, next ? shiftOf(next) : undefined);
+          leave(old, alongWith(own, next));
         }
       };
       // The letter that flies is not in its old place as well, which the old screen itself keeps.
@@ -1750,6 +1794,7 @@
         flown?.removeAttribute("data-flown");
       }
       leadGraph(was.graph, now.graph, { same, apart, step, veil, goneFrom, newVeil });
+      if (!same && visible(was.small.box)) veil.add(was.small.own, was.small.box);
 
       if (grown !== 0) {
         // What is under the panel goes along with its foot.
@@ -1772,7 +1817,7 @@
           const { top } = now.ground.box;
           const over = (edge) => ({ clipPath: `inset(0 0 ${Math.max(0, foot - edge)}px)` });
           veil.layer.animate([over(top + rise), over(top)], {
-            duration: times.bar,
+            duration: times[glideTime],
             easing: eases.place,
             fill: "forwards",
           });
@@ -1787,7 +1832,7 @@
         const { times, eases } = pace();
         riding.layer.animate(
           { transform: `translateY(${-rise}px)` },
-          { duration: times.bar, easing: eases.place, fill: "forwards" },
+          { duration: times[glideTime], easing: eases.place, fill: "forwards" },
         );
         riding.show([{ opacity: 1 }, { opacity: 0 }], "out");
       }

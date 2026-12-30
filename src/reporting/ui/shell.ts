@@ -408,6 +408,7 @@ ${barColours()}<meta name="apple-mobile-web-app-status-bar-style" content="black
 </head>
 <body data-screen="${options.screen}">
 ${sideList(nav, options.preview)}
+<div class="top-edge" aria-hidden="true"></div>
 ${topBar(options.panel)}
 <main id="main" tabindex="-1"${options.waits === true ? html` data-waits=""` : ""}>${panel(options.panel, nav.sites)}${sheet}</main>
 <nav class="tabs" aria-label="Main">${PLACES.map((place) => placeLink(place, nav))}</nav>
