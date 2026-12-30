@@ -2498,11 +2498,10 @@
 
   /**
    * Whether screens are kept on this device: in a secure context, in a browser that asks for a page
-   * while its worker looks (R470b), and never on sample data or the published demo (R476).
+   * while its worker looks (R470b), and never on sample data, as in the published demo (R476).
    */
   const keeping =
     !root.hasAttribute("data-sample") &&
-    !root.hasAttribute("data-plain-links") &&
     isSecureContext &&
     Boolean(navigator.serviceWorker) &&
     "navigationPreload" in ServiceWorkerRegistration.prototype;
@@ -3158,9 +3157,6 @@
       unfold(dialog, control);
       // Last: a sheet that gives its place to this one forgets the press.
       onlyOnce(event);
-    } else if (sheet && control.href && root.hasAttribute("data-plain-links")) {
-      event.preventDefault();
-      location.replace(control.href);
     }
   });
   // Escape, or a phone's own way to close.
@@ -3930,160 +3926,158 @@
     track();
   });
 
-  if (!root.hasAttribute("data-plain-links")) {
-    if (!history.state?.vigia) history.replaceState(newEntry(0), "");
-    shown = history.state.vigia;
-    place = history.state.place;
-    origin = history.state.from;
-    // Screens put back in place are scrolled here; a page the browser loads is scrolled by it.
+  if (!history.state?.vigia) history.replaceState(newEntry(0), "");
+  shown = history.state.vigia;
+  place = history.state.place;
+  origin = history.state.from;
+  // Screens put back in place are scrolled here; a page the browser loads is scrolled by it.
+  history.scrollRestoration = "manual";
+  addEventListener("pagehide", () => {
+    history.scrollRestoration = "auto";
+  });
+  addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
     history.scrollRestoration = "manual";
-    addEventListener("pagehide", () => {
-      history.scrollRestoration = "auto";
-    });
-    addEventListener("pageshow", (event) => {
-      if (!event.persisted) return;
-      history.scrollRestoration = "manual";
-      if (keeping) {
-        // It was left on the way to a page the browser loaded: it starts again (R472a).
-        unnoteLoad(shownHref);
-        leaving = refreshing = false;
-        owed = going = null;
-        once = true;
-      }
-      refresh();
-    });
-    // A form on its way is not cut short by a load. It takes the place of one there was.
-    addEventListener("submit", (event) => {
-      if (event.defaultPrevented) return;
-      leaving = true;
-      going = null;
-    });
-    // Typed while such a load is on its way: it waits like any other (R472d).
-    addEventListener("input", () => {
-      if (going?.due && inUse()) halt();
-    });
-    let lifted;
-    const lift = () => {
-      // On touch the click follows the lift a moment later.
-      clearTimeout(lifted);
-      lifted = setTimeout(() => {
-        pressed = false;
-      }, MARK_MS);
-    };
-    addEventListener("pointerdown", () => {
-      clearTimeout(lifted);
-      pressed = true;
-    });
-    addEventListener("pointerup", lift);
-    addEventListener("pointercancel", lift);
-    setInterval(() => {
-      settle();
-      askFirst();
-      if (
-        Date.now() - Math.max(shownAt, askedAt) < (offline ? RETRY_MS : EVERY_MS) ||
-        navigator.connection?.saveData
-      )
-        return;
-      // With no connection one still waiting does not hold up the next.
-      if (offline) refreshing = false;
-      refresh();
-    }, TICK_MS);
-    /** A screen the browser loaded is asked for once more, to be kept; a kept one to be renewed. */
-    const askOnce = () => {
+    if (keeping) {
+      // It was left on the way to a page the browser loaded: it starts again (R472a).
+      unnoteLoad(shownHref);
+      leaving = refreshing = false;
+      owed = going = null;
       once = true;
-      refresh();
-    };
-    // A kept screen is as old as its figures, so it does not wait for the page to load (R470c).
-    if (root.dataset.read) document.addEventListener("DOMContentLoaded", askOnce);
-    addEventListener("load", () =>
-      setTimeout(() => {
-        if (keeping) {
-          // Here on the first visit, or once a new version of it has taken over.
-          navigator.serviceWorker.addEventListener("controllerchange", askOnce);
-          navigator.serviceWorker.register("/worker.js").catch(() => {});
-          if (navigator.serviceWorker.controller && !root.dataset.read) askOnce();
-        }
-        ahead();
-      }, MARK_MS),
-    );
-    addEventListener("online", () => {
-      // One still waiting was sent into a network that is gone.
-      refreshing = false;
-      refresh();
-      askAnew();
-    });
-    document.addEventListener("visibilitychange", () => {
-      refresh();
+    }
+    refresh();
+  });
+  // A form on its way is not cut short by a load. It takes the place of one there was.
+  addEventListener("submit", (event) => {
+    if (event.defaultPrevented) return;
+    leaving = true;
+    going = null;
+  });
+  // Typed while such a load is on its way: it waits like any other (R472d).
+  addEventListener("input", () => {
+    if (going?.due && inUse()) halt();
+  });
+  let lifted;
+  const lift = () => {
+    // On touch the click follows the lift a moment later.
+    clearTimeout(lifted);
+    lifted = setTimeout(() => {
+      pressed = false;
+    }, MARK_MS);
+  };
+  addEventListener("pointerdown", () => {
+    clearTimeout(lifted);
+    pressed = true;
+  });
+  addEventListener("pointerup", lift);
+  addEventListener("pointercancel", lift);
+  setInterval(() => {
+    settle();
+    askFirst();
+    if (
+      Date.now() - Math.max(shownAt, askedAt) < (offline ? RETRY_MS : EVERY_MS) ||
+      navigator.connection?.saveData
+    )
+      return;
+    // With no connection one still waiting does not hold up the next.
+    if (offline) refreshing = false;
+    refresh();
+  }, TICK_MS);
+  /** A screen the browser loaded is asked for once more, to be kept; a kept one to be renewed. */
+  const askOnce = () => {
+    once = true;
+    refresh();
+  };
+  // A kept screen is as old as its figures, so it does not wait for the page to load (R470c).
+  if (root.dataset.read) document.addEventListener("DOMContentLoaded", askOnce);
+  addEventListener("load", () =>
+    setTimeout(() => {
+      if (keeping) {
+        // Here on the first visit, or once a new version of it has taken over.
+        navigator.serviceWorker.addEventListener("controllerchange", askOnce);
+        navigator.serviceWorker.register("/worker.js").catch(() => {});
+        if (navigator.serviceWorker.controller && !root.dataset.read) askOnce();
+      }
       ahead();
-      askAnew();
-    });
-    // The finger is down for about 100 ms before the click: a page not at hand starts then.
-    document.addEventListener("pointerdown", (event) => {
-      const link = linkOf(event);
-      if (link && event.button === 0 && link.href !== location.href && !dialogOf(link))
-        page(link.href);
-    });
-    document.addEventListener("click", (event) => {
-      const link = linkOf(event);
-      if (!link || event.defaultPrevented || event.button !== 0) return;
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      const from = link.hasAttribute("data-back") ? history.state?.from : undefined;
-      if (from !== undefined) history.go(from - place);
-      else open(link, event.detail === 0);
-    });
-    /** The next popstate only brings the address back to the screen that stayed. */
-    let returning = false;
-    addEventListener("popstate", async (event) => {
-      const entry = event.state?.vigia;
-      if (returning || !entry) {
-        returning = false;
+    }, MARK_MS),
+  );
+  addEventListener("online", () => {
+    // One still waiting was sent into a network that is gone.
+    refreshing = false;
+    refresh();
+    askAnew();
+  });
+  document.addEventListener("visibilitychange", () => {
+    refresh();
+    ahead();
+    askAnew();
+  });
+  // The finger is down for about 100 ms before the click: a page not at hand starts then.
+  document.addEventListener("pointerdown", (event) => {
+    const link = linkOf(event);
+    if (link && event.button === 0 && link.href !== location.href && !dialogOf(link))
+      page(link.href);
+  });
+  document.addEventListener("click", (event) => {
+    const link = linkOf(event);
+    if (!link || event.defaultPrevented || event.button !== 0) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const from = link.hasAttribute("data-back") ? history.state?.from : undefined;
+    if (from !== undefined) history.go(from - place);
+    else open(link, event.detail === 0);
+  });
+  /** The next popstate only brings the address back to the screen that stayed. */
+  let returning = false;
+  addEventListener("popstate", async (event) => {
+    const entry = event.state?.vigia;
+    if (returning || !entry) {
+      returning = false;
+      return;
+    }
+    const mine = ++turn;
+    // The tap it follows, or the load, is given up.
+    wanted = null;
+    halt();
+    unmark();
+    const was = kept.get(entry);
+    const putBack = () => {
+      put(was.nodes, was.title, was.screen, entry, was.at);
+      if (byKeys) was.focus?.focus({ preventScroll: true });
+    };
+    if (was && (offline || Date.now() - was.at < KEEP_MS)) putBack();
+    else {
+      const { href } = location;
+      const asked = await reach(href, false, mine);
+      if (!asked) return;
+      const text = await asked.text;
+      // With no connection an old screen beats the browser's error page.
+      if (text === null && asked.lost && was) {
+        offline = true;
+        putBack();
+      } else if (!draw(asked, text, entry)) {
+        if (asked.lost) {
+          const there = await askWorker({ has: plain(href) });
+          const back = place - event.state.place;
+          if (mine !== turn) return;
+          if (there !== true && back) {
+            // Nothing to show there: the screen shown stays, and the address goes back to it (R553).
+            offline = true;
+            say(LOST);
+            returning = true;
+            history.go(back);
+            return;
+          }
+        }
+        await loadFor(asked, href, mine, "replace");
         return;
       }
-      const mine = ++turn;
-      // The tap it follows, or the load, is given up.
-      wanted = null;
-      halt();
-      unmark();
-      const was = kept.get(entry);
-      const putBack = () => {
-        put(was.nodes, was.title, was.screen, entry, was.at);
-        if (byKeys) was.focus?.focus({ preventScroll: true });
-      };
-      if (was && (offline || Date.now() - was.at < KEEP_MS)) putBack();
-      else {
-        const { href } = location;
-        const asked = await reach(href, false, mine);
-        if (!asked) return;
-        const text = await asked.text;
-        // With no connection an old screen beats the browser's error page.
-        if (text === null && asked.lost && was) {
-          offline = true;
-          putBack();
-        } else if (!draw(asked, text, entry)) {
-          if (asked.lost) {
-            const there = await askWorker({ has: plain(href) });
-            const back = place - event.state.place;
-            if (mine !== turn) return;
-            if (there !== true && back) {
-              // Nothing to show there: the screen shown stays, and the address goes back to it (R553).
-              offline = true;
-              say(LOST);
-              returning = true;
-              history.go(back);
-              return;
-            }
-          }
-          await loadFor(asked, href, mine, "replace");
-          return;
-        }
-      }
-      scrollTo(0, was?.y ?? event.state.y ?? 0);
-      track();
-      // A browser that moved the screen itself, as under a finger, has done it.
-      move.on(event.hasUAVisualTransition ? null : undefined);
-      // The entry is that of a sheet, which is not open any more.
-      if (atSheet) history.back();
-    });
-  }
+    }
+    scrollTo(0, was?.y ?? event.state.y ?? 0);
+    track();
+    // A browser that moved the screen itself, as under a finger, has done it.
+    move.on(event.hasUAVisualTransition ? null : undefined);
+    // The entry is that of a sheet, which is not open any more.
+    if (atSheet) history.back();
+  });
 })();
