@@ -543,18 +543,15 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "R522: opened or closed by a pull it stays so on the way through the app, until that is loaded again",
+    what: "R522: opened or closed by a pull it stays so on the way through the app, and after a load",
     run: async (page, urls) => {
       await phone(page);
       for (const open of [true, false]) {
         const url = urls.normal;
         await page.navigate(`${url}/`);
-        // Closed by a pull: it was opened by a tap before.
-        if (!open) {
-          await page.tapOn(SUMMARY);
-          const opened = await atEnd(page, true, "after a tap");
-          if (opened !== null) return opened;
-        }
+        // Closed by a pull: it is still open from before.
+        const before = await atEnd(page, !open, "at the start");
+        if (before !== null) return before;
         const hand = await onLine(page);
         await hand.by(0, open ? -200 : 200);
         await hand.up();
@@ -569,7 +566,7 @@ const CHECKS: Check[] = [
         const range = await atEnd(page, open, "with another range");
         if (range !== null) return range;
         await page.navigate(`${url}/`);
-        const loaded = await atEnd(page, false, "after a load");
+        const loaded = await atEnd(page, open, "after a load");
         if (loaded !== null) return loaded;
       }
       return null;
@@ -630,7 +627,7 @@ const CHECKS: Check[] = [
     },
   },
   {
-    what: "R522: opened or closed by the reader it stays so on the way through the app, until that is loaded again",
+    what: "R522: opened by the reader it stays so on the way through the app and after a load, where it is never drawn closed; closed again it stays closed",
     run: async (page, urls) => {
       await phone(page);
       await page.navigate(`${urls.normal}/`);
@@ -644,7 +641,33 @@ const CHECKS: Check[] = [
       await at(page, "/?r=7d");
       if (!(await total(page)).shown) return "closed with another range";
       await page.navigate(`${urls.normal}/`);
-      return (await total(page)).shown ? "open after a load" : null;
+      if (!(await total(page)).shown) return "closed after a load";
+      // As a tap shows it: the state at every frame from the first one on.
+      const script = `(() => {
+        window.states = [];
+        const look = () => {
+          const graph = document.querySelector(".total details");
+          if (graph && document.readyState !== "loading") states.push(graph.open);
+          requestAnimationFrame(look);
+        };
+        requestAnimationFrame(look);
+      })()`;
+      const { identifier } = (await page.send("Page.addScriptToEvaluateOnNewDocument", {
+        source: script,
+      })) as { identifier: string };
+      try {
+        for (const open of [true, false]) {
+          if (!open) await page.tapOn(SUMMARY);
+          await page.navigate(`${urls.normal}/`);
+          await page.waitFor("window.states?.length >= 5", "five frames");
+          const states = await page.evaluate<boolean[]>("states");
+          if (states.some((state) => state !== open))
+            return `left ${open ? "open" : "closed"}, after a load: ${states.slice(0, 5).join(" ")}`;
+        }
+      } finally {
+        await page.dropScript(identifier);
+      }
+      return null;
     },
   },
   {

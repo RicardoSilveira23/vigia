@@ -390,8 +390,9 @@
   });
 
   // Overview (R520 to R523). Until the app is loaded again the sites keep the order chosen, on the way
-  // through the other screens too, and the graph of all visits stays open or closed as the reader left
-  // it. Beside the list the graph is that of the site pointed at.
+  // through the other screens too. The graph of all visits stays open or closed as the reader left it, in
+  // a tab after a load too: a phone short of memory loads the app again when the reader comes back to it.
+  // Beside the list the graph is that of the site pointed at.
   const WIDE = matchMedia("(min-width: 1000px)");
   /** A pointer that only passes over a row changes nothing; one that leaves is not kept waiting. */
   const POINT_MS = 70;
@@ -399,8 +400,26 @@
   const SVG = "http://www.w3.org/2000/svg";
   /** The order chosen, as an address says it; empty for the most visits first. */
   let order = "";
-  /** Whether the reader opened or closed the graph of a phone; null while they did neither. */
-  let opened = null;
+  /** A tab, or an installed app, notes there that the graph of a phone is open. */
+  const OPENED = "vigia-graph-open";
+  const openedBefore = () => {
+    try {
+      return sessionStorage.getItem(OPENED) !== null;
+    } catch {
+      return false;
+    }
+  };
+  /** Whether the graph of a phone is open: closed until the reader opens it, also after a load (R522). */
+  let opened = openedBefore();
+  const setOpened = (open) => {
+    opened = open;
+    try {
+      if (open) sessionStorage.setItem(OPENED, "1");
+      else sessionStorage.removeItem(OPENED);
+    } catch {
+      // Nothing is noted: a load closes it.
+    }
+  };
 
   /**
    * Takes the order from the address of Overview; on the other screens of the app the links to it,
@@ -424,14 +443,14 @@
     hand.drop();
     keepOrder(document, location.href);
     const graph = document.querySelector(".total details");
-    if (graph) graph.open = opened === true;
+    if (graph) graph.open = opened;
   };
   document.addEventListener("DOMContentLoaded", showOverview);
   document.addEventListener("click", (event) => {
     const button = event.target instanceof Element ? event.target.closest("summary") : null;
     const total = button?.closest(".total");
     if (total) {
-      opened = !button.parentElement.open;
+      setOpened(!button.parentElement.open);
       if (hand.turn(total, opened)) event.preventDefault();
     }
     // The button of the list is gone once pressed: after keys the first row it opened has the focus.
@@ -2172,7 +2191,7 @@
         release: (at, speed) => {
           const stays = details.open ? PULLED : 1 - PULLED;
           const end = Math.abs(speed) >= THROW ? speed < 0 : at < way * stays;
-          if (end !== details.open) opened = end;
+          if (end !== details.open) setOpened(end);
           send(one, end);
         },
         back: () => send(one, details.open),

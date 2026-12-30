@@ -10,6 +10,7 @@
 
 /* under a phone's screen its two grounds go on: the panel's above, the sheet's below */
 html {
+  min-height: var(--window);
   background: var(--panel);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
@@ -18,7 +19,7 @@ html {
 
 body {
   --ring: var(--focus);
-  min-height: 100dvh;
+  min-height: var(--window);
   overflow-x: clip;
   font-size: var(--type-body);
   line-height: var(--leading-ui);
@@ -216,7 +217,7 @@ svg.i {
 
 /* without a sheet under it the panel is the whole screen of a phone */
 .panel:last-child {
-  min-height: 100dvh;
+  min-height: var(--window);
 }
 
 .head {
@@ -3090,7 +3091,7 @@ a.src:active {
   }
 
   .panel:has(.total) {
-    min-height: 100dvh;
+    min-height: var(--window);
     padding-bottom: calc(
       var(--zone) +
       var(--row-total) +
@@ -3133,7 +3134,7 @@ a.src:active {
       var(--row-site),
       calc(
         (
-          100dvh -
+          var(--window) -
           env(safe-area-inset-top) -
           var(--zone) -
           var(--sites-around) -

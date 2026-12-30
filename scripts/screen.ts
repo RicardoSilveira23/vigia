@@ -32,6 +32,7 @@ export async function runChecks<C>(
 ): Promise<boolean> {
   let passed = true;
   for (const check of screen.checks) {
+    await page.forgetTab();
     let seen: string | null;
     try {
       seen = await check.run(page, context);

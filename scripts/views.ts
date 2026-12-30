@@ -340,8 +340,9 @@ export async function themeTo(page: Page, theme: Theme): Promise<void> {
 /** Loads a view and waits for its fonts and two frames, so that it is drawn whole. */
 export async function show(page: Page, view: View, urls: Urls): Promise<void> {
   await page.navigate(view.url(urls));
-  // A theme picked on an earlier view would win over the device's.
+  // A theme picked on an earlier view would win over the device's, and a graph opened there stay open.
   await page.evaluate("localStorage.clear()");
+  await page.forgetTab();
   await page.navigate(view.url(urls));
   if (!(await page.evaluate<boolean>(`document.querySelector(".tabs") !== null`))) {
     throw new Error(

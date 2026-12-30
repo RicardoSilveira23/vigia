@@ -383,6 +383,8 @@
      script sets both on an open sheet */
   --covered: 0px;
   --seen: 100dvh;
+  /* the height a screen fills at least; see the end of this file for the installed app */
+  --window: 100dvh;
   /* controls as they are drawn */
   --round: 40px;
   --step: 34px;
@@ -419,9 +421,9 @@
   --site-change: 82px;
   /* what stands round the rows of a phone, over and under them, and the graph under its total */
   --sites-around: 220px;
-  --total-graph: round(clamp(150px, 26dvh, 250px), 1px);
+  --total-graph: round(clamp(150px, var(--window) * 0.26, 250px), 1px);
   /* beside the list, once all of a long list is open and the graph stays in sight */
-  --total-stays: min(460px, 100dvh - 60px - env(safe-area-inset-top));
+  --total-stays: min(460px, var(--window) - 60px - env(safe-area-inset-top));
   /* the graph: its place on a screen with a main figure (the least one when wide), the words over it,
      its least height, its height under the line of the total; between columns by range */
   --stage: 316px;
@@ -693,4 +695,16 @@ h1,
 .host,
 .pick-list a {
   font-variant-numeric: normal;
+}
+
+/*
+ * An installed app on an iPhone may start with a window that is too short by the height of the clock,
+ * and gets all of the screen only once its page is higher than that window. So a screen fills the
+ * window with the clock's height added, never more than the largest window there is: one that has all
+ * of the screen, or whose clock stands above the page, is filled as in a browser.
+ */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --window: min(100lvh, calc(100dvh + env(safe-area-inset-top)));
+  }
 }
