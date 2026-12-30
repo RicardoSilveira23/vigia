@@ -368,8 +368,13 @@ function both(moves: readonly Move[]): Pick<Step, "phone" | "wide"> {
 /** Everything a movement writes into the screen while it goes on. */
 const LEFT = `[...document.querySelectorAll("body [style], body [data-count], body [data-sliding], body [data-passing], body [data-growing], body [data-flown], body [data-pull], html[data-gliding]")]
   .map((el) => el.cloneNode(false).outerHTML).join()`;
-/** The body once all has ended. */
-const body = (page: Page) => page.evaluate<string>("document.body.outerHTML");
+/** The body once all has ended and it is drawn: the words of the notes find their side just before that. */
+const body = async (page: Page) => {
+  await page.evaluate(
+    "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))",
+  );
+  return page.evaluate<string>("document.body.outerHTML");
+};
 /** Where the screen is not the one without movement, or null. */
 function apart(want: string, got: string): string | null {
   if (got === want) return null;
