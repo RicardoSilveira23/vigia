@@ -34,11 +34,11 @@
     "mutation": "bun scripts/mutation.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.11",
-    "@stryker-mutator/core": "10.2.0",
+    "@biomejs/biome": "2.6.12",
+    "@stryker-mutator/core": "10.3.0",
     "@types/bun": "1.5.0",
     "typescript": "7.1.2",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "overrides": {
     "minimatch": "11.0.25",
